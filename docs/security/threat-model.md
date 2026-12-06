@@ -15,7 +15,7 @@
 
 In scope: all AgentForge surfaces, services, native components, data stores, build and release pipelines, the development environment (owner workstation, cloud sessions, CI, the `agentforge-lab` VM) and third-party providers AgentForge depends on.
 
-Out of scope as an attack target, and never touched by AgentForge work: the existing Hostinger KVM 4 VPS running Coolify and production applications. It appears in the diagram only as an excluded system.
+The existing Hostinger KVM 4 VPS running Coolify and production applications is an in-scope hosting environment only for the isolated public website approved by DEC-OPS-01. Threat analysis for that deployment covers the website container and its boundary to Coolify/other applications. The host itself, other applications and data, and all platform/backend or privileged workloads remain out of scope and must not be probed or tested.
 
 Working assumptions (revisited each phase):
 
@@ -112,7 +112,7 @@ flowchart LR
         LAB["agentforge-lab VM (loopback SSH)"]
         CI["GitHub Actions (nonprivileged)"]
     end
-    COOL["Coolify production VPS (EXCLUDED, no connection)"]
+    COOL["Coolify VPS: isolated public website only (DEC-OPS-01); platform excluded"]
 
     VIS -->|"TB-01"| WEB
     CLI -->|"TB-02"| GW
@@ -183,7 +183,7 @@ S = spoofing, T = tampering, R = repudiation, I = information disclosure, D = de
 | TB-10 | I | Card data exposure | Hosted or tokenized checkout; AgentForge never receives card data | 14C |
 | TB-11 | T | Malicious installer or update served | Code signing and notarization, signed update manifests, checksums, revocation | 12C, 14D |
 | TB-11 | S | Downgrade to a vulnerable version | Monotonic version checks, manifest expiry, authorized rollback only | 14D |
-| TB-12 | E | Cloud session or CI gains access to the lab or production | Lab reachable only via the Mac's loopback alias; no privileged CI runner; Coolify host excluded | 0B |
+| TB-12 | E | Cloud session or CI gains access to the lab or production | Lab reachable only via the Mac's loopback alias; no privileged CI runner; website-only Coolify app isolated from other applications; platform host use excluded | 0B, DEC-OPS-01 |
 | TB-12 | T | Malicious dependency executes in CI with write tokens | Least-privilege workflow tokens, pinned actions by SHA, no secrets on untrusted PRs | 0A, 0B |
 
 ## 6. STRIDE per major module

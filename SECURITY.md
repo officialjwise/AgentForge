@@ -46,7 +46,7 @@ When releases begin (Phase 13 for a private release, Phase 14 for commercial dis
 
 **Out of scope, and not to be tested:**
 
-- The existing Hostinger KVM 4 server running Coolify and production applications. It is excluded from AgentForge. Do not scan, probe, access or test it in any way.
+- The existing Hostinger KVM 4 server running Coolify and production applications, except the explicitly approved public website deployment/runtime in its isolated Coolify application (DEC-OPS-01). Do not scan, probe, administer, or test the host or access other applications. No platform/backend deployment, security testing, privileged workloads, or unrelated data access is authorized there.
 - Third-party services, including GitHub, model providers, cloud providers and package registries. Report issues in those services to their owners.
 - Any system you are not explicitly authorized to test. AgentForge security testing happens only in owned or authorized environments (for example the local Linux lab) with synthetic data.
 - Denial-of-service testing, social engineering and physical attacks.

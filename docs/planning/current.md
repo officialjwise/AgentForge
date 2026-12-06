@@ -65,7 +65,7 @@ Then open http://localhost:3000. For the production build: `pnpm build && pnpm -
 | Reference sites unreachable from the cloud container | Blocked in cloud | Review live in the local session; record results in [reference-study.md](../design/reference-study.md) |
 | Local Linux lab (`agentforge-lab`) | Not reachable from cloud sessions by design; not needed for 0A | Used from 0B onward through the binding SSH workflow in [linux-validation.md](../operations/linux-validation.md) |
 | Live kernel validation of any AgentForge code | Not applicable yet (no native code exists) | Phase 1B in the lab |
-| Existing Coolify production VPS | Excluded. Not accessed in this session | None. Stays excluded |
+| Existing Coolify production VPS | Public website only approved by DEC-OPS-01; platform/backend, lab and privileged work remain excluded. Not accessed in this session. | Prepare isolated website deployment only; no deployment performed here |
 
 ## 5. Open owner decisions
 

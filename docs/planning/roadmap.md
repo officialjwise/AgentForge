@@ -67,4 +67,4 @@ From [00-engineering-foundation.md](../../prompts/00-engineering-foundation.md) 
 
 ## 4. Out of scope for every phase unless separately approved
 
-The existing Hostinger and Coolify production VPS, paid infrastructure, public deployment or published previews, live billing, domain purchase, real secrets in chat or Git, and automatic progression to the next phase.
+The existing Hostinger and Coolify VPS remains excluded except for public website deployment under DEC-OPS-01. No platform/backend work, testing or unrelated app access is allowed there. Paid infrastructure, DNS changes, live billing, domain purchase, real secrets in chat or Git, and automatic progression to the next phase remain outside scope.

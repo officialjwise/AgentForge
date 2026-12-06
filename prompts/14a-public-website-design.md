@@ -82,11 +82,11 @@ Start: `claude --model sonnet --effort high` (S1, S3) or `claude --model opus --
 | Unit and component tests | Local macOS, CI | Vitest |
 | Browser validation and screenshots | Local macOS | Playwright (Chromium first; WebKit and Firefox where installed), axe integration |
 | Sandbox backends | Local stack or approved staging | Phase 3 IdP, 14B status and docs, 14C plan catalog and portal, 14D release metadata |
-| Linux lab, Coolify VPS | Not used | Lab reserved for native Linux validation; VPS excluded |
+| Linux lab, Coolify VPS | Not used for website build/review | Lab reserved for native Linux validation; website deployment alone is approved under DEC-OPS-01; no host administration or platform workloads |
 
 Root commands from the repository (verify they still exist): `pnpm install`, `pnpm dev` (website on http://localhost:3000), `pnpm build`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, `pnpm check`.
 
-**Hard boundaries:** no Coolify VPS access; no paid resources; no domain purchase or DNS change; no public deployment or external preview publication without separate approval; no search-engine indexing switch without owner launch approval; no external analytics, trackers or third-party scripts without owner approval and consent design; no real secrets; no fabricated testimonials, logos, customers, metrics, availability, prices or certifications.
+**Hard boundaries:** no general Coolify VPS access/admin/probing. The public website deployment alone is approved under DEC-OPS-01 via its isolated app; no platform/backend workloads, unrelated app access, or deployment during a task that does not explicitly execute that approved deployment. No paid resources; no domain purchase or DNS change; no indexing switch without owner launch approval; no external analytics, trackers or third-party scripts without owner approval and consent design; no real secrets; no fabricated testimonials, logos, customers, metrics, availability, prices or certifications.
 
 ## 7. Scope and explicit exclusions
 
@@ -278,7 +278,7 @@ Review: owner content and brand review; privacy review of any form or analytics;
 
 ## 20. Git delivery
 
-Branch: `feat/website-integration` (or `feat/website-integration-s<N>`). Use [.github/pull_request_template.md](../.github/pull_request_template.md). Standing authorization: push feature branches, open PRs and merge eligible AgentForge development PRs within this scope after inspecting the actual diff, target branch, head SHA, review state, conflicts and CI for that exact revision; prefer squash; verify the merged state and record the merge SHA. Never force-push, rewrite history, self-approve a required review, bypass protection or weaken checks. If blocked, leave the PR open and report the blocker and next action; never report a pending PR as merged. Merging does not publish the site: no deployment, DNS, indexing or analytics changes without owner approval; no Coolify VPS access. Stop at the end of 14A.
+Branch: `feat/website-integration` (or `feat/website-integration-s<N>`). Use [.github/pull_request_template.md](../.github/pull_request_template.md). Standing authorization: push feature branches, open PRs and merge eligible AgentForge development PRs within this scope after inspecting the actual diff, target branch, head SHA, review state, conflicts and CI for that exact revision; prefer squash; verify the merged state and record the merge SHA. Never force-push, rewrite history, self-approve a required review, bypass protection or weaken checks. If blocked, leave the PR open and report the blocker and next action; never report a pending PR as merged. Merging does not publish the site: no deployment, DNS, indexing or analytics changes without owner approval; no host administration or probing; only the public website deployment exception in DEC-OPS-01 applies. Stop at the end of 14A.
 
 ## 21. Completion and handoff report
 

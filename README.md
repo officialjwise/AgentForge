@@ -456,9 +456,11 @@ Still unverified: x86-64 live support, CO-RE relocation, active BPF LSM enforcem
 
 Full procedure, SSH workflow, evidence rules and cleanup checklist: [Linux validation guide](docs/operations/linux-validation.md) and [environment matrix](docs/operations/environment-matrix.md).
 
-## 🚫 Production host exclusion (Coolify VPS)
+## 🚧 Coolify VPS boundary
 
-The existing Hostinger KVM 4 server runs Coolify and live production applications. It is **excluded from AgentForge**. It is not a lab, a staging environment or a CI runner. No AgentForge session may SSH to it, probe it, install on it, deploy to it, attach eBPF programs to it, run tests on it or collect telemetry from it. Any future exception requires separate, specific owner approval with a reviewed impact and rollback plan, outside normal development sessions. No VPS purchase or rental is planned.
+The existing Hostinger KVM 4 server runs Coolify and live production applications. By explicit owner decision DEC-OPS-01, only the AgentForge public website (public pages, docs, interactive demonstrations, static assets and frontend) is approved for deployment as an isolated Coolify application. This is not authorization for host access or administration. The app must run non-root, unprivileged, without Docker socket, host-directory or unrelated-volume/database access, and expose only public HTTP/HTTPS through Coolify. No secrets are needed by the website and none should be configured unnecessarily. Preserve security headers and noindex until the production origin and indexing are separately approved.
+
+The VPS remains excluded for all platform/backend infrastructure: ForgeSensor, ForgeForensics, ForgeRuntime, orchestration, agent execution, customer data, sensitive databases, privileged containers, kernel/eBPF workloads, security testing, CI runners, and every future backend. No generic VPS probing, SSH administration, firewall/proxy/network changes, or access to other applications is authorized. Deployment does not imply DNS changes or launch approval. See [the environment matrix](docs/operations/environment-matrix.md) and [decision log](docs/planning/decisions.md).
 
 ## ✅ Quality gates
 

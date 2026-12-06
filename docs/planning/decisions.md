@@ -33,6 +33,12 @@ Entry format: `DEC-<phase>-<nn>`, date, decision, reason, reference.
 | DEC-0A-17 | `/brand` stays linked from the footer's Resources group during the private preview, but is always `noindex`, out of the sitemap and disallowed in `robots.txt` after launch | Daniel reviews the provisional brand there; Phase 14A decides whether it stays linked once the brand is final | `apps/website/README.md`, `src/content/routes.ts` |
 | DEC-0A-18 | Indexing needs both `NEXT_PUBLIC_SITE_INDEXABLE=true` and `NEXT_PUBLIC_SITE_URL`, evaluated once in `src/lib/site.ts` and repeated in `next.config.ts` (which cannot import from `src/`) | One condition for headers, metadata and `robots.txt`; a lone flag can no longer index a site with no approved origin | FR-WEB-026 to FR-WEB-028 |
 
+## Operations decision (2026-12-06)
+
+| ID | Decision | Reason | Reference |
+|---|---|---|---|
+| DEC-OPS-01 | Owner explicitly approves deployment of the AgentForge public website only to the existing Hostinger KVM 4 through a dedicated isolated Coolify application. Scope includes public product pages, public documentation, interactive demos, static assets and frontend functionality. It excludes ForgeSensor/ForgeForensics backends, ForgeRuntime, agent execution, orchestration, customer data, sensitive databases, privileged containers, kernel/eBPF workloads, security testing, and any future platform backend absent separate approval. The website must run non-root and unprivileged, without Docker socket, host mounts or unrelated volume/database/app access; only proxy-managed HTTP/HTTPS is exposed. No secrets unless strictly required and narrowly scoped. Keep existing security headers and indexing disabled until production origin and indexing are approved. This approval does not itself authorize deployment in this task, VPS access, DNS changes, or changes to other apps. | Narrow public-web hosting approval while protecting shared production workloads and preserving platform isolation. | Owner decision stated 2026-12-06; [environment matrix](../operations/environment-matrix.md), [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md) |
+
 ## Discrepancies found and reconciled
 
 | ID | Discrepancy | Reconciliation |

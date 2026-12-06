@@ -50,4 +50,4 @@ ForgeComputer (optional graphical interaction) is capability-gated inside 12B an
 | Cloud container (this session) | Used for 0A | [evidence](../evidence/phase-0a/README.md) | Node 22, pnpm 10.28.0, Playwright Chromium |
 | Daniel's Mac (VS Code, local Claude Code) | Primary for 0B onward | Owner inventory in [CLAUDE.md](../../CLAUDE.md) section 4 | Apple M2, 8 GiB, macOS 26.5.1 |
 | `agentforge-lab` (VirtualBox, Ubuntu 24.04.5 aarch64, kernel 6.8.0-155-generic) | Operational per owner transcripts | Owner-reported reference smoke tests, 2026-12-06 ([linux-validation.md](../operations/linux-validation.md)) | Not reachable from cloud sessions. The reference experiment is outside the repository and is not evidence that the AgentForge sensor exists |
-| Existing Hostinger and Coolify VPS | Excluded | Not accessed | Never in scope |
+| Existing Hostinger and Coolify VPS | Public website only approved by DEC-OPS-01; platform/backend infrastructure remains excluded | Not accessed | Website deployment preparation only; actual deployment requires its own task |

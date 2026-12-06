@@ -16,7 +16,7 @@ Most AgentForge engineering is local on macOS: portable C++20, mock event source
 - Observing Linux system calls and acquiring live Linux forensic evidence.
 - Testing kernel-level behavior, cgroup and container attribution, and Linux-only workload isolation (Phase 4).
 
-Those activities run in the dedicated local VirtualBox guest `agentforge-lab`, reached over SSH from the Mac. Nonprivileged Linux CI may compile Linux targets but never runs privileged live kernel tests. The existing Coolify production VPS is never used (section 18).
+Those activities run in the dedicated local VirtualBox guest `agentforge-lab`, reached over SSH from the Mac. Nonprivileged Linux CI may compile Linux targets but never runs privileged live kernel tests. The Coolify VPS is never used for Linux validation; its sole exception is public website deployment under DEC-OPS-01 (section 18).
 
 ## 2. Supported OS and kernel statement
 
@@ -41,7 +41,7 @@ Rules:
 |---|---|---|
 | Claude Code web | Initial foundation, documentation, phase prompts, available unprivileged builds and tests | Kernel privileges unverified; no access to the production VPS or credentials; no privileged attach tests; cannot reach the lab |
 | macOS + VS Code + local Claude Code | Authoritative working copy; portable C++ builds and tests; TypeScript, Python, Go; UI; agent and MCP work | Explicit local and mock coverage; no native Linux kernel claims |
-| Existing Hostinger KVM 4 (4 vCPU, 16 GB RAM) | Existing production server running Coolify and deployed applications; **excluded from AgentForge** | Not a lab, staging environment or CI runner; OS, kernel and free capacity unverified; no SSH, provisioning, installation, probes, eBPF attachment or experimental workloads |
+| Existing Hostinger KVM 4 (4 vCPU, 16 GB RAM) | Existing production server; public website only under DEC-OPS-01 | Not a lab, staging environment or CI runner; OS, kernel and free capacity unverified; no SSH, provisioning, installation, probes, eBPF attachment or experimental workloads |
 | Local VirtualBox Ubuntu Server ARM64 guest (`agentforge-lab`) | Native Linux build and validation, eBPF attach, controlled live evidence, kernel and cgroup tests | Synthetic data and short-lived workloads; privileged tests only with explicit scoped authorization; no paid provisioning |
 | AWS (later) | Approved cloud integration, deployment and cloud evidence validation | Separate environments and accounts; explicit budget and deployment approval |
 
@@ -513,13 +513,13 @@ The existing lab is already installed and has the observed toolchain. This secti
 
 The existing Hostinger KVM 4 server (4 vCPU, 16 GB RAM) runs Coolify with active production applications. It is not a dedicated lab, staging environment or CI runner. Its actual OS, architecture, kernel, capabilities and free capacity are unverified. Do not describe it as an empty Ubuntu server, and never reinstall it to match the lab preference.
 
-Do not access it during any AgentForge development session. A separate, future owner-approved activity is required for any access. Specifically, never:
+Do not access or administer the host during AgentForge development. The website-only Coolify application deployment is the narrow exception; it does not authorize host access or the following actions, which remain prohibited:
 
 - SSH into it, create users, install packages, upgrade or reboot it.
 - Change SSH configuration or keys, UFW, iptables, nftables or provider firewalls, sysctls or kernel settings, or mount filesystems.
 - Start or stop Docker or Coolify, modify reverse proxies, networks, volumes, containers or application deployments.
 - Access production containers, volumes, logs, files, secrets or network traffic, or capture unrelated production workloads.
-- Grant Docker socket access, add a self-hosted CI runner, open ports, deploy AgentForge, use it as staging or collect production telemetry.
+- Grant Docker socket access, add a self-hosted CI runner, open host ports, deploy platform/backend AgentForge services, use it as staging or collect production telemetry.
 - Run active BPF hooks, privileged feature probes (even `bpftool feature probe kernel` may load probe programs), simulated security incidents, hostile workloads, stress tests or benchmarks.
 - Use the production Docker socket or existing applications as fixtures, or assume its 4 vCPU and 16 GB are free.
 - Apply generic server hardening. Coolify and Docker may publish ports outside ordinary UFW rules, and generic firewall changes may disrupt existing products.

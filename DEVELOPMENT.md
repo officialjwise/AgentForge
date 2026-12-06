@@ -13,7 +13,7 @@ This guide is the practical companion to [CLAUDE.md](CLAUDE.md) (the engineering
 - **Claude Code runs locally** in the VS Code integrated terminal or through its official VS Code extension. Each phase or subphase uses a fresh session that reads its prompt from `prompts/`. Project state lives in Git, not in conversational memory.
 - **The command line is the reproducible source of truth.** Every build and test must run from a terminal without editor extensions.
 - **Linux-only work runs in the local lab** (`agentforge-lab`) over SSH, with the Mac terminal as the control plane. Cloud sessions and hosted CI cannot reach the lab.
-- **The existing Coolify production VPS is excluded.** See [section 12](#12-production-host-protection).
+- **The existing Coolify production VPS is restricted to the public website exception only.** See [section 12](#12-production-host-protection-and-website-exception).
 
 | Environment | Use it for | Do not use it for |
 |---|---|---|
@@ -21,7 +21,7 @@ This guide is the practical companion to [CLAUDE.md](CLAUDE.md) (the engineering
 | Local VirtualBox lab (`ssh agentforge-lab`) | Linux-native compilation, authorized eBPF load, attach and detach, kernel, cgroup and isolation tests | Persistent platform deployment, production secrets, hostile workloads |
 | Claude Code on the web (cloud) | Documentation, prompts, unprivileged builds and tests | Privileged or kernel tests, reaching the lab, credentials |
 | GitHub Actions hosted runners | Portable checks and Linux compile-only jobs | Privileged live kernel tests, deployments without approval |
-| Existing Hostinger KVM 4 (Coolify) | Nothing. Excluded. | Everything |
+| Existing Hostinger KVM 4 (Coolify) | Isolated public website only, per DEC-OPS-01 | Platform/backend work, testing, privileged workloads and access to unrelated applications/data |
 
 ## 2. Host machine and resource limits
 
@@ -340,21 +340,21 @@ ctest --preset dev --output-on-failure
 
 How CMake and Ninja are installed on macOS (for example a package manager or official installers) is decided and documented in Phase 0B, with owner approval before anything is installed.
 
-## 12. Production host protection
+## 12. Production host protection and website exception
 
-The existing Hostinger KVM 4 server (4 vCPU, 16 GB RAM) runs Coolify and live production applications. It is excluded from AgentForge. Its actual OS, kernel and free capacity are unverified, and it is not a lab, staging environment or CI runner.
+The existing Hostinger KVM 4 server (4 vCPU, 16 GB RAM) runs Coolify and live production applications. Its OS, kernel and free capacity are unverified; it is not a lab, general staging environment or CI runner. DEC-OPS-01 approves only the public website in its own isolated Coolify application. This grants no host administration or access to unrelated applications.
 
 During any AgentForge development session, do not:
 
 - SSH to it, probe it, or run any command on it, including "read-only" checks, unless a separate, specific owner approval exists for that activity.
 - Create users, install packages, change SSH configuration or keys, UFW, iptables, nftables or provider firewalls, change sysctls or kernel settings, mount filesystems, upgrade or reboot.
 - Start or stop Docker or Coolify, modify reverse proxies or networks, or access production containers, volumes, logs or credentials.
-- Open ports, run a self-hosted CI runner, deploy AgentForge or collect production telemetry.
+- Open ports, run a self-hosted CI runner, deploy AgentForge platform/backend services or collect production telemetry. The sole exception is the public website image through the isolated Coolify application and proxy-managed HTTP/HTTPS.
 - Run active BPF hooks, privileged probes (even `bpftool feature probe kernel` may load probe programs), simulated incidents, hostile workloads or stress tests.
 - Use the production Docker socket or existing applications as fixtures, or assume its 4 vCPU and 16 GB are free.
 - Apply generic server hardening: Coolify and Docker may publish ports outside ordinary UFW rules, and generic firewall changes may disrupt existing products.
 
-Never request its passwords, private keys or tokens. Any exception needs separate, specific owner approval with a reviewed impact and rollback plan, and is outside normal development sessions. No VPS purchase or rental is planned.
+Never request general VPS or unrelated application credentials. The website must run non-root, unprivileged, without Docker socket access, host mounts, or unrelated volumes/databases; do not configure secrets unless strictly required and scoped. Preserve security headers and noindex until origin/indexing approval. No DNS change or launch is included. Any work outside this website deployment boundary remains forbidden absent separate approval recorded in the decision log. No VPS purchase or rental is planned.
 
 ## 13. Troubleshooting
 

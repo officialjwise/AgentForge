@@ -35,7 +35,7 @@ The platform separates four trust domains. Details, identities, crossings and re
 | Development | Developer workstations, the local Linux lab, CI for AgentForge itself, test fixtures | Use production secrets, production data or production identities |
 | Evidence | Ingestion, evidence store and vault, custody records, signing and verification keys | Be writable by deployment or administration identities; allow AI agents to mutate or delete evidence |
 
-The existing Hostinger KVM 4 server that runs Coolify belongs to none of these domains. It is excluded from AgentForge entirely (see [docs/operations/environment-matrix.md](docs/operations/environment-matrix.md)).
+The existing Hostinger KVM 4 server running Coolify is not a general AgentForge trust domain. DEC-OPS-01 permits only the public website in an isolated Coolify application. Platform/backend workloads, customer data, privileged execution and security testing remain excluded; the website receives no Docker socket, host mounts, unrelated volumes, databases or cross-application access (see [environment matrix](docs/operations/environment-matrix.md)).
 
 ## 4. Logical architecture
 

@@ -13,7 +13,7 @@ This roadmap restates the build order and exit gates from [CLAUDE.md](CLAUDE.md)
 - Each session executes one assigned phase or subphase, merges eligible in-scope PRs under the delivery policy in [CONTRIBUTING.md](CONTRIBUTING.md), reports actual results and **stops at the phase boundary**.
 - Results are reported as PASS, FAIL, BLOCKED, NOT RUN or NOT APPLICABLE. Mock, Linux compile-only and live lab results are reported separately. A live gate stays open until real evidence exists; it is recorded as blocked, never passed.
 - Portable work (Phase 0A, 0B, portable parts of Phases 1 and 2, and unrelated independent components) may proceed without the Linux lab. Live kernel gates require the authorized local lab ([docs/operations/linux-validation.md](docs/operations/linux-validation.md)).
-- No phase grants access to the existing Coolify production VPS, paid resources, public deployment, live billing or real secrets.
+- No phase grants general access to the existing Coolify production VPS. DEC-OPS-01 separately approves public website deployment only; no phase may deploy platform/backend services or conduct testing there. Paid resources, DNS changes, live billing and real secrets still require applicable approval.
 - Dependencies can be refined through an ADR. Any overlap between phases (for example starting 3A while Phase 2 is still open) requires the owner's explicit authorization.
 
 ## 2. Phase dependency graph
