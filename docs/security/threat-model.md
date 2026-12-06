@@ -1,0 +1,411 @@
+# AgentForge threat model
+
+| Field | Value |
+|---|---|
+| Version | 0.1 (initial) |
+| Status | Draft; owner review pending; reviewed at every phase gate and fully in Phase 13 |
+| Date | 2026-12-06 |
+| Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
+| Method | Asset and actor inventory, trust boundaries, STRIDE per boundary and per module, named threats from `CLAUDE.md` section 8, mitigation register with owning phase, residual risk |
+| Related | [SRS-AF-001](../srs/SRS-AF-001.md), [API conventions](../api/conventions.md), [trust domains](../architecture/trust-domains.md), [ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md), [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md), [ADR-0010](../adr/ADR-0010-commerce-entitlements-and-billing-boundary.md), [ADR-0011](../adr/ADR-0011-release-distribution-and-signing.md) |
+
+> **Scope note.** On 2026-12-06 only the Phase 0A public website exists as code. Section 9 covers it in detail. Everything else in this document analyzes the planned architecture so that mitigations are designed in from the first commit; no mitigation listed for a later phase exists yet. Each phase prompt must update this document with a slice threat model and mark mitigations Implemented or Verified only with evidence, using the same status vocabulary as the [traceability matrix](../traceability/matrix.md).
+
+## 1. Scope and assumptions
+
+In scope: all AgentForge surfaces, services, native components, data stores, build and release pipelines, the development environment (owner workstation, cloud sessions, CI, the `agentforge-lab` VM) and third-party providers AgentForge depends on.
+
+Out of scope as an attack target, and never touched by AgentForge work: the existing Hostinger KVM 4 VPS running Coolify and production applications. It appears in the diagram only as an excluded system.
+
+Working assumptions (revisited each phase):
+
+- Providers (GitHub, Anthropic, Google, AWS, the future payment provider, the future identity provider) operate their services as documented, but any single response or webhook may be forged, replayed, delayed or malformed.
+- Customer repositories, issues, web pages, documents and MCP tool output may contain malicious instructions (indirect prompt injection).
+- Model output is untrusted input. It can be wrong, manipulated or adversarial.
+- A monitored host can be compromised. A fully compromised host or kernel can falsify or suppress events (section 8).
+
+## 2. Assets
+
+| ID | Asset | Class | Why it matters |
+|---|---|---|---|
+| A-01 | AgentForge source code and build pipeline | C1 | Integrity of everything shipped; proprietary value |
+| A-02 | Customer repositories, branches, PRs and source code | C2 | Customer IP; tampering leads to supply-chain compromise downstream |
+| A-03 | Credentials: provider API keys, GitHub App private key and installation tokens, OIDC client secrets, cloud credentials, webhook secrets | C4 | Direct takeover of integrations and spend |
+| A-04 | Signing keys: evidence signing, collector enrollment, release and update signing, Apple/Windows code signing | C4 | Forged evidence or malicious releases trusted by verifiers and clients |
+| A-05 | Evidence records, batches, checkpoints and the vault | C3 | Core differentiator; loss or tampering destroys investigative value |
+| A-06 | Chain-of-custody and audit logs | C3 | Accountability and non-repudiation |
+| A-07 | Identity data: users, memberships, roles, sessions, tokens | C2/C4 | Authorization basis for every action |
+| A-08 | Policies, approvals and nonces | C2 | Gate every consequential action |
+| A-09 | Model prompts, outputs, run transcripts, scratchpads, artifacts | C2/C3 | Customer IP and possibly secrets or personal data |
+| A-10 | Execution workspaces and sandboxes | C2 | Run untrusted code; must contain it |
+| A-11 | Entitlement, subscription, usage and billing state | C2 | Revenue integrity; customer trust |
+| A-12 | Release artifacts, update manifests, SBOMs and checksums | C0 after release, C1 before | Installed on customer machines |
+| A-13 | Public website and public docs content, brand | C0 | Reputation; accuracy of public claims |
+| A-14 | Owner workstation, `agentforge-lab` VM, lab SSH key (passphrase-protected) | C1/C4 | Development environment integrity |
+| A-15 | Availability of the control plane, runtime and ingestion | n/a | Service continuity; evidence completeness |
+
+## 3. Actors
+
+| ID | Actor | Capability assumed | Typical goals |
+|---|---|---|---|
+| T-A1 | External attacker | Internet access, scanning, credential stuffing, phishing | Account takeover, data theft, abuse of compute |
+| T-A2 | Malicious or compromised tenant user | Valid account in one tenant | Tenant escape, privilege escalation, free compute |
+| T-A3 | Indirect prompt injector | Controls content an agent reads (repo files, issues, web pages, documents) | Make an agent exfiltrate secrets, push malicious code, approve itself |
+| T-A4 | Malicious or compromised MCP server or tool | Returns arbitrary tool metadata and results | Tool poisoning, schema swaps, token theft, cross-tenant context |
+| T-A5 | Compromised dependency or maintainer | Ships malicious package, action or upstream change | Code execution in CI, builds or clients |
+| T-A6 | Compromised execution workload | Runs inside a sandbox or monitored host | Sandbox escape, collector tampering, false evidence |
+| T-A7 | Compromised collector or host kernel | Root or kernel control on a monitored host | Falsify or suppress events, spoof another collector |
+| T-A8 | Malicious insider (J-Wise operator or tenant admin) | Legitimate elevated access | Alter evidence, read other tenants' data, grant entitlements |
+| T-A9 | Payment fraudster | Controls a client and can replay or forge requests | Obtain paid entitlements without paying |
+| T-A10 | Release tamperer | Network position or storage access | Serve malicious installers or updates |
+| T-A11 | Denial-of-service actor | Botnet or expensive requests | Exhaust compute, budgets or ingestion |
+| T-A12 | AgentForge's own agents | Model-driven behavior with granted tools | Exceed scope through error or manipulation |
+
+## 4. Trust boundaries
+
+```mermaid
+flowchart LR
+    subgraph PUB["Public internet"]
+        VIS["Visitor browser"]
+        ATK["Untrusted content: repos, issues, web pages"]
+    end
+    subgraph EDGE["Public plane"]
+        WEB["Public website (static)"]
+        DOCS["Public docs, status, downloads"]
+    end
+    subgraph DEV["User devices"]
+        CLI["Forge CLI / Forge IDE / Extension"]
+        BROW["Forge Web and portal in browser"]
+    end
+    subgraph CP["Control plane"]
+        GW["API gateway and identity"]
+        ORCH["Orchestrator, harness, memory"]
+        POL["Policy and approval"]
+        MGW["Model gateway"]
+        MCPG["MCP gateway"]
+        BILL["Entitlements and billing module"]
+    end
+    subgraph EXT["External providers"]
+        LLM["Anthropic / Google APIs"]
+        GH["GitHub"]
+        PAY["Payment provider"]
+        IDP["OIDC identity provider"]
+    end
+    subgraph EXE["Execution plane"]
+        RT["Runtime broker"]
+        SBX["Sandboxed workspaces, terminal, browser"]
+    end
+    subgraph HOST["Monitored Linux host"]
+        WL["Workload"]
+        SEN["ForgeSensor (kernel eBPF + userspace)"]
+    end
+    subgraph FOR["Forensic plane"]
+        ING["Evidence ingestion"]
+        VLT["Vault, custody, provenance"]
+    end
+    subgraph REL["Release plane"]
+        SIGN["Signing service / KMS"]
+        STORE["Artifact storage / CDN"]
+    end
+    subgraph DEVENV["Development environment"]
+        MAC["Owner Mac + VS Code + Claude Code"]
+        LAB["agentforge-lab VM (loopback SSH)"]
+        CI["GitHub Actions (nonprivileged)"]
+    end
+    COOL["Coolify production VPS (EXCLUDED, no connection)"]
+
+    VIS -->|"TB-01"| WEB
+    CLI -->|"TB-02"| GW
+    BROW -->|"TB-02"| GW
+    GW --> ORCH
+    ORCH -->|"TB-03"| MGW
+    MGW -->|"TB-04"| LLM
+    ORCH --> POL
+    POL -->|"TB-05"| MCPG
+    MCPG -->|"TB-04"| GH
+    ATK -->|"TB-06"| SBX
+    POL -->|"TB-07"| RT
+    RT --> SBX
+    SBX -->|"TB-08"| WL
+    SEN -->|"TB-09"| ING
+    ORCH --> ING
+    ING --> VLT
+    BILL -->|"TB-10"| PAY
+    GW -->|"TB-04"| IDP
+    SIGN -->|"TB-11"| STORE
+    STORE -->|"TB-11"| CLI
+    MAC -->|"TB-12"| LAB
+    MAC -->|"TB-12"| CI
+```
+
+| ID | Boundary | Crossing |
+|---|---|---|
+| TB-01 | Visitor browser to public website | Anonymous HTTP; static content only |
+| TB-02 | Clients to control plane | Authenticated API calls, SSE, browser-based desktop authorization |
+| TB-03 | Orchestrator to model gateway | Prompts, tool schemas, model output (untrusted) |
+| TB-04 | Control plane to external providers | Outbound API calls with credentials; inbound webhooks |
+| TB-05 | Policy service to MCP gateway and tools | Approved, bound tool invocations and their results |
+| TB-06 | Untrusted content into agent context and sandboxes | Repository files, issues, web pages, tool output |
+| TB-07 | Control plane to runtime and backends | Run creation, credentials brokering, workspace lifecycle |
+| TB-08 | Sandbox to host kernel | Untrusted code execution |
+| TB-09 | Collector to evidence ingestion | Signed event batches over mTLS from enrolled collectors |
+| TB-10 | Commerce module to payment provider | Hosted checkout redirects, provider API, signed webhooks |
+| TB-11 | Release signing and storage to user devices | Installers, update manifests, checksums |
+| TB-12 | Owner workstation to lab and CI | SSH to a loopback-only VM; Git pushes; CI jobs on pull requests |
+
+## 5. STRIDE per boundary
+
+S = spoofing, T = tampering, R = repudiation, I = information disclosure, D = denial of service, E = elevation of privilege. Phase = where the mitigation is built.
+
+| Boundary | STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|---|
+| TB-01 | T, I | Script injection or third-party script compromise on the website | Static content, no third-party scripts or requests, strict CSP (section 9) | 0A |
+| TB-01 | S | Misleading claims or fake download links on the website | Honest availability labels, no download links before signed releases, content tests | 0A |
+| TB-02 | S | Stolen or replayed tokens; phishing of CLI login | OIDC with PKCE, short-lived tokens, audience checks, browser-based desktop authorization, refresh rotation | 3B |
+| TB-02 | E | Client claims a broader mode, role or tenant | Server-side authorization; modes enforced as server scope sets; tenant from identity | 3B, 5A |
+| TB-02 | R | User denies approving an action | Approvals bound to identity, action and nonce; tamper-evident audit | 5A |
+| TB-03 | T, E | Model output requests out-of-scope tools or injected escalation | Schema validation, deterministic policy before execution, no self-granted privileges | 5A, 6B |
+| TB-03 | I | Secrets or other tenants' data placed into prompts | Tenant-scoped retrieval, secret exclusion in indexing, redaction | 6C |
+| TB-04 | S, T | Forged or replayed webhooks (GitHub, payment) | Signature verification on raw body, timestamp tolerance, delivery ID dedupe, persist before ack | 5B, 10B, 14C |
+| TB-04 | I | Provider keys leaked through logs or clients | Keys server-side only, secret manager, redaction, client bundle scans | 6A |
+| TB-04 | D | Provider outage or rate limiting stalls runs | Timeouts, bounded retry, explicit failure states, visible policy-approved fallback | 6A |
+| TB-05 | T | Tool schema swapped after approval (rug pull) | Pin tool metadata and versions; approval binds schema version and normalized arguments; re-evaluate before execution | 5A |
+| TB-05 | E | MCP server receives user bearer tokens and reuses them | No token passthrough; scoped downstream credentials; audience validation | 5A |
+| TB-06 | T, E | Indirect prompt injection in repository or web content | Content treated as data; policy independent of model; approvals for consequential actions; injection test fixtures | 5A, 6B, 6E |
+| TB-07 | S | Spoofed backend or rogue worker enrollment | Mutual authentication, enrollment, certificate rotation, remote URL untrusted until verified | 4D |
+| TB-07 | I | Credentials copied between backends | Secret broker, short-lived scoped credentials, no silent migration | 4C, 4D |
+| TB-08 | E | Sandbox escape by hostile code | Isolation defaults (non-root, read-only root, no Docker socket, egress deny, quotas); containers not trusted alone; VM/microVM where validated | 4C |
+| TB-08 | D | Resource exhaustion by workloads | Quotas, hard timeouts, process-group cleanup | 4B, 4C |
+| TB-09 | S | Collector impersonation or cross-tenant event spoofing | Enrolled collector identity with mTLS, tenant from enrollment, signature verification | 1D, 2A |
+| TB-09 | T, R | Events altered, deleted or reordered in transit or storage | Per-source hash chains, signed batches, anchored checkpoints, append-only ingestion | 2A, 2B |
+| TB-09 | D | Event floods or backpressure causing loss | Bounded buffers, explicit loss policy, drop counters, spool, rate limits | 1D |
+| TB-10 | S, E | Entitlement granted from redirect or client claim | Server-authoritative entitlements only after verified provider state | 14C |
+| TB-10 | I | Card data exposure | Hosted or tokenized checkout; AgentForge never receives card data | 14C |
+| TB-11 | T | Malicious installer or update served | Code signing and notarization, signed update manifests, checksums, revocation | 12C, 14D |
+| TB-11 | S | Downgrade to a vulnerable version | Monotonic version checks, manifest expiry, authorized rollback only | 14D |
+| TB-12 | E | Cloud session or CI gains access to the lab or production | Lab reachable only via the Mac's loopback alias; no privileged CI runner; Coolify host excluded | 0B |
+| TB-12 | T | Malicious dependency executes in CI with write tokens | Least-privilege workflow tokens, pinned actions by SHA, no secrets on untrusted PRs | 0A, 0B |
+
+## 6. STRIDE per major module
+
+Each table lists the most significant threat per STRIDE category, its mitigation and the phase that builds the mitigation. Every phase prompt expands its module's table into a slice threat model.
+
+### 6.1 ForgeSensor
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Another process or host impersonates the collector | Enrolled collector identity, mTLS, per-collector signing keys, tenant bound at enrollment | 1D |
+| T | Monitored workload tampers with collector process, config or spool | Collector runs outside the workload's cgroup and user; spool encrypted with bounded size; config version and binary digest reported | 1D |
+| R | Collector denies having emitted or dropped events | Sequence numbers, heartbeats, drop counters, signed batches | 1B, 1D |
+| I | Capture of secrets, command arguments, file contents or payloads | Allowlisted cgroups only; metadata only; no payloads; redaction before transport | 1C |
+| D | Event floods or ring buffer overflow; kernel path blocked | Bounded ring buffer, explicit drop policy and counters, never block the kernel path | 1B, 1D |
+| E | Loader runs with excessive privileges | `CAP_BPF` and `CAP_PERFMON` where sufficient; justified exceptions; privileged loader separated from unprivileged processing | 1B |
+
+### 6.2 ForgeForensics and evidence vault
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Forged batches from unenrolled sources | Signature verification at ingestion against enrolled keys; reject unknown key IDs | 2A, 2B |
+| T | Alteration, deletion or reordering of stored evidence | Append-only storage, per-source hash chains, externally anchored checkpoints, Object Lock in production | 2B, 9B |
+| R | Investigator denies accessing or exporting evidence | Tamper-evident custody log of every access and export | 2B |
+| I | Over-broad evidence access across cases or tenants | Case-scoped authorization, tenant-scoped storage, audited reads, redacted exports | 2B, 3B |
+| D | Ingestion overload causes silent loss | Backpressure, rate limits per collector, gaps recorded explicitly | 2B |
+| E | Admin or AI agent mutates evidence | No evidence mutation or deletion tool for agents; separate writer, reader and admin identities; Object Lock | 5C, 9B |
+
+### 6.3 Identity and control plane
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Token theft, session fixation, credential stuffing | OIDC, PKCE, MFA via identity provider, short-lived tokens, refresh rotation | 3B |
+| T | Request tampering, mass assignment | Strict schema validation with `additionalProperties: false`, ETags | 3A |
+| R | Disputed administrative actions | Structured, tamper-evident audit records with request IDs | 3B |
+| I | Cross-tenant reads, IDOR, verbose errors | Tenant from identity, 404 across tenants, Problem Details without internals | 3B |
+| D | Expensive queries, unbounded lists | Cursor pagination with limits, rate limits, quotas | 3A |
+| E | Role escalation through user-supplied IDs | RBAC/ABAC evaluated server-side; IDs never authorize; authorization matrix tests | 3B |
+
+### 6.4 ForgeCore: model gateway, harness, memory, index
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Spoofed provider responses through misconfigured endpoints | Official SDKs, TLS, configured endpoints only | 6A |
+| T | Prompt injection changes plans or tool arguments | Policy decisions independent of model; schema validation; approvals for consequential actions | 6B |
+| R | Unclear who or what initiated an action | Run, step, attempt, tool call, policy and approval IDs recorded and linked to evidence | 6B |
+| I | Secrets or other tenants' code in context or prompts | Tenant-scoped retrieval, secret exclusion, redaction, no hidden reasoning capture | 6A, 6C |
+| D | Runaway loops, token or cost exhaustion | Step, token, time, cost and concurrency limits; budgets; cancellation | 6A, 6B |
+| E | Model output grants itself tools or broader scopes | Capability grants are server-side; no model instruction can change them | 5A, 6B |
+
+### 6.5 ForgeMCP and Git
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Malicious server impersonates a trusted one | Pinned server identity and tool metadata; allowlisted remote servers | 5A |
+| T | Tool definition changes after approval; path traversal through tool args | Approval binds schema version and normalized arguments; restricted roots; symlink resolution | 5A |
+| R | Merge or push without attributable approval | Head SHA and checks bound to merge; provider response and commit SHA recorded | 5B |
+| I | Token passthrough to third-party servers | No arbitrary bearer forwarding; scoped downstream credentials | 5A |
+| D | Slow or hanging tools block runs | Timeouts, cancellation, bounded payloads | 5A |
+| E | Agent approves its own PR or bypasses branch protection | GitHub App permissions; branch protection enforced; separate user and app identities; no force-push by default | 5B |
+
+### 6.6 ForgeRuntime, ForgeTerminal and ForgeBrowser
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Rogue backend enrolls; DNS rebinding to internal services | Mutual authentication; SSRF protections on redirects and DNS resolution | 4D, 6E |
+| T | Shell injection through command construction | argv invocation by default; explicit shell mode recorded | 4B |
+| R | Disputed command execution | Exit status, duration, output references and truncation recorded per invocation | 4B |
+| I | Host cookies, files or cloud credentials exposed to agents | Ephemeral browser contexts; no host mounts beyond workspace; no ambient credentials | 4C, 6E |
+| D | Fork bombs, output floods, orphaned processes | Quotas, bounded output, process groups, cleanup tests | 4B, 4C |
+| E | Container escape; Docker socket abuse | No Docker socket; non-root; read-only root; containers not trusted alone for hostile code | 4C |
+
+### 6.7 ForgeArtifacts and previews
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Preview content imitates control-plane UI to phish approvals | Separate sandboxed preview origin; clear origin indicators | 7C |
+| T | Approved artifact edited without invalidating approvals | Approvals bound to revision and hash; dependent approvals invalidated | 7A |
+| R | Disputed approval of a design | Review history with identities and revisions | 7A |
+| I | Untrusted HTML reads tokens from privileged webview | Restrictive CSP, no credentials on preview origin, never execute untrusted HTML in privileged contexts | 7C, 11B, 12B |
+| D | Oversized artifacts or render bombs | Size limits, render timeouts | 7A |
+| E | Script in a preview performs actions as the user | Preview origin has no control-plane session | 7C |
+
+### 6.8 ForgeShield and investigation
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Forged findings or alerts | Findings carry source and evidence references; scanner identity recorded | 8A |
+| T | AI investigator alters conclusions or evidence | Read-only case scope; reports must cite evidence IDs; deterministic timeline available without LLM | 8B |
+| R | Disputed containment action | Separate scoped approval for every response action; audited | 8A |
+| I | Case data exposed beyond case members | Case-scoped authorization; redacted exports | 8B |
+| D | Alert storms hide real incidents | Rule tuning, deduplication, review queues | 8A |
+| E | Autonomous destructive containment | Prohibited; every action requires approval and preserves evidence | 8A |
+
+### 6.9 ForgeDeploy and cloud
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Pipeline impersonation to obtain cloud credentials | GitHub OIDC with scoped trust policies; no static keys | 9A |
+| T | Artifact swapped between build and deploy | Build once; promote by signed digest; provenance verification | 9A |
+| R | Unattributed infrastructure change | Terraform plan hash, approval and cloud request IDs recorded | 9B |
+| I | Terraform state or logs leak secrets | Encrypted, locked remote state with scoped access; redaction | 9B |
+| D | Runaway cloud spend | Budget alerts, cost limits, idle teardown, no automatic spending | 9B |
+| E | Customer pipeline credentials cross tenants | Separate pipelines and credentials per tenant and environment | 9A |
+
+### 6.10 Automations
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Forged webhook triggers an automation | Signature verification, replay window, delivery ID dedupe | 10B |
+| T | Automation edited to broaden scope | Versioned records; review; agents cannot broaden schedules or scopes | 10B |
+| R | Disputed automated action | Actor, trigger, configuration revision, input and output hashes, approvals recorded | 10B |
+| I | Untrusted payload content leaks into privileged prompts | Payload isolation and validation; content treated as data | 10B |
+| D | Missed or duplicated schedules, retry storms | Timezone and missed-run policy; bounded retries; DLQ | 10B |
+| E | Automation sends messages, merges or deploys without approval | Approval policy enforced for every external action | 10B |
+
+### 6.11 Commerce and entitlements
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Forged payment webhooks; client claims a paid plan | Signed webhooks; entitlements only from verified provider state | 14C |
+| T | Tampered plan, price or quantity in checkout requests | Prices and plans resolved server-side; provider-hosted checkout | 14C |
+| R | Customer disputes charges or seat changes | Audited billing actions; reconciliation records | 14C |
+| I | Card data or invoices exposed | No card data handled; invoices scoped by billing RBAC | 14C |
+| D | Webhook floods or provider outage | Persist before ack; durable jobs; reconciliation catches missed events | 14C |
+| E | Engineering role changes billing; operator grants free entitlements | Billing RBAC separate from engineering roles; admin actions least-privilege and audited | 14C |
+
+### 6.12 Release distribution and clients
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Fake download site or unsigned look-alike installer | Code signing and notarization; checksums published from the official site; no downloads until signed | 12C, 14D |
+| T | Compromised CDN serves altered artifact or manifest | Clients verify signatures and checksums; signed manifests with expiry | 14D |
+| R | Unclear which build a customer runs | Versioned manifests, SBOM and provenance per build | 12C, 14D |
+| I | Signing keys or registry credentials leak via CI or clients | Keys in KMS or HSM-backed services; never in source or client apps | 12C, 14D |
+| D | Update server outage blocks security fixes | Documented offline install path; staged rollout | 14D |
+| E | Malicious extension through an unauthorized marketplace | Approved private registry or Open VSX under its terms; extension allowlists for enterprise | 11B, 12A |
+
+## 7. Named threats from CLAUDE.md section 8
+
+| ID | Threat | Example attacks | Mitigations | Owning phases | Verification | Residual risk |
+|---|---|---|---|---|---|---|
+| TH-01 | Malicious prompts and MCP tools | Injected instructions in a README telling the agent to print environment variables; an MCP server that changes a tool's schema after approval; tool output asking for broader scopes | Content treated as data; deterministic policy before every consequential action; approvals bound to schema version, normalized arguments and nonce; pinned servers; no token passthrough; egress policy | 5A, 6B, 6E | Injection fixtures in tool results and fetched pages; schema-change and replay tests (FR-MCP-002, FR-POL-002, NFR-POL-001) | Models can still produce harmful but in-scope actions; approvals and review remain necessary |
+| TH-02 | Compromised dependencies | Malicious npm, PyPI, Go or vcpkg package; compromised GitHub Action; typosquatting | Lockfiles with exact versions; no `latest`; dependency and SBOM scanning; actions pinned by SHA; least-privilege CI tokens; owner approval for new licenses; minimal dependency sets | 0A, 0B, 9A | CI audit and SBOM jobs; license inventory check (FR-SEC-003, FR-SEC-004) | Zero-day malicious releases can pass scanners before disclosure |
+| TH-03 | Agent credential misuse | Agent uses a GitHub token to push to an unrelated repo; leaked provider key used for spend | Short-lived, scoped credentials from a broker; GitHub App installation tokens; keys never in clients or logs; spend limits | 4C, 5B, 6A, 14C | Credential scope and expiry tests (FR-RUN-005, FR-GIT-001) | Misuse within the granted scope during the token lifetime |
+| TH-04 | Untrusted generated code | Generated code with a backdoor or vulnerable dependency; code that attacks the sandbox when tests run | Generated code runs only in isolated sandboxes; review gates; SAST/SCA/secret scanning; human review for high-risk changes | 4C, 7B, 8A | Isolation tests; scanner fixtures; review policy tests | Subtle logic flaws can pass automated review |
+| TH-05 | Tenant escape | IDOR on API; cache key collision; queue consumer processing another tenant's event; shared sandbox kernel exploit | Tenant from identity; tenant in storage, cache and queue keys; 404 across tenants; per-run isolation; VM/microVM for hostile code where validated | 3B, 4C | Authorization matrix and cross-tenant suites (NFR-IDN-002) | Kernel-level escape from container-only isolation |
+| TH-06 | Backend spoofing | Attacker registers a remote backend URL pointing at internal services; rogue worker claims a run | Mutual authentication; enrollment; remote URL untrusted until verified; SSRF protections | 4D | Forged certificate and SSRF fixtures (FR-RUN-006) | Compromise of an enrolled backend's keys |
+| TH-07 | Tampered or deleted events | Insider deletes evidence rows; attacker edits a batch in object storage; collector drops events selectively | Hash chains, signed batches, anchored checkpoints, append-only ingestion, Object Lock in production, custody log | 2A, 2B, 9B | Controlled alteration suite (NFR-FOR-002) | Deletion before first signing on a compromised source cannot be detected, only suspected from gaps |
+| TH-08 | Process and container churn | PID reuse attributes an event to the wrong process; short-lived containers vanish before lookup | PID plus start time plus boot ID; cgroup IDs; explicit `unknown` attribution instead of guesses | 1B, 1D | PID reuse and churn fixtures (FR-SEN-011) | Very short-lived processes may be attributed as `unknown` |
+| TH-09 | Clock skew | Host clock wrong or manipulated; events from different sources appear out of order | Monotonic time with boot ID; clock source and sync state fields; uncertainty intervals; no global ordering; time proximity never attribution | 1B, 2C | Clock-skew fixtures in timeline tests (FR-FOR-008) | Large undetected skew widens uncertainty and reduces correlation precision |
+| TH-10 | Compromised collectors | Root attacker modifies the collector or unloads eBPF programs; replays old batches | Enrolled identity and keys; binary digest and config version reporting; heartbeats; sequence gaps; replay detection | 1D, 2A, 2B | Heartbeat absence and replay tests | A compromised collector with its keys can sign false events (section 8) |
+| TH-11 | Insider abuse | Operator grants entitlements, reads tenant data or alters evidence | Least privilege; separation of duties; audited admin surface; separate evidence account and KMS; Object Lock | 3B, 9B, 14C | Admin audit tests (FR-COM-010); access reviews in Phase 13 | Colluding insiders with KMS admin and storage admin rights |
+| TH-12 | Denial of service | Request floods; expensive agent runs; event floods; webhook storms | Rate limits; quotas; budgets and hard spend limits; bounded buffers; persist-before-ack with async processing | 3A, 1D, 6A, 14C | Load and chaos tests in Phase 13 (FR-ENT-004) | Volumetric attacks require provider-level protection (to be planned with the AWS edge in Phase 9) |
+| TH-13 | Supply-chain compromise of AgentForge releases | Malicious change in a release build; compromised signing key; malicious Code - OSS upstream change | Reviewed merges; build provenance (SLSA, in-toto); Sigstore/Cosign; keys in KMS/HSM; pinned upstream with patch queue and security review; SBOM | 9A, 12A, 12C, 14D | Provenance verification; manifest security suite (NFR-REL-002) | Compromise of the build platform itself |
+
+## 8. Residual risks
+
+These risks remain after the mitigations above. They must be stated in product documentation and case reports, not hidden.
+
+| ID | Residual risk | Consequence | Handling |
+|---|---|---|---|
+| R-01 | A fully compromised host or kernel can falsify or suppress events, including those of ForgeSensor. | Evidence from that host may be incomplete or false. | Corroborate with independent sources (Git provider, CI attestations, cloud audit); report coverage and gaps; never claim completeness. |
+| R-02 | Signing cannot make a dishonest source truthful. A valid signature proves which key signed, not that the content is true. | Signed false events from a compromised collector verify as authentic. | Keep integrity, authenticity and truthfulness distinct in the evidence contract and in reports. |
+| R-03 | Hashes and chains detect alteration after signing but cannot prove that every event was captured. | Omission before signing is undetectable except through gaps and missing heartbeats. | Report gaps as possible omission, not proof (FR-FOR-008). |
+| R-04 | Time proximity is not attribution; clock uncertainty limits ordering across sources. | Timelines may show competing explanations. | Partial ordering with uncertainty; investigator review. |
+| R-05 | Model output can be wrong while staying within granted scope. | Incorrect code or analysis can reach review. | Tests, review gates, human approval for high-risk changes; no marketing of guaranteed correctness. |
+| R-06 | Container isolation shares the kernel; VM, microVM and gVisor isolation are unverified on the current lab. | Kernel exploits can escape container-only sandboxes. | Capability-aware backends; no silent downgrade; hostile-code workloads only where validated isolation exists. |
+| R-07 | The development vault has weaker guarantees than production storage. | Development evidence is not suitable for real investigations. | Label it clearly; production uses Object Lock in a separate account. |
+| R-08 | Live Linux validation covers one ARM64 lab VM; x86-64 live behavior, CO-RE relocation across kernels and BPF LSM enforcement are unverified. | Unknown behavior on untested targets. | Support matrix lists only validated targets; others fail closed or are labeled unsupported. |
+| R-09 | Colluding insiders with administrative rights over keys and storage. | Undetected evidence manipulation is possible. | Separation of duties, external anchoring, separate evidence account; documented as residual. |
+| R-10 | Dependence on third-party providers (GitHub, model providers, payment provider, cloud). | Outages or provider compromise affect AgentForge. | Explicit failure states, reconciliation, provider-independent interfaces. |
+| R-11 | Upstream Code - OSS vulnerabilities between upstream fix and Forge IDE release. | Exposure window for IDE users. | Documented security-update process with target response times set in Phase 12. |
+| R-12 | AgentForge provides forensic readiness, not legal admissibility. | Evidence may not meet a given court's standards. | No admissibility claims; documented custody; review by qualified investigators. |
+
+## 9. Phase 0A public website
+
+This section covers what exists now: `apps/website` (Next.js App Router, React, TypeScript strict, Tailwind CSS v4) and `packages/ui` (design tokens), built with pnpm, tested with Vitest and Playwright, previewed locally at `http://localhost:3000`. There is no backend, database, authentication, form handling, analytics or external deployment in Phase 0A.
+
+### 9.1 Assets and attack surface
+
+| Asset | Exposure in 0A |
+|---|---|
+| Website content and brand (A-13) | Rendered locally for owner review; not publicly deployed |
+| Repository and CI (A-01) | Private GitHub repository; CI runs on pull requests |
+| Developer workstation (A-14) | Runs `pnpm install`, `pnpm dev`, builds and Playwright |
+| Visitors' privacy | No data collected (FR-WEB-030) |
+
+Attack surface: the static pages and their client-side JavaScript, the Next.js production server if used for local preview, the dependency tree installed by pnpm, and the CI workflow.
+
+### 9.2 Threats and mitigations
+
+| ID | Threat | Mitigation | Requirement | Status |
+|---|---|---|---|---|
+| W-01 | Cross-site scripting through content or components | All content is static and authored in typed modules; no user input is rendered; no `dangerouslySetInnerHTML` with untrusted data; CSP limits script sources | FR-WEB-013, NFR-WEB-007 | In progress (Phase 0A) |
+| W-02 | Third-party script or font compromise; visitor tracking | No third-party requests at runtime; fonts and assets self-hosted; no analytics, trackers or embeds; test records every request | FR-WEB-029, FR-WEB-030 | In progress (Phase 0A) |
+| W-03 | Data collection without consent or fake form success | No forms, no inputs collecting personal data, no POST handlers; explanatory states instead | FR-WEB-012, FR-WEB-013 | In progress (Phase 0A) |
+| W-04 | Clickjacking and framing | `frame-ancestors 'none'` in CSP | NFR-WEB-007 | In progress (Phase 0A) |
+| W-05 | Secrets in the client bundle | No secrets exist for 0A; only public settings (site origin, indexing flag) reach the client; secret scan of source and build output | NFR-WEB-008 | In progress (Phase 0A) |
+| W-06 | Compromised or vulnerable npm dependency (including framework advisories) | Exact versions in `pnpm-lock.yaml`; minimal dependencies; dependency audit in CI; review of each new dependency; keep Next.js and React at patched releases per official security advisories (for example the React Server Components advisories published in December 2025); verify current advisories at implementation time | NFR-WEB-009 | In progress (Phase 0A) |
+| W-07 | Malicious install scripts during `pnpm install` | pnpm's default handling of dependency build scripts is reviewed in the 0A implementation; only dependencies that need build scripts are allowed to run them, and that list is reviewed | NFR-WEB-009 | In progress (Phase 0A) |
+| W-08 | Server-side request forgery through image optimization or remote resources | No remote image patterns or remote data fetching configured; all images local | FR-WEB-029 | In progress (Phase 0A) |
+| W-09 | Reliance on middleware for security decisions (past Next.js advisories included middleware bypasses) | Phase 0A has no authentication or authorization; no security decision depends on middleware | FR-WEB-001 | In progress (Phase 0A) |
+| W-10 | Misleading or false public claims (reputational and legal risk) | Typed status model; labeled concept previews; no prices, downloads, testimonials, certifications or invented domains; draft legal pages; content review in the PR; automated scans | FR-WEB-006, FR-WEB-007, FR-WEB-010, FR-WEB-011, FR-WEB-017, FR-WEB-020 | In progress (Phase 0A) |
+| W-11 | Private preview indexed by search engines | `noindex, nofollow` and `Disallow: /` by default; indexing only by explicit setting after owner approval; no external deployment in 0A | FR-WEB-028 | In progress (Phase 0A) |
+| W-12 | Fabricated domain or canonical origin | Single configurable site origin defaulting to localhost; no hard-coded production domain | FR-WEB-027 | In progress (Phase 0A) |
+| W-13 | Local dev server exposed to the network | `pnpm dev` and the local production server are used on localhost for review; binding to other interfaces is not documented or recommended | FR-WEB-036 | In progress (Phase 0A) |
+| W-14 | CI workflow abused through pull requests | Least-privilege `GITHUB_TOKEN` permissions; actions pinned by commit SHA; no secrets needed or exposed for website checks | FR-SEC-003 | In progress (Phase 0A); completed in 0B |
+| W-15 | Impersonation of third-party brands | Original wordmark and mark; no Linear, Cursor or Microsoft assets or trade dress | FR-BRD-001 | In progress (Phase 0A) |
+
+### 9.3 Accepted risks and follow-ups for 0A
+
+- If the framework requires inline scripts for hydration and nonces are not compatible with static prerendering, a script-src allowance for inline scripts may be needed. Any such exception is recorded here as an accepted risk with its reason before the 0A PR merges (NFR-WEB-007). The risk is low while the site renders no user-supplied content.
+- Security headers configured in Next.js apply when served by the Next.js server. If the site is exported statically for a future host, the same header set must be configured on that host and verified in Phase 14A.
+- Phase 14A adds identity, checkout and downloads to the website. Before that, this section is extended with authentication, CSRF, redirect and payment threats, and the website's threat level changes from static content to an authenticated application.
+
+## 10. Maintenance
+
+- Each phase prompt adds a slice threat model, updates the relevant module table, and changes the status of mitigations only with evidence.
+- Phase 13 performs a full review of this document, including an authorized penetration test in an isolated lab.
+- New residual risks require owner acknowledgment before the phase gate closes.
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-12-06 | Initial threat model: assets, actors, boundaries, STRIDE per boundary and module, named threats, residual risks, Phase 0A website section |

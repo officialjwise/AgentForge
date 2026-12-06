@@ -1,0 +1,10 @@
+node_modules
+.next
+coverage
+test-results
+playwright-report
+pnpm-lock.yaml
+CLAUDE.md
+# Long-form documentation and prompts are reviewed as prose, not reformatted.
+*.md
+docs/evidence/**

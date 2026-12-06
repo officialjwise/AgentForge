@@ -1,0 +1,203 @@
+/*
+ * AgentForge design tokens, revision 0.1 (provisional, pending owner brand approval).
+ *
+ * Framework-neutral CSS custom properties. Consumed by the public website (apps/website)
+ * today, and intended for Forge Web, the VS Code extension webviews and Forge IDE later.
+ * Do not put marketing-only values here; those live in the consuming app.
+ *
+ * Theme model: dark is the default (graphite surfaces). Light is a warm neutral theme.
+ * Select with data-theme="dark" | "light" on the root element. Contrast targets: body
+ * text >= 7:1, secondary text >= 4.5:1, borders used for meaning >= 3:1 (WCAG 2.2 AA).
+ * Measured ratios are recorded in docs/design/brand-guidelines.md.
+ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces: graphite, slightly cool. Elevation is expressed by lighter surfaces. */
+  --af-color-bg: #08090b;
+  --af-color-bg-raised: #0d0e11;
+  --af-color-surface-1: #111216;
+  --af-color-surface-2: #16171c;
+  --af-color-surface-3: #1c1d23;
+  --af-color-surface-inverse: #ededf0;
+
+  /* Lines */
+  --af-color-border: rgb(255 255 255 / 0.075);
+  --af-color-border-strong: rgb(255 255 255 / 0.13);
+  --af-color-border-focus: #9d90ff;
+
+  /* Text */
+  --af-color-text: #ededf0;
+  --af-color-text-muted: #a3a3ad;
+  --af-color-text-subtle: #84848f;
+  --af-color-text-inverse: #0b0b0d;
+
+  /* Brand accent: restrained violet. Use for emphasis, links, focus and live state only. */
+  --af-color-accent: #8f80ff;
+  --af-color-accent-strong: #a99eff;
+  --af-color-accent-soft: rgb(143 128 255 / 0.14);
+  --af-color-accent-line: rgb(143 128 255 / 0.4);
+  --af-color-on-accent: #0b0b0d;
+
+  /* Ember: secondary brand note ("forge heat"). Evidence and provenance highlights only. */
+  --af-color-ember: #f0a35e;
+  --af-color-ember-soft: rgb(240 163 94 / 0.14);
+
+  /* Semantic status */
+  --af-color-success: #5fd49b;
+  --af-color-success-soft: rgb(95 212 155 / 0.13);
+  --af-color-warning: #f2c063;
+  --af-color-warning-soft: rgb(242 192 99 / 0.13);
+  --af-color-danger: #f47b7b;
+  --af-color-danger-soft: rgb(244 123 123 / 0.13);
+  --af-color-info: #7fb0ff;
+  --af-color-info-soft: rgb(127 176 255 / 0.13);
+
+  /* Syntax (code previews) */
+  --af-syntax-keyword: #b8a9ff;
+  --af-syntax-string: #9ad6a5;
+  --af-syntax-function: #7fb0ff;
+  --af-syntax-type: #f0c27a;
+  --af-syntax-comment: #8b8c97;
+  --af-syntax-number: #f0a35e;
+  --af-diff-add-bg: rgb(95 212 155 / 0.09);
+  --af-diff-add-line: #5fd49b;
+  --af-diff-remove-bg: rgb(244 123 123 / 0.09);
+  --af-diff-remove-line: #f47b7b;
+
+  /* Effects */
+  --af-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --af-shadow-md: 0 8px 24px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
+  --af-shadow-lg: 0 32px 80px -24px rgb(0 0 0 / 0.75), 0 8px 24px -8px rgb(0 0 0 / 0.5);
+  --af-glow-accent: 0 0 0 1px rgb(143 128 255 / 0.35), 0 0 32px -6px rgb(143 128 255 / 0.45);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --af-color-bg: #f8f7f4;
+  --af-color-bg-raised: #fcfbf9;
+  --af-color-surface-1: #ffffff;
+  --af-color-surface-2: #f2f0ec;
+  --af-color-surface-3: #e9e6e0;
+  --af-color-surface-inverse: #17161a;
+
+  --af-color-border: rgb(23 20 15 / 0.09);
+  --af-color-border-strong: rgb(23 20 15 / 0.16);
+  --af-color-border-focus: #5a46db;
+
+  --af-color-text: #18171b;
+  --af-color-text-muted: #55525b;
+  --af-color-text-subtle: #6b6872;
+  --af-color-text-inverse: #f8f7f4;
+
+  --af-color-accent: #5a46db;
+  --af-color-accent-strong: #4532c4;
+  --af-color-accent-soft: rgb(90 70 219 / 0.09);
+  --af-color-accent-line: rgb(90 70 219 / 0.35);
+  --af-color-on-accent: #ffffff;
+
+  --af-color-ember: #9a4b0b;
+  --af-color-ember-soft: rgb(154 75 11 / 0.1);
+
+  --af-color-success: #176c45;
+  --af-color-success-soft: rgb(23 108 69 / 0.1);
+  --af-color-warning: #8f5f00;
+  --af-color-warning-soft: rgb(143 95 0 / 0.1);
+  --af-color-danger: #b4302f;
+  --af-color-danger-soft: rgb(180 48 47 / 0.09);
+  --af-color-info: #2a5fb8;
+  --af-color-info-soft: rgb(42 95 184 / 0.09);
+
+  --af-syntax-keyword: #5a46db;
+  --af-syntax-string: #176c45;
+  --af-syntax-function: #2a5fb8;
+  --af-syntax-type: #8f5f00;
+  --af-syntax-comment: #75727c;
+  --af-syntax-number: #9a4b0b;
+  --af-diff-add-bg: rgb(23 108 69 / 0.08);
+  --af-diff-add-line: #176c45;
+  --af-diff-remove-bg: rgb(180 48 47 / 0.07);
+  --af-diff-remove-line: #b4302f;
+
+  --af-shadow-sm: 0 1px 2px rgb(23 20 15 / 0.06);
+  --af-shadow-md: 0 8px 24px -10px rgb(23 20 15 / 0.16), 0 2px 6px rgb(23 20 15 / 0.05);
+  --af-shadow-lg: 0 32px 80px -28px rgb(23 20 15 / 0.22), 0 8px 24px -10px rgb(23 20 15 / 0.1);
+  --af-glow-accent: 0 0 0 1px rgb(90 70 219 / 0.25), 0 0 28px -8px rgb(90 70 219 / 0.3);
+}
+
+:root {
+  /* Typography. Families are set by the consuming app (it owns font loading). */
+  --af-font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --af-font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --af-text-2xs: 0.6875rem; /* 11 */
+  --af-text-xs: 0.75rem; /* 12 */
+  --af-text-sm: 0.875rem; /* 14 */
+  --af-text-base: 1rem; /* 16 */
+  --af-text-lg: 1.125rem; /* 18 */
+  --af-text-xl: 1.25rem; /* 20 */
+  --af-text-2xl: 1.5rem; /* 24 */
+  --af-text-3xl: 2rem; /* 32 */
+  --af-text-4xl: 2.5rem; /* 40 */
+  --af-text-5xl: 3.25rem; /* 52 */
+  --af-text-6xl: 4.25rem; /* 68 */
+
+  --af-leading-tight: 1.08;
+  --af-leading-snug: 1.25;
+  --af-leading-normal: 1.55;
+  --af-leading-relaxed: 1.7;
+
+  --af-tracking-display: -0.035em;
+  --af-tracking-heading: -0.022em;
+  --af-tracking-body: -0.006em;
+  --af-tracking-caps: 0.08em;
+
+  --af-weight-regular: 400;
+  --af-weight-medium: 510;
+  --af-weight-semibold: 590;
+
+  /* Spacing: 4 px base */
+  --af-space-1: 0.25rem;
+  --af-space-2: 0.5rem;
+  --af-space-3: 0.75rem;
+  --af-space-4: 1rem;
+  --af-space-5: 1.25rem;
+  --af-space-6: 1.5rem;
+  --af-space-8: 2rem;
+  --af-space-10: 2.5rem;
+  --af-space-12: 3rem;
+  --af-space-16: 4rem;
+  --af-space-20: 5rem;
+  --af-space-24: 6rem;
+  --af-space-32: 8rem;
+
+  /* Radius */
+  --af-radius-xs: 4px;
+  --af-radius-sm: 6px;
+  --af-radius-md: 8px;
+  --af-radius-lg: 12px;
+  --af-radius-xl: 16px;
+  --af-radius-2xl: 22px;
+  --af-radius-full: 9999px;
+
+  /* Layout */
+  --af-container: 1200px;
+  --af-container-wide: 1320px;
+  --af-container-prose: 720px;
+
+  /* Motion. Always pair with prefers-reduced-motion handling in the consumer. */
+  --af-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --af-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --af-duration-fast: 120ms;
+  --af-duration-base: 200ms;
+  --af-duration-slow: 360ms;
+  --af-duration-slower: 640ms;
+
+  /* Layering */
+  --af-z-header: 50;
+  --af-z-overlay: 80;
+  --af-z-toast: 90;
+}

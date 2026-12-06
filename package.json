@@ -1,0 +1,27 @@
+{
+  "name": "agentforge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AgentForge monorepo (proprietary, J-Wise Tech Solutions). See README.md.",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.13.0",
+    "pnpm": ">=10.28.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @agentforge/website dev",
+    "build": "pnpm --filter @agentforge/website build",
+    "start": "pnpm --filter @agentforge/website start",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "test:e2e": "pnpm --filter @agentforge/website test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "prettier": "3.10.2"
+  }
+}
