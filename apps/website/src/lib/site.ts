@@ -4,6 +4,13 @@
  */
 const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL?.trim() || undefined;
 
+/**
+ * The single indexing condition for the whole site: an explicit opt-in AND an approved origin.
+ * next.config.ts repeats the same two checks for the X-Robots-Tag header because it cannot import
+ * from src/. Change both together.
+ */
+const indexable = process.env.NEXT_PUBLIC_SITE_INDEXABLE === "true" && Boolean(configuredOrigin);
+
 export const site = {
   name: "AgentForge",
   owner: "J-Wise Tech Solutions",
@@ -14,7 +21,8 @@ export const site = {
   origin: configuredOrigin ?? "http://localhost:3000",
   /** True only when an approved public origin is configured. */
   hasCanonicalOrigin: Boolean(configuredOrigin),
-  indexable: process.env.NEXT_PUBLIC_SITE_INDEXABLE === "true",
+  /** True only when NEXT_PUBLIC_SITE_INDEXABLE=true and NEXT_PUBLIC_SITE_URL are both set. */
+  indexable,
   /**
    * Official social accounts. None are configured, so the footer renders none. Add an entry only
    * for an owner-approved account that actually exists.

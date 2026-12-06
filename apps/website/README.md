@@ -6,7 +6,7 @@ availability labels. It is not the authenticated Forge Web workspace.
 
 ## Run it
 
-From the repository root (Node 22.13 or newer, pnpm 10 through Corepack):
+From the repository root (Node 22.22.2 or newer on the 22 line, pnpm 10 through Corepack):
 
 ```bash
 corepack enable
@@ -42,16 +42,18 @@ None are required. Two optional variables control indexing, and both default to 
 
 | Variable | Effect |
 |---|---|
-| `NEXT_PUBLIC_SITE_URL` | Owner-approved canonical origin. Without it, no canonical URLs are emitted and the sitemap uses relative paths. |
-| `NEXT_PUBLIC_SITE_INDEXABLE` | Set to `true` only for an approved public launch. Otherwise every response carries `X-Robots-Tag: noindex, nofollow` and `robots.txt` disallows all. |
+| `NEXT_PUBLIC_SITE_URL` | Owner-approved canonical origin. Without it, no canonical URLs are emitted, and `sitemap.xml` and metadata fall back to the local preview origin `http://localhost:3000`. |
+| `NEXT_PUBLIC_SITE_INDEXABLE` | Set to `true` only for an approved public launch, together with `NEXT_PUBLIC_SITE_URL`. Indexing needs both: otherwise every response carries `X-Robots-Tag: noindex, nofollow`, every page has a `noindex` robots meta tag and `robots.txt` disallows all. The condition lives in `src/lib/site.ts` and is repeated in `next.config.ts`. |
 
 ## Routes
 
 Home, `/product` with agents, ide, cli, cloud, devsecops and forensics sub-pages, `/enterprise`,
 `/pricing`, `/download`, `/docs` (8 pages with client-side search, including `/docs/api`),
 `/changelog`, `/blog` (2 posts), `/company`, `/contact`, `/support`, `/signin`, `/early-access`,
-`/trust`, `/status`, `/legal/privacy`, `/legal/terms`, `/legal/notices` and an internal `/brand`
-page that is not linked or indexed. The full registry lives in `src/content/routes.ts`; the site
+`/trust`, `/status`, `/legal/privacy`, `/legal/terms`, `/legal/notices` and a `/brand` page with
+the provisional brand guidelines. `/brand` is linked from the footer's Resources group for the
+owner design review, but it is always `noindex`, left out of the sitemap and disallowed in
+`robots.txt` after launch; Phase 14A decides whether it stays linked. The full registry lives in `src/content/routes.ts`; the site
 map is in `docs/commerce/site-map.md`.
 
 ## Concept previews
@@ -71,6 +73,22 @@ visible label.
 Every auto-playing preview has a pause control, pauses offscreen and shows a complete static state
 under `prefers-reduced-motion` or without JavaScript. The component inventory is in
 `docs/design/component-inventory.md`.
+
+## Client components
+
+Every route is prerendered as static HTML. Client-side JavaScript exists only for the components
+below (NFR-WEB-006). Everything else is a server component.
+
+| Area | Client components | Why it needs the browser |
+|---|---|---|
+| Layout | `layout/SiteHeader.tsx`, `layout/ThemeToggle.tsx`, `layout/InteractionLayer.tsx`, `ui/MotionToggle.tsx` | Mobile menu, theme choice stored in `localStorage`, pointer effects and scroll reveals, motion preference |
+| Error boundary | `app/error.tsx` | Next.js requires error boundaries to be client components |
+| Demos | `demos/AgentOrbit.tsx`, `ApprovalDemo.tsx`, `BackendSwitcher.tsx`, `CliDemo.tsx`, `DeviceShowcase.tsx`, `EvidenceTimeline.tsx`, `LifecycleDemo.tsx`, `PipelineTerminal.tsx`, `design-studio/DesignStudioDemo.tsx`, `forensics/ForensicsShowcase.tsx`, `forensics/InvestigationWorkbench.tsx`, `forensics/SensorConsole.tsx`, `forge-ide/ForgeIdeDemo.tsx` | Local UI state, tabs and timed story steps |
+| Docs | `docs/DocsSearch.tsx`, `docs/DocsSidebar.tsx` | Client-side search over the prerendered docs index, active-page highlighting |
+| Download | `download/DownloadSelector.tsx` | Platform and architecture selection (every target shows its real, unavailable state) |
+| Hooks | `hooks/useHydrated.ts`, `useInView.ts`, `useReducedMotion.ts`, `useStoryClock.ts`, `useTabs.ts` | Shared browser-only logic for the components above |
+
+Run `grep -rl '"use client"' apps/website/src` to check this list against the code.
 
 ## Known limitations
 

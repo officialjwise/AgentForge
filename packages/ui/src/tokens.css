@@ -7,8 +7,11 @@
  *
  * Theme model: dark is the default (graphite surfaces). Light is a warm neutral theme.
  * Select with data-theme="dark" | "light" on the root element. Contrast targets: body
- * text >= 7:1, secondary text >= 4.5:1, borders used for meaning >= 3:1 (WCAG 2.2 AA).
+ * text >= 7:1, secondary text >= 4.5:1, focus ring >= 3:1 against every surface (WCAG 2.2 AA).
  * Measured ratios are recorded in docs/design/brand-guidelines.md.
+ *
+ * src/tokens.ts mirrors every custom property declared here, name for name and value for
+ * value; test/tokens.test.ts fails if the two drift apart.
  */
 
 :root,
@@ -188,7 +191,22 @@
   --af-container-wide: 1320px;
   --af-container-prose: 720px;
 
-  /* Motion. Always pair with prefers-reduced-motion handling in the consumer. */
+  /*
+   * Breakpoints (min-width). CSS custom properties cannot be used inside media queries, so
+   * these are reference values: a consumer mirrors them in its own build configuration. They
+   * equal the Tailwind CSS 4 defaults that apps/website uses (sm 640, md 768, lg 1024,
+   * xl 1280, 2xl 1536 px).
+   */
+  --af-breakpoint-sm: 40rem;
+  --af-breakpoint-md: 48rem;
+  --af-breakpoint-lg: 64rem;
+  --af-breakpoint-xl: 80rem;
+  --af-breakpoint-2xl: 96rem;
+
+  /*
+   * Motion. Every motion token has a reduced-motion equivalent in the media block at the end
+   * of this file. Consumers still pause or remove decorative animation under reduced motion.
+   */
   --af-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --af-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --af-duration-fast: 120ms;
@@ -200,4 +218,19 @@
   --af-z-header: 50;
   --af-z-overlay: 80;
   --af-z-toast: 90;
+}
+
+/*
+ * Reduced-motion equivalents (FR-BRD-004). Durations collapse to zero and easing becomes linear,
+ * so anything built on these tokens changes state without movement.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --af-ease-out: linear;
+    --af-ease-in-out: linear;
+    --af-duration-fast: 0ms;
+    --af-duration-base: 0ms;
+    --af-duration-slow: 0ms;
+    --af-duration-slower: 0ms;
+  }
 }

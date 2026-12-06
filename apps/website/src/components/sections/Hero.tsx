@@ -49,11 +49,11 @@ export function Hero() {
         </p>
         <div className="mt-10 flex animate-fade-up flex-col items-center justify-center gap-3 [animation-delay:240ms] sm:flex-row">
           <ButtonLink href="/product" size="lg" data-magnetic="">
-            Explore the platform
+            Explore product
             <ArrowRight aria-hidden="true" className="size-4" />
           </ButtonLink>
           <ButtonLink href="#lifecycle" variant="secondary" size="lg" data-magnetic="">
-            Preview the experience
+            Preview experience
           </ButtonLink>
         </div>
       </Container>

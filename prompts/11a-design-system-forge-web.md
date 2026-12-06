@@ -262,7 +262,7 @@ Trust boundaries: browser (untrusted) to BFF (trusted server, holds tokens); BFF
 | E | UI-only authorization | Every mutation re-authorized server-side; hidden controls are hints | Direct API calls with lower-privilege role |
 | E | Clickjacking of approval buttons | `frame-ancestors 'none'` on console pages | Header test |
 
-Privacy: no third-party scripts, fonts or analytics; fonts self-hosted from `packages/ui`; audit log views show only what the role permits; personal data in member lists limited to what Phase 3 exposes.
+Privacy: no third-party scripts, fonts or analytics; fonts self-hosted through local packages loaded by the consuming app (the 0A website loads `@fontsource-variable` packages in `apps/website/src/app/layout.tsx`; `packages/ui` names the font stacks but does not load fonts); audit log views show only what the role permits; personal data in member lists limited to what Phase 3 exposes.
 
 ## 12. Evidence, audit and forensic impacts
 
@@ -282,7 +282,9 @@ Privacy: no third-party scripts, fonts or analytics; fonts self-hosted from `pac
 
 ```text
 packages/ui/
-  src/tokens/                 # existing 0A tokens, unchanged names
+  src/tokens.css              # existing 0A tokens, unchanged names
+  src/tokens.ts               # existing typed mirror, unchanged names
+  src/brand/                  # existing mark and app icon
   src/react/components/       # new accessible components
   src/react/index.ts          # subpath export @agentforge/ui/react
   tests/                      # Vitest + Testing Library + axe

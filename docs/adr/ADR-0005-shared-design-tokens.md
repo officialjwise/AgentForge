@@ -23,10 +23,9 @@ Accessibility is a requirement from the start: text contrast targets of 7:1 for 
 | Export | File | Content |
 |---|---|---|
 | `@agentforge/ui/tokens.css` | `src/tokens.css` | Source of truth. CSS custom properties prefixed `--af-`, token revision 0.1 (provisional). |
-| `@agentforge/ui/tokens` | `src/tokens.ts` | Typed TypeScript mirror of the core color tokens, plus contrast helpers and motion values, for contexts that cannot read CSS variables (for example build-time social images). |
+| `@agentforge/ui/tokens` | `src/tokens.ts` | Typed TypeScript mirror of every custom property in `tokens.css`, structured views (typography, spacing, radius, layout, breakpoints, motion, shadows, layering, color roles) and contrast helpers, for contexts that cannot read CSS variables (for example build-time social images). |
 | `@agentforge/ui/brand/mark.svg` | `src/brand/mark.svg` | Primary mark: glyph in `currentColor`, node in the dark-theme accent `#8f80ff`. Provisional. |
-
-The package also contains `src/brand/app-icon.svg` (the mark on a graphite tile, for favicons and app icons). It is not in `exports`; the website keeps a byte-identical copy at `apps/website/src/app/icon.svg`.
+| `@agentforge/ui/brand/app-icon.svg` | `src/brand/app-icon.svg` | The mark on a graphite tile, for favicons and app icons. Next.js needs `icon.svg` inside `src/app/`, so the website keeps a byte-identical copy at `apps/website/src/app/icon.svg`. |
 
 ### 2. What the tokens cover
 
@@ -34,15 +33,19 @@ The package also contains `src/brand/app-icon.svg` (the mark on a graphite tile,
 
 - **Themes.** `:root, [data-theme="dark"]` (dark is the default, graphite surfaces) and `[data-theme="light"]` (warm neutral). The consumer sets `data-theme` on the root element.
 - **Per-theme color roles.** Surfaces (`bg`, `bg-raised`, `surface-1` to `surface-3`, `surface-inverse`), lines (`border`, `border-strong`, `border-focus`), text (`text`, `text-muted`, `text-subtle`, `text-inverse`), accent (`accent`, `accent-strong`, `accent-soft`, `accent-line`, `on-accent`), ember (`ember`, `ember-soft`, reserved for evidence and provenance highlights), status (`success`, `warning`, `danger`, `info`, each with a `-soft` variant), syntax colors for code previews, diff colors, shadows and an accent glow.
-- **Theme-independent values.** Font family stacks (`--af-font-sans` naming Inter Variable, `--af-font-mono` naming JetBrains Mono Variable), a type scale from 11 px to 68 px, line heights, letter spacing, three font weights, a 4 px spacing scale, radii, container widths, easing curves, durations and layering (`z`) values.
+- **Theme-independent values.** Font family stacks (`--af-font-sans` naming Inter Variable, `--af-font-mono` naming JetBrains Mono Variable), a type scale from 11 px to 68 px, line heights, letter spacing, three font weights, a 4 px spacing scale, radii, container widths, breakpoints (reference values equal to the Tailwind CSS 4 defaults the website uses, since custom properties cannot be used inside media queries), easing curves, durations and layering (`z`) values.
+- **Reduced-motion equivalents.** A `@media (prefers-reduced-motion: reduce)` block sets every duration token to `0ms` and every easing token to `linear` (FR-BRD-004).
 
-`src/tokens.ts` exports `themes`, the `ColorTokens` interface with 15 core color roles, `colors` for both themes, `cssVarNames` (mapping each role to its CSS custom property), `relativeLuminance` and `contrastRatio` (WCAG 2.2 formulas), and `motion` (one easing curve and 120, 200 and 360 ms durations).
+`src/tokens.ts` exports `themeTokens` (every theme-scoped property for both themes), `globalTokens`, `reducedMotionTokens`, structured views (`typography`, `spacing`, `radius`, `layout`, `breakpoints`, `zIndex`, `motion` with its `reduced` values, `shadows`), `themes`, the `ColorTokens` interface with 16 opaque color roles including `borderFocus`, `colors` for both themes (derived from `themeTokens`), `cssVarNames` (mapping each role to its CSS custom property), and `relativeLuminance` and `contrastRatio` (WCAG 2.2 formulas).
 
 ### 3. Tests
 
 [`packages/ui/test/tokens.test.ts`](../../packages/ui/test/tokens.test.ts) (Vitest) fails if:
 
-- any of the 15 core color roles differs between `tokens.css` and `tokens.ts` in either theme;
+- any custom property name or value differs between `tokens.css` and `tokens.ts` (dark theme, light theme, global block and reduced-motion block are compared whole), or `tokens.css` declares a property outside those blocks;
+- the two themes stop defining the same names, or a required token family (font, type scale, spacing, radius, breakpoint, easing, duration, color, shadow) is missing;
+- a motion token has no reduced-motion value, or a reduced value is anything other than `0ms` or `linear`;
+- the focus ring (`border-focus`) falls below 3:1 against `bg`, `bg-raised` or any surface in either theme;
 - primary text falls below 7:1, or muted and subtle text below 4.5:1, on `bg`, `bg-raised`, `surface-1` or `surface-2` in either theme;
 - accent, ember, success, warning, danger or info falls below 4.5:1 on those surfaces;
 - the contrast helper disagrees with reference values or accepts a malformed color.
@@ -53,9 +56,9 @@ Commands: `pnpm --filter @agentforge/ui test` and `pnpm --filter @agentforge/ui 
 
 - The package declares no `dependencies` and no `peerDependencies`. Its dev dependencies are `typescript` 6.0.3, `vitest` 5.1.2 and `@types/node` 22.20.7.
 - It must not import Next.js, React, Tailwind CSS or anything from `apps/*` (FR-BRD-003).
-- Consumers own font loading, component styling and reduced-motion handling. The website, for example, loads the fonts itself, imports `tokens.css` in `src/app/globals.css`, maps the variables into Tailwind CSS v4 utilities with `@theme inline`, and handles `prefers-reduced-motion` in its own CSS.
+- Consumers own font loading and component styling, and still pause or remove decorative animation under reduced motion; the token block only neutralizes values built on the motion tokens. The website, for example, loads the fonts itself, imports `tokens.css` in `src/app/globals.css`, maps the variables into Tailwind CSS v4 utilities with `@theme inline`, and handles `prefers-reduced-motion` in its own CSS.
 - Marketing-only values (gradients, page-specific effects) stay in the consuming app, not in this package.
-- A value change is made in `tokens.css` and, for the core roles, in `tokens.ts` in the same change, followed by the package tests. Measured contrast ratios are recorded in [`docs/design/brand-guidelines.md`](../design/brand-guidelines.md).
+- A value change is made in `tokens.css` and `tokens.ts` in the same change, followed by the package tests. Measured contrast ratios are recorded in [`docs/design/brand-guidelines.md`](../design/brand-guidelines.md).
 
 ### 5. Component library deferred to Phase 11A
 
@@ -85,15 +88,13 @@ No UI components live in `packages/ui` today. Phase 11A ([prompt 11a](../../prom
 
 ### Negative and risks
 
-- The TypeScript mirror covers only the 15 core color roles and three motion durations. Other values (syntax, diff, soft variants, spacing, type scale) exist only in CSS. FR-BRD-002 in [SRS-AF-001](../srs/SRS-AF-001.md) asks for a typed export covering typography, spacing, radius, shadow, motion and breakpoints, with a test that CSS and TypeScript define the same token names; no breakpoint tokens exist today. This is a gap against that requirement.
-- FR-BRD-004 asks for reduced-motion equivalents for every motion token and a tested focus-ring contrast of at least 3:1. The package leaves reduced-motion handling to consumers and its tests do not check `border-focus` contrast. This is a gap against that requirement.
+- Every value is written twice (CSS and TypeScript). The whole-block comparison test makes drift fail fast, but a change costs two edits.
+- Breakpoint tokens are reference values: a consumer must mirror them in its own build configuration, because CSS custom properties cannot be used in media queries.
 - The mark's accent node is a fixed hex value (the dark-theme accent), so it does not follow the light theme's accent.
 - Values are provisional until the owner approves the brand (OD-02); a change after approval touches every surface.
 
 ## Follow-ups
 
-- Phase 0A or 0B: close or formally re-scope the FR-BRD-002 and FR-BRD-004 gaps (extend `tokens.ts` and the tests, or amend the requirements with owner agreement).
-- Decide whether `src/brand/app-icon.svg` should be exported so consumers import it instead of copying it.
 - Phase 11A: component library ADR and subpath export, as described in decision 5.
 - Phase 12: derive the Forge IDE color theme from these tokens (format to be decided in Phase 12A).
 

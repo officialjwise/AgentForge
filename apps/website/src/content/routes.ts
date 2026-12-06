@@ -7,7 +7,7 @@ import type { NavGroup, NavLink } from "./types";
 export interface RouteEntry {
   path: string;
   title: string;
-  /** Change frequency hint for the sitemap; content is static in Phase 0A. */
+  /** Content area. The sitemap derives its priority hint from it; content is static in 0A. */
   section: "home" | "product" | "company" | "developers" | "resources" | "legal" | "account";
   /** Excluded from the sitemap (internal reference pages). */
   internal?: boolean;

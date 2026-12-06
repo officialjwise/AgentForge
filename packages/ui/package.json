@@ -8,7 +8,8 @@
   "exports": {
     "./tokens.css": "./src/tokens.css",
     "./tokens": "./src/tokens.ts",
-    "./brand/mark.svg": "./src/brand/mark.svg"
+    "./brand/mark.svg": "./src/brand/mark.svg",
+    "./brand/app-icon.svg": "./src/brand/app-icon.svg"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

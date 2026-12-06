@@ -59,5 +59,24 @@ test("metadata files are served and keep the preview private", async ({ request 
   expect(og.headers()["content-type"]).toContain("image/png");
   const home = await request.get("/");
   expect(home.headers()["x-robots-tag"]).toContain("noindex");
-  expect(home.headers()["content-security-policy"]).toContain("connect-src 'self'");
+
+  // Security headers required by NFR-WEB-007. 'unsafe-inline' is accepted risk AR-0A-01.
+  const headers = home.headers();
+  const csp = headers["content-security-policy"] ?? "";
+  for (const directive of [
+    "default-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ]) {
+    expect(csp, directive).toContain(directive);
+  }
+  expect(csp, "no remote script sources").not.toMatch(/script-src[^;]*(https?:|\*)/);
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(headers["permissions-policy"]).toContain("camera=()");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-powered-by"]).toBeUndefined();
 });

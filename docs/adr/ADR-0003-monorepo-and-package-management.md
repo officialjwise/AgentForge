@@ -27,7 +27,7 @@ Values read from the repository on 2026-12-06:
 | Setting | Value | Source |
 |---|---|---|
 | Package manager | `pnpm@10.28.0` | `packageManager` in root [`package.json`](../../package.json) |
-| Engines | `node >=22.13.0`, `pnpm >=10.28.0` | `engines` in root `package.json` |
+| Engines | `node ^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`, `pnpm >=10.28.0` | `engines` in root `package.json`; the Node.js range matches `jsdom@31.0.1` in the lockfile |
 | Node.js line | `22` (major version only) | [`.nvmrc`](../../.nvmrc) |
 | npm configuration | `engine-strict=true`, `auto-install-peers=true` | [`.npmrc`](../../.npmrc) |
 | Root package | `agentforge`, version `0.0.0`, `private: true`, `license: UNLICENSED` | root `package.json` |
@@ -109,13 +109,13 @@ These toolchains are not installed or scaffolded in Phase 0A.
 
 ### Negative and risks
 
-- **Node.js floor is inconsistent.** The root `engines` field says `>=22.13.0`, but the lockfile contains `jsdom@31.0.1` with `engines: ^22.22.2 || ^24.15.0 || >=26.0.0` and `undici@8.14.1` with `>=22.19.0`. Per pnpm's documentation of `engine-strict`, pnpm then refuses to install a dependency whose `engines` field excludes the running Node.js version, so the effective floor on the 22 line is 22.22.2. This was not tested on an older 22.x release in this session; the cloud session ran Node.js v22.23.5 with pnpm 10.28.0. See follow-ups.
+- **The Node.js floor is set by a dev dependency.** `jsdom@31.0.1` declares `engines: ^22.22.2 || ^24.15.0 || >=26.0.0` and `undici@8.14.1` declares `>=22.19.0`. With `engine-strict`, pnpm refuses to install a dependency whose `engines` field excludes the running Node.js version, so the root `engines.node` value now repeats the jsdom range, and `DEVELOPMENT.md` and `apps/website/README.md` state 22.22.2 as the floor on the 22 line. An older 22.x release was not tested; the cloud session ran Node.js v22.23.5 with pnpm 10.28.0. A dependency upgrade that raises the floor must update all three places.
 - Exact pins require deliberate update work and advisory monitoring (CI runs `pnpm audit --audit-level high`).
 - As more languages join, the repository grows; per-language CI jobs should run only for changed paths.
 
 ## Follow-ups
 
-- Phase 0B: align the root `engines.node` value, [`DEVELOPMENT.md`](../../DEVELOPMENT.md) and `apps/website/README.md` with the real floor (22.22.2 on the 22 line, or a newer LTS line), and confirm the Node.js 22 line's current support status and end-of-life date against the official Node.js release schedule.
+- Phase 0B: confirm the Node.js 22 line's current support status and end-of-life date against the official Node.js release schedule, and decide whether to move to the 24 line.
 - Phase 0B: add native toolchain configuration (CMake presets, `vcpkg.json` with a baseline) per [ADR-0006](ADR-0006-polyglot-stack.md).
 - Phase 3A: decide the Node.js LTS line for services and record it.
 - When OD-13 is decided: configure the private registry and scope, still with no public publication.

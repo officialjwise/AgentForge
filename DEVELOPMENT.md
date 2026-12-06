@@ -46,7 +46,7 @@ Working rules for this host:
 | Tool | Requirement | How to check |
 |---|---|---|
 | Git | Any current release (Xcode Command Line Tools provide one) | `git --version` |
-| Node.js | 22 LTS line, at least 22.12.0 (the root `package.json` `engines` field), or a newer LTS line. `.nvmrc` pins major version 22. | `node --version` |
+| Node.js | 22 LTS line, at least 22.22.2 (or 24.15.0 and newer on the 24 line), as the root `package.json` `engines` field requires. The floor comes from `jsdom` 31 in the lockfile. `.nvmrc` pins major version 22. | `node --version` |
 | Corepack | Bundled with Node.js 22. If your Node.js does not include it, install it with `npm install --global corepack`. | `corepack --version` |
 | pnpm | 10.28.0, pinned through the `packageManager` field and activated with Corepack | `pnpm --version` |
 | VS Code | Current stable release | `code --version` |
@@ -362,7 +362,7 @@ Never request its passwords, private keys or tokens. Any exception needs separat
 |---|---|---|
 | `pnpm: command not found` | Corepack shims not enabled | Run `corepack enable`, then `corepack prepare pnpm@10.28.0 --activate`. |
 | `corepack enable` fails with a permissions error | Node.js installed in a system-owned directory | Use a user-level Node.js installation (for example through a version manager). Do not use `sudo`. |
-| `pnpm install` reports an unsupported engine | Node.js older than 22.12.0, with `engine-strict=true` | Switch to Node.js 22 LTS (at least 22.12.0) or a newer LTS line. |
+| `pnpm install` reports an unsupported engine | Node.js older than 22.22.2, with `engine-strict=true` | Switch to Node.js 22.22.2 or newer on the 22 line (`nvm install 22`), or 24.15.0 or newer. |
 | Port 3000 already in use | Another dev server is running | Find it with `lsof -nP -iTCP:3000 -sTCP:LISTEN` and stop it, or run on another port with `pnpm --filter @agentforge/website exec next dev --port 3001`. |
 | Playwright reports a missing browser executable | Chromium not installed for the current Playwright version | Run `pnpm --filter @agentforge/website exec playwright install chromium`. |
 | End-to-end tests time out or the Mac slows down | Memory pressure on the 8 GiB host | Close other heavy apps, power off the VM, rerun. Do not raise test timeouts to hide a real problem. |
