@@ -10,15 +10,17 @@
 
 ## 1. Delivered in Phase 0A
 
+Everything in this table is on the branch of [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1), verified in the cloud container and not yet merged, so it is In progress. It becomes Implemented when PR #1 merges, which waits on hosted CI (REC-0A-11).
+
 | Area | Location | Status | Evidence | Notes |
 |---|---|---|---|---|
-| Monorepo foundation (pnpm workspaces, Node 22, Prettier, EditorConfig, ignore rules) | repository root | Implemented | [ADR-0003](../adr/ADR-0003-monorepo-and-package-management.md) | Native, Python and Go toolchains arrive in their phases |
-| CI: website and tokens job, secret pattern scan | `.github/workflows/ci.yml` | Implemented | PR checks, see [handoff](handoffs/2026-12-06-phase-0a-cloud-session.md) | Actions are pinned by major tag and the secret scan is a pattern scan; SHA pinning and a dedicated scanner are 0B work ([decisions.md](decisions.md)) |
-| Design tokens and brand mark | `packages/ui` | Implemented | Vitest token and contrast tests ([evidence](../evidence/phase-0a/README.md)) | Brand is provisional until Daniel approves it |
-| Public website | `apps/website` | Implemented, awaiting owner design review | [evidence](../evidence/phase-0a/README.md) | Concept previews use local state only; no backend |
-| Website visual enhancement pass (device showcase, Forge IDE story, agent orbit, design studio, pipeline terminal, ForgeSensor and ForgeForensics previews, 16-group footer) | `apps/website/src/components/demos/`, `layout/` | Implemented | [evidence](../evidence/phase-0a/README.md), [screenshots](../evidence/phase-0a/screenshots/) | All data synthetic and labeled |
-| Engineering documentation | `docs/` | Implemented (drafts where marked) | This folder | SRS and ADRs record what is decided; open items are marked |
-| Phase and subphase prompts | `prompts/` | Implemented | [PHASE-INDEX.md](../../prompts/PHASE-INDEX.md) | Prompts describe planned work; they are not evidence of it |
+| Monorepo foundation (pnpm workspaces, Node 22, Prettier, EditorConfig, ignore rules) | repository root | In progress | [ADR-0003](../adr/ADR-0003-monorepo-and-package-management.md) | Native, Python and Go toolchains arrive in their phases |
+| CI: website and tokens job, secret pattern scan | `.github/workflows/ci.yml` | Blocked | GitHub Actions ends every run in `startup_failure` before any job starts; each step passes locally ([handoff](handoffs/2026-12-06-phase-0a-cloud-session.md#6-known-issues-blocked-and-not-run-items)) | Actions are pinned by major tag and the secret scan is a pattern scan; SHA pinning and a dedicated scanner are 0B work ([decisions.md](decisions.md)) |
+| Design tokens and brand mark | `packages/ui` | In progress | Vitest token and contrast tests ([evidence](../evidence/phase-0a/README.md)) | Brand is provisional until Daniel approves it |
+| Public website | `apps/website` | In progress (verified locally), then owner design review | [evidence](../evidence/phase-0a/README.md) | Concept previews use local state only; no backend |
+| Website visual enhancement pass (device showcase, Forge IDE story, agent orbit, design studio, pipeline terminal, ForgeSensor and ForgeForensics previews, 16-group footer) | `apps/website/src/components/demos/`, `layout/` | In progress | [evidence](../evidence/phase-0a/README.md), [screenshots](../evidence/phase-0a/screenshots/) | All data synthetic and labeled |
+| Engineering documentation | `docs/` | In progress (drafts where marked) | This folder | SRS and ADRs record what is decided; open items are marked |
+| Phase and subphase prompts | `prompts/` | In progress | [PHASE-INDEX.md](../../prompts/PHASE-INDEX.md) | Prompts describe planned work; they are not evidence of it |
 
 ## 2. Product modules
 

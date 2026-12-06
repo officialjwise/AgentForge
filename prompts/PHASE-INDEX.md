@@ -22,7 +22,7 @@ This index lists every AgentForge phase and subphase, its prompt file, prerequis
 
 Features and gates use **Planned**, **In progress**, **Implemented**, **Verified** and **Blocked**. Validation results use PASS, FAIL, BLOCKED, NOT RUN and NOT APPLICABLE (see [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) section 4.3).
 
-Current state (2026-12-06): Phase 0A is **In progress** in the initial cloud session. Every other phase and subphase is **Planned**; none is implemented.
+Current state (2026-12-06): Phase 0A is **In progress**: implemented and verified in the initial cloud session, with [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) open because hosted CI cannot start (see the [handoff](../docs/planning/handoffs/2026-12-06-phase-0a-cloud-session.md)). Every other phase and subphase is **Planned**; none is implemented.
 
 ## 3. Environment classes
 
