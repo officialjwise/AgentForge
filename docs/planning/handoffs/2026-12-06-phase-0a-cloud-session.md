@@ -5,9 +5,9 @@
 | Date | 2026-12-06 (session end) |
 | Phase or subphase | 0A (prompt: [`prompts/00a-public-website-first.md`](../../../prompts/00a-public-website-first.md)) |
 | Environment | Cloud container (Claude Code on the web), Linux 6.18.44 x86_64. Not the Mac, not `agentforge-lab`, not the Coolify VPS |
-| Branch | `claude/relaxed-brown-cywr67` |
+| Branch | `claude/relaxed-brown-cywr67` (merged as [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1)); close-out records on `claude/phase-0a-records-179660092720067` ([PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2)). The second branch exists because the first had already merged and force-pushing is not allowed |
 | Starting `main` SHA | `fa6bd6ba7e1e25b4a4b4141765ee9fca4f928f7a` (the empty initial commit) |
-| Ending state | [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) open, **not merged**. Blocker: GitHub Actions cannot start any run in this repository (section 6), so CI has not passed on the head SHA and the delivery policy does not allow the merge |
+| Ending state | [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) **merged by Daniel** on 2026-12-06 at 21:04:53 UTC, merge commit `8f61f436344ef6c8140be5e67f2e91d673fc58d3` (merge commit, not squash), with hosted CI never having run. [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) (these records) is **open**: blocked only because GitHub Actions cannot start any run in this repository (section 6) |
 | Model and effort used | Not recorded here: model identifiers are kept out of repository files by session policy. Claude Code on the web |
 
 ## 1. Scope executed and scope not executed
@@ -22,14 +22,16 @@
 | Empty private repository | One initial commit with no files of substance | Built the foundation on a feature branch |
 | Reference sites reviewable | linear.app, cursor.com and the sensor and forensics references failed DNS or were refused by the proxy | REC-0A-04; live review moved to the local session (section 12) |
 | Branch protection with required checks | `main` unprotected; rulesets return HTTP 403 on the current plan | Open owner decision "Branch protection" in [decisions.md](../decisions.md#open-owner-decisions) |
-| Hosted CI runs on every PR | Every run ends in `startup_failure` before any job starts | REC-0A-11; section 6 below |
+| Hosted CI runs on every PR | Every run ends in `startup_failure` before any job starts, on `main` too | REC-0A-11; section 6 below |
+| The session merges after CI passes | Daniel merged [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) himself four minutes after it opened, before CI could run | His decision as owner; recorded. The records in this handoff were then rebuilt on `main` in [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) |
+| `main` holds only reviewed session work | `main` gained `5064fe0` (author name "Bot", 22:42 UTC) adding DEC-OPS-01 (website-only Coolify deployment), edits to `CLAUDE.md`, `SECURITY.md` and the threat model, a `Dockerfile` and `output: "standalone"` | REC-0A-12. Not authored, verified or acted on by this session; no deployment performed. Website checks rerun on top of it (section 4) |
 
 All other discrepancies (REC-0A-01 to REC-0A-10) are recorded in [decisions.md](../decisions.md#discrepancies-found-and-reconciled).
 
 ## 3. Files changed, decisions, ADRs and requirements
 
 - Files: 341 files changed between the starting SHA and `05841f6`, across the root standards, `apps/website`, `packages/ui`, `docs/`, `prompts/` and `.github/`. Full list in the PR diff.
-- Decisions: DEC-0A-01 to DEC-0A-18 and REC-0A-01 to REC-0A-11 in [decisions.md](../decisions.md). ADRs: [docs/adr/](../../adr/).
+- Decisions: DEC-0A-01 to DEC-0A-18 and REC-0A-01 to REC-0A-12 in [decisions.md](../decisions.md). ADRs: [docs/adr/](../../adr/).
 - Requirements: FR-WEB-001 to FR-WEB-038, NFR-WEB-001 to NFR-WEB-012, FR-BRD-001 to FR-BRD-006 and NFR-BRD-001, with verification status in the [traceability matrix](../../traceability/matrix.md).
 
 ## 4. Commands and results
@@ -49,7 +51,8 @@ All in the cloud container at code commit `05841f6`. Details and per-spec counts
 | Dependency audit | Cloud container | `05841f6` | `pnpm audit --audit-level high` | 0 | PASS | No known vulnerabilities found |
 | Secret pattern scan | Cloud container | `05841f6` | the CI `git grep` pattern | 1 (no match) | PASS | No secret patterns found |
 | Offline build | Cloud container, empty network namespace | `05841f6` | `unshare -n python3 -I maxrss.py pnpm build` | 0 | PASS | 41 of 41 pages; largest process peak RSS 474 MiB |
-| Hosted CI | GitHub Actions | `05841f6` and earlier | push and `pull_request` events | n/a | BLOCKED | `startup_failure`, zero jobs (section 6) |
+| Hosted CI | GitHub Actions | every commit, `main` included | push and `pull_request` events | n/a | BLOCKED | `startup_failure`, zero jobs (section 6) |
+| Full rerun on `main` plus these records | Cloud container | `main` `5064fe0` plus PR #2 docs | format, lint, typecheck, test, build, e2e | see evidence section 7 | see evidence section 7 | Confirms the post-merge `output: "standalone"` change |
 | Live reference review | Cloud container | n/a | WebFetch and `curl` | n/a | BLOCKED | DNS failure or proxy refusal |
 
 Evidence files: [docs/evidence/phase-0a/README.md](../../evidence/phase-0a/README.md), [screenshots](../../evidence/phase-0a/screenshots/), [accessibility-plan.md](../../design/accessibility-plan.md), [performance-budget.md](../../design/performance-budget.md).
@@ -66,7 +69,7 @@ Evidence files: [docs/evidence/phase-0a/README.md](../../evidence/phase-0a/READM
 
 | Item | Status | Missing prerequisite | Command to run later |
 |---|---|---|---|
-| Hosted CI | BLOCKED | GitHub could not start Actions. All 5 runs (47697762164, 47698907345, 47699995398, 47701182411, 47701230479) ended in `startup_failure` with 0 jobs, attributed to a synthetic, deleted workflow named `BuildFailed` (ID 443354036), including pushes that `ci.yml` does not trigger on. That pattern means a repository or organization setting stopped Actions before it read the workflow. Most likely causes, in order: Actions disabled or limited to an allow list in the organization or repository settings; a billing problem or a $0 spending limit with the private-repository minutes used up; a GitHub-side fault. This session cannot read those settings (the endpoints return 403) | Owner checks Organization settings > Actions > General (allow all actions, or at least `actions/*` and `pnpm/action-setup`), Repository settings > Actions > General, and Organization settings > Billing. Then push a new commit to the branch; a fresh run starts on its own (startup failures cannot be re-run). If it still fails, contact GitHub Support with a run ID |
+| Hosted CI | BLOCKED | GitHub could not start Actions. All runs (for example 47697762164 and 47701230479 on the branch, 47701617740 and 47711861844 on `main`) ended in `startup_failure` with 0 jobs, attributed to a synthetic, deleted workflow named `BuildFailed` (ID 443354036), including pushes that `ci.yml` does not trigger on. That pattern means a repository or organization setting stopped Actions before it read the workflow. Most likely causes, in order: Actions disabled or limited to an allow list in the organization or repository settings; a billing problem or a $0 spending limit with the private-repository minutes used up; a GitHub-side fault. This session cannot read those settings (the endpoints return 403) | Owner checks Organization settings > Actions > General (allow all actions, or at least `actions/*` and `pnpm/action-setup`), Repository settings > Actions > General, and Organization settings > Billing. Then push a new commit to the branch; a fresh run starts on its own (startup failures cannot be re-run). If it still fails, contact GitHub Support with a run ID |
 | Live reference comparison | BLOCKED in cloud | Normal internet access | Local session (section 12) |
 | Run and review on the Mac | NOT RUN | The Mac | `pnpm install`, then `pnpm dev` ([current.md](../current.md) section 3) |
 | Firefox, WebKit, screen reader, zoom, forced colors | NOT RUN | Manual tooling | [accessibility-plan.md](../../design/accessibility-plan.md) section 8 |
@@ -81,14 +84,18 @@ NOT APPLICABLE. This session did no Linux lab work and cannot reach `agentforge-
 
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
-| [J-Wise-Tech-Solutions/AgentForge#1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) | The commit that adds this handoff (code unchanged since `05841f6`) | BLOCKED (`startup_failure`, 0 jobs) | Squash, when eligible | none | Open with the CI blocker |
+| [J-Wise-Tech-Solutions/AgentForge#1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) | `05841f6424c6724624f12a78719241a4ac5a205b` | BLOCKED (`startup_failure`, 0 jobs); all CI steps passed locally at this SHA | Merge commit (by Daniel) | `8f61f436344ef6c8140be5e67f2e91d673fc58d3` | Merged 2026-12-06 21:04:53 UTC |
+| [J-Wise-Tech-Solutions/AgentForge#2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) | The commit that adds this text | BLOCKED (same cause) | Squash, when eligible | none | Open with the CI blocker |
+
+The commit `3e2dd45` on `claude/relaxed-brown-cywr67` was pushed after [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) merged and is superseded by [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2); it is not on `main`.
 
 ## 9. Open owner decisions
 
 | Decision | Recommended option | Reason |
 |---|---|---|
-| Hosted CI cannot start | Fix the Actions setting or billing (section 6), then let the next session merge after a green run on the exact head | Keeps the delivery policy intact; the local results already pass |
-| Merge PR #1 before CI works | Do not. If you want it merged anyway, say so explicitly for this one PR and the session will squash-merge at the exact head SHA, recording the local results as the substitute | The constitution leaves a CI-blocked PR open unless the owner decides otherwise |
+| Hosted CI cannot start | Fix the Actions setting or billing (section 6), then let the next session confirm green runs on `main` and [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) | Until then nothing in this repository is checked by CI |
+| Merge [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) before CI works | Wait for CI. It changes documentation and screenshots only, so there is no urgency; if you want it merged now anyway, merge it yourself as you did [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) | The constitution leaves a CI-blocked PR open; only the owner can waive that |
+| Provenance of `5064fe0` ("Bot", DEC-OPS-01) | Confirm it was your own change. If it was not, revert it before any deployment work | It widens the Coolify exclusion in the constitution |
 | Vercel app access to this repository | Remove this repository from the Vercel GitHub app's access until Phase 14 | Prevents an accidental public preview deployment |
 | Accepted risks AR-0A-01 and AR-0A-02 | Accept both for the private preview | Both are bounded and have a fix scheduled (14A and 0B) |
 | Brand, origin, legal drafts, contact channel, 0B start, branch protection | As recommended in [decisions.md](../decisions.md#open-owner-decisions) | Unchanged by this handoff |
@@ -103,6 +110,6 @@ For the 0A owner review follow-up: `sonnet` at `medium`, escalating to `opus` at
 
 ## 12. Next-session instruction
 
-Run on the Mac, in VS Code's terminal, after the PR merges (or on the branch if it has not):
+Run on the Mac, in VS Code's terminal, from an up-to-date `main`:
 
-> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, the latest handoff and prompts/00a-public-website-first.md completely. Continue 0A from the remaining steps in the latest handoff only: confirm CI is green and merge PR #1 if it is still open and eligible; run the site locally; compare it live, page by page, against https://linear.app/ and https://cursor.com/home for typography, grid, pacing, demos and conversion paths, and against the sensor and forensics references in docs/design/reference-study.md for the ForgeSensor and ForgeForensics previews; record what you saw and what should change in reference-study.md without copying layouts, assets or copy; apply only the changes I approve, keep simulated data clearly labeled, rerun the checks, merge eligible in-scope PRs under the delivery policy, report results and stop at the phase boundary. Do not start Phase 0B.
+> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, the latest handoff and prompts/00a-public-website-first.md completely. Continue 0A from the remaining steps in the latest handoff only: confirm CI is green on main and merge PR #2 if it is still open and eligible; run the site locally; compare it live, page by page, against https://linear.app/ and https://cursor.com/home for typography, grid, pacing, demos and conversion paths, and against the sensor and forensics references in docs/design/reference-study.md for the ForgeSensor and ForgeForensics previews; record what you saw and what should change in reference-study.md without copying layouts, assets or copy; apply only the changes I approve, keep simulated data clearly labeled, rerun the checks, merge eligible in-scope PRs under the delivery policy, report results and stop at the phase boundary. Do not start Phase 0B.

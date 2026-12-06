@@ -13,7 +13,7 @@ This file records what was actually run for Phase 0A, where it ran and what it r
 | Next.js, React, TypeScript | 16.5.0, 19.3.1, 6.0.3 |
 | Playwright, browser | 1.63.0, Chromium 158.0.8127.88 (headless) |
 | axe | `@axe-core/playwright` 4.14.1 |
-| Code commit tested | `05841f6424c6724624f12a78719241a4ac5a205b` on `claude/relaxed-brown-cywr67`. The commit that adds this file changes only documentation and the refreshed screenshots |
+| Code commit tested | `05841f6424c6724624f12a78719241a4ac5a205b` (the head of PR #1, merged as `8f61f43`) for sections 2 to 5. Section 7 repeats the checks on `main` at `5064fe0` plus the documentation of PR #2 |
 | Date | 2026-12-06 |
 
 ## 2. Commands and results
@@ -100,9 +100,24 @@ Inspected in this session after the refresh: `home-1440-dark`, `mobile-menu-390-
 
 | Item | Status | Reason | Next step |
 |---|---|---|---|
-| Hosted CI (GitHub Actions) on the pull request head | BLOCKED | Every run (IDs 47697762164, 47698907345, 47699995398, 47701182411, 47701230479) ended in `startup_failure` with zero jobs, mapped to a synthetic deleted workflow named `BuildFailed`. The same happens for pushes the workflow does not even trigger on, so GitHub could not start Actions for this repository at all. The repository-scoped API cannot show the reason | Owner checks the organization's Actions settings and billing (handoff section 6), then re-runs CI |
+| Hosted CI (GitHub Actions) | BLOCKED | Every run, on branches and on `main` (for example 47697762164, 47701230479, 47701617740 and 47711861844), ended in `startup_failure` with zero jobs, mapped to a synthetic deleted workflow named `BuildFailed`. The same happens for pushes the workflow does not even trigger on, so GitHub could not start Actions for this repository at all. The repository-scoped API cannot show the reason | Owner checks the organization's Actions settings and billing (handoff section 6), then pushes a commit so a fresh run starts |
 | Live review of linear.app, cursor.com and the sensor and forensics reference sites | BLOCKED in cloud | DNS lookups for those hosts failed from the container | Local session on the Mac, see [reference-study.md](../../design/reference-study.md) |
 | Run on the Mac (8 GiB) | NOT RUN | This session ran in the cloud | Owner design review with `pnpm dev` |
 | Firefox and WebKit | NOT RUN | Only Chromium is configured | Add projects in Phase 14A or earlier if wanted |
 | Peak memory on the 8 GiB Mac (NFR-WEB-011) and peak memory of the e2e run | NOT RUN | Only the container build figure exists (section 2) | Measure on the Mac with Activity Monitor or `/usr/bin/time -l pnpm build` |
 | Production deployment, indexing, canonical origin | NOT APPLICABLE | Not authorized in Phase 0A. The preview is `noindex` | Owner decision on domain and launch |
+
+## 7. Re-run on `main` after the merge
+
+Daniel merged PR #1 (merge commit `8f61f43`). `main` then gained `5064fe0` (author name "Bot"), which adds `output: "standalone"` to `apps/website/next.config.ts` and a root `Dockerfile`. The whole suite was rerun on `main` at `5064fe0` with this PR's documentation on top (no code from this PR), in the same cloud container.
+
+| Check | Command | Exit | Result | Real output |
+|---|---|---|---|---|
+| Formatting | `pnpm format:check` | 0 | PASS | All matched files use Prettier code style |
+| Lint | `pnpm lint` | 0 | PASS | No findings |
+| Type check | `pnpm typecheck` | 0 | PASS | Clean |
+| Unit tests | `pnpm test` | 0 | PASS | `packages/ui` 40 passed, `apps/website` 24 passed |
+| Production build | `pnpm build` | 0 | PASS | 41 of 41 static pages; `.next/standalone/apps/website/server.js` produced, the path the Dockerfile starts |
+| End-to-end and accessibility | `pnpm --filter @agentforge/website exec playwright test --project=desktop --project=mobile` | pending | NOT RUN yet | Running when this row was written; the result replaces this row in the next commit |
+| Docker image | `docker build .` | n/a | NOT RUN | No Docker daemon in the container. The image, its non-root user and its health check are untested |
+
