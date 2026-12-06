@@ -52,7 +52,8 @@ All in the cloud container at code commit `05841f6`. Details and per-spec counts
 | Secret pattern scan | Cloud container | `05841f6` | the CI `git grep` pattern | 1 (no match) | PASS | No secret patterns found |
 | Offline build | Cloud container, empty network namespace | `05841f6` | `unshare -n python3 -I maxrss.py pnpm build` | 0 | PASS | 41 of 41 pages; largest process peak RSS 474 MiB |
 | Hosted CI | GitHub Actions | every commit, `main` included | push and `pull_request` events | n/a | BLOCKED | `startup_failure`, zero jobs (section 6) |
-| Full rerun on `main` plus these records | Cloud container | `main` `5064fe0` plus PR #2 docs | format, lint, typecheck, test, build, e2e | see evidence section 7 | see evidence section 7 | Confirms the post-merge `output: "standalone"` change |
+| Full rerun on `main` plus these records | Cloud container | `main` `5064fe0` plus PR #2 docs | format, lint, typecheck, test, build, e2e | 0 for each | PASS | 40 + 24 unit tests, 41 of 41 pages, e2e 246 passed (1.9m). E2E still runs `next start`, which Next warns is unsupported with standalone output |
+| Standalone server smoke test | Cloud container | same | `node apps/website/server.js` on port 3300, six `curl` requests | n/a | PASS | 200 on five routes, 404 on an unknown route, security and `noindex` headers present. Docker image NOT RUN (no daemon) |
 | Live reference review | Cloud container | n/a | WebFetch and `curl` | n/a | BLOCKED | DNS failure or proxy refusal |
 
 Evidence files: [docs/evidence/phase-0a/README.md](../../evidence/phase-0a/README.md), [screenshots](../../evidence/phase-0a/screenshots/), [accessibility-plan.md](../../design/accessibility-plan.md), [performance-budget.md](../../design/performance-budget.md).
@@ -95,6 +96,7 @@ The commit `3e2dd45` on `claude/relaxed-brown-cywr67` was pushed after [PR #1](h
 |---|---|---|
 | Hosted CI cannot start | Fix the Actions setting or billing (section 6), then let the next session confirm green runs on `main` and [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) | Until then nothing in this repository is checked by CI |
 | Merge [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) before CI works | Wait for CI. It changes documentation and screenshots only, so there is no urgency; if you want it merged now anyway, merge it yourself as you did [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) | The constitution leaves a CI-blocked PR open; only the owner can waive that |
+| E2E against the deployed artifact | Change the Playwright `webServer` command to start `.next/standalone/apps/website/server.js` (with `.next/static` copied next to it), in the same PR as any further deployment work | Today the suite tests `next start`, which Next says does not support standalone output; the smoke test shows the standalone server works, but nothing checks it continuously |
 | Provenance of `5064fe0` ("Bot", DEC-OPS-01) | Confirm it was your own change. If it was not, revert it before any deployment work | It widens the Coolify exclusion in the constitution |
 | Vercel app access to this repository | Remove this repository from the Vercel GitHub app's access until Phase 14 | Prevents an accidental public preview deployment |
 | Accepted risks AR-0A-01 and AR-0A-02 | Accept both for the private preview | Both are bounded and have a fix scheduled (14A and 0B) |

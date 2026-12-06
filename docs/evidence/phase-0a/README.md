@@ -118,6 +118,8 @@ Daniel merged PR #1 (merge commit `8f61f43`). `main` then gained `5064fe0` (auth
 | Type check | `pnpm typecheck` | 0 | PASS | Clean |
 | Unit tests | `pnpm test` | 0 | PASS | `packages/ui` 40 passed, `apps/website` 24 passed |
 | Production build | `pnpm build` | 0 | PASS | 41 of 41 static pages; `.next/standalone/apps/website/server.js` produced, the path the Dockerfile starts |
-| End-to-end and accessibility | `pnpm --filter @agentforge/website exec playwright test --project=desktop --project=mobile` | pending | NOT RUN yet | Running when this row was written; the result replaces this row in the next commit |
+| End-to-end and accessibility | `pnpm --filter @agentforge/website exec playwright test --project=desktop --project=mobile` | 0 | PASS | 246 passed (1.9m), 0 failed. The Playwright web server still uses `next start`, which now logs: "`next start` does not work with `output: standalone` configuration". So this run tests `next start`, not the server the Dockerfile runs |
+| Standalone server smoke test (what the Dockerfile's `CMD` runs) | copy `.next/standalone` and `.next/static`, then `PORT=3300 node apps/website/server.js`; `curl` six paths | n/a (server stopped after the check) | PASS | `/`, `/pricing`, `/product/forensics`, `/docs/api` and `/robots.txt` return 200, `/does-not-exist` returns 404, the page CSS returns 200; CSP, `X-Frame-Options: DENY` and `X-Robots-Tag: noindex, nofollow` present |
 | Docker image | `docker build .` | n/a | NOT RUN | No Docker daemon in the container. The image, its non-root user and its health check are untested |
 
+Recommendation: point the Playwright `webServer` at the standalone server (`node .next/standalone/apps/website/server.js` after copying `.next/static`), so the e2e suite tests the artifact that would be deployed. Not changed here because it belongs with the deployment work of `5064fe0`.
