@@ -23,7 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import { MotionToggle } from "@/components/ui/MotionToggle";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { useInView } from "@/hooks/useInView";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { cn } from "@/lib/cn";
@@ -373,6 +373,7 @@ const STAGES: Stage[] = [
 const STEP_MS = 6000;
 
 export function LifecycleDemo() {
+  const labelId = useId();
   const [active, setActive] = useState(0);
   const [stopped, setStopped] = useState(false);
   const [userTookOver, setUserTookOver] = useState(false);
@@ -414,9 +415,9 @@ export function LifecycleDemo() {
   const stage = STAGES[active]!;
 
   return (
-    <div ref={ref} className="panel overflow-hidden">
+    <div ref={ref} {...previewRegionProps("Lifecycle", labelId)} className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <PreviewLabel kind="illustrative-demo" />
+        <PreviewLabel kind="illustrative-demo" id={labelId} />
         <div className="flex items-center gap-3">
           <p className="text-xs text-subtle">
             {autoplayOn && !reduced

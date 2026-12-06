@@ -58,7 +58,7 @@ Synthetic data lives in website-local content modules ([`src/content/`](../../ap
 | --- | --- | --- | --- |
 | `SiteHeader` | Client | Sticky header: wordmark home link, primary navigation, theme toggle, Sign in, Early access, mobile menu | Desktop (1024 px and up): Product and Developers open disclosure panels (`aria-expanded`, `aria-controls`), not ARIA menus. Escape and an outside click close them. Below 1024 px a menu button (`aria-expanded`) opens a full-height panel with its own `nav aria-label="Mobile"`; page scroll is locked while it is open. Current page links carry `aria-current="page"`. Gaps: Section 12. |
 | `SiteFooter` | Server | Link groups from `footerNav`, private-preview note, ownership notice, `ThemeSelect` | Labelled `nav`; no social links unless `site.social` lists an approved account (none today) |
-| `ThemeScript` | Server | Inline script that applies the saved theme before first paint and sets `data-js` | Storage key `af-theme`. With no saved choice it applies dark; see Section 12 |
+| `ThemeScript` | Server | Inline script that applies the theme before first paint and sets `data-js` | Storage key `af-theme`. A saved dark or light choice wins; otherwise it follows `prefers-color-scheme` (FR-WEB-023) and stores nothing |
 | `ThemeToggle`, `ThemeSelect` | Client | Header icon button that switches dark and light; footer three-way selector (dark, light, system) | Header button is named by visually hidden text "Switch between dark and light theme". Footer options are `aria-pressed` buttons in a group labelled "Color theme"; icons are decorative. The footer also highlights the active option with CSS from `data-theme-pref`, so it is correct before hydration |
 | `InteractionLayer` | Client | Event-delegated pointer and reveal effects (Section 1) | Renders nothing; skipped for touch and reduced motion |
 
@@ -73,7 +73,7 @@ Synthetic data lives in website-local content modules ([`src/content/`](../../ap
 | `StatusBadge` | Shared | Availability label (Section 1) | Dot is decorative; the text carries the meaning |
 | `PreviewLabel` | Shared | Preview label (Section 1) | Rendered as a `p`; not yet referenced by the region's accessible name (Section 12) |
 | `MotionToggle` | Client | Pause, Play or Replay control | Accessible name "Pause the lifecycle demo" and so on; the visible verb starts the name (WCAG 2.5.3) |
-| `Kbd` | Server | Keyboard key glyph | Not used anywhere at present |
+| `ScrollRegion` | Server | Focusable, named wrapper for tables that scroll horizontally on narrow screens | `role="region"`, `aria-label`, `tabIndex={0}`; used by the sensor, investigation, agent roles and plan comparison tables |
 
 ## 4. Page building blocks
 
@@ -162,7 +162,7 @@ FR-BRD-006 asks for an accessible shared component library for Forge Web, the cu
 | `StatusBadge`, `PreviewLabel`, `SimulatedBadge` | The honesty vocabulary should look the same everywhere; Forge Web will need "Simulated" and coverage badges for real evidence views too | Take the label text as props or a typed dictionary instead of importing website content types; add a way to reference the label from the region's accessible name |
 | `MotionToggle`, `useReducedMotion`, `useInView`, `useHydrated`, `useStoryClock` | Small, dependency-free and tested in demos | Keep `useStoryClock` only if product surfaces need scripted walkthroughs (onboarding); the other three are general |
 | `ButtonLink` and `buttonClasses`, `Callout`, `Container` | Basic primitives | Add a real `<button>` variant, a disabled state and a loading state; product surfaces submit forms |
-| `ThemeScript`, `ThemeToggle`, `ThemeSelect` | Same theme model across surfaces | Honor `prefers-color-scheme` on first visit (Section 12) before promotion |
+| `ThemeScript`, `ThemeToggle`, `ThemeSelect` | Same theme model across surfaces | Keep the first-visit `prefers-color-scheme` behavior and the no-storage-until-chosen rule |
 | `Mark`, `Wordmark`, `AgentCore` | Brand assets used in product chrome and empty states | Wait for owner brand approval (OD-02) |
 | Evidence link-status chip and gap marker from `EvidenceTimeline` and `InvestigationWorkbench` | Real investigation views in Phase 8B and 11A need them | Unify the color mapping first (Section 12) |
 
@@ -181,3 +181,5 @@ These are recorded with severity and the requirement they touch in the [accessib
 7. `DocsSidebar` is hidden below 1024 px; smaller screens rely on the docs index and footer to move between docs pages.
 8. `Kbd` and the `.border-sweep` CSS animation are unused.
 9. `DownloadSelector` maps every Mac user agent to Apple silicon; Intel Macs are pre-selected wrongly (user agents do not expose the CPU), which is harmless while nothing is downloadable but should be revisited in Phase 14D.
+
+Resolution (main session, 2026-12-06): items 1 to 8 are fixed as recorded in [accessibility plan section 7.1](accessibility-plan.md#71-resolution-in-the-main-session-2026-12-06). `ScrollRegion` (server component, `ui/ScrollRegion.tsx`) and `previewRegionProps` (in `ui/PreviewLabel.tsx`) are new; `Kbd` and `.border-sweep` were removed. For item 9 the Mac and Windows pre-selection stays a guess, but the platform legend now tells the visitor to confirm the processor type, which browsers do not report reliably; Phase 14D revisits detection.

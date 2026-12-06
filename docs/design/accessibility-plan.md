@@ -115,7 +115,7 @@ The site treats `prefers-reduced-motion: reduce` as "show the finished state, mo
 | Off screen | `data-offscreen` pauses CSS animations in demos that are not visible; timers stop through `useInView` |
 | With motion allowed | Every demo that starts on its own and runs longer than five seconds has a Pause control (WCAG 2.2.2, FR-WEB-024) |
 
-Two limits remain. Several decorative loops run without their own pause control: the pulsing dot in the "In development" badge and the footer, caret blinks and the text shimmer on "running" lines inside demos, flowing dashed lines in the design studio and sensor console, the 80 s orbit rotation in `AgentOrbit`, and the `AgentCore` blink, glow and 6 s float in the closing band on 10 routes. They are small and stop under reduced motion, and those inside demos pause off screen, but SC 2.2.2 should be reviewed by hand for each (issue A-08). And because the axe suite runs under reduced motion, mid-animation states have only been scanned at their first frames (Section 2.2).
+The design review found decorative loops without their own pause control (issue A-08): the pulsing dot in the "In development" badge and the footer, caret blinks and the text shimmer on "running" lines inside demos, flowing dashed lines in the design studio and sensor console, the 80 s orbit rotation in `AgentOrbit`, and the `AgentCore` blink, glow and 6 s float in the closing band. The main session resolved them (Section 7.1): a demo's Pause control now pauses every CSS animation inside that demo, and loops outside demos end within five seconds. One limit remains: because the axe suite runs under reduced motion, mid-animation states have only been scanned at their first frames (Section 2.2).
 
 ## 5. Color and contrast
 
@@ -134,7 +134,7 @@ Two limits remain. Several decorative loops run without their own pause control:
 
 ## 7. Known issues found in this review
 
-Severity uses the axe impact scale where axe reported the issue, and reviewer judgment otherwise. None of these was fixed in this review; they are recorded for the main session and the owner.
+Severity uses the axe impact scale where axe reported the issue, and reviewer judgment otherwise. The design review recorded these without fixing them; Section 7.1 records how the main session resolved each one.
 
 | ID | Issue | WCAG SC | Requirement | Severity | Recommended fix |
 | --- | --- | --- | --- | --- | --- |
@@ -147,6 +147,22 @@ Severity uses the axe impact scale where axe reported the issue, and reviewer ju
 | A-07 | Link-status colors differ between views: `EvidenceTimeline` shows observed in green and corroborated in blue; `InvestigationWorkbench` shows observed in blue and corroborated in green | 1.3.1 (consistency), 3.2.4 spirit | FR-WEB-009 | Minor | Choose one mapping and share it (see the [design direction](forgesensor-forgeforensics-design-direction.md#4-visual-language)) |
 | A-08 | Small decorative loops have no pause control (Section 4) | 2.2.2 | FR-WEB-024 | Minor, needs manual review | Confirm each is under five seconds or not "moving information"; otherwise stop the loop after a few cycles |
 | A-09 | `DocsSidebar` is hidden below 1024 px and there is no in-page table of contents below 1280 px; docs pages are reachable from the docs index, the header and the footer | 2.4.5 is met (multiple ways), usability only | FR-WEB-016 | Minor | Add a compact "In this section" disclosure at the top of docs pages on small screens |
+
+### 7.1 Resolution in the main session (2026-12-06)
+
+The main Phase 0A session fixed every issue above before the Phase 0A merge. The issue rows are kept as found; this table records what changed and which automated check now guards it. Results of the final runs are in the [Phase 0A evidence](../evidence/phase-0a/README.md).
+
+| ID | Fix | Guarded by |
+| --- | --- | --- |
+| A-01 | New `ScrollRegion` component (`role="region"`, `aria-label`, `tabIndex={0}`) wraps the sensor event table, the investigation records table, the agent roles table and the plan comparison table | `e2e/accessibility.spec.ts` now also runs in the `mobile` project (390 px), both themes |
+| A-02 | `DownloadSelector` uses `--af-color-border-focus` | Visual check in screenshots; the token's 3:1 contrast is tested in `packages/ui` |
+| A-03 | With no saved choice, `ThemeScript` follows `prefers-color-scheme` (light only when the browser reports light, otherwise dark) and stores nothing until a theme control is used | `e2e/interactions.spec.ts` emulates both schemes and checks that no storage entry or cookie is created |
+| A-04 | Escape returns focus to the menu button or the desktop dropdown trigger. While the mobile menu is open, everything outside the header is `inert`, and the menu closes if the viewport widens past 1024 px | `e2e/interactions.spec.ts` checks focus return and the `inert` attribute |
+| A-05 | `previewRegionProps` gives every preview root `role="group"`, a name and `aria-describedby` pointing at its visible `PreviewLabel`. `/product/ide` section renamed "Forge IDE illustrative demo" | `e2e/demos.spec.ts` walks every route and checks each preview region's label text, visibility and containment |
+| A-06 | Evidence-source colors are per-theme tokens (`--af-color-source-*`) in `packages/ui`, with the darker light set from the [design direction](forgesensor-forgeforensics-design-direction.md#43-evidence-source-colors) | `packages/ui/test/tokens.test.ts` checks each at 3:1 or more on every surface in both themes |
+| A-07 | One mapping everywhere: corroborated green, observed blue, inferred amber, unknown neutral | Review; both components now use the same success, info, warning and neutral roles |
+| A-08 | A preview's `MotionToggle` now pauses every CSS animation inside its region (carets, spinners, dash flows, the agent orbit). Choosing an agent role pauses the tour instead of hiding the toggle. Loops outside preview regions finish within five seconds: status pulse dots run twice (3.6 s), and the closing-band agent and the brand-page agent gallery run each animation once, at most 4.5 s | `globals.css` rules `[data-motion-state]` and `.motion-settle`; manual review still recommended (Section 8) |
+| A-09 | Below 1024 px the docs pages show a "Documentation pages" disclosure with the full sidebar | Screenshots at 768 and 390 px |
 
 ## 8. Manual checks: status and open gaps
 
@@ -164,7 +180,7 @@ Severity uses the axe impact scale where axe reported the issue, and reviewer ju
 
 ## 9. Plan to close
 
-1. Fix A-01 to A-05 in the website before the Phase 0A merge if the owner agrees they are in scope, then rerun the axe suite.
-2. Extend `e2e/accessibility.spec.ts` to the `mobile` project (390 px), and add one scan per demo after advancing it with motion allowed.
+1. Done in the main session: A-01 to A-09 fixed and the axe suite extended to the `mobile` project (Section 7.1).
+2. Add one scan per demo after advancing it with motion allowed.
 3. Run the screen reader, zoom and forced-colors checks in Daniel's local session on macOS, and record the results and dates in the [Phase 0A evidence](../evidence/phase-0a/README.md).
-4. Carry A-06 and A-07 into the token work for Phase 11A, together with FR-BRD-006 and NFR-BRD-002.
+4. Carry the shared link-status chip and the source tokens into the Phase 11A component library, together with FR-BRD-006 and NFR-BRD-002.

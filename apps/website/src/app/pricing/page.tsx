@@ -10,6 +10,7 @@ import { Section, SectionHeading } from "@/components/ui/Section";
 import { faq } from "@/content/faq";
 import { comparison, plans } from "@/content/pricing";
 import { pageMetadata } from "@/lib/metadata";
+import { ScrollRegion } from "@/components/ui/ScrollRegion";
 
 export const metadata: Metadata = pageMetadata({
   title: "Pricing",
@@ -63,7 +64,7 @@ export default function PricingPage() {
           title="Planned plan comparison."
           lead="Subject to change before launch."
         />
-        <div className="mt-10 overflow-x-auto rounded-2xl border border-line">
+        <ScrollRegion label="Plan comparison" className="mt-10 rounded-2xl border border-line">
           <table className="w-full min-w-[720px] table-fixed text-left text-sm">
             <caption className="sr-only">Planned feature comparison across plans</caption>
             <thead className="sticky top-0 bg-surface-1">
@@ -104,7 +105,7 @@ export default function PricingPage() {
               </tbody>
             ))}
           </table>
-        </div>
+        </ScrollRegion>
       </Section>
 
       <Section labelledBy="pricing-faq-title" divider containerSize="wide">

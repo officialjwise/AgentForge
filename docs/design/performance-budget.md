@@ -59,14 +59,14 @@ Third-party requests: 0 on every route, in both motion settings. Cookies set: 0.
 
 ### 2.3 HTML and DOM size
 
-HTML bytes from `curl -s --compressed -o /dev/null -w '%{size_download}'` style requests against the same server (raw bytes, then gzip bytes). DOM element count from `document.getElementsByTagName('*').length` under reduced motion.
+HTML bytes were read with `curl -s -H 'accept-encoding: identity' <url> | wc -c` (raw) and `curl -s -H 'accept-encoding: gzip' <url> | wc -c` (bytes on the wire; the server answered with `Content-Encoding: gzip`). DOM element count is `document.getElementsByTagName('*').length` and page height is the document scroll height, both in a 1440 by 900 Playwright page under reduced motion, which also read `context.cookies()` (0 on every route).
 
 | Route | HTML raw | HTML gzip | DOM elements | Page height at 1440 px |
 | --- | --- | --- | --- | --- |
 | `/` | 397,483 B | 55,748 B | 3,265 | 16,017 px |
-| `/pricing` | 160,623 B | 20,667 B | 817 | not recorded |
-| `/product/forensics` | 132,599 B | 21,241 B | 881 | not recorded |
-| `/docs` | 90,711 B | 13,260 B | 535 | not recorded |
+| `/pricing` | 160,623 B | 20,667 B | 817 | 4,495 px |
+| `/product/forensics` | 132,599 B | 21,241 B | 881 | 4,968 px |
+| `/docs` | 90,711 B | 13,260 B | 535 | 2,233 px |
 
 The home HTML is large because every concept demo is server-rendered in its complete static state (so it works without JavaScript and under reduced motion), and the React Server Component payload for the same tree is inlined in the page.
 
@@ -107,7 +107,7 @@ Milliseconds. One run each, unthrottled desktop (Section 1).
 | `/product/forensics` | reduced | 144 | 144 | Page `h1` | 0 | 5 | 191 | 0 | 0 |
 | `/docs` | reduced | 88 | 88 | Page `h1` | 0 | 5 | 112 | 0 | 0 |
 
-Note on the home LCP element: the hero `h1` is never chosen. It fades in from transparent and uses gradient text (`color: transparent` with a clipped background), which Chromium does not count as a contentful paint candidate in the same way, so LCP lands on the header wordmark or the hero pill. The number is still valid for "when was the largest counted content painted", but it under-reports when the headline itself becomes readable. See recommendation R-04.
+Note on the home LCP element: the hero `h1` was not reported as the LCP element in either motion setting, although it is the largest text on the page. It was not chosen under reduced motion either, where the fade-in is skipped, which points at the gradient text (transparent fill with a clipped background) rather than the animation; this was not investigated further. The reported LCP is therefore the header wordmark or the hero pill, and it may under-report when the headline itself becomes readable. See recommendation R-04.
 
 ## 4. Budgets
 
@@ -164,11 +164,11 @@ Re-measure with the same script after any change that adds a dependency, a demo 
 
 | ID | Observation | Recommendation | When |
 | --- | --- | --- | --- |
-| R-01 | Footer link prefetching accounts for 71 of 98 requests and 150.8 KiB after a full scroll on every route | Set `prefetch={false}` on footer links (keep prefetch for header navigation) | Phase 14A, or earlier if the owner wants a lighter scroll |
+| R-01 | Footer link prefetching accounts for 71 of 98 requests and 150.8 KiB after a full scroll on every route | Set `prefetch={false}` on footer links (keep prefetch for header navigation) | Applied by the main session on 2026-12-06 (`SiteFooter.tsx`); the measurements in this document predate it and were not repeated |
 | R-02 | Fonts are the largest single cost on the critical path (110.7 KiB) | Keep two families and the Latin subset; do not add weights or italics without measuring | Ongoing |
-| R-03 | Home HTML is 55.7 KB compressed and the DOM has 3,265 elements because every demo is server-rendered complete | Accept for Phase 0A (it is what makes the page work without JavaScript and under reduced motion). If it grows past the watch budget, render below-the-fold demo bodies only when near the viewport | Phase 14A |
-| R-04 | The hero `h1` is not an LCP candidate (fade-in plus gradient text) | Either measure "headline visible" with a custom element timing mark, or start the headline opaque and animate only the transform | Phase 14A |
-| R-05 | A 39.5 KB `noModule` polyfill chunk is built but not loaded by modern browsers | No action; it costs nothing at runtime | None |
+| R-03 | Home HTML is 55,748 B compressed and the DOM has 3,265 elements because every demo is server-rendered complete | Accept for Phase 0A (it is what makes the page work without JavaScript and under reduced motion). If it grows past the watch budget, render below-the-fold demo bodies only when near the viewport | Phase 14A |
+| R-04 | The hero `h1` is not reported as the LCP element (probably because of its gradient text) | Add an Element Timing mark (`elementtiming` attribute) on the headline and record it alongside LCP, or test whether a solid-fill headline is picked up | Phase 14A |
+| R-05 | A 39,496 B (gzip) `noModule` polyfill chunk is built but not loaded by modern browsers | No action; it costs nothing at runtime | None |
 | R-06 | The measurement script lives outside the repository | Add it as a tracked script under `apps/website` with a `pnpm` command so the owner can rerun it on the Mac | Phase 0B or 14A |
 
 ## 7. Not run

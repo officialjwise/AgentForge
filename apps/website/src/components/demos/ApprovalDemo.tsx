@@ -10,8 +10,8 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useState } from "react";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { useId, useState } from "react";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { cn } from "@/lib/cn";
 
 type Decision = "pending" | "approved" | "denied";
@@ -41,12 +41,16 @@ const verdictText = {
  * component's state; nothing is sent anywhere.
  */
 export function ApprovalDemo() {
+  const labelId = useId();
   const [decision, setDecision] = useState<Decision>("pending");
 
   return (
-    <div className="panel @container overflow-hidden">
+    <div
+      {...previewRegionProps("Approval request", labelId)}
+      className="panel @container overflow-hidden"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <PreviewLabel kind="illustrative-demo" />
+        <PreviewLabel kind="illustrative-demo" id={labelId} />
         <span className="font-mono text-[11px] text-subtle">run_8d41 · step 9 of 12</span>
       </div>
 

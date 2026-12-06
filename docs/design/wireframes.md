@@ -234,7 +234,7 @@ Evidence: `docs-1440-*.png`, `docs-1024-*.png`, `docs-768-*.png`, `docs-390-*.pn
 ┌ sidebar 220 px (sticky) ┐ ┌ content (max 4xl) ────────────────────────────┐
 │ Documentation home      │ │ DOCUMENTATION [● CONCEPTS ONLY]                │
 │ GROUP                   │ │ H1 "Learn how AgentForge works."  lead         │
-│ │ page                  │ │ [🔍 Search the documentation ...]              │
+│ │ page                  │ │ [ Search the documentation ...  ]              │
 │ │ page (active: accent  │ │ "8 pages" (live status)                        │
 │ │   left border)        │ │ ┌ result card ┐ ┌ result card ┐  2 columns     │
 │ GROUP ...               │ │ Callout "No install commands yet"              │
@@ -259,7 +259,7 @@ sidebar │ Breadcrumb: Docs / Group                         │ (rail from 1280
 All widths (prose container, 720 px max)
 LEGAL (eyebrow)
 H1 title · summary
-⚠ Callout (warning): "Draft, not in effect" · not reviewed by counsel
+[!] Callout (warning): "Draft, not in effect" · not reviewed by counsel
 prose body
 "Last updated 2026-12-06."
 ```

@@ -8,6 +8,7 @@ import { CtaBand } from "@/components/sections/CtaBand";
 import { Callout } from "@/components/ui/Callout";
 import { Container } from "@/components/ui/Container";
 import { pageMetadata } from "@/lib/metadata";
+import { ScrollRegion } from "@/components/ui/ScrollRegion";
 
 export const metadata: Metadata = pageMetadata({
   title: "Agents",
@@ -88,7 +89,7 @@ export default function AgentsPage() {
         title="Ten roles, each with an authority boundary."
         lead="Development starts with a single coding agent and a deterministic orchestrator. More roles are added only after real workflow and contract tests pass."
       >
-        <div className="overflow-x-auto rounded-xl border border-line">
+        <ScrollRegion label="Agent roles" className="rounded-xl border border-line">
           <table className="w-full min-w-[560px] text-left text-sm">
             <caption className="sr-only">
               Planned agent roles, responsibilities and authority boundaries
@@ -118,7 +119,7 @@ export default function AgentsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
         <p className="mt-4 text-sm text-muted">
           High-risk changes need review by a different human or role. Independent agent review
           supplements required human approval; it never replaces it.

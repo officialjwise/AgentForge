@@ -57,12 +57,11 @@ The React `Mark` fills the node with the accent token (`fill-accent`), so it swi
 
 | Aspect | Implementation |
 | --- | --- |
-| Default | Dark. `tokens.css` defines dark values on `:root` and `[data-theme="dark"]`. |
+| Default | Dark is the brand default: `tokens.css` defines dark values on `:root` and `[data-theme="dark"]`. On a first visit the site follows the operating system (FR-WEB-023): light only when the browser reports `prefers-color-scheme: light`, otherwise dark. |
 | Light | Warm neutral, `[data-theme="light"]`, with darker accent and status colors to hold contrast. |
-| Selection | `data-theme` on `<html>`. [`ThemeScript`](../../apps/website/src/components/layout/ThemeScript.tsx) applies the stored choice before first paint. The header [`ThemeToggle`](../../apps/website/src/components/layout/ThemeToggle.tsx) flips dark and light; the footer `ThemeSelect` offers Dark, Light and System. |
-| Storage | `localStorage` key `af-theme` only. No cookie. |
+| Selection | `data-theme` on `<html>`. [`ThemeScript`](../../apps/website/src/components/layout/ThemeScript.tsx) applies the stored choice, or the operating-system preference when nothing is stored, before first paint. The header [`ThemeToggle`](../../apps/website/src/components/layout/ThemeToggle.tsx) flips dark and light; the footer `ThemeSelect` offers Dark, Light and System. |
+| Storage | `localStorage` key `af-theme` only, written only when the visitor uses a theme control. No cookie. |
 | Browser chrome | `theme-color` is `#08090b` for dark and `#f8f7f4` for light schemes. |
-| Known gap | With no stored choice, the script applies dark even when the operating system prefers light. FR-WEB-023 asks for `prefers-color-scheme` to be honored on first visit. Open, see the [accessibility plan](accessibility-plan.md#7-known-issues-found-in-this-review). |
 
 ## 5. Color
 
@@ -135,7 +134,7 @@ Rules that follow from the numbers:
 
 - `surface-3` is treated as a fill (selected rows, active toggles, progress tracks), not a text surface, and text contrast on it is not tested. In the light theme, do not put `text-subtle` or `warning` text on `surface-3`; both fall below 4.5:1. Use `text-muted` or `text`, or add `surface-3` to the text pairs in the test if it becomes a text surface (NFR-BRD-001).
 - The focus ring meets the 3:1 non-text target against every surface in both themes (FR-BRD-004), and the token tests assert it.
-- Evidence-source colors in the forensic previews are fixed hex values, not tokens, and fall below 3:1 on light surfaces. See the [ForgeSensor and ForgeForensics design direction](forgesensor-forgeforensics-design-direction.md#4-visual-language).
+- Evidence-source colors in the forensic previews are per-theme tokens (`--af-color-source-agent`, `-sensor`, `-git`, `-ci`, `-cloud`), each tested at 3:1 or more against every surface in both themes. Light values come from the [ForgeSensor and ForgeForensics design direction](forgesensor-forgeforensics-design-direction.md#43-evidence-source-colors); they are not yet reviewed for color-vision distinguishability, and each record also names its source in text.
 
 ## 6. Typography
 

@@ -143,6 +143,19 @@ describe("WCAG 2.2 AA contrast targets (NFR-WEB-002, NFR-BRD-001)", () => {
         }
       });
     }
+    it(`${theme}: evidence-source colors >= 3:1 against every surface (non-text, SC 1.4.11)`, () => {
+      const sources = Object.entries(themeTokens[theme]).filter(([name]) =>
+        name.startsWith("--af-color-source-"),
+      );
+      expect(sources.length).toBe(5);
+      for (const [name, value] of sources) {
+        for (const surface of allSurfaces) {
+          expect(contrastRatio(value, c[surface]), `${name} on ${surface}`).toBeGreaterThanOrEqual(
+            3,
+          );
+        }
+      }
+    });
     it(`${theme}: focus ring >= 3:1 against every surface (FR-BRD-004)`, () => {
       for (const surface of allSurfaces) {
         expect(contrastRatio(c.borderFocus, c[surface]), surface).toBeGreaterThanOrEqual(3);

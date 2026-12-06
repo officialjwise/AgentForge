@@ -19,6 +19,8 @@ export default defineConfig({
     baseURL,
     trace: "off",
     reducedMotion: "reduce",
+    // Tests that care about the OS theme emulate it explicitly; everything else sees dark.
+    colorScheme: "dark",
   },
   projects: [
     {
@@ -29,7 +31,8 @@ export default defineConfig({
     {
       name: "mobile",
       testIgnore: /screenshots\.spec\.ts/,
-      testMatch: /(navigation|interactions)\.spec\.ts/,
+      // Navigation, interactions and the full axe suite also run at 390 px (NFR-WEB-001).
+      testMatch: /(navigation|interactions|accessibility)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true },
     },
     {

@@ -1,8 +1,10 @@
 "use client";
 
+import { useId } from "react";
+
 import { Check, CircleDashed, GitBranch, LoaderCircle, ShieldCheck } from "lucide-react";
 import { MotionToggle } from "@/components/ui/MotionToggle";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { progress, useStoryClock } from "@/hooks/useStoryClock";
 import { cn } from "@/lib/cn";
 
@@ -284,6 +286,7 @@ export function PhoneScreen({ step, p }: { step: number; p: number }) {
 /* Showcase ------------------------------------------------------------------------------------ */
 
 export function DeviceShowcase() {
+  const labelId = useId();
   const { ref, inView, t, setT, mode, playing, motionState, toggle } = useStoryClock({
     end: END,
     tick: 100,
@@ -336,7 +339,11 @@ export function DeviceShowcase() {
   );
 
   return (
-    <div ref={ref} data-offscreen={inView ? undefined : ""}>
+    <div
+      ref={ref}
+      {...previewRegionProps("Forge across monitor, laptop and phone", labelId)}
+      data-offscreen={inView ? undefined : ""}
+    >
       <div aria-hidden="true" className="relative">
         {/* Wide composition */}
         <div
@@ -364,7 +371,7 @@ export function DeviceShowcase() {
       </div>
 
       <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <PreviewLabel kind="concept-preview" />
+        <PreviewLabel kind="concept-preview" id={labelId} />
         {mode === "motion" ? (
           <MotionToggle state={motionState} subject="multi-device story" onToggle={toggle} />
         ) : null}
@@ -413,8 +420,9 @@ export function DeviceShowcase() {
 
 /** Static tablet and phone view of the Forge Web dashboard, for the cloud page. */
 export function DashboardDevices() {
+  const labelId = useId();
   return (
-    <div>
+    <div {...previewRegionProps("Forge Web dashboard on tablet and phone", labelId)}>
       <div
         aria-hidden="true"
         className="relative flex items-end justify-center gap-[4%] overflow-hidden rounded-[28px] border border-line px-[5%] pt-[6%] pb-[5%]"
@@ -439,7 +447,7 @@ export function DashboardDevices() {
         </div>
       </div>
       <div className="mt-5">
-        <PreviewLabel kind="concept-preview" withDisclaimer />
+        <PreviewLabel kind="concept-preview" withDisclaimer id={labelId} />
       </div>
     </div>
   );

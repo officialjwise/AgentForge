@@ -55,6 +55,10 @@ export function SiteFooter() {
                   <li key={`${group.label}-${link.href}-${link.label}`}>
                     <Link
                       href={link.href}
+                      // About 70 footer links would otherwise prefetch as the footer scrolls into
+                      // view (measured in docs/design/performance-budget.md). In the App Router this
+                      // also skips hover prefetch; the static pages are small and load quickly.
+                      prefetch={false}
                       className="group inline-flex items-center text-[13px] text-muted transition-colors hover:text-fg"
                     >
                       <span className="bg-gradient-to-r from-current to-current bg-[length:0%_1px] bg-left-bottom bg-no-repeat transition-[background-size] duration-300 group-hover:bg-[length:100%_1px]">

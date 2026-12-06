@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, Cpu, Gauge, Radar, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { MotionToggle } from "@/components/ui/MotionToggle";
 import {
   destinations,
@@ -13,9 +13,10 @@ import {
   type Verdict,
 } from "@/content/forensics-demo";
 import { useStoryClock } from "@/hooks/useStoryClock";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { cn } from "@/lib/cn";
 import { SimulatedBadge } from "./SimulatedBadge";
+import { ScrollRegion } from "@/components/ui/ScrollRegion";
 
 const EVENT_MS = 900;
 const VISIBLE = 7;
@@ -42,6 +43,7 @@ function wave(i: number) {
 }
 
 export function SensorConsole() {
+  const labelId = useId();
   // A long loop: the stream keeps moving while visible; reduced motion holds one moment.
   const { ref, inView, t, mode, motionState, toggle } = useStoryClock({
     end: EVENT_MS * stream.length * 40,
@@ -71,7 +73,12 @@ export function SensorConsole() {
   const procDest = proc.dest !== undefined ? destinations[proc.dest] : undefined;
 
   return (
-    <div ref={ref} data-offscreen={inView ? undefined : ""} className="@container">
+    <div
+      ref={ref}
+      {...previewRegionProps("ForgeSensor console", labelId)}
+      data-offscreen={inView ? undefined : ""}
+      className="@container"
+    >
       {/* Header */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3 sm:px-5">
         <Radar aria-hidden="true" className="size-4 text-accent" strokeWidth={1.7} />
@@ -81,7 +88,7 @@ export function SensorConsole() {
             · node {workspace.node} · {workspace.arch} · cgroup {workspace.cgroup}
           </span>
         </p>
-        <PreviewLabel kind="concept-preview" className="ml-auto" />
+        <PreviewLabel kind="concept-preview" className="ml-auto" id={labelId} />
         <SimulatedBadge text="Simulated telemetry" />
         {mode === "motion" ? (
           <MotionToggle state={motionState} subject="sensor event stream" onToggle={toggle} />
@@ -343,7 +350,7 @@ export function SensorConsole() {
       </div>
 
       {/* Event stream */}
-      <div className="overflow-x-auto">
+      <ScrollRegion label="Simulated event stream">
         <table className="w-full min-w-[640px] text-left font-mono text-[11.5px]">
           <caption className="sr-only">Simulated event stream, newest last</caption>
           <thead className="text-subtle">
@@ -387,7 +394,7 @@ export function SensorConsole() {
             )}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </div>
   );
 }

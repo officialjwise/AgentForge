@@ -11,8 +11,8 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { useId, useState } from "react";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { cn } from "@/lib/cn";
 
 type Link = "observed" | "corroborated" | "inferred" | "unknown";
@@ -118,20 +118,21 @@ const NODES: EvidenceNode[] = [
 ];
 
 const linkStyle: Record<Link, string> = {
-  observed: "border-success/40 bg-success-soft text-success",
-  corroborated: "border-info/40 bg-info-soft text-info",
+  observed: "border-info/40 bg-info-soft text-info",
+  corroborated: "border-success/40 bg-success-soft text-success",
   inferred: "border-warning/40 bg-warning-soft text-warning",
   unknown: "border-line-strong bg-surface-2 text-muted",
 };
 
 export function EvidenceTimeline() {
+  const labelId = useId();
   const [selected, setSelected] = useState("exec");
   const node = NODES.find((n) => n.id === selected) ?? NODES[0]!;
 
   return (
-    <div className="panel overflow-hidden">
+    <div {...previewRegionProps("Evidence timeline", labelId)} className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <PreviewLabel kind="illustrative-demo" />
+        <PreviewLabel kind="illustrative-demo" id={labelId} />
         <div className="flex flex-wrap gap-1.5" aria-label="Link status legend">
           {(["observed", "corroborated", "inferred", "unknown"] as const).map((l) => (
             <span

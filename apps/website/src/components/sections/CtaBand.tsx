@@ -22,7 +22,7 @@ export function CtaBand({
         <div className="absolute bottom-[-320px] left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-accent/[0.12] blur-[120px]" />
       </div>
       <Container className="text-center">
-        <div className="relative mx-auto mb-8 w-fit">
+        <div className="motion-settle relative mx-auto mb-8 w-fit">
           <div
             aria-hidden="true"
             className="absolute top-1/2 left-1/2 size-40 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/20 blur-3xl"

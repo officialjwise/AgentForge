@@ -57,7 +57,7 @@ export default function IdePage() {
         lead="Forge IDE is a desktop editor built on Code - OSS, with the Explorer, search, Git, debugging, terminal, extensions, themes and keyboard shortcuts you expect, plus plans, approvals, diffs and evidence."
       />
 
-      <section aria-label="Forge IDE concept preview" className="pb-20 sm:pb-28">
+      <section aria-label="Forge IDE illustrative demo" className="pb-20 sm:pb-28">
         <Container size="wide">
           <ForgeIdeDemo />
         </Container>

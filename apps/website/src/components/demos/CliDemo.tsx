@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useId, useEffect, useState } from "react";
 import { MotionToggle } from "@/components/ui/MotionToggle";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { useInView } from "@/hooks/useInView";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { cn } from "@/lib/cn";
@@ -36,6 +36,7 @@ const toneClass = {
 
 /** Typed terminal transcript. Synthetic and labeled; reduced motion shows the final state. */
 export function CliDemo({ className }: { className?: string }) {
+  const labelId = useId();
   const reduced = useReducedMotion();
   const { ref, inView } = useInView<HTMLDivElement>();
   const [shown, setShown] = useState(SCRIPT.length);
@@ -82,7 +83,11 @@ export function CliDemo({ className }: { className?: string }) {
   }, [animate, shown, chars]);
 
   return (
-    <div ref={ref} className={cn("window flex flex-col", className)}>
+    <div
+      ref={ref}
+      {...previewRegionProps("Forge CLI terminal", labelId)}
+      className={cn("window flex flex-col", className)}
+    >
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
         <div className="flex items-center gap-1.5" aria-hidden="true">
           <span className="size-2.5 rounded-full bg-surface-3" />
@@ -97,7 +102,7 @@ export function CliDemo({ className }: { className?: string }) {
               onToggle={onToggle}
             />
           )}
-          <PreviewLabel kind="illustrative-demo" />
+          <PreviewLabel kind="illustrative-demo" id={labelId} />
         </div>
       </div>
       <div

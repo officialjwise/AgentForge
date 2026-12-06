@@ -9,9 +9,9 @@ import {
   TerminalSquare,
   Wrench,
 } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { MotionToggle } from "@/components/ui/MotionToggle";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { progress, useStoryClock } from "@/hooks/useStoryClock";
 import { useTabs } from "@/hooks/useTabs";
 import { cn } from "@/lib/cn";
@@ -185,6 +185,7 @@ function rel(ms: number) {
 }
 
 export function PipelineTerminal() {
+  const labelId = useId();
   const { ref, inView, t, mode, motionState, toggle } = useStoryClock({ end: END, tick: 100 });
   const { active, tabProps, panelProps } = useTabs(TABS.length);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -198,13 +199,18 @@ export function PipelineTerminal() {
   }, [visible.length, active]);
 
   return (
-    <div ref={ref} data-offscreen={inView ? undefined : ""} className="window overflow-hidden">
+    <div
+      ref={ref}
+      {...previewRegionProps("Verify pipeline", labelId)}
+      data-offscreen={inView ? undefined : ""}
+      className="window overflow-hidden"
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2.5">
         <TerminalSquare aria-hidden="true" className="size-4 text-muted" strokeWidth={1.7} />
         <span className="font-mono text-[12px] text-muted">
           acme/inventory <span className="text-subtle">· verify pipeline</span>
         </span>
-        <PreviewLabel kind="illustrative-demo" className="ml-auto" />
+        <PreviewLabel kind="illustrative-demo" className="ml-auto" id={labelId} />
         {mode === "motion" ? (
           <MotionToggle state={motionState} subject="pipeline demo" onToggle={toggle} />
         ) : null}

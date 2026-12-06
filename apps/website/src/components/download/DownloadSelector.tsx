@@ -11,6 +11,8 @@ const osIcon = { macOS: Apple, Windows: Monitor, Linux: Terminal } as const;
 function detectPlatform(): string | null {
   if (typeof navigator === "undefined") return null;
   const ua = navigator.userAgent;
+  // Browsers freeze the macOS user agent at "Intel Mac OS X" on every chip, and Windows on Arm
+  // reports x64, so the architecture is a guess for both. The legend tells the visitor to confirm.
   if (/Mac/i.test(ua)) return "macos-arm64";
   if (/Windows/i.test(ua)) return "windows-x64";
   if (/Linux/i.test(ua) && !/Android/i.test(ua))
@@ -46,7 +48,7 @@ export function DownloadSelector() {
                 <label
                   key={p.id}
                   className={cn(
-                    "cursor-pointer rounded-xl border px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--af-color-focus)]",
+                    "cursor-pointer rounded-xl border px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--af-color-border-focus)]",
                     productId === p.id
                       ? "border-accent bg-accent-soft"
                       : "border-line bg-surface-1 hover:border-line-strong",
@@ -74,7 +76,9 @@ export function DownloadSelector() {
               Platform
               {detected && !chosenPlatform ? (
                 <span className="ml-2 font-normal text-subtle">
-                  (preselected from your browser)
+                  {detected.startsWith("linux-")
+                    ? "(preselected from your browser)"
+                    : "(operating system preselected from your browser; confirm the processor type, which browsers do not report reliably)"}
                 </span>
               ) : null}
             </legend>
@@ -85,7 +89,7 @@ export function DownloadSelector() {
                   <label
                     key={p.id}
                     className={cn(
-                      "flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--af-color-focus)]",
+                      "flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--af-color-border-focus)]",
                       platformId === p.id
                         ? "border-accent bg-accent-soft"
                         : "border-line bg-surface-1 hover:border-line-strong",
@@ -121,7 +125,7 @@ export function DownloadSelector() {
                 <label
                   key={c.id}
                   className={cn(
-                    "cursor-pointer rounded-full px-4 py-1.5 text-[13px] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--af-color-focus)]",
+                    "cursor-pointer rounded-full px-4 py-1.5 text-[13px] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--af-color-border-focus)]",
                     channelId === c.id ? "bg-surface-3 text-fg" : "text-muted hover:text-fg",
                   )}
                 >

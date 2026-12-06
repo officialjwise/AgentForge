@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { publicPaths } from "./helpers";
 
 /** Records every non-GET request, so a demo can prove it changes only local state. */
 function watchWrites(page: Page) {
@@ -8,6 +9,38 @@ function watchWrites(page: Page) {
   });
   return writes;
 }
+
+test("every preview region on every route is described by its visible label (FR-WEB-007)", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  let total = 0;
+  for (const path of publicPaths) {
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    const regions = await page.locator("[data-preview-region]").evaluateAll((els) =>
+      els.map((el) => {
+        const labelId = el.getAttribute("aria-describedby") ?? "";
+        const label = labelId ? document.getElementById(labelId) : null;
+        return {
+          name: el.getAttribute("aria-label") ?? "",
+          label: label?.textContent ?? "",
+          labelVisible: label ? label.getBoundingClientRect().height > 0 : false,
+          inside: label ? el.contains(label) : false,
+        };
+      }),
+    );
+    for (const r of regions) {
+      expect(r.name, `${path}: region has a name`).not.toBe("");
+      expect(r.label, `${path} "${r.name}": label text`).toMatch(
+        /^(Concept preview|Illustrative demo)/,
+      );
+      expect(r.inside, `${path} "${r.name}": label inside the region`).toBe(true);
+      expect(r.labelVisible, `${path} "${r.name}": label visible`).toBe(true);
+    }
+    total += regions.length;
+  }
+  expect(total, "preview regions found across the site").toBeGreaterThanOrEqual(13);
+});
 
 test("the site sets no cookies", async ({ page, context }) => {
   for (const path of ["/", "/pricing", "/product/forensics", "/docs/api"]) {

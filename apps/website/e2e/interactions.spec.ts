@@ -9,6 +9,21 @@ test("skip link moves focus to main content", async ({ page }) => {
   await expect(page.locator("main#main")).toBeFocused();
 });
 
+for (const scheme of ["light", "dark"] as const) {
+  test(`first visit follows the ${scheme} OS color scheme and stores nothing`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ colorScheme: scheme, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+    await expect(page.locator("html")).toHaveAttribute("data-theme-pref", "system");
+    expect(await page.evaluate(() => localStorage.getItem("af-theme"))).toBeNull();
+    expect(await context.cookies()).toEqual([]);
+    await context.close();
+  });
+}
+
 test("theme choice persists across reloads", async ({ page }) => {
   await page.goto("/");
   const html = page.locator("html");
@@ -31,11 +46,14 @@ test("navigation menus open, close and navigate", async ({ page, isMobile, viewp
       "aria-expanded",
       "true",
     );
+    // While open, the page behind the menu is inert (modal behavior).
+    await expect(page.locator("main#main")).toHaveAttribute("inert", "");
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Open menu" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    const reopened = page.getByRole("button", { name: "Open menu" });
+    await expect(reopened).toHaveAttribute("aria-expanded", "false");
+    // FR-WEB-003: Escape returns focus to the menu button and releases the page.
+    await expect(reopened).toBeFocused();
+    await expect(page.locator("main#main")).not.toHaveAttribute("inert", "");
     await page.getByRole("button", { name: "Open menu" }).click();
     await page
       .getByRole("navigation", { name: "Mobile" })
@@ -47,6 +65,7 @@ test("navigation menus open, close and navigate", async ({ page, isMobile, viewp
     await expect(product).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Escape");
     await expect(product).toHaveAttribute("aria-expanded", "false");
+    await expect(product).toBeFocused();
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: "Pricing" })

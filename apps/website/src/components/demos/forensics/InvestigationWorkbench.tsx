@@ -1,7 +1,7 @@
 "use client";
 
 import { Briefcase, FileCheck2, Star } from "lucide-react";
-import { Fragment, useState } from "react";
+import { useId, Fragment, useState } from "react";
 import {
   caseGap,
   caseInfo,
@@ -12,9 +12,10 @@ import {
   type Link,
   type SourceId,
 } from "@/content/forensics-demo";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { cn } from "@/lib/cn";
 import { SimulatedBadge } from "./SimulatedBadge";
+import { ScrollRegion } from "@/components/ui/ScrollRegion";
 
 const linkStyle: Record<Link, string> = {
   observed: "text-info",
@@ -33,6 +34,7 @@ const maxBucket = Math.max(
  * select one to see its integrity fields and links. Local state only.
  */
 export function InvestigationWorkbench() {
+  const labelId = useId();
   const [enabled, setEnabled] = useState<Record<SourceId, boolean>>({
     agent: true,
     sensor: true,
@@ -55,14 +57,17 @@ export function InvestigationWorkbench() {
     });
 
   return (
-    <div className="@container">
+    <div
+      {...previewRegionProps("ForgeForensics investigation workbench", labelId)}
+      className="@container"
+    >
       {/* Case header */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3 sm:px-5">
         <Briefcase aria-hidden="true" className="size-4 text-accent" strokeWidth={1.7} />
         <p className="min-w-0 text-[13px] text-fg">
           <span className="font-mono text-muted">{caseInfo.id}</span> {caseInfo.title}
         </p>
-        <PreviewLabel kind="concept-preview" className="ml-auto" />
+        <PreviewLabel kind="concept-preview" className="ml-auto" id={labelId} />
         <SimulatedBadge text="Synthetic case" />
       </div>
 
@@ -154,7 +159,7 @@ export function InvestigationWorkbench() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <ScrollRegion label="Synthetic case records">
             <table className="w-full min-w-[560px] text-left text-[12.5px]">
               <caption className="sr-only">Synthetic case records in time order (UTC)</caption>
               <thead className="text-[11px] text-subtle">
@@ -265,7 +270,7 @@ export function InvestigationWorkbench() {
                 ) : null}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         </div>
 
         {/* Detail */}

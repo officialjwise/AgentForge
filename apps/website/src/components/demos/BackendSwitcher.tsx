@@ -2,7 +2,7 @@
 
 import { Cloud, Container, Laptop, Server, type LucideIcon } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { cn } from "@/lib/cn";
 
 interface Backend {
@@ -67,6 +67,7 @@ const BACKENDS: Backend[] = [
 const toneDot = { good: "bg-success", neutral: "bg-info", caution: "bg-warning" } as const;
 
 export function BackendSwitcher() {
+  const labelId = useId();
   const [active, setActive] = useState(1);
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const baseId = useId();
@@ -87,9 +88,9 @@ export function BackendSwitcher() {
   };
 
   return (
-    <div className="panel overflow-hidden">
+    <div {...previewRegionProps("Execution backends", labelId)} className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <PreviewLabel kind="illustrative-demo" />
+        <PreviewLabel kind="illustrative-demo" id={labelId} />
         <span className="font-mono text-[11px] text-subtle">
           project context is kept when switching
         </span>

@@ -87,11 +87,11 @@ export const stream: StreamEvent[] = [
 export type SourceId = "agent" | "sensor" | "git" | "ci" | "cloud";
 
 export const sources: Record<SourceId, { label: string; color: string }> = {
-  agent: { label: "Agent runtime", color: "#9b8cff" },
-  sensor: { label: "ForgeSensor", color: "#4fc3e0" },
-  git: { label: "Git provider", color: "#5fcf8f" },
-  ci: { label: "CI", color: "#e0b25a" },
-  cloud: { label: "Cloud audit", color: "#ef86ae" },
+  agent: { label: "Agent runtime", color: "var(--af-color-source-agent)" },
+  sensor: { label: "ForgeSensor", color: "var(--af-color-source-sensor)" },
+  git: { label: "Git provider", color: "var(--af-color-source-git)" },
+  ci: { label: "CI", color: "var(--af-color-source-ci)" },
+  cloud: { label: "Cloud audit", color: "var(--af-color-source-cloud)" },
 };
 
 export type Link = "observed" | "corroborated" | "inferred" | "unknown";

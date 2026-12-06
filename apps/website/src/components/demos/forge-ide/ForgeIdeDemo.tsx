@@ -18,10 +18,10 @@ import {
   SendHorizontal,
   ShieldCheck,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AgentCore, agentStateLabel, type AgentState } from "@/components/agent/AgentCore";
 import { MotionToggle } from "@/components/ui/MotionToggle";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useInView } from "@/hooks/useInView";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -276,6 +276,7 @@ function MarkdownLine({ text }: { text: string }) {
  * a single complete state under reduced motion.
  */
 export function ForgeIdeDemo({ className }: { className?: string }) {
+  const labelId = useId();
   const reduced = useReducedMotion();
   const hydrated = useHydrated();
   const { ref, inView } = useInView<HTMLDivElement>();
@@ -404,7 +405,7 @@ export function ForgeIdeDemo({ className }: { className?: string }) {
   const branch = t >= 12950 ? "feat/reservations" : "main";
 
   return (
-    <div className={cn("relative", className)}>
+    <div {...previewRegionProps("Forge IDE", labelId)} className={cn("relative", className)}>
       <p className="sr-only">
         Illustrative demo of the planned Forge IDE, scripted in this page with synthetic data. An
         engineer asks Forge to add stock reservations that expire. The engineer agent plans six
@@ -425,7 +426,7 @@ export function ForgeIdeDemo({ className }: { className?: string }) {
             <span className="size-2.5 rounded-full bg-surface-3" />
             <span className="size-2.5 rounded-full bg-surface-3" />
           </div>
-          <PreviewLabel kind="illustrative-demo" />
+          <PreviewLabel kind="illustrative-demo" id={labelId} />
           <span
             aria-hidden="true"
             className="mx-auto hidden truncate text-[12px] text-muted @3xl:block"

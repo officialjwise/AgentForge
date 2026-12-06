@@ -16,7 +16,7 @@ import {
 import { useEffect, useId, useState } from "react";
 import { AgentCore, agentStateLabel } from "@/components/agent/AgentCore";
 import { MotionToggle } from "@/components/ui/MotionToggle";
-import { PreviewLabel } from "@/components/ui/PreviewLabel";
+import { PreviewLabel, previewRegionProps } from "@/components/ui/PreviewLabel";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { agentRoles, coordinator } from "@/content/agents";
 import { useInView } from "@/hooks/useInView";
@@ -52,14 +52,14 @@ function position(i: number) {
  * authority boundary; the pointer arm shows which role currently holds the work.
  */
 export function AgentOrbit() {
+  const labelId = useId();
   const [active, setActive] = useState(3);
   const [playing, setPlaying] = useState(true);
-  const [userTookOver, setUserTookOver] = useState(false);
   const reduced = useReducedMotion();
   const { ref, inView } = useInView<HTMLDivElement>();
   const detailId = useId();
   const armId = useId().replace(/:/g, "");
-  const autoplay = !reduced && inView && playing && !userTookOver;
+  const autoplay = !reduced && inView && playing;
   const role = agentRoles[active]!;
   const next = agentRoles[(active + 1) % agentRoles.length]!;
 
@@ -69,14 +69,16 @@ export function AgentOrbit() {
     return () => window.clearTimeout(id);
   }, [autoplay, active]);
 
+  // Picking a role pauses the tour; the toggle stays available to resume it.
   const pick = (i: number) => {
     setActive(i);
-    setUserTookOver(true);
+    setPlaying(false);
   };
 
   return (
     <div
       ref={ref}
+      {...previewRegionProps("Agent roles", labelId)}
       data-offscreen={inView ? undefined : ""}
       className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-14"
     >
@@ -213,8 +215,8 @@ export function AgentOrbit() {
       <div>
         <div className="panel overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-            <PreviewLabel kind="concept-preview" />
-            {reduced || userTookOver ? null : (
+            <PreviewLabel kind="concept-preview" id={labelId} />
+            {reduced ? null : (
               <MotionToggle
                 state={playing ? "playing" : "paused"}
                 subject="agent tour"

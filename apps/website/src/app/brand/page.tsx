@@ -122,7 +122,7 @@ export default function BrandPage() {
           title="Forge agent character"
           lead="An original geometric robot head. Eye color and shape carry the state; motion is secondary, decorative and stops under reduced motion. Never use it as a mascot in body copy or with speech bubbles."
         />
-        <ul className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <ul className="motion-settle mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {(Object.keys(agentStateLabel) as AgentState[]).map((state) => (
             <li key={state} className="panel flex flex-col items-center gap-3 p-5">
               <AgentCore state={state} size={120} />

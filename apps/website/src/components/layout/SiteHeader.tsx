@@ -99,6 +99,8 @@ export function SiteHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const mobilePanelId = useId();
 
   const closeAll = useCallback(() => {
@@ -121,10 +123,19 @@ export function SiteHeader() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Escape closes any open menu; outside click closes desktop dropdowns.
+  // Escape closes any open menu and returns focus to the control that opened it (FR-WEB-003);
+  // outside click closes desktop dropdowns.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeAll();
+      if (e.key !== "Escape") return;
+      const menuButton = menuButtonRef.current;
+      const mobileWasOpen = menuButton?.getAttribute("aria-expanded") === "true";
+      const nav = navRef.current;
+      const openTrigger = nav?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+      const focusInNav = nav?.contains(document.activeElement) ?? false;
+      closeAll();
+      if (mobileWasOpen) menuButton?.focus();
+      else if (openTrigger && focusInNav) openTrigger.focus();
     };
     const onPointer = (e: PointerEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) setOpenMenu(null);
@@ -137,16 +148,34 @@ export function SiteHeader() {
     };
   }, [closeAll]);
 
-  // Prevent background scroll while the mobile menu is open.
+  // While the mobile menu is open it behaves as a modal: the page behind it cannot scroll, and
+  // everything outside the header is inert, so Tab and screen readers stay in the menu.
   useEffect(() => {
-    document.documentElement.style.overflow = mobileOpen ? "hidden" : "";
+    if (!mobileOpen) return;
+    document.documentElement.style.overflow = "hidden";
+    const header = headerRef.current;
+    const made: Element[] = [];
+    for (const el of Array.from(document.body.children)) {
+      if (el === header || el.tagName === "SCRIPT" || el.hasAttribute("inert")) continue;
+      el.setAttribute("inert", "");
+      made.push(el);
+    }
+    // The panel is hidden at the lg breakpoint (64rem); close it there so the page never stays inert.
+    const wide = window.matchMedia("(min-width: 64rem)");
+    const onWide = () => {
+      if (wide.matches) setMobileOpen(false);
+    };
+    wide.addEventListener("change", onWide);
     return () => {
+      wide.removeEventListener("change", onWide);
       document.documentElement.style.overflow = "";
+      for (const el of made) el.removeAttribute("inert");
     };
   }, [mobileOpen]);
 
   return (
     <header
+      ref={headerRef}
       className={cn(
         "sticky top-0 z-[var(--af-z-header)] border-b transition-colors duration-300",
         scrolled || mobileOpen
@@ -207,6 +236,7 @@ export function SiteHeader() {
             Early access
           </Link>
           <button
+            ref={menuButtonRef}
             type="button"
             className="inline-flex size-9 items-center justify-center rounded-full text-fg hover:bg-surface-2 lg:hidden"
             aria-expanded={mobileOpen}
