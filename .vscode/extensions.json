@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "bradlc.vscode-tailwindcss",
+    "ms-playwright.playwright",
+    "vitest.explorer",
+    "editorconfig.editorconfig",
+    "yzhang.markdown-all-in-one",
+    "bierner.markdown-mermaid",
+    "ms-vscode.cmake-tools",
+    "llvm-vs-code-extensions.vscode-clangd",
+    "ms-vscode-remote.remote-ssh"
+  ],
+  "unwantedRecommendations": ["ms-vscode.cpptools"]
+}

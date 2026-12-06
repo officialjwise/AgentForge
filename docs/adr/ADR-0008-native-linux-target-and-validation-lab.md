@@ -1,0 +1,87 @@
+# ADR-0008: Native Linux target and validation lab
+
+| Field | Value |
+|---|---|
+| Status | Proposed |
+| Date | 2026-12-06 |
+| Deciders | Daniel Amoako Kodua (product owner); proposed by the Claude Code initialization session |
+| Finalize in | Phase 0B (engineering foundation) |
+| Related | [`CLAUDE.md`](../../CLAUDE.md) section 4; [`docs/operations/linux-validation.md`](../operations/linux-validation.md); [`docs/operations/environment-matrix.md`](../operations/environment-matrix.md); [ADR-0006](ADR-0006-polyglot-stack.md); [SRS-AF-001](../srs/SRS-AF-001.md) FR-SEN-*, NFR-SEN-003, CON-003, CON-009, CON-010 |
+
+## Context
+
+ForgeSensor needs real Linux kernel behavior (eBPF load, attach, events, detach; cgroup and container attribution). Most other work, including the portable sensor core and the forensic engine, does not. The owner develops on an Apple M2 Mac with 8 GiB RAM. The approved decision is that no VPS is purchased or rented. An existing Hostinger KVM 4 VPS runs Coolify with production applications and is excluded from AgentForge work.
+
+Current lab state, from owner-provided terminal transcripts dated 2026-12-06:
+
+| Item | Observed value |
+|---|---|
+| Host | Apple M2 MacBook Pro, ARM64, 8 logical CPUs, 8 GiB RAM, macOS 26.5.1 |
+| Hypervisor | Oracle VirtualBox (macOS, Apple Silicon) |
+| Guest | `agentforge-lab`, Ubuntu Server 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic` |
+| Resources | 2 vCPUs, 2048 MiB configured RAM (1.9 GiB reported, 1.6 GiB available at inventory), 30 GiB virtual disk (24 GB available at inventory), no swap at inventory |
+| Access | Non-root user `officialjwise`; NAT forward host `127.0.0.1:2222` to guest port 22; passphrase-protected key; macOS SSH alias `agentforge-lab` |
+| Toolchain | GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel, bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports libbpf 1.4); readable kernel BTF |
+| Kernel feature probe | BPF syscall and JIT; kprobe, tracepoint, raw tracepoint, tracing, perf_event, cgroup and LSM program types; hash, array and ringbuf maps; `inode_storage` unavailable; uprobe configuration enabled (actual uprobe attachment not proven); BPF syscalls restricted to privileged users |
+| Snapshot | Powered-off baseline `AgentForge-Lab-Baseline-v1`, UUID `eabdba9d-2ea0-4a9e-ab9c-e4c66844e611`; restore not exercised |
+| Reference experiment | `~/agentforge-lab-tests/ebpf-smoke/` (outside the repository): tracepoint `syscalls/sys_enter_getpid`, PID filter, ring buffer to a C++20/libbpf collector; two runs reported `ALL SMOKE TESTS PASSED` (PID 2693, timestamp 1389410861991 ns; after restart PID 981, timestamp 89864725320 ns) |
+
+The two smoke tests are owner-reported historical reference evidence for an out-of-repository experiment. They are not repository test evidence and do not show that the AgentForge sensor exists. The timestamps are monotonic kernel values, not wall-clock UTC. Independent detach and leak verification is outstanding. CO-RE relocation, x86-64 live support, active BPF LSM enforcement, other hooks, load and long-running tests, nested virtualization, full product integration and production readiness are unverified.
+
+## Decision
+
+1. **Portable first.** The ForgeSensor core (`EventSource`, `Normalizer`, `EventSink`, `Clock`, `WorkloadResolver`, `HealthReporter`) and the forensic engine are portable C++20 that builds and tests on macOS with mock sources and synthetic fixtures. No fake macOS kernel collector is built and no simulated event is labeled live.
+2. **Linux behind explicit targets.** eBPF programs (restricted C, CO-RE) and the libbpf loader are compiled only by explicit Linux CMake targets and presets. `vmlinux.h` is generated for the target kernel into a build directory, never committed as a machine-specific header by accident. Architecture-specific definitions (syscall ABI, registers) are selected for the target, not hard-coded for x86.
+3. **Validation lab.** Live kernel validation runs in `agentforge-lab` through the binding SSH workflow in `CLAUDE.md` section 4, from the owner's Mac: the Mac checkout is authoritative; the lab fetches the exact reviewed commit into a separate non-root checkout; results are recorded with commit SHA, kernel, architecture, compiler and sanitized output. One build job by default (`cmake --build <build-dir> --parallel 1`), at most two if measured resources permit. Privileged steps are limited to the narrow loader or test command with owner-entered credentials; no passwordless sudo; no automatic snapshot restore, upgrade, kernel change or package installation.
+4. **Target support policy.** Ubuntu 24.04 LTS with a validated 6.x kernel is the reference target. Linux 5.15+ is a candidate compatibility floor, not a guarantee. A target is "validated" only after repository-specific tests on that target. ARM64 is the only live-testable architecture today; x86-64 is covered by nonprivileged compile-only CI until a suitable environment is approved. Unsupported kernels fail closed with an explicit status.
+5. **Result categories.** Every report separates: portable/mock tests; Linux compile-only checks; environment inventory (`scripts/verify-ebpf-env.sh`); live eBPF attach, event and detach; backend-specific isolation. Mock or compile-only results never count as live validation; missing capabilities are BLOCKED, never PASS.
+6. **Environment roles.** Cloud Claude Code sessions and hosted CI cannot reach the lab (loopback-only alias on the Mac); they prepare scripts and documentation and run nonprivileged checks. No privileged CI runner exists anywhere. The Coolify VPS is never accessed, probed, configured or used.
+7. **Capabilities.** The loader uses `CAP_BPF` and `CAP_PERFMON` where sufficient; any broader capability (for example `CAP_SYS_ADMIN`) needs a documented justification per hook and kernel.
+8. **Nested virtualization.** Nested KVM, `/dev/kvm`, Firecracker and hardware-backed inner VMs are treated as unavailable on the lab. gVisor (Systrap) does not need nested virtualization but its ARM64 support and its effect on sensor visibility must be verified before use. No silent isolation downgrade.
+9. **Fallbacks.** If the lab fails or lacks resources, the issue is documented and an approved local alternative (for example UTM or Multipass) is proposed; no paid server is provisioned.
+
+## Alternatives considered
+
+| Alternative | Why not chosen |
+|---|---|
+| Rent or buy a VPS or bare-metal Linux server | Owner decision: no VPS purchase or rental is planned. Adds cost and an internet-exposed host. |
+| Use the existing Coolify VPS | Live production host with other applications; privileged probes and eBPF attachment could disrupt them; Docker-published ports and firewall interactions make changes risky. Excluded permanently unless the owner separately approves a reviewed, non-disruptive read-only check. |
+| Docker Desktop's Linux VM on the Mac | Its kernel and privileges are not representative of customer Linux hosts and are harder to control and record; not chosen as the validation target. |
+| Privileged GitHub-hosted or self-hosted CI runner | Privileged runners increase blast radius; hosted runners do not guarantee BPF privileges; a self-hosted runner on the production host is prohibited. |
+| AWS EC2 lab now | Requires paid resources and account decisions; reserved for Phase 9 or a separately approved x86-64 validation environment. |
+| macOS kernel instrumentation (for example Endpoint Security) | Different product scope and entitlements; would invite a fake equivalence with Linux evidence. Not in the current plan. |
+
+## Consequences
+
+### Positive
+
+- Portable work proceeds on the Mac without waiting for Linux access.
+- Live results are attributable to an exact commit and environment.
+- The production host and the owner's other applications are never at risk.
+
+### Negative and risks
+
+- A single ARM64 lab VM is a narrow validation base; x86-64 live behavior remains unverified (residual risk R-08 in the [threat model](../security/threat-model.md)).
+- 2048 MiB of guest RAM limits build parallelism and test scale; RAM may be raised to 3072 MiB only when needed and host memory pressure permits.
+- Live validation depends on the owner being available to start or unlock the VM and enter sudo credentials.
+
+## Follow-ups
+
+- Phase 0B: create `scripts/verify-ebpf-env.sh` (read-only default; explicit lab-only `--generate-vmlinux`), its tests, CMake presets including Linux integration presets, Linux compile-only CI, and `docs/operations/linux-validation.md` with the lab baseline, SSH workflow, resource budget and cleanup and export checklist.
+- Phase 1: repository-specific smoke tests in the lab with attach, event, detach and cleanup verification; benchmark methodology.
+- Later: propose an x86-64 live validation environment for owner approval before claiming x86-64 support.
+
+## Owner decisions pending
+
+- Kernel and architecture support matrix for the first customer release.
+- Whether and when to approve an x86-64 live validation environment (and its cost).
+- Increasing guest RAM to 3072 MiB when needed; additional snapshots (disk space).
+- License declaration for eBPF programs (see [ADR-0009](ADR-0009-proprietary-licensing-and-code-oss-upstream.md)).
+
+## References
+
+- [`CLAUDE.md`](../../CLAUDE.md) section 4 (local-first development, lab, SSH workflow, production protection)
+- libbpf overview: https://www.kernel.org/doc/html/latest/bpf/libbpf/libbpf_overview.html
+- VirtualBox installation and introduction: https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/installation.html , https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/Introduction.html
+- Ubuntu 24.04 releases: https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/
+- gVisor platforms: https://gvisor.dev/docs/architecture_guide/platforms/

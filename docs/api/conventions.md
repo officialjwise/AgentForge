@@ -1,0 +1,442 @@
+# API, event and contract conventions
+
+| Field | Value |
+|---|---|
+| Status | Draft v0.1 (owner approval pending). REST sections are finalized in Phase 3A; event and evidence sections in Phases 0B and 2A. |
+| Date | 2026-12-06 |
+| Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
+| Applies to | Every AgentForge HTTP API, event stream, webhook and shared contract in `packages/contracts` and `packages/protobuf` |
+| Requirements | [SRS-AF-001](../srs/SRS-AF-001.md): FR-IDN-001, FR-IDN-003, FR-IDN-006, FR-EVD-*, FR-AUT-003, FR-COM-003, NFR-EVD-001, NFR-IDN-001 |
+
+> Nothing described here is implemented yet. The Phase 0A website has no API. These conventions exist now so that Phase 0B contracts and Phase 3A services start from one agreed shape. Where a choice is marked **Proposed**, the owning phase confirms or replaces it through an ADR.
+
+## 1. Scope and precedence
+
+- Covers synchronous REST APIs (control plane, evidence API, customer portal backend), live activity streams (SSE), asynchronous events (NATS JetStream), inbound and outbound webhooks, identifier and time formats, tenant derivation, redaction, and the draft evidence contract.
+- [`CLAUDE.md`](../../CLAUDE.md) section 12 is the source of the API rules restated here. If this document and `CLAUDE.md` disagree, `CLAUDE.md` wins and this document is corrected.
+- gRPC/Protobuf is used only at native or service boundaries where it is required ([ADR-0006](../adr/ADR-0006-polyglot-stack.md)); the event, ID, time, tenant and redaction rules below apply to it too.
+
+## 2. General principles
+
+1. **Contracts first.** OpenAPI 3.1 documents, JSON Schemas (draft 2020-12) and `.proto` files in `packages/contracts` and `packages/protobuf` are the source of truth. Clients are generated from them; hand-written duplicates of contract types are not allowed.
+2. **Contract drift is a CI failure.** CI regenerates clients and compares schemas against the previous release; an incompatible change without a version change fails the build (NFR-EVD-001).
+3. **Strictness at the edge, tolerance inside.** Servers reject unknown or invalid input; consumers of events ignore unknown fields (section 4.4).
+4. **IDs never authorize.** A path parameter, header or body field that names a tenant, organization or resource selects data; it never grants access. Authorization always derives from the authenticated principal (section 7).
+5. **Message text is not a contract.** Clients branch on the stable error `code`, never on `title` or `detail` text.
+6. **No secrets in transit logs.** Every API and event path follows the redaction rules in section 8.
+
+## 3. REST conventions
+
+### 3.1 Versioning and paths
+
+| Rule | Convention |
+|---|---|
+| Base path | `/api/v{major}/...`, for example `/api/v1/projects`. Health endpoints are unversioned (section 3.14). |
+| Version scope | The major version covers the whole API surface of a service. Additive changes (new endpoints, new optional fields, new enum values documented as extensible) do not change the major version. |
+| Breaking change | Removing or renaming a field, changing a type, tightening validation, or changing semantics requires a new major version served in parallel during a deprecation period (section 3.16). |
+| Resource names | Plural nouns in kebab-case: `/api/v1/agent-runs/{run_id}/steps`. Nesting is at most two levels; deeper relations use filters. |
+| Actions | State-changing actions that are not CRUD use a sub-resource verb with POST: `POST /api/v1/agent-runs/{run_id}/cancel`. |
+| Tenant in path | Organization or project IDs may appear in paths for selection (`/api/v1/orgs/{org_id}/projects`). They must match the principal's memberships (section 7). |
+
+### 3.2 Representation
+
+| Rule | Convention (Proposed for 3A) |
+|---|---|
+| Media type | `application/json; charset=utf-8` for requests and responses; `application/problem+json` for errors |
+| Field casing | `snake_case` on the wire for REST, events and evidence, matching the evidence contract field names. Generated TypeScript and Python types use the same names; no mapping layer. |
+| Nulls | `null` means "unknown or not applicable" as documented per field; omitted optional fields mean "not provided". Never use empty strings or zero values as stand-ins for unknown. |
+| Timestamps | RFC 3339 in UTC with `Z` (section 6) |
+| Durations | Integer milliseconds in fields suffixed `_ms`, or seconds suffixed `_s`; no ambiguous units |
+| 64-bit integers | Any value that can exceed 2^53 - 1 (sequences, epochs, nanosecond clocks, cgroup IDs, `aggregate_sequence`) is a decimal string matching `^(0\|[1-9][0-9]{0,19})$` plus a range check for unsigned 64-bit. JSON numbers lose precision above 2^53 - 1 in JavaScript, nanoseconds since boot pass that limit after about 104 days, and the `agentforge-jcs-1` canonicalization profile (2A) only accepts safe-range integers. Integers that cannot exceed the safe range (durations, counts, HTTP status) stay JSON numbers. |
+| Money | Integer minor units with an ISO 4217 currency code field; no floating point. Currency values appear only after owner approval of prices (CON-015). |
+| Binary and hashes | Hashes as lowercase hex with an algorithm prefix: `sha256:3f2a...`. Binary payloads by reference (object store URI or artifact ID), not inline |
+| Enumerations | Lowercase `snake_case` strings. Each enum is documented as closed or extensible; clients must handle unknown values of extensible enums. |
+| Collections | Response bodies for collections use an envelope `{ "data": [...], "page": {...} }`, never a bare array |
+
+### 3.3 Methods and status codes
+
+| Method | Use | Success codes |
+|---|---|---|
+| GET | Read; safe and cacheable only where documented | 200 |
+| POST | Create or trigger an action; requires `Idempotency-Key` when it has side effects (section 3.9) | 201 with `Location` for creation, 202 for accepted long-running work, 200 for synchronous actions |
+| PATCH | Partial update with JSON Merge Patch (RFC 7396); requires `If-Match` (section 3.10) | 200 |
+| PUT | Full replacement only where the resource is client-owned configuration; requires `If-Match` | 200 |
+| DELETE | Delete or schedule deletion; idempotent | 204, or 202 when deletion is asynchronous |
+
+| Status | Meaning | Typical `code` |
+|---|---|---|
+| 400 | Malformed request (invalid JSON, wrong content type, unknown query parameter) | `request.malformed` |
+| 401 | Missing, expired or invalid credentials | `auth.unauthenticated` |
+| 403 | Authenticated but not permitted, where revealing existence is acceptable | `auth.forbidden`, `policy.denied` |
+| 404 | Not found, or exists in another tenant (never 403 across tenants) | `resource.not_found` |
+| 409 | State conflict, concurrent idempotent request in progress | `resource.conflict`, `idempotency.in_progress` |
+| 412 | `If-Match` precondition failed | `precondition.failed` |
+| 413 | Payload too large | `request.too_large` |
+| 415 | Unsupported media type | `request.unsupported_media_type` |
+| 422 | Well-formed but fails schema or business validation; idempotency key reused with a different request | `request.validation_failed`, `idempotency.key_reused` |
+| 428 | Required precondition header missing (`If-Match`, `Idempotency-Key`) | `precondition.required` |
+| 429 | Rate limit or quota exceeded | `rate_limit.exceeded`, `quota.exceeded` |
+| 500 | Unexpected server error | `internal.error` |
+| 502, 503, 504 | Dependency failure, not ready, or timeout | `dependency.unavailable`, `service.unavailable`, `dependency.timeout` |
+
+### 3.4 Request validation
+
+- Every request body, query and path parameter is validated against the OpenAPI schema before any handler logic runs.
+- Request objects use `additionalProperties: false`; unknown fields are rejected with 422 `request.validation_failed`. Unknown query parameters are rejected with 400.
+- String fields declare `maxLength`; arrays declare `maxItems`; numeric fields declare ranges. Each endpoint documents its maximum body size; the default limit is set in Phase 3A from measured needs.
+- Identifiers are validated for format (section 5) before lookup.
+- Validation errors list every failing field in `errors[]` with a JSON Pointer (RFC 6901) to the field and a field-level `code`.
+
+### 3.5 Error format
+
+Errors use Problem Details (RFC 9457) with AgentForge extension members. `code` is the client contract.
+
+```json
+{
+  "type": "https://docs.agentforge.invalid/errors/request.validation_failed",
+  "title": "Request validation failed",
+  "status": 422,
+  "code": "request.validation_failed",
+  "detail": "2 fields failed validation.",
+  "correlation_id": "req_01JF7Q4M0Z8W2N6C5Y3T1R0K9P",
+  "retryable": false,
+  "errors": [
+    { "pointer": "/name", "code": "string.too_long", "detail": "Maximum length is 200." },
+    { "pointer": "/visibility", "code": "enum.unknown_value", "detail": "Unknown value." }
+  ]
+}
+```
+
+- The `type` URI shown uses the reserved `.invalid` top-level domain as a placeholder; the real documentation origin is an owner decision (no domain is assumed).
+- `title` and `detail` are human-readable, may change, and never include secrets, stack traces, SQL, internal hostnames or other tenants' data.
+- `retryable` states whether the same request may be retried (with the same idempotency key where one applies).
+- `correlation_id` equals the request ID of section 3.7.
+
+### 3.6 Initial error code registry
+
+Codes are `<domain>.<reason>` in lowercase `snake_case`. Codes are added, never renamed or reused. The registry lives in `packages/contracts` from Phase 3A.
+
+| Code | HTTP | Retryable | Meaning |
+|---|---|---|---|
+| `request.malformed` | 400 | No | Syntax or framing error |
+| `request.validation_failed` | 422 | No | Schema or business validation failure |
+| `request.too_large` | 413 | No | Body exceeds documented limit |
+| `request.unsupported_media_type` | 415 | No | Content type not accepted |
+| `auth.unauthenticated` | 401 | No (re-authenticate) | No valid credentials |
+| `auth.forbidden` | 403 | No | Authenticated principal lacks permission |
+| `resource.not_found` | 404 | No | Not found in the caller's tenant |
+| `resource.conflict` | 409 | Depends | State conflict, for example cancelling a completed run |
+| `precondition.required` | 428 | No | `If-Match` or `Idempotency-Key` missing |
+| `precondition.failed` | 412 | No (refetch) | ETag mismatch |
+| `idempotency.key_reused` | 422 | No | Same key, different request fingerprint |
+| `idempotency.in_progress` | 409 | Yes (after delay) | Original request still executing |
+| `rate_limit.exceeded` | 429 | Yes (after `Retry-After`) | Rate limit hit |
+| `quota.exceeded` | 429 | No (until reset or upgrade) | Plan or tenant quota reached |
+| `spend_limit.reached` | 403 | No | Hard spending limit would be exceeded (FR-COM-007) |
+| `entitlement.required` | 403 | No | Feature not included in the tenant's entitlements |
+| `policy.denied` | 403 | No | Deterministic policy denied the action (FR-POL-001) |
+| `approval.required` | 409 | No (obtain approval) | Action is suspended pending approval |
+| `approval.invalid` | 403 | No | Approval expired, replayed or bound to different arguments (FR-POL-002) |
+| `backend.unavailable` | 503 | Yes | Selected execution backend not reachable or not healthy |
+| `dependency.unavailable` | 502 | Yes | Upstream dependency error |
+| `dependency.timeout` | 504 | Yes | Upstream timeout |
+| `service.unavailable` | 503 | Yes | Service not ready or shedding load |
+| `internal.error` | 500 | Yes (bounded) | Unexpected failure; details only in server logs under the correlation ID |
+
+### 3.7 Correlation and trace context
+
+| Header | Direction | Rule |
+|---|---|---|
+| `X-Request-Id` | Response (always) | Server-generated request ID (`req_` prefix, section 5). Also returned as `correlation_id` in error bodies and logged on every line for the request. |
+| `X-Client-Request-Id` | Request (optional) | Client-supplied correlation hint, at most 128 printable ASCII characters. Logged as an untrusted attribute; never used for idempotency, deduplication or authorization. |
+| `traceparent`, `tracestate` | Both | W3C Trace Context propagation. Incoming trace context from untrusted clients starts a new trace linked to the remote parent rather than joining internal traces blindly. |
+
+Internal calls propagate the request ID and trace context. Event envelopes carry them as `correlation_id` and `trace_context` (section 4.2).
+
+### 3.8 Cursor pagination
+
+Every endpoint that returns an unbounded collection uses cursor pagination. Offset pagination is not used for unbounded collections.
+
+- Request: `?limit=<n>&cursor=<opaque>`. `limit` has a documented default and maximum per endpoint; values above the maximum return 422.
+- Response: `{ "data": [...], "page": { "next_cursor": "<opaque or null>", "has_more": true } }`.
+- Cursors are opaque, integrity-protected (signed or encrypted server-side), bound to the tenant, the endpoint and the filter and sort parameters, and expire. A cursor used with different parameters or by a different tenant returns 422 `request.validation_failed`.
+- Sorting is stable: the documented sort key plus the resource ID as a tiebreaker (for example `created_at`, then `id`).
+- Total counts are not returned by default; an endpoint may offer an approximate count only when it is cheap and documented as approximate.
+
+### 3.9 Idempotency
+
+- Every POST with side effects, and any other non-idempotent operation, requires an `Idempotency-Key` header (missing key: 428 `precondition.required`). The header follows the IETF HTTPAPI working group draft "The Idempotency-Key HTTP Header Field"; the draft revision in use is pinned in Phase 3A.
+- Key: 16 to 128 printable ASCII characters; clients generate a random value per logical operation (UUID recommended).
+- Scope: the key is stored per tenant, principal and route. It is never shared across tenants.
+- Fingerprint: the server stores a SHA-256 hash of the normalized request (method, route, relevant headers, canonical body).
+  - Same key and same fingerprint after completion: return the stored status and body, with header `Idempotent-Replayed: true`.
+  - Same key while the original is executing: 409 `idempotency.in_progress`.
+  - Same key and different fingerprint: 422 `idempotency.key_reused`.
+- Retention window: at least as long as the documented client retry window; the value is set in Phase 3A (to be decided).
+- The idempotency record is written in the same transaction as the state change and the outbox row (section 4.5). For operations with external side effects (model calls, cloud calls, Git pushes, payment provider calls) the harness rules apply: persist intent first, reconcile unknown outcomes before any retry, and never blindly replay a consequential operation (FR-HAR-003).
+
+### 3.10 Optimistic concurrency
+
+- Mutable resources return an `ETag` (strong, derived from a revision counter). PATCH and PUT require `If-Match`; a mismatch returns 412 `precondition.failed`.
+- Approval-bound actions additionally bind the approval to the exact resource revision (FR-POL-002, FR-ART-003).
+
+### 3.11 Rate limits, quotas and retries
+
+- Each endpoint class documents in OpenAPI its rate limit, the scope it applies to (principal, tenant, IP for unauthenticated endpoints), required OAuth scopes, and retry semantics (NFR-IDN-001).
+- 429 responses include `Retry-After`. Servers may also emit the `RateLimit-Policy` and `RateLimit` fields from the IETF HTTPAPI rate-limit headers draft once its revision is pinned in Phase 3A.
+- Quota exhaustion (plan or tenant limits) is distinguished from short-term rate limiting by `code`.
+- Clients retry only when `retryable` is true, with exponential backoff and full jitter, a bounded number of attempts, and the same idempotency key. Non-idempotent requests without an idempotency key are never retried automatically.
+
+### 3.12 Authentication and authorization
+
+- Clients authenticate with OIDC access tokens (`Authorization: Bearer`), validated for issuer, audience, expiry, signature and required scopes. Public clients (CLI, IDE, extension, single-page apps) use authorization code with PKCE; the CLI and IDE use a browser-based authorization flow and never collect passwords (FR-IDN-008).
+- Service-to-service calls use workload identities (short-lived tokens or mTLS), never shared static keys.
+- OpenAPI `security` declares the scopes per operation. Authorization is evaluated server-side for every request (FR-IDN-006); the tenant is derived as described in section 7.
+- Cookies, where a browser surface uses them, are `Secure`, `HttpOnly`, `SameSite=Lax` or stricter, and paired with CSRF protection for state-changing requests.
+
+### 3.13 Long-running operations and live activity
+
+- Work that cannot finish within the request timeout returns 202 with `Location` pointing to an operation or run resource that clients poll or stream.
+- Live activity (run progress, tool calls, terminal output references, approvals) is delivered with Server-Sent Events (`text/event-stream`). Each event has an `id` that is monotonic per stream; clients resume with `Last-Event-ID`. Events reuse the envelope fields of section 4.2 in their `data` payload.
+- WebSocket is used only where bidirectional semantics are required (for example interactive PTY input in ForgeTerminal, FR-TRM-004), with per-session authorization and the same redaction rules.
+- Streams never contain private model reasoning (FR-HAR-005).
+
+### 3.14 Health and readiness
+
+| Endpoint | Purpose | Rules |
+|---|---|---|
+| `GET /livez` | Process liveness; no dependency checks | 200 with `{"status":"ok"}` or non-200. No version, hostnames or dependency details. |
+| `GET /readyz` | Ready to serve traffic: required dependencies reachable, migrations applied | 200 or 503 with a list of failing check names only (no connection strings or error text). |
+
+Health endpoints are unauthenticated, rate limited, and should be exposed only on an internal port or path where the deployment model allows. Detailed diagnostics are available through authenticated, audited admin endpoints or telemetry, not through public health endpoints. Collectors report readiness through the same pattern plus heartbeats (FR-OBS-002, FR-SEN-012).
+
+### 3.15 Webhooks
+
+**Inbound** (GitHub, payment provider, integrations; FR-GIT-005, FR-AUT-003, FR-COM-003):
+
+1. Verify the provider signature over the exact raw request body before parsing, using the provider's documented scheme and a constant-time comparison.
+2. Enforce the provider's timestamp tolerance where the scheme includes a timestamp; reject stale deliveries.
+3. Deduplicate by provider delivery or event ID with a unique constraint in an inbox table (section 4.5).
+4. Persist the verified, classified payload before acknowledging with 2xx. Payment payloads never contain raw card data by design (hosted checkout); if a field would carry sensitive data it is dropped before persistence.
+5. Process asynchronously and idempotently; fetch authoritative state from the provider API where ordering matters rather than trusting event order.
+6. Rate limit per source and validate payloads against a schema; treat all content as untrusted.
+
+**Outbound** (AgentForge notifying customer systems, later phases): signed with HMAC-SHA256 over `timestamp + "." + raw_body` using a per-endpoint secret, headers carrying timestamp, signature and delivery ID; at-least-once delivery with bounded retries and backoff; documented replay window; secrets rotatable with overlap.
+
+### 3.16 Deprecation
+
+- Deprecated endpoints or fields are marked in OpenAPI (`deprecated: true`) and announced in the changelog.
+- Responses from deprecated endpoints carry a `Deprecation` header and, once a removal date is set, a `Sunset` header (RFC 8594) and a `Link` to migration guidance.
+- The minimum deprecation period is an owner decision; it is not shorter than one minor release cycle.
+
+## 4. Event schema conventions
+
+### 4.1 Transport and formats
+
+| Topic | Convention |
+|---|---|
+| Durable transport | NATS JetStream (CLAUDE.md section 3). |
+| Domain events (control plane) | Versioned JSON validated by JSON Schema 2020-12, stored in `packages/contracts/events/`. |
+| High-volume or native streams (sensor records, evidence batches between native components) | Protobuf in `packages/protobuf`, with the same envelope semantics. Canonical forms for hashing and signing are defined by the evidence contract, not by Protobuf serialization (see [ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md)). |
+| Evidence | Evidence records are not domain events. They follow the evidence contract (section 9) and are ingested through authenticated evidence ingestion. A domain event may reference an `evidence_id`; it never replaces the evidence record. |
+| Workflow history | Temporal workflow history, if adopted, is neither a domain event log nor evidence (FR-HAR-006). |
+
+### 4.2 Envelope
+
+Every domain event uses this envelope (**Proposed**, finalized in Phase 3A; the field set is fixed in Phase 0B fixtures):
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `event_id` | string (`evt_` ID) | Yes | Unique per event; the consumer deduplication key |
+| `event_type` | string | Yes | `<domain>.<entity>.<past_tense_verb>`, for example `run.state.changed` |
+| `schema_version` | string `MAJOR.MINOR` | Yes | Version of the `data` schema for this `event_type` |
+| `occurred_at` | RFC 3339 UTC | Yes | When the state change happened at the producer |
+| `published_at` | RFC 3339 UTC | Yes | When the outbox relay published it |
+| `producer` | object `{service, version, instance_id}` | Yes | Emitting component and build version |
+| `tenant_id` | string (`tnt_` ID) | Yes for tenant data | Set by the producer from the authenticated context of the originating request (section 7); validated against the producer's identity and permitted subjects |
+| `subject` | object `{type, id}` | Yes | The aggregate the event is about |
+| `aggregate_sequence` | string, decimal unsigned 64-bit (section 3.2) | Yes | Monotonic per aggregate; consumers use it to detect gaps and stale events |
+| `correlation_id` | string | Yes | Request ID or run ID that started the causal chain |
+| `causation_id` | string | No | `event_id` or request ID that directly caused this event |
+| `trace_context` | object `{traceparent, tracestate}` | No | W3C Trace Context |
+| `data_classification` | enum `c0` to `c3` | Yes | Highest class of data in `data` ([SRS section 12](../srs/SRS-AF-001.md#12-data-classification-retention-and-privacy)); `c4` data never appears in events |
+| `data` | object | Yes | Event payload, validated by the schema for `event_type` and `schema_version` |
+
+Events carry references (IDs, digests, object URIs) instead of large or sensitive content.
+
+### 4.3 Subject naming
+
+- JetStream subjects: `af.<env>.<domain>.<event_type>.v<major>`, for example `af.dev.run.run.state.changed.v1`. Whether tenant IDs appear in subjects (for per-tenant consumer filtering and quotas) is decided in Phase 3A after measuring subject cardinality; either way, consumers re-check `tenant_id` against their own authorization scope.
+- Environments (`dev`, `test`, `staging`, `prod`) never share streams or credentials.
+
+### 4.4 Schema evolution rules
+
+| Change | Allowed within a major version? |
+|---|---|
+| Add an optional field | Yes (minor bump) |
+| Add a value to an enum documented as extensible | Yes (minor bump); consumers must handle unknown values |
+| Add a required field | No (new major) |
+| Remove or rename a field | No (new major). Removed JSON field names and Protobuf field numbers are reserved forever |
+| Change a field's type, unit or meaning | No (new major) |
+| Tighten validation (shorter max length, narrower range) | No (new major) |
+| Change Protobuf field numbers | Never |
+
+- Producers validate strictly against the declared schema version before writing to the outbox. Consumers are tolerant readers: they ignore unknown fields and reject only what they cannot process safely.
+- A new major version is published in parallel with the old one (dual publishing) until all consumers have migrated; the migration plan is part of the change.
+- CI runs a compatibility check of each changed schema against the last released version (NFR-EVD-001).
+
+### 4.5 Transactional outbox and inbox
+
+- **Outbox.** A producer writes the state change and the event row to its database in one transaction. A relay publishes outbox rows to JetStream and marks them published after the broker acknowledges. Relay restarts can publish a row more than once; that is expected.
+- **Inbox.** Each consumer records processed `event_id` values (per consumer name) in an inbox table with a unique constraint, in the same transaction as the consumer's own state change. A duplicate `event_id` is acknowledged without reprocessing.
+- **Ordering.** Ordering is guaranteed only per aggregate, using `aggregate_sequence`. Consumers that need order buffer or refetch when they see a gap and ignore events older than the state they hold. There is no global ordering.
+
+### 4.6 Retries, dead-letter queues and replay
+
+- Consumers retry transient failures with bounded exponential backoff and jitter; the maximum attempt count is configured per consumer.
+- After the maximum attempts, the message moves to a dead-letter stream with the original envelope and payload, the consumer name, attempt count, last error `code` and timestamps. Dead-letter messages are classified like the original data.
+- Replay from a dead-letter stream or from retained stream history is an authorized, audited operation that names the consumer, the range and the reason. Replay tests are part of each consumer's test suite.
+- Poison messages never block other aggregates.
+
+### 4.7 Delivery guarantees
+
+AgentForge provides at-least-once delivery with idempotent consumers. It does not claim exactly-once distributed delivery. Documentation, UI and marketing must not describe event processing as exactly-once.
+
+## 5. Identifier formats
+
+**Proposed** (finalized in Phase 3A; evidence IDs in Phase 2A):
+
+- Internal identifiers are UUIDv7 (RFC 9562), which are time-ordered for index locality.
+- The external representation is type-prefixed: `<prefix>_<suffix>`, where the suffix is the UUID encoded as 26 characters of Crockford base32 (lowercase on output, case-insensitive on input). This matches the TypeID format; adoption of a library for it is subject to the normal license and version review.
+- IDs are opaque to clients. Clients must not parse timestamps or meaning from them. The UUIDv7 time component is not an event time and is never used as evidence time.
+- Prefixes prevent mixing IDs of different types; the API rejects an ID with the wrong prefix with 422.
+
+| Prefix | Entity | Prefix | Entity |
+|---|---|---|---|
+| `tnt` | Tenant | `apr` | Approval |
+| `org` | Organization | `pdc` | Policy decision |
+| `prj` | Project | `art` | Artifact |
+| `usr` | User | `evd` | Evidence record |
+| `svc` | Service or workload identity | `bat` | Evidence batch or manifest |
+| `wsp` | Workspace | `case` | Investigation case |
+| `bke` | Backend | `col` | Collector |
+| `run` | Run | `aut` | Automation |
+| `tsk` | Task | `sub` | Subscription |
+| `stp` | Step | `ent` | Entitlement grant |
+| `att` | Attempt | `usg` | Usage record |
+| `tci` | Tool call invocation | `rel` | Release |
+| `evt` | Domain event | `req` | Request (correlation) |
+
+External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, image digests, kernel boot IDs) are stored verbatim with a field naming their source; they are never re-encoded into AgentForge IDs.
+
+## 6. Time and clock uncertainty
+
+| Field or rule | Convention |
+|---|---|
+| Wall-clock format | RFC 3339 UTC with `Z`, for example `2026-12-06T18:53:04.123456Z`. Store with the precision the source provides (microseconds in PostgreSQL `timestamptz`; nanoseconds as a separate decimal-string field where a source provides them, section 3.2). Never store local time without an offset. |
+| `event_time_utc` | When the event happened according to the source. Null when unknown. |
+| `observed_time_utc` | When the collector or producer observed or recorded it. |
+| `ingest_time_utc` | When AgentForge ingestion accepted it (server clock). |
+| `monotonic_time_ns` | Monotonic clock value where available (for example kernel `CLOCK_MONOTONIC` from eBPF). Comparable only within the same `boot_id` and collector. Not wall-clock time. |
+| `boot_id` | Kernel boot identifier for sources on a host; required with `monotonic_time_ns`. |
+| `clock_source` | Enum: `kernel_monotonic`, `kernel_realtime`, `ntp_synced_wallclock`, `unsynchronized_wallclock`, `provider_reported`, `unknown`. |
+| `clock_sync_state` | Enum: `synced`, `unsynced`, `unknown`, with the last sync observation where known. |
+| `time_uncertainty_ms` | Estimated bound on the error of `event_time_utc` in milliseconds, or null with `time_uncertainty_reason` when no bound can be stated. Never zero by default. |
+| Ordering | No global timestamp ordering is assumed. Ordering within a source uses `source_sequence`; across sources, timelines use partial ordering with uncertainty intervals (FR-FOR-008). Time proximity alone is never attribution. |
+| Schedules | Automations store an IANA timezone and documented daylight-saving and missed-run behavior (FR-AUT-004). |
+
+## 7. Tenant derivation
+
+1. **API requests.** The tenant comes from the authenticated principal: token claims identify the user or service identity, and server-side membership lookup yields the permitted tenants, organizations and roles. A tenant or organization ID in the path, query or body only selects among permitted tenants; a mismatch returns 404 `resource.not_found` and an audit event.
+2. **Service and workload identities.** Each service identity is bound to a tenant (or explicitly marked platform-scoped and limited to platform operations). Tokens are short-lived.
+3. **Collectors and evidence sources.** A collector's tenant comes from its enrollment record, bound to its mTLS identity or signing key. A `tenant_id` value inside an event payload is never trusted; if it conflicts with the enrolled tenant, the record is rejected and audited (FR-EVD-002).
+4. **Events.** Producers set `tenant_id` from the authenticated context of the originating operation. Broker permissions restrict which subjects each producer and consumer may use. Consumers verify `tenant_id` against their own scope before acting.
+5. **Storage.** Every tenant-owned table includes `tenant_id` in its primary access paths, and every query filters by it. PostgreSQL row-level security as a second layer is evaluated in Phase 3A. Object storage keys are prefixed by tenant and access is mediated by the service, not by client-provided keys.
+6. **Caches and queues.** Cache keys include the tenant ID; queue consumers and work items carry and re-check it.
+7. **Webhooks from providers.** The tenant is resolved from AgentForge's own mapping of provider installation or customer IDs (for example a GitHub App installation ID or a payment provider customer ID), never from free-form payload fields.
+
+## 8. Redaction and logging
+
+- **Never logged or stored in telemetry:** `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` and API-key headers; OIDC tokens, refresh tokens and session IDs; provider API keys; webhook secrets; signing or encryption keys; passwords; payment card data (which AgentForge never receives); environment variable values; private keys in any form.
+- **Not logged by default:** request and response bodies, prompt contents, model outputs, source file contents, terminal output and browser traces. Where an operation needs them (for example a run transcript), they are stored as classified artifacts under the redaction policy, not in logs.
+- **Query strings:** parameters named like `token`, `secret`, `password`, `key`, `signature`, `code` or `state` are redacted before logging.
+- **Redaction marker:** replaced values become `[REDACTED:<class>]`, for example `[REDACTED:credential]`.
+- **No hashing as redaction for low-entropy secrets.** Plain hashes of passwords, short tokens or other guessable values are not stored as substitutes. Where correlation of a high-entropy credential is genuinely needed, a keyed HMAC with a tenant-scoped key held in KMS may be used, and its use is documented.
+- **Policy versioning:** the redaction policy has a version; records produced under it store `redaction_policy_version` and coverage indicators (FR-PRV-002).
+- **Structured logs:** JSON lines with `timestamp`, `level`, `service`, `version`, `request_id`, `trace_id`, `tenant_id` (where applicable), `event` and bounded attributes. Log volume and attribute cardinality are bounded (NFR-OBS-001).
+- **Errors:** stack traces stay in server logs under the request ID and never reach clients.
+
+## 9. Evidence contract v1 draft field list
+
+> **Draft.** This list restates the required fields from `CLAUDE.md` section 8 with proposed names and types. It is formalized, with canonicalization and signing rules, in Phase 2A ([ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md)); a draft JSON Schema and synthetic fixture are produced in Phase 0B (FR-EVD-001). A null value always means unknown, never a guess (FR-EVD-007).
+
+| Group | Field | Type | Null allowed | Notes |
+|---|---|---|---|---|
+| Identity | `schema_version` | string `MAJOR.MINOR` | No | Evidence contract version |
+| Identity | `evidence_id` | string (`evd_` ID) | No | Globally unique |
+| Identity | `tenant_id` | string (`tnt_` ID) | No | Derived from the authenticated source (section 7), never from payload |
+| Source | `source_id` | string | No | Stable ID of the source (collector, connector, provider account) |
+| Source | `source_type` | enum | No | For example `forge_sensor`, `forge_harness`, `mcp_gateway`, `git_provider`, `ci_provider`, `cloud_audit`, `deploy`, `synthetic_fixture` |
+| Source | `collector_id` | string (`col_` ID) | Yes | Null when the source is not a collector |
+| Source | `collector_version` | string | Yes | Build version |
+| Source | `collector_binary_digest` | string `sha256:...` | Yes | Digest of the collector binary, where known |
+| Source | `event_type` | string | No | Versioned event type, for example `process.exec` |
+| Ordering | `source_sequence` | string, decimal unsigned 64-bit | No | Monotonic per source stream |
+| Ordering | `boot_id` | string | Yes | Host boot identifier for host sources |
+| Ordering | `stream_epoch` | string, decimal unsigned 64-bit | No | Increments when a source restarts a stream |
+| Ordering | `predecessor_hash` | string `sha256:...` | Yes | Hash of the previous record in the per-source chain; null only for the first record of an epoch |
+| Ordering | `checkpoint_ref` | string | Yes | Reference to the latest anchored checkpoint |
+| Time | `event_time_utc` | RFC 3339 | Yes | Section 6 |
+| Time | `observed_time_utc` | RFC 3339 | No | Section 6 |
+| Time | `ingest_time_utc` | RFC 3339 | No | Set by ingestion |
+| Time | `monotonic_time_ns` | string, decimal unsigned 64-bit | Yes | Comparable only within `boot_id` |
+| Time | `clock_source`, `clock_sync_state` | enum | No | Section 6; `unknown` is a valid value |
+| Time | `time_uncertainty_ms` | integer | Yes | With `time_uncertainty_reason` when null |
+| Actor | `actor` | object `{type, id, display_ref}` | Yes | Human, service, agent or unknown; `display_ref` is a reference, not personal data |
+| Actor | `workload` | object `{type, id, cgroup_id, container_id, pid, process_start_time, uid}` | Yes | Fields individually nullable; `cgroup_id` and `process_start_time` follow the 64-bit decimal-string rule (section 3.2) |
+| Actor | `identity_resolution_method` | enum | No | For example `authenticated_token`, `enrolled_workload_mapping`, `cgroup_lookup`, `inferred`, `unknown` |
+| Correlation | `session_id`, `task_id`, `run_id`, `step_id`, `attempt_id`, `tool_call_id` | string | Yes | Where known |
+| Correlation | `trace_id`, `span_id` | string | Yes | Supporting signals only; not proof of execution |
+| Governance | `policy_decision_id`, `approval_id` | string | Yes | Links to policy and approval records |
+| Resources | `resource_refs` | object `{repository, commit_sha, build_id, artifact_digest, image_digest, deployment_id, cloud_account_id, cloud_region, cloud_request_id}` | Yes | Fields individually nullable |
+| Content | `payload_classification` | enum `c0` to `c3` | No | [SRS section 12](../srs/SRS-AF-001.md#12-data-classification-retention-and-privacy) |
+| Content | `metadata` | object | No | Redacted, normalized, schema-validated per `event_type` |
+| Content | `redaction_policy_version` | string | No | Policy applied before storage |
+| Content | `raw_object_ref` | string | Yes | Present only when raw capture is authorized |
+| Content | `derived_from` | array of `evidence_id` | Yes | For derived records, with `transformation` `{name, version}` |
+| Integrity | `content_hash` | string `sha256:...` | No | Domain-separated hash of the canonical form (ADR-0007) |
+| Integrity | `signature` | object `{alg, key_id, value}` | Yes | Null when covered by a signed batch |
+| Integrity | `signed_batch_ref` | string (`bat_` ID) | Yes | Exactly one of `signature` or `signed_batch_ref` is present once integrity is applied |
+| Integrity | `ingest_authentication` | enum | No | How the submitting source was authenticated at ingestion (for example `mtls_enrolled_collector`, `service_token`, `provider_signature`, `none`) |
+| Integrity | `source_authenticity` | enum | No | Whether the content is attributable to the source (`signature_verified`, `batch_signature_verified`, `unverified`) |
+| Assessment | `provenance_confidence` | enum | No | `observed`, `corroborated`, `inferred`, `unknown` |
+| Assessment | `coverage` | object `{hooks, scope, degraded, unsupported, drop_count_since_last}` | Yes | Visibility indicators for the source at capture time |
+| Assessment | `errors` | array of `{code, detail}` | Yes | Collection or parsing problems for this record |
+
+Separate fields keep three properties apart, as `CLAUDE.md` requires: transport protection (TLS or mTLS, recorded in `ingest_authentication`), integrity (`content_hash`, chain and checkpoints), and source authenticity (`signature`, `source_authenticity`). None of them proves that a source was truthful or complete.
+
+## 10. Open decisions
+
+| Decision | Owner phase |
+|---|---|
+| JSON field casing confirmation (`snake_case` proposed) | 3A |
+| ID library and exact external ID encoding | 3A (evidence IDs 2A) |
+| Idempotency retention window and maximum body sizes | 3A |
+| Tenant ID in event subjects | 3A |
+| Pinned revisions of the IETF idempotency and rate-limit header drafts | 3A |
+| Canonical serialization, hash domain separation tags, signature algorithm | 2A |
+| Documentation origin for error `type` URIs | Owner (OD-03) |
+| Minimum deprecation period | Owner |
+
+## 11. References
+
+- RFC 9457 Problem Details for HTTP APIs: https://www.rfc-editor.org/rfc/rfc9457
+- RFC 3339 Date and Time on the Internet: https://www.rfc-editor.org/rfc/rfc3339
+- RFC 9562 UUIDs (including UUIDv7): https://www.rfc-editor.org/rfc/rfc9562
+- RFC 7396 JSON Merge Patch: https://www.rfc-editor.org/rfc/rfc7396
+- RFC 6901 JSON Pointer: https://www.rfc-editor.org/rfc/rfc6901
+- RFC 8594 Sunset header: https://www.rfc-editor.org/rfc/rfc8594
+- RFC 8785 JSON Canonicalization Scheme: https://www.rfc-editor.org/rfc/rfc8785
+- W3C Trace Context: https://www.w3.org/TR/trace-context/
+- OpenAPI Specification: https://spec.openapis.org/oas/ (pin the exact version used, 3.1.x proposed)
+- IETF HTTPAPI working group drafts (idempotency key, rate-limit headers): https://datatracker.ietf.org/wg/httpapi/documents/

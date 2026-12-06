@@ -1,0 +1,21 @@
+# Session handoffs
+
+Every Claude Code session that changes the repository ends with a handoff file here, written from [TEMPLATE.md](TEMPLATE.md) as [SESSION-PROTOCOL.md section 9.2](../../../prompts/SESSION-PROTOCOL.md#92-write-the-handoff-file) requires. A fresh session has no memory of earlier ones: it reads [current.md](../current.md), then the newest handoff here, then the handoffs that one references.
+
+## Naming
+
+`<YYYY-MM-DD>-phase-<id>-<slug>.md`, using the session's end date and the lowercase phase ID, for example `2026-12-06-phase-0a-cloud-session.md`. If several handoffs share a date, read all of them.
+
+## Rules
+
+- A handoff records facts from the session: commands, exit codes, commit SHAs, PR URLs and merge SHAs copied from real output. Never a planned or expected result.
+- Every result is PASS, FAIL, BLOCKED, NOT RUN or NOT APPLICABLE, with its environment label (cloud container, macOS portable, Linux compile-only, lab, production never).
+- Owner-reported results (for example the two lab smoke tests of 2026-12-06) are cited as historical reference evidence, never as repository test results.
+- Handoffs are append-only. A correction is a new handoff or a dated addendum section at the end, not an edit of earlier facts.
+- No secrets, personal data or unredacted terminal output.
+
+## Index
+
+| Date | Phase | File | Summary |
+|---|---|---|---|
+| 2026-12-06 | 0A | [2026-12-06-phase-0a-cloud-session.md](2026-12-06-phase-0a-cloud-session.md) | Repository initialization, engineering docs, all phase prompts, Phase 0A website and visual enhancement pass, delivered from the initial cloud session |
