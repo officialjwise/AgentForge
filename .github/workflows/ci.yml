@@ -102,6 +102,47 @@ jobs:
           fi
           echo "No secret patterns found."
 
+  licenses:
+    name: License inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: License checker tests
+        run: node --test scripts/tests/check-licenses.test.mjs
+
+      # Fails until every license outside the allowed list has an owner-approved exception in
+      # scripts/license-policy.json (ADR-0009 section 2; FR-SEC-004). Its own job, so that a
+      # pending approval does not hide the website results.
+      - name: Check dependency licenses against the policy
+        run: |
+          pnpm licenses list --json > license-inventory.json
+          node scripts/check-licenses.mjs --pnpm license-inventory.json
+
+      - name: Upload the license inventory
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: license-inventory
+          path: license-inventory.json
+          retention-days: 14
+
   native-format:
     name: Native format (clang-format 18)
     runs-on: ubuntu-24.04
@@ -200,6 +241,10 @@ jobs:
 
       - name: Test
         run: ctest --preset ci-linux
+
+      - name: Check native dependency licenses against the policy (FR-SEC-004)
+        if: matrix.compiler == 'gcc-13'
+        run: node scripts/check-licenses.mjs --vcpkg-installed build/ci-linux/vcpkg_installed
 
       # vcpkg writes an SPDX 2.3 document for every dependency port it installs. Uploaded from one
       # leg only (artifact names are unique per run). It covers the third-party native

@@ -1,0 +1,51 @@
+{
+  "$comment": "Dependency license policy for scripts/check-licenses.mjs (ADR-0009 section 2; FR-SEC-004). 'allowed' lists the permissive SPDX identifiers that need no approval; their notices are preserved in THIRD_PARTY_NOTICES.md. Every other license needs an entry in 'exceptions', and only an entry with status 'approved' (with the approver and date) passes the check. An exception names the license it covers, so a dependency that changes license needs a new review. Unknown or missing licenses never pass. 'native' maps each vcpkg.json dependency (and the vcpkg helper ports) to the license its SPDX document must report.",
+  "allowed": [
+    "0BSD",
+    "Apache-2.0",
+    "BlueOak-1.0.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC-BY-4.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "OFL-1.1",
+    "Zlib"
+  ],
+  "exceptions": [
+    {
+      "packages": ["axe-core", "@axe-core/playwright"],
+      "license": "MPL-2.0",
+      "use": "Accessibility checks in the website's end-to-end tests. Used unmodified during testing; not distributed.",
+      "status": "pending_owner_approval",
+      "approved_by": null,
+      "approved_on": null,
+      "reference": "ADR-0009 section 2 (weak copyleft: owner approval per case); THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "packages": ["lightningcss", "lightningcss-*"],
+      "license": "MPL-2.0",
+      "use": "CSS engine of Tailwind CSS 4, run at build time. Used unmodified; its code is not part of the built website.",
+      "status": "pending_owner_approval",
+      "approved_by": null,
+      "approved_on": null,
+      "reference": "ADR-0009 section 2 (weak copyleft: owner approval per case); THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "packages": ["@img/sharp-libvips-*"],
+      "license": "LGPL-3.0-or-later",
+      "use": "Optional native libvips binaries of sharp, installed by Next.js for image optimization. The website does not use image optimization and its static output does not contain them; a container or server bundle that ships them needs an LGPL compliance review first.",
+      "status": "pending_owner_approval",
+      "approved_by": null,
+      "approved_on": null,
+      "reference": "ADR-0009 section 2 (weak copyleft: owner approval per case); THIRD_PARTY_NOTICES.md"
+    }
+  ],
+  "native": {
+    "gtest": "BSD-3-Clause",
+    "nlohmann-json": "MIT",
+    "vcpkg-cmake": "MIT",
+    "vcpkg-cmake-config": "MIT"
+  }
+}
