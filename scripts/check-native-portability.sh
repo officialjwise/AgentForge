@@ -2,8 +2,9 @@
 # Fails when a portable ForgeSensor source includes an operating-system header (NFR-SEN-007).
 #
 # The portable core (include/, src/, mock/, tests/, fuzz/, bench/) must build and test on macOS and
-# Linux alike; Linux-only code goes behind an explicit platform adapter (CLAUDE.md section 4), which
-# Phase 1B adds under native/forge-sensor/linux/. That directory is excluded here.
+# Linux alike; Linux-only code goes behind explicit platform targets (CLAUDE.md section 4), which
+# Phase 1B adds under native/forge-sensor/ebpf/ (BPF programs) and native/forge-sensor/linux/
+# (libbpf adapter). Those two directories are excluded here.
 #
 #   scripts/check-native-portability.sh [repository-root]
 #
@@ -23,7 +24,7 @@ pattern='^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"](linux/|asm/|sys/|bpf/
 found=0
 while IFS= read -r -d '' file; do
   case "${file}" in
-    native/forge-sensor/linux/*) continue ;;
+    native/forge-sensor/ebpf/* | native/forge-sensor/linux/*) continue ;;
   esac
   if matches="$(grep -nE "${pattern}" "${root}/${file}")"; then
     while IFS= read -r line; do

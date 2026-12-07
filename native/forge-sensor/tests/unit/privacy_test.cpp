@@ -1,5 +1,5 @@
 // The sensor never emits the exec filename, argv, or bytes that sit past a text field's NUL:
-// marker strings planted there must not appear in any event or health output (FR-SEN-008).
+// marker strings planted there must not appear in any event or health output (FR-SEN-016).
 
 #include <chrono>
 #include <cstring>

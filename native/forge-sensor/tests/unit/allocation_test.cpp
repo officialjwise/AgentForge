@@ -1,6 +1,10 @@
-// The hot path from raw record to parsed event allocates nothing on the heap (NFR-SEN-007).
-// Global operator new is replaced for this test binary to count allocations per thread; other
-// tests are unaffected apart from the counting.
+// The hot path from raw record to parsed event allocates nothing on the heap (NFR-SEN-008).
+//
+// This file is its own executable (forge_sensor_allocation_test) because it replaces the global
+// allocator. Every non-aligned form of operator new and delete is replaced, so each allocation and
+// its release go through the same malloc/free pair. Replacing only some forms breaks under
+// AddressSanitizer: the runtime's nothrow operator new would pair with this file's delete and be
+// reported as an alloc-dealloc mismatch. Aligned forms stay with the runtime, as a matched pair.
 
 #include <cstddef>
 #include <cstdlib>
@@ -14,18 +18,38 @@
 
 namespace {
 thread_local std::size_t allocations = 0;
+
+void* counted_allocate(std::size_t size) noexcept {
+  ++allocations;
+  return std::malloc(size == 0 ? 1 : size);  // NOLINT(*-no-malloc, *-owning-memory)
+}
 }  // namespace
 
 // NOLINTBEGIN(*-no-malloc, *-owning-memory): counting replacement of the global allocator.
 void* operator new(std::size_t size) {
-  ++allocations;
-  if (void* memory = std::malloc(size == 0 ? 1 : size)) {
+  if (void* memory = counted_allocate(size)) {
     return memory;
   }
   throw std::bad_alloc();
 }
+void* operator new[](std::size_t size) {
+  if (void* memory = counted_allocate(size)) {
+    return memory;
+  }
+  throw std::bad_alloc();
+}
+void* operator new(std::size_t size, const std::nothrow_t& /*tag*/) noexcept {
+  return counted_allocate(size);
+}
+void* operator new[](std::size_t size, const std::nothrow_t& /*tag*/) noexcept {
+  return counted_allocate(size);
+}
 void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, std::size_t /*size*/) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t /*size*/) noexcept { std::free(memory); }
+void operator delete(void* memory, const std::nothrow_t& /*tag*/) noexcept { std::free(memory); }
+void operator delete[](void* memory, const std::nothrow_t& /*tag*/) noexcept { std::free(memory); }
 // NOLINTEND(*-no-malloc, *-owning-memory)
 
 namespace agentforge::sensor {

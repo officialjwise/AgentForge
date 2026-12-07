@@ -48,7 +48,6 @@ add_executable(
   forge_sensor_tests
   tests/event_contract_test.cpp
   tests/fixture_loader_test.cpp
-  tests/unit/allocation_test.cpp
   tests/unit/bounded_queue_test.cpp
   tests/unit/clock_test.cpp
   tests/unit/config_test.cpp
@@ -81,6 +80,28 @@ target_compile_definitions(
 # Discovery runs at test time (not after linking), so a build never executes test binaries.
 gtest_discover_tests(
   forge_sensor_tests
+  DISCOVERY_MODE PRE_TEST
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES LABELS portable TIMEOUT 120)
+
+# The allocation test replaces the global allocator, so it gets its own executable: the replacement
+# must not reach the other tests, and under AddressSanitizer every allocation in the binary must
+# pair with the same allocator family (a partial replacement causes alloc-dealloc mismatches).
+add_executable(forge_sensor_allocation_test tests/unit/allocation_test.cpp)
+target_include_directories(forge_sensor_allocation_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+target_link_libraries(
+  forge_sensor_allocation_test
+  PRIVATE agentforge::sensor_mock
+          agentforge::sensor
+          GTest::gtest_main
+          agentforge::warnings
+          agentforge::sanitizers)
+target_compile_definitions(
+  forge_sensor_allocation_test
+  PRIVATE AGENTFORGE_CONTRACTS_DIR="${PROJECT_SOURCE_DIR}/packages/contracts"
+          AGENTFORGE_SENSOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+gtest_discover_tests(
+  forge_sensor_allocation_test
   DISCOVERY_MODE PRE_TEST
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS portable TIMEOUT 120)
