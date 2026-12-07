@@ -234,3 +234,36 @@ For the merge, once Daniel has restored billing:
 **Requirements amendment.** Daniel also asked for a targeted gap analysis of the requirements for integrated project management and AI team collaboration. To keep PR #3's scope unchanged, it goes into a separate stacked docs pull request from branch `docs/srs-pm-collaboration`, cut from the 0B tip.
 
 **Lab.** No lab command ran for these decisions: the policy file is not a build input. `agentforge-lab` was still running at the end of the session (`VBoxManage list runningvms`). Powering it off is Daniel's decision.
+
+---
+
+## Addendum, 2026-12-07: Phase 1A start
+
+Appended at the end of the same session. Where it differs from the sections and addenda above, it applies; it replaces the Phase 1A instruction in the previous addendum.
+
+**State when this session stopped.**
+
+| Pull request | Branch | Base | State |
+|---|---|---|---|
+| [#3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3), Phase 0B | `chore/phase-0b-engineering-foundation` | `main` | Open, not merged: hosted CI BLOCKED (billing, REC-0B-12) |
+| [#4](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/4), SRS 0.3 amendment | `docs/srs-pm-collaboration` | `chore/phase-0b-engineering-foundation` | Open, not merged. Docs only. Daniel approved its ten requirements under OD-01 (DEC-0B-17, recorded in PR #4) and prompts 07d, 10b, 11a and 11b were aligned there. OD-16 stays open |
+
+Neither pull request merges while hosted CI is blocked (DEC-0B-05, DEC-0B-16).
+
+**Approved base for 1A.** Branch `feat/forgesensor-portable-core` from the tip of `chore/phase-0b-engineering-foundation`, which is the commit that adds this addendum. Open its pull request against `chore/phase-0b-engineering-foundation`, so it stacks on PR #3 as a sibling of PR #4. Before branching, fetch and confirm that the local tip equals `origin/chore/phase-0b-engineering-foundation`. If the 0B branch has moved since, branch from the new tip and say so in the pull request.
+
+**PR #4 and 1A.** Do not branch from `docs/srs-pm-collaboration`, merge it, or cherry-pick from it. None of its requirements (FR-LIF-007 to FR-LIF-012, FR-AUT-006, FR-WAP-004, FR-EXT-004, NFR-SEC-006) belong to 1A, and DEC-0B-17 exists only in PR #4 until it merges. 1A works from SRS 0.2 as it is on the 0B branch. Records that 1A changes (`current.md`, the traceability matrix, `CHANGELOG.md`, the decision log) will meet PR #4's edits of the same files when both reach `main`. Expect conflicts there, and resolve them with a merge that keeps both sides.
+
+**Stacked pull request protocol (DEC-0B-16; [SESSION-PROTOCOL.md section 8.1](../../../prompts/SESSION-PROTOCOL.md#81-branches-and-commits)).**
+
+- Bring new commits from the 0B branch into the 1A branch with `git merge chore/phase-0b-engineering-foundation`. Never rebase a pushed branch, never force-push, never merge a child into its parent.
+- 1B branches from 1A; 1C from 1B would be the third level above PR #3, so ask Daniel first.
+- When CI runs again, merge bottom-up with merge commits: PR #3 into `main` first. Then, for PR #4 and the 1A pull request, one at a time: retarget to `main` with `gh pr edit <n> --base main` before any base branch is deleted, merge `main` into the branch, resolve conflicts, and merge only after CI passes on that exact head. Record every merge SHA.
+
+**Daniel's uncommitted edit.** `prompts/11a-design-system-forge-web.md` holds Daniel's uncommitted Prettier reflow in the main working tree. Creating the 1A branch from the current `HEAD` (for example with `git switch -c`) carries it over unchanged. Never stage, stash, revert or check it out; stage explicit paths only. PR #4 also edits the committed version of this file (revision 1.1, row 11A-F21), so Daniel's reflow will need reconciling once PR #4's changes reach his working copy. That is Daniel's call, not a 1A task.
+
+**Lab.** Unchanged: push the exact commit from the Mac to the guest's bare repository `~/src/AgentForge.git` over SSH, check it out in `~/src/AgentForge`, build and test as the non-root user with `--parallel 1`, and cite the SHA with every result (DEC-0B-04). No GitHub credentials on the guest. Privileged steps need Daniel's authorization. `agentforge-lab` was still running when this session stopped.
+
+**Session-start instruction for 1A (supersedes the one in the previous addendum).**
+
+> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md (including the temporary note in section 8.1), docs/planning/current.md, the latest handoff including its last addendum, prompts/01-forgesensor.md and prompts/01a-sensor-portable-core.md completely. Fetch and confirm that the local chore/phase-0b-engineering-foundation equals its origin. Execute only 1A on branch feat/forgesensor-portable-core, cut from that tip, with its pull request against chore/phase-0b-engineering-foundation (DEC-0B-16). Leave PR #4 (docs/srs-pm-collaboration) alone, and leave the uncommitted prompts/11a edit unstaged. Use agentforge-lab only through the binding SSH workflow for non-root builds, tests and bounded fuzz runs. Nothing merges while hosted CI is blocked; report results and stop at the phase boundary.
