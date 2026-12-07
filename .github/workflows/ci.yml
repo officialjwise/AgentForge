@@ -15,6 +15,10 @@ concurrency:
 env:
   NEXT_TELEMETRY_DISABLED: "1"
 
+# Every action is pinned to a full commit SHA; the comment names the release that SHA belongs to.
+# The native jobs run on GitHub-hosted, unprivileged, ephemeral runners only: no self-hosted or
+# privileged runner, and nothing here loads or attaches BPF programs.
+
 jobs:
   web:
     name: Website and tokens
@@ -22,15 +26,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -50,7 +54,9 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
-      - name: Unit tests
+      # Runs every workspace package's tests, including the @agentforge/contracts schema and
+      # fixture tests that the native loader shares (packages/contracts).
+      - name: Unit and contract tests
         run: pnpm test
 
       - name: Build website
@@ -66,7 +72,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report
           path: apps/website/playwright-report
@@ -78,7 +84,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -86,7 +92,8 @@ jobs:
       - name: Scan for committed secrets
         shell: bash
         run: |
-          # Lightweight pattern scan until a pinned dedicated scanner is approved in Phase 0B.
+          # Lightweight pattern scan. A dedicated scanner is pending owner approval
+          # (docs/security/threat-model.md records the gap).
           set -euo pipefail
           patterns='(AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-ant-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9-]{10,})'
           if git grep -nIE "$patterns" -- . ':!pnpm-lock.yaml'; then
@@ -94,3 +101,224 @@ jobs:
             exit 1
           fi
           echo "No secret patterns found."
+
+  native-format:
+    name: Native format (clang-format 18)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install clang-format 18
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang-format-18
+
+      - name: Check formatting of the tracked native sources
+        run: |
+          clang-format-18 --version
+          git ls-files -z 'native/*.cpp' 'native/*.hpp' |
+            xargs -0 --no-run-if-empty clang-format-18 --dry-run --Werror
+
+  native-lint:
+    name: Native lint (clang-tidy 18)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CC: clang-18
+      CXX: clang++-18
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ninja-build clang-18 clang-tidy-18
+
+      - name: Set up vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-key: clang-18
+
+      - name: Configure ci-linux (exports compile commands)
+        run: cmake --preset ci-linux
+
+      - name: Run clang-tidy 18 on every native source
+        run: |
+          clang-tidy-18 --version
+          git ls-files -z 'native/*.cpp' |
+            xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/ci-linux --quiet
+
+  native-linux:
+    name: Native Linux (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc-13
+            cc: gcc-13
+            cxx: g++-13
+            packages: ninja-build g++-13
+          - compiler: clang-18
+            cc: clang-18
+            cxx: clang++-18
+            packages: ninja-build clang-18
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      PACKAGES: ${{ matrix.packages }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update -q
+          # shellcheck disable=SC2086 # PACKAGES is a space-separated package list
+          sudo apt-get install -y -q --no-install-recommends $PACKAGES
+
+      - name: Set up vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-key: ${{ matrix.compiler }}
+
+      - name: Configure (ci-linux, warnings as errors)
+        run: cmake --preset ci-linux
+
+      - name: Build
+        run: cmake --build --preset ci-linux
+
+      - name: Test
+        run: ctest --preset ci-linux
+
+  native-sanitizers:
+    name: Native sanitizers (${{ matrix.preset }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [asan, tsan]
+    env:
+      CC: clang-18
+      CXX: clang++-18
+      PRESET: ${{ matrix.preset }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ninja-build clang-18
+
+      - name: Set up vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-key: clang-18
+
+      - name: Configure
+        run: cmake --preset "$PRESET"
+
+      - name: Build
+        run: cmake --build --preset "$PRESET"
+
+      # Sanitizer runtimes in LLVM 18 can fail to start where the kernel uses high mmap
+      # randomization (vm.mmap_rnd_bits=32 on recent Ubuntu kernels). setarch -R turns address
+      # randomization off for ctest and the test processes it starts; no host setting changes.
+      - name: Test
+        run: setarch "$(uname -m)" -R ctest --preset "$PRESET"
+
+  native-linux-integration-compile:
+    name: Native Linux integration (compile-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CC: gcc-13
+      CXX: g++-13
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # The documented eBPF build prerequisites (docs/operations/linux-validation.md), installed on
+      # this ephemeral runner only. Nothing is loaded or attached: this job only compiles.
+      - name: Install the eBPF build prerequisites
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            ninja-build g++-13 clang-18 llvm-18 libbpf-dev libelf-dev pkg-config
+
+      - name: Set up vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-key: gcc-13
+
+      - name: Configure (linux-integration checks the eBPF build prerequisites)
+        run: cmake --preset linux-integration
+
+      - name: Build
+        run: cmake --build --preset linux-integration
+
+  verify-ebpf-env:
+    name: Verify-eBPF-env script
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: shellcheck
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends shellcheck
+          fi
+          shellcheck --version
+          shellcheck scripts/verify-ebpf-env.sh scripts/tests/verify-ebpf-env.test.sh \
+            scripts/tests/fixtures/verify-ebpf-env/*.sh
+
+      - name: Script tests
+        run: bash scripts/tests/verify-ebpf-env.test.sh
+
+      # Records what this hosted runner offers. Labeled "CI runner preflight": it is not lab
+      # evidence and says nothing about the AgentForge lab or live kernel behavior.
+      - name: CI runner preflight (default mode)
+        shell: bash
+        run: |
+          set +e
+          bash scripts/verify-ebpf-env.sh >ci-runner-preflight.txt
+          table_exit=$?
+          bash scripts/verify-ebpf-env.sh --json >ci-runner-preflight.json
+          json_exit=$?
+          printf 'label=CI runner preflight (GitHub-hosted ubuntu-24.04; not lab evidence)\ncommit=%s\ntable_exit=%s\njson_exit=%s\n' \
+            "$GITHUB_SHA" "$table_exit" "$json_exit" >ci-runner-preflight.meta
+          cat ci-runner-preflight.txt ci-runner-preflight.meta
+          # Exit 0, 1 and 2 are inventory results; anything else is a script failure.
+          case "$table_exit:$json_exit" in
+            [012]:[012]) exit 0 ;;
+            *) exit 1 ;;
+          esac
+
+      - name: Upload the CI runner preflight
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-runner-preflight
+          path: ci-runner-preflight.*
+          retention-days: 14

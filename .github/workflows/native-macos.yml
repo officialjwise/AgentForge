@@ -1,0 +1,66 @@
+name: Native macOS
+
+# Manual only. macOS minutes on private repositories are billed at a higher rate than Linux, so
+# per-pull-request or scheduled runs wait for the owner's decision (prompts/00-engineering-
+# foundation.md section 17.1). Dispatching this workflow runs only this job.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-macos:
+    name: Native macOS (dev, asan)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then
+            brew install ninja
+          fi
+          ninja --version
+          cmake --version | head -n 1
+          c++ --version | head -n 1
+
+      - name: Set up vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-key: apple-clang
+
+      - name: dev preset
+        run: |
+          cmake --preset dev
+          cmake --build --preset dev
+          ctest --preset dev
+
+      - name: asan preset
+        run: |
+          cmake --preset asan
+          cmake --build --preset asan
+          ctest --preset asan
+
+      - name: Script tests with the system Bash 3.2
+        run: /bin/bash scripts/tests/verify-ebpf-env.test.sh
+
+      - name: CI runner preflight (default mode; not lab evidence)
+        shell: bash
+        run: |
+          set +e
+          bash scripts/verify-ebpf-env.sh
+          status=$?
+          echo "exit=$status"
+          case "$status" in
+            [012]) exit 0 ;;
+            *) exit 1 ;;
+          esac
