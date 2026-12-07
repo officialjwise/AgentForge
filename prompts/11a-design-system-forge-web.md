@@ -8,7 +8,7 @@
 | Title | Shared accessible design system and Forge Web engineering console |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua, product owner, J-Wise Tech Solutions. Implementation by Claude Code sessions under owner review. |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (SRS 0.3 work tracking and collaboration references, DEC-0B-17; 1.0: 2026-12-06) |
 | Parent phase | [Phase 11 overview and exit gate](11-web-vscode-extension.md) (also read it) |
 | Prerequisites | 0A (`packages/ui` tokens), 3, 4B, 5A, 6 (including 6E), 7A; 8, 9 and 10 for the views that surface their capabilities |
 | Estimated session count | 4 to 6 sessions, one milestone (M1 to M6) per session where possible. Estimate, not a commitment. |
@@ -177,6 +177,7 @@ Map each row to concrete SRS IDs (`FR-WAP-*`, `FR-BRD-*`, `NFR-WAP-*`, `NFR-BRD-
 | 11A-F18 | Organization console: members, invitations, roles, service accounts, policy view, budgets and quotas, MCP server registrations, environments, SSO status (from Phase 3), audit log viewer with filters, cursor pagination and export request |
 | 11A-F19 | Observability panels for runs and deployments from ForgeObserve APIs (Phase 10A) without embedding dashboard credentials |
 | 11A-F20 | Localization readiness: externalized messages, Intl formatting for numbers, dates, durations and currency, UTC plus local time display |
+| 11A-F21 | FR-WAP-004 (SRS 0.3): views for work items, threads with mentions, project and milestone progress and AI summaries labeled as such, plus a notification center with per-user preferences, on the 7D APIs; notifications only for subjects the recipient can read, with no secrets or evidence content (NFR-SEC-006). Milestone M5 |
 
 ### Nonfunctional (targets to verify and record; never report a target as a measurement)
 
@@ -277,7 +278,7 @@ Privacy: no third-party scripts, fonts or analytics; fonts self-hosted through l
 2. **M2 (shell):** scaffold `apps/web`, auth BFF, session store (ADR: server-side store in PostgreSQL or Redis already present from Phase 3; no new infrastructure without justification), CSP middleware with nonces, navigation, capabilities endpoint usage, start page with quick actions, error boundaries and the five standard view states.
 3. **M3 (runs):** run list and detail, SSE proxy with resume, reducer keyed by sequence, plan panel, usage, evidence coverage, approval inbox and cards with step-up, diff viewer, artifacts and revisions.
 4. **M4 (terminal and preview):** stream-ticket relay, TerminalView with xterm.js (verify current package names, for example `@xterm/xterm` and addons, and MIT licenses), accessible text view, preview iframe with sandbox attributes and exchange flow.
-5. **M5 (operations views):** backends, automations, deployments, findings, cases, organization console, audit, observability panels.
+5. **M5 (operations views):** backends, automations, deployments, findings, cases, organization console, audit, observability panels; work items, threads, progress, summaries and the notification center (11A-F21).
 6. **M6 (validation):** full test suites, screenshots, accessibility and performance measurements, security tests, docs, evidence folder, handoff.
 
 ```text
@@ -379,6 +380,7 @@ docker compose -f infrastructure/docker/compose.dev.yaml down
 - [ ] M3: run states, usage and evidence coverage equal server records in E2E; approvals bind to exact actions; no optimistic success (N07).
 - [ ] M4: terminal shows real process output from ForgeTerminal with resume and truncation; preview runs on an isolated origin with cookie isolation tests PASS.
 - [ ] M5: backends, automations, deployments, findings, cases, org console and audit views work against real APIs or show honest capability-unavailable states recorded as Blocked.
+- [ ] M5, 11A-F21 (FR-WAP-004): E2E tests against the real API cover each view; a member who loses project access stops receiving its notifications; a seeded secret never appears in notification text.
 - [ ] M6: N01 to N09 measured and recorded; security suite PASS; screenshots inspected and one refinement pass done; docs, traceability and handoff updated.
 - [ ] Definition of done per CLAUDE.md section 12: linked requirements, real test output, docs and ADRs, security and evidence impacts assessed, rollback documented, no unresolved critical findings.
 

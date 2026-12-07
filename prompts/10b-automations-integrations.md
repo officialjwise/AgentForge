@@ -10,7 +10,7 @@
 | Title | Scheduler, webhooks, templates, integrations |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (SRS 0.3 work tracking and collaboration references, DEC-0B-17; 1.0: 2026-12-06) |
 | Parent phase | 10, read [10-forgeobserve-automations.md](10-forgeobserve-automations.md) first |
 | Prerequisites | Phase 3 (tenancy, service identities, outbox); 5A (policy and approval binding, MCP gateway); 5B (GitHub App, webhook verification, Git provider evidence mapping); Phase 4 (backends); 6B and 6F (harness tasks, issue to PR); 10A (telemetry conventions). Template-specific: 7B (code-review role), 8A (scanners, alerts), 8B (cases), 9A/9B (deployment plans), 2C (offline verifier) |
 | Estimated sessions | 3 to 4 (session 1: ADR, domain, revisions, scheduler, run lifecycle, idempotency, dead-letter queue, dry-run; session 2: webhook inbox, GitHub triggers and GitHub templates; session 3: internal-event templates, Slack, Linear and Notion adapters, escalation, failure-mode suite; session 4 if needed: hardening and docs) |
@@ -169,6 +169,7 @@ Boundaries: webhook verification code lives in one place (shared with 5B; refact
 | 10B-F18 | FR-MCP | Slack, Linear and Notion connectors with minimal scopes, allowlisted destinations, redacted templated content, uninstall and token revocation handling |
 | 10B-F19 | FR-GIT | GitHub missed-delivery reconciliation using the App's delivery records (verify API) with dedupe |
 | 10B-F20 | FR-AUT | API and CLI for draft, submit, approve (through 5A), enable, disable, pause, resume, dry-run, test-run, runs, cancel, dead-letter list and replay |
+| 10B-F21 | FR-AUT (FR-AUT-006) | Link 7D work items to GitHub and Linear issues as specified in the SRS: per-project field authority, idempotent synchronization with echo suppression, conflict records, outbound updates only through the existing connectors (an `update_issue` tool with the same scoping where outbound field sync is enabled) and the 5A approval policy; tracker content is untrusted input and NFR-SEC-006 applies (Should) |
 
 | ID | Area | Nonfunctional requirement (verifiable) |
 |---|---|---|
@@ -456,6 +457,7 @@ Same change: CI jobs for unit, property, conformance and webhook fixture suites 
 - [ ] Disable, pause and cancel meet the stated bounds; policy-under-failure tests PASS.
 - [ ] Each template marked `available` passes its end-to-end test with the correct label; others `unavailable` with reasons.
 - [ ] Slack, Linear and Notion adapters pass fixture tests; live smoke tests PASS or NOT RUN with reason.
+- [ ] FR-AUT-006: tracker synchronization fixture tests for GitHub and Linear PASS (single update, echo suppression, conflict record, approval wait), or the requirement is deferred with Daniel's recorded acceptance.
 - [ ] Measured acknowledgment latency, slot latency and load results recorded with methodology.
 - [ ] Docs, traceability and changelog updated; PRs merged with recorded merge SHAs or left open with the blocker.
 

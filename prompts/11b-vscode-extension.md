@@ -8,7 +8,7 @@
 | Title | Forge Extension: first-class VS Code extension |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua, product owner, J-Wise Tech Solutions. Implementation by Claude Code sessions under owner review. |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (SRS 0.3 work tracking and collaboration references, DEC-0B-17; 1.0: 2026-12-06) |
 | Parent phase | [Phase 11 overview and exit gate](11-web-vscode-extension.md) (also read it) |
 | Prerequisites | 3 (OIDC, tenancy, permissions), 6 (harness, run contracts, CLI alpha), 11A milestone M1 (component library); 4B, 5A, 6D, 7A, 8A, 9 and 2C for the views that surface their capabilities |
 | Estimated session count | 2 to 4 sessions (M1 foundation and auth; M2 runs, chat, plans, diffs, approvals; M3 diagnostics, tests, findings, deployment, evidence, terminal, previews; M4 validation and packaging). Estimate, not a commitment. |
@@ -155,6 +155,7 @@ Map rows to concrete `FR-EXT-*`, `NFR-EXT-*`, `NFR-SEC-*`, `NFR-PRV-*` IDs in [d
 | 11B-F15 | Previews: open the preview through a one-time exchange URL with `vscode.env.openExternal` after confirmation; optional webview with an iframe restricted to the preview origin |
 | 11B-F16 | Start-task quick pick fed by the shared quick-action catalog with availability states |
 | 11B-F17 | Clear "update required" state when the server no longer supports the extension's contract range |
+| 11B-F18 | FR-EXT-004 (SRS 0.3): the signed-in member's assigned work items, mentions and notifications, opening the linked run, diff, artifact or approval in the existing views, with Forge Web's server-side permissions (Should). Milestone M3 |
 
 | Ref | Nonfunctional requirement | Check |
 |---|---|---|
@@ -299,6 +300,7 @@ shasum -a 256 apps/vscode-extension/<artifact>.vsix
 - [ ] Runs, plans, chat, approvals and diffs reflect server state; no optimistic success.
 - [ ] Patch apply passes all path-safety fixtures and refuses on hash conflict.
 - [ ] Diagnostics, tests, findings, deployments, evidence, terminal and previews work against the local stack or show recorded capability-unavailable states.
+- [ ] 11B-F18 (FR-EXT-004): only items the test principal can read are shown, and each opens its existing view; or the requirement is deferred with Daniel's recorded acceptance.
 - [ ] Webview CSP, message validation and token canary tests PASS.
 - [ ] Accessibility automated results and manual gaps recorded.
 - [ ] VSIX packaged, checksummed and signed through the approved pipeline (or signing recorded as BLOCKED with reason); distributed only privately.

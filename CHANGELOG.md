@@ -6,6 +6,31 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Requirements amendment: work tracking and team collaboration (2026-12-07)
+
+On branch `docs/srs-pm-collaboration`, stacked on the Phase 0B branch (DEC-0B-16). Documentation
+only: nothing is implemented, and every new requirement is Planned.
+
+Added
+
+- SRS-AF-001 version 0.3, from Daniel's targeted gap analysis (REC-0B-14): tracked work items
+  with member or agent-role assignees (FR-LIF-007), progress derived from recorded events
+  (FR-LIF-008), project and milestone progress (FR-LIF-009), discussion threads with mentions
+  (FR-LIF-010), cited AI summaries and handoff notes (FR-LIF-011), run handoff (FR-LIF-012),
+  GitHub and Linear issue linking (FR-AUT-006), Forge Web views and a notification center
+  (FR-WAP-004), extension views (FR-EXT-004) and a rule that collaboration never widens access
+  (NFR-SEC-006). Also OD-16, a retention row and an out-of-scope statement: no standalone
+  project management product.
+- Traceability rows for the ten requirements (274 in total) and threat model 0.3, section 6.13.
+
+- Daniel approved the ten requirements on 2026-12-07 (DEC-0B-17). Prompts 07d, 10b, 11a and 11b
+  (revision 1.1) now reference them, with only the acceptance criteria they need. OD-16 stays
+  open.
+
+Not changed
+
+- No existing requirement, acceptance criterion, ADR or module, and no other prompt text.
+
 ### Phase 0B: engineering foundation (2026-12-07)
 
 Delivered on branch `chore/phase-0b-engineering-foundation`. Commands, commits and exit codes for

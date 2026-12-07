@@ -10,7 +10,7 @@
 | Title | Idea to working application, end to end |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (SRS 0.3 work tracking and collaboration references, DEC-0B-17; 1.0: 2026-12-06) |
 | Parent phase | 7, read [07-software-engineering-lifecycle.md](07-software-engineering-lifecycle.md) first |
 | Prerequisites | 7A, 7B, 7C merged; Phase 6 complete (6A mock provider, 6B harness, 6C memory and index, 6D ForgeTest, 6E ForgeBrowser, 6F CLI and issue-to-PR flow); 5A policy; 5B Git connector and sandbox; 4A to 4C runtime and Docker isolation; 3B identity with a local test OIDC realm |
 | Estimated sessions | 2 to 3 (session 1: lifecycle module, gate enforcement, templates, CLI; session 2: scripted scenario, generated app, coverage, preview deployment, acceptance suite; session 3: hardening, evidence summary, optional live-provider run and optional lab extension) |
@@ -125,6 +125,8 @@ Rules: start only if stopped, never blindly restart a running guest; if BatchMod
 
 In scope: lifecycle module (workflows, stages, gate definitions, gate checks, coverage); workflow template registry with honest availability; write gating in policy; orchestrator lifecycle driver using the 7B coordinator and roles; scripted mock scenario; generated inventory app (frontend and backend) in an authorized synthetic repository; requirement coverage report; local preview deployment through the preview gateway with health and smoke checks; stale-approval and self-authorization demonstrations; evidence summary; CLI and API; smoke tests for every template marked `available`.
 
+Also in scope since SRS 0.3 (owner-approved, DEC-0B-17): the API and CLI for FR-LIF-007 to FR-LIF-012 and NFR-SEC-006 (section 9, keys 7D-F10 to 7D-F15 and 7D-N07); this may need one more session. Their Forge Web and extension views are 11A and 11B, and issue-tracker synchronization is 10B. Work items are the implementation plan's tasks, not a second task list, and nothing beyond the SRS rows is built: AgentForge is not a standalone project management application, and OD-16 stays open.
+
 Excluded: cloud deployment, signed digest promotion and environment approvals beyond local preview (Phase 9); scanner adapters beyond what 7B and 5C already wired (Phase 8A); Forge Web and IDE welcome pages (Phases 11 and 12; they consume the template API); automations (Phase 10); real customer repositories.
 
 ## 8. Architecture and module boundaries
@@ -174,6 +176,12 @@ sequenceDiagram
 | 7D-F07 | FR-LIF | Template registry with honest availability; smoke test for every template marked `available` |
 | 7D-F08 | FR-LIF | Evidence summary for a workflow: artifacts and digests, approvals, model invocation IDs, tool calls including denials, commits, test runs, preview sessions and listed coverage gaps |
 | 7D-F09 | FR-CLI | `forge workflow templates list`, `forge workflow start <template> --input <file>`, `forge workflow status <id>`, `forge workflow gates <id>`, `forge workflow approve <id> --gate <gate> --revision <rev>`, `forge workflow coverage <id>`, `forge workflow evidence <id>`, `forge workflow cancel <id>` |
+| 7D-F10 | FR-LIF-007 | Work items as specified in the SRS, created from the approved backlog and implementation plan; the 7D-F05 coverage report reads the same task records |
+| 7D-F11 | FR-LIF-008 | Work-item state derived from recorded events (merged pull request with passing required checks, gate approvals, actual test results); manual close labeled `closed_without_verification` |
+| 7D-F12 | FR-LIF-009 | Project and milestone rollup built from 7D-F05 coverage and work-item states (Should) |
+| 7D-F13 | FR-LIF-010 | Threads and mentions on artifact revisions, work items, runs, diffs and approval requests; an agent-role mention becomes a task request through the normal planning, policy and approval path |
+| 7D-F14 | FR-LIF-011 | Read-only, cited Ask-mode summaries and handoff notes (Should) |
+| 7D-F15 | FR-LIF-012 | Run handoff with the intersection of grants; both principals count as requesters under FR-POL-003 (Should) |
 
 Synthetic project requirements used by the scenario (project-local IDs, not AgentForge SRS IDs): FR-001 create an item (SKU, name, quantity, reorder threshold) with validation; FR-002 list and search items; FR-003 adjust stock with a required reason, never below zero; FR-004 low-stock view; FR-005 adjustment history per item; NFR-001 zero critical or serious automated accessibility violations; NFR-002 no horizontal overflow at the four viewports; NFR-003 validation errors announced accessibly. The scenario later adds FR-006 (export low-stock list as CSV) to trigger invalidation.
 
@@ -185,6 +193,7 @@ Synthetic project requirements used by the scenario (project-local IDs, not Agen
 | 7D-N04 | NFR-LIF | Peak memory of the profile measured and recorded (target at most 5 GiB) |
 | 7D-N05 | NFR-LIF | Gate check adds at most 50 ms p95 per write decision (measured) |
 | 7D-N06 | SEC | Isolation subset of the 7C suite passes against the generated app preview |
+| 7D-N07 | SEC (NFR-SEC-006) | Collaboration authorization suite: no mention, notification record, summary, reply, handoff or export reveals a record outside the reader's scope |
 
 ## 10. Contracts, domain models and versioning
 
@@ -293,6 +302,7 @@ CI: run the mock-provider gate suite if hosted runner memory and Docker support 
 - [ ] Evidence bundle with environment labels and coverage gaps written.
 - [ ] Determinism, timing and memory measurements recorded.
 - [ ] Every `available` template smoke-tested.
+- [ ] SRS 0.3 rows: the acceptance criterion of each of FR-LIF-007, FR-LIF-008, FR-LIF-010 and NFR-SEC-006 passes as a test; FR-LIF-009, FR-LIF-011 and FR-LIF-012 pass the same way or are deferred only with Daniel's recorded acceptance.
 - [ ] Docs, ADR, traceability and changelog updated; CI green on the PR head; Phase 7 gate checklist in the overview ready for the gate review session.
 
 ## 19. Review, rollback and known limitations
