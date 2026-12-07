@@ -105,3 +105,16 @@ Unchanged from [MODEL-STRATEGY.md](../../../prompts/MODEL-STRATEGY.md) for Phase
 ## 12. Next-session instruction
 
 > Review and merge PR #7 if approved, then run the mirror sync guard against the merge commit and add `apps/explainer` to the mirror's sync paths. Phase 1B starts only on Daniel's instruction.
+
+## Addendum: owner closeout before the merge (2026-12-07)
+
+Daniel accepted PR #7's implementation and validation results and asked for the closeout below before the merge.
+
+| Item | Result |
+|---|---|
+| Prompts 07d and 11a with the three SRS 0.5 requirements | Done: revision 1.2 of each; 7D-F16 (FR-LIF-013), 11A-F22 (FR-WAP-005) and 11A-F23 (FR-WAP-006), each with its acceptance criterion in section 18. Daniel confirmed that his stashed 11a edit is formatting only and its conflict resolved; `stash@{0}` is kept unchanged |
+| Film V2 approval | Recorded as DEC-WEB-04. It closes the "human listening review of the audio" item in section 6 |
+| Media checksums against the approved revision | PASS: for all six files in `apps/website/public/media/explainer/`, `git rev-parse b89f042:<path>` in the mirror equals `git rev-parse HEAD:<path>` here, and the SHA-256 values are equal (full values in DEC-WEB-04). `git ls-tree -r` of `apps/explainer` is identical to `b89f042`; for `apps/website` the only difference is the kept `apps/website/CLAUDE.md`; `pnpm-workspace.yaml` is identical |
+| License declarations and distribution gates | Unchanged: the `declared` entry stays bound to `remotion`/`@remotion/*` 4.0.548 and the reviewed `LICENSE.md` digest; DEC-0B-14 (libvips) and DEC-WEB-01 conditions stay in force |
+
+The merge, the mirror's guard result and the mirror's sync-path change are recorded by the follow-up records change after the merge.

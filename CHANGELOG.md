@@ -21,7 +21,9 @@ Added
   `apps/website/public/media/explainer/`; the product routes `deploy`, `integrations` and
   `projects`; deferred loading of the homepage demos (`DeferredDemos.tsx`); their tests.
 - The mirror's handoff records, imported to `docs/planning/handoffs/website/`.
-- SRS-AF-001 0.5: FR-LIF-013, FR-WAP-005 and FR-WAP-006 (owner-approved, DEC-WEB-02), all Planned.
+- SRS-AF-001 0.5: FR-LIF-013, FR-WAP-005 and FR-WAP-006 (owner-approved, DEC-WEB-02), all Planned;
+  prompts 07d and 11a (revision 1.2) name them with their acceptance criteria.
+- Owner approval of Film V2 recorded (DEC-WEB-04); the integrated media match `b89f042`.
 - License policy exceptions for the film's toolchain (owner-approved, DEC-WEB-01) and a
   fail-closed `declared` list in the license check for packages without SPDX metadata
   (REC-WEB-01).
