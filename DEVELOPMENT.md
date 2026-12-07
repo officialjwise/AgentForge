@@ -1,8 +1,8 @@
 # Development guide
 
 **Scope:** how to set up, run, test and validate AgentForge locally.
-**Current phase:** 0A, Public website first (In progress). Native, Linux and service tooling described here for later phases is marked **Planned**.
-**Last updated:** 2026-12-06
+**Current phase:** 0B, Engineering foundation: in progress on branch `chore/phase-0b-engineering-foundation`. Phase 0A, the public website, is merged. The native build, contract and script tooling in sections 3, 6, 10 and 11 exists on that branch. Service tooling for later phases is marked **Planned**.
+**Last updated:** 2026-12-07
 
 This guide is the practical companion to [CLAUDE.md](CLAUDE.md) (the engineering constitution). Where they differ, CLAUDE.md wins. The Linux lab procedure is specified in full in [docs/operations/linux-validation.md](docs/operations/linux-validation.md), and allowed capabilities per environment are in [docs/operations/environment-matrix.md](docs/operations/environment-matrix.md).
 
@@ -62,7 +62,38 @@ corepack prepare pnpm@10.28.0 --activate
 pnpm --version    # expect 10.28.0
 ```
 
-`.npmrc` sets `engine-strict=true`, so installation fails on an unsupported Node.js version instead of producing a half-working setup.
+`.npmrc` sets `engine-strict=true`, so installation fails on an unsupported Node.js version instead of producing a half-working setup. If you use nvm, run `nvm use` in the repository before any `pnpm` command (the Mac uses Node.js 22.23.5).
+
+### 3.1 Native prerequisites (Phase 0B)
+
+Installed on the owner's Mac in user space on 2026-12-07 (owner decision 1, DEC-0B-02); no `sudo` was used:
+
+| Tool | Version on the Mac | Source | Used for |
+|---|---|---|---|
+| Apple Clang | 17.0.0 (Command Line Tools 26.5) | `xcode-select --install` | Compiling on macOS |
+| CMake | 4.0.3 (3.28 or later required) | Homebrew `cmake` | Configure, build and test presets |
+| Ninja | 1.13.2 | Homebrew `ninja` | Build generator for every preset |
+| LLVM 18 | 18.1.8 | Homebrew `llvm@18` (keg-only, not on `PATH` by default) | `clang-format`, `clang-tidy` and `clangd` at the major version CI uses |
+| ShellCheck | 0.12.0 | Homebrew `shellcheck` | Lint of the verification script and its tests |
+| vcpkg | tool 2026-11-30 at baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31` | Git checkout in `~/vcpkg` | GoogleTest and nlohmann-json, from `vcpkg.json` |
+
+```bash
+brew install cmake ninja llvm@18 shellcheck
+git clone https://github.com/microsoft/vcpkg.git ~/vcpkg
+git -C ~/vcpkg checkout --detach 20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31   # the builtin-baseline in vcpkg.json
+~/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+```
+
+Keep `~/vcpkg` at the baseline: do not `git pull` it. When `vcpkg.json` moves to a new baseline, check out that commit instead. `scripts/verify-ebpf-env.sh` reports whether the checkout equals the baseline.
+
+Add these lines to your shell profile, or export them in each terminal that builds native code:
+
+```bash
+export VCPKG_ROOT="$HOME/vcpkg"
+export PATH="/opt/homebrew/opt/llvm@18/bin:$PATH"   # clang-format, clang-tidy and clangd 18
+```
+
+The presets keep Apple Clang as the compiler. LLVM 18 on `PATH` supplies only the format, lint and language-server tools. Check the setup with `bash scripts/verify-ebpf-env.sh`: on macOS it exits 1, because the portable build is ready and eBPF is unsupported by design.
 
 ## 4. Clone and open
 
@@ -141,12 +172,19 @@ Useful extensions by phase:
 | 0A | Playwright Test for VS Code (`ms-playwright.playwright`) | Run and debug end-to-end tests |
 | 0A | EditorConfig (`editorconfig.editorconfig`) | Honor `.editorconfig` |
 | All | Claude Code (`anthropic.claude-code`) | Claude Code inside VS Code |
-| 0B (Planned) | CMake Tools (`ms-vscode.cmake-tools`) | CMake presets, build and test |
-| 0B (Planned) | clangd (`llvm-vs-code-extensions.vscode-clangd`) or Microsoft C/C++ | Language server. Enable one, not both. |
-| 0B (Planned) | CodeLLDB (`vadimcn.vscode-lldb`) | LLDB debugging on macOS |
-| 0B (Planned) | Remote - SSH (`ms-vscode-remote.remote-ssh`) | Optional Linux-only debugging in the lab |
+| 0B | CMake Tools (`ms-vscode.cmake-tools`) | CMake presets, build and test (`cmake.useCMakePresets` is `always`; nothing configures on open) |
+| 0B | clangd (`llvm-vs-code-extensions.vscode-clangd`) | Language server, reading `build/dev/compile_commands.json`. Microsoft C/C++ (`ms-vscode.cpptools`) is listed as unwanted and its IntelliSense is disabled, so only one language server runs |
+| 0B | CodeLLDB (`vadimcn.vscode-lldb`) | LLDB debugging on macOS: launch configuration `forge_sensor_tests (dev, CodeLLDB)` |
+| 0B | Remote - SSH (`ms-vscode-remote.remote-ssh`) | Optional Linux-only debugging in the lab with GDB or LLDB |
 
 If this table and `.vscode/extensions.json` disagree, the JSON file is authoritative.
+
+Native notes:
+
+- Configure the `dev` preset once (`cmake --preset dev`) so that clangd finds `build/dev/compile_commands.json`.
+- Point clangd at LLVM 18 if it is not on the `PATH` VS Code sees: set `clangd.path` to `/opt/homebrew/opt/llvm@18/bin/clangd` in your user settings, not in the repository.
+- Workspace tasks in `.vscode/tasks.json`: `native: configure dev`, `native: build dev`, `native: test dev`, the same three for `asan`, `native: format check (clang-format 18)`, `contracts: test` and `scripts: verify-ebpf-env (default mode)`. The format task needs LLVM 18 on `PATH`. The `asan` tasks are BLOCKED on this Mac (section 11.3).
+- For Remote - SSH, open `~/src/AgentForge` on `agentforge-lab`. It edits files in the lab, not on the Mac (section 10).
 
 ## 7. Starting a Claude Code session
 
@@ -210,6 +248,8 @@ Never copy the private key to the guest, the repository or any cloud service.
 | libbpf (development package) | 1.3.0 |
 | bpftool | 7.4.0 (reports its own libbpf 1.4) |
 | Kernel BTF | `/sys/kernel/btf/vmlinux` readable |
+
+The Phase 0B session re-observed this baseline on 2026-12-07 with read-only commands. It found the same OS, kernel and toolchain, plus `zip` and `unzip` (installed by the owner for vcpkg) and vcpkg in `~/vcpkg` at the baseline. Details: [linux-validation.md, section 4.4](docs/operations/linux-validation.md).
 
 A privileged feature probe reported: BPF syscall and JIT; kprobe, tracepoint, raw tracepoint, tracing, perf_event, cgroup and LSM program types; hash, array and ringbuf maps. `inode_storage` was unavailable. Uprobe configuration is enabled, which does not prove actual uprobe attachment. BPF syscalls are restricted to privileged users; keep that restriction. LSM program-type support does not prove active BPF LSM enforcement. These are environment-specific observations, not universal guarantees.
 
@@ -286,59 +326,96 @@ Still unverified in the lab: CO-RE relocation, x86-64 live support, active BPF L
 
 ## 10. Local-to-Linux workflow
 
-Git is the only synchronization mechanism between the Mac and the lab.
+Git is the only synchronization mechanism between the Mac and the lab. The guest holds **no GitHub credential**: the Mac pushes the exact commit over the existing SSH alias into a bare repository in the guest, `~/src/AgentForge.git`. The lab checkout `~/src/AgentForge` fetches from that bare repository (owner decision 3, DEC-0B-04).
 
-1. **Author and review on the Mac.** Commit validated, in-scope changes on a feature branch.
-2. **Push the branch** to the private GitHub repository under the standing delivery authorization. Never force-push.
-3. **Record the exact commit SHA** you intend to validate.
-4. **Fetch that exact SHA in a separate, unprivileged checkout in the lab**, using a scoped repository credential enrolled by the owner. Never paste private SSH keys or credentials into Claude, and never copy your Mac key into the guest.
-5. **Build and test as the non-root user** with one job by default.
-6. **Record** the commit SHA, kernel, architecture, compiler versions and test results with the correct result labels.
+1. **Author, review and commit on the Mac.** Only committed source reaches the lab.
+2. **Record the exact commit SHA** you intend to validate.
+3. **Push that commit to the lab** over SSH, then **check it out detached** in `~/src/AgentForge`. Confirm the SHA and an empty `git status` before building.
+4. **Build and test as the non-root user** with one job (`--parallel 1`) and the vcpkg variables below.
+5. **Record** the commit SHA, kernel, architecture, compiler versions and test results with the correct result labels.
+6. **Push to GitHub** under the standing delivery authorization when the change is ready for review. Lab validation does not depend on it. Never force-push.
 
 ```bash
-# On macOS: commit and push the reviewed feature branch
-git switch -c feat/forgesensor-event-source
-git add <reviewed-paths>
-git commit
-git push -u origin feat/forgesensor-event-source
-git rev-parse HEAD    # record this full SHA
+# On macOS, in the repository
+SHA=$(git rev-parse HEAD)                 # record this full SHA
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" \
+  git push -q agentforge-lab:src/AgentForge.git "${SHA}:refs/heads/${BRANCH}"
 
-# On macOS, against the lab: check out the exact SHA in the separate lab checkout.
-# <lab-checkout> is the owner-chosen path of the unprivileged lab clone (to be decided by the owner).
-SHA=<full-commit-sha>
+# Check out the exact SHA in the lab checkout and build one preset
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  "set -eu; cd <lab-checkout> && git fetch --prune origin && git checkout --detach $SHA && git rev-parse HEAD && git status --short"
+  "set -eu; cd ~/src/AgentForge && git fetch -q origin '${BRANCH}' && git checkout -q --detach '${SHA}' \
+   && test \"\$(git rev-parse HEAD)\" = '${SHA}' && test -z \"\$(git status --short)\" \
+   && export VCPKG_ROOT=\"\$HOME/vcpkg\" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 \
+   && cmake --preset ci-linux && cmake --build --preset ci-linux --parallel 1 && ctest --preset ci-linux"
 
 # Record the environment for the report
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
   'hostname; uname -m; uname -r; gcc --version | head -n 1; clang --version | head -n 1; cmake --version | head -n 1'
 ```
 
-Do not sync uncommitted changes, secrets, `.env` files or production data. VS Code Remote - SSH may be used for Linux-only compilation, debugging and reviewing the lab checkout; it edits remote files and does not synchronize the Mac working copy. If a remote edit is necessary, review and commit it explicitly, then reconcile the branch on the Mac. Avoid parallel divergent edits.
+For Clang, configure with `CC=clang-18 CXX=clang++-18` after removing `build/<preset>`. For `asan` and `tsan`, run the tests as `setarch "$(uname -m)" -R ctest --preset <preset>` (DEC-0B-11). [linux-validation.md, sections 7 and 11](docs/operations/linux-validation.md) explains every variable and the one-time setup of the bare repository.
 
-## 11. Phase 0B native toolchain preview (Planned)
+Do not sync uncommitted changes, secrets, `.env` files or production data. VS Code Remote - SSH may be used for Linux-only compilation, debugging and reviewing the lab checkout; it edits remote files and does not synchronize the Mac working copy. If a remote edit is necessary, review it, commit it, and bring it back to the Mac as a commit. Avoid parallel divergent edits.
 
-Nothing in this section exists yet. Phase 0B ([prompts/00-engineering-foundation.md](prompts/00-engineering-foundation.md)) creates and verifies it. Versions are chosen and pinned only after verification; no `latest` tags.
+## 11. Native build, contracts and checks (Phase 0B)
 
-| Area | Planned direction |
-|---|---|
-| Compilers | Apple Clang (Xcode Command Line Tools) on macOS; GCC 13.3.0 and Clang 18.1.3 already observed in the lab. C++20 baseline; C++23 features only where every supported toolchain is verified. |
-| Build | CMake with Ninja and `CMakePresets.json`: portable `dev`, `asan` and `release` presets plus explicit Linux integration presets (final names set in 0B). |
-| CMake compatibility | The lab has CMake 3.28.3 and packages are not installed without owner approval, so the minimum CMake version and the presets schema version must work with CMake 3.28 unless the owner approves an upgrade. |
-| Dependencies | vcpkg manifest mode (`vcpkg.json` with a pinned baseline). Whether Linux-only lab builds use vcpkg or the observed system packages (for example libbpf-dev 1.3.0) is decided in 0B and recorded in ADR-0008. |
-| Editor integration | `compile_commands.json` (ignored by Git) for clangd or Microsoft C/C++, one language server only; CMake Tools; LLDB on macOS, GDB or LLDB in the lab; workspace-relative tasks and launch configurations. |
-| Quality | clang-format, clang-tidy, GoogleTest, Google Benchmark, ASan, UBSan and TSan in separate jobs, libFuzzer where supported. |
-| Linux preflight | `scripts/verify-ebpf-env.sh`, read-only by default, with an explicit lab-only `--generate-vmlinux` mode. Behavior is specified in [docs/operations/linux-validation.md](docs/operations/linux-validation.md#8-planned-scriptsverify-ebpf-envsh-phase-0b). |
+These exist on branch `chore/phase-0b-engineering-foundation`. Every command runs from the repository root with `VCPKG_ROOT` set (section 3.1). The tables record what passed on 2026-12-07; the [Phase 0B evidence record](docs/evidence/phase-0b/README.md) has the exact commits and exit codes.
 
-Placeholder commands (they do not work until Phase 0B delivers the presets):
+### 11.1 Presets
+
+| Preset | Purpose | Mac | Lab |
+|---|---|---|---|
+| `dev` | Debug build with tests | PASS (31 of 31) | Not used: `ci-linux` is `dev` plus warnings as errors |
+| `release` | Optimized build with tests | PASS (31 of 31) | Not run |
+| `asan` | AddressSanitizer and UndefinedBehaviorSanitizer | BLOCKED (section 11.3) | PASS with Clang 18 |
+| `tsan` | ThreadSanitizer | BLOCKED (section 11.3) | PASS with Clang 18 |
+| `ci-linux` | `dev` with `AGENTFORGE_WERROR=ON`; Linux only | Not available | PASS with GCC 13.3.0 and Clang 18.1.3, 0 warnings |
+| `linux-integration` | `dev` with the eBPF prerequisite check; no BPF targets until 1B; Linux only | Not available | PASS with GCC 13.3.0 |
 
 ```bash
 cmake --preset dev
-cmake --build --preset dev --parallel 1
-ctest --preset dev --output-on-failure
+cmake --build --preset dev
+ctest --preset dev
 ```
 
-How CMake and Ninja are installed on macOS (for example a package manager or official installers) is decided and documented in Phase 0B, with owner approval before anything is installed.
+Each preset builds into `build/<preset>`. Remove that directory before switching compilers. In the lab, always add `--parallel 1` to the build command (section 10).
+
+### 11.2 Format and lint
+
+```bash
+# clang-format 18, check only (CI runs the same check)
+git ls-files -z 'native/*.cpp' 'native/*.hpp' | xargs -0 clang-format --dry-run --Werror
+
+# clang-tidy 18 against the dev build's compile commands
+find native -name '*.cpp' -print0 | xargs -0 -n 1 clang-tidy -p build/dev --quiet \
+  --extra-arg-before=-nostdinc++ \
+  --extra-arg-before=-isystem/opt/homebrew/opt/llvm@18/include/c++/v1
+```
+
+The two `--extra-arg-before` options are needed on macOS only. The macOS 26 SDK's libc++ headers use compiler builtins that clang-tidy 18 does not know (for example `__builtin_ctzg`), so the options make clang-tidy parse LLVM 18's own libc++ headers instead. CI runs clang-tidy 18 on Linux without them. `.clang-tidy` holds the checks; `native/forge-sensor/tests/.clang-tidy` turns off five of them for test code, with the reasons in the file.
+
+### 11.3 Sanitizers
+
+The `asan` and `tsan` presets pass in the lab, where the tests run under `setarch "$(uname -m)" -R` (DEC-0B-11), and are configured in CI (`native-sanitizers`). On this Mac they are **BLOCKED** (REC-0B-08). On macOS 26.5.1, a hello-world built with `-fsanitize=address` hangs, with Apple Clang 17 and with Homebrew LLVM 18. A ThreadSanitizer hello-world crashes. So test discovery times out under `asan` and crashes under `tsan`. Recheck after the next macOS or Command Line Tools update.
+
+### 11.4 Contracts, scripts and licenses
+
+```bash
+nvm use                                    # if you use nvm
+pnpm install --frozen-lockfile
+pnpm --filter @agentforge/contracts test   # schema, fixtures and the contract drift check
+pnpm --filter @agentforge/contracts typecheck
+bash scripts/tests/verify-ebpf-env.test.sh # script tests (Bash 3.2 on macOS, 5.x on Linux)
+shellcheck scripts/verify-ebpf-env.sh scripts/tests/verify-ebpf-env.test.sh
+node --test scripts/tests/check-licenses.test.mjs
+mkdir -p build && pnpm licenses list --json > build/license-inventory.json
+node scripts/check-licenses.mjs --pnpm build/license-inventory.json
+```
+
+- **Contract drift check** (`packages/contracts/test/contract-compat.test.ts`, NFR-EVD-001). Released contracts are frozen in `packages/contracts/schemas/<area>/released/<contract>.v<major>.<minor>.schema.json`, each pinned by canonical SHA-256 in the test. Within a major version, only annotations and new optional properties may change. A compatible change needs a new minor snapshot and pin. An incompatible change needs a new major version ([API conventions, section 4.4](docs/api/conventions.md)). The [contracts README](packages/contracts/README.md) has the procedure.
+- **License check** (`scripts/check-licenses.mjs`, FR-SEC-004). It compares every dependency license with `scripts/license-policy.json`. Exit codes: 0 when everything is allowed or covered by an approved exception, 1 when something is not, 64 for a usage error, 70 for bad input or policy. It currently exits 1 by design: five npm packages under MPL-2.0 or LGPL-3.0-or-later await owner approval of their exceptions. The native ports are checked from the vcpkg SPDX files with `--vcpkg-installed build/<preset>/vcpkg_installed`.
+- `node --test` needs the test file's path; it does not accept a directory.
 
 ## 12. Production host protection and website exception
 
@@ -372,6 +449,14 @@ Never request general VPS or unrelated application credentials. The website must
 | VM fails to boot or runs out of memory | Host memory pressure or guest misconfiguration | Document the issue. Do not exceed 3072 MiB guest RAM without checking host pressure. Propose an approved local alternative (UTM, Multipass) to the owner if it persists. |
 | Lab disk nearly full | Build trees, caches or snapshots | Check `df -h /` in the guest and snapshot usage on the host. Remove only your own temporary build output. Never delete owner data or snapshots without approval. |
 | A command needs `sudo` in the lab | Privileged operation | Stop unless that exact operation is explicitly authorized. The owner enters the password in an interactive terminal. |
+| `cmake --preset dev` cannot find the toolchain file | `VCPKG_ROOT` is not set in this shell | `export VCPKG_ROOT="$HOME/vcpkg"` (section 3.1), then configure again. |
+| `bash scripts/verify-ebpf-env.sh` exits 2 on the Mac | Usually `VCPKG_ROOT` unset, or a portable tool missing | Read the `missing` rows. Exit 1 is the expected result on macOS. |
+| `clang-format: command not found`, or a different major version | LLVM 18 is keg-only and not on `PATH` | `export PATH="/opt/homebrew/opt/llvm@18/bin:$PATH"`. CI uses clang-format 18; another major version may format differently. |
+| clang-tidy on macOS reports errors inside the SDK's C++ headers, for example an unknown `__builtin_ctzg` | The macOS 26 SDK's libc++ needs a newer compiler than clang-tidy 18 | Add the two `--extra-arg-before` options shown in section 11.2. |
+| `ctest --preset asan` times out, or `ctest --preset tsan` crashes, during test discovery on the Mac | Sanitizer runtime fault on macOS 26.5.1 (REC-0B-08) | Known BLOCKED item. Run the sanitizer presets in the lab (section 10); do not raise timeouts to hide it. |
+| `node --test scripts/tests/` fails with "Cannot find module" | `node --test` needs a file, not a directory | `node --test scripts/tests/check-licenses.test.mjs`. |
+| `node scripts/check-licenses.mjs` exits 1 | A dependency's license is not allowed, or its exception awaits owner approval | Read the `FAIL` lines. The five pending MPL-2.0 and LGPL-3.0-or-later exceptions are expected until the owner decides them. Never edit the policy to make the check pass without that decision. |
+| A contract test fails with "add the next minor snapshot" or a pin mismatch | A schema changed without a released snapshot, or a frozen snapshot was edited | Follow the [contracts README](packages/contracts/README.md). Never edit a file in `released/`. |
 
 ## 14. Related documents
 
@@ -382,3 +467,5 @@ Never request general VPS or unrelated application credentials. The website must
 - [docs/operations/environment-matrix.md](docs/operations/environment-matrix.md): what each environment may do
 - [prompts/SESSION-PROTOCOL.md](prompts/SESSION-PROTOCOL.md) and [prompts/MODEL-STRATEGY.md](prompts/MODEL-STRATEGY.md): session start, handoff and model choice
 - [docs/planning/current.md](docs/planning/current.md): current phase and blockers
+- [docs/evidence/phase-0b/README.md](docs/evidence/phase-0b/README.md): Phase 0B validation results
+- [native/forge-sensor/README.md](native/forge-sensor/README.md) and [packages/contracts/README.md](packages/contracts/README.md): the native library and the shared contracts

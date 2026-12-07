@@ -2,14 +2,14 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.1 (initial) |
+| Version | 0.2 (Phase 0B engineering foundation) |
 | Status | Draft; owner review pending; reviewed at every phase gate and fully in Phase 13 |
-| Date | 2026-12-06 |
+| Date | 2026-12-07 (version 0.1: 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
 | Method | Asset and actor inventory, trust boundaries, STRIDE per boundary and per module, named threats from `CLAUDE.md` section 8, mitigation register with owning phase, residual risk |
 | Related | [SRS-AF-001](../srs/SRS-AF-001.md), [API conventions](../api/conventions.md), [trust domains](../architecture/trust-domains.md), [ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md), [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md), [ADR-0010](../adr/ADR-0010-commerce-entitlements-and-billing-boundary.md), [ADR-0011](../adr/ADR-0011-release-distribution-and-signing.md) |
 
-> **Scope note.** On 2026-12-06 only the Phase 0A public website exists as code. Section 9 covers it in detail. Everything else in this document analyzes the planned architecture so that mitigations are designed in from the first commit; no mitigation listed for a later phase exists yet. Each phase prompt must update this document with a slice threat model and mark mitigations Implemented or Verified only with evidence, using the same status vocabulary as the [traceability matrix](../traceability/matrix.md).
+> **Scope note.** On 2026-12-07 two slices exist as code. The Phase 0A public website is merged on `main`; section 9 covers it. The Phase 0B engineering foundation is on branch `chore/phase-0b-engineering-foundation` and not yet merged; section 10 covers it. 0B consists of the native build system, the portable `forge-sensor` core with a deterministic mock event source, the sensor process event contract v1 draft with synthetic fixtures, the read-only environment check script and the CI jobs. Everything else in this document analyzes the planned architecture so that mitigations are designed in from the first commit; no mitigation listed for a later phase exists yet. Each phase prompt must update this document with a slice threat model and mark mitigations Implemented or Verified only with evidence, using the same status vocabulary as the [traceability matrix](../traceability/matrix.md).
 
 ## 1. Scope and assumptions
 
@@ -358,6 +358,7 @@ These risks remain after the mitigations above. They must be stated in product d
 | R-10 | Dependence on third-party providers (GitHub, model providers, payment provider, cloud). | Outages or provider compromise affect AgentForge. | Explicit failure states, reconciliation, provider-independent interfaces. |
 | R-11 | Upstream Code - OSS vulnerabilities between upstream fix and Forge IDE release. | Exposure window for IDE users. | Documented security-update process with target response times set in Phase 12. |
 | R-12 | AgentForge provides forensic readiness, not legal admissibility. | Evidence may not meet a given court's standards. | No admissibility claims; documented custody; review by qualified investigators. |
+| R-13 | Pinning makes builds reproducible, not trustworthy. A malicious change already inside a pinned vcpkg baseline, a lockfile entry, a pinned action commit, the runner image or an installed toolchain is reproduced faithfully. (Added in 0.2; owner acknowledgment pending.) | A compromised input reaches every build until it is detected. | Review every pin change; license inventory and SBOM in CI; dependency advisories (`pnpm audit`); build provenance and signed artifacts from Phase 9 and 12 (TH-13). |
 
 ## 9. Phase 0A public website
 
@@ -391,7 +392,7 @@ Attack surface: the static pages and their client-side JavaScript, the Next.js p
 | W-11 | Private preview indexed by search engines | `noindex, nofollow` and `Disallow: /` by default; indexing only when `NEXT_PUBLIC_SITE_INDEXABLE=true` and an approved `NEXT_PUBLIC_SITE_URL` are both set, after owner approval; no external deployment in 0A | FR-WEB-028 | In progress (Phase 0A) |
 | W-12 | Fabricated domain or canonical origin | Single configurable site origin defaulting to localhost; no hard-coded production domain | FR-WEB-027 | In progress (Phase 0A) |
 | W-13 | Local dev server exposed to the network | `pnpm dev` and the local production server are used on localhost for review; binding to other interfaces is not documented or recommended | FR-WEB-036 | In progress (Phase 0A) |
-| W-14 | CI workflow abused through pull requests | Least-privilege `GITHUB_TOKEN` permissions (`contents: read`); checkout without persisted credentials; no secrets needed or exposed for website checks. Actions are pinned by major version tag in 0A; pinning by commit SHA is 0B work (AR-0A-02) | FR-SEC-003 | In progress (Phase 0A); completed in 0B |
+| W-14 | CI workflow abused through pull requests | Least-privilege `GITHUB_TOKEN` permissions (`contents: read`); checkout without persisted credentials; no secrets needed or exposed for website checks. Actions were pinned by major version tag in 0A; Phase 0B pins every third-party action by full commit SHA (AR-0A-02, B-03 in section 10) | FR-SEC-003, NFR-SEC-004 | In progress: SHA pinning is implemented on the 0B branch and applies to `main` once that branch merges; not yet exercised on GitHub because hosted CI cannot start (B-11) |
 | W-15 | Impersonation of third-party brands | Original wordmark and mark; no Linear, Cursor or Microsoft assets or trade dress | FR-BRD-001 | In progress (Phase 0A) |
 
 ### 9.3 Accepted risks and follow-ups for 0A
@@ -399,13 +400,88 @@ Attack surface: the static pages and their client-side JavaScript, the Next.js p
 | ID | Accepted risk | Reason | Compensating controls | Revisit |
 |---|---|---|---|---|
 | AR-0A-01 | The CSP allows `'unsafe-inline'` in `script-src` and `style-src` (`apps/website/next.config.ts`) | Next.js writes inline bootstrap scripts during static prerendering. Its CSP guide (shipped in `node_modules/next/dist/docs/app/guides/content-security-policy.md`) says nonces require dynamic rendering of every page; its experimental SRI option adds `integrity` attributes to script files but leaves the inline scripts, and it is experimental. The guide's "Without Nonces" configuration is the one used. Inline styles come from the framework and from component style attributes | The site renders no user-supplied content: the only input, docs search, filters a static index on the client and React escapes the results, so there is no stored or reflected injection source; `default-src 'self'`, `connect-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'none'` and `frame-ancestors 'none'` stay strict; no third-party scripts are loaded; Playwright fails on any request to another origin | Phase 14A, before identity or checkout reaches the website (evaluate nonces with dynamic rendering, and SRI once it is stable) |
-| AR-0A-02 | GitHub Actions are pinned by major version tag, not by commit SHA, and the secret scan is pattern based | Keeps the 0A CI small; tag lookups for third-party action repositories are outside this session's repository scope | Workflow token is `contents: read`; checkout does not persist credentials; no secrets exist in the workflow; only official `actions/*` and `pnpm/action-setup` are used | Phase 0B, with the CI extension (DEC-0A-15 in [decisions.md](../planning/decisions.md)) |
+| AR-0A-02 | GitHub Actions are pinned by major version tag, not by commit SHA, and the secret scan is pattern based | Keeps the 0A CI small; tag lookups for third-party action repositories are outside this session's repository scope | Workflow token is `contents: read`; checkout does not persist credentials; no secrets exist in the workflow; only official `actions/*` and `pnpm/action-setup` are used | Phase 0B, with the CI extension (DEC-0A-15 in [decisions.md](../planning/decisions.md)). **Update 2026-12-07:** SHA pinning is done on the 0B branch (B-03). The pattern-based secret scan remains and is carried forward as AR-0B-01 |
 
 Owner acceptance of AR-0A-01 and AR-0A-02 is requested in the 0A design review; until then they are accepted provisionally by the implementing session under NFR-WEB-007.
 - Security headers configured in Next.js apply when served by the Next.js server. If the site is exported statically for a future host, the same header set must be configured on that host and verified in Phase 14A.
 - Phase 14A adds identity, checkout and downloads to the website. Before that, this section is extended with authentication, CSRF, redirect and payment threats, and the website's threat level changes from static content to an authenticated application.
+- **Update 2026-12-07, owner-reported hosting (REC-0B-10):** the owner reports that the website is deployed on Vercel from the separate private repository `officialjwise/AgentForge-Web`. DEC-OPS-01 had approved an isolated Coolify application instead. That deployment lies outside this repository, and Phase 0B did not access, analyze or verify it. Rows W-11 (indexing), W-12 (origin) and W-13 were written for a site with no external deployment. For the deployed copy, the owner should confirm three things: that `noindex` is still served unless indexing was approved, that the security headers in this section reach visitors through the hosting platform, and which origin is canonical. Phase 14A analyzes the hosting boundary formally.
 
-## 10. Maintenance
+## 10. Phase 0B engineering foundation
+
+This section covers branch `chore/phase-0b-engineering-foundation`, which contains:
+
+- the root CMake project and its presets;
+- `vcpkg.json` at a pinned baseline;
+- the portable `native/forge-sensor` library with its GoogleTest suite;
+- `packages/contracts`: the sensor process event contract v1 draft, synthetic fixtures, contract tests and the drift check;
+- `scripts/verify-ebpf-env.sh` and its tests;
+- `scripts/check-licenses.mjs` and `scripts/license-policy.json`;
+- the extended CI workflow.
+
+0B loads no BPF program, collects no live evidence and adds no service, API, data store or credential. Every result cited below, with its command, environment label, commit and exit code, is in the [Phase 0B evidence record](../evidence/phase-0b/README.md).
+
+### 10.1 Trust boundaries touched
+
+| Boundary | What crosses it | 0B controls |
+|---|---|---|
+| Owner workstation (macOS) and `agentforge-lab` | Downloaded dependencies: Homebrew formulae, vcpkg ports and their source archives, npm packages; operators are trusted, downloads are not | Pinned vcpkg baseline and pnpm lockfile; license check; builds as a non-root user; no package installation by the session in the lab (DEC-0B-06) |
+| Mac to lab source transfer | The exact commit, pushed over the existing SSH alias into a bare repository in the guest | The guest holds no GitHub credential (DEC-0B-04); detached checkout of the pushed SHA; clean `git status` checked before building |
+| GitHub-hosted CI runners | Untrusted pull request content; downloaded actions, dependencies and the runner image | Token `contents: read`; `persist-credentials: false`; actions pinned by commit SHA; hosted runners only; no secrets in any job |
+| `scripts/verify-ebpf-env.sh` | Host state it reads, on hosts where privileged BPF capability exists nearby | Default mode is read-only and never escalates; generation is a separate, explicit, lab-only mode |
+| Contracts and fixtures | Fixture and event input at parse time; every later phase consumes these contracts | Schema validation, bounded parsing, frozen released snapshots and a drift check |
+
+### 10.2 Threats and mitigations
+
+| ID | STRIDE | Threat in 0B | Mitigation | Verifiable check | Requirement | Status |
+|---|---|---|---|---|---|---|
+| B-01 | S | Synthetic fixture data later mistaken for live evidence | Every event must carry `source_kind` (`synthetic_fixture`, `mock` or `live_kernel`) and `synthetic_workload_id`. The native fixture loader rejects any fixture record that is not `synthetic_fixture`, and the mock source labels everything it emits as synthetic | `sensor-contract.test.ts` checks that no fixture contains `live_kernel` and every fixture event is `synthetic_fixture`; `fixture_loader_test.cpp` and `mock_event_source_test.cpp` check the labels; the drift check treats any change to the `source_kind` values as incompatible | FR-EVD-008, FR-SEN-013, FR-SEN-014 | In progress (Phase 0B); passed on the Mac and in the lab |
+| B-02 | T | A compromised or silently changed dependency enters the build | `vcpkg.json` pins `builtin-baseline` to a full commit, the same on the Mac, in the lab and in CI; CI fetches exactly that commit and fails if `HEAD` differs; each port at the baseline records the SHA-512 of its source archive, which vcpkg checks on download; npm dependencies install from `pnpm-lock.yaml` with `--frozen-lockfile`; CI uploads the native SPDX SBOM and runs `pnpm audit --audit-level high` | `.github/actions/setup-vcpkg/action.yml`; the lab inventory reports the vcpkg checkout equal to the baseline; `pnpm install --frozen-lockfile` exit 0 | NFR-SEC-005, FR-SEC-004, NFR-SEC-001 | In progress (Phase 0B) |
+| B-03 | T | A compromised or retagged GitHub Action runs in CI | Every third-party action is pinned by full commit SHA with its version in a comment; the local composite action uses only SHA-pinned actions | Workflow inspection: every `uses:` line carries a 40-character SHA except the local `./.github/actions/setup-vcpkg` | NFR-SEC-004, FR-SEC-003 | In progress (Phase 0B); inspection passed; not exercised on GitHub (B-11) |
+| B-04 | T | `--generate-vmlinux` overwrites a tracked file or writes through a symlink | Generation runs only when requested explicitly. It refuses `..`, symlinked directories and files, directories holding Git-tracked files, a checkout whose tracked paths cannot be checked, and existing output without `--force`, and it writes through a temporary file | `scripts/tests/verify-ebpf-env.test.sh` group 9 | FR-SEN-001 | In progress (Phase 0B); tests pass on the Mac and in the lab. Generation itself was not run in the lab (needs authorization, section 10.5) |
+| B-05 | T, D | Malformed or oversized fixture input crashes the parser or exhausts memory | Bounded line reader (4096 bytes by default); limits on identifiers, integers, records and errors; duplicate keys rejected; an invalid record is reported with line, field and code, and nothing loads; ASan with UBSan and TSan builds | `fixture_loader_test.cpp`, for example `RejectsAnOversizedLineWithoutReadingUnboundedInput` and `StopsAtRecordAndErrorLimitsOnTheFirstLineNotRead`; sanitizer runs in the lab | FR-SEN-014, NFR-SEN-006 | In progress (Phase 0B); sanitizer runs passed in the lab (portable tests, no kernel integration); on the Mac they are Blocked by a local toolchain fault (REC-0B-08). Fuzzing is Phase 1 work |
+| B-06 | R | Unclear provenance of a validation result | Every result is recorded with its command, environment label, commit SHA, exit code and outcome (PASS, FAIL, BLOCKED, NOT RUN or NOT APPLICABLE). The lab builds only the exact commit pushed from the Mac, with no local changes | The [evidence record](../evidence/phase-0b/README.md); the lab report shows the commit and an empty `git status` | NFR-SEN-004 | In progress (Phase 0B) |
+| B-07 | I | Secrets in fixtures, logs, CI output or committed configuration | Pattern-based secret scan in CI; `.gitignore` excludes `.env*`, keys, certificates and build trees; fixtures hold synthetic identifiers only; the script reports tool versions and kernel facts, not environment variables or user files | CI `secrets` job. A seeded synthetic key was detected in a scratch repository (exit 1). On 2026-12-07, a local scan of the working tree and of all 17 commits in the local history found 0 matches | FR-SEC-002, NFR-SEC-001 | In progress (Phase 0B); scanner gap accepted provisionally as AR-0B-01 |
+| B-08 | D | Lab or Mac exhausted by parallel or large builds | `--parallel 1` and `VCPKG_MAX_CONCURRENCY=1` in the lab; one preset at a time; memory and disk recorded for each run | Lab runs on 2026-12-07: about 1.5 GiB of memory available during builds, 24 GB of disk free, build tree 180 MB | ASM-013 | In progress (Phase 0B); recorded |
+| B-09 | E | Script or build run with sudo; workflow token with write scope | The default mode never calls sudo or any network, package or mount tool; in tests, shims for those tools fail the run if called. Builds run as the non-root user. CI sets `permissions: contents: read` | Script tests group 7 (no tripwire log) and group 9 (generation never ran sudo); lab runs as uid 1000; workflow inspection | NFR-SEC-003, NFR-SEC-004 | In progress (Phase 0B); 180 passed in the lab (1 skipped: shellcheck not installed there), 181 passed on the Mac |
+| B-10 | Production impact | Any action against the existing Coolify VPS | Excluded by policy; no host entry, script, preset or CI target refers to it | Case-insensitive search for `coolify`, `hostinger` and `hstgr` in `scripts`, `.github`, `.vscode`, CMake files, `vcpkg.json`, `native` and `packages/contracts`: no matches (2026-12-07) | FR-SEC-005 | In progress (Phase 0B); inspection passed |
+| B-11 | T, E | No control in this table is enforced on GitHub, because hosted CI cannot start, and nothing technical prevents a merge without the checks | Keep pull requests open until hosted CI passes (DEC-0B-05). While CI is blocked, new work goes into stacked pull requests that never merge into each other and merge into `main` only after CI passes on their exact heads (DEC-0B-16). The owner restores organization billing, the confirmed cause (REC-0B-12), and decides on branch protection with required checks | Every GitHub Actions run so far has ended in `startup_failure`; PR #2 merged while CI was blocked (REC-0B-09) | FR-SEC-003, NFR-SEC-001 | Blocked: GitHub organization billing restriction (owner action) |
+| B-12 | Compliance | A dependency whose license conflicts with private redistribution enters unnoticed | License check against `scripts/license-policy.json`: a permissive allowed list; every other license needs a named exception approved by the owner; unknown licenses never pass. CI checks both the npm and the vcpkg inventories | `scripts/tests/check-licenses.test.mjs` 10/10. First inventory: 405 npm packages, 400 allowed, 5 awaiting owner approval (exit 1, as designed); 4 vcpkg ports allowed (exit 0) | FR-SEC-004 | In progress (Phase 0B); the npm check fails until the owner decides the three pending exceptions |
+| B-13 | T | A contract change silently breaks consumers: the C++ loader, the TypeScript tests or later services | Released snapshots are frozen, each pinned by canonical SHA-256. Within a major version, the drift check rejects incompatible changes and requires a new minor snapshot for compatible ones. C++ and TypeScript tests share the same fixtures and expected results | `contract-compat.test.ts`, 33 tests. Deliberate mutations: an incompatible change exits 1; an unreleased compatible change exits 1; an edited snapshot exits 1; an annotation-only change exits 0 | NFR-EVD-001 | In progress (Phase 0B) |
+
+### 10.3 Accepted risks for 0B
+
+| ID | Accepted risk | Reason | Compensating controls | Revisit |
+|---|---|---|---|---|
+| AR-0B-01 | The secret scan matches seven credential formats with patterns, and it covers only the files of the checked-out revision, not history. No dedicated scanner is adopted. | No scanner's license and terms for use in a private organization repository have been reviewed and approved yet (prompt 00, section 17.1) | Patterns cover the credential types AgentForge expects: AWS, GitHub, Anthropic, Google, Slack and private keys. `.gitignore` covers `.env*`, keys and certificates. No secret exists in this repository or its CI. A local scan of all history on 2026-12-07 found 0 matches | Owner decision on a scanner at the 0B review; at the latest before Phase 1D introduces collector keys |
+
+The implementing session accepts AR-0B-01 provisionally; owner acceptance is requested at the 0B review. B-11 and B-12 need owner action, not acceptance.
+
+### 10.4 Residual risks
+
+- R-01 and R-02 (section 8) apply to all future sensor data. A compromised host or kernel can falsify or suppress what ForgeSensor reports, and signing cannot make a dishonest source truthful. The 0B contract carries `source_kind`, boot and stream identity, sequence numbers, and monotonic time separate from UTC. These let later phases report gaps and corroborate one source against others. They do not make a single source trustworthy.
+- R-13 (section 8) is new in 0B. It needs owner acknowledgment before the 0B gate closes.
+
+### 10.5 Open items deferred to 1B and 2A
+
+Deferred to Phase 1B (Linux integration of ForgeSensor):
+
+- Loader privileges: which capabilities each hook needs on the lab kernel (`CAP_BPF` and `CAP_PERFMON`, with any exception justified), and separating the privileged loader from unprivileged processing (section 6.1, row E).
+- The license string that BPF programs declare. Some kernel helpers are available only to GPL-compatible programs. Also the license review of libbpf (LGPL-2.1 OR BSD-2-Clause) and libelf (GPL-2.0-or-later OR LGPL-3.0-or-later) before either is linked (ADR-0009).
+- Owner authorization to run `--generate-vmlinux` in the lab, and recording the kernel, BTF digest and generator version.
+- Attach, detach and cleanup verification for the repository's own sensor, including after a failed attach.
+- An x86-64 live environment: none is approved, so x86-64 live support stays unverified (R-08).
+- Sequence, drop-counter and heartbeat behavior on the live path (section 6.1, rows R and D).
+
+Deferred to Phase 2A (evidence envelope and integrity):
+
+- Canonical serialization (RFC 8785 or a versioned deterministic encoding) and domain-separated hashing.
+- The evidence envelope schema `schemas/evidence/envelope.v1.schema.json` (FR-EVD-001, moved from 0B; owner confirmation pending, REC-0B-01).
+- Mapping the sensor's `source_kind` to the envelope's `source_type` (REC-0B-02).
+- Deriving the tenant from authenticated identity at ingestion, never from the payload.
+- Key management: collector and batch signing keys, rotation, and verification of historical records.
+
+## 11. Maintenance
 
 - Each phase prompt adds a slice threat model, updates the relevant module table, and changes the status of mitigations only with evidence.
 - Phase 13 performs a full review of this document, including an authorized penetration test in an isolated lab.
@@ -414,3 +490,4 @@ Owner acceptance of AR-0A-01 and AR-0A-02 is requested in the 0A design review; 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-06 | Initial threat model: assets, actors, boundaries, STRIDE per boundary and module, named threats, residual risks, Phase 0A website section |
+| 0.2 | 2026-12-07 | Phase 0B section 10: trust boundaries, threats B-01 to B-13 with evidence, accepted risk AR-0B-01 (secret scanner), open items deferred to 1B and 2A. Residual risk R-13 added. W-14 and AR-0A-02 updated: actions are now pinned by SHA. Note on the owner-reported Vercel hosting of the website. Maintenance renumbered to section 11 |

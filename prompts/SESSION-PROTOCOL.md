@@ -4,7 +4,7 @@
 |---|---|
 | Status | Binding for every AgentForge Claude Code session (cloud and local) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (Phase 0B lab facts; temporary stacked-branch exception in section 8.1, DEC-0B-16; 1.0: 2026-12-06) |
 | Sources | [CLAUDE.md](../CLAUDE.md) sections 0, 4, 11, 12 and 13; [Master Prompt](../docs/planning/sources/AgentForge_Master_Prompt.md) sections 8, 12 and 13 |
 | Related | [README.md](README.md), [MODEL-STRATEGY.md](MODEL-STRATEGY.md), [PHASE-INDEX.md](PHASE-INDEX.md), [docs/planning/current.md](../docs/planning/current.md), [docs/planning/handoffs/TEMPLATE.md](../docs/planning/handoffs/TEMPLATE.md) |
 
@@ -176,7 +176,7 @@ This restates [CLAUDE.md](../CLAUDE.md) section 4, "Dedicated local Linux valida
 | Authentication | Public key; the key is passphrase-protected and never leaves the Mac (never copy it to the guest, the repository or the cloud) |
 | Snapshot | Powered-off baseline `AgentForge-Lab-Baseline-v1`, UUID `eabdba9d-2ea0-4a9e-ab9c-e4c66844e611`. Restore has never been exercised. Never create, restore or delete a snapshot without owner approval |
 
-**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. GoogleTest, vcpkg, OpenSSL development headers and other dependencies were not part of the observed inventory: verify them, and treat any installation as an owner-approved action.
+**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. Since Phase 0B (read-only checks by the session on 2026-12-07): vcpkg is at `~/vcpkg` at the pinned baseline, bootstrapped without sudo and with no remote; GoogleTest and nlohmann-json come from the vcpkg manifest into each build tree; the owner installed `zip` and `unzip`; `libssl-dev` 3.0.13, `libelf-dev` 0.190, `zlib1g-dev`, `pkg-config`, GDB, `jq` and `curl` are present; `clang-format`, `clang-tidy` and `shellcheck` are not installed, by decision ([linux-validation.md](../docs/operations/linux-validation.md), section 4.4). Verify anything else before relying on it, and treat any installation as an owner-approved action.
 
 **Observed kernel capabilities (environment-specific, not universal guarantees):** a privileged feature probe reported BPF syscall and JIT, kprobe, tracepoint, raw tracepoint, tracing, perf_event, cgroup and LSM program-type support, and hash, array and ringbuf maps; `inode_storage` was unavailable. Uprobe configuration is enabled, which does not prove uprobe attachment. BPF syscalls are restricted to privileged users; keep that restriction. LSM program-type support does not prove active BPF LSM enforcement.
 
@@ -209,7 +209,7 @@ Rules that bind every lab step:
 - Snapshot restore reverts guest disk changes; never restore automatically.
 - Cloud Claude Code sessions and hosted CI cannot reach the loopback-only alias. They prepare scripts and docs, run non-privileged checks and defer lab execution to Daniel's local session.
 
-**Local-to-Linux source synchronization.** Push the reviewed feature-branch commit from the Mac, then in a separate non-root lab checkout (suggested path `~/src/AgentForge`; inspect what exists first) fetch and check out that exact commit, for example `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch origin <branch> && git checkout --detach <sha> && git rev-parse HEAD'`, and record the SHA. Never sync uncommitted changes, secrets, `.env` files or production data, and never force-push. The lab uses a scoped, enrolled repository credential set up by Daniel; never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
+**Local-to-Linux source synchronization.** The guest holds no GitHub credential (owner decision 3, DEC-0B-04). Push the exact reviewed commit from the Mac over SSH into the lab's bare repository: `GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" git push -q agentforge-lab:src/AgentForge.git "${SHA}:refs/heads/<branch>"`. Then, in the separate non-root checkout `~/src/AgentForge`, fetch from that bare repository and check out the exact commit: `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch -q origin <branch> && git checkout -q --detach <sha> && git rev-parse HEAD && git status --short'`. Record the SHA, and build only a clean checkout. Use `${VAR}` with braces in zsh refspecs. The one-time setup and the vcpkg environment (`VCPKG_ROOT=$HOME/vcpkg`, `VCPKG_FORCE_SYSTEM_BINARIES=1`, `VCPKG_MAX_CONCURRENCY=1`, `VCPKG_DISABLE_METRICS=1`) are in [linux-validation.md](../docs/operations/linux-validation.md), sections 7 and 11. Never sync uncommitted changes, secrets, `.env` files or production data, never force-push, and never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
 
 **Resource budget (8 GiB host).** One build job by default; bound test duration, event buffers, workload counts and storage; watch macOS memory pressure and the guest's `free -h` and `df -h /`. Never run the full platform stack, an IDE build, a Docker or Kubernetes cluster and live sensor stress tests at the same time. Raise guest RAM to 3072 MiB only with owner approval and when host memory permits. If resources prove inadequate, document it and propose an approved local alternative (for example UTM or Multipass), never a paid server.
 
@@ -242,6 +242,15 @@ Daniel grants standing authorization to push feature branches, open pull request
 ### 8.1 Branches and commits
 
 - Branch from an up-to-date `main`. Suggested names: `feat/<module>-<slice>` (for example `feat/forgesensor-event-source`), `fix/<area>-<issue>`, `docs/<topic>`, `chore/<topic>`. Each prompt suggests a branch name.
+
+> **Temporary exception, 2026-12-07 ([DEC-0B-16](../docs/planning/decisions.md#phase-0b-local-mac-session-2026-12-07)).** While hosted CI is blocked by the organization billing restriction (REC-0B-12), `main` lacks the Phase 0B foundation and nothing can merge. Until the open stack has merged:
+>
+> - Branch from the tip of `chore/phase-0b-engineering-foundation` ([PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3)), or from the open branch your work depends on (1B from 1A, for example), and open the pull request against that branch, so its diff shows only your slice. Independent work branches from the 0B tip, beside the other branches.
+> - Nothing merges while CI is blocked. Bring a parent's new commits into your branch with `git merge <parent>`; never rebase a pushed branch, never force-push, and never merge a child into its parent.
+> - Ask Daniel before starting a branch that would sit more than two levels above PR #3.
+> - When CI runs again, pull requests merge bottom-up into `main` with merge commits, which replaces the squash preference of section 8.3 for these pull requests. Before each merge, retarget the pull request to `main` with `gh pr edit <n> --base main` (always before its old base branch is deleted), merge `main` into it, and merge only after CI passes on that exact head.
+>
+> Remove this note once the stack has merged.
 - Meaningful commit messages that name the phase ID, for example `feat(sensor): add bounded event queue (1A)`.
 - Never commit secrets, `.env` files, machine-specific configuration, generated `vmlinux.h`, build trees or large binaries.
 

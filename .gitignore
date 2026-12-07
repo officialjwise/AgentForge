@@ -35,6 +35,10 @@ cmake-build-*/
 compile_commands.json
 vcpkg_installed/
 vmlinux.h
+vmlinux.h.meta.json
+# Personal CMake presets and the clangd index stay local.
+CMakeUserPresets.json
+.cache/
 
 # Python / Go caches (later phases)
 __pycache__/

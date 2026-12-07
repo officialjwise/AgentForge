@@ -15,7 +15,7 @@
 | Prerequisites | 0B **Verified**; 1A merged (sensor contracts and fixtures); Daniel's instruction to start 2A (it may overlap 1B to 1D) |
 | Estimated sessions | 2 to 3 (session 1: contracts, canonicalizer, hashing, golden vectors, TypeScript cross-check; session 2: Merkle, signing, keys, chains, manifests, checkpoints, verification results; session 3 if needed: benchmarks, fuzzing, ADR finalization) |
 | Environment class | Local macOS; portable Linux CI; the lab is optional for an extra cross-check only |
-| Requirement areas | FR-FOR-001, FR-FOR-002 (library part), FR-FOR-003 (layout), FR-EVD-002 to FR-EVD-007 (contract), NFR-FOR-001, NFR-SEC-002, NFR-EVD-001, open decision OD-07 |
+| Requirement areas | FR-FOR-001, FR-FOR-002 (library part), FR-FOR-003 (layout), FR-EVD-001 (draft envelope schema and fixture, moved from 0B by REC-0B-01), FR-EVD-002 to FR-EVD-007 (contract), NFR-FOR-001, NFR-SEC-002, NFR-EVD-001, open decision OD-07 |
 
 ## 2. Objective and outcome
 
@@ -41,8 +41,8 @@ flowchart LR
 
 Inspect, do not assume:
 
-- ADR-0007 status and its decision table; [docs/api/conventions.md](../docs/api/conventions.md) sections 5, 6 and 9; the 0B draft `packages/contracts/schemas/evidence/` schema and fixture (names may differ; adapt and record).
-- How 0B set up contract tests (package name, test runner, Ajv or equivalent) and the contract drift check.
+- ADR-0007 status and its decision table; [docs/api/conventions.md](../docs/api/conventions.md) sections 5, 6 and 9; 0B did **not** create an evidence-envelope schema: FR-EVD-001 moved to 2A (REC-0B-01), so 2A creates `packages/contracts/schemas/evidence/envelope.v1.schema.json` and its fixtures, with content hashes computed by the 2A rules. Read the sensor process event contract v1 (`packages/contracts/schemas/sensor/process-event.v1.schema.json`) and ADR-0007's Phase 0B record, which maps the sensor `source_kind` onto the envelope `source_type`.
+- How 0B set up contract tests: package `@agentforge/contracts`, Vitest 5.1.2, Ajv 8.20.0 (`ajv/dist/2020`, strict mode), fixtures read in place by C++ through `AGENTFORGE_CONTRACTS_DIR`, and the contract drift check `packages/contracts/test/contract-compat.test.ts`. Each new schema needs its x.0 snapshot in `schemas/<area>/released/`, its canonical SHA-256 in `PINNED_RELEASES` and its name in the test's expected schema list.
 - The error and result type 1A chose and where it lives. `evidence-integrity` must not depend on `forge-sensor`. Either extract the type into a small shared header-only target (record it in `docs/architecture/module-map.md`) or define an equivalent; decide once and record it.
 - Whether OpenSSL is already in `vcpkg.json` (added by 1D). If not, add it here: verify the version in the pinned vcpkg baseline, its license (OpenSSL 3 uses Apache-2.0; confirm for the exact version) and record it in ADR-0006 and `THIRD_PARTY_NOTICES.md`.
 - `.gitattributes` and `.editorconfig` behavior for fixture files (golden canonical files must not gain line-ending changes or a final newline).
@@ -263,7 +263,7 @@ All results in 2A are portable/mock or portable Linux CI; label them so.
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev -R 'EvidenceIntegrity'
 cmake --preset asan && cmake --build --preset asan && ctest --preset asan -R 'EvidenceIntegrity'
 cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan -R 'EvidenceIntegrity.*Concurrent'
-pnpm --filter @agentforge/contracts test                  # placeholder: package name and script as 0B created them
+pnpm --filter @agentforge/contracts test                  # package and script created in 0B
 # Placeholders until the targets exist (Linux CI or a Clang with libFuzzer):
 ./build/fuzz/native/evidence-integrity/fuzz/fuzz_json_parser -max_total_time=600 native/evidence-integrity/fuzz/corpus/json
 ./build/release/native/evidence-integrity/bench/evidence_integrity_bench --benchmark_repetitions=5 --benchmark_out=build/reports/bench-2a.json

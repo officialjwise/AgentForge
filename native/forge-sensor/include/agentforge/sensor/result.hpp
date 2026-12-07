@@ -1,0 +1,65 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdlib>
+#include <utility>
+#include <variant>
+
+namespace agentforge::sensor {
+
+/// Either a value or an error, returned by functions that can fail at a public boundary.
+///
+/// A small stand-in for C++23 std::expected, which stays unused until every supported toolchain
+/// has been checked (CON-002). Reading the alternative that is not held is a programming error: it
+/// terminates the process instead of throwing, because no exception crosses this library's public
+/// interface.
+template <typename T, typename E>
+class [[nodiscard]] Result {
+ public:
+  [[nodiscard]] static Result success(T value) {
+    return Result(std::in_place_index<kValueIndex>, std::move(value));
+  }
+  [[nodiscard]] static Result failure(E error) {
+    return Result(std::in_place_index<kErrorIndex>, std::move(error));
+  }
+
+  [[nodiscard]] bool has_value() const noexcept { return storage_.index() == kValueIndex; }
+  explicit operator bool() const noexcept { return has_value(); }
+
+  [[nodiscard]] T& value() & noexcept { return held<kValueIndex>(); }
+  [[nodiscard]] const T& value() const& noexcept { return held<kValueIndex>(); }
+  [[nodiscard]] T&& value() && noexcept { return std::move(held<kValueIndex>()); }
+
+  [[nodiscard]] E& error() & noexcept { return held<kErrorIndex>(); }
+  [[nodiscard]] const E& error() const& noexcept { return held<kErrorIndex>(); }
+  [[nodiscard]] E&& error() && noexcept { return std::move(held<kErrorIndex>()); }
+
+ private:
+  static constexpr std::size_t kValueIndex = 0;
+  static constexpr std::size_t kErrorIndex = 1;
+
+  Result(std::in_place_index_t<kValueIndex> tag, T value) : storage_(tag, std::move(value)) {}
+  Result(std::in_place_index_t<kErrorIndex> tag, E error) : storage_(tag, std::move(error)) {}
+
+  template <std::size_t Index>
+  [[nodiscard]] auto& held() noexcept {
+    auto* alternative = std::get_if<Index>(&storage_);
+    if (alternative == nullptr) {
+      std::abort();
+    }
+    return *alternative;
+  }
+
+  template <std::size_t Index>
+  [[nodiscard]] const auto& held() const noexcept {
+    const auto* alternative = std::get_if<Index>(&storage_);
+    if (alternative == nullptr) {
+      std::abort();
+    }
+    return *alternative;
+  }
+
+  std::variant<T, E> storage_;
+};
+
+}  // namespace agentforge::sensor

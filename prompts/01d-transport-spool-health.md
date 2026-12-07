@@ -10,7 +10,7 @@
 | Title | Workload attribution, authenticated transport, bounded encrypted spool, backpressure, heartbeats, delivery metrics and lab benchmarks |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (lab facts, sanitizer status and source sync aligned with Phase 0B; 1.0: 2026-12-06) |
 | Parent phase | [Phase 1: ForgeSensor](01-forgesensor.md) (also read it; it owns the phase exit gate) |
 | Prerequisites | 1B **Verified**; 1C **Verified** for full-coverage lab runs (portable parts of 1D may start after 1A on Daniel's instruction) |
 | Estimated sessions | 2 to 3 (session 1: resolver, framing, spool, PKI fixtures, portable tests; session 2: TLS transport, test receiver, restart and disconnect tests; session 3: lab integration, benchmarks, evidence) |
@@ -45,8 +45,8 @@ flowchart LR
 Inspect, do not assume:
 
 - 1A to 1C handoffs and evidence: interface names, pipeline threading, health v1 fields, capability report, privilege set, lab harness names, observed event rates.
-- `vcpkg.json`: OpenSSL is not yet a dependency; adding it is part of 1D (verify the version available in the pinned baseline and its license; record in ADR-0006 and `THIRD_PARTY_NOTICES.md`). On macOS, do not rely on the system `openssl` command (it may be LibreSSL); generate test PKI with code linked to the vcpkg OpenSSL.
-- Whether the lab can build OpenSSL through vcpkg within the resource budget (it is a large build at `--parallel 1`); if not, record BLOCKED and present options for Daniel's decision (for example Ubuntu's OpenSSL development package with approval).
+- `vcpkg.json`: OpenSSL is not yet a dependency; adding it is part of 1D (verify the version available in the pinned baseline and its license; record in ADR-0006 and `THIRD_PARTY_NOTICES.md`, and add the port to the `native` map in `scripts/license-policy.json`; OpenSSL 3 is Apache-2.0, which is on the allowed list, but verify what its SPDX document reports). On macOS, do not rely on the system `openssl` command (it may be LibreSSL); generate test PKI with code linked to the vcpkg OpenSSL.
+- Whether the lab can build OpenSSL through vcpkg within the resource budget (it is a large build at `--parallel 1`); if not, record BLOCKED and present options for Daniel's decision. Ubuntu's `libssl-dev` 3.0.13 is already installed in the lab (seen read-only in 0B); using it instead of the vcpkg port is an owner decision, because it splits the OpenSSL version between the Mac and the lab.
 - No existing ingestion server in the repository (2B owns it).
 
 ## 4. Mandatory reading
@@ -87,7 +87,7 @@ This restates [CLAUDE.md](../CLAUDE.md) section 4, "Dedicated local Linux valida
 | Authentication | Public key; the key is passphrase-protected and never leaves the Mac (never copy it to the guest, the repository or the cloud) |
 | Snapshot | Powered-off baseline `AgentForge-Lab-Baseline-v1`, UUID `eabdba9d-2ea0-4a9e-ab9c-e4c66844e611`. Restore has never been exercised. Never create, restore or delete a snapshot without owner approval |
 
-**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. GoogleTest, vcpkg, OpenSSL development headers and other dependencies were not part of the observed inventory: verify them, and treat any installation as an owner-approved action.
+**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. Since Phase 0B (read-only checks by the session on 2026-12-07): vcpkg is at `~/vcpkg` at the pinned baseline, bootstrapped without sudo and with no remote; GoogleTest and nlohmann-json come from the vcpkg manifest into each build tree; the owner installed `zip` and `unzip`; `libssl-dev` 3.0.13, `libelf-dev` 0.190, `zlib1g-dev`, `pkg-config`, GDB, `jq` and `curl` are present; `clang-format`, `clang-tidy` and `shellcheck` are not installed, by decision ([linux-validation.md](../docs/operations/linux-validation.md), section 4.4). Verify anything else before relying on it, and treat any installation as an owner-approved action.
 
 **Observed kernel capabilities (environment-specific, not universal guarantees):** a privileged feature probe reported BPF syscall and JIT, kprobe, tracepoint, raw tracepoint, tracing, perf_event, cgroup and LSM program-type support, and hash, array and ringbuf maps; `inode_storage` was unavailable. Uprobe configuration is enabled, which does not prove uprobe attachment. BPF syscalls are restricted to privileged users; keep that restriction. LSM program-type support does not prove active BPF LSM enforcement.
 
@@ -120,7 +120,7 @@ Rules that bind every lab step:
 - Snapshot restore reverts guest disk changes; never restore automatically.
 - Cloud Claude Code sessions and hosted CI cannot reach the loopback-only alias. They prepare scripts and docs, run non-privileged checks and defer lab execution to Daniel's local session.
 
-**Local-to-Linux source synchronization.** Push the reviewed feature-branch commit from the Mac, then in a separate non-root lab checkout (suggested path `~/src/AgentForge`; inspect what exists first) fetch and check out that exact commit, for example `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch origin <branch> && git checkout --detach <sha> && git rev-parse HEAD'`, and record the SHA. Never sync uncommitted changes, secrets, `.env` files or production data, and never force-push. The lab uses a scoped, enrolled repository credential set up by Daniel; never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
+**Local-to-Linux source synchronization.** The guest holds no GitHub credential (owner decision 3, DEC-0B-04). Push the exact reviewed commit from the Mac over SSH into the lab's bare repository `~/src/AgentForge.git` (`GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" git push -q agentforge-lab:src/AgentForge.git "${SHA}:refs/heads/<branch>"`). Then, in the separate non-root checkout `~/src/AgentForge`, whose `origin` is that bare repository, fetch and check out the exact commit: `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch -q origin <branch> && git checkout -q --detach <sha> && git rev-parse HEAD && git status --short'`. Record the SHA and build only a clean checkout. Lab builds export `VCPKG_ROOT=$HOME/vcpkg`, `VCPKG_FORCE_SYSTEM_BINARIES=1`, `VCPKG_MAX_CONCURRENCY=1` and `VCPKG_DISABLE_METRICS=1`; the one-time setup is in [linux-validation.md](../docs/operations/linux-validation.md), sections 7 and 11. Never sync uncommitted changes, secrets, `.env` files or production data, never force-push, and never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
 
 **Resource budget (8 GiB host).** One build job by default; bound test duration, event buffers, workload counts and storage; watch macOS memory pressure and the guest's `free -h` and `df -h /`. Never run the full platform stack, an IDE build, a Docker or Kubernetes cluster and live sensor stress tests at the same time. Raise guest RAM to 3072 MiB only with owner approval and when host memory permits. If resources prove inadequate, document it and propose an approved local alternative (for example UTM or Multipass), never a paid server.
 
@@ -292,14 +292,17 @@ Labels: portable/mock, Linux compile-only, live lab.
 ```bash
 # macOS
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
-cmake --preset asan && cmake --build --preset asan && ctest --preset asan -R 'Spool|Transport|Frame|Receiver'
+cmake --preset asan && cmake --build --preset asan && ctest --preset asan -R 'Spool|Transport|Frame|Receiver'   # BLOCKED on macOS 26.5.1 in 0B (REC-0B-08): recheck; otherwise run asan and tsan in the lab with Clang 18 under setarch -R (01a section 16)
 ./build/dev/native/forge-sensor/tools/forge-dev-pki --out build/dev/test-pki   # placeholder path
 
 # Lab, non-root build (replace placeholders)
+# On the Mac: push the exact commit into the lab's bare repository (no GitHub credential in the guest)
+GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" \
+  git push -q agentforge-lab:src/AgentForge.git "<sha>:refs/heads/<branch>"
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  'cd ~/src/AgentForge && git fetch origin <branch> && git checkout --detach <sha> && git rev-parse HEAD'
+  'cd ~/src/AgentForge && git fetch -q origin <branch> && git checkout -q --detach <sha> && git rev-parse HEAD && git status --short'
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  'cd ~/src/AgentForge && timeout 5400 sh -c "cmake --preset linux-integration && cmake --build --preset linux-integration --parallel 1 && ctest --preset linux-integration"; echo "exit=$?"'
+  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && timeout 5400 sh -c "cmake --preset linux-integration && cmake --build --preset linux-integration --parallel 1 && ctest --preset linux-integration"; echo "exit=$?"'
 
 # Lab, owner-interactive privileged runs (only after Daniel authorizes each)
 ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-end-to-end.sh --duration 60 --expect native/forge-sensor/tests/lab/expectations/end-to-end.json'

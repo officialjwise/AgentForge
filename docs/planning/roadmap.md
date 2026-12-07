@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-06 |
+| Last updated | 2026-12-07 (owner decisions on licenses, the Phase 1 plan and branching; hosted CI cause) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Summary view | [ROADMAP.md](../../ROADMAP.md) (phases, gates, subphases, environments) |
 | Prompt index | [prompts/PHASE-INDEX.md](../../prompts/PHASE-INDEX.md) |
@@ -24,26 +24,27 @@ The backbone is linear: 0A, 0B, then Phases 1 to 14 ([ADR-0002](../adr/ADR-0002-
 | Phase 9 needs Phases 3 and 5 and 2B; Phase 10 needs Phases 3 and 5 | Deployment evidence needs the vault; automations need identity and policy |
 | Phase 11 needs Phases 3 and 6 and the 0A tokens; Phase 12 needs Phase 11 | Shared UI before the editor |
 | Phase 13 needs all prior phases; Phase 14 needs 3, 9, 11, 12 and 13; 14A can start after 11A | Commercial launch is last |
+| FR-EVD-001 (the draft evidence envelope schema and its fixture) is delivered in 2A, not 0B | A fixture's `content_hash` depends on the canonical form that 2A defines (REC-0B-01 in [decisions.md](decisions.md); owner confirmation pending) |
 | 5B and 5C order: the filesystem server (5C step group 1) may run before 5B when strict constitution order is preferred | [05-forgemcp-git-infrastructure.md](../../prompts/05-forgemcp-git-infrastructure.md) section 11; record the order actually used in [decisions.md](decisions.md) |
 
 Any overlap between phases beyond these rules needs Daniel's explicit authorization.
 
 ## 2. Near-term acceptance criteria
 
-### 2.1 Phase 0A (current)
+### 2.1 Phase 0A (implemented)
 
-Accepted when all of these are true (status in [current.md](current.md#2-phase-0a-gate-checklist)):
+Accepted when all of these are true (status at the end of 0A in the [0A handoff](handoffs/2026-12-06-phase-0a-cloud-session.md) and the [0A evidence](../evidence/phase-0a/README.md)):
 
 1. `apps/website` builds, lints, typechecks and passes unit, navigation, interaction, demo and accessibility tests on the merged commit, in CI and locally.
 2. Screenshots at 1440, 1024, 768 and 390 px, dark and light, are committed and match the merged design.
 3. No page offers a fake download, account, checkout, form, price, status figure, testimonial, certification or social account; every mock UI carries a visible preview label; simulated telemetry and synthetic cases carry their own badge.
 4. No request leaves the site's origin, no cookie is set, private preview is `noindex`.
 5. The design docs, evidence record, handoff and traceability rows are current.
-6. Daniel has reviewed the site locally, including the live reference comparison, and recorded his decision. **(Open)**
+6. Daniel has reviewed the site locally, including the live reference comparison, and recorded his decision. **(Done: Daniel reported 0A complete and authorized 0B on 2026-12-07, DEC-0B-01.)** Item 1 still lacks a CI run, because hosted CI cannot start: a GitHub organization billing restriction blocks it (REC-0A-11, REC-0B-12).
 
-### 2.2 Phase 0B (next, after authorization)
+### 2.2 Phase 0B (current, in progress)
 
-From [00-engineering-foundation.md](../../prompts/00-engineering-foundation.md) section 18, in short: a clean Mac checkout builds and tests native C++20 with CMake presets, Ninja and vcpkg (dev, asan, release); a minimal `native/forge-sensor` library passes GoogleTest against a mock event source and synthetic fixtures from a versioned contract in `packages/contracts`; Linux compile-only CI is green; `scripts/verify-ebpf-env.sh` is read-only by default with an explicit lab-only `--generate-vmlinux` mode, both tested; VS Code workspace support; foundational docs finalized; no secrets; live kernel capability recorded as unverified; Phase 1 plan approved.
+Status of each item: [current.md](current.md#2-phase-0b-gate-checklist). From [00-engineering-foundation.md](../../prompts/00-engineering-foundation.md) section 18, in short: a clean Mac checkout builds and tests native C++20 with CMake presets, Ninja and vcpkg (dev, asan, release); a minimal `native/forge-sensor` library passes GoogleTest against a mock event source and synthetic fixtures from a versioned contract in `packages/contracts`; Linux compile-only CI is green; `scripts/verify-ebpf-env.sh` is read-only by default with an explicit lab-only `--generate-vmlinux` mode, both tested; VS Code workspace support; foundational docs finalized; no secrets; live kernel capability recorded as unverified; Phase 1 plan approved.
 
 ### 2.3 Phase 1 (after 0B)
 
@@ -53,9 +54,12 @@ From [00-engineering-foundation.md](../../prompts/00-engineering-foundation.md) 
 
 | Item | Affects | Status | What unblocks it |
 |---|---|---|---|
-| Owner design review of 0A | 0B start | Waiting on Daniel | Local review and explicit authorization |
 | Live review of reference sites (Linear, Cursor, sensor and forensics references) | 0A design record | Blocked in cloud (DNS lookups failed) | Local session with normal internet access |
-| Live kernel validation of AgentForge code | 1B to 1D, 2 (sensor integration), 4C, 4D | Not started (no native code yet) | Phase 1 work plus the lab, owner-approved privileged steps |
+| Hosted CI (GitHub Actions) cannot start | 0B gate, every later gate; every merge (DEC-0B-05) | Blocked: GitHub organization billing restriction, confirmed by Daniel on 2026-12-07 (REC-0B-12); every run ends in `startup_failure` (REC-0A-11) | Daniel restores organization billing. Meanwhile work continues on stacked branches and nothing merges (DEC-0B-16) |
+| LGPL review before distributing libvips | Any container image, desktop or server bundle that contains `@img/sharp-libvips-*` and goes to anyone outside J-Wise Tech Solutions | Condition of the approval (DEC-0B-14) | An LGPL compliance review of that artifact |
+| Mac sanitizer presets | 0B gate item for `asan` on the Mac | Blocked by a macOS 26.5.1 sanitizer runtime fault (REC-0B-08) | A macOS or Command Line Tools update; the lab and CI cover sanitizers meanwhile |
+| `--generate-vmlinux` in the lab | 1B | Not run | Owner authorization |
+| Live kernel validation of AgentForge code | 1B to 1D, 2 (sensor integration), 4C, 4D | Not started: the portable core exists (0B); no BPF program before 1B | Phase 1 work plus the lab, owner-approved privileged steps |
 | x86-64 live kernel support | Support matrix | Unverified; no approved x86-64 lab | A separately approved environment |
 | Nested virtualization, Firecracker, hardware-backed isolation | 4C, 13 | Treated as unavailable on the M2 VirtualBox lab | A future approved compatible environment |
 | AWS account, region, budget | Phase 9 onward | Owner decision | Approval with a budget and a reviewed Terraform plan |
@@ -63,7 +67,7 @@ From [00-engineering-foundation.md](../../prompts/00-engineering-foundation.md) 
 | Prices, currencies, payment provider eligibility (including Ghana-based settlement), taxes, trial | 14C | Owner and legal decisions | Provider eligibility review and approval |
 | Code signing and notarization identities | 12C, 14D | Not available | Owner-procured certificates, keys in KMS or the platform keychain |
 | Legal review of draft privacy, terms and notices | 14B, public launch | Drafts only | Legal review |
-| Dedicated secret scanner and SHA-pinned CI actions | 0B | Lightweight pattern scan and tag-pinned actions today | 0B CI work ([decisions.md](decisions.md)) |
+| Dedicated secret scanner | Every phase that handles credentials | Pattern scan only, accepted provisionally (AR-0B-01). SHA pinning of actions is done on the 0B branch | Owner decision on a scanner whose license and terms permit private use ([decisions.md](decisions.md)) |
 
 ## 4. Out of scope for every phase unless separately approved
 

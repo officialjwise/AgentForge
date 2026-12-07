@@ -10,7 +10,7 @@
 | Title | Scoped file and network metadata: selected syscall and socket-state hooks, scope enforcement, redaction and honest coverage reporting |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (lab facts and source sync aligned with Phase 0B; 1.0: 2026-12-06) |
 | Parent phase | [Phase 1: ForgeSensor](01-forgesensor.md) (also read it; it owns the phase exit gate) |
 | Prerequisites | 1B merged and **Verified** (BPF build integration, `LibbpfProcessSource`, cgroup allowlist, counters, lab harness, privilege ADR) |
 | Estimated sessions | 2 (session 1: contracts, programs, loader extension, redaction, compile-only CI; session 2: lab runs, overflow and scope tests, evidence) |
@@ -43,7 +43,7 @@ Inspect, do not assume:
 
 - 1B handoff and evidence: hooks used, privilege set actually required, ring-buffer defaults, harness script names and the cgroup approach that worked in the lab (transient user scope or owner-authorized fallback).
 - `raw_event_v1.h` reserved type ranges (16 to 31 file, 32 to 47 network) and `kMaxRecordBytes` (1024 in v1): confirm a rename record with two 256-byte paths fits.
-- Contracts present: process, health, capability report schemas.
+- Contracts present: process, health, capability report schemas, each with its released snapshots pinned in the contract drift check. The new file and network event contracts start with their own `released/<contract>.v1.0.schema.json`, a pin and an entry in the check's expected list ([contracts README](../packages/contracts/README.md)).
 - Lab: available syscall tracepoints for this kernel and architecture (as root, `ls /sys/kernel/tracing/events/syscalls/` through an owner-authorized step, or from the probe output; arm64 has no legacy `open`, `creat`, `unlink` or `rename` syscalls) and the `sock/inet_sock_set_state` tracepoint.
 
 ## 4. Mandatory reading
@@ -83,7 +83,7 @@ This restates [CLAUDE.md](../CLAUDE.md) section 4, "Dedicated local Linux valida
 | Authentication | Public key; the key is passphrase-protected and never leaves the Mac (never copy it to the guest, the repository or the cloud) |
 | Snapshot | Powered-off baseline `AgentForge-Lab-Baseline-v1`, UUID `eabdba9d-2ea0-4a9e-ab9c-e4c66844e611`. Restore has never been exercised. Never create, restore or delete a snapshot without owner approval |
 
-**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. GoogleTest, vcpkg, OpenSSL development headers and other dependencies were not part of the observed inventory: verify them, and treat any installation as an owner-approved action.
+**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. Since Phase 0B (read-only checks by the session on 2026-12-07): vcpkg is at `~/vcpkg` at the pinned baseline, bootstrapped without sudo and with no remote; GoogleTest and nlohmann-json come from the vcpkg manifest into each build tree; the owner installed `zip` and `unzip`; `libssl-dev` 3.0.13, `libelf-dev` 0.190, `zlib1g-dev`, `pkg-config`, GDB, `jq` and `curl` are present; `clang-format`, `clang-tidy` and `shellcheck` are not installed, by decision ([linux-validation.md](../docs/operations/linux-validation.md), section 4.4). Verify anything else before relying on it, and treat any installation as an owner-approved action.
 
 **Observed kernel capabilities (environment-specific, not universal guarantees):** a privileged feature probe reported BPF syscall and JIT, kprobe, tracepoint, raw tracepoint, tracing, perf_event, cgroup and LSM program-type support, and hash, array and ringbuf maps; `inode_storage` was unavailable. Uprobe configuration is enabled, which does not prove uprobe attachment. BPF syscalls are restricted to privileged users; keep that restriction. LSM program-type support does not prove active BPF LSM enforcement.
 
@@ -116,7 +116,7 @@ Rules that bind every lab step:
 - Snapshot restore reverts guest disk changes; never restore automatically.
 - Cloud Claude Code sessions and hosted CI cannot reach the loopback-only alias. They prepare scripts and docs, run non-privileged checks and defer lab execution to Daniel's local session.
 
-**Local-to-Linux source synchronization.** Push the reviewed feature-branch commit from the Mac, then in a separate non-root lab checkout (suggested path `~/src/AgentForge`; inspect what exists first) fetch and check out that exact commit, for example `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch origin <branch> && git checkout --detach <sha> && git rev-parse HEAD'`, and record the SHA. Never sync uncommitted changes, secrets, `.env` files or production data, and never force-push. The lab uses a scoped, enrolled repository credential set up by Daniel; never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
+**Local-to-Linux source synchronization.** The guest holds no GitHub credential (owner decision 3, DEC-0B-04). Push the exact reviewed commit from the Mac over SSH into the lab's bare repository `~/src/AgentForge.git` (`GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" git push -q agentforge-lab:src/AgentForge.git "${SHA}:refs/heads/<branch>"`). Then, in the separate non-root checkout `~/src/AgentForge`, whose `origin` is that bare repository, fetch and check out the exact commit: `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch -q origin <branch> && git checkout -q --detach <sha> && git rev-parse HEAD && git status --short'`. Record the SHA and build only a clean checkout. Lab builds export `VCPKG_ROOT=$HOME/vcpkg`, `VCPKG_FORCE_SYSTEM_BINARIES=1`, `VCPKG_MAX_CONCURRENCY=1` and `VCPKG_DISABLE_METRICS=1`; the one-time setup is in [linux-validation.md](../docs/operations/linux-validation.md), sections 7 and 11. Never sync uncommitted changes, secrets, `.env` files or production data, never force-push, and never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
 
 **Resource budget (8 GiB host).** One build job by default; bound test duration, event buffers, workload counts and storage; watch macOS memory pressure and the guest's `free -h` and `df -h /`. Never run the full platform stack, an IDE build, a Docker or Kubernetes cluster and live sensor stress tests at the same time. Raise guest RAM to 3072 MiB only with owner approval and when host memory permits. If resources prove inadequate, document it and propose an approved local alternative (for example UTM or Multipass), never a paid server.
 
@@ -268,10 +268,13 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev -R 'Redac
 pnpm --filter @agentforge/contracts test
 
 # Lab, non-root (replace placeholders)
+# On the Mac: push the exact commit into the lab's bare repository (no GitHub credential in the guest)
+GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" \
+  git push -q agentforge-lab:src/AgentForge.git "<sha>:refs/heads/<branch>"
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  'cd ~/src/AgentForge && git fetch origin <branch> && git checkout --detach <sha> && git rev-parse HEAD'
+  'cd ~/src/AgentForge && git fetch -q origin <branch> && git checkout -q --detach <sha> && git rev-parse HEAD && git status --short'
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  'cd ~/src/AgentForge && timeout 3600 sh -c "cmake --preset linux-integration && cmake --build --preset linux-integration --parallel 1 && ctest --preset linux-integration"; echo "exit=$?"'
+  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && timeout 3600 sh -c "cmake --preset linux-integration && cmake --build --preset linux-integration --parallel 1 && ctest --preset linux-integration"; echo "exit=$?"'
 
 # Lab, owner-interactive privileged runs (only after Daniel authorizes each)
 ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-file-net.sh --duration 20 --expect native/forge-sensor/tests/lab/expectations/file-net.json'

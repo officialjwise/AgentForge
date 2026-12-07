@@ -1,0 +1,51 @@
+name: Set up vcpkg at the pinned baseline
+description: >-
+  Fetches microsoft/vcpkg at the builtin-baseline commit named in vcpkg.json (a shallow fetch of
+  that one commit), bootstraps the vcpkg tool, exports VCPKG_ROOT for CMakePresets.json and
+  restores the vcpkg binary cache, keyed on vcpkg.json. Used by the native jobs only.
+
+inputs:
+  cache-key:
+    description: Separates binary caches built by different compilers or platforms.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch vcpkg at the vcpkg.json builtin-baseline
+      shell: bash
+      run: |
+        set -euo pipefail
+        baseline=$(sed -n 's/.*"builtin-baseline"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{40\}\)".*/\1/p' vcpkg.json)
+        if [ -z "$baseline" ]; then
+          echo "vcpkg.json has no valid builtin-baseline" >&2
+          exit 1
+        fi
+        root="$RUNNER_TEMP/vcpkg"
+        git init -q "$root"
+        git -C "$root" fetch -q --depth 1 https://github.com/microsoft/vcpkg.git "$baseline"
+        git -C "$root" checkout -q --detach FETCH_HEAD
+        test "$(git -C "$root" rev-parse HEAD)" = "$baseline"
+        mkdir -p "$RUNNER_TEMP/vcpkg-binary-cache"
+        {
+          echo "VCPKG_ROOT=$root"
+          echo "VCPKG_DISABLE_METRICS=1"
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-binary-cache"
+        } >>"$GITHUB_ENV"
+        echo "microsoft/vcpkg checked out at $baseline"
+
+    - name: Restore the vcpkg binary cache
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ runner.temp }}/vcpkg-binary-cache
+        key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key }}-${{ hashFiles('vcpkg.json') }}
+        restore-keys: |
+          vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key }}-
+
+    - name: Bootstrap the vcpkg tool
+      shell: bash
+      run: |
+        set -euo pipefail
+        "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+        # sed reads all input; head would close the pipe early and fail the step under pipefail.
+        "$VCPKG_ROOT/vcpkg" version | sed -n 1p

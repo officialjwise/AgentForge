@@ -10,7 +10,7 @@
 | Title | Portable sensor core: interfaces, RAII resource model, bounded buffers, wire layout and parser, mock source with fault injection |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (aligned with the Phase 0B foundation as delivered; 1.0: 2026-12-06) |
 | Parent phase | [Phase 1: ForgeSensor](01-forgesensor.md) (also read it; it owns the phase exit gate) |
 | Prerequisites | 0B **Verified** and the Phase 1 plan approved by Daniel |
 | Estimated sessions | 2 (session 1: interfaces, wire layout, parser, queue, sequencing; session 2: normalizer, pipeline, mock faults, fuzz and benchmarks, lab portability run) |
@@ -42,10 +42,12 @@ flowchart LR
 
 Inspect, do not assume:
 
-- `native/forge-sensor/` from 0B: `EventSource` (minimal `next()` form), `MockEventSource`, fixture loader, tests. 1A replaces the minimal interface; nothing outside `native/forge-sensor` should depend on it yet (search to confirm). Record the change in `docs/planning/decisions.md`.
-- `packages/contracts/schemas/sensor/process-event.v1.schema.json`, fixtures and `expectations.json`.
-- `CMakePresets.json` preset names, `vcpkg.json` baseline and dependencies, `.clang-tidy` checks, CI jobs from 0B.
-- Toolchain facts: Apple Clang version and whether its libc++ provides `std::jthread`, `std::stop_token`, `std::span`, `std::endian`, `std::bit_cast` and `<format>`; whether `-fsanitize=fuzzer` and `-fsanitize=thread` work on the Mac. Record results; do not assume.
+- `native/forge-sensor/` from 0B ([README](../native/forge-sensor/README.md)): headers `include/agentforge/sensor/{result,event,event_source,fixture_loader,mock_event_source}.hpp`, sources `src/{event,fixture_loader,mock_event_source}.cpp`, tests `tests/{event_contract,fixture_loader,mock_event_source}_test.cpp` with `tests/test_support.hpp` (31 tests) and `tests/.clang-tidy`. `EventSource` has the minimal `next(ProcessEventV1&)` form, returning `ok`, `end_of_stream` or `error`, plus `kind()`. 1A replaces the minimal interface; nothing outside `native/forge-sensor` should depend on it yet (search to confirm). Record the change in `docs/planning/decisions.md`.
+- Evolve the 0B types instead of duplicating them. `Result<T, E>` in `result.hpp` is the error model to extend. `ProcessKey` and `BootId` in `event.hpp` may move to `ids.hpp`, but exist once. The fixture loader stays the one JSON reader for fixtures: keep its framing, bounds (4096 bytes per line, 100,000 records, 1,000 errors), error priority and append-only `FixtureErrorCode` values, which the TypeScript reader in `packages/contracts` mirrors through the shared `expectations.json`.
+- `packages/contracts/schemas/sensor/process-event.v1.schema.json`, its frozen snapshot `released/process-event.v1.0.schema.json`, fixtures and `expectations.json`. The contract drift check (`packages/contracts/test/contract-compat.test.ts`, NFR-EVD-001) pins every snapshot by SHA-256. A new optional field in 1A adds `released/process-event.v1.1.schema.json` and its pin. The health contract starts with `released/health.v1.0.schema.json`, its pin and an entry in the check's expected list. `source_kind` and the other v1 enums are closed: a new value needs a new major version ([API conventions](../docs/api/conventions.md), section 4.4; [contracts README](../packages/contracts/README.md)).
+- Build configuration from 0B: presets `dev`, `asan`, `tsan`, `release`, `ci-linux` and `linux-integration`; options `AGENTFORGE_WERROR`, `AGENTFORGE_SANITIZE`, `AGENTFORGE_ENABLE_EBPF` and `AGENTFORGE_ENABLE_FUZZING` (declared in the root `CMakeLists.txt`, off by default; no target uses fuzzing yet); C++ module scanning off (DEC-0B-07); `vcpkg.json` baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31` with `gtest` and `nlohmann-json`; `.clang-tidy` checks; CI jobs `native-format`, `native-lint`, `native-linux`, `native-sanitizers`, `native-linux-integration-compile`, `verify-ebpf-env` and `licenses`.
+- Toolchain facts: Apple Clang version and whether its libc++ provides `std::jthread`, `std::stop_token`, `std::span`, `std::endian`, `std::bit_cast` and `<format>`. Known from 0B: Apple Clang 17 ships no libFuzzer runtime; Homebrew LLVM 18 ships one, but ASan hangs and TSan crashes on macOS 26.5.1 with both compilers (REC-0B-08). Recheck the Mac sanitizers once; record results; do not assume.
+- Hosted CI: in 0B every run ended in `startup_failure` before any job started (REC-0A-11). While that persists, CI items in section 18 are NOT RUN, never PASS.
 
 ## 4. Mandatory reading
 
@@ -63,13 +65,13 @@ Start: `claude --model opus --effort high` (Claude Code v2.1.280 or later for `o
 
 | Step | Local macOS | Linux compile-only CI | Authorized lab | Never |
 |---|---|---|---|---|
-| Build and unit tests (`dev`, `asan`, `release`) | Yes | Yes (GCC and Clang) | Yes, non-root, `--parallel 1` | |
-| TSan | If supported by Apple Clang, else NOT APPLICABLE with reason | Yes | Optional | |
-| libFuzzer targets | Corpus replay driver only if libFuzzer is unavailable | Yes, bounded (for example 60 s per target) | Yes, bounded, clang 18 | |
+| Build and unit tests (`dev`, `release`) | Yes | Yes (GCC and Clang) | Yes, non-root, `--parallel 1` | |
+| ASan and UBSan, TSan | BLOCKED on macOS 26.5.1 since 0B (REC-0B-08); recheck once, record PASS or BLOCKED | Yes | **Yes** while the Mac is blocked: Clang 18, tests under `setarch -R` (DEC-0B-11), `--parallel 1` | |
+| libFuzzer targets | Corpus replay driver only (Apple Clang 17 ships no libFuzzer runtime) | Yes, bounded (for example 60 s per target) | Yes, bounded, Clang 18, under `setarch -R` | |
 | Google Benchmark | Yes (portable numbers, labeled) | Build only | Yes (aarch64 numbers, labeled) | |
 | BPF anything | No | No | **No (1B)** | Coolify VPS |
 
-Dependencies added in 1A (verify version and license before adding; record in ADR-0006 and `THIRD_PARTY_NOTICES.md`): Google Benchmark through vcpkg. No OpenSSL, libbpf or networking libraries yet.
+Dependencies added in 1A (verify version and license before adding; record in ADR-0006 and `THIRD_PARTY_NOTICES.md`): Google Benchmark through vcpkg (`benchmark` in `vcpkg.json`). The license check fails until the port is added to the `native` map in `scripts/license-policy.json` with the license its SPDX document reports (expected `Apache-2.0`, which is on the allowed list; verify). No OpenSSL, libbpf or networking libraries yet.
 
 ### 6.1 Operational Linux lab baseline and binding SSH workflow
 
@@ -87,7 +89,7 @@ This restates [CLAUDE.md](../CLAUDE.md) section 4, "Dedicated local Linux valida
 | Authentication | Public key; the key is passphrase-protected and never leaves the Mac (never copy it to the guest, the repository or the cloud) |
 | Snapshot | Powered-off baseline `AgentForge-Lab-Baseline-v1`, UUID `eabdba9d-2ea0-4a9e-ab9c-e4c66844e611`. Restore has never been exercised. Never create, restore or delete a snapshot without owner approval |
 
-**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. GoogleTest, vcpkg, OpenSSL development headers and other dependencies were not part of the observed inventory: verify them, and treat any installation as an owner-approved action.
+**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. Since Phase 0B (read-only checks by the session on 2026-12-07): vcpkg is at `~/vcpkg` at the pinned baseline, bootstrapped without sudo and with no remote; GoogleTest and nlohmann-json come from the vcpkg manifest into each build tree; the owner installed `zip` and `unzip`; `libssl-dev` 3.0.13, `libelf-dev` 0.190, `zlib1g-dev`, `pkg-config`, GDB, `jq` and `curl` are present; `clang-format`, `clang-tidy` and `shellcheck` are not installed, by decision ([linux-validation.md](../docs/operations/linux-validation.md), section 4.4). Verify anything else before relying on it, and treat any installation as an owner-approved action.
 
 **Observed kernel capabilities (environment-specific, not universal guarantees):** a privileged feature probe reported BPF syscall and JIT, kprobe, tracepoint, raw tracepoint, tracing, perf_event, cgroup and LSM program-type support, and hash, array and ringbuf maps; `inode_storage` was unavailable. Uprobe configuration is enabled, which does not prove uprobe attachment. BPF syscalls are restricted to privileged users; keep that restriction. LSM program-type support does not prove active BPF LSM enforcement.
 
@@ -120,7 +122,7 @@ Rules that bind every lab step:
 - Snapshot restore reverts guest disk changes; never restore automatically.
 - Cloud Claude Code sessions and hosted CI cannot reach the loopback-only alias. They prepare scripts and docs, run non-privileged checks and defer lab execution to Daniel's local session.
 
-**Local-to-Linux source synchronization.** Push the reviewed feature-branch commit from the Mac, then in a separate non-root lab checkout (suggested path `~/src/AgentForge`; inspect what exists first) fetch and check out that exact commit, for example `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch origin <branch> && git checkout --detach <sha> && git rev-parse HEAD'`, and record the SHA. Never sync uncommitted changes, secrets, `.env` files or production data, and never force-push. The lab uses a scoped, enrolled repository credential set up by Daniel; never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
+**Local-to-Linux source synchronization.** The guest holds no GitHub credential (owner decision 3, DEC-0B-04). Push the exact reviewed commit from the Mac over SSH into the lab's bare repository `~/src/AgentForge.git` (`GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" git push -q agentforge-lab:src/AgentForge.git "${SHA}:refs/heads/<branch>"`). Then, in the separate non-root checkout `~/src/AgentForge`, whose `origin` is that bare repository, fetch and check out the exact commit: `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch -q origin <branch> && git checkout -q --detach <sha> && git rev-parse HEAD && git status --short'`. Record the SHA and build only a clean checkout. Lab builds export `VCPKG_ROOT=$HOME/vcpkg`, `VCPKG_FORCE_SYSTEM_BINARIES=1`, `VCPKG_MAX_CONCURRENCY=1` and `VCPKG_DISABLE_METRICS=1`; the one-time setup is in [linux-validation.md](../docs/operations/linux-validation.md), sections 7 and 11. Never sync uncommitted changes, secrets, `.env` files or production data, never force-push, and never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
 
 **Resource budget (8 GiB host).** One build job by default; bound test duration, event buffers, workload counts and storage; watch macOS memory pressure and the guest's `free -h` and `df -h /`. Never run the full platform stack, an IDE build, a Docker or Kubernetes cluster and live sensor stress tests at the same time. Raise guest RAM to 3072 MiB only with owner approval and when host memory permits. If resources prove inadequate, document it and propose an approved local alternative (for example UTM or Multipass), never a paid server.
 
@@ -329,7 +331,7 @@ Label: all 1A results are portable/mock (macOS or Linux CI) or, for the lab run,
 
 **Fuzz:** `fuzz_raw_event_parser`, `fuzz_config_loader`, `fuzz_fixture_loader`; bounded runs in CI (time limit per target documented) and in the lab; crashes become regression tests.
 
-**Sanitizers:** ASan plus UBSan for all tests; TSan for queue and pipeline tests.
+**Sanitizers:** ASan plus UBSan for all tests; TSan for queue and pipeline tests. In the lab and in Linux CI, run sanitizer tests and fuzz targets under `setarch "$(uname -m)" -R` (DEC-0B-11); never change host settings such as `vm.mmap_rnd_bits`.
 
 **Benchmarks:** `bench_parser`, `bench_queue`, `bench_pipeline`; report median and p99 per operation from Google Benchmark output with machine, OS, compiler and build type. Portable numbers are labeled as such and are not sensor performance claims.
 
@@ -340,27 +342,38 @@ Label: all 1A results are portable/mock (macOS or Linux CI) or, for the lab run,
 ```bash
 # macOS
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
+# Mac sanitizers were BLOCKED on macOS 26.5.1 in 0B (REC-0B-08): recheck once; if still blocked, use the lab commands below
 cmake --preset asan && cmake --build --preset asan && ctest --preset asan
-cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan -R 'Queue|Pipeline'   # if supported
+cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan -R 'Queue|Pipeline'
 cmake --preset release -DAGENTFORGE_BUILD_BENCHMARKS=ON && cmake --build --preset release
 ./build/release/native/forge-sensor/bench/bench_pipeline --benchmark_repetitions=5   # placeholder path
 pnpm --filter @agentforge/contracts test
 
 # Lab (local session only; replace placeholders)
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab 'hostname; uname -m; uname -r; free -h; df -h /'
+# On the Mac: push the exact commit into the lab's bare repository (no GitHub credential in the guest)
+GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" \
+  git push -q agentforge-lab:src/AgentForge.git "<sha>:refs/heads/<branch>"
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  'cd ~/src/AgentForge && git fetch origin <branch> && git checkout --detach <sha> && git rev-parse HEAD'
+  'cd ~/src/AgentForge && git fetch -q origin <branch> && git checkout -q --detach <sha> && git rev-parse HEAD && git status --short'
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  'cd ~/src/AgentForge && timeout 3600 sh -c "cmake --preset ci-linux && cmake --build --preset ci-linux --parallel 1 && ctest --preset ci-linux"; echo "exit=$?"'
+  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && timeout 3600 sh -c "cmake --preset ci-linux && cmake --build --preset ci-linux --parallel 1 && ctest --preset ci-linux"; echo "exit=$?"'
+# Lab sanitizers with Clang 18, from empty build directories (CMake keeps the compiler of an existing build directory)
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  'cd ~/src/AgentForge && timeout 900 sh -c "CC=clang CXX=clang++ cmake -B build/fuzz -G Ninja -DAGENTFORGE_ENABLE_FUZZING=ON && cmake --build build/fuzz --parallel 1 && ./build/fuzz/native/forge-sensor/fuzz/fuzz_raw_event_parser -max_total_time=60 native/forge-sensor/fuzz/corpus/raw_event"; echo "exit=$?"'
+  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && rm -rf build/asan && timeout 3600 sh -c "CC=clang-18 CXX=clang++-18 cmake --preset asan && cmake --build --preset asan --parallel 1 && setarch \"\$(uname -m)\" -R ctest --preset asan"; echo "exit=$?"'
+ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
+  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && rm -rf build/tsan && timeout 3600 sh -c "CC=clang-18 CXX=clang++-18 cmake --preset tsan && cmake --build --preset tsan --parallel 1 && setarch \"\$(uname -m)\" -R ctest --preset tsan"; echo "exit=$?"'
+# Lab fuzzing: add a `fuzz` configure and build preset that inherits `dev` (vcpkg toolchain, Ninja, compile commands)
+# and sets AGENTFORGE_ENABLE_FUZZING=ON; a bare `cmake -B` would miss the vcpkg toolchain and fail to find GoogleTest
+ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
+  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && rm -rf build/fuzz && timeout 900 sh -c "CC=clang-18 CXX=clang++-18 cmake --preset fuzz && cmake --build --preset fuzz --parallel 1 && setarch \"\$(uname -m)\" -R ./build/fuzz/native/forge-sensor/fuzz/fuzz_raw_event_parser -max_total_time=60 native/forge-sensor/fuzz/corpus/raw_event"; echo "exit=$?"'
 ```
 
-Paths under `build/` are placeholders until the targets exist; correct them in this prompt and `DEVELOPMENT.md` once known. A `fuzz` preset may replace the explicit command.
+Paths under `build/` are placeholders until the targets exist; correct them in this prompt and `DEVELOPMENT.md` once known, and record the `fuzz` preset in `DEVELOPMENT.md` and `linux-validation.md`.
 
 ## 17. CI, documentation and traceability updates
 
-- CI: add `native-fuzz-smoke` (Linux, clang, bounded), extend `native-sanitizers` with TSan targets, add benchmark build-only; keep actions pinned and tokens read-only.
+- CI: add `native-fuzz-smoke` (Linux, Clang 18, bounded, under `setarch -R`); `native-sanitizers` already runs the whole suite under `asan` and `tsan`, so make sure the new queue and pipeline tests are part of it; add benchmark build-only; keep actions pinned by SHA and tokens read-only.
 - Docs: `native/forge-sensor/README.md` (interfaces, threading model, configuration, how to run tests, fuzzers and benchmarks), `DEVELOPMENT.md` (fuzz and benchmark commands), `docs/architecture/module-map.md` (ForgeSensor internals), `docs/api/conventions.md` (wire layout versioning rules), `docs/security/threat-model.md`, ADR-0007 addendum on sequence semantics, `THIRD_PARTY_NOTICES.md` (Google Benchmark).
 - Contracts: health v1 draft schema and fixtures; normalized golden file.
 - Traceability: concrete FR-SEN and NFR-SEN IDs mapped to source files and test names.
@@ -372,7 +385,7 @@ Paths under `build/` are placeholders until the targets exist; correct them in t
 - [ ] Wire layout compiles as C and as C++ on macOS and Linux with all static assertions.
 - [ ] Parser, queue, sequencer, tracker, normalizer, pipeline, resolver, clock, sinks, health and config have unit tests that pass on macOS and Linux CI (GCC and Clang).
 - [ ] Property tests and the privacy marker test pass.
-- [ ] ASan, UBSan and TSan jobs pass on Linux CI; macOS sanitizer results recorded (PASS or NOT APPLICABLE with reason).
+- [ ] ASan, UBSan and TSan pass in the lab (Clang 18, `setarch -R`) and on Linux CI, or CI is recorded as NOT RUN while hosted CI cannot start; macOS sanitizer results recorded (PASS, or BLOCKED with the REC-0B-08 reason).
 - [ ] Each fuzz target ran for its documented bounded time in CI and in the lab without unresolved crashes; the corpus replay test passes on every platform.
 - [ ] Golden normalized output matches byte for byte and validates against the schema in Vitest.
 - [ ] Benchmark results recorded with methodology (portable macOS and aarch64 lab), labeled as portable microbenchmarks.

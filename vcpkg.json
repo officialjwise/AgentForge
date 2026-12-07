@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "agentforge",
+  "version": "0.1.0",
+  "description": "Native dependencies of AgentForge. Phase 0B: GoogleTest for tests and nlohmann-json for fixture parsing. Later-phase dependencies are added by the phase that needs them.",
+  "supports": "!windows",
+  "builtin-baseline": "20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31",
+  "dependencies": ["gtest", "nlohmann-json"]
+}

@@ -4,6 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 2026-12-06 |
+| Updated | 2026-12-07: Phase 0B record (semantic rules, sensor contract); status unchanged until the owner confirms |
 | Deciders | Daniel Amoako Kodua (product owner); proposed by the Claude Code initialization session |
 | Finalize in | Phase 0B (semantics and draft contract), Phase 2A (canonicalization, hashing, signing) |
 | Related | [`CLAUDE.md`](../../CLAUDE.md) section 8; [API conventions, section 9](../api/conventions.md#9-evidence-contract-v1-draft-field-list); [threat model](../security/threat-model.md); [SRS-AF-001](../srs/SRS-AF-001.md) FR-EVD-*, FR-FOR-*, FR-INV-*, NFR-FOR-* |
@@ -34,7 +35,7 @@ Evidence records follow the evidence contract (draft in [API conventions section
 - **Raw and derived.** Raw evidence is preserved unchanged; derived records reference original hashes and the transformation name and version (FR-FOR-005).
 - **Ordering.** Ordering is per source (`source_sequence`, `stream_epoch`, `boot_id`). There is no global timestamp ordering; timelines use partial order with uncertainty (FR-FOR-008).
 - **Gaps.** Sequence gaps, missing heartbeats and missing anchors indicate possible omission but never prove completeness or absence.
-- **Synthetic data.** Fixture and mock events carry `source_type: synthetic_fixture` and can never be enabled as a production source (FR-SEN-003).
+- **Synthetic data.** Synthetic data is never labeled live. Sensor records carry `source_kind` `synthetic_fixture` (fixture files) or `mock` (mock sources); only a real kernel adapter emits `live_kernel`. Evidence envelopes from fixtures carry `source_type: synthetic_fixture`. Neither kind can be enabled as a production source (FR-SEN-003). (Amended in Phase 0B; see the Phase 0B record.)
 
 ### 3. Integrity design (candidates fixed now, parameters chosen in Phase 2A)
 
@@ -82,10 +83,24 @@ AI agents never modify, delete or create evidence records as a substitute for ob
 - Key management and external anchoring add operational dependencies and owner decisions.
 - Strict null semantics require producers to carry reasons for unknown values, which adds schema work.
 
+## Phase 0B record (2026-12-07)
+
+Phase 0B produced no forensic evidence. It fixed the semantic rules that later evidence must follow, in the first contract that carries them: the sensor process event contract v1 (draft), `packages/contracts/schemas/sensor/process-event.v1.schema.json` (FR-EVD-008; [Phase 0B evidence](../evidence/phase-0b/README.md)).
+
+- **Null means unknown.** Every field of the sensor contract is required and nullable fields are sent as an explicit `null`; `null` never means zero, empty or "none" (a `null` parent means the parent is unknown, not absent).
+- **Provenance class of a record.** `source_kind` is `synthetic_fixture`, `mock` or `live_kernel`. Fixture files must use `synthetic_fixture`; the TypeScript and C++ tests reject any other value in a fixture.
+- **`source_kind` and `source_type`.** `source_kind` belongs to sensor records and says how the record came about. `source_type` belongs to the evidence envelope (conventions section 9) and names the producing component class (`forge_sensor`, `git_provider`, `synthetic_fixture` and so on). When 2A wraps sensor records, a `live_kernel` record yields `source_type: forge_sensor`, and a `synthetic_fixture` or `mock` record never yields a live source type (REC-0B-02).
+- **Identity and ordering.** The process key is (`pid`, `start_time_ns`, `boot_id`), which survives PID reuse. `sequence` is monotonic within (`collector_id`, `boot_id`, `stream_epoch`). `monotonic_ns` is comparable only within one boot and is kept separate from `observed_time_utc`.
+- **64-bit decimal strings.** Unsigned 64-bit values (`stream_epoch`, `sequence`, `monotonic_ns`, `start_time_ns`, `cgroup_id`) are canonical decimal strings with no sign and no leading zeros; readers reject values above 18446744073709551615. JSON numbers are used only for values that fit exactly (`pid` and `uid` in 32 bits, `exit_code` in a signed 32-bit range). This applies the general rule in [conventions section 3.2](../api/conventions.md#32-representation).
+- **Tenant from authentication.** Unchanged and not yet exercised: sensor records carry no tenant; 2A derives `tenant_id` from the authenticated source.
+- **Compatibility.** A released contract version is a frozen snapshot; within a major version only annotations and new optional fields may change, enforced by the contract drift check (NFR-EVD-001, DEC-0B-09).
+
+Left open for 2A, unchanged: canonical form, domain tags, hashing, signatures, key hierarchy, rotation and golden vectors, and the evidence-envelope draft schema and fixture (FR-EVD-001, moved from 0B by REC-0B-01 because a fixture's `content_hash` depends on the canonical form).
+
 ## Follow-ups
 
-- Phase 0B: draft JSON Schema and synthetic fixture in `packages/contracts` matching the draft field list; contract drift check in CI.
-- Phase 2A: choose canonical form, domain tags, signature algorithm and key hierarchy; publish golden vectors; implement rotation and revocation; update this ADR to Accepted or supersede it.
+- Phase 0B (done on branch `chore/phase-0b-engineering-foundation`): sensor process event contract v1 (draft) and the contract drift check. The envelope schema and fixture moved to 2A (REC-0B-01).
+- Phase 2A: draft evidence-envelope JSON Schema and synthetic fixture matching the conventions field list, with a real content hash (FR-EVD-001); choose canonical form, domain tags, signature algorithm and key hierarchy; publish golden vectors; implement rotation and revocation; update this ADR to Accepted or supersede it.
 - Phase 2B: append-only ingestion, dev vault, custody log, chain and checkpoint storage.
 - Phase 2C: provenance graph, timeline, offline verifier, lab end-to-end.
 - Phase 9B: production vault with Object Lock and CloudTrail digest validation.

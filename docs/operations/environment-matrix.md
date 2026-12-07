@@ -1,6 +1,6 @@
 # Environment matrix
 
-**Status:** Living document. First revision 2026-12-06 (Phase 0A initialization session).
+**Status:** Living document. First revision 2026-12-06 (Phase 0A initialization session); updated 2026-12-07 with the Phase 0B results and the support matrix (section 3).
 **Related:** [linux-validation.md](linux-validation.md), [DEVELOPMENT.md](../../DEVELOPMENT.md), [trust-domains.md](../architecture/trust-domains.md), [CLAUDE.md](../../CLAUDE.md) section 4
 
 This matrix states what each environment may and may not be used for, and which kinds of results it can legitimately produce. When a cell says **Forbidden**, no session may do it without a separate, specific owner approval recorded in [docs/planning/decisions.md](../planning/decisions.md). The owner has approved a narrow exception for deployment and operation of the public website only; every other AgentForge use of the Coolify VPS remains forbidden.
@@ -14,7 +14,8 @@ This matrix states what each environment may and may not be used for, and which 
 | Hostinger KVM 4 (Coolify) | Existing production server running Coolify and live applications | **Public website only**, under DEC-OPS-01 and the isolation requirements below; all platform/backend use remains excluded |
 | Local VirtualBox lab | `agentforge-lab`: Ubuntu Server 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic`, 2 vCPU, 2048 MiB, reached as `ssh agentforge-lab` from the Mac only | Operational and validated per owner-provided transcripts (2026-12-06) |
 | AWS | Future cloud integration, staging and enterprise target | Planned (Phase 9, with explicit budget and deployment approval) |
-| GitHub Actions hosted runners | CI for AgentForge itself | Workflow added during Phase 0A; no CI result is claimed in this document |
+| GitHub Actions hosted runners | CI for AgentForge itself | Workflow added in Phase 0A and extended in Phase 0B. Every run so far has ended in `startup_failure` before any job started, an organization-level setting the owner must fix (REC-0A-11). No CI result is claimed in this document |
+| Vercel (owner-managed) | Hosting of the public website, built from the separate private repository `officialjwise/AgentForge-Web` | Owner-reported on 2026-12-07: the website is deployed at `https://agentforge-web-vert.vercel.app` (REC-0B-10). DEC-OPS-01 had approved an isolated Coolify application instead. Sessions in this repository do not access, change or verify that deployment |
 
 ## 2. Capability matrix
 
@@ -23,7 +24,7 @@ This matrix states what each environment may and may not be used for, and which 
 | Claude Code on the web | **Allowed**, unprivileged, with whatever tooling is present | **Allowed** if a toolchain is present, unprivileged | **Forbidden** (kernel privileges unverified) | **Forbidden** | **Forbidden** (no deployment, no external preview) | **Forbidden**: no real secrets, never requested |
 | macOS local | **Allowed** (primary environment) | **Not available** natively; cross-compilation only after it is validated in a later phase | **Not available** (no macOS kernel collector, real or simulated) | **Not applicable**; builds and tests never use `sudo` | **Local preview only** (`localhost`); no external deployment | Local, Git-ignored `.env` only when a phase needs it; never committed or pasted into Claude |
 | Hostinger KVM 4 (Coolify) | Website image build/deploy through its isolated Coolify application only | **Forbidden** | **Forbidden** | **Forbidden** | **Public website only**, through isolated Coolify app; no platform/backend deployment | Website deployment secrets only if strictly required, scoped and stored in Coolify; never request unrelated VPS/application credentials |
-| Local VirtualBox lab | **Allowed**, though macOS is the primary place for portable work | **Allowed**: non-root, one build job by default | **Allowed only** with explicit, scoped owner authorization, owner-entered sudo, synthetic bounded workloads and verified detach | **Allowed only** under the same authorization | **Forbidden**: no persistent platform deployment or production services | No production secrets; scoped lab Git credential only; the SSH private key stays on the Mac |
+| Local VirtualBox lab | **Allowed**, though macOS is the primary place for portable work | **Allowed**: non-root, one build job by default | **Allowed only** with explicit, scoped owner authorization, owner-entered sudo, synthetic bounded workloads and verified detach | **Allowed only** under the same authorization | **Forbidden**: no persistent platform deployment or production services | No production secrets and no Git credential: source arrives by push from the Mac (DEC-0B-04); the SSH private key stays on the Mac |
 | AWS (later) | Not used for routine development builds | As needed in Phase 9, with approval | Only in a separately approved isolated environment after coverage testing; never on production workloads by default | Only in a separately approved isolated environment | **Allowed only after Phase 9 approval**: testbed and staging; no production deployment by default | Secrets Manager, KMS and workload IAM roles; separate accounts for control, execution, production and evidence |
 | GitHub Actions hosted runners | **Allowed** | **Allowed**: nonprivileged x86-64 Ubuntu runners. ARM64 hosted runner availability and cost for this private repository are not verified (owner decision). | **Forbidden** by policy | **Forbidden** by policy (privileged live kernel tests run only in the authorized lab) | **Forbidden** until Phase 9, then only through OIDC short-lived credentials and environment approval | None needed in Phase 0A; later only owner-approved encrypted secrets or OIDC, with least-privilege workflow tokens |
 
@@ -34,21 +35,34 @@ Each environment can produce only certain kinds of results. A result is always r
 | Environment | Result categories it can produce | Must never be presented as |
 |---|---|---|
 | Claude Code on the web | Portable and mock tests; website lint, typecheck, unit tests and build; browser and screenshot checks only if browser tooling actually runs; Linux compile-only on the container's architecture if a toolchain is present | Live kernel validation, lab results, or a visual gate PASS without real screenshots |
-| macOS local | Portable and mock tests; website build, Playwright, accessibility and visual checks; read-only preflight with the portable scope | Linux compile-only results or live kernel results |
+| macOS local | Portable and mock tests; website build, Playwright, accessibility and visual checks; read-only preflight (its eBPF checks report `unsupported` by design) | Linux compile-only results or live kernel results |
 | Hostinger KVM 4 (Coolify) | Public website deployment/runtime and HTTP availability only, with scope recorded | Platform readiness, kernel/eBPF validation, security testing, backend health, unrelated application status |
-| Local VirtualBox lab | Linux compile-only (`aarch64`); read-only preflight with the eBPF scope; live eBPF integration on this kernel and architecture when authorized | x86-64 live support, production readiness, hardware-isolation results, or results for a commit other than the one checked out |
+| Local VirtualBox lab | Portable and mock tests on Linux `aarch64`; Linux compile-only (`aarch64`); read-only preflight; live eBPF integration on this kernel and architecture when authorized | x86-64 live support, production readiness, hardware-isolation results, live results from a run that loaded no BPF program, or results for a commit other than the one checked out |
 | AWS (later) | Cloud integration, deployment, cloud audit and evidence-chain validation (Phase 9 onward) | Production readiness before the Phase 13 gates |
 | GitHub Actions hosted runners | Portable and mock tests; Linux compile-only (`x86_64`); website build and browser checks | Live kernel validation |
 
 Historical reference evidence (the two owner-reported smoke tests of the out-of-repo eBPF experiment in the lab) is a separate category. It is never counted as repository test evidence for any environment. See [linux-validation.md](linux-validation.md#13-reference-smoke-tests-historical-owner-reported-evidence).
 
+### 3.1 Support matrix after Phase 0B (2026-12-07)
+
+The same matrix is recorded in [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md). Results are from branch `chore/phase-0b-engineering-foundation`; commands, commits and exit codes are in the [Phase 0B evidence record](../evidence/phase-0b/README.md).
+
+| Target | Portable build and unit tests | eBPF build | Live kernel validation |
+|---|---|---|---|
+| macOS arm64 (owner's Mac) | Supported: `dev` and `release` PASS (31 of 31); `asan` and `tsan` BLOCKED by a macOS 26.5.1 toolchain issue (REC-0B-08) | Unsupported by design | Unsupported |
+| Linux aarch64, Ubuntu 24.04.5, kernel 6.8.0-155-generic (`agentforge-lab`) | Supported: `ci-linux` with GCC 13.3.0 and Clang 18.1.3, `linux-integration`, `asan` and `tsan` PASS (31 of 31 each), non-root, one build job | Prerequisites present: Clang 18 BPF target, libbpf 1.3.0, libelf 0.190, bpftool 7.4.0, readable BTF. No BPF program exists before 1B | Not verified for the AgentForge sensor; planned from 1B |
+| Linux x86-64 (hosted CI) | Configured (`native-linux`, `native-sanitizers`); NOT RUN, because hosted CI cannot start (REC-0A-11) | Compile-only job configured; programs arrive in 1B | Not verified; needs a separately approved environment |
+| Linux 5.15+, other distributions | Candidate floor only | Not verified | Not verified |
+| Windows | Not supported for native code | Not applicable | Not applicable |
+| Existing Coolify VPS | Excluded | Excluded | Excluded |
+
 ## 4. Access relationships
 
 | From | Can reach `agentforge-lab` | Can reach the Coolify VPS | Can push to GitHub |
 |---|---|---|---|
-| macOS local | Yes, through the loopback-only SSH alias | Only the owner-approved website deployment workflow, limited to its Coolify application; no general host access | Yes, feature branches under the delivery policy |
+| macOS local | Yes, through the loopback-only SSH alias; it also pushes exact commits into the lab's bare repository (DEC-0B-04) | Only the owner-approved website deployment workflow, limited to its Coolify application; no general host access | Yes, feature branches under the delivery policy |
 | Claude Code on the web | No (loopback alias exists only on the Mac) | **Must not** | Yes, its session branch under the delivery policy |
-| Local VirtualBox lab | Not applicable | **Must not** | Not by default; it fetches exact commits with a scoped credential |
+| Local VirtualBox lab | Not applicable | **Must not** | No: it holds no GitHub credential and receives exact commits from the Mac over SSH |
 | GitHub Actions hosted runners | No | **Must not** | Only as configured by workflow permissions (least privilege) |
 
 ## 5. Network and data rules that apply everywhere
