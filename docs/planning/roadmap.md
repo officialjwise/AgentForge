@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-07 |
+| Last updated | 2026-12-07 (owner decisions on licenses, the Phase 1 plan and branching; hosted CI cause) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Summary view | [ROADMAP.md](../../ROADMAP.md) (phases, gates, subphases, environments) |
 | Prompt index | [prompts/PHASE-INDEX.md](../../prompts/PHASE-INDEX.md) |
@@ -40,7 +40,7 @@ Accepted when all of these are true (status at the end of 0A in the [0A handoff]
 3. No page offers a fake download, account, checkout, form, price, status figure, testimonial, certification or social account; every mock UI carries a visible preview label; simulated telemetry and synthetic cases carry their own badge.
 4. No request leaves the site's origin, no cookie is set, private preview is `noindex`.
 5. The design docs, evidence record, handoff and traceability rows are current.
-6. Daniel has reviewed the site locally, including the live reference comparison, and recorded his decision. **(Done: Daniel reported 0A complete and authorized 0B on 2026-12-07, DEC-0B-01.)** Item 1 still lacks a CI run, because hosted CI cannot start (REC-0A-11).
+6. Daniel has reviewed the site locally, including the live reference comparison, and recorded his decision. **(Done: Daniel reported 0A complete and authorized 0B on 2026-12-07, DEC-0B-01.)** Item 1 still lacks a CI run, because hosted CI cannot start: a GitHub organization billing restriction blocks it (REC-0A-11, REC-0B-12).
 
 ### 2.2 Phase 0B (current, in progress)
 
@@ -55,9 +55,8 @@ Status of each item: [current.md](current.md#2-phase-0b-gate-checklist). From [0
 | Item | Affects | Status | What unblocks it |
 |---|---|---|---|
 | Live review of reference sites (Linear, Cursor, sensor and forensics references) | 0A design record | Blocked in cloud (DNS lookups failed) | Local session with normal internet access |
-| Hosted CI (GitHub Actions) cannot start | 0B gate, every later gate | Blocked: every run ends in `startup_failure` (REC-0A-11) | Daniel fixes the organization's Actions setting |
-| Phase 1 plan approval | 1A start, 0B gate | Waiting on Daniel | Review of the plan in the [0B handoff](handoffs/2026-12-07-phase-0b-engineering-foundation.md) |
-| License exceptions (MPL-2.0, LGPL-3.0-or-later) | 0B CI `licenses` job | Pending owner approval | Daniel decides each exception in `scripts/license-policy.json` |
+| Hosted CI (GitHub Actions) cannot start | 0B gate, every later gate; every merge (DEC-0B-05) | Blocked: GitHub organization billing restriction, confirmed by Daniel on 2026-12-07 (REC-0B-12); every run ends in `startup_failure` (REC-0A-11) | Daniel restores organization billing. Meanwhile work continues on stacked branches and nothing merges (DEC-0B-16) |
+| LGPL review before distributing libvips | Any container image, desktop or server bundle that contains `@img/sharp-libvips-*` and goes to anyone outside J-Wise Tech Solutions | Condition of the approval (DEC-0B-14) | An LGPL compliance review of that artifact |
 | Mac sanitizer presets | 0B gate item for `asan` on the Mac | Blocked by a macOS 26.5.1 sanitizer runtime fault (REC-0B-08) | A macOS or Command Line Tools update; the lab and CI cover sanitizers meanwhile |
 | `--generate-vmlinux` in the lab | 1B | Not run | Owner authorization |
 | Live kernel validation of AgentForge code | 1B to 1D, 2 (sensor integration), 4C, 4D | Not started: the portable core exists (0B); no BPF program before 1B | Phase 1 work plus the lab, owner-approved privileged steps |

@@ -192,3 +192,45 @@ The plan follows [01-forgesensor.md](../../../prompts/01-forgesensor.md) and its
 **Acceptance.** Each subphase uses the acceptance criteria in its prompt (01a section 18 for 1A), and the phase uses the exit gate in 01-forgesensor.md section 18. Results are labeled portable/mock, Linux compile-only, environment preflight or live lab, never mixed. A BLOCKED item counts only with Daniel's acceptance.
 
 **Approval status: pending.** Phase 1 does not start until Daniel approves this plan and explicitly authorizes 1A.
+
+---
+
+## Addendum, 2026-12-07: owner decisions and the hosted CI cause
+
+Appended later in the same session; the sections above are unchanged. Where this addendum differs from them, the addendum applies.
+
+**Hosted CI cause (REC-0B-12).** Daniel confirmed that the `startup_failure` runs come from a GitHub organization billing restriction, caused by a temporary payment problem outside the project. Hosted CI is now recorded as **BLOCKED (billing)** in the evidence record, `current.md`, `implementation-status.md`, the roadmap, the threat model (B-11), the changelog, the README, the phase index and the traceability matrix. No CI result is claimed. PR #3 stays open and is not merged (DEC-0B-05); the merge policy and the CI checks are unchanged.
+
+**License exceptions approved (DEC-0B-14).** On 2026-12-07 Daniel approved all three exceptions:
+
+- `axe-core` and `@axe-core/playwright` (MPL-2.0);
+- `lightningcss` and its platform binaries (MPL-2.0);
+- `@img/sharp-libvips-*` (LGPL-3.0-or-later), with a condition. Unmodified use in development, builds and hosting that J-Wise Tech Solutions operates is allowed. An LGPL compliance review is required before any artifact that contains libvips (a container image, desktop or server bundle) is distributed to anyone else.
+
+Before the approval was recorded, the libvips note was corrected (REC-0B-13): the standalone build and the root `Dockerfile`'s runtime image do contain libvips. Commit `b73bbd5` records the approvals. At that commit, on the Mac:
+
+- the license tests pass 10 of 10;
+- the npm license check exits 0 (405 packages: 400 allowed, 5 under approved exceptions);
+- the native license check exits 0.
+
+Details are in the [evidence record](../../evidence/phase-0b/README.md), section 3.
+
+**Phase 1 plan approved, 1A authorized (DEC-0B-15).** Section 13's approval status is now: approved by Daniel on 2026-12-07. Phase 1A runs in a fresh local session with model `opus` at effort `high`. This session does not start it.
+
+**Branching while CI is blocked (DEC-0B-16).** New work goes into stacked pull requests, which merge later with merge commits. A dated, temporary note in [SESSION-PROTOCOL.md section 8.1](../../../prompts/SESSION-PROTOCOL.md#81-branches-and-commits) carries the rules. This replaces "Squash, once eligible" in section 8 for PR #3: once CI passes on its exact head, PR #3 merges with a merge commit, so the stacked branches and the lab-validated SHAs stay in `main`'s history.
+
+**Section 9, updated.** Resolved: the cause of the hosted CI failure (organization billing, which Daniel must restore), the Phase 1 plan and the license exceptions. Still open: restoring billing, REC-0B-01, the ADR statuses, the secret scanner (AR-0B-01) and the other rows in [decisions.md](../decisions.md#open-owner-decisions).
+
+**Section 12, superseded.** The next-session instructions are now:
+
+For Phase 1A, which can start now while CI is still blocked:
+
+> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md (including the temporary note in section 8.1), docs/planning/current.md, the latest handoff, prompts/01-forgesensor.md and prompts/01a-sensor-portable-core.md completely. Execute only 1A on branch feat/forgesensor-portable-core, cut from the tip of chore/phase-0b-engineering-foundation, with its pull request against that branch (DEC-0B-16). Use agentforge-lab only through the binding SSH workflow for non-root builds, tests and bounded fuzz runs. Nothing merges while hosted CI is blocked; report results and stop at the phase boundary.
+
+For the merge, once Daniel has restored billing:
+
+> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, the latest handoff and prompts/00-engineering-foundation.md completely. Confirm the required CI jobs on the head of PR #3 and fix in-scope failures in that pull request. Merge it with a merge commit under the delivery policy and DEC-0B-16, and record the merge SHA. Then take the stacked pull requests bottom-up as DEC-0B-16 describes. Report results and stop at the phase boundary.
+
+**Requirements amendment.** Daniel also asked for a targeted gap analysis of the requirements for integrated project management and AI team collaboration. To keep PR #3's scope unchanged, it goes into a separate stacked docs pull request from branch `docs/srs-pm-collaboration`, cut from the 0B tip.
+
+**Lab.** No lab command ran for these decisions: the policy file is not a build input. `agentforge-lab` was still running at the end of the session (`VBoxManage list runningvms`). Powering it off is Daniel's decision.

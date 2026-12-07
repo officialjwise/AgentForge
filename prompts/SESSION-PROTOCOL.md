@@ -4,7 +4,7 @@
 |---|---|
 | Status | Binding for every AgentForge Claude Code session (cloud and local) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (Phase 0B lab facts; temporary stacked-branch exception in section 8.1, DEC-0B-16; 1.0: 2026-12-06) |
 | Sources | [CLAUDE.md](../CLAUDE.md) sections 0, 4, 11, 12 and 13; [Master Prompt](../docs/planning/sources/AgentForge_Master_Prompt.md) sections 8, 12 and 13 |
 | Related | [README.md](README.md), [MODEL-STRATEGY.md](MODEL-STRATEGY.md), [PHASE-INDEX.md](PHASE-INDEX.md), [docs/planning/current.md](../docs/planning/current.md), [docs/planning/handoffs/TEMPLATE.md](../docs/planning/handoffs/TEMPLATE.md) |
 
@@ -242,6 +242,15 @@ Daniel grants standing authorization to push feature branches, open pull request
 ### 8.1 Branches and commits
 
 - Branch from an up-to-date `main`. Suggested names: `feat/<module>-<slice>` (for example `feat/forgesensor-event-source`), `fix/<area>-<issue>`, `docs/<topic>`, `chore/<topic>`. Each prompt suggests a branch name.
+
+> **Temporary exception, 2026-12-07 ([DEC-0B-16](../docs/planning/decisions.md#phase-0b-local-mac-session-2026-12-07)).** While hosted CI is blocked by the organization billing restriction (REC-0B-12), `main` lacks the Phase 0B foundation and nothing can merge. Until the open stack has merged:
+>
+> - Branch from the tip of `chore/phase-0b-engineering-foundation` ([PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3)), or from the open branch your work depends on (1B from 1A, for example), and open the pull request against that branch, so its diff shows only your slice. Independent work branches from the 0B tip, beside the other branches.
+> - Nothing merges while CI is blocked. Bring a parent's new commits into your branch with `git merge <parent>`; never rebase a pushed branch, never force-push, and never merge a child into its parent.
+> - Ask Daniel before starting a branch that would sit more than two levels above PR #3.
+> - When CI runs again, pull requests merge bottom-up into `main` with merge commits, which replaces the squash preference of section 8.3 for these pull requests. Before each merge, retarget the pull request to `main` with `gh pr edit <n> --base main` (always before its old base branch is deleted), merge `main` into it, and merge only after CI passes on that exact head.
+>
+> Remove this note once the stack has merged.
 - Meaningful commit messages that name the phase ID, for example `feat(sensor): add bounded event queue (1A)`.
 - Never commit secrets, `.env` files, machine-specific configuration, generated `vmlinux.h`, build trees or large binaries.
 

@@ -37,8 +37,12 @@ Added
   workflow. Every action is pinned by commit SHA.
 - Documentation: SRS 0.2, ADR-0006 to ADR-0009 Phase 0B records, threat model 0.2, support matrix,
   updated Linux validation and development guides, `native/forge-sensor/README.md`, third-party
-  notices, decision records DEC-0B-01 to DEC-0B-13 and reconciliations REC-0B-01 to REC-0B-11,
-  the evidence record, the 0B handoff and the Phase 1 plan for owner approval.
+  notices, decision records DEC-0B-01 to DEC-0B-16 and reconciliations REC-0B-01 to REC-0B-13,
+  the evidence record, the 0B handoff and the Phase 1 plan.
+- Owner decisions of 2026-12-07: the three license exceptions approved (DEC-0B-14), libvips with
+  an LGPL review before any artifact containing it is distributed; the Phase 1 plan approved and
+  1A authorized for a fresh session (DEC-0B-15); stacked pull requests, merged later with merge
+  commits, while hosted CI is blocked (DEC-0B-16, temporary note in `SESSION-PROTOCOL.md` 8.1).
 - Prompts: the lab source transfer, lab build environment and lab inventory updated in every
   prompt that uses the lab; prompts 01 and 01a to 01d aligned with the delivered foundation
   (files, presets, drift-check steps, license policy, Mac sanitizer block, lab commands).
@@ -52,6 +56,9 @@ Verified
   `linux-integration`, `asan` and `tsan` pass 31 of 31 tests each, with 0 warnings and no
   sanitizer report. These are portable tests and Linux
   compile-only checks. No BPF program was built, loaded or attached.
+- Mac, commit `b73bbd5` (license approvals recorded): license checker tests 10 of 10; the npm
+  license check exits 0 (405 packages, 400 allowed, 5 under approved exceptions); the native
+  check exits 0 (4 ports).
 
 Fixed
 
@@ -64,11 +71,12 @@ Not included and known limitations
 
 - No eBPF program, kernel collection or live evidence: those start in Phase 1B. No service,
   database or credential.
-- Hosted CI has not run: every GitHub Actions run so far ended in `startup_failure`, an
-  organization setting the owner must fix (REC-0A-11).
+- Hosted CI has not run and is BLOCKED: every GitHub Actions run so far ended in
+  `startup_failure`, caused by a GitHub organization billing restriction that the owner
+  confirmed (REC-0A-11, REC-0B-12). No CI result is claimed.
 - Mac `asan` and `tsan` are blocked by a sanitizer runtime fault on macOS 26.5.1 (REC-0B-08).
-- The license check fails until the owner decides the three pending exceptions (MPL-2.0 and
-  LGPL-3.0-or-later).
+- Any artifact that contains libvips (LGPL-3.0-or-later), such as an image built from the root
+  `Dockerfile`, needs an LGPL compliance review before it is distributed (DEC-0B-14).
 - The secret scan is pattern based; a dedicated scanner awaits an owner decision (AR-0B-01).
 
 ### Phase 0A: public website and repository initialization (2026-12-06)

@@ -17,7 +17,7 @@ Result labels: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE ([SESSION-PROTOCOL.m
 | Node.js and pnpm | 22.23.5 (nvm), 10.28.0 | Not used |
 | User | Daniel's account | `officialjwise`, uid 1000; no sudo used |
 
-Hosted CI (GitHub Actions, `ubuntu-24.04`, x86-64) did not run any job: see section 7.
+Hosted CI (GitHub Actions, `ubuntu-24.04`, x86-64) did not run any job. It is **BLOCKED** by a GitHub organization billing restriction that Daniel confirmed on 2026-12-07: see section 7.
 
 ## 2. Commits
 
@@ -28,8 +28,9 @@ Hosted CI (GitHub Actions, `ubuntu-24.04`, x86-64) did not run any job: see sect
 | `57d76e0` | `scripts/verify-ebpf-env.sh`, its tests and fixtures, native CI jobs |
 | `6a2e88a` | C++ module scanning turned off (REC-0B-07), contract drift check with the frozen v1.0 snapshot, dependency SBOM step |
 | `5ea4878` | Dependency license inventory check (FR-SEC-004) |
+| `b73bbd5` | The owner's license exception approvals in `scripts/license-policy.json` (DEC-0B-14); no other file |
 
-The final validation in sections 3 and 4 ran on the code of `5ea48781c480fb7245acf7930a59c605ada88163`. The documentation commits after it change only Markdown files; `git diff --stat 5ea4878 <head> -- . ':!*.md'` prints nothing for them.
+The final validation in sections 3 and 4 ran on the code of `5ea48781c480fb7245acf7930a59c605ada88163`. The documentation commits after it change only Markdown files; `git diff --stat 5ea4878 <head> -- . ':!*.md'` prints nothing for them. The one exception is `b73bbd5`, which changes only `scripts/license-policy.json` to record the owner's license decisions; the license checks were re-run on it (section 3, last table).
 
 ## 3. Mac results (code of `5ea4878`)
 
@@ -54,6 +55,15 @@ All commands run from the repository root, with Node.js from `nvm use`, `VCPKG_R
 | Script default mode, `VCPKG_ROOT` unset | `bash scripts/verify-ebpf-env.sh` | 2 | PASS (expected) | `vcpkg` reported `missing`; exit 2 means the portable build is not ready |
 | Script default mode, `VCPKG_ROOT` set | `VCPKG_ROOT="$HOME/vcpkg" bash scripts/verify-ebpf-env.sh` | 1 | PASS (expected) | `portable_build_ready: available`, `ebpf_build_ready: unsupported` (macOS, by design), `ebpf_live_ready: not_verified` |
 | VS Code launch configuration "forge_sensor_tests (dev, CodeLLDB)" | Manual, in VS Code | none | **NOT RUN** | Needs Daniel to start it once; the configuration was checked by reading it |
+
+**Re-run after the owner's license decisions.** Daniel approved the three license exceptions on 2026-12-07 (DEC-0B-14). Commit `b73bbd5c969ee6596631d5f3636adf940ca8a090` records them in `scripts/license-policy.json` and changes nothing else; `git diff --stat 5ea4878 b73bbd5 -- . ':!*.md'` lists only that file. The checks below ran on the Mac at that commit, from 12:43:48 to 12:43:56 UTC, with a clean working tree apart from Daniel's own uncommitted edit to `prompts/11a-design-system-forge-web.md`. The native builds were not re-run: the policy file is not a build input.
+
+| Check | Command | Exit | Result | Real output |
+|---|---|---|---|---|
+| License checker tests | `node --test scripts/tests/check-licenses.test.mjs` | 0 | PASS | 10 tests, 10 pass, 0 fail |
+| License inventory, npm packages | `pnpm licenses list --json > <file>` then `node scripts/check-licenses.mjs --pnpm <file>` | 0 | PASS | 405 checked, 400 allowed, 5 approved exception; "every license is allowed or approved" |
+| License inventory, native ports | `node scripts/check-licenses.mjs --vcpkg-installed build/dev/vcpkg_installed` | 0 | PASS | 4 checked, 4 allowed |
+| Formatting | `pnpm format:check` | 0 | PASS | "All matched files use Prettier code style!" |
 
 ## 4. Lab results (exact commit `5ea4878`)
 
@@ -96,13 +106,13 @@ Earlier lab runs in this session:
 
 **License check** (FR-SEC-004). Three deliberate faults were put into `scripts/check-licenses.mjs`, one at a time: a pending exception treated as approved; the unknown-license guard removed; a compound license accepted when any part is allowed instead of every part. The first and third made the tests fail. The second survived, so a test was strengthened to assert the failure reason; after that it failed too. Final suite: 10 of 10 on the unchanged script.
 
-npm packages awaiting Daniel's decision (the `licenses` CI job fails until then):
+npm packages outside the permissive list. At `5ea4878` they awaited Daniel's decision and the npm check failed by design; Daniel approved all three exceptions on 2026-12-07 (DEC-0B-14), and the check passes at `b73bbd5` (section 3):
 
-| Package | License | Note |
-|---|---|---|
-| `axe-core` 4.14.1, `@axe-core/playwright` 4.14.1 | MPL-2.0 | Accessibility checks in the website's end-to-end tests; not distributed |
-| `lightningcss` 1.33.0 and its platform binary (`lightningcss-darwin-arm64` on the Mac) | MPL-2.0 | CSS engine of Tailwind CSS 4, run at build time; not part of the built website |
-| `@img/sharp-libvips-darwin-arm64` 1.3.5 (platform binary of sharp) | LGPL-3.0-or-later | Installed by Next.js; the static website output does not contain it |
+| Package | License | Note | Decision |
+|---|---|---|---|
+| `axe-core` 4.14.1, `@axe-core/playwright` 4.14.1 | MPL-2.0 | Accessibility checks in the website's end-to-end tests; not distributed | Approved |
+| `lightningcss` 1.33.0 and its platform binary (`lightningcss-darwin-arm64` on the Mac) | MPL-2.0 | CSS engine of Tailwind CSS 4, run at build time; not part of the built website | Approved |
+| `@img/sharp-libvips-darwin-arm64` 1.3.5 (platform binary of sharp, an optional dependency of Next.js 16) | LGPL-3.0-or-later | The website uses no image optimization, but the standalone build copies sharp and libvips into `apps/website/.next/standalone`, and the root `Dockerfile` copies that folder into its runtime image (REC-0B-13) | Approved with a condition: unmodified use for development, builds and hosting that J-Wise Tech Solutions operates; an LGPL compliance review before any artifact containing libvips is distributed to anyone else |
 
 The Linux runner resolves the platform binaries for its own platform, so their names differ there.
 
@@ -122,14 +132,14 @@ The default mode must never run `sudo`, a network command, a package manager, `m
 
 ## 7. Hosted CI
 
-**NOT RUN.** Every GitHub Actions run of this repository so far ended in `startup_failure` before any job started (REC-0A-11). `gh run list` on 2026-12-07 showed the latest two: the push run for `fed0522` on `main` (02:38:46 UTC, REC-0B-09) and a pull request run for `2d14a73` (02:38:47 UTC). The 0B jobs (`secrets`, `licenses`, `native-format`, `native-lint`, `native-linux`, `native-sanitizers`, `native-linux-integration-compile`, `verify-ebpf-env`, and `native-macos` by manual dispatch) are configured and pinned by commit SHA, but none has executed. Nothing in this file counts as a CI result. The pull request stays open until the required jobs pass (DEC-0B-05).
+**BLOCKED: GitHub organization billing restriction.** Daniel confirmed the cause on 2026-12-07 (REC-0B-12): a payment problem outside the project restricts GitHub Actions for the organization. No job has run, so there is no CI result to report, passing or failing. Every GitHub Actions run of this repository so far ended in `startup_failure` before any job started (REC-0A-11). `gh run list` on 2026-12-07 showed the latest two: the push run for `fed0522` on `main` (02:38:46 UTC, REC-0B-09) and a pull request run for `2d14a73` (02:38:47 UTC). The 0B jobs (`secrets`, `licenses`, `native-format`, `native-lint`, `native-linux`, `native-sanitizers`, `native-linux-integration-compile`, `verify-ebpf-env`, and `native-macos` by manual dispatch) are configured and pinned by commit SHA, but none has executed. Nothing in this file counts as a CI result. The pull request stays open until the required jobs pass (DEC-0B-05).
 
 ## 8. Not run, blocked and not applicable
 
 | Item | Label | Reason |
 |---|---|---|
 | Mac `asan` and `tsan` | BLOCKED | macOS 26.5.1 sanitizer runtime fault (REC-0B-08) |
-| Hosted CI, including x86-64 Linux builds | NOT RUN | `startup_failure` (REC-0A-11) |
+| Hosted CI, including x86-64 Linux builds | BLOCKED | GitHub organization billing restriction, confirmed by Daniel on 2026-12-07 (REC-0B-12); every run ends in `startup_failure` (REC-0A-11) |
 | LLDB launch in VS Code | NOT RUN | Manual check by Daniel |
 | `--generate-vmlinux` in the lab | NOT RUN | Needs owner authorization; Phase 1B |
 | Website end-to-end suite (Playwright) | NOT RUN in 0B | 0B changed no website file; the only shared change is new `pnpm-lock.yaml` entries for `packages/contracts`. `pnpm check` rebuilt the website, and CI runs the suite once it can start |

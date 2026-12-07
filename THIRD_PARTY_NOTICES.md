@@ -14,8 +14,8 @@ checks the vcpkg SPDX documents. Both use `scripts/check-licenses.mjs` against
 `scripts/license-policy.json` (ADR-0009 section 2, FR-SEC-004). Permissive licenses on the policy's
 allowed list pass. Any other license needs an exception approved by the owner, and an unknown
 license never passes. The first inventory on 2026-12-07 had 405 npm packages: 400 allowed and 5
-awaiting owner approval (the MPL-2.0 and LGPL-3.0-or-later packages named below). The check
-therefore fails until the owner decides those exceptions.
+under licenses that need an owner decision (the MPL-2.0 and LGPL-3.0-or-later packages named
+below). The owner approved those exceptions the same day (DEC-0B-14), and the check now passes.
 
 ## Shipped in the public website (production dependencies)
 
@@ -37,9 +37,14 @@ semver and similar) pulled in by Next.js.
 
 Next.js installs `sharp` 0.35.6 (Apache-2.0) as an optional dependency for image optimization,
 which brings `@img/sharp-libvips-*` 1.3.5 under **LGPL-3.0-or-later**. The public website does
-not use Next.js image optimization and its static output does not contain these binaries. If a
-future server bundle or container ships them, LGPL obligations (notice, source availability of
-libvips, relinking) must be reviewed and recorded in an ADR before distribution.
+not use Next.js image optimization, but its standalone build (`output: "standalone"`) copies sharp
+and the libvips binary for the build platform into `apps/website/.next/standalone`, and the root
+`Dockerfile` copies that folder into its runtime image. The pages sent to visitors' browsers do
+not contain them. The owner approved this exception on 2026-12-07 (DEC-0B-14) for unmodified use
+in development, builds and hosting that J-Wise Tech Solutions operates. Before any artifact that
+contains libvips (a container image, desktop or server bundle) is distributed to anyone else, the
+LGPL obligations (notice, source availability of libvips, relinking) must be reviewed and
+recorded in an ADR.
 
 ## Development and test tooling (not shipped)
 
@@ -53,8 +58,9 @@ libvips, relinking) must be reviewed and recorded in an ADR before distribution.
 | CC0-1.0 | language-subtag-registry |
 
 MPL-2.0 is file-level copyleft. These tools are used unmodified during development and testing
-and are not distributed with AgentForge. Their exceptions in `scripts/license-policy.json`, like
-the one for `@img/sharp-libvips-*` (LGPL-3.0-or-later), have the status `pending_owner_approval`.
+and are not distributed with AgentForge. The owner approved their exceptions in
+`scripts/license-policy.json` on 2026-12-07 (DEC-0B-14), together with the conditional one for
+`@img/sharp-libvips-*` (LGPL-3.0-or-later).
 
 ## Native dependencies (Phase 0B, from vcpkg at baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31`)
 

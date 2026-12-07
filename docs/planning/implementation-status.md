@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-07 (local Mac session, Phase 0B) |
+| Last updated | 2026-12-07 (local Mac session, Phase 0B; owner decisions and the hosted CI cause recorded) |
 | Status vocabulary | Planned, In progress, Implemented, Verified, Blocked ([SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records)) |
 | Related | [current.md](current.md), [roadmap.md](roadmap.md), [traceability matrix](../traceability/matrix.md) |
 
@@ -15,7 +15,7 @@ Everything in this table merged into `main` through [PR #1](https://github.com/J
 | Area | Location | Status | Evidence | Notes |
 |---|---|---|---|---|
 | Monorepo foundation (pnpm workspaces, Node 22, Prettier, EditorConfig, ignore rules) | repository root | Implemented | [ADR-0003](../adr/ADR-0003-monorepo-and-package-management.md) | Native, Python and Go toolchains arrive in their phases |
-| CI: website and tokens job, secret pattern scan | `.github/workflows/ci.yml` | Blocked | GitHub Actions ends every run in `startup_failure` before any job starts; each step passes locally ([handoff](handoffs/2026-12-06-phase-0a-cloud-session.md#6-known-issues-blocked-and-not-run-items)) | On `main`, actions are pinned by major tag. Phase 0B pins them by commit SHA on its branch; the secret scan stays pattern based until the owner chooses a scanner (AR-0B-01 in the [threat model](../security/threat-model.md)) |
+| CI: website and tokens job, secret pattern scan | `.github/workflows/ci.yml` | Blocked | GitHub Actions ends every run in `startup_failure` before any job starts; the cause is a GitHub organization billing restriction, confirmed by Daniel on 2026-12-07 (REC-0B-12). Each step passes locally ([handoff](handoffs/2026-12-06-phase-0a-cloud-session.md#6-known-issues-blocked-and-not-run-items)) | On `main`, actions are pinned by major tag. Phase 0B pins them by commit SHA on its branch; the secret scan stays pattern based until the owner chooses a scanner (AR-0B-01 in the [threat model](../security/threat-model.md)) |
 | Design tokens and brand mark | `packages/ui` | Implemented | Vitest token and contrast tests ([evidence](../evidence/phase-0a/README.md)) | Brand is provisional until Daniel approves it |
 | Public website | `apps/website` | Implemented, awaiting owner design review | [evidence](../evidence/phase-0a/README.md) | Concept previews use local state only; no backend |
 | Website visual enhancement pass (device showcase, Forge IDE story, agent orbit, design studio, pipeline terminal, ForgeSensor and ForgeForensics previews, 16-group footer) | `apps/website/src/components/demos/`, `layout/` | Implemented | [evidence](../evidence/phase-0a/README.md), [screenshots](../evidence/phase-0a/screenshots/) | All data synthetic and labeled |
@@ -24,7 +24,7 @@ Everything in this table merged into `main` through [PR #1](https://github.com/J
 
 ## 1A. Delivered in Phase 0B (not yet merged)
 
-Everything in this table is on branch `chore/phase-0b-engineering-foundation`, so it is **In progress** until the pull request, [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3), merges. It stays open until hosted CI passes (DEC-0B-05). Commands, commits and exit codes: [Phase 0B evidence](../evidence/phase-0b/README.md).
+Everything in this table is on branch `chore/phase-0b-engineering-foundation`, so it is **In progress** until the pull request, [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3), merges. It stays open until hosted CI passes (DEC-0B-05); hosted CI is blocked by billing (REC-0B-12). Work that builds on it continues on stacked branches (DEC-0B-16). Commands, commits and exit codes: [Phase 0B evidence](../evidence/phase-0b/README.md).
 
 | Area | Location | Status | Evidence | Notes |
 |---|---|---|---|---|
@@ -33,8 +33,8 @@ Everything in this table is on branch `chore/phase-0b-engineering-foundation`, s
 | Native build foundation (CMake presets, vcpkg baseline, format and lint configuration, VS Code files) | root, `cmake/`, `.vscode/` | In progress (Phase 0B) | Mac `dev` and `release` PASS; lab `ci-linux` (GCC, Clang), `linux-integration`, `asan`, `tsan` PASS | Mac sanitizers BLOCKED (REC-0B-08) |
 | ForgeSensor portable core (event types, `EventSource`, fixture loader, `MockEventSource`) | `native/forge-sensor` | In progress (Phase 0B) | 31 of 31 tests on the Mac and in the lab | No kernel code; the Linux adapter is Phase 1B |
 | Environment check script and tests | `scripts/verify-ebpf-env.sh`, `scripts/tests/` | In progress (Phase 0B) | 181 checks on the Mac, 180 in the lab (shellcheck skipped there) | `--generate-vmlinux` not run in the lab |
-| Dependency license check | `scripts/check-licenses.mjs`, `scripts/license-policy.json` | In progress (Phase 0B) | 10 of 10 tests; first inventory: 400 of 405 npm packages allowed, 5 pending owner approval | Fails by design until the owner decides the exceptions |
-| CI jobs for licenses, native format, lint, Linux builds, sanitizers, integration compile and the script; manual `native-macos` | `.github/workflows/` | Blocked | Hosted CI cannot start (REC-0A-11) | Every action pinned by commit SHA |
+| Dependency license check | `scripts/check-licenses.mjs`, `scripts/license-policy.json` | In progress (Phase 0B) | 10 of 10 tests; at `b73bbd5`: 405 npm packages checked, 400 allowed, 5 under approved exceptions (exit 0); 4 native ports allowed | Daniel approved the three exceptions on 2026-12-07 (DEC-0B-14); libvips needs an LGPL review before any artifact containing it is distributed |
+| CI jobs for licenses, native format, lint, Linux builds, sanitizers, integration compile and the script; manual `native-macos` | `.github/workflows/` | Blocked | Hosted CI cannot start: organization billing restriction (REC-0B-12) | Every action pinned by commit SHA |
 | SRS 0.2, ADR-0006 to ADR-0009 records, threat model 0.2, traceability, operations and development guides, notices | `docs/`, root | In progress (Phase 0B) | This folder | ADRs stay Proposed until Daniel confirms them |
 
 ## 2. Product modules
@@ -67,5 +67,5 @@ ForgeComputer (optional graphical interaction) is capability-gated inside 12B an
 | Cloud container (this session) | Used for 0A | [evidence](../evidence/phase-0a/README.md) | Node 22, pnpm 10.28.0, Playwright Chromium |
 | Daniel's Mac (VS Code, local Claude Code) | Used for 0B: native tools installed in user space (DEC-0B-02) | [Phase 0B evidence](../evidence/phase-0b/README.md) | Apple M2, 8 GiB, macOS 26.5.1; Apple Clang 17, CMake 4.0.3, Ninja 1.13.2, LLVM 18.1.8 tools, vcpkg at the baseline |
 | `agentforge-lab` (VirtualBox, Ubuntu 24.04.5 aarch64, kernel 6.8.0-155-generic) | Used for 0B: non-root builds and tests of commits `6a2e88a` and `5ea4878`, read-only inventory; no BPF program loaded, no sudo | [Phase 0B evidence](../evidence/phase-0b/README.md); owner-reported reference smoke tests, 2026-12-06 ([linux-validation.md](../operations/linux-validation.md)) | Not reachable from cloud sessions. The reference experiment is outside the repository and is not evidence that the AgentForge sensor exists |
-| GitHub Actions hosted runners | Blocked | Every run ends in `startup_failure` (REC-0A-11) | Owner setting |
+| GitHub Actions hosted runners | Blocked | Every run ends in `startup_failure` (REC-0A-11) | GitHub organization billing restriction, confirmed by Daniel on 2026-12-07 (REC-0B-12) |
 | Existing Hostinger and Coolify VPS | Public website only approved by DEC-OPS-01; platform/backend infrastructure remains excluded | Not accessed | Website deployment preparation only; actual deployment requires its own task |

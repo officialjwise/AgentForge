@@ -501,7 +501,7 @@ Every phase delivers a working vertical slice with reproducible evidence, update
 | 13 | Enterprise hardening and private release | Planned |
 | 14 | Commercial SaaS and launch readiness (website integration, docs, trust, commerce, distribution, launch) | Planned |
 
-**Daniel authorized Phase 0B on 2026-12-07. Phase 1 starts only after he approves the Phase 1 plan.**
+**Daniel authorized Phase 0B on 2026-12-07, approved the Phase 1 plan the same day and authorized Phase 1A, which starts in its own session (DEC-0B-15).**
 
 ## 📊 Current status
 
@@ -510,11 +510,11 @@ Status labels: **Planned** (approved, not started), **In progress** (work under 
 | Item | Status | Notes |
 |---|---|---|
 | Engineering constitution (`CLAUDE.md` Revision 2.0) | Implemented | At the repository root |
-| Repository foundation (root config, docs, prompts, CI workflow) | Implemented | Hosted CI has not run: GitHub Actions cannot start in this repository yet |
+| Repository foundation (root config, docs, prompts, CI workflow) | Implemented | Hosted CI has not run. It is blocked by a GitHub organization billing restriction (REC-0B-12) |
 | Public website (`apps/website`) | Implemented | Phase 0A, merged on `main`; the owner reports it is deployed on Vercel from a separate repository |
 | Design tokens (`packages/ui`) | Implemented | Framework-neutral CSS custom properties and typed export |
 | Local Linux lab (`agentforge-lab`) | Operational (environment only) | Validated per owner-provided transcripts, 2026-12-06. Not product evidence |
-| Native foundation, CMake, `scripts/verify-ebpf-env.sh`, sensor contract v1, ForgeSensor portable core | In progress | Phase 0B: built and tested on the Mac and in the lab; [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3) open until hosted CI passes. No BPF program exists |
+| Native foundation, CMake, `scripts/verify-ebpf-env.sh`, sensor contract v1, ForgeSensor portable core | In progress | Phase 0B: built and tested on the Mac and in the lab; [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3) open until hosted CI passes (blocked by billing); later work stacks on it (DEC-0B-16). No BPF program exists |
 | ForgeSensor (beyond the portable core), ForgeForensics, ForgeIdentity, ForgeRuntime, ForgeMCP, ForgeCore, ForgeShield, ForgeDeploy, ForgeObserve | Planned | Phases 1 to 10 |
 | CLI, Forge Web, VS Code extension, Forge IDE | Planned | Phases 6F, 11, 12 |
 | Commerce, customer portal, public docs, signed downloads | Planned | Phase 14. No live billing or public release without owner approval |
