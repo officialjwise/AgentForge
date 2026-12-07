@@ -118,3 +118,19 @@ Daniel accepted PR #7's implementation and validation results and asked for the 
 | License declarations and distribution gates | Unchanged: the `declared` entry stays bound to `remotion`/`@remotion/*` 4.0.548 and the reviewed `LICENSE.md` digest; DEC-0B-14 (libvips) and DEC-WEB-01 conditions stay in force |
 
 The merge, the mirror's guard result and the mirror's sync-path change are recorded by the follow-up records change after the merge.
+
+## Addendum: merge and mirror closeout (2026-12-07)
+
+| Item | Environment | Command | Exit | Result |
+|---|---|---|---|---|
+| CI on PR #7's final head `6eb57c4` | GitHub-hosted `ubuntu-24.04` | run 47928606893 (`pull_request`) | success | PASS, 13 of 13 jobs |
+| Merge of PR #7 | GitHub | `gh pr merge 7 --merge --match-head-commit 6eb57c44a20f5babaf5c3a86c77739e06b7c9163` | 0 | MERGED as `2996eb0b983ca5c3941c8fa3a5776cb03d76a969`, 2026-12-07 22:11:08 UTC; merge commit, so `a5d262c` with the `Mirror-Backport` trailer is in `main`'s history |
+| Local `main` | macOS | `git switch main && git pull --ff-only origin main` | 0 | `2996eb0`, clean; `stash@{0}` unchanged |
+| Mirror guard against the merge commit | macOS, AgentForge-Web checkout | `scripts/sync-guard.sh /Users/phill/Desktop/AgentForge 2996eb0b983ca5c3941c8fa3a5776cb03d76a969` | 0 | PASS: `sync-guard: OK (2996eb0…; back-port trailer: yes)`, run before and after the mirror merge |
+| Mirror sync path list | macOS | README archive command with `apps/explainer`, run against `2996eb0` into a scratch directory | 0 | PASS: 275 files extracted |
+| Mirror PR | GitHub-hosted | [AgentForge-Web PR #4](https://github.com/officialjwise/AgentForge-Web/pull/4), head `61575d8`, run 47931428990 (Secret scan, Website and tokens) | success | PASS, 2 of 2; squash-merged (the mirror's convention for PRs #1 to #3) as `24e8dd8`, 2026-12-07 22:20:06 UTC, bound with `--match-head-commit`. Docs only (`README.md`, `docs/handoff/website-backport.md`); `MIRROR_HEAD` stays `b89f042` |
+| Vercel | | `gh api repos/officialjwise/AgentForge-Web/deployments` | 0 | No deployment (0 records before and after the merge; Git is not connected to the Vercel project). The live site was not touched |
+
+Open for the next actual mirror sync (found in the dry run, not changed here): this repository's `pnpm-lock.yaml` has a `packages/contracts` importer that the mirror's path list does not bring, and its `.github/workflows/ci.yml` has seven native jobs the mirror cannot run. Both need a decision in that sync session; the README's step "reapply the mirror-specific files" does not cover them yet.
+
+The mirror checkout's untracked `docs/evidence/` screenshots are untouched. No Phase 1B work, no render, no deployment.
