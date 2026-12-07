@@ -47,4 +47,5 @@ runs:
       run: |
         set -euo pipefail
         "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
-        "$VCPKG_ROOT/vcpkg" version | head -n 1
+        # sed reads all input; head would close the pipe early and fail the step under pipefail.
+        "$VCPKG_ROOT/vcpkg" version | sed -n 1p

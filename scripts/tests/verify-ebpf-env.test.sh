@@ -39,7 +39,7 @@ fi
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/verify-ebpf-env-test.XXXXXX") || exit 2
 WORK=$(cd -P -- "$WORK" && pwd -P) || exit 2
-# shellcheck disable=SC2329 # invoked by the EXIT trap below
+# shellcheck disable=SC2317,SC2329 # invoked by the EXIT trap below
 cleanup() {
   chmod -R u+rwx "$WORK" 2>/dev/null
   rm -rf -- "$WORK"
@@ -289,7 +289,7 @@ expect_absent() {
   fi
 }
 
-# shellcheck disable=SC2329 # invoked through check
+# shellcheck disable=SC2317,SC2329 # invoked through check
 stderr_mentions() {
   grep -F -q -- "$1" "$C/err"
 }

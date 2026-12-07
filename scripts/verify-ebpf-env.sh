@@ -56,7 +56,7 @@ finish() {
   exit "$1"
 }
 
-# shellcheck disable=SC2329 # invoked by the EXIT trap below
+# shellcheck disable=SC2317,SC2329 # invoked by the EXIT trap below
 on_exit() {
   local status=$?
   if [ -n "$HEADER_TMP" ]; then
