@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.3 (Phase 1A ForgeSensor portable core) |
+| Version | 0.4 (Phase 1A ForgeSensor portable core; 0.3 added the collaboration threats for SRS 0.3) |
 | Status | Draft; owner review pending; reviewed at every phase gate and fully in Phase 13 |
 | Date | 2026-12-07 (version 0.1: 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -322,6 +322,19 @@ Each table lists the most significant threat per STRIDE category, its mitigation
 | D | Update server outage blocks security fixes | Documented offline install path; staged rollout | 14D |
 | E | Malicious extension through an unauthorized marketplace | Approved private registry or Open VSX under its terms; extension allowlists for enterprise | 11B, 12A |
 
+### 6.13 Work tracking and team collaboration (planned, SRS 0.3)
+
+Covers FR-LIF-007 to FR-LIF-012, FR-AUT-006, FR-WAP-004, FR-EXT-004 and NFR-SEC-006. Nothing here exists yet.
+
+| STRIDE | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | A comment or a synchronized tracker issue impersonates a member or an agent to obtain an approval or start work | Authenticated authorship on every comment; agent replies and synchronized content labeled with their source; approvals only through the approval inbox, never through comment text | 7D, 10B |
+| T | A work item is marked done, or project progress is inflated, without evidence | Status derived from recorded events; a manual close is labeled "closed without verification" with actor and reason (FR-LIF-008) | 7D |
+| R | Disputed assignment, handoff or closure | Revision history with actor and reason; run lineage records both principals of a handoff (FR-LIF-007, FR-LIF-012) | 7D |
+| I | Mentions, notifications or AI summaries disclose records the reader cannot access | Permission checks at read time on every collaboration surface; summaries built only from the requester's readable records; no secrets or evidence content in notification text (NFR-SEC-006, FR-LIF-011, FR-WAP-004) | 7D, 11A |
+| D | Notification or mention storms; a synchronization loop between AgentForge and a tracker | Per-user notification preferences and batching; idempotent synchronization with echo suppression (FR-AUT-006) | 10B, 11A |
+| E | A mention of an agent role, a run handoff or prompt injection in a comment or synchronized issue gains scope the member lacks | A mention creates a task request bounded by the requester's scope; a handoff keeps the intersection of grants; thread and tracker content are untrusted input (FR-LIF-010, FR-LIF-012) | 7D, 10B |
+
 ## 7. Named threats from CLAUDE.md section 8
 
 | ID | Threat | Example attacks | Mitigations | Owning phases | Verification | Residual risk |
@@ -523,4 +536,5 @@ This section covers branch `feat/forgesensor-portable-core`: the wire layout and
 |---|---|---|
 | 0.1 | 2026-12-06 | Initial threat model: assets, actors, boundaries, STRIDE per boundary and module, named threats, residual risks, Phase 0A website section |
 | 0.2 | 2026-12-07 | Phase 0B section 10: trust boundaries, threats B-01 to B-13 with evidence, accepted risk AR-0B-01 (secret scanner), open items deferred to 1B and 2A. Residual risk R-13 added. W-14 and AR-0A-02 updated: actions are now pinned by SHA. Note on the owner-reported Vercel hosting of the website. Maintenance renumbered to section 11 |
-| 0.3 | 2026-12-07 | Phase 1A section 10A: trust boundaries of the portable sensor core, threats S-01 to S-08 with checks, residual risks and open items. Scope note updated |
+| 0.3 | 2026-12-07 | Section 6.13: planned threats and mitigations for work tracking and team collaboration (SRS-AF-001 version 0.3) |
+| 0.4 | 2026-12-07 | Phase 1A section 10A: trust boundaries of the portable sensor core, threats S-01 to S-08 with checks, residual risks and open items. Scope note updated. Numbered 0.3 on its branch; renumbered 0.4 when it merged after PR #4's 0.3 (REC-1A-05) |

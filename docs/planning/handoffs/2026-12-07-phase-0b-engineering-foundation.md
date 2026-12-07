@@ -237,6 +237,20 @@ For the merge, once Daniel has restored billing:
 
 ---
 
+## Addendum, 2026-12-07: requirements gap analysis (branch `docs/srs-pm-collaboration`)
+
+Appended on the stacked docs branch only. The 0B pull request does not contain this section.
+
+**Method.** The session read CLAUDE.md sections 1, 2, 5 and 6, SRS 0.2 (every area, scope, data classification and summary), the traceability matrix, the module map and architecture overview, and prompts 07, 07a, 07b, 07d, 10, 10b, 11, 11a and 11b. It searched them for backlog, work items, milestones, assignment, comments, mentions, notifications, summaries, handoffs, Slack, Linear, Jira and collaboration.
+
+**Already specified, so not repeated.** The backlog, work breakdown and milestones as lifecycle documents (FR-LIF-001); requirement coverage per workflow (FR-LIF-006, prompt 07d); the coordinator's work-item graph inside one run (prompt 07b); the approval inbox with separation of duties (FR-POL-003); review history (FR-ART-003); Slack, Linear and Notion as automation connectors (FR-AUT-005); approval notifications in the extension (prompt 11b) and escalation notifications (prompt 10b).
+
+**Added in SRS 0.3** (REC-0B-14), all Planned: FR-LIF-007 to FR-LIF-012, FR-AUT-006, FR-WAP-004, FR-EXT-004 and NFR-SEC-006, plus OD-16, a retention row, an out-of-scope statement (no standalone project management product) and threat model section 6.13. The matrix has 274 rows. No existing requirement, acceptance criterion, prompt, ADR or module changed. The prompts for 7D, 10B, 11A and 11B do not name the new rows yet; aligning them needs Daniel's go-ahead. The amendment awaits Daniel's review under OD-01.
+
+**Owner approval, same day (DEC-0B-17).** Daniel approved the ten requirements under OD-01. Prompts 07d, 10b, 11a and 11b (revision 1.1) now reference them with only the acceptance criteria they need: keys 7D-F10 to 7D-F15 and 7D-N07, 10B-F21, 11A-F21 and 11B-F18. OD-16 stays open, and AgentForge must not become a standalone project management application. The amendment stays in PR #4, which does not merge while hosted CI is blocked. The rest of OD-01 (approval of the SRS as version 1.0) is still open.
+
+---
+
 ## Addendum, 2026-12-07: Phase 1A start
 
 Appended at the end of the same session. Where it differs from the sections and addenda above, it applies; it replaces the Phase 1A instruction in the previous addendum.
