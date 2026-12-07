@@ -1,0 +1,22 @@
+{
+  "name": "@agentforge/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AgentForge cross-language contracts: JSON Schemas, synthetic fixtures and TypeScript types. Single source of truth shared by native code and later services.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schemas/sensor/process-event.v1.schema.json": "./schemas/sensor/process-event.v1.schema.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "ajv": "8.20.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

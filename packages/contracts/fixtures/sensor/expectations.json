@@ -1,0 +1,418 @@
+{
+  "$comment": "Cross-language contract for the Phase 0B sensor fixtures. The C++ fixture loader (native/forge-sensor/tests) and the TypeScript reader (packages/contracts/test) must both produce exactly these results. Errors are compared as sets of (line, field, code); 'field' is a dotted path and is empty when the error is not field-specific. Error codes are stable identifiers and are listed in error_codes.",
+  "error_codes": [
+    "io_error",
+    "line_too_long",
+    "too_many_records",
+    "too_many_errors",
+    "malformed_json",
+    "duplicate_key",
+    "unsupported_schema",
+    "unsupported_schema_version",
+    "missing_field",
+    "unknown_field",
+    "invalid_type",
+    "invalid_value",
+    "constraint_violation",
+    "fixture_policy",
+    "internal_error"
+  ],
+  "limits": {
+    "max_line_bytes": 4096,
+    "max_records": 100000,
+    "max_errors": 1000,
+    "max_comm_bytes": 16
+  },
+  "valid": [
+    {
+      "file": "process-exec-exit.synthetic.v1.jsonl",
+      "record_count": 14,
+      "event_types": [
+        "process_exec",
+        "process_exec",
+        "process_exec",
+        "process_exit",
+        "process_exec",
+        "process_exit",
+        "process_exec",
+        "process_exit",
+        "process_exit",
+        "process_exec",
+        "process_exec",
+        "process_exit",
+        "process_exit",
+        "process_exit"
+      ],
+      "process_keys": [
+        {
+          "pid": 4100,
+          "start_time_ns": "1000000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4101,
+          "start_time_ns": "1100000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4102,
+          "start_time_ns": "1200000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4102,
+          "start_time_ns": "1200000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4102,
+          "start_time_ns": "1300000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4102,
+          "start_time_ns": "1300000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4103,
+          "start_time_ns": "1400000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4103,
+          "start_time_ns": "1400000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4101,
+          "start_time_ns": "1100000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4104,
+          "start_time_ns": "1600000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4105,
+          "start_time_ns": "1700000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4105,
+          "start_time_ns": "1700000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4104,
+          "start_time_ns": "1600000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4100,
+          "start_time_ns": "1000000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "ignored_fields": []
+    },
+    {
+      "file": "compat/minor-version-unknown-fields.synthetic.v1.jsonl",
+      "record_count": 2,
+      "event_types": [
+        "process_exec",
+        "process_exit"
+      ],
+      "process_keys": [
+        {
+          "pid": 4100,
+          "start_time_ns": "1000000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4100,
+          "start_time_ns": "1000000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "ignored_fields": [
+        {
+          "line": 1,
+          "field": "future_top_level_field"
+        },
+        {
+          "line": 2,
+          "field": "process.future_field"
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "file": "invalid/byte-order-mark.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "",
+          "code": "malformed_json"
+        }
+      ]
+    },
+    {
+      "file": "invalid/duplicate-key.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "sequence",
+          "code": "duplicate_key"
+        }
+      ]
+    },
+    {
+      "file": "invalid/empty-line.jsonl",
+      "errors": [
+        {
+          "line": 2,
+          "field": "",
+          "code": "malformed_json"
+        }
+      ]
+    },
+    {
+      "file": "invalid/exit-code-on-exec.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "exit_code",
+          "code": "constraint_violation"
+        }
+      ]
+    },
+    {
+      "file": "invalid/exit-without-exit-code.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "exit_code",
+          "code": "constraint_violation"
+        }
+      ]
+    },
+    {
+      "file": "invalid/fixture-source-kind-live-kernel.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "source_kind",
+          "code": "fixture_policy"
+        }
+      ]
+    },
+    {
+      "file": "invalid/invalid-observed-time.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "observed_time_utc",
+          "code": "invalid_value"
+        }
+      ]
+    },
+    {
+      "file": "invalid/invalid-utf8.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "",
+          "code": "malformed_json"
+        }
+      ]
+    },
+    {
+      "file": "invalid/line-too-long.jsonl",
+      "errors": [
+        {
+          "line": 2,
+          "field": "",
+          "code": "line_too_long"
+        }
+      ]
+    },
+    {
+      "file": "invalid/lone-surrogate-escape.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "",
+          "code": "malformed_json"
+        }
+      ]
+    },
+    {
+      "file": "invalid/malformed-json.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "",
+          "code": "malformed_json"
+        }
+      ]
+    },
+    {
+      "file": "invalid/missing-required-field.jsonl",
+      "errors": [
+        {
+          "line": 2,
+          "field": "process.uid",
+          "code": "missing_field"
+        }
+      ]
+    },
+    {
+      "file": "invalid/multiple-errors.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "process.pid",
+          "code": "invalid_value"
+        },
+        {
+          "line": 3,
+          "field": "collector_id",
+          "code": "missing_field"
+        }
+      ]
+    },
+    {
+      "file": "invalid/negative-pid.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "process.pid",
+          "code": "invalid_value"
+        }
+      ]
+    },
+    {
+      "file": "invalid/non-decimal-sequence.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "sequence",
+          "code": "invalid_value"
+        }
+      ]
+    },
+    {
+      "file": "invalid/not-an-object.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "",
+          "code": "invalid_type"
+        }
+      ]
+    },
+    {
+      "file": "invalid/number-overflow.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "",
+          "code": "malformed_json"
+        }
+      ]
+    },
+    {
+      "file": "invalid/oversized-comm-utf8-bytes.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "process.comm",
+          "code": "invalid_value"
+        }
+      ]
+    },
+    {
+      "file": "invalid/oversized-comm.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "process.comm",
+          "code": "invalid_value"
+        }
+      ]
+    },
+    {
+      "file": "invalid/parent-missing-start-time.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "parent.start_time_ns",
+          "code": "missing_field"
+        }
+      ]
+    },
+    {
+      "file": "invalid/u64-overflow.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "monotonic_ns",
+          "code": "invalid_value"
+        }
+      ]
+    },
+    {
+      "file": "invalid/unknown-field-v1-0.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "unexpected_field",
+          "code": "unknown_field"
+        }
+      ]
+    },
+    {
+      "file": "invalid/unknown-schema-major.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "schema_version",
+          "code": "unsupported_schema_version"
+        }
+      ]
+    },
+    {
+      "file": "invalid/uppercase-boot-id.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "boot_id",
+          "code": "invalid_value"
+        }
+      ]
+    },
+    {
+      "file": "invalid/wrong-schema-id.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "schema",
+          "code": "unsupported_schema"
+        }
+      ]
+    },
+    {
+      "file": "invalid/wrong-type-pid.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "process.pid",
+          "code": "invalid_type"
+        }
+      ]
+    }
+  ]
+}

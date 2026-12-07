@@ -8,3 +8,6 @@ CLAUDE.md
 # Long-form documentation and prompts are reviewed as prose, not reformatted.
 *.md
 docs/evidence/**
+
+# Contract fixtures are byte-exact test data shared with the C++ loader.
+packages/contracts/fixtures/**
