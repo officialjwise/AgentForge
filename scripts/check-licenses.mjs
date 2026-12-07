@@ -11,10 +11,16 @@
 // A package passes when its license expression is satisfied by the policy's allowed identifiers,
 // or when an exception with status "approved" names the package and that exact license. Unknown
 // or missing licenses never pass. Native ports must also match the license the policy records.
+// A pnpm package whose metadata names no SPDX license (for example "SEE LICENSE IN LICENSE.md")
+// can carry a reviewed LicenseRef only through the policy's optional 'declared' list: the entry
+// names the package, its exact versions, the license file and that file's SHA-256, and the
+// checker reads the installed file and compares the digest. Any other version, a missing file or
+// a different text stays unknown and fails. The LicenseRef then still needs an approved exception.
 //
 // Exit status: 0 every license passes; 1 at least one does not; 64 usage error; 70 unreadable or
 // malformed input.
 
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +31,8 @@ const EXIT_USAGE = 64;
 const EXIT_INPUT = 70;
 const STATUSES = new Set(["approved", "pending_owner_approval", "rejected"]);
 const UNKNOWN_LICENSE = /^(unknown|unlicensed|none|noassertion|see license in\b)/i;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const PLAIN_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 class UsageError extends Error {}
 class InputError extends Error {}
@@ -119,7 +127,36 @@ function loadPolicy(path) {
   ) {
     fail("'native' must map port names to SPDX license expressions");
   }
-  return { allowed: new Set(policy.allowed), exceptions: policy.exceptions, native: policy.native };
+  const declared = policy.declared ?? [];
+  if (!Array.isArray(declared)) fail("'declared' must be a list");
+  declared.forEach((entry, index) => {
+    const where = `declared[${index}]`;
+    if (!isObject(entry)) fail(`${where} is not an object`);
+    if (!isStringArray(entry.packages) || entry.packages.length === 0) {
+      fail(`${where}.packages must list package names or name prefixes ending in *`);
+    }
+    if (!isStringArray(entry.versions) || entry.versions.length === 0) {
+      fail(`${where}.versions must list the exact reviewed versions`);
+    }
+    if (typeof entry.license_file !== "string" || !PLAIN_FILE_NAME.test(entry.license_file)) {
+      fail(`${where}.license_file must be a plain file name in the package directory`);
+    }
+    if (
+      typeof entry.license_file_sha256 !== "string" ||
+      !SHA256_HEX.test(entry.license_file_sha256)
+    ) {
+      fail(`${where}.license_file_sha256 must be a lowercase SHA-256 hex digest`);
+    }
+    if (typeof entry.license !== "string" || !entry.license.startsWith("LicenseRef-")) {
+      fail(`${where}.license must be a LicenseRef- identifier`);
+    }
+  });
+  return {
+    allowed: new Set(policy.allowed),
+    exceptions: policy.exceptions,
+    native: policy.native,
+    declared,
+  };
 }
 
 // SPDX license expressions: identifiers joined by AND and OR, with parentheses and WITH.
@@ -205,7 +242,8 @@ function pnpmPackages(path) {
       }
       const versions = isStringArray(entry.versions) ? entry.versions : [];
       const license = typeof entry.license === "string" ? entry.license : group;
-      packages.push({ source: "pnpm", name: entry.name, versions, license, expected: null });
+      const paths = isStringArray(entry.paths) ? entry.paths : [];
+      packages.push({ source: "pnpm", name: entry.name, versions, license, paths, expected: null });
     }
   }
   return packages;
@@ -239,7 +277,37 @@ function vcpkgPackages(dir, policy) {
   return packages;
 }
 
+const sha256File = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+
+// Replaces an unknown pnpm license with the reviewed LicenseRef of a matching 'declared' entry, or
+// returns the reason the declaration does not apply. Packages with a known license are unchanged.
+function resolveDeclared(pkg, policy) {
+  if (pkg.source !== "pnpm" || isKnown(pkg.license)) return null;
+  const entry = policy.declared.find((candidate) =>
+    candidate.packages.some((pattern) => matchesPattern(pattern, pkg.name)),
+  );
+  if (entry === undefined) return null;
+  const unreviewed = pkg.versions.filter((version) => !entry.versions.includes(version));
+  if (pkg.versions.length === 0 || unreviewed.length > 0) {
+    return `declared license covers ${entry.versions.join(", ")} only; review ${unreviewed.join(", ") || "the unversioned entry"}`;
+  }
+  if (pkg.paths.length === 0) return "declared license cannot be verified: no installed path";
+  for (const dir of pkg.paths) {
+    const file = join(dir, entry.license_file);
+    if (!existsSync(file)) return `declared license file ${entry.license_file} is missing`;
+    if (sha256File(file) !== entry.license_file_sha256) {
+      return `${entry.license_file} differs from the reviewed text; review it`;
+    }
+  }
+  pkg.license = entry.license;
+  return null;
+}
+
 function judge(pkg, policy, usedPatterns) {
+  if (pkg.source === "pnpm") {
+    const declaredProblem = resolveDeclared(pkg, policy);
+    if (declaredProblem !== null) return { ok: false, reason: declaredProblem };
+  }
   if (pkg.expected === undefined) {
     return { ok: false, reason: "native port missing from the policy's 'native' map" };
   }
