@@ -49,4 +49,4 @@ gtest_discover_tests(
   forge_sensor_ebpf_tests
   DISCOVERY_MODE PRE_TEST
   DISCOVERY_TIMEOUT 60
-  PROPERTIES LABELS "linux\\;ebpf" TIMEOUT 120)
+  PROPERTIES LABELS ebpf TIMEOUT 120)
