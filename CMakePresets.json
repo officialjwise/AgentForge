@@ -49,6 +49,24 @@
       "inherits": "dev",
       "cacheVariables": { "AGENTFORGE_ENABLE_EBPF": "ON" },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
+      "name": "bench",
+      "displayName": "bench: Release with Google Benchmark microbenchmarks",
+      "description": "Builds bench/ (vcpkg feature 'benchmarks'). Numbers are portable microbenchmarks, not sensor performance claims.",
+      "inherits": "release",
+      "cacheVariables": { "AGENTFORGE_BUILD_BENCHMARKS": "ON" }
+    },
+    {
+      "name": "fuzz",
+      "displayName": "fuzz: libFuzzer targets with ASan and UBSan (Linux, Clang)",
+      "description": "Needs LLVM Clang with libFuzzer, for example CC=clang-18 CXX=clang++-18. Run fuzzers under setarch -R (DEC-0B-11).",
+      "inherits": "dev",
+      "cacheVariables": {
+        "AGENTFORGE_ENABLE_FUZZING": "ON",
+        "AGENTFORGE_SANITIZE": "address;undefined"
+      },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
     }
   ],
   "buildPresets": [
@@ -57,7 +75,9 @@
     { "name": "tsan", "configurePreset": "tsan" },
     { "name": "release", "configurePreset": "release" },
     { "name": "ci-linux", "configurePreset": "ci-linux" },
-    { "name": "linux-integration", "configurePreset": "linux-integration" }
+    { "name": "linux-integration", "configurePreset": "linux-integration" },
+    { "name": "bench", "configurePreset": "bench" },
+    { "name": "fuzz", "configurePreset": "fuzz" }
   ],
   "testPresets": [
     {
@@ -84,6 +104,15 @@
     },
     { "name": "release", "inherits": "base", "configurePreset": "release" },
     { "name": "ci-linux", "inherits": "base", "configurePreset": "ci-linux" },
-    { "name": "linux-integration", "inherits": "base", "configurePreset": "linux-integration" }
+    { "name": "linux-integration", "inherits": "base", "configurePreset": "linux-integration" },
+    {
+      "name": "fuzz",
+      "inherits": "base",
+      "configurePreset": "fuzz",
+      "environment": {
+        "ASAN_OPTIONS": "strict_string_checks=1:detect_stack_use_after_return=1",
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+      }
+    }
   ]
 }

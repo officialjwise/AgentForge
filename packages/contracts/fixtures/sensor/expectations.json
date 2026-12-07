@@ -120,10 +120,7 @@
     {
       "file": "compat/minor-version-unknown-fields.synthetic.v1.jsonl",
       "record_count": 2,
-      "event_types": [
-        "process_exec",
-        "process_exit"
-      ],
+      "event_types": ["process_exec", "process_exit"],
       "process_keys": [
         {
           "pid": 4100,
@@ -144,6 +141,268 @@
         {
           "line": 2,
           "field": "process.future_field"
+        }
+      ]
+    },
+    {
+      "file": "normalized/mock-stream.v1.jsonl",
+      "record_count": 14,
+      "event_types": [
+        "process_exec",
+        "process_exec",
+        "process_exec",
+        "process_exit",
+        "process_exec",
+        "process_exit",
+        "process_exec",
+        "process_exit",
+        "process_exit",
+        "process_exec",
+        "process_exec",
+        "process_exit",
+        "process_exit",
+        "process_exit"
+      ],
+      "process_keys": [
+        {
+          "pid": 4100,
+          "start_time_ns": "1000000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4101,
+          "start_time_ns": "1100000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4102,
+          "start_time_ns": "1200000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4102,
+          "start_time_ns": "1200000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4102,
+          "start_time_ns": "1300000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4102,
+          "start_time_ns": "1300000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4103,
+          "start_time_ns": "1400000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4103,
+          "start_time_ns": "1400000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4101,
+          "start_time_ns": "1100000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4104,
+          "start_time_ns": "1600000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4105,
+          "start_time_ns": "1700000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4105,
+          "start_time_ns": "1700000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4104,
+          "start_time_ns": "1600000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "pid": 4100,
+          "start_time_ns": "1000000000",
+          "boot_id": "00000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "ignored_fields": [
+        {
+          "line": 1,
+          "field": "workload"
+        },
+        {
+          "line": 1,
+          "field": "config_version"
+        },
+        {
+          "line": 1,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 2,
+          "field": "workload"
+        },
+        {
+          "line": 2,
+          "field": "config_version"
+        },
+        {
+          "line": 2,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 3,
+          "field": "workload"
+        },
+        {
+          "line": 3,
+          "field": "config_version"
+        },
+        {
+          "line": 3,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 4,
+          "field": "workload"
+        },
+        {
+          "line": 4,
+          "field": "config_version"
+        },
+        {
+          "line": 4,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 5,
+          "field": "workload"
+        },
+        {
+          "line": 5,
+          "field": "config_version"
+        },
+        {
+          "line": 5,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 6,
+          "field": "workload"
+        },
+        {
+          "line": 6,
+          "field": "config_version"
+        },
+        {
+          "line": 6,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 7,
+          "field": "workload"
+        },
+        {
+          "line": 7,
+          "field": "config_version"
+        },
+        {
+          "line": 7,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 8,
+          "field": "workload"
+        },
+        {
+          "line": 8,
+          "field": "config_version"
+        },
+        {
+          "line": 8,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 9,
+          "field": "workload"
+        },
+        {
+          "line": 9,
+          "field": "config_version"
+        },
+        {
+          "line": 9,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 10,
+          "field": "workload"
+        },
+        {
+          "line": 10,
+          "field": "config_version"
+        },
+        {
+          "line": 10,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 11,
+          "field": "workload"
+        },
+        {
+          "line": 11,
+          "field": "config_version"
+        },
+        {
+          "line": 11,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 12,
+          "field": "workload"
+        },
+        {
+          "line": 12,
+          "field": "config_version"
+        },
+        {
+          "line": 12,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 13,
+          "field": "workload"
+        },
+        {
+          "line": 13,
+          "field": "config_version"
+        },
+        {
+          "line": 13,
+          "field": "time_uncertainty_ns"
+        },
+        {
+          "line": 14,
+          "field": "workload"
+        },
+        {
+          "line": 14,
+          "field": "config_version"
+        },
+        {
+          "line": 14,
+          "field": "time_uncertainty_ns"
         }
       ]
     }
@@ -391,6 +650,16 @@
           "line": 1,
           "field": "boot_id",
           "code": "invalid_value"
+        }
+      ]
+    },
+    {
+      "file": "invalid/v1-1-field-in-v1-0-record.jsonl",
+      "errors": [
+        {
+          "line": 1,
+          "field": "workload",
+          "code": "unknown_field"
         }
       ]
     },

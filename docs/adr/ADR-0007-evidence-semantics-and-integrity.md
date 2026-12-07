@@ -4,7 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 2026-12-06 |
-| Updated | 2026-12-07: Phase 0B record (semantic rules, sensor contract); status unchanged until the owner confirms |
+| Updated | 2026-12-07: Phase 0B record (semantic rules, sensor contract); Phase 1A addendum (sequence semantics); status unchanged until the owner confirms |
 | Deciders | Daniel Amoako Kodua (product owner); proposed by the Claude Code initialization session |
 | Finalize in | Phase 0B (semantics and draft contract), Phase 2A (canonicalization, hashing, signing) |
 | Related | [`CLAUDE.md`](../../CLAUDE.md) section 8; [API conventions, section 9](../api/conventions.md#9-evidence-contract-v1-draft-field-list); [threat model](../security/threat-model.md); [SRS-AF-001](../srs/SRS-AF-001.md) FR-EVD-*, FR-FOR-*, FR-INV-*, NFR-FOR-* |
@@ -96,6 +96,18 @@ Phase 0B produced no forensic evidence. It fixed the semantic rules that later e
 - **Compatibility.** A released contract version is a frozen snapshot; within a major version only annotations and new optional fields may change, enforced by the contract drift check (NFR-EVD-001, DEC-0B-09).
 
 Left open for 2A, unchanged: canonical form, domain tags, hashing, signatures, key hierarchy, rotation and golden vectors, and the evidence-envelope draft schema and fixture (FR-EVD-001, moved from 0B by REC-0B-01 because a fixture's `content_hash` depends on the canonical form).
+
+## Addendum: sequence semantics (Phase 1A, 2026-12-07)
+
+Phase 1A implemented sensor-side sequencing (`native/forge-sensor/include/agentforge/sensor/sequence.hpp`, FR-SEN-018). These rules hold for every sensor stream and are the input the 2A hash chains build on:
+
+- **Stream.** A stream is (`collector_id`, `boot_id`, `stream_epoch`). Ordering, gaps and duplicates are defined only within one stream; two streams are never compared by sequence number.
+- **Numbering.** The first event of a stream is number 1; each later accepted event gets the previous number plus one. Zero is never issued and is classified `invalid` when observed. Numbers never wrap: after 2^64 - 1 the stream fails with `sequence_exhausted` and a new epoch must start.
+- **What gets a number.** Only events the sensor accepted: parsed, normalized and in scope. Records rejected by the parser, failed normalizations and out-of-scope events are counted in health but never numbered, so they never appear as gaps. Numbers are assigned before the bounded queue (DEC-1A-04), so a queue discard, a sink failure or an event undrained at shutdown shows downstream as a gap.
+- **Epochs.** A restart of the pipeline and a change of boot ID each start a new epoch (the epoch value increases; a boot change also restarts monotonic time). The first health snapshot of an epoch reports the previous epoch's last number when it is known, so a reader can tell "nothing was lost at the boundary" from "the tail of the previous epoch is unknown".
+- **Classification.** An observer classifies each number as `in_order`, `gap` (a range opens), `duplicate`, `out_of_order` (a late number fills part of an open gap), `stale` (below the range still remembered: duplicate and late cannot be told apart) or `invalid`. Memory is bounded per stream (open gap ranges) and in streams; ranges forgotten at the limit are counted, never silently dropped.
+- **Meaning of a gap.** A gap shows that events may be missing. It never shows which events, how many were really lost before acceptance, or why. Losses before acceptance (in the kernel ring buffer, or records a source drops) are reported through source counters and health, not through sequence numbers.
+- **Sequence is not time.** Sequence order is acceptance order within a stream. It is not a global order and does not replace monotonic or UTC time; a clock skew or UTC jump never changes sequence numbers (FR-SEN-017).
 
 ## Follow-ups
 

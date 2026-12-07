@@ -345,8 +345,8 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 # Mac sanitizers were BLOCKED on macOS 26.5.1 in 0B (REC-0B-08): recheck once; if still blocked, use the lab commands below
 cmake --preset asan && cmake --build --preset asan && ctest --preset asan
 cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan -R 'Queue|Pipeline'
-cmake --preset release -DAGENTFORGE_BUILD_BENCHMARKS=ON && cmake --build --preset release
-./build/release/native/forge-sensor/bench/bench_pipeline --benchmark_repetitions=5   # placeholder path
+cmake --preset bench && cmake --build --preset bench    # Release plus the 'benchmarks' vcpkg feature
+./build/bench/native/forge-sensor/bench/forge_sensor_bench --benchmark_repetitions=5 --benchmark_report_aggregates_only=true
 pnpm --filter @agentforge/contracts test
 
 # Lab (local session only; replace placeholders)
@@ -363,13 +363,13 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
   'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && rm -rf build/asan && timeout 3600 sh -c "CC=clang-18 CXX=clang++-18 cmake --preset asan && cmake --build --preset asan --parallel 1 && setarch \"\$(uname -m)\" -R ctest --preset asan"; echo "exit=$?"'
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
   'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && rm -rf build/tsan && timeout 3600 sh -c "CC=clang-18 CXX=clang++-18 cmake --preset tsan && cmake --build --preset tsan --parallel 1 && setarch \"\$(uname -m)\" -R ctest --preset tsan"; echo "exit=$?"'
-# Lab fuzzing: add a `fuzz` configure and build preset that inherits `dev` (vcpkg toolchain, Ninja, compile commands)
-# and sets AGENTFORGE_ENABLE_FUZZING=ON; a bare `cmake -B` would miss the vcpkg toolchain and fail to find GoogleTest
+# Lab fuzzing: the `fuzz` preset inherits `dev` and adds AGENTFORGE_ENABLE_FUZZING=ON with ASan and UBSan.
+# New inputs go to a scratch directory first, never into the checked-in corpus.
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && rm -rf build/fuzz && timeout 900 sh -c "CC=clang-18 CXX=clang++-18 cmake --preset fuzz && cmake --build --preset fuzz --parallel 1 && setarch \"\$(uname -m)\" -R ./build/fuzz/native/forge-sensor/fuzz/fuzz_raw_event_parser -max_total_time=60 native/forge-sensor/fuzz/corpus/raw_event"; echo "exit=$?"'
+  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && rm -rf build/fuzz && timeout 900 sh -c "CC=clang-18 CXX=clang++-18 cmake --preset fuzz && cmake --build --preset fuzz --parallel 1 && scratch=\$(mktemp -d) && setarch \"\$(uname -m)\" -R ./build/fuzz/native/forge-sensor/fuzz/fuzz_raw_event_parser -max_total_time=60 \$scratch native/forge-sensor/fuzz/corpus/raw_event"; echo "exit=$?"'
 ```
 
-Paths under `build/` are placeholders until the targets exist; correct them in this prompt and `DEVELOPMENT.md` once known, and record the `fuzz` preset in `DEVELOPMENT.md` and `linux-validation.md`.
+Paths were corrected after 1A created the targets (REC-1A-01): the benchmark binary is `build/bench/native/forge-sensor/bench/forge_sensor_bench`; the fuzzers are `build/fuzz/native/forge-sensor/fuzz/fuzz_<harness>` for `raw_event_parser`, `config_loader` and `fixture_loader`. `DEVELOPMENT.md` section 11.5 and `linux-validation.md` record both presets.
 
 ## 17. CI, documentation and traceability updates
 

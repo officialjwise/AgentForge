@@ -2,14 +2,14 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-07 (local Mac session, Phase 0B; owner decisions, the hosted CI cause and the Phase 1A start recorded) |
+| Last updated | 2026-12-07 (local Mac session, Phase 1A ForgeSensor portable core) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Current phase | **0B, engineering foundation** ([prompt](../../prompts/00-engineering-foundation.md)), authorized by Daniel on 2026-12-07 (DEC-0B-01) |
-| Phase status | **In progress**. The implementation and local validation are complete on branch `chore/phase-0b-engineering-foundation`. [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3) against `main` stays open until hosted CI passes (DEC-0B-05). Hosted CI is **BLOCKED** by a GitHub organization billing restriction that Daniel confirmed on 2026-12-07 (REC-0B-12). After the merge the status becomes Implemented; Verified also needs a green CI run on the merged revision. Daniel approved the Phase 1 plan on 2026-12-07 (DEC-0B-15) |
+| Current phase | **1A, ForgeSensor portable core** ([prompt](../../prompts/01a-sensor-portable-core.md)), authorized by Daniel on 2026-12-07 (DEC-0B-15) |
+| Phase status | **In progress: implementation and Mac and lab validation complete; not merged.** Branch `feat/forgesensor-portable-core`, stacked on the 0B branch (DEC-0B-16), with its pull request against `chore/phase-0b-engineering-foundation` ([PR #5](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/5)). Hosted CI is **BLOCKED** by a GitHub organization billing restriction (REC-0B-12), so nothing merges. 0B ([PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3)) is also still open for the same reason |
 | Previous phase | 0A, public website: merged through [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) (`8f61f43`) and [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) (`fed0522`, merged by Daniel at 02:38:44 UTC on 2026-12-07). Daniel reports the website is deployed on Vercel from a separate repository (REC-0B-10) |
-| Next phase | 1A, ForgeSensor portable core ([prompt](../../prompts/01a-sensor-portable-core.md)), authorized by Daniel on 2026-12-07 (DEC-0B-15). It starts in a fresh local session (`opus`, `high` effort) on `feat/forgesensor-portable-core`, cut from the tip of `chore/phase-0b-engineering-foundation`, with its pull request against that branch (DEC-0B-16). It does not build on [PR #4](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/4). Start instructions: the handoff's last addendum, "Phase 1A start" |
-| Latest handoff | [2026-12-07-phase-0b-engineering-foundation.md](handoffs/2026-12-07-phase-0b-engineering-foundation.md) |
-| Evidence | [docs/evidence/phase-0b/README.md](../evidence/phase-0b/README.md) |
+| Next phase | 1B, Linux eBPF process exec and exit adapter ([prompt](../../prompts/01b-linux-ebpf-process-events.md)), **not started**. It needs Daniel's go-ahead and his presence for every privileged lab step; it branches from the 1A tip (DEC-0B-16) |
+| Latest handoff | [2026-12-07-phase-1a-portable-core.md](handoffs/2026-12-07-phase-1a-portable-core.md) (the 0B handoff and its addenda remain the record for 0B) |
+| Evidence | [docs/evidence/phase-1a/README.md](../evidence/phase-1a/README.md); 0B: [docs/evidence/phase-0b/README.md](../evidence/phase-0b/README.md) |
 | Related | [roadmap.md](roadmap.md), [implementation-status.md](implementation-status.md), [decisions.md](decisions.md), [PHASE-INDEX.md](../../prompts/PHASE-INDEX.md), [SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md) |
 
 Status vocabulary follows [SESSION-PROTOCOL.md section 9.1](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records): Planned, In progress, Implemented, Verified, Blocked.
@@ -31,34 +31,41 @@ On branch `chore/phase-0b-engineering-foundation` (Phase 0B, not yet merged):
 - CI jobs for licenses, native format, lint, Linux builds, sanitizers, integration compile and the script. All actions are pinned by commit SHA.
 - Updated SRS (0.2), ADR-0006 to ADR-0009, threat model (0.2), traceability matrix, Linux validation and development guides, support matrix and third-party notices.
 
+On branch `feat/forgesensor-portable-core` (Phase 1A, stacked on 0B, not yet merged):
+
+- `native/forge-sensor`: the six interfaces (`EventSource`, `Normalizer`, `EventSink`, `Clock`, `WorkloadResolver`, `HealthReporter`) with portable implementations; wire layout v1 shared by C and C++ and a bounds-checked, allocation-free parser; normalizer; sequencer and tracker; bounded queue; two-thread pipeline; health snapshots; strict configuration. The mock source is now the separate library `agentforge::sensor_mock` with a deterministic fault plan. 164 tests (163 under ThreadSanitizer), three libFuzzer harnesses, microbenchmarks.
+- `packages/contracts`: process event 1.1 and health 1.0 with released snapshots, golden stream and health fixture; 90 contract tests.
+- CI jobs `native-fuzz-smoke` and `native-bench-build`, and a portability check; not run (billing).
+- SRS 0.4 (13 new requirements), threat model 0.3 (section 10A), ADR-0007 sequence addendum, API conventions section 4.8, traceability, decisions DEC-1A-01 to DEC-1A-16.
+
 Nothing else is implemented. There is no eBPF program, kernel collection, live evidence, service, database, model call, MCP server, infrastructure, billing, identity or deployment from this repository.
 
-## 2. Phase 0B gate checklist
+## 2. Phase 1A gate checklist
 
-From [prompt section 18](../../prompts/00-engineering-foundation.md). Commands and exit codes: [evidence record](../evidence/phase-0b/README.md).
+From [prompt section 18](../../prompts/01a-sensor-portable-core.md). Commands, commits and exit codes: [evidence record](../evidence/phase-1a/README.md). The 0B checklist is in the [0B handoff](handoffs/2026-12-07-phase-0b-engineering-foundation.md); its open items (hosted CI, PR #3 merge, LLDB launch) are unchanged.
 
-| Gate item | Result | Notes |
+| Item (01a section 18) | Status | Evidence |
 |---|---|---|
-| `dev`, `asan` and `release` presets pass from empty build directories on the Mac | `dev` and `release` PASS (31 of 31, 0 warnings); `asan` **BLOCKED** | macOS 26.5.1 sanitizer runtime fault, also seen with a hello-world (REC-0B-08). `tsan` blocked the same way |
-| Linux CI jobs and contract tests pass for the PR head | **BLOCKED** | GitHub organization billing restriction, confirmed by Daniel on 2026-12-07 (REC-0B-12). Every run ends in `startup_failure` before any job starts (REC-0A-11); PR #3's runs for `4f431c7` (11:04 UTC) ended the same way, with zero jobs. `native-macos` is manual-dispatch only and also cannot start. No CI result exists, passing or failing |
-| Lab: non-root build and test of the exact commit with `--parallel 1` | PASS | Commits `6a2e88a` and `5ea4878` (the last code commit): `ci-linux` (GCC 13.3.0 and Clang 18.1.3), `linux-integration`, `asan` and `tsan`, 31 of 31 each, 0 warnings, no sanitizer report |
-| Script tests on macOS and Linux | PASS on the Mac (181) and in the lab (180, shellcheck skipped); Linux CI BLOCKED (billing) | Includes default-mode safety and every generate-mode path test |
-| Script default mode on the Mac and in the lab | PASS | Lab exit 0 (portable and eBPF build ready); Mac exit 1 (eBPF unsupported by design) |
-| C++ and TypeScript agree on every fixture; fixtures are `synthetic_fixture` | PASS | Both suites read the same `expectations.json` |
-| VS Code: clangd only, tasks match the documented commands, LLDB launch on the Mac | Configuration PASS (inspection); LLDB launch **NOT RUN** | Needs a manual check by Daniel |
-| No secrets; `.gitignore` covers build trees, `compile_commands.json`, `vcpkg_installed/`, `vmlinux.h` | PASS | Local scan of the working tree and all 17 commits: 0 matches; seeded key detected in a scratch repository. Pattern-based scanner accepted provisionally (AR-0B-01) |
-| SRS, ADR-0006 to ADR-0009, threat model 0.2, traceability, support matrix | Done | ADRs stay Proposed until Daniel confirms them |
-| Live kernel capability recorded as unverified; reference smoke tests cited as owner-reported only | Done | No BPF program built, loaded or attached in 0B |
-| Phase 1 plan presented and approved | PASS: approved by Daniel on 2026-12-07; 1A authorized (DEC-0B-15) | [Handoff](handoffs/2026-12-07-phase-0b-engineering-foundation.md), section 13 and its addendum |
-| PR merged with merge SHA recorded | **Open** | [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3), no conflicts with `main`; kept open until hosted CI passes (DEC-0B-05), which is BLOCKED by billing (REC-0B-12) |
+| Six interfaces with documented responsibilities | PASS | `native/forge-sensor/include/agentforge/sensor/*.hpp`, [sensor README](../../native/forge-sensor/README.md) |
+| Wire layout compiles as C and C++ with static assertions | PASS (Mac Apple Clang; lab GCC 13.3.0 and Clang 18.1.3) | `raw_event_v1.h`, C translation unit in the test build, `0cf91a5` |
+| Unit tests pass on macOS and Linux (GCC and Clang) | PASS locally and in the lab (164 of 164); hosted CI BLOCKED (billing) | Mac `dev` and `bench`, lab `ci-linux` both compilers, `0cf91a5` |
+| Property tests and privacy marker test | PASS | Part of the 164; `property_test.cpp`, `privacy_test.cpp` |
+| ASan, UBSan, TSan | PASS in the lab (`setarch -R`, Clang 18; 164 and 163 tests, 0 reports); Mac BLOCKED (REC-0B-08); hosted CI BLOCKED | Evidence record section 4 |
+| Fuzz targets bounded runs; corpus replay everywhere | PASS in the lab (3 × 60 s, 0 crashes); corpus replay PASS on Mac and lab; CI `native-fuzz-smoke` BLOCKED | Evidence record section 5 |
+| Golden output byte-identical and schema-valid in Vitest | PASS (Mac and lab native; Vitest in `pnpm check`) | `GoldenStream.*`, `packages/contracts` tests |
+| Benchmarks recorded with methodology | PASS (Mac and lab, labeled portable microbenchmarks) | Evidence record section 6, `mac-bench.json`, `lab-bench.json` |
+| Lab non-root run on the exact commit, cleanup checklist | PASS on `0cf91a5`; checklist complete except VM power-off (Daniel's decision) | Evidence record sections 4 and 10 |
+| No Linux headers in portable targets | PASS (Mac build; `scripts/check-native-portability.sh` exit 0, and 1 on a planted header) | Evidence record section 3 |
+| Docs, contracts, threat model, traceability, changelog; PR merged with SHA | Docs PASS; **PR open, not merged: BLOCKED** by hosted CI billing ([PR #5](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/5)) | This file, the [handoff](handoffs/2026-12-07-phase-1a-portable-core.md) |
 
 ## 3. What happens next
 
 1. **Hosted CI is BLOCKED** by the organization billing restriction (REC-0B-12). When Daniel restores billing, a session re-runs CI on the head of [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3), fixes any failing job in the same pull request, and merges it with a merge commit once every required job passes on that exact head. The stacked pull requests then follow bottom-up, each retargeted to `main` and green on its own exact head first (DEC-0B-16).
 2. **Development continues meanwhile on stacked branches** (DEC-0B-16; temporary note in [SESSION-PROTOCOL.md section 8.1](../../prompts/SESSION-PROTOCOL.md#81-branches-and-commits)). New work branches from the tip of `chore/phase-0b-engineering-foundation`, or from the open branch it depends on, and its pull request targets that branch. Nothing merges until CI runs. The Mac and `agentforge-lab` remain the build, test and validation environments, and every lab run cites an exact commit SHA.
-3. **Phase 1A** ([prompts/01a-sensor-portable-core.md](../../prompts/01a-sensor-portable-core.md)) is authorized (DEC-0B-15). It starts in a fresh local session (`opus`, `high` effort) on `feat/forgesensor-portable-core`, cut from the 0B tip, with its pull request against `chore/phase-0b-engineering-foundation`, as a sibling of PR #4. It does not branch from, merge or cherry-pick PR #4, whose requirements are not 1A's. The 0B session does not start it; the [handoff's last addendum](handoffs/2026-12-07-phase-0b-engineering-foundation.md#addendum-2026-12-07-phase-1a-start) has the start instruction.
-4. **Requirements amendment** for integrated project management and AI team collaboration: SRS 0.3 adds ten Planned requirements (FR-LIF-007 to FR-LIF-012, FR-AUT-006, FR-WAP-004, FR-EXT-004, NFR-SEC-006; REC-0B-14) in [PR #4](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/4) from branch `docs/srs-pm-collaboration`, stacked beside 1A on the 0B branch. Daniel approved them on 2026-12-07 (DEC-0B-17), and the affected prompts (07d, 10b, 11a, 11b) were aligned in the same pull request. OD-16 stays open. PR #4 merges after PR #3, retargeted to `main`, once CI passes on its exact head.
-5. Daniel's other open items stay in [decisions.md](decisions.md#open-owner-decisions): the move of FR-EVD-001 to 2A (REC-0B-01), SRS approval (OD-01), the ADR statuses, a dedicated secret scanner (AR-0B-01) and the macOS CI cadence.
+3. **Phase 1A is implemented and validated, not merged** (this session). Its pull request ([PR #5](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/5)) targets `chore/phase-0b-engineering-foundation` and stays open until hosted CI runs. When CI runs again, it merges after PR #3 and PR #4 per DEC-0B-16: retarget to `main`, merge `main` in, resolve the expected conflicts in `current.md`, the traceability matrix, the SRS counts, `CHANGELOG.md` and the decision log by keeping both sides (REC-1A-05), and merge only when CI passes on that head.
+4. **Phase 1B** ([prompts/01b-linux-ebpf-process-events.md](../../prompts/01b-linux-ebpf-process-events.md)) waits for Daniel. It branches from the 1A tip and its pull request targets `feat/forgesensor-portable-core`. It is the first privileged lab work: each `sudo` step needs Daniel present. Start instruction: last section of the [1A handoff](handoffs/2026-12-07-phase-1a-portable-core.md).
+5. **Requirements amendment** for integrated project management and AI team collaboration: [PR #4](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/4) from branch `docs/srs-pm-collaboration`, stacked beside 1A on the 0B branch. Daniel approved its ten requirements on 2026-12-07 (DEC-0B-17, recorded in PR #4), and the affected prompts (07d, 10b, 11a, 11b) were aligned in the same pull request. OD-16 stays open. It merges after PR #3, retargeted to `main`, once CI passes on its exact head.
+6. Daniel's other open items stay in [decisions.md](decisions.md#open-owner-decisions): the move of FR-EVD-001 to 2A (REC-0B-01), SRS approval (OD-01), the ADR statuses (now including the ADR-0007 sequence addendum), whether the exec filename ever enters the contract (DEC-1A-03), powering off `agentforge-lab`, a dedicated secret scanner (AR-0B-01) and the macOS CI cadence.
 
 ## 4. Active blockers and constraints
 
@@ -68,8 +75,9 @@ From [prompt section 18](../../prompts/00-engineering-foundation.md). Commands a
 | Distributing an artifact that contains libvips (`@img/sharp-libvips-*`, LGPL-3.0-or-later): a container image, desktop or server bundle | Constraint attached to the approval (DEC-0B-14) | An LGPL compliance review before any such artifact goes to anyone outside J-Wise Tech Solutions. The other license exceptions are approved without conditions; the npm license check passes at `b73bbd5` |
 | Mac sanitizer presets | Blocked (macOS 26.5.1 toolchain) | Recheck after the next macOS or Command Line Tools update; the lab and CI cover sanitizers |
 | Live kernel validation of AgentForge code | Not applicable yet: no BPF program exists | Phase 1B in the lab, with owner authorization for privileged steps |
+| `agentforge-lab` power state | Running: started headless by the 1A session for its non-root runs | Daniel decides when to power it off (`ssh -t agentforge-lab 'sudo poweroff'`, then `VBoxManage list runningvms`) |
 | `--generate-vmlinux` in the lab | Not run; needs owner authorization | Phase 1B |
-| Existing Coolify production VPS | Excluded; not accessed in this session | None |
+| Existing Coolify production VPS | Excluded; not accessed in the 0B or 1A sessions | None |
 
 ## 5. Open owner decisions
 

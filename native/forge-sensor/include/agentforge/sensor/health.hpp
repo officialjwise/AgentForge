@@ -1,0 +1,135 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "agentforge/sensor/bounded_queue.hpp"
+#include "agentforge/sensor/error.hpp"
+#include "agentforge/sensor/event.hpp"
+#include "agentforge/sensor/event_source.hpp"
+#include "agentforge/sensor/ids.hpp"
+#include "agentforge/sensor/wire/parser.hpp"
+
+/// Sensor health contract v1 (draft; Phase 1D finalizes the transport fields).
+///
+/// Mirrors packages/contracts/schemas/sensor/health.v1.schema.json. A health snapshot reports
+/// what the sensor observes, what it cannot observe and every loss it counted, so that no loss is
+/// silent.
+namespace agentforge::sensor {
+
+inline constexpr std::string_view kHealthSchemaId = "agentforge.sensor.health";
+inline constexpr std::uint32_t kHealthSchemaMajor = 1;
+inline constexpr std::uint32_t kHealthSchemaMinor = 0;
+
+enum class HealthState : std::uint8_t { starting, running, degraded, stopping, stopped, failed };
+
+inline constexpr std::array<std::string_view, 6> kHealthStateNames{
+    "starting", "running", "degraded", "stopping", "stopped", "failed"};
+
+/// Why a sensor is degraded. Several may hold at once; listed in declaration order.
+enum class DegradedReason : std::uint8_t {
+  /// A hook is not attached (unsupported, failed or not attempted).
+  hook_unavailable,
+  /// The source reported records it lost before delivery.
+  source_loss,
+  /// Records were rejected by the source or the parser.
+  malformed_records,
+  /// Records could not be normalized.
+  normalization_failures,
+  /// The queue discarded events.
+  queue_overflow,
+  /// The sink rejected events or failed.
+  sink_failures,
+  /// Events were still queued when the drain deadline passed.
+  undrained_at_shutdown,
+  /// The stream used up its sequence numbers.
+  sequence_exhausted,
+};
+
+inline constexpr std::array<std::string_view, 8> kDegradedReasonNames{
+    "hook_unavailable", "source_loss",   "malformed_records",     "normalization_failures",
+    "queue_overflow",   "sink_failures", "undrained_at_shutdown", "sequence_exhausted"};
+
+[[nodiscard]] std::string_view to_string(HealthState state) noexcept;
+[[nodiscard]] std::string_view to_string(DegradedReason reason) noexcept;
+
+struct ParserCounters {
+  std::uint64_t accepted{0};
+  std::uint64_t rejected{0};
+  /// Rejections per wire::ParseErrorCode, in declaration order.
+  std::array<std::uint64_t, wire::kParseErrorCodeNames.size()> rejected_by_code{};
+
+  friend bool operator==(const ParserCounters&, const ParserCounters&) = default;
+};
+
+struct NormalizerCounters {
+  std::uint64_t normalized{0};
+  /// Out of scope (resolver): not collected by design, not loss.
+  std::uint64_t filtered{0};
+  std::uint64_t failed{0};
+
+  friend bool operator==(const NormalizerCounters&, const NormalizerCounters&) = default;
+};
+
+struct SinkCounters {
+  std::uint64_t submitted{0};
+  std::uint64_t accepted{0};
+  /// Submitted but not accepted, including every event of a failed submission.
+  std::uint64_t rejected{0};
+  std::uint64_t failed_submissions{0};
+  std::uint64_t failed_flushes{0};
+
+  friend bool operator==(const SinkCounters&, const SinkCounters&) = default;
+};
+
+/// Counters for one pipeline run (one stream epoch), plus totals that reconcile:
+///   source.received = parser.rejected + parser.accepted
+///   parser.accepted = normalizer.filtered + normalizer.failed + normalizer.normalized
+///   normalizer.normalized = sequenced + sequence_exhausted_drops
+///   sequenced = queue.pushed + queue.dropped_newest + queue.block_timeouts + queue.rejected_closed
+///   queue.pushed = queue.popped + queue.dropped_oldest + queue.cleared + queue.depth
+///   queue.popped = sink.submitted
+struct StageCounters {
+  SourceCounters source;
+  ParserCounters parser;
+  NormalizerCounters normalizer;
+  std::uint64_t sequenced{0};
+  std::uint64_t sequence_exhausted_drops{0};
+  QueueCounters queue;
+  SinkCounters sink;
+  std::uint64_t source_poll_errors{0};
+
+  friend bool operator==(const StageCounters&, const StageCounters&) = default;
+};
+
+struct HealthSnapshot {
+  std::string collector_id;
+  BootId boot_id;
+  std::uint64_t stream_epoch{0};
+  SourceKind source_kind{SourceKind::synthetic_fixture};
+  HealthState state{HealthState::starting};
+  std::vector<DegradedReason> degraded_reasons;
+  std::vector<HookReport> hooks;
+  StageCounters counters;
+  /// Last sequence number assigned in this epoch, or nullopt before the first.
+  std::optional<std::uint64_t> last_sequence;
+  /// Last sequence number of the previous epoch of this pipeline, or nullopt.
+  std::optional<std::uint64_t> previous_epoch_last_sequence;
+  std::optional<std::string> config_version;
+  /// Monotonic nanoseconds since the run started (clock domain of the sensor clock).
+  std::uint64_t uptime_ns{0};
+  /// Set when the state is failed.
+  std::optional<Error> error;
+
+  friend bool operator==(const HealthSnapshot&, const HealthSnapshot&) = default;
+};
+
+/// Contract JSON of a snapshot as one line, without the trailing newline; deterministic.
+[[nodiscard]] std::string to_json_line(const HealthSnapshot& snapshot);
+
+}  // namespace agentforge::sensor

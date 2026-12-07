@@ -1,12 +1,13 @@
 #pragma once
 
 #include <array>
-#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+
+#include "agentforge/sensor/ids.hpp"
 
 /// Sensor process event contract v1 (draft, Phase 0B).
 ///
@@ -17,7 +18,9 @@ namespace agentforge::sensor {
 
 inline constexpr std::string_view kProcessEventSchemaId = "agentforge.sensor.process_event";
 inline constexpr std::uint32_t kProcessEventSchemaMajor = 1;
-inline constexpr std::uint32_t kProcessEventSchemaMinor = 0;
+/// Newest minor version this library reads and writes. Readers of fixtures still apply the 1.0
+/// rules to records that declare 1.0 (fixture_loader.hpp).
+inline constexpr std::uint32_t kProcessEventSchemaMinor = 1;
 
 /// Limit of process.comm, in bytes of UTF-8 (not characters).
 inline constexpr std::size_t kMaxCommBytes = 16;
@@ -30,6 +33,11 @@ inline constexpr std::array<std::string_view, 15> kProcessEventFieldNames{
     "schema",  "schema_version", "event_type", "source_kind",  "collector_id",
     "boot_id", "stream_epoch",   "sequence",   "monotonic_ns", "observed_time_utc",
     "process", "parent",         "cgroup_id",  "exit_code",    "synthetic_workload_id"};
+/// Optional top-level fields added in 1.1 (Phase 1A). A 1.1 writer sends each one, with an
+/// explicit null when the value is unknown; a record that declares 1.0 never contains them.
+inline constexpr std::array<std::string_view, 3> kProcessEventV11FieldNames{
+    "workload", "config_version", "time_uncertainty_ns"};
+inline constexpr std::array<std::string_view, 2> kWorkloadFieldNames{"id", "resolution_method"};
 inline constexpr std::array<std::string_view, 4> kProcessInfoFieldNames{"pid", "start_time_ns",
                                                                         "uid", "comm"};
 inline constexpr std::array<std::string_view, 2> kProcessRefFieldNames{"pid", "start_time_ns"};
@@ -50,37 +58,6 @@ inline constexpr std::array<std::string_view, 3> kSourceKindNames{"synthetic_fix
 [[nodiscard]] std::optional<EventType> parse_event_type(std::string_view text) noexcept;
 [[nodiscard]] std::optional<SourceKind> parse_source_kind(std::string_view text) noexcept;
 
-/// Kernel boot identifier: a UUID whose text form is canonical lowercase 8-4-4-4-12.
-class BootId {
- public:
-  static constexpr std::size_t kTextLength = 36;
-  static constexpr std::size_t kByteLength = 16;
-
-  /// The all-zero identifier.
-  BootId() = default;
-
-  /// Accepts only the canonical lowercase text form.
-  [[nodiscard]] static std::optional<BootId> parse(std::string_view text) noexcept;
-  [[nodiscard]] std::string to_string() const;
-  [[nodiscard]] const std::array<std::uint8_t, kByteLength>& bytes() const noexcept {
-    return bytes_;
-  }
-
-  friend auto operator<=>(const BootId&, const BootId&) = default;
-
- private:
-  std::array<std::uint8_t, kByteLength> bytes_{};
-};
-
-/// Identifies a process across PID reuse: (pid, start_time_ns, boot_id).
-struct ProcessKey {
-  std::uint32_t pid{};
-  std::uint64_t start_time_ns{};
-  BootId boot_id;
-
-  friend auto operator<=>(const ProcessKey&, const ProcessKey&) = default;
-};
-
 struct ProcessInfo {
   std::uint32_t pid{};
   std::uint64_t start_time_ns{};
@@ -100,8 +77,9 @@ struct ProcessRef {
 
 /// One process event, contract v1. std::nullopt always means unknown.
 struct ProcessEventV1 {
-  /// Minor version the record declared (1.x). Fields unknown to 1.0 are not represented here.
-  std::uint32_t schema_minor{kProcessEventSchemaMinor};
+  /// Minor version the record declared (1.x). The fixture reader keeps the 1.0 fields only; 1.1
+  /// fields of normalized events live in NormalizedEvent (normalized_event.hpp).
+  std::uint32_t schema_minor{0};
   EventType event_type{EventType::process_exec};
   /// Defaults to the non-live label; only a kernel adapter may set live_kernel.
   SourceKind source_kind{SourceKind::synthetic_fixture};

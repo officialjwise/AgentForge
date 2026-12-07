@@ -181,7 +181,6 @@ function readLine(bytes: Uint8Array, line: number, validate: ValidateFunction, o
     return;
   }
 
-  const record = header.minor > 0 ? stripUnknown(parsed, line, out.ignoredFields) : parsed;
   const errors = new Map<string, ReaderError>();
   const keep = (candidate: ReaderError) => {
     const existing = errors.get(candidate.field);
@@ -190,6 +189,13 @@ function readLine(bytes: Uint8Array, line: number, validate: ValidateFunction, o
       errors.set(candidate.field, candidate);
     }
   };
+  // This is a 1.0 reader: fields of later minors are ignored in records that declare a later
+  // minor, and are unknown fields in a 1.0 record (as the C++ reader reports them), even though
+  // the current schema describes them.
+  const record =
+    header.minor > 0
+      ? stripUnknown(parsed, line, out.ignoredFields)
+      : rejectUnknown(parsed, line, keep);
 
   if (!validate(record)) {
     for (const ajvError of validate.errors ?? []) {
@@ -250,6 +256,20 @@ function stripUnknown(record: JsonObject, line: number, ignored: IgnoredField[])
     } else {
       copy[key] = value;
     }
+  }
+  return copy;
+}
+
+/** Removes top-level fields that a 1.0 reader does not know, reporting each as unknown_field. */
+function rejectUnknown(
+  record: JsonObject,
+  line: number,
+  report: (failure: ReaderError) => void,
+): JsonObject {
+  const copy: JsonObject = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (TOP_LEVEL_FIELDS.has(key)) copy[key] = value;
+    else report(error(line, key, "unknown_field", "unknown field in a 1.0 record"));
   }
   return copy;
 }

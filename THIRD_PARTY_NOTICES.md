@@ -62,12 +62,13 @@ and are not distributed with AgentForge. The owner approved their exceptions in
 `scripts/license-policy.json` on 2026-12-07 (DEC-0B-14), together with the conditional one for
 `@img/sharp-libvips-*` (LGPL-3.0-or-later).
 
-## Native dependencies (Phase 0B, from vcpkg at baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31`)
+## Native dependencies (Phase 0B and 1A, from vcpkg at baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31`)
 
 | Component | Version | License | Use |
 |---|---|---|---|
 | nlohmann-json | 3.12.0 (port revision 2) | MIT | JSON parsing in the `forge-sensor` fixture loader; compiled into the `agentforge_sensor` static library. Its notice must accompany any binary that contains it |
 | GoogleTest | 1.18.0 | BSD-3-Clause | Native unit tests only; not part of any shipped binary |
+| Google Benchmark | 1.10.0 | Apache-2.0 | Phase 1A micro-benchmarks only (`benchmarks` vcpkg feature, `bench` preset); not part of any shipped binary |
 | vcpkg-cmake, vcpkg-cmake-config | 2026-11-09, 2026-07-21 | MIT | vcpkg build helpers; not shipped |
 
 CI uploads the SPDX documents that vcpkg writes for these ports (`vcpkg.spdx.json`) as the

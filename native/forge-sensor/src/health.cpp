@@ -1,0 +1,195 @@
+#include "agentforge/sensor/health.hpp"
+
+#include <cstddef>
+#include <exception>
+#include <iostream>
+#include <mutex>
+#include <ostream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "agentforge/sensor/health_reporter.hpp"
+#include "json_text.hpp"
+
+namespace agentforge::sensor {
+namespace {
+
+template <typename Enum, std::size_t Size>
+std::string_view name_of(Enum value, const std::array<std::string_view, Size>& names) noexcept {
+  const auto index = static_cast<std::size_t>(value);
+  return index < names.size() ? names[index] : std::string_view{"unknown"};
+}
+
+void write_queue(detail::JsonObjectWriter& counters, const QueueCounters& queue) {
+  detail::JsonObjectWriter writer(counters.key("queue"));
+  writer.decimal("capacity", queue.capacity);
+  writer.decimal("depth", queue.depth);
+  writer.decimal("high_watermark", queue.high_watermark);
+  writer.decimal("pushed", queue.pushed);
+  writer.decimal("popped", queue.popped);
+  writer.decimal("dropped_newest", queue.dropped_newest);
+  writer.decimal("dropped_oldest", queue.dropped_oldest);
+  writer.decimal("block_timeouts", queue.block_timeouts);
+  writer.decimal("rejected_closed", queue.rejected_closed);
+  writer.decimal("cleared", queue.cleared);
+  writer.finish();
+}
+
+void write_counters(detail::JsonObjectWriter& record, const StageCounters& counters) {
+  detail::JsonObjectWriter stages(record.key("counters"));
+  {
+    detail::JsonObjectWriter source(stages.key("source"));
+    source.decimal("received", counters.source.received);
+    source.decimal("dropped_at_source", counters.source.dropped_at_source);
+    source.decimal("malformed", counters.source.malformed);
+    source.decimal("poll_errors", counters.source_poll_errors);
+    source.finish();
+  }
+  {
+    detail::JsonObjectWriter parser(stages.key("parser"));
+    parser.decimal("accepted", counters.parser.accepted);
+    parser.decimal("rejected", counters.parser.rejected);
+    detail::JsonObjectWriter by_code(parser.key("rejected_by_code"));
+    for (std::size_t index = 0; index < wire::kParseErrorCodeNames.size(); ++index) {
+      by_code.decimal(wire::kParseErrorCodeNames[index], counters.parser.rejected_by_code[index]);
+    }
+    by_code.finish();
+    parser.finish();
+  }
+  {
+    detail::JsonObjectWriter normalizer(stages.key("normalizer"));
+    normalizer.decimal("normalized", counters.normalizer.normalized);
+    normalizer.decimal("filtered", counters.normalizer.filtered);
+    normalizer.decimal("failed", counters.normalizer.failed);
+    normalizer.finish();
+  }
+  {
+    detail::JsonObjectWriter sequencer(stages.key("sequencer"));
+    sequencer.decimal("sequenced", counters.sequenced);
+    sequencer.decimal("exhausted_drops", counters.sequence_exhausted_drops);
+    sequencer.finish();
+  }
+  write_queue(stages, counters.queue);
+  {
+    detail::JsonObjectWriter sink(stages.key("sink"));
+    sink.decimal("submitted", counters.sink.submitted);
+    sink.decimal("accepted", counters.sink.accepted);
+    sink.decimal("rejected", counters.sink.rejected);
+    sink.decimal("failed_submissions", counters.sink.failed_submissions);
+    sink.decimal("failed_flushes", counters.sink.failed_flushes);
+    sink.finish();
+  }
+  stages.finish();
+}
+
+}  // namespace
+
+std::string_view to_string(HealthState state) noexcept { return name_of(state, kHealthStateNames); }
+
+std::string_view to_string(DegradedReason reason) noexcept {
+  return name_of(reason, kDegradedReasonNames);
+}
+
+std::string_view to_string(HookStatus status) noexcept { return name_of(status, kHookStatusNames); }
+
+std::string to_json_line(const HealthSnapshot& snapshot) {
+  std::string out;
+  out.reserve(2048);
+  detail::JsonObjectWriter record(out);
+  record.string("schema", kHealthSchemaId);
+  record.string("schema_version",
+                std::to_string(kHealthSchemaMajor) + "." + std::to_string(kHealthSchemaMinor));
+  record.string("collector_id", snapshot.collector_id);
+  record.string("boot_id", snapshot.boot_id.to_string());
+  record.decimal("stream_epoch", snapshot.stream_epoch);
+  record.string("source_kind", to_string(snapshot.source_kind));
+  record.string("state", to_string(snapshot.state));
+  {
+    std::string& reasons = record.key("degraded_reasons");
+    reasons.push_back('[');
+    for (std::size_t index = 0; index < snapshot.degraded_reasons.size(); ++index) {
+      if (index > 0) {
+        reasons.push_back(',');
+      }
+      detail::append_json_string(reasons, to_string(snapshot.degraded_reasons[index]));
+    }
+    reasons.push_back(']');
+  }
+  {
+    std::string& hooks = record.key("hooks");
+    hooks.push_back('[');
+    for (std::size_t index = 0; index < snapshot.hooks.size(); ++index) {
+      if (index > 0) {
+        hooks.push_back(',');
+      }
+      detail::JsonObjectWriter hook(hooks);
+      hook.string("name", snapshot.hooks[index].name);
+      hook.string("status", to_string(snapshot.hooks[index].status));
+      hook.string("detail", snapshot.hooks[index].detail);
+      hook.finish();
+    }
+    hooks.push_back(']');
+  }
+  write_counters(record, snapshot.counters);
+  record.optional_decimal("last_sequence", snapshot.last_sequence);
+  record.optional_decimal("previous_epoch_last_sequence", snapshot.previous_epoch_last_sequence);
+  record.optional_string("config_version", snapshot.config_version);
+  record.decimal("uptime_ns", snapshot.uptime_ns);
+  if (snapshot.error.has_value()) {
+    detail::JsonObjectWriter error(record.key("error"));
+    error.string("code", to_string(snapshot.error->code));
+    error.string("message", snapshot.error->message);
+    error.finish();
+  } else {
+    record.null("error");
+  }
+  record.finish();
+  return out;
+}
+
+void RecordingHealthReporter::report(const HealthSnapshot& snapshot) noexcept {
+  try {
+    const std::lock_guard lock(mutex_);
+    if (snapshots_.size() < max_snapshots_) {
+      snapshots_.push_back(snapshot);
+    } else {
+      ++discarded_;
+    }
+  } catch (...) {
+    // Out of memory while recording: the snapshot is lost; report() must not throw.
+    const std::lock_guard lock(mutex_);
+    ++discarded_;
+  }
+}
+
+std::vector<HealthSnapshot> RecordingHealthReporter::snapshots() const {
+  const std::lock_guard lock(mutex_);
+  return snapshots_;
+}
+
+std::size_t RecordingHealthReporter::discarded() const {
+  const std::lock_guard lock(mutex_);
+  return discarded_;
+}
+
+void LogHealthReporter::report(const HealthSnapshot& snapshot) noexcept {
+  const std::lock_guard lock(mutex_);
+  try {
+    output_ << to_json_line(snapshot) << '\n';
+    output_.flush();
+    if (!output_) {
+      ++write_failures_;
+      output_.clear();
+    }
+  } catch (...) {
+    ++write_failures_;
+  }
+}
+
+std::size_t LogHealthReporter::write_failures() const {
+  const std::lock_guard lock(mutex_);
+  return write_failures_;
+}
+
+}  // namespace agentforge::sensor

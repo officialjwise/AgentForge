@@ -1,5 +1,5 @@
 /**
- * Sensor process event contract v1 (draft, Phase 0B).
+ * Sensor process event contract v1.1 (draft; 1.0 in Phase 0B, optional 1.1 fields in Phase 1A).
  *
  * Mirrors `schemas/sensor/process-event.v1.schema.json`, which is the source of truth. The native
  * mirror is `native/forge-sensor/include/agentforge/sensor/event.hpp`; tests in both languages
@@ -8,7 +8,7 @@
 
 export const PROCESS_EVENT_SCHEMA_ID = "agentforge.sensor.process_event";
 export const PROCESS_EVENT_SCHEMA_MAJOR = 1;
-export const PROCESS_EVENT_SCHEMA_MINOR = 0;
+export const PROCESS_EVENT_SCHEMA_MINOR = 1;
 export const PROCESS_EVENT_V1_SCHEMA_FILE = "schemas/sensor/process-event.v1.schema.json";
 
 /** Upper bound for every 64-bit decimal-string field (2^64 - 1). */
@@ -17,6 +17,17 @@ export const MAX_U64 = 18446744073709551615n;
 export const MAX_COMM_BYTES = 16;
 /** Length limit for `collector_id` and `synthetic_workload_id`. */
 export const MAX_IDENTIFIER_LENGTH = 128;
+
+/** Optional fields added in 1.1; absent from 1.0 records. Every 1.0 field is required. */
+export const PROCESS_EVENT_V1_1_FIELDS = [
+  "workload",
+  "config_version",
+  "time_uncertainty_ns",
+] as const;
+
+/** How a workload identity was determined (1.1). */
+export const RESOLUTION_METHODS = ["static_cgroup_map", "none"] as const;
+export type ResolutionMethod = (typeof RESOLUTION_METHODS)[number];
 
 export const EVENT_TYPES = ["process_exec", "process_exit"] as const;
 export type ProcessEventType = (typeof EVENT_TYPES)[number];
@@ -59,6 +70,18 @@ export interface ProcessEventV1 {
   cgroup_id: DecimalU64 | null;
   exit_code: number | null;
   synthetic_workload_id: string | null;
+  /** 1.1: workload attribution. */
+  workload?: WorkloadV1;
+  /** 1.1: sensor configuration version, or `null` when unknown. */
+  config_version?: string | null;
+  /** 1.1: bound on the error of `observed_time_utc` in nanoseconds, or `null` when unknown. */
+  time_uncertainty_ns?: DecimalU64 | null;
+}
+
+/** 1.1: the workload an event is attributed to. `id` null means unknown, never "no workload". */
+export interface WorkloadV1 {
+  id: string | null;
+  resolution_method: ResolutionMethod;
 }
 
 /**

@@ -42,7 +42,7 @@ TEST(EventContract, SchemaIdentifierAndVersionMatch) {
   EXPECT_EQ(schema().at("properties").at("schema_version").at("pattern").get<std::string>(),
             R"(^1\.(0|[1-9][0-9]{0,8})$)");
   EXPECT_EQ(kProcessEventSchemaMajor, 1U);
-  EXPECT_EQ(kProcessEventSchemaMinor, 0U);
+  EXPECT_EQ(kProcessEventSchemaMinor, 1U);
 }
 
 TEST(EventContract, EnumeratorsMatchSchemaInOrder) {
@@ -55,12 +55,25 @@ TEST(EventContract, EnumeratorsMatchSchemaInOrder) {
 TEST(EventContract, FieldListsMatchSchema) {
   EXPECT_EQ(sorted(schema().at("required").get<std::vector<std::string>>()),
             sorted(to_strings(kProcessEventFieldNames)));
+  // 1.0 fields are required (explicit null when unknown); 1.1 additions are optional properties.
   std::vector<std::string> properties;
   for (const auto& item : schema().at("properties").items()) {
     properties.push_back(item.key());
   }
-  EXPECT_EQ(sorted(properties), sorted(to_strings(kProcessEventFieldNames)));
+  std::vector<std::string> expected = to_strings(kProcessEventFieldNames);
+  for (const auto name : kProcessEventV11FieldNames) {
+    expected.emplace_back(name);
+  }
+  EXPECT_EQ(sorted(properties), sorted(expected));
   const auto& defs = schema().at("$defs");
+  EXPECT_EQ(sorted(defs.at("workload").at("required").get<std::vector<std::string>>()),
+            sorted(to_strings(kWorkloadFieldNames)));
+  EXPECT_EQ(defs.at("workload")
+                .at("properties")
+                .at("resolution_method")
+                .at("enum")
+                .get<std::vector<std::string>>(),
+            to_strings(kResolutionMethodNames));
   EXPECT_EQ(sorted(defs.at("process").at("required").get<std::vector<std::string>>()),
             sorted(to_strings(kProcessInfoFieldNames)));
   EXPECT_EQ(sorted(defs.at("process_ref").at("required").get<std::vector<std::string>>()),
@@ -135,7 +148,7 @@ TEST(EventContract, ProcessKeyDistinguishesPidReuse) {
 TEST(EventContract, DefaultEventIsNeverLabeledLive) {
   const ProcessEventV1 event;
   EXPECT_EQ(event.source_kind, SourceKind::synthetic_fixture);
-  EXPECT_EQ(event.schema_minor, kProcessEventSchemaMinor);
+  EXPECT_EQ(event.schema_minor, 0U);
   EXPECT_FALSE(event.parent.has_value());
   EXPECT_FALSE(event.observed_time_utc.has_value());
 }

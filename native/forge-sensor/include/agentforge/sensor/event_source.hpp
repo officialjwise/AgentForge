@@ -1,18 +1,79 @@
 #pragma once
 
+#include <array>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "agentforge/sensor/event.hpp"
+#include "agentforge/sensor/ids.hpp"
+#include "agentforge/sensor/result.hpp"
+#include "agentforge/sensor/wire/raw_event_v1.h"
 
 namespace agentforge::sensor {
 
-enum class SourceStatus : std::uint8_t { ok, end_of_stream, error };
+/// One raw wire record as a source delivers it: a fixed-size buffer, so polling never allocates.
+struct RawRecord {
+  std::array<std::byte, AF_RAW_MAX_RECORD_BYTES> bytes{};
+  /// Number of valid bytes in `bytes`; at most bytes.size().
+  std::uint32_t length{0};
 
-/// A producer of process events, injected by reference or std::unique_ptr owned by the caller.
+  [[nodiscard]] std::span<const std::byte> view() const noexcept {
+    return std::span<const std::byte>(bytes).first(length <= bytes.size() ? length : bytes.size());
+  }
+};
+
+/// Whether a source observes a hook. Contract spelling in kHookStatusNames.
+enum class HookStatus : std::uint8_t { attached, unsupported, failed, not_attempted };
+
+inline constexpr std::array<std::string_view, 4> kHookStatusNames{"attached", "unsupported",
+                                                                  "failed", "not_attempted"};
+
+[[nodiscard]] std::string_view to_string(HookStatus status) noexcept;
+
+struct HookReport {
+  /// Stable hook name, for example "mock.fixture_replay" or (1B)
+  /// "tracepoint/sched/sched_process_exec".
+  std::string name;
+  HookStatus status{HookStatus::not_attempted};
+  /// Short reason for people; never event data.
+  std::string detail;
+
+  friend bool operator==(const HookReport&, const HookReport&) = default;
+};
+
+/// What a source observes. A hook that is not listed as attached is not observed.
+struct SourceCapabilities {
+  std::vector<HookReport> hooks;
+};
+
+/// Counters a source keeps about records before they reach the parser.
+struct SourceCounters {
+  /// Records handed to the caller through poll().
+  std::uint64_t received{0};
+  /// Records the source knows it lost before handing them out (kernel drop counters in 1B).
+  std::uint64_t dropped_at_source{0};
+  /// Records the source discarded itself because they could not be delivered intact.
+  std::uint64_t malformed{0};
+
+  friend bool operator==(const SourceCounters&, const SourceCounters&) = default;
+};
+
+struct SourceStartOptions {
+  /// Cgroups a kernel source should restrict collection to (1B enforces it in the kernel); empty
+  /// means the source applies no cgroup filter of its own. The pipeline still enforces scope.
+  std::vector<CgroupId> cgroup_allowlist;
+};
+
+/// A producer of raw wire records.
 ///
-/// Phase 0B minimum: the only implementation is MockEventSource. Phase 1A adds the other sensor
-/// interfaces and Phase 1B the Linux kernel adapter. Failures are reported through SourceStatus;
-/// no exception crosses this interface.
+/// Thread safety: start() and poll() are called from one thread (the pipeline's producer).
+/// stop(), kind(), capabilities(), counters() and exhausted() may be called from any thread.
+/// Failures are returned as Result; no exception crosses this interface.
 class EventSource {
  public:
   virtual ~EventSource() = default;
@@ -21,11 +82,28 @@ class EventSource {
   EventSource(EventSource&&) = delete;
   EventSource& operator=(EventSource&&) = delete;
 
-  /// On ok, `out` holds the next event. On end_of_stream or error, `out` is left unchanged.
-  [[nodiscard]] virtual SourceStatus next(ProcessEventV1& out) noexcept = 0;
+  /// Prepares the source. A failed start leaves the source stopped; it never falls back to
+  /// another source or to synthetic records.
+  [[nodiscard]] virtual Result<void> start(const SourceStartOptions& options) = 0;
 
-  /// The provenance label of every event this source produces.
+  /// Writes up to out.size() records into `out` and returns how many it wrote. Waits at most
+  /// `timeout` when no record is available, and returns 0 then.
+  [[nodiscard]] virtual Result<std::size_t> poll(std::span<RawRecord> out,
+                                                 std::chrono::milliseconds timeout) = 0;
+
+  /// Stops the source. Idempotent; safe from any thread; never throws.
+  virtual void stop() noexcept = 0;
+
+  /// The provenance label of every record this source produces. Only a real kernel adapter may
+  /// return live_kernel.
   [[nodiscard]] virtual SourceKind kind() const noexcept = 0;
+
+  [[nodiscard]] virtual SourceCapabilities capabilities() const = 0;
+  [[nodiscard]] virtual SourceCounters counters() const noexcept = 0;
+
+  /// True when a finite source (a fixture replay) has nothing left to deliver. Live sources never
+  /// become exhausted.
+  [[nodiscard]] virtual bool exhausted() const noexcept { return false; }
 
  protected:
   EventSource() = default;

@@ -44,6 +44,7 @@
     }
   ],
   "native": {
+    "benchmark": "Apache-2.0",
     "gtest": "BSD-3-Clause",
     "nlohmann-json": "MIT",
     "vcpkg-cmake": "MIT",

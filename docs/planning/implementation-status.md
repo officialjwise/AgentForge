@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-07 (local Mac session, Phase 0B; owner decisions and the hosted CI cause recorded) |
+| Last updated | 2026-12-07 (local Mac session, Phase 1A ForgeSensor portable core) |
 | Status vocabulary | Planned, In progress, Implemented, Verified, Blocked ([SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records)) |
 | Related | [current.md](current.md), [roadmap.md](roadmap.md), [traceability matrix](../traceability/matrix.md) |
 
@@ -37,13 +37,27 @@ Everything in this table is on branch `chore/phase-0b-engineering-foundation`, s
 | CI jobs for licenses, native format, lint, Linux builds, sanitizers, integration compile and the script; manual `native-macos` | `.github/workflows/` | Blocked | Hosted CI cannot start: organization billing restriction (REC-0B-12) | Every action pinned by commit SHA |
 | SRS 0.2, ADR-0006 to ADR-0009 records, threat model 0.2, traceability, operations and development guides, notices | `docs/`, root | In progress (Phase 0B) | This folder | ADRs stay Proposed until Daniel confirms them |
 
+## 1B. Delivered in Phase 1A (not yet merged)
+
+Everything in this table is on branch `feat/forgesensor-portable-core`, stacked on the 0B branch (DEC-0B-16), so it is **In progress** until its pull request merges after PR #3. The [Phase 1A evidence record](../evidence/phase-1a/README.md) has every command, commit and exit code.
+
+| Item | Location | Status | Verification | Notes |
+|---|---|---|---|---|
+| Wire layout v1 and bounds-checked, allocation-free parser | `native/forge-sensor/include/agentforge/sensor/wire/`, `src/wire_parser.cpp` | In progress (Phase 1A) | Unit tests for all 14 rejection codes; C layout compile check; fuzz harness 60 s in the lab, 0 crashes | FR-SEN-015 |
+| Six interfaces, normalizer, clocks, resolver, sequencer and tracker, bounded queue, sinks, pipeline, health, configuration | `native/forge-sensor/include`, `src` | In progress (Phase 1A) | 164 of 164 tests on the Mac; lab at `0cf91a5`: `ci-linux` (GCC, Clang), `linux-integration`, `asan` 164 of 164, `tsan` 163 of 163, 0 warnings and 0 sanitizer reports | FR-SEN-002 to FR-SEN-004, FR-SEN-016 to FR-SEN-021, FR-SEN-023 |
+| Mock source library with fault plan | `native/forge-sensor/mock` | In progress (Phase 1A) | Mock source and pipeline tests | Replaces the 0B mock (DEC-1A-01); never linked by production targets |
+| Contracts: process event 1.1, health 1.0, golden stream and health fixture | `packages/contracts` | In progress (Phase 1A) | 90 of 90 contract tests on the Mac | Released snapshots pinned by hash |
+| Fuzz harnesses, generated corpus, benchmarks, portability check | `native/forge-sensor/fuzz`, `bench`, `scripts/check-native-portability.sh` | In progress (Phase 1A) | Corpus replay on every platform; benchmark tables in the evidence | Benchmarks are portable microbenchmarks, not sensor claims |
+| CI jobs `native-fuzz-smoke`, `native-bench-build`, portability step | `.github/workflows/ci.yml` | Blocked | Hosted CI cannot start (REC-0B-12) | Workflow parses; not run |
+| SRS 0.4, ADR-0006 and ADR-0007 records, threat model 0.3, API conventions 4.8, module map, traceability, development guide | `docs/`, root | In progress (Phase 1A) | This folder | |
+
 ## 2. Product modules
 
-Every row below is **Planned** except ForgeSensor, whose portable core started in Phase 0B (section 1A). No other module has code.
+Every row below is **Planned** except ForgeSensor, whose portable core started in Phase 0B (section 1A) and was extended in Phase 1A (section 1B). No other module has code.
 
 | Module | Planned phase | Prompt |
 |---|---|---|
-| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core In progress (0B); the rest Planned | 1A to 1D | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
+| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core In progress (0B, 1A); the Linux adapter, transport and spool Planned | 1A to 1D | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
 | ForgeForensics (envelope, integrity, vault, custody, provenance, verifier) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
 | API foundation, persistence, ForgeIdentity, evidence API | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
 | ForgeRuntime and ForgeTerminal | 4A to 4D | [04-forgeruntime.md](../../prompts/04-forgeruntime.md) |

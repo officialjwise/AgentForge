@@ -2,8 +2,11 @@
 
 #include <cstddef>
 #include <cstdlib>
+#include <optional>
 #include <utility>
 #include <variant>
+
+#include "agentforge/sensor/error.hpp"
 
 namespace agentforge::sensor {
 
@@ -12,8 +15,8 @@ namespace agentforge::sensor {
 /// A small stand-in for C++23 std::expected, which stays unused until every supported toolchain
 /// has been checked (CON-002). Reading the alternative that is not held is a programming error: it
 /// terminates the process instead of throwing, because no exception crosses this library's public
-/// interface.
-template <typename T, typename E>
+/// interface. `Result<void, E>` carries only success or an error.
+template <typename T, typename E = Error>
 class [[nodiscard]] Result {
  public:
   [[nodiscard]] static Result success(T value) {
@@ -61,5 +64,44 @@ class [[nodiscard]] Result {
 
   std::variant<T, E> storage_;
 };
+
+/// Success without a value, or an error.
+template <typename E>
+class [[nodiscard]] Result<void, E> {
+ public:
+  [[nodiscard]] static Result success() { return Result(std::nullopt); }
+  [[nodiscard]] static Result failure(E error) { return Result(std::move(error)); }
+
+  [[nodiscard]] bool has_value() const noexcept { return !error_.has_value(); }
+  explicit operator bool() const noexcept { return has_value(); }
+
+  [[nodiscard]] E& error() & noexcept { return held(); }
+  [[nodiscard]] const E& error() const& noexcept { return held(); }
+  [[nodiscard]] E&& error() && noexcept { return std::move(held()); }
+
+ private:
+  explicit Result(std::optional<E> error) : error_(std::move(error)) {}
+
+  [[nodiscard]] E& held() noexcept {
+    if (!error_.has_value()) {
+      std::abort();
+    }
+    return *error_;
+  }
+  [[nodiscard]] const E& held() const noexcept {
+    if (!error_.has_value()) {
+      std::abort();
+    }
+    return *error_;
+  }
+
+  std::optional<E> error_;
+};
+
+/// Shorthand for a failed Result<T, Error>.
+template <typename T>
+[[nodiscard]] Result<T> fail(ErrorCode code, std::string message) {
+  return Result<T>::failure(Error{code, std::move(message)});
+}
 
 }  // namespace agentforge::sensor
