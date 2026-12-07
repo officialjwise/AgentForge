@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Document | Requirements traceability matrix for [SRS-AF-001](../srs/SRS-AF-001.md) version 0.2 |
+| Document | Requirements traceability matrix for [SRS-AF-001](../srs/SRS-AF-001.md) version 0.3 |
 | Status | Draft; maintained by every implementing session |
 | Date | 2026-12-07 (first version 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -91,15 +91,15 @@ Counts include both FR and NFR rows. Phases without rows (for example 2, 5, 9 ov
 | 7A | [07a-forgeartifacts.md](../../prompts/07a-forgeartifacts.md) | 3 | Planned |
 | 7B | [07b-specialized-agents.md](../../prompts/07b-specialized-agents.md) | 3 | Planned |
 | 7C | [07c-design-preview-validation.md](../../prompts/07c-design-preview-validation.md) | 1 | Planned |
-| 7D | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) | 1 | Planned |
+| 7D | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) | 8 | Planned |
 | 8A | [08a-security-scanning-findings.md](../../prompts/08a-security-scanning-findings.md) | 3 | Planned |
 | 8B | [08b-cases-forensic-agent-reports.md](../../prompts/08b-cases-forensic-agent-reports.md) | 4 | Planned |
 | 9A | [09a-build-provenance-registry.md](../../prompts/09a-build-provenance-registry.md) | 2 | Planned |
 | 9B | [09b-aws-testbed-staging-evidence.md](../../prompts/09b-aws-testbed-staging-evidence.md) | 6 | Planned |
 | 10A | [10a-observability.md](../../prompts/10a-observability.md) | 4 | Planned |
-| 10B | [10b-automations-integrations.md](../../prompts/10b-automations-integrations.md) | 5 | Planned |
-| 11A | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) | 5 | Planned |
-| 11B | [11b-vscode-extension.md](../../prompts/11b-vscode-extension.md) | 3 | Planned |
+| 10B | [10b-automations-integrations.md](../../prompts/10b-automations-integrations.md) | 6 | Planned |
+| 11A | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) | 6 | Planned |
+| 11B | [11b-vscode-extension.md](../../prompts/11b-vscode-extension.md) | 4 | Planned |
 | 12 | [12-forgeide.md](../../prompts/12-forgeide.md) | 1 | Planned |
 | 12A | [12a-code-oss-fork-branding.md](../../prompts/12a-code-oss-fork-branding.md) | 2 | Planned |
 | 12B | [12b-integrated-agent-surfaces.md](../../prompts/12b-integrated-agent-surfaces.md) | 4 | Planned |
@@ -110,7 +110,7 @@ Counts include both FR and NFR rows. Phases without rows (for example 2, 5, 9 ov
 | 14C | [14c-commerce-account-entitlements.md](../../prompts/14c-commerce-account-entitlements.md) | 13 | Planned |
 | 14D | [14d-download-release-distribution.md](../../prompts/14d-download-release-distribution.md) | 8 | Planned |
 | 14E | [14e-commercial-launch-readiness.md](../../prompts/14e-commercial-launch-readiness.md) | 1 | Planned |
-| **Total** | | **264** | |
+| **Total** | | **274** | |
 
 ## 5. Matrix by area
 
@@ -411,6 +411,12 @@ SRS: [section 10.18](../srs/SRS-AF-001.md#1018-software-engineering-lifecycle-li
 | FR-LIF-004 | Support focused tasks (bug fix, review, refactor, explain, test, incident) with... | 7 | [architecture/overview](../architecture/overview.md) | `services/agent-orchestrator`, `agents/*` | Test: Lifecycle run tests; Phase 7 demonstration | Planned | [07-software-engineering-lifecycle.md](../../prompts/07-software-engineering-lifecycle.md) |
 | FR-LIF-005 | Let projects and runs be resumed, cancelled, inspected and exported. | 7 | [architecture/overview](../architecture/overview.md) | `services/agent-orchestrator`, `agents/*` | Test: Lifecycle run tests; Phase 7 demonstration | Planned | [07-software-engineering-lifecycle.md](../../prompts/07-software-engineering-lifecycle.md) |
 | FR-LIF-006 | Take an idea to a working test application (frontend and backend) with an approved design... | 7D | [architecture/overview](../architecture/overview.md) | `services/agent-orchestrator`, `agents/*` | Demonstration: Lifecycle run tests; Phase 7 demonstration | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
+| FR-LIF-007 | Track the approved backlog and implementation plan as work items (member or agent-role assignee, dependencies, milestone, requirement and record links, revisions); agent-created items are proposals until accepted | 7D | [architecture/overview](../architecture/overview.md) | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: work item model, dependency-cycle, proposal-acceptance and revision-history tests | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
+| FR-LIF-008 | Derive work-item progress from recorded events; done only with linked acceptance evidence; manual close labeled "closed without verification" | 7D | [architecture/overview](../architecture/overview.md) | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: status derivation tests with failed-check, agent-claim and manual-close fixtures | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
+| FR-LIF-009 | Show requirement and work-item state per project and milestone, derived from linked records, extending FR-LIF-006 coverage to the whole project | 7D | [architecture/overview](../architecture/overview.md) | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: rollup computed from seeded fixture records | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
+| FR-LIF-010 | Discussion threads with mentions on artifact revisions, work items, runs, diffs and approval requests; agent-role mentions become scoped task requests | 7D | [architecture/overview](../architecture/overview.md), [threat-model](../security/threat-model.md) section 6.13 | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: mention scope, prompt-injection, visibility and audit-history tests | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
+| FR-LIF-011 | Cited, AI-labeled summaries and handoff notes from records the requester may read; no state change | 7D | [architecture/overview](../architecture/overview.md), [threat-model](../security/threat-model.md) section 6.13 | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: citation, scope and no-write tests on a seeded project | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
+| FR-LIF-012 | Hand off or take over a paused, awaiting-approval or needs-attention run with the intersection of grants and recorded lineage | 7D | [architecture/overview](../architecture/overview.md), [threat-model](../security/threat-model.md) section 6.13 | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: handoff scope, approval-requester and lineage tests | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
 
 ### AGT: Specialized agents
 
@@ -479,6 +485,7 @@ SRS: [section 10.24](../srs/SRS-AF-001.md#1024-automations-aut)
 | FR-AUT-003 | Accept webhooks only with verified signatures, replay windows and deduplication... | 10B | [module-map](../architecture/module-map.md), [api/conventions](../api/conventions.md) | `services/automation` | Test: Webhook replay, DST schedule and DLQ tests | Planned | [10b-automations-integrations.md](../../prompts/10b-automations-integrations.md) |
 | FR-AUT-004 | Define timezone, daylight-saving behavior and missed-run policy for every schedule, use... | 10B | [module-map](../architecture/module-map.md), [api/conventions](../api/conventions.md) | `services/automation` | Test: Webhook replay, DST schedule and DLQ tests | Planned | [10b-automations-integrations.md](../../prompts/10b-automations-integrations.md) |
 | FR-AUT-005 | Provide templates for issue-to-PR, PR review assistant, repository event monitor,... | 10B | [module-map](../architecture/module-map.md), [api/conventions](../api/conventions.md) | `services/automation` | Test: Webhook replay, DST schedule and DLQ tests | Planned | [10b-automations-integrations.md](../../prompts/10b-automations-integrations.md) |
+| FR-AUT-006 | Link work items to GitHub and Linear issues with a per-field source of truth, idempotent echo-free sync, conflict records and approval-gated outbound changes | 10B | [module-map](../architecture/module-map.md), [api/conventions](../api/conventions.md) | `services/automation`, `mcp-servers/linear` (planned) | Test: tracker sync fixture tests (single update, echo, conflict, approval wait) | Planned | [10b-automations-integrations.md](../../prompts/10b-automations-integrations.md) |
 
 ### CLI: Forge CLI
 
@@ -499,6 +506,7 @@ SRS: [section 10.26](../srs/SRS-AF-001.md#1026-forge-web-application-wap)
 | FR-WAP-001 | Provide the authenticated organization and engineering console for projects,... | 11A | [module-map](../architecture/module-map.md), [ADR-0005](../adr/ADR-0005-shared-design-tokens.md) | `apps/web` | Test: Playwright end-to-end tests against a disposable environment | Planned | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) |
 | FR-WAP-002 | Provide a task plan panel, agent chat, activity timeline, artifact preview, diff viewer,... | 11A | [module-map](../architecture/module-map.md), [ADR-0005](../adr/ADR-0005-shared-design-tokens.md) | `apps/web` | Test, Demonstration: Playwright end-to-end tests against a disposable environment | Planned | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) |
 | FR-WAP-003 | Share contracts and permissions with the API, CLI and extension, hold no secrets in the... | 11A | [module-map](../architecture/module-map.md), [ADR-0005](../adr/ADR-0005-shared-design-tokens.md) | `apps/web` | Test, Inspection: Playwright end-to-end tests against a disposable environment | Planned | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) |
+| FR-WAP-004 | Views for work items, threads and mentions, progress and labeled AI summaries; notification center with per-user preferences, scoped to readable subjects, no secrets or evidence content | 11A | [module-map](../architecture/module-map.md), [ADR-0005](../adr/ADR-0005-shared-design-tokens.md) | `apps/web` | Test: Playwright end-to-end tests against a disposable environment, including access-loss and seeded-secret cases | Planned | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) |
 
 ### EXT: Forge Extension (VS Code)
 
@@ -509,6 +517,7 @@ SRS: [section 10.27](../srs/SRS-AF-001.md#1027-forge-extension-for-vs-code-ext)
 | FR-EXT-001 | Provide chat, task plans, workspace diff review, diagnostics, tests, approvals, security... | 11B | [module-map](../architecture/module-map.md), [ADR-0009](../adr/ADR-0009-proprietary-licensing-and-code-oss-upstream.md) | `apps/vscode-extension` | Test: VS Code test host integration tests | Planned | [11b-vscode-extension.md](../../prompts/11b-vscode-extension.md) |
 | FR-EXT-002 | Render webviews with strict CSP, no untrusted HTML execution and no secrets in webview... | 11B | [module-map](../architecture/module-map.md), [ADR-0009](../adr/ADR-0009-proprietary-licensing-and-code-oss-upstream.md) | `apps/vscode-extension` | Test: VS Code test host integration tests | Planned | [11b-vscode-extension.md](../../prompts/11b-vscode-extension.md) |
 | FR-EXT-003 | Be distributed only through an approved private registry or a compatible marketplace such... | 11B | [module-map](../architecture/module-map.md), [ADR-0009](../adr/ADR-0009-proprietary-licensing-and-code-oss-upstream.md) | `apps/vscode-extension` | Inspection: VS Code test host integration tests | Planned | [11b-vscode-extension.md](../../prompts/11b-vscode-extension.md) |
+| FR-EXT-004 | Show the member's assigned work items, mentions and notifications and open the linked records, with Forge Web's server-side permissions | 11B | [module-map](../architecture/module-map.md) | `apps/vscode-extension` | Test: VS Code test host integration tests | Planned | [11b-vscode-extension.md](../../prompts/11b-vscode-extension.md) |
 
 ### IDE: Forge IDE
 
@@ -603,6 +612,7 @@ SRS: [section 10.33](../srs/SRS-AF-001.md#1033-cross-cutting-security-sec)
 | NFR-SEC-003 | Default mode of verify-ebpf-env.sh makes no file writes, network requests or privileged calls | 0B | [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md), [linux-validation](../operations/linux-validation.md) | `scripts/verify-ebpf-env.sh` | Test: safety cases in `scripts/tests/verify-ebpf-env.test.sh`: sentinel files in the working, temporary, home, repository and vcpkg directories stay unchanged; tripwire `sudo`, network clients, package managers, mount and module tools are never called; `bpftool` runs only as `bpftool version`. PASS on the Mac and in the lab; [evidence](../evidence/phase-0b/README.md) | In progress (Phase 0B, branch `chore/phase-0b-engineering-foundation`) | [00-engineering-foundation.md](../../prompts/00-engineering-foundation.md) |
 | NFR-SEC-004 | Pin every GitHub Action to a full commit SHA; contents: read; hosted unprivileged runners only | 0B | [threat-model](../security/threat-model.md) | `.github/workflows/ci.yml`, `.github/workflows/native-macos.yml`, `.github/actions/setup-vcpkg/action.yml` | Inspection: every `uses:` of a remote action names a 40-character commit SHA with its release in a comment; workflow-level `permissions: contents: read`; GitHub-hosted runners only; [evidence](../evidence/phase-0b/README.md) | In progress (Phase 0B, branch `chore/phase-0b-engineering-foundation`) | [00-engineering-foundation.md](../../prompts/00-engineering-foundation.md) |
 | NFR-SEC-005 | Pin third-party build inputs: vcpkg builtin-baseline and a lockfile covering every workspace package | 0B | [ADR-0006](../adr/ADR-0006-polyglot-stack.md) | `vcpkg.json` (`builtin-baseline` `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31`), `pnpm-lock.yaml` | Inspection, Test: the Mac and lab vcpkg checkouts equal the baseline (script check `vcpkg`); `pnpm install --frozen-lockfile` exit 0 on the Mac; the CI action fetches exactly the baseline commit; [evidence](../evidence/phase-0b/README.md) | In progress (Phase 0B, branch `chore/phase-0b-engineering-foundation`) | [00-engineering-foundation.md](../../prompts/00-engineering-foundation.md) |
+| NFR-SEC-006 | Collaboration features never widen access: mentions, notifications, summaries, replies, handoffs, exports and tracker sync enforce the reader's permissions | 7D | [threat-model](../security/threat-model.md) section 6.13 | Control-plane authorization layer (planned) | Test: collaboration authorization tests (mention without access, cross-scope summary, out-of-scope notification) | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
 
 ### PRV: Privacy
 
@@ -637,3 +647,4 @@ When an assumption proves false, record it in [`docs/planning/decisions.md`](../
 |---|---|---|
 | 2026-12-06 | Initial matrix generated from SRS-AF-001 version 0.1: 255 requirements; Phase 0A rows In progress, all others Planned | Claude Code (cloud initialization session) |
 | 2026-12-07 | SRS-AF-001 version 0.2: added FR-SEN-013, FR-SEN-014, FR-EVD-008, NFR-SEN-004 to NFR-SEN-006 and NFR-SEC-003 to NFR-SEC-005 (264 requirements); FR-EVD-001 moved to 2A (REC-0B-01). Phase 0B rows set to In progress with concrete paths, tests and evidence; FR-SEC-001 and FR-SEC-005 recorded as Implemented for their inspection parts | Claude Code (local Phase 0B session) |
+| 2026-12-07 | SRS-AF-001 version 0.3, the owner-requested gap analysis for project management and team collaboration: added FR-LIF-007 to FR-LIF-012, FR-AUT-006, FR-WAP-004, FR-EXT-004 and NFR-SEC-006 (274 requirements), all Planned. No existing row changed. The prompts for 7D, 10B, 11A and 11B do not name these rows yet; until they are aligned, those sessions take them from this matrix | Claude Code (local Phase 0B session) |

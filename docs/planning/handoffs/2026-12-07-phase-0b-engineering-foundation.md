@@ -234,3 +234,13 @@ For the merge, once Daniel has restored billing:
 **Requirements amendment.** Daniel also asked for a targeted gap analysis of the requirements for integrated project management and AI team collaboration. To keep PR #3's scope unchanged, it goes into a separate stacked docs pull request from branch `docs/srs-pm-collaboration`, cut from the 0B tip.
 
 **Lab.** No lab command ran for these decisions: the policy file is not a build input. `agentforge-lab` was still running at the end of the session (`VBoxManage list runningvms`). Powering it off is Daniel's decision.
+
+## Addendum, 2026-12-07: requirements gap analysis (branch `docs/srs-pm-collaboration`)
+
+Appended on the stacked docs branch only. The 0B pull request does not contain this section.
+
+**Method.** The session read CLAUDE.md sections 1, 2, 5 and 6, SRS 0.2 (every area, scope, data classification and summary), the traceability matrix, the module map and architecture overview, and prompts 07, 07a, 07b, 07d, 10, 10b, 11, 11a and 11b. It searched them for backlog, work items, milestones, assignment, comments, mentions, notifications, summaries, handoffs, Slack, Linear, Jira and collaboration.
+
+**Already specified, so not repeated.** The backlog, work breakdown and milestones as lifecycle documents (FR-LIF-001); requirement coverage per workflow (FR-LIF-006, prompt 07d); the coordinator's work-item graph inside one run (prompt 07b); the approval inbox with separation of duties (FR-POL-003); review history (FR-ART-003); Slack, Linear and Notion as automation connectors (FR-AUT-005); approval notifications in the extension (prompt 11b) and escalation notifications (prompt 10b).
+
+**Added in SRS 0.3** (REC-0B-14), all Planned: FR-LIF-007 to FR-LIF-012, FR-AUT-006, FR-WAP-004, FR-EXT-004 and NFR-SEC-006, plus OD-16, a retention row, an out-of-scope statement (no standalone project management product) and threat model section 6.13. The matrix has 274 rows. No existing requirement, acceptance criterion, prompt, ADR or module changed. The prompts for 7D, 10B, 11A and 11B do not name the new rows yet; aligning them needs Daniel's go-ahead. The amendment awaits Daniel's review under OD-01.
