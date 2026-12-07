@@ -78,7 +78,7 @@ constexpr int kExitRuntime = 5;
 constexpr std::string_view kCapabilityReportSchema = "agentforge.sensor.capability_report";
 constexpr std::string_view kSummarySchema = "agentforge.sensor.lab_smoke_summary";
 
-enum class Format : std::uint8_t { json, pretty };
+enum class Format : std::uint8_t { json_lines, pretty };
 
 struct Options {
   std::string confirm_host;
@@ -87,7 +87,7 @@ struct Options {
   std::vector<std::filesystem::path> cgroup_paths;
   std::optional<std::string> workload_id;
   bool synthetic_workload{false};
-  Format format{Format::json};
+  Format format{Format::json_lines};
   std::optional<std::filesystem::path> events_out;
   std::optional<std::filesystem::path> health_out;
   std::optional<std::filesystem::path> report_out;
@@ -199,7 +199,7 @@ std::optional<Options> parse_options(std::span<char*> arguments) {
         return std::nullopt;
       }
       if (*text == "json") {
-        options.format = Format::json;
+        options.format = Format::json_lines;
       } else if (*text == "pretty") {
         options.format = Format::pretty;
       } else {
@@ -284,7 +284,7 @@ std::optional<Options> parse_options(std::span<char*> arguments) {
                  "--probe-optional\n";
     return std::nullopt;
   }
-  if (options.format == Format::json &&
+  if (options.format == Format::json_lines &&
       (!options.events_out || !options.health_out || !options.summary_out)) {
     std::cerr << "forge_sensor_smoke: --format json needs --events-out, --health-out and "
                  "--summary-out\n";

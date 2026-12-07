@@ -4,7 +4,7 @@
 |---|---|
 | Status | Proposed (owner and legal review required) |
 | Date | 2026-12-06 |
-| Updated | 2026-12-07: Phase 0B record (license policy check, first inventory); status unchanged until owner and legal review |
+| Updated | 2026-12-07: Phase 0B record (license policy check, first inventory); Phase 1B note (provisional eBPF license string, libbpf, libelf and zlib); status unchanged until owner and legal review |
 | Deciders | Daniel Amoako Kodua (product owner); legal reviewer to be appointed by the owner; proposed by the Claude Code initialization session |
 | Finalize in | Phase 0B for the repository license and dependency policy; Phase 12A for the Code - OSS fork |
 | Related | [`LICENSE`](../../LICENSE), [`LICENSING.md`](../../LICENSING.md), [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md); [ADR-0006](ADR-0006-polyglot-stack.md); [ADR-0011](ADR-0011-release-distribution-and-signing.md); [SRS-AF-001](../srs/SRS-AF-001.md) CON-001, CON-007, CON-008, FR-IDE-001, FR-EXT-003, FR-SEC-004 |
@@ -45,6 +45,8 @@ CI runs a license inventory check that fails on an unapproved license (FR-SEC-00
 ### 3. eBPF program license
 
 The eBPF programs (`native/forge-sensor/ebpf`) must declare a license string in their `license` section. Programs that use GPL-only helpers need a GPL-compatible declaration; a dual license such as "Dual BSD/GPL" for the kernel-side program sources is a common approach. This choice affects only the eBPF program sources, not the userspace collector or other AgentForge code, but it must be approved by the owner and legal reviewer before Phase 1B ships code (OD-06). Until then, Phase 1B may build and test in the lab with a license string recorded as provisional.
+
+**Phase 1B note (2026-12-07).** The owner chose `Dual BSD/GPL` as the provisional license string for `af_process.bpf.c` and the test probe object (DEC-1B-02). It applies to the kernel-side program sources only. The BPF object, and the loader binary that embeds it through the generated skeleton, are not distributed outside J-Wise Tech Solutions before the legal review; OD-06 stays open. The owner also approved linking the system libbpf (electing BSD-2-Clause from its LGPL-2.1 OR BSD-2-Clause dual license), libelf from elfutils (LGPL-3.0-or-later, dynamic linking only) and zlib for the lab and CI eBPF build, with a gate: the LGPL obligations of libelf are reviewed before any artifact that links it leaves J-Wise Tech Solutions (DEC-1B-03). These come from the operating system's packages, not from vcpkg, so `scripts/check-licenses.mjs` does not see them; [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) records them.
 
 ### 4. Code - OSS upstream strategy for Forge IDE
 
