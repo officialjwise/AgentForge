@@ -144,6 +144,19 @@ std::string to_json_line(const HealthSnapshot& snapshot) {
   } else {
     record.null("error");
   }
+  if (snapshot.kernel_counters.has_value()) {
+    const KernelCounters& kernel = *snapshot.kernel_counters;
+    detail::JsonObjectWriter counters(record.key("kernel_counters"));
+    counters.decimal("seen", kernel.seen);
+    counters.decimal("filtered", kernel.filtered);
+    counters.decimal("thread_exits_ignored", kernel.thread_exits_ignored);
+    counters.decimal("emitted", kernel.emitted);
+    counters.decimal("rb_reserve_failed", kernel.rb_reserve_failed);
+    counters.decimal("read_errors", kernel.read_errors);
+    counters.finish();
+  } else {
+    record.null("kernel_counters");
+  }
   record.finish();
   return out;
 }

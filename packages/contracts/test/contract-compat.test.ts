@@ -25,6 +25,10 @@ import {
 const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "sensor/released/health.v1.0.schema.json":
     "cdbb61a5e6adc630f04b9f7da9e2490c4f55b0223421c365cfff9f49c93e623b",
+  "sensor/released/health.v1.1.schema.json":
+    "8efb2a51ab7c0a2bdbe12a12cbc848b545c11403772f1ac20ce888666470366f",
+  "sensor/released/capability-report.v1.0.schema.json":
+    "c4b94c8105da68d9622614d78ca78cb22d6169664e4063d97d3a0591d6c8ebeb",
   "sensor/released/process-event.v1.0.schema.json":
     "12abdd41f5d4516a3ac05e20e69c12cfa5eb41e1388a83b5d16b8f62a3c94aae",
   "sensor/released/process-event.v1.1.schema.json":
@@ -127,7 +131,7 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
   it("finds the schema files to check", () => {
     expect(
       currentSchemas().map((schema) => `${schema.area}/${schema.contract}.v${schema.major}`),
-    ).toEqual(["sensor/health.v1", "sensor/process-event.v1"]);
+    ).toEqual(["sensor/capability-report.v1", "sensor/health.v1", "sensor/process-event.v1"]);
   });
 
   it("pins every released snapshot, and none has changed", () => {

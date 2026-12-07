@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:sensor:health:v1",
-  "title": "AgentForge sensor health snapshot, contract v1.0 (draft)",
-  "description": "State and per-stage counters of one ForgeSensor pipeline, reported at start, on an interval, on stop and on failure. Defined in Phase 1A. Counters cover the current run (start to stop) and only grow within it; a null value means unknown. Health reports describe the collector, never the monitored workload, and carry no event payloads.",
+  "title": "AgentForge sensor health snapshot, contract v1.1 (draft)",
+  "description": "State and per-stage counters of one ForgeSensor pipeline, reported at start, on an interval, on stop and on failure. Defined in Phase 1A. Counters cover the current run (start to stop) and only grow within it; a null value means unknown. Health reports describe the collector, never the monitored workload, and carry no event payloads. Version 1.1 (Phase 1B) adds kernel_counters: optional in the schema so that 1.0 records stay valid; a 1.1 writer always sends it, null for sources without a kernel part.",
   "$comment": "Immutable once merged: a breaking change is a new file (health.v2.schema.json); each released minor is pinned in schemas/sensor/released/. 64-bit counters are canonical decimal strings. Counters reconcile as documented in native/forge-sensor/include/agentforge/sensor/health.hpp: source.received = parser.rejected + parser.accepted; parser.accepted = normalizer.filtered + normalizer.failed + normalizer.normalized; normalizer.normalized = sequencer.sequenced + sequencer.exhausted_drops; sequencer.sequenced = queue.pushed + queue.dropped_newest + queue.block_timeouts + queue.rejected_closed; queue.pushed = queue.popped + queue.dropped_oldest + queue.cleared + queue.depth; and, once idle or stopped, queue.popped = sink.submitted = sink.accepted + sink.rejected.",
   "type": "object",
   "required": [
@@ -339,6 +339,39 @@
         "message": {
           "type": "string",
           "maxLength": 4096
+        }
+      }
+    },
+    "kernel_counters": {
+      "description": "1.1: counters of a kernel source's programs since the source's last start, or null for sources without a kernel part (mock, fixtures). They reconcile as seen = filtered + thread_exits_ignored + emitted + rb_reserve_failed; read_errors counts emitted records with at least one field the kernel could not read (carried as unknown). Not part of the stage reconciliation of counters.",
+      "type": ["object", "null"],
+      "required": [
+        "seen",
+        "filtered",
+        "thread_exits_ignored",
+        "emitted",
+        "rb_reserve_failed",
+        "read_errors"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "seen": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "filtered": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "thread_exits_ignored": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "emitted": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "rb_reserve_failed": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "read_errors": {
+          "$ref": "#/$defs/decimal_u64"
         }
       }
     }

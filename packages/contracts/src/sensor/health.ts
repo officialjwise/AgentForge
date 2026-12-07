@@ -1,5 +1,5 @@
 /**
- * Sensor health snapshot contract v1.0 (draft, Phase 1A).
+ * Sensor health snapshot contract v1.1 (draft; 1.0 Phase 1A, 1.1 Phase 1B).
  *
  * Mirrors `schemas/sensor/health.v1.schema.json`, which is the source of truth. The native mirror
  * is `native/forge-sensor/include/agentforge/sensor/health.hpp`; tests in both languages check
@@ -10,7 +10,10 @@ import type { DecimalU64, SourceKind } from "./process-event";
 
 export const HEALTH_SCHEMA_ID = "agentforge.sensor.health";
 export const HEALTH_SCHEMA_MAJOR = 1;
-export const HEALTH_SCHEMA_MINOR = 0;
+/** 1.1 (Phase 1B) adds `kernel_counters`. */
+export const HEALTH_SCHEMA_MINOR = 1;
+/** Fields added in 1.1: optional in the schema, always sent (possibly `null`) by 1.1 writers. */
+export const HEALTH_V1_1_FIELDS = ["kernel_counters"] as const;
 export const HEALTH_V1_SCHEMA_FILE = "schemas/sensor/health.v1.schema.json";
 
 export const HEALTH_STATES = [
@@ -98,7 +101,21 @@ export interface HealthCountersV1 {
   };
 }
 
-/** Every field is present; `null` means unknown. */
+/**
+ * Counters of a kernel source's programs since its last start (1.1). They reconcile as
+ * `seen = filtered + thread_exits_ignored + emitted + rb_reserve_failed`; `read_errors` counts
+ * emitted records with at least one field the kernel could not read.
+ */
+export interface KernelCountersV1 {
+  seen: DecimalU64;
+  filtered: DecimalU64;
+  thread_exits_ignored: DecimalU64;
+  emitted: DecimalU64;
+  rb_reserve_failed: DecimalU64;
+  read_errors: DecimalU64;
+}
+
+/** Every 1.0 field is present; `null` means unknown. */
 export interface HealthSnapshotV1 {
   schema: typeof HEALTH_SCHEMA_ID;
   schema_version: string;
@@ -115,4 +132,6 @@ export interface HealthSnapshotV1 {
   config_version: string | null;
   uptime_ns: DecimalU64;
   error: { code: string; message: string } | null;
+  /** 1.1; absent only in 1.0 records, `null` for sources without a kernel part. */
+  kernel_counters?: KernelCountersV1 | null;
 }

@@ -194,11 +194,24 @@ jobs:
       - name: Configure ci-linux with benchmarks (exports compile commands)
         run: cmake --preset ci-linux -DAGENTFORGE_BUILD_BENCHMARKS=ON
 
+      # Sources that need libbpf and the generated skeleton are not in the ci-linux database;
+      # native-ebpf-compile lints them. Any other source missing from the database fails here.
       - name: Run clang-tidy 18 on every native source
         run: |
           clang-tidy-18 --version
-          git ls-files -z 'native/*.cpp' |
-            xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/ci-linux --quiet
+          jq -r '.[].file' build/ci-linux/compile_commands.json | sort -u >"$RUNNER_TEMP/in-db.txt"
+          : >"$RUNNER_TEMP/lint.txt"
+          while IFS= read -r -d '' file; do
+            if grep -qxF "$PWD/$file" "$RUNNER_TEMP/in-db.txt"; then
+              printf '%s\0' "$file" >>"$RUNNER_TEMP/lint.txt"
+            elif [[ "$file" == native/forge-sensor/linux/* ]]; then
+              echo "linted by native-ebpf-compile: $file"
+            else
+              echo "::error::$file is not in the ci-linux compile database"
+              exit 1
+            fi
+          done < <(git ls-files -z 'native/*.cpp')
+          xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/ci-linux --quiet <"$RUNNER_TEMP/lint.txt"
 
   native-linux:
     name: Native Linux (${{ matrix.compiler }})
@@ -383,13 +396,18 @@ jobs:
       - name: Smoke run (minimal time, numbers not recorded)
         run: build/bench/native/forge-sensor/bench/forge_sensor_bench --benchmark_min_time=0.01s
 
-  native-linux-integration-compile:
-    name: Native Linux integration (compile-only)
+  # Phase 1B: compiles the BPF programs (CO-RE, against this runner's kernel BTF), generates the
+  # skeleton, builds the libbpf source and lab harness, runs the non-privileged tests and
+  # clang-tidy on the Linux layer. x86-64 compile-only: nothing is loaded or attached, and passing
+  # here says nothing about live x86-64 support (ADR-0008). Replaces the 0B
+  # native-linux-integration-compile job, which built no BPF target.
+  native-ebpf-compile:
+    name: Native eBPF compile (x86-64, compile-only)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      CC: gcc-13
-      CXX: g++-13
+      CC: clang-18
+      CXX: clang++-18
     steps:
       - name: Check out
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -397,23 +415,64 @@ jobs:
           persist-credentials: false
 
       # The documented eBPF build prerequisites (docs/operations/linux-validation.md), installed on
-      # this ephemeral runner only. Nothing is loaded or attached: this job only compiles.
+      # this ephemeral runner only.
       - name: Install the eBPF build prerequisites
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends \
-            ninja-build g++-13 clang-18 llvm-18 libbpf-dev libelf-dev pkg-config
+            ninja-build clang-18 llvm-18 clang-tidy-18 libbpf-dev libelf-dev zlib1g-dev pkg-config \
+            linux-tools-common linux-tools-generic
+
+      # /usr/sbin/bpftool is a wrapper that wants the linux-tools package of the running (Azure)
+      # kernel; the generic package's binary works for BTF dumps and skeletons. Put it first on
+      # PATH for verify-ebpf-env.sh and point CMake at it.
+      - name: Select bpftool
+        run: |
+          bpftool_bin="$(find /usr/lib/linux-tools -name bpftool -type f -perm -u+x | sort -V | tail -n 1)"
+          test -n "$bpftool_bin"
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$bpftool_bin" "$RUNNER_TEMP/bin/bpftool"
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+          echo "AGENTFORGE_BPFTOOL_PATH=$bpftool_bin" >>"$GITHUB_ENV"
+          "$bpftool_bin" version
+          uname -m
+          uname -r
+          ls -l /sys/kernel/btf/vmlinux
+
+      # Non-root, into the build tree. Labeled CI runner output: it is not lab evidence. If this
+      # runner's BTF were unreadable the step fails rather than skipping the BPF build.
+      - name: Generate vmlinux.h from this runner's BTF (CI runner, not lab evidence)
+        run: |
+          bash scripts/verify-ebpf-env.sh --generate-vmlinux --output-dir build/linux-integration/generated
+          cat build/linux-integration/generated/vmlinux.h.meta.json
 
       - name: Set up vcpkg
         uses: ./.github/actions/setup-vcpkg
         with:
-          cache-key: gcc-13
+          cache-key: clang-18
 
-      - name: Configure (linux-integration checks the eBPF build prerequisites)
-        run: cmake --preset linux-integration
+      - name: Configure (linux-integration, BPF build on, warnings as errors)
+        run: cmake --preset linux-integration -DAGENTFORGE_WERROR=ON -DAGENTFORGE_BPFTOOL="$AGENTFORGE_BPFTOOL_PATH"
 
       - name: Build
         run: cmake --build --preset linux-integration
+
+      - name: Inspect the BPF objects
+        run: |
+          for object in build/linux-integration/native/forge-sensor/ebpf/*.bpf.o; do
+            echo "== $object"
+            llvm-objdump-18 --section-headers "$object" | grep -E 'tp_btf|raw_tp|\.maps|license|\.BTF'
+          done
+
+      # Unprivileged: the eBPF source tests check that a start without CAP_BPF fails closed.
+      - name: Test (non-privileged)
+        run: ctest --preset linux-integration
+
+      - name: clang-tidy 18 on the Linux layer (compile database with the BPF build on)
+        run: |
+          clang-tidy-18 --version
+          git ls-files -z 'native/forge-sensor/linux/*.cpp' |
+            xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/linux-integration --quiet
 
   verify-ebpf-env:
     name: Verify-eBPF-env script
@@ -433,7 +492,8 @@ jobs:
           fi
           shellcheck --version
           shellcheck scripts/verify-ebpf-env.sh scripts/tests/verify-ebpf-env.test.sh \
-            scripts/tests/fixtures/verify-ebpf-env/*.sh scripts/check-native-portability.sh
+            scripts/tests/fixtures/verify-ebpf-env/*.sh scripts/check-native-portability.sh \
+            scripts/lab/*.sh native/forge-sensor/tests/lab/*.sh
 
       - name: Script tests
         run: bash scripts/tests/verify-ebpf-env.test.sh

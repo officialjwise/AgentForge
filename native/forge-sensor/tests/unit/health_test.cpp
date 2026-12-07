@@ -62,13 +62,36 @@ TEST(Health, JsonMatchesTheSharedFixture) {
 TEST(Health, JsonIsValidAndListsEveryParseErrorCode) {
   const auto json = nlohmann::json::parse(to_json_line(degraded_snapshot()));
   EXPECT_EQ(json.at("schema"), kHealthSchemaId);
-  EXPECT_EQ(json.at("schema_version"), "1.0");
+  EXPECT_EQ(json.at("schema_version"), "1.1");
+  EXPECT_TRUE(json.at("kernel_counters").is_null());
   const auto& by_code = json.at("counters").at("parser").at("rejected_by_code");
   EXPECT_EQ(by_code.size(), wire::kParseErrorCodeNames.size());
   for (const auto name : wire::kParseErrorCodeNames) {
     EXPECT_TRUE(by_code.contains(name)) << name;
   }
   EXPECT_TRUE(json.at("error").is_null());
+}
+
+TEST(Health, KernelCountersAreWrittenAsDecimalStrings) {
+  HealthSnapshot snapshot = degraded_snapshot();
+  snapshot.kernel_counters = KernelCounters{40, 20, 2, 17, 1, 3};
+  ASSERT_TRUE(snapshot.kernel_counters->reconciles());
+  const auto json = nlohmann::json::parse(to_json_line(snapshot));
+  const auto& kernel = json.at("kernel_counters");
+  EXPECT_EQ(kernel.at("seen"), "40");
+  EXPECT_EQ(kernel.at("filtered"), "20");
+  EXPECT_EQ(kernel.at("thread_exits_ignored"), "2");
+  EXPECT_EQ(kernel.at("emitted"), "17");
+  EXPECT_EQ(kernel.at("rb_reserve_failed"), "1");
+  EXPECT_EQ(kernel.at("read_errors"), "3");
+  EXPECT_EQ(kernel.size(), 6U);
+}
+
+TEST(Health, KernelCountersReconcileOnlyWhenEveryInvocationIsAccountedFor) {
+  EXPECT_TRUE((KernelCounters{10, 4, 1, 4, 1, 0}).reconciles());
+  EXPECT_FALSE((KernelCounters{10, 4, 1, 4, 0, 0}).reconciles());
+  // read_errors is a subset of emitted, not another outcome.
+  EXPECT_TRUE((KernelCounters{5, 0, 0, 5, 0, 5}).reconciles());
 }
 
 TEST(Health, UnknownValuesAreNull) {

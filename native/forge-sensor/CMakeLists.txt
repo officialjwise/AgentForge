@@ -1,7 +1,7 @@
 # ForgeSensor portable core (Phase 1A): interfaces, wire layout and parser, bounded queue,
-# sequencing, normalizer, sinks, health, configuration and pipeline. Linux-only code arrives in
-# Phase 1B under linux/ and ebpf/, behind AGENTFORGE_ENABLE_EBPF; nothing here includes a Linux,
-# BSD or Apple system header (checked by the native-portability CI job).
+# sequencing, normalizer, sinks, health, configuration and pipeline. Linux-only code (Phase 1B)
+# lives under linux/ and ebpf/ and is built only on Linux; nothing else includes a Linux, BSD or
+# Apple system header (checked by the native-portability CI job).
 
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
@@ -61,12 +61,14 @@ add_executable(
   tests/unit/sequence_test.cpp
   tests/unit/sink_test.cpp
   tests/unit/wire_parser_test.cpp
+  tests/unit/lab_check_test.cpp
   tests/property/sensor_property_test.cpp
   $<TARGET_OBJECTS:forge_sensor_wire_layout_c>)
 target_include_directories(forge_sensor_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(
   forge_sensor_tests
-  PRIVATE agentforge::sensor_mock
+  PRIVATE agentforge::sensor_labcheck
+          agentforge::sensor_mock
           agentforge::sensor
           nlohmann_json::nlohmann_json
           GTest::gtest_main
@@ -111,6 +113,27 @@ if(NOT "thread" IN_LIST AGENTFORGE_SANITIZE)
 endif()
 
 add_subdirectory(fuzz)
+
+# Phase 1B lab checker: portable (it only reads files), so its tests run everywhere.
+add_library(agentforge_sensor_labcheck STATIC tools/lab_check.cpp)
+add_library(agentforge::sensor_labcheck ALIAS agentforge_sensor_labcheck)
+target_include_directories(agentforge_sensor_labcheck PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/tools>")
+target_link_libraries(
+  agentforge_sensor_labcheck
+  PUBLIC agentforge::sensor
+  PRIVATE nlohmann_json::nlohmann_json agentforge::warnings agentforge::sanitizers)
+add_executable(forge_sensor_lab_check tools/forge_sensor_lab_check.cpp)
+target_link_libraries(forge_sensor_lab_check PRIVATE agentforge::sensor_labcheck agentforge::warnings
+                                                     agentforge::sanitizers)
+
+# Phase 1B: Linux clock and capabilities on every Linux build; BPF programs, the libbpf source and
+# the lab harness only with AGENTFORGE_ENABLE_EBPF=ON.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  if(AGENTFORGE_ENABLE_EBPF)
+    add_subdirectory(ebpf)
+  endif()
+  add_subdirectory(linux)
+endif()
 
 if(AGENTFORGE_BUILD_BENCHMARKS)
   add_subdirectory(bench)

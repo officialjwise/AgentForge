@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:sensor:capability-report:v1",
+  "title": "AgentForge sensor capability report, contract v1.0 (draft)",
+  "description": "What a kernel collector found it could observe when it started (Phase 1B): the kernel, the hooks and their status, the map types used and the privileges it actually held. Written once per start by native/forge-sensor/linux/tools/forge_sensor_smoke.cpp. It describes the collector and its environment, never the monitored workload, and carries no event data. A report is an observation of one host at one time, not a support guarantee.",
+  "$comment": "Immutable once merged: a breaking change is a new file (capability-report.v2.schema.json); each released minor is pinned in schemas/sensor/released/.",
+  "type": "object",
+  "required": [
+    "schema",
+    "schema_version",
+    "collector_id",
+    "generated_by",
+    "host_confirmed",
+    "kernel_release",
+    "architecture",
+    "boot_id",
+    "btf_present",
+    "source_kind",
+    "hooks",
+    "map_types",
+    "ring_buffer_bytes",
+    "cgroup_allowlist_size",
+    "capabilities",
+    "libbpf_version",
+    "skeleton_bpftool_version",
+    "start",
+    "start_error"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "agentforge.sensor.capability_report"
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "collector_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "generated_by": {
+      "description": "Program that wrote the report.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "host_confirmed": {
+      "description": "True when the program checked the host name against the one the operator confirmed on the command line.",
+      "type": "boolean"
+    },
+    "kernel_release": {
+      "description": "uname -r.",
+      "type": "string",
+      "maxLength": 128
+    },
+    "architecture": {
+      "description": "uname -m, for example aarch64 or x86_64.",
+      "type": "string",
+      "maxLength": 32
+    },
+    "boot_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "btf_present": {
+      "description": "Whether /sys/kernel/btf/vmlinux was readable.",
+      "type": "boolean"
+    },
+    "source_kind": {
+      "type": "string",
+      "enum": ["synthetic_fixture", "mock", "live_kernel"]
+    },
+    "hooks": {
+      "description": "Every hook the source tried or would try, with its status. A hook that is not attached is not observed.",
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["name", "status", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "status": {
+            "type": "string",
+            "enum": ["attached", "unsupported", "failed", "not_attempted"]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 4096
+          }
+        }
+      }
+    },
+    "map_types": {
+      "description": "BPF map types the source's programs use.",
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]{1,64}$"
+      }
+    },
+    "ring_buffer_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1073741824
+    },
+    "cgroup_allowlist_size": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1024
+    },
+    "capabilities": {
+      "description": "The collector process's own identity and capability sets at start, by capability name in bit order.",
+      "type": "object",
+      "required": [
+        "uid",
+        "euid",
+        "effective",
+        "permitted",
+        "inheritable",
+        "ambient",
+        "bounding_has_sys_admin"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "uid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "euid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "effective": {
+          "description": "Effective set.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^cap_[a-z0-9_]{1,32}$"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "permitted": {
+          "description": "Permitted set.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^cap_[a-z0-9_]{1,32}$"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "inheritable": {
+          "description": "Inheritable set.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^cap_[a-z0-9_]{1,32}$"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "ambient": {
+          "description": "Ambient set.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^cap_[a-z0-9_]{1,32}$"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "bounding_has_sys_admin": {
+          "description": "Whether CAP_SYS_ADMIN is in the bounding set.",
+          "type": "boolean"
+        }
+      }
+    },
+    "libbpf_version": {
+      "description": "libbpf runtime version (major.minor).",
+      "type": "string",
+      "maxLength": 32
+    },
+    "skeleton_bpftool_version": {
+      "description": "Version of the bpftool that generated the skeleton at build time.",
+      "type": "string",
+      "maxLength": 32
+    },
+    "start": {
+      "type": "string",
+      "enum": ["ok", "failed"]
+    },
+    "start_error": {
+      "description": "Why the start failed; null when it succeeded.",
+      "type": ["string", "null"],
+      "maxLength": 4096
+    }
+  }
+}

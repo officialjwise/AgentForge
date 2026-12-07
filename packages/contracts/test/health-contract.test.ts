@@ -9,6 +9,7 @@ import {
   HEALTH_SCHEMA_MAJOR,
   HEALTH_SCHEMA_MINOR,
   HEALTH_STATES,
+  HEALTH_V1_1_FIELDS,
   HEALTH_V1_SCHEMA_FILE,
   HOOK_STATUSES,
   SOURCE_KINDS,
@@ -76,10 +77,41 @@ describe("sensor health v1 schema", () => {
     ).toEqual([...WIRE_PARSE_ERROR_CODES]);
   });
 
-  it("requires every field, so that unknown values are explicit nulls", () => {
+  it("requires every 1.0 field, so that unknown values are explicit nulls", () => {
+    const added: readonly string[] = HEALTH_V1_1_FIELDS;
     expect([...(schema["required"] as string[])].sort()).toEqual(
-      Object.keys(schema.properties).sort(),
+      Object.keys(schema.properties)
+        .filter((name) => !added.includes(name))
+        .sort(),
     );
+  });
+
+  it("keeps the 1.1 fields optional, so that 1.0 records stay valid", () => {
+    const validate = compile();
+    const record = fixture() as unknown as Record<string, unknown>;
+    for (const name of HEALTH_V1_1_FIELDS) delete record[name];
+    record["schema_version"] = "1.0";
+    expect(validate(record), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it("accepts kernel counters as decimal strings and rejects unknown ones", () => {
+    const validate = compile();
+    const kernel = {
+      seen: "40",
+      filtered: "20",
+      thread_exits_ignored: "2",
+      emitted: "17",
+      rb_reserve_failed: "1",
+      read_errors: "0",
+    };
+    expect(
+      validate({ ...fixture(), kernel_counters: kernel }),
+      JSON.stringify(validate.errors),
+    ).toBe(true);
+    expect(validate({ ...fixture(), kernel_counters: { ...kernel, extra: "1" } })).toBe(false);
+    expect(validate({ ...fixture(), kernel_counters: { ...kernel, seen: 40 } })).toBe(false);
+    const { read_errors: _omitted, ...incomplete } = kernel;
+    expect(validate({ ...fixture(), kernel_counters: incomplete })).toBe(false);
   });
 });
 
@@ -132,5 +164,10 @@ describe("health fixture", () => {
 
   it("never labels the synthetic fixture as live", () => {
     expect(fixture().source_kind).toBe("synthetic_fixture");
+  });
+
+  it("is a 1.1 record whose non-kernel source reports kernel_counters as null", () => {
+    expect(fixture().schema_version).toBe("1.1");
+    expect(fixture().kernel_counters).toBeNull();
   });
 });
