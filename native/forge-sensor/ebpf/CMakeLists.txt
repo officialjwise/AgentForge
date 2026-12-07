@@ -55,13 +55,31 @@ if(AGENTFORGE_LIBBPF_INCLUDEDIR)
   list(APPEND _agentforge_bpf_flags -idirafter "${AGENTFORGE_LIBBPF_INCLUDEDIR}")
 endif()
 
+# -g is needed for BTF (CO-RE relocations); the DWARF it also produces is removed with llvm-strip -g,
+# which keeps .BTF and .BTF.ext. Without llvm-strip the object keeps its DWARF (larger, same code).
+get_filename_component(_agentforge_bpf_clang_dir "${AGENTFORGE_BPF_CLANG}" DIRECTORY)
+find_program(
+  AGENTFORGE_LLVM_STRIP
+  NAMES llvm-strip llvm-strip-18
+  HINTS "${_agentforge_bpf_clang_dir}"
+  DOC "llvm-strip used to drop DWARF from BPF objects")
+set(_agentforge_bpf_strip_command "")
+if(AGENTFORGE_LLVM_STRIP)
+  set(_agentforge_bpf_strip_command COMMAND "${AGENTFORGE_LLVM_STRIP}" -g)
+endif()
+
 # agentforge_add_bpf_object(<name> <source>): compiles <source> into <name>.bpf.o.
 function(agentforge_add_bpf_object name source)
   set(object "${_agentforge_bpf_out}/${name}.bpf.o")
+  set(strip "")
+  if(_agentforge_bpf_strip_command)
+    set(strip ${_agentforge_bpf_strip_command} "${object}")
+  endif()
   add_custom_command(
     OUTPUT "${object}"
     COMMAND "${AGENTFORGE_BPF_CLANG}" ${_agentforge_bpf_flags} -c "${CMAKE_CURRENT_SOURCE_DIR}/${source}" -o
             "${object}"
+    ${strip}
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${source}" "${CMAKE_CURRENT_SOURCE_DIR}/af_process_abi.h"
             "${PROJECT_SOURCE_DIR}/native/forge-sensor/include/agentforge/sensor/wire/raw_event_v1.h"
             "${AGENTFORGE_VMLINUX_H}"
