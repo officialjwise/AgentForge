@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted |
+| Status | Accepted. The repository location in section 1 is superseded by [ADR-0013](ADR-0013-repository-hosting-personal-account.md) (now `officialjwise/AgentForge`, 2026-12-07); the rest stands |
 | Date | 2026-12-06 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); recorded by the Claude Code Phase 0A session |
 | Approval basis | Direction approved by the owner in [`CLAUDE.md`](../../CLAUDE.md) Revision 2.0: section 4 ("pnpm workspaces", exact pinning in lockfiles, no floating `latest`), section 10 (private monorepo layout), section 1 Phase 0A brief ("pnpm with lockfile"). The exact tool versions below were selected by the Phase 0A session under that policy and are reviewed at the Phase 0A owner design review. |

@@ -178,3 +178,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
    && export VCPKG_ROOT=\"\$HOME/vcpkg\" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 \
    && rm -rf build/ci-linux && cmake --preset ci-linux && cmake --build --preset ci-linux --parallel 1 && ctest --preset ci-linux"
 ```
+
+## Addendum: hosted CI after the repository transfer (2026-12-07)
+
+This record is unchanged above. Hosted CI, recorded here as BLOCKED by the organization billing restriction, ran after the repository moved to `officialjwise/AgentForge` (ADR-0013). PR #3 passed all 11 jobs on head `1e86e2b` (run 47893384926) after two CI fixes (REC-MIG-01, REC-MIG-02) and merged as `7afebdb`; `main` at `7afebdb` passed (run 47895587560). Details: [migration handoff](../../planning/handoffs/2026-12-07-repository-migration-reconciliation.md), section 3.

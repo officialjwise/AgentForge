@@ -157,8 +157,8 @@ policy_id: staging-default
 version: 1
 trusted_signers: [{key_id: "<dev-key-id>", modes: [dev-key], environments: [local-preview, staging-sim]}]
 builders_allowed:
-  - "https://github.com/J-Wise-Tech-Solutions/AgentForge/.github/workflows/build-provenance.yml@refs/heads/main"
-source_repositories_allowed: ["https://github.com/J-Wise-Tech-Solutions/AgentForge"]
+  - "https://github.com/officialjwise/AgentForge/.github/workflows/build-provenance.yml@refs/heads/main"
+source_repositories_allowed: ["https://github.com/officialjwise/AgentForge"]
 require_merged_commit: true
 require_sbom: true
 findings: {block_on: [critical], allow_with_accepted_risk: true}

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Binding for every AgentForge Claude Code session (cloud and local) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.1, 2026-12-07 (Phase 0B lab facts; temporary stacked-branch exception in section 8.1, DEC-0B-16; 1.0: 2026-12-06) |
+| Revision / date | 1.2, 2026-12-07 (repository moved to `officialjwise/AgentForge`, ADR-0013; stacked-branch exception ended; procedural merge enforcement without branch protection, DEC-OPS-03. 1.1: Phase 0B lab facts and DEC-0B-16; 1.0: 2026-12-06) |
 | Sources | [CLAUDE.md](../CLAUDE.md) sections 0, 4, 11, 12 and 13; [Master Prompt](../docs/planning/sources/AgentForge_Master_Prompt.md) sections 8, 12 and 13 |
 | Related | [README.md](README.md), [MODEL-STRATEGY.md](MODEL-STRATEGY.md), [PHASE-INDEX.md](PHASE-INDEX.md), [docs/planning/current.md](../docs/planning/current.md), [docs/planning/handoffs/TEMPLATE.md](../docs/planning/handoffs/TEMPLATE.md) |
 
@@ -237,20 +237,14 @@ The existing Hostinger KVM 4 VPS (4 vCPU, 16 GB RAM) already runs Coolify with a
 
 ## 8. Git delivery and the standing merge authorization
 
-Daniel grants standing authorization to push feature branches, open pull requests and merge **all eligible AgentForge development PRs within the authorized session scope** into their intended target branches in `J-Wise-Tech-Solutions/AgentForge`. Do not leave a completed, eligible PR open just to ask for another manual merge approval.
+Daniel grants standing authorization to push feature branches, open pull requests and merge **all eligible AgentForge development PRs within the authorized session scope** into their intended target branches in `officialjwise/AgentForge`. Do not leave a completed, eligible PR open just to ask for another manual merge approval.
 
 ### 8.1 Branches and commits
 
 - Branch from an up-to-date `main`. Suggested names: `feat/<module>-<slice>` (for example `feat/forgesensor-event-source`), `fix/<area>-<issue>`, `docs/<topic>`, `chore/<topic>`. Each prompt suggests a branch name.
 
-> **Temporary exception, 2026-12-07 ([DEC-0B-16](../docs/planning/decisions.md#phase-0b-local-mac-session-2026-12-07)).** While hosted CI is blocked by the organization billing restriction (REC-0B-12), `main` lacks the Phase 0B foundation and nothing can merge. Until the open stack has merged:
->
-> - Branch from the tip of `chore/phase-0b-engineering-foundation` ([PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3)), or from the open branch your work depends on (1B from 1A, for example), and open the pull request against that branch, so its diff shows only your slice. Independent work branches from the 0B tip, beside the other branches.
-> - Nothing merges while CI is blocked. Bring a parent's new commits into your branch with `git merge <parent>`; never rebase a pushed branch, never force-push, and never merge a child into its parent.
-> - Ask Daniel before starting a branch that would sit more than two levels above PR #3.
-> - When CI runs again, pull requests merge bottom-up into `main` with merge commits, which replaces the squash preference of section 8.3 for these pull requests. Before each merge, retarget the pull request to `main` with `gh pr edit <n> --base main` (always before its old base branch is deleted), merge `main` into it, and merge only after CI passes on that exact head.
->
-> Remove this note once the stack has merged.
+> **Ended, 2026-12-07.** The stacked-branch exception ([DEC-0B-16](../docs/planning/decisions.md#phase-0b-local-mac-session-2026-12-07)) ended when PR #3, PR #4 and PR #5 merged into `main` with merge commits after the repository moved to `officialjwise/AgentForge` ([ADR-0013](../docs/adr/ADR-0013-repository-hosting-personal-account.md)). New work branches from an up-to-date `main` again, and section 8.3 applies as written.
+
 - Meaningful commit messages that name the phase ID, for example `feat(sensor): add bounded event queue (1A)`.
 - Never commit secrets, `.env` files, machine-specific configuration, generated `vmlinux.h`, build trees or large binaries.
 
@@ -266,6 +260,8 @@ Use [.github/pull_request_template.md](../.github/pull_request_template.md). The
 4. Merge with the repository-permitted method, preferring squash for a coherent phase slice. Merge multiple PRs in dependency order.
 5. Verify the merged state and record the resulting merge commit SHA (for example `gh pr view <n> --json state,mergeCommit,headRefOid`).
 6. Auto-merge may be enabled for an eligible PR waiting on required checks; report it as pending until it actually merges. **Never report a pending PR as merged.**
+
+> **No enforced branch protection (temporary, [DEC-OPS-03](../docs/planning/decisions.md#repository-migration-2026-12-07)).** The owner's personal GitHub Free plan offers no branch protection or rulesets for this private repository; Daniel authorized that absence until he upgrades to GitHub Pro. Steps 1 to 5 are therefore the enforcement, not a formality: every change reaches `main` through a pull request; merge only when every CI job has passed on the exact head SHA, and bind the merge to it (`gh pr merge <n> --merge|--squash --match-head-commit <sha>`); never push directly to `main`, force-push, rewrite history or skip a check. Do not buy or change a GitHub plan.
 
 ### 8.4 What the authorization does not allow
 

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Living index. Update it in the same pull request that adds an ADR or changes an ADR's status. |
-| Last updated | 2026-12-06 |
+| Last updated | 2026-12-07 (ADR-0013) |
 | Owner | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions) |
 | Process | [ADR-0001](ADR-0001-record-architecture-decisions.md) |
 
@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0013.**
+**ADR-0014.**
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -29,7 +29,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 |---|---|---|---|---|
 | [ADR-0001](ADR-0001-record-architecture-decisions.md) | Record architecture decisions | Accepted | 2026-12-06 | Not applicable |
 | [ADR-0002](ADR-0002-website-first-sequencing.md) | Website-first sequencing | Accepted (owner-approved, CLAUDE.md Rev 2.0, 2026-12-06) | 2026-12-06 | Phase 14A (integration and content refresh gate) |
-| [ADR-0003](ADR-0003-monorepo-and-package-management.md) | Monorepo and package management | Accepted | 2026-12-06 | Phase 0B (Node.js floor), Phase 3A (Node.js line for services) |
+| [ADR-0003](ADR-0003-monorepo-and-package-management.md) | Monorepo and package management | Accepted; repository location superseded by ADR-0013 | 2026-12-06 | Phase 0B (Node.js floor), Phase 3A (Node.js line for services) |
 | [ADR-0004](ADR-0004-public-website-stack.md) | Public website stack | Accepted | 2026-12-06 | Phase 14A (CSP hardening, real destinations) |
 | [ADR-0005](ADR-0005-shared-design-tokens.md) | Shared design tokens | Accepted | 2026-12-06 | Phase 11A (component library ADR) |
 | [ADR-0006](ADR-0006-polyglot-stack.md) | Polyglot stack and language boundaries | Proposed | 2026-12-06 | Phase 0B |
@@ -39,6 +39,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0010](ADR-0010-commerce-entitlements-and-billing-boundary.md) | Commerce, entitlements and billing boundary | Proposed (owner decisions pending) | 2026-12-06 | Phase 3B, Phase 14C |
 | [ADR-0011](ADR-0011-release-distribution-and-signing.md) | Release distribution and signing | Proposed | 2026-12-06 | Phase 9A, Phase 12C, Phase 14D |
 | [ADR-0012](ADR-0012-public-documentation-boundary.md) | Public documentation boundary | Proposed | 2026-12-06 | Phase 0B, Phase 14B |
+| [ADR-0013](ADR-0013-repository-hosting-personal-account.md) | Repository hosting under the owner's personal GitHub account | Accepted (owner decision, 2026-12-07) | 2026-12-07 | When the plan supports branch protection (DEC-OPS-03), or if the repository moves again |
 
 No ADR is Superseded, Deprecated or Rejected yet.
 
