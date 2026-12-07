@@ -48,7 +48,10 @@ set(_agentforge_bpf_flags
     "-D__TARGET_ARCH_${_agentforge_bpf_arch}"
     -Wall
     -Werror
-    -I${_agentforge_vmlinux_dir}
+    # vmlinux.h is generated from kernel BTF: a system header, so warnings in kernel type
+    # declarations (which differ per kernel build) do not fail -Werror; our sources stay checked.
+    -isystem
+    ${_agentforge_vmlinux_dir}
     -I${CMAKE_CURRENT_SOURCE_DIR}
     -I${PROJECT_SOURCE_DIR}/native/forge-sensor/include)
 if(AGENTFORGE_LIBBPF_INCLUDEDIR)

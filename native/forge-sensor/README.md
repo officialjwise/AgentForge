@@ -1,8 +1,8 @@
 # forge-sensor
 
-ForgeSensor is AgentForge's native runtime acquisition module. Its design is in [CLAUDE.md](../../CLAUDE.md), section 8, [ADR-0007](../../docs/adr/ADR-0007-evidence-semantics-and-integrity.md) (including the sequence-semantics addendum) and [ADR-0008](../../docs/adr/ADR-0008-native-linux-target-and-validation-lab.md). This directory holds the **portable core delivered in Phase 1A**, on top of the Phase 0B contract types. It has no Linux kernel code, no eBPF program and no live collection: those arrive in Phase 1B ([prompts/01b-linux-ebpf-process-events.md](../../prompts/01b-linux-ebpf-process-events.md)).
+ForgeSensor is AgentForge's native runtime acquisition module. Its design is in [CLAUDE.md](../../CLAUDE.md), section 8, [ADR-0007](../../docs/adr/ADR-0007-evidence-semantics-and-integrity.md) (including the sequence-semantics addendum) and [ADR-0008](../../docs/adr/ADR-0008-native-linux-target-and-validation-lab.md). This directory holds the **portable core delivered in Phase 1A** and, since **Phase 1B**, the **Linux eBPF process source**: BPF programs for process execution and exit, a libbpf loader and the lab harness ([prompts/01b-linux-ebpf-process-events.md](../../prompts/01b-linux-ebpf-process-events.md), [ADR-0014](../../docs/adr/ADR-0014-sensor-privilege-model-and-process-hooks.md)).
 
-Every event this code produces is labeled `synthetic_fixture`, because the only source is the mock. The label comes from `EventSource::kind()`, never from the record, so a normalizer cannot relabel a source. Only a future kernel adapter may emit `live_kernel`. A passing test here says nothing about live kernel behavior.
+The source label comes from `EventSource::kind()`, never from the record, so a normalizer cannot relabel a source. The mock is `synthetic_fixture`; only `LibbpfProcessSource` reports `live_kernel`, and only after its hooks attached. A failed start produces no event and nothing is substituted. A passing portable test says nothing about live kernel behavior; live results come only from the authorized lab ([evidence](../../docs/evidence/phase-1b/README.md)).
 
 ## Status
 
@@ -16,7 +16,11 @@ Every event this code produces is labeled `synthetic_fixture`, because the only 
 | Strict sensor configuration | Implemented (Phase 1A) | FR-SEN-003, FR-SEN-021 |
 | `MockEventSource` with deterministic fault plan (separate `sensor_mock` library) | Implemented (Phase 1A; replaces the 0B mock) | FR-SEN-003, FR-SEN-013, FR-SEN-022 |
 | Fixture loader | Phase 0B, unchanged behavior | FR-SEN-014 |
-| Linux eBPF adapter, transport, spool | Planned (Phase 1B to 1D) | Nothing here observes a kernel |
+| BPF programs `ebpf/af_process.bpf.c`: `tp_btf/sched_process_exec` and `tp_btf/sched_process_exit`, kernel cgroup allowlist, ring buffer, per-CPU kernel counters | Implemented (Phase 1B); live results in the lab evidence | FR-SEN-005, FR-SEN-006, FR-SEN-007 |
+| `LibbpfProcessSource` (`linux/`): RAII libbpf handles, fail-closed start, required and optional hooks, backpressure, loss accounting | Implemented (Phase 1B) | FR-SEN-004, FR-SEN-007, FR-SEN-008 |
+| `LinuxClock` (boot ID, `CLOCK_MONOTONIC`, UTC mapping and uncertainty) and capability reading | Implemented (Phase 1B) | FR-SEN-006, FR-SEN-009, FR-SEN-017 |
+| `forge_sensor_smoke` (lab harness and owner demonstration) and portable `forge_sensor_lab_check` | Implemented (Phase 1B; lab only) | prompt 01b section 6 |
+| Transport, spool, workload attribution beyond cgroup ID, file and network hooks | Planned (Phase 1C, 1D) | |
 
 ## Interfaces and threading model
 
@@ -72,8 +76,10 @@ The parser (`wire/parser.hpp`) copies fields with `memcpy` after checking the re
 ## Contracts
 
 - Process event v1.1 ([schema](../../packages/contracts/schemas/sensor/process-event.v1.schema.json)) adds three optional fields: `workload` (`id`, `resolution_method`), `config_version` and `time_uncertainty_ns`. A 1.0 reader ignores them in a 1.1 record and rejects them in a 1.0 record.
-- Health v1.0 ([schema](../../packages/contracts/schemas/sensor/health.v1.schema.json)): state, degraded reasons, hook reports and reconciled counters. Example: [`fixtures/sensor/health/degraded.synthetic.v1.json`](../../packages/contracts/fixtures/sensor/health/degraded.synthetic.v1.json).
+- Health v1.1 ([schema](../../packages/contracts/schemas/sensor/health.v1.schema.json)): state, degraded reasons, hook reports and reconciled counters; 1.1 adds optional `kernel_counters` (`null` for sources without them). Example: [`fixtures/sensor/health/degraded.synthetic.v1.json`](../../packages/contracts/fixtures/sensor/health/degraded.synthetic.v1.json).
 - Golden stream: [`fixtures/sensor/normalized/mock-stream.v1.jsonl`](../../packages/contracts/fixtures/sensor/normalized/mock-stream.v1.jsonl) is the pipeline's exact output for the main fixture. The C++ test compares it byte for byte and Vitest validates it against the schema.
+
+- Capability report v1.0 ([schema](../../packages/contracts/schemas/sensor/capability-report.v1.schema.json)): what one host offered at one start (kernel, BTF, hooks, maps, effective capabilities, libbpf and bpftool versions, start result). An observation, never a support guarantee.
 
 Contract rules: `null` means unknown, never a guessed value; 64-bit integers are decimal strings; monotonic time is separate from UTC and not comparable across boots. An empty `comm` or cgroup 0 in a wire record is reported as unknown (`null`).
 
@@ -87,7 +93,21 @@ mock/                        agentforge::sensor_mock: MockEventSource, FaultPlan
 tests/                       GoogleTest: 0B contract and loader tests, tests/unit (one file per component), tests/property
 fuzz/                        libFuzzer harnesses, corpus replay driver, corpus generator, generated seed corpus
 bench/                       Google Benchmark microbenchmarks (optional)
+tools/                       portable lab checker (forge_sensor_lab_check) and its library
+ebpf/                        BPF programs (C, CO-RE), af_process_abi.h, test-only attach probe; Linux + AGENTFORGE_ENABLE_EBPF
+linux/                       Linux adapter: capabilities, LinuxClock (always on Linux); LibbpfProcessSource, libbpf log
+  tools/                     forge_sensor_smoke (eBPF build only)
+  tests/                     labels "linux" (clock, capabilities) and "ebpf" (handles, source without privileges)
+tests/lab/                   lab harness scripts, synthetic and control workloads, expectations
 ```
+
+## Linux eBPF build and lab runs
+
+- Prerequisites (lab: Ubuntu 24.04, Clang 18, libbpf 1.3, libelf, bpftool 7.4; [linux-validation.md](../../docs/operations/linux-validation.md)). Generate the kernel header first, non-root, into the build tree: `bash scripts/verify-ebpf-env.sh --generate-vmlinux --output-dir build/linux-integration/generated`. CMake never generates it and fails with that command when it is missing.
+- Build: `cmake --preset linux-integration && cmake --build --preset linux-integration --parallel 1 && ctest --preset linux-integration`. The BPF objects are compiled with `clang -target bpf -D__TARGET_ARCH_<arm64|x86>` and stripped of DWARF (BTF kept); `bpftool gen skeleton` writes `af_process.skel.h` into the build tree. Nothing generated is committed.
+- Privileges ([ADR-0014](../../docs/adr/ADR-0014-sensor-privilege-model-and-process-hooks.md)): the loader needs exactly CAP_BPF and CAP_PERFMON and runs as the non-root user under `sudo setpriv` in the lab. It refuses root and CAP_SYS_ADMIN. Nothing is pinned; everything is released when the process exits.
+- Kernel data read: PID, TGID, UID, GID, cgroup ID, task and parent start times, parent TGID, the 16-byte command name and the exit status. Not read: the exec filename, argv, environment, file contents (DEC-1B-06).
+- Lab runs and the two-terminal owner demonstration: [linux-validation.md section 11.6](../../docs/operations/linux-validation.md#116-phase-1b-live-runs-authorized-lab-only) and [DEVELOPMENT.md section 9.8](../../DEVELOPMENT.md).
 
 ## Build, test, fuzz and benchmark
 
@@ -95,7 +115,7 @@ Prerequisites, presets and the lab workflow are in [DEVELOPMENT.md](../../DEVELO
 
 ```bash
 export VCPKG_ROOT="$HOME/vcpkg"
-cmake --preset dev && cmake --build --preset dev && ctest --preset dev    # 164 tests, label "portable"
+cmake --preset dev && cmake --build --preset dev && ctest --preset dev    # 177 tests, label "portable"
 
 # Benchmarks: Release build with the optional 'benchmarks' vcpkg feature (Google Benchmark)
 cmake --preset bench && cmake --build --preset bench
@@ -118,6 +138,6 @@ Results on 2026-12-07 are in the [Phase 1A evidence](../../docs/evidence/phase-1
 ## Rules for changes
 
 - C++20 without compiler extensions or named modules (CON-018, DEC-0B-07). RAII and move-only handles; no raw owning pointers; no exceptions across interfaces; bounded buffers and queues.
-- Format with clang-format 18 and lint with clang-tidy 18 (repository `.clang-format` and `.clang-tidy`). `tests/.clang-tidy` relaxes checks for GoogleTest code, with reasons.
+- Format with clang-format 18 and lint with clang-tidy 18 (repository `.clang-format` and `.clang-tidy`). `tests/.clang-tidy` and `linux/tests/.clang-tidy` relax checks for GoogleTest code, with reasons.
 - Portable sources include no operating-system headers (`scripts/check-native-portability.sh`, run in CI). Linux-only code goes under `native/forge-sensor/ebpf/` and `native/forge-sensor/linux/` behind `AGENTFORGE_ENABLE_EBPF` and the `linux-integration` preset. Never add a macOS kernel collector, real or simulated.
 - A contract change starts in `packages/contracts` and must pass its drift check. Update the C++ types, the fixtures and the expectations in the same change. Error-code enums (`ErrorCode`, `ParseErrorCode`, `ConfigErrorCode`, `FixtureErrorCode`) are append-only.
