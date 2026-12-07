@@ -1,28 +1,82 @@
-# ForgeSensor, Phase 0B minimum: portable event contract types, the fixture loader and the mock
-# event source. Linux-only code arrives in Phase 1B under linux/ and ebpf/, behind
-# AGENTFORGE_ENABLE_EBPF.
+# ForgeSensor portable core (Phase 1A): interfaces, wire layout and parser, bounded queue,
+# sequencing, normalizer, sinks, health, configuration and pipeline. Linux-only code arrives in
+# Phase 1B under linux/ and ebpf/, behind AGENTFORGE_ENABLE_EBPF; nothing here includes a Linux,
+# BSD or Apple system header (checked by the native-portability CI job).
 
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
+find_package(Threads REQUIRED)
 
-add_library(agentforge_sensor STATIC src/event.cpp src/fixture_loader.cpp src/mock_event_source.cpp)
+add_library(
+  agentforge_sensor STATIC
+  src/clock.cpp
+  src/config.cpp
+  src/event.cpp
+  src/event_sink.cpp
+  src/fixture_loader.cpp
+  src/health.cpp
+  src/ids.cpp
+  src/normalized_event.cpp
+  src/normalizer.cpp
+  src/pipeline.cpp
+  src/sequence.cpp
+  src/wire_parser.cpp)
 add_library(agentforge::sensor ALIAS agentforge_sensor)
 target_include_directories(agentforge_sensor PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_compile_features(agentforge_sensor PUBLIC cxx_std_20)
-target_link_libraries(agentforge_sensor PRIVATE nlohmann_json::nlohmann_json agentforge::warnings
-                                                agentforge::sanitizers)
+target_link_libraries(
+  agentforge_sensor
+  PUBLIC Threads::Threads
+  PRIVATE nlohmann_json::nlohmann_json agentforge::warnings agentforge::sanitizers)
 
-add_executable(forge_sensor_tests tests/event_contract_test.cpp tests/fixture_loader_test.cpp
-                                  tests/mock_event_source_test.cpp)
+# Test double: the mock source, its fault plan and the wire encoder. Never linked into a collector.
+add_library(agentforge_sensor_mock STATIC mock/src/mock_event_source.cpp mock/src/wire_encoder.cpp)
+add_library(agentforge::sensor_mock ALIAS agentforge_sensor_mock)
+target_include_directories(agentforge_sensor_mock
+                           PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/mock/include>")
+target_link_libraries(
+  agentforge_sensor_mock
+  PUBLIC agentforge::sensor
+  PRIVATE agentforge::warnings agentforge::sanitizers)
+
+# The wire layout must compile as C (it is shared with eBPF C code in Phase 1B).
+add_library(forge_sensor_wire_layout_c OBJECT tests/unit/wire_layout_c.c)
+target_include_directories(forge_sensor_wire_layout_c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(forge_sensor_wire_layout_c PRIVATE agentforge::c_warnings agentforge::sanitizers)
+
+add_executable(
+  forge_sensor_tests
+  tests/event_contract_test.cpp
+  tests/fixture_loader_test.cpp
+  tests/unit/allocation_test.cpp
+  tests/unit/bounded_queue_test.cpp
+  tests/unit/clock_test.cpp
+  tests/unit/config_test.cpp
+  tests/unit/health_test.cpp
+  tests/unit/ids_test.cpp
+  tests/unit/mock_event_source_test.cpp
+  tests/unit/normalizer_test.cpp
+  tests/unit/pipeline_test.cpp
+  tests/unit/privacy_test.cpp
+  tests/unit/result_test.cpp
+  tests/unit/sequence_test.cpp
+  tests/unit/sink_test.cpp
+  tests/unit/wire_parser_test.cpp
+  tests/property/sensor_property_test.cpp
+  $<TARGET_OBJECTS:forge_sensor_wire_layout_c>)
+target_include_directories(forge_sensor_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(
   forge_sensor_tests
-  PRIVATE agentforge::sensor
+  PRIVATE agentforge::sensor_mock
+          agentforge::sensor
           nlohmann_json::nlohmann_json
           GTest::gtest_main
           agentforge::warnings
           agentforge::sanitizers)
 # Tests read the shared contract files in place; they are never copied into the build tree.
-target_compile_definitions(forge_sensor_tests PRIVATE AGENTFORGE_CONTRACTS_DIR="${PROJECT_SOURCE_DIR}/packages/contracts")
+target_compile_definitions(
+  forge_sensor_tests PRIVATE AGENTFORGE_CONTRACTS_DIR="${PROJECT_SOURCE_DIR}/packages/contracts"
+                             AGENTFORGE_SENSOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Discovery runs at test time (not after linking), so a build never executes test binaries.
 gtest_discover_tests(
@@ -30,3 +84,9 @@ gtest_discover_tests(
   DISCOVERY_MODE PRE_TEST
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS portable TIMEOUT 120)
+
+add_subdirectory(fuzz)
+
+if(AGENTFORGE_BUILD_BENCHMARKS)
+  add_subdirectory(bench)
+endif()

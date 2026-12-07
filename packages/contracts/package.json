@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./schemas/sensor/health.v1.schema.json": "./schemas/sensor/health.v1.schema.json",
     "./schemas/sensor/process-event.v1.schema.json": "./schemas/sensor/process-event.v1.schema.json"
   },
   "scripts": {

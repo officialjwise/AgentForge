@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:sensor:process-event:v1",
+  "title": "AgentForge sensor process event, contract v1.1 (draft)",
+  "description": "One process exec or exit observation from a ForgeSensor event source. Draft defined in Phase 0B (1.0); Phase 1A added optional workload, config_version and time_uncertainty_ns (1.1). A null value means unknown, never zero, empty or absent-by-design.",
+  "$comment": "Immutable once merged: a breaking change is a new file (process-event.v2.schema.json). Every 1.0 field is required, and nullable fields must be sent as an explicit null. Fields added in a later 1.x minor are optional and, when present, carry an explicit null for unknown; readers reject them in a record that declares an earlier minor, as they reject any unknown field there (the schema alone cannot express this without tightening 1.0). Each released minor is pinned in schemas/sensor/released/. 64-bit values are canonical decimal strings because they exceed the exact integer range of JSON numbers in JavaScript and of the I-JSON profile; the pattern bounds the form and readers must also reject values above 18446744073709551615. Readers reject an unknown major version; for a later 1.x minor they ignore unknown fields and record which ones they ignored. A record that declares 1.0 must not contain unknown fields. process.comm is limited to 16 bytes of UTF-8 (readers check bytes, not characters), and observed_time_utc must also be a real calendar date and time. Fixture files add one policy on top of this schema: source_kind must be synthetic_fixture.",
+  "type": "object",
+  "required": [
+    "schema",
+    "schema_version",
+    "event_type",
+    "source_kind",
+    "collector_id",
+    "boot_id",
+    "stream_epoch",
+    "sequence",
+    "monotonic_ns",
+    "observed_time_utc",
+    "process",
+    "parent",
+    "cgroup_id",
+    "exit_code",
+    "synthetic_workload_id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "description": "Contract identifier.",
+      "const": "agentforge.sensor.process_event"
+    },
+    "schema_version": {
+      "description": "Major.minor. Additive optional fields bump the minor version; any removal or change of meaning bumps the major version.",
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "event_type": {
+      "description": "File and network events are separate contracts (Phase 1C).",
+      "type": "string",
+      "enum": ["process_exec", "process_exit"]
+    },
+    "source_kind": {
+      "description": "Where the record came from. Only a real kernel adapter may emit live_kernel; fixtures must use synthetic_fixture.",
+      "type": "string",
+      "enum": ["synthetic_fixture", "mock", "live_kernel"]
+    },
+    "collector_id": {
+      "description": "Enrolled collector identity (synthetic in fixtures).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "boot_id": {
+      "description": "Kernel boot identifier in canonical lowercase UUID text form.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "stream_epoch": {
+      "description": "Increments when a collector restarts its stream.",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "sequence": {
+      "description": "Monotonic within (collector_id, boot_id, stream_epoch).",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "monotonic_ns": {
+      "description": "Kernel monotonic clock at the event, in nanoseconds. Not UTC and not comparable across boots.",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "observed_time_utc": {
+      "description": "RFC 3339 UTC time with Z and at most nanosecond precision, or null when unknown. Leap-second notation (second 60) is not accepted.",
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "process": {
+      "$ref": "#/$defs/process"
+    },
+    "parent": {
+      "description": "The parent process, or null when unknown (null does not mean 'no parent').",
+      "$ref": "#/$defs/process_ref"
+    },
+    "cgroup_id": {
+      "description": "Kernel cgroup ID as a decimal string, or null when unknown.",
+      "type": ["string", "null"],
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "exit_code": {
+      "description": "Raw exit code reported by the source for process_exit; must be null for process_exec. Decoding into exit status and signal is left to a later minor version.",
+      "type": ["integer", "null"],
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "synthetic_workload_id": {
+      "description": "Known synthetic workload tag used by tests and lab runs, or null.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "workload": {
+      "description": "1.1: the workload the event is attributed to and how that was determined. Absent in 1.0 records.",
+      "$ref": "#/$defs/workload"
+    },
+    "config_version": {
+      "description": "1.1: version label of the sensor configuration in force, or null when unknown. Absent in 1.0 records.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "time_uncertainty_ns": {
+      "description": "1.1: bound in nanoseconds on the error of observed_time_utc (the monotonic-to-UTC mapping), or null when unknown. Absent in 1.0 records. An unknown bound is null, never zero.",
+      "anyOf": [{ "$ref": "#/$defs/decimal_u64" }, { "type": "null" }]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["event_type"],
+        "properties": { "event_type": { "const": "process_exec" } }
+      },
+      "then": { "properties": { "exit_code": { "type": "null" } } }
+    },
+    {
+      "if": {
+        "required": ["event_type"],
+        "properties": { "event_type": { "const": "process_exit" } }
+      },
+      "then": { "properties": { "exit_code": { "type": "integer" } } }
+    }
+  ],
+  "$defs": {
+    "decimal_u64": {
+      "description": "Unsigned 64-bit integer as a canonical decimal string (no sign, no leading zeros). Readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "process": {
+      "description": "The observed process. (pid, start_time_ns, boot_id) is the process key that survives PID reuse.",
+      "type": "object",
+      "required": ["pid", "start_time_ns", "uid", "comm"],
+      "additionalProperties": false,
+      "properties": {
+        "pid": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "start_time_ns": { "$ref": "#/$defs/decimal_u64" },
+        "uid": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "comm": {
+          "description": "Kernel task name: at most 16 bytes of UTF-8, or null when unknown or not representable as UTF-8. Never argv or environment.",
+          "type": ["string", "null"],
+          "maxLength": 16
+        }
+      }
+    },
+    "process_ref": {
+      "type": ["object", "null"],
+      "required": ["pid", "start_time_ns"],
+      "additionalProperties": false,
+      "properties": {
+        "pid": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "start_time_ns": { "$ref": "#/$defs/decimal_u64" }
+      }
+    },
+    "workload": {
+      "description": "Workload attribution. id null means unknown, never 'no workload'.",
+      "type": "object",
+      "required": ["id", "resolution_method"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+        "resolution_method": {
+          "description": "static_cgroup_map: looked up in the sensor configuration's cgroup-to-workload map. none: no method applied, so id is null.",
+          "type": "string",
+          "enum": ["static_cgroup_map", "none"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "resolution_method": { "const": "none" } } },
+          "then": { "properties": { "id": { "type": "null" } } }
+        }
+      ]
+    }
+  }
+}

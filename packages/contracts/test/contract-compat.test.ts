@@ -23,8 +23,12 @@ import {
 // - Breaking change (anything else that is not an annotation): a new major schema file with its
 //   own x.0 snapshot; the old major stays published in parallel.
 const PINNED_RELEASES: Readonly<Record<string, string>> = {
+  "sensor/released/health.v1.0.schema.json":
+    "cdbb61a5e6adc630f04b9f7da9e2490c4f55b0223421c365cfff9f49c93e623b",
   "sensor/released/process-event.v1.0.schema.json":
     "12abdd41f5d4516a3ac05e20e69c12cfa5eb41e1388a83b5d16b8f62a3c94aae",
+  "sensor/released/process-event.v1.1.schema.json":
+    "1289e47d350dc2c9852f1864bf84400e78569036a1ffb7e1f43ac0ae0e608dda",
 };
 
 const schemasDir = fileURLToPath(new URL("../schemas", import.meta.url));
@@ -123,7 +127,7 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
   it("finds the schema files to check", () => {
     expect(
       currentSchemas().map((schema) => `${schema.area}/${schema.contract}.v${schema.major}`),
-    ).toEqual(["sensor/process-event.v1"]);
+    ).toEqual(["sensor/health.v1", "sensor/process-event.v1"]);
   });
 
   it("pins every released snapshot, and none has changed", () => {

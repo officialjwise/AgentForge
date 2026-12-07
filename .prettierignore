@@ -11,3 +11,6 @@ docs/evidence/**
 
 # Contract fixtures are byte-exact test data shared with the C++ loader.
 packages/contracts/fixtures/**
+
+# Generated fuzz seed corpus: exact bytes, some deliberately invalid (fuzz/corpus_generator.cpp).
+native/forge-sensor/fuzz/corpus/

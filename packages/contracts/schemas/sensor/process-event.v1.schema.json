@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:sensor:process-event:v1",
-  "title": "AgentForge sensor process event, contract v1 (draft)",
-  "description": "One process exec or exit observation from a ForgeSensor event source. Draft defined in Phase 0B; Phase 1A and 1B may add optional fields in later 1.x minor versions. A null value means unknown, never zero, empty or absent-by-design.",
-  "$comment": "Immutable once merged: a breaking change is a new file (process-event.v2.schema.json). Every field is required, and nullable fields must be sent as an explicit null. 64-bit values are canonical decimal strings because they exceed the exact integer range of JSON numbers in JavaScript and of the I-JSON profile; the pattern bounds the form and readers must also reject values above 18446744073709551615. Readers reject an unknown major version; for a later 1.x minor they ignore unknown fields and record which ones they ignored. A record that declares 1.0 must not contain unknown fields. process.comm is limited to 16 bytes of UTF-8 (readers check bytes, not characters), and observed_time_utc must also be a real calendar date and time. Fixture files add one policy on top of this schema: source_kind must be synthetic_fixture.",
+  "title": "AgentForge sensor process event, contract v1.1 (draft)",
+  "description": "One process exec or exit observation from a ForgeSensor event source. Draft defined in Phase 0B (1.0); Phase 1A added optional workload, config_version and time_uncertainty_ns (1.1). A null value means unknown, never zero, empty or absent-by-design.",
+  "$comment": "Immutable once merged: a breaking change is a new file (process-event.v2.schema.json). Every 1.0 field is required, and nullable fields must be sent as an explicit null. Fields added in a later 1.x minor are optional and, when present, carry an explicit null for unknown; readers reject them in a record that declares an earlier minor, as they reject any unknown field there (the schema alone cannot express this without tightening 1.0). Each released minor is pinned in schemas/sensor/released/. 64-bit values are canonical decimal strings because they exceed the exact integer range of JSON numbers in JavaScript and of the I-JSON profile; the pattern bounds the form and readers must also reject values above 18446744073709551615. Readers reject an unknown major version; for a later 1.x minor they ignore unknown fields and record which ones they ignored. A record that declares 1.0 must not contain unknown fields. process.comm is limited to 16 bytes of UTF-8 (readers check bytes, not characters), and observed_time_utc must also be a real calendar date and time. Fixture files add one policy on top of this schema: source_kind must be synthetic_fixture.",
   "type": "object",
   "required": [
     "schema",
@@ -92,6 +92,19 @@
       "description": "Known synthetic workload tag used by tests and lab runs, or null.",
       "type": ["string", "null"],
       "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "workload": {
+      "description": "1.1: the workload the event is attributed to and how that was determined. Absent in 1.0 records.",
+      "$ref": "#/$defs/workload"
+    },
+    "config_version": {
+      "description": "1.1: version label of the sensor configuration in force, or null when unknown. Absent in 1.0 records.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "time_uncertainty_ns": {
+      "description": "1.1: bound in nanoseconds on the error of observed_time_utc (the monotonic-to-UTC mapping), or null when unknown. Absent in 1.0 records. An unknown bound is null, never zero.",
+      "anyOf": [{ "$ref": "#/$defs/decimal_u64" }, { "type": "null" }]
     }
   },
   "allOf": [
@@ -140,6 +153,26 @@
         "pid": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
         "start_time_ns": { "$ref": "#/$defs/decimal_u64" }
       }
+    },
+    "workload": {
+      "description": "Workload attribution. id null means unknown, never 'no workload'.",
+      "type": "object",
+      "required": ["id", "resolution_method"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+        "resolution_method": {
+          "description": "static_cgroup_map: looked up in the sensor configuration's cgroup-to-workload map. none: no method applied, so id is null.",
+          "type": "string",
+          "enum": ["static_cgroup_map", "none"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "resolution_method": { "const": "none" } } },
+          "then": { "properties": { "id": { "type": "null" } } }
+        }
+      ]
     }
   }
 }

@@ -1,0 +1,1 @@
+{"schema":"agentforge.sensor.config","schema_version":"1.0","config_version":"fuzz-3","collector_id":"synthetic-collector-0001","profile":"production","source":{"kind":"mock"}}

@@ -10,7 +10,10 @@ import {
   MAX_COMM_BYTES,
   MAX_IDENTIFIER_LENGTH,
   PROCESS_EVENT_SCHEMA_ID,
+  PROCESS_EVENT_SCHEMA_MINOR,
+  PROCESS_EVENT_V1_1_FIELDS,
   PROCESS_EVENT_V1_SCHEMA_FILE,
+  RESOLUTION_METHODS,
   SOURCE_KINDS,
   type FixtureErrorCode,
 } from "../src/index";
@@ -97,8 +100,51 @@ describe("process-event v1 schema", () => {
     );
   });
 
-  it("requires every top-level field, so that unknown values are explicit nulls", () => {
-    expect([...schema.required].sort()).toEqual(Object.keys(schema.properties).sort());
+  it("requires every 1.0 field, so that unknown values are explicit nulls", () => {
+    const v1_1 = new Set<string>(PROCESS_EVENT_V1_1_FIELDS);
+    expect([...schema.required].sort()).toEqual(
+      Object.keys(schema.properties)
+        .filter((name) => !v1_1.has(name))
+        .sort(),
+    );
+    for (const name of PROCESS_EVENT_V1_1_FIELDS) expect(schema.required).not.toContain(name);
+  });
+
+  it("describes the 1.1 fields as the TypeScript constants do", () => {
+    expect(schema.properties["schema_version"]?.["pattern"]).toBeDefined();
+    expect(
+      new RegExp(String(schema.properties["schema_version"]?.["pattern"])).test(
+        `1.${PROCESS_EVENT_SCHEMA_MINOR}`,
+      ),
+    ).toBe(true);
+    for (const name of PROCESS_EVENT_V1_1_FIELDS) expect(schema.properties).toHaveProperty(name);
+    expect(schema.$defs["workload"]?.properties["resolution_method"]?.["enum"]).toEqual([
+      ...RESOLUTION_METHODS,
+    ]);
+  });
+
+  it("accepts the 1.1 fields in a 1.1 record (the reader rejects them in 1.0 records)", () => {
+    const validate = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true }).compile(
+      schema,
+    );
+    const record = firstValidLine();
+    const v1_1 = {
+      ...record,
+      workload: { id: "wl-synthetic-0001", resolution_method: "static_cgroup_map" },
+      config_version: "cfg-1",
+      time_uncertainty_ns: null,
+    };
+    expect(validate({ ...v1_1, schema_version: "1.1" }), JSON.stringify(validate.errors)).toBe(
+      true,
+    );
+    // resolution_method none means the workload is unknown: its id must be null.
+    expect(
+      validate({
+        ...v1_1,
+        schema_version: "1.1",
+        workload: { id: "wl-synthetic-0001", resolution_method: "none" },
+      }),
+    ).toBe(false);
   });
 });
 
@@ -153,6 +199,19 @@ describe("valid fixtures", () => {
       .split("\n");
     for (const line of lines)
       expect(validate(JSON.parse(line)), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it("validates the native golden stream (1.1 records) directly against the schema", () => {
+    const validate = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true }).compile(
+      schema,
+    );
+    const lines = fixture("normalized/mock-stream.v1.jsonl").toString("utf8").trimEnd().split("\n");
+    expect(lines).toHaveLength(14);
+    for (const line of lines) {
+      const record = JSON.parse(line) as Record<string, unknown>;
+      expect(record["schema_version"]).toBe("1.1");
+      expect(validate(record), JSON.stringify(validate.errors)).toBe(true);
+    }
   });
 
   it("never label synthetic data as live and keep sequences strictly increasing per stream", () => {

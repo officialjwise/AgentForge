@@ -48,3 +48,15 @@ if(AGENTFORGE_SANITIZE)
   target_link_options(agentforge_sanitizers INTERFACE -fsanitize=${_agentforge_sanitizer_list})
   message(STATUS "AgentForge sanitizers: ${_agentforge_sanitizer_list}")
 endif()
+# Fuzzing builds instrument every target for coverage; only the fuzz executables link libFuzzer.
+if(AGENTFORGE_ENABLE_FUZZING)
+  target_compile_options(agentforge_sanitizers INTERFACE -fsanitize=fuzzer-no-link)
+  target_link_options(agentforge_sanitizers INTERFACE -fsanitize=fuzzer-no-link)
+endif()
+
+# Warning set for the few C sources (the wire layout check). Kept separate because several C++
+# warnings above are invalid for C.
+add_library(agentforge_c_warnings INTERFACE)
+add_library(agentforge::c_warnings ALIAS agentforge_c_warnings)
+target_compile_options(agentforge_c_warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion
+                                                       $<$<BOOL:${AGENTFORGE_WERROR}>:-Werror>)
