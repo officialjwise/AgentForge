@@ -24,7 +24,7 @@ Everything in this table merged into `main` through [PR #1](https://github.com/J
 
 ## 1A. Delivered in Phase 0B (not yet merged)
 
-Everything in this table is on branch `chore/phase-0b-engineering-foundation`, so it is **In progress** until the pull request merges. The pull request stays open until hosted CI passes (DEC-0B-05). Commands, commits and exit codes: [Phase 0B evidence](../evidence/phase-0b/README.md).
+Everything in this table is on branch `chore/phase-0b-engineering-foundation`, so it is **In progress** until the pull request, [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3), merges. It stays open until hosted CI passes (DEC-0B-05). Commands, commits and exit codes: [Phase 0B evidence](../evidence/phase-0b/README.md).
 
 | Area | Location | Status | Evidence | Notes |
 |---|---|---|---|---|

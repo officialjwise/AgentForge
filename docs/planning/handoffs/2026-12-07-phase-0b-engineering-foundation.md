@@ -7,7 +7,7 @@
 | Environment | macOS local session (Daniel's M2 MacBook Pro, macOS 26.5.1, VS Code) and `agentforge-lab` through the binding SSH workflow, non-root only. Not hosted CI (it cannot start), not the Coolify VPS |
 | Branch | `chore/phase-0b-engineering-foundation` |
 | Starting `main` SHA | `fed05225b041fe8faebf6c0354864d059176e2e1` (PR #2 merge) |
-| Ending state | Pull request open against `main`, not merged: hosted CI cannot start (REC-0A-11) and DEC-0B-05 keeps the pull request open until the required checks pass. URL and head SHA in section 8 |
+| Ending state | [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3) open against `main`, not merged: hosted CI cannot start (REC-0A-11) and DEC-0B-05 keeps the pull request open until the required checks pass. Details in section 8 |
 | Model and effort used | `opus`, effort `xhigh` as set for this model in the user's Claude Code settings (not confirmed with `/effort status` during the session); Claude Code 2.1.337 in the VS Code extension |
 
 ## 1. Scope executed and scope not executed
@@ -108,7 +108,9 @@ Full commands, exit codes and outputs: [docs/evidence/phase-0b/README.md](../../
 
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
-| See [current.md](../current.md) for the URL once opened | The documentation commit on top of `5ea4878` | NOT RUN (`startup_failure` expected) | Squash, once eligible | None | Open, blocked by hosted CI (DEC-0B-05) |
+| [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3) | `4f431c7` when opened; the follow-up commit that records the PR link is the head after it | NOT RUN: the push and `pull_request` runs for `4f431c7` (11:04:10 and 11:04:47 UTC) ended in `startup_failure` with zero jobs | Squash, once eligible | None | Open; GitHub reports it mergeable with no conflicts; blocked by hosted CI (DEC-0B-05) |
+
+The repository's Actions settings were read on 2026-12-07 with `gh api`: Actions enabled, all actions allowed, default token read-only. The block is at the organization or billing level ([decisions.md](../decisions.md#open-owner-decisions), "Hosted CI").
 
 ## 9. Open owner decisions
 

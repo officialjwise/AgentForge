@@ -514,7 +514,7 @@ Status labels: **Planned** (approved, not started), **In progress** (work under 
 | Public website (`apps/website`) | Implemented | Phase 0A, merged on `main`; the owner reports it is deployed on Vercel from a separate repository |
 | Design tokens (`packages/ui`) | Implemented | Framework-neutral CSS custom properties and typed export |
 | Local Linux lab (`agentforge-lab`) | Operational (environment only) | Validated per owner-provided transcripts, 2026-12-06. Not product evidence |
-| Native foundation, CMake, `scripts/verify-ebpf-env.sh`, sensor contract v1, ForgeSensor portable core | In progress | Phase 0B: built and tested on the Mac and in the lab; pull request open until hosted CI passes. No BPF program exists |
+| Native foundation, CMake, `scripts/verify-ebpf-env.sh`, sensor contract v1, ForgeSensor portable core | In progress | Phase 0B: built and tested on the Mac and in the lab; [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3) open until hosted CI passes. No BPF program exists |
 | ForgeSensor (beyond the portable core), ForgeForensics, ForgeIdentity, ForgeRuntime, ForgeMCP, ForgeCore, ForgeShield, ForgeDeploy, ForgeObserve | Planned | Phases 1 to 10 |
 | CLI, Forge Web, VS Code extension, Forge IDE | Planned | Phases 6F, 11, 12 |
 | Commerce, customer portal, public docs, signed downloads | Planned | Phase 14. No live billing or public release without owner approval |
