@@ -38,7 +38,7 @@ Nothing else is implemented. There is no eBPF program, kernel collection, live e
 | PR #3, #4, #5 merged in order, each green on its exact head | PASS | `7afebdb`, `b6206a2`, `844ccf4`; conflicts of PR #5 resolved by keeping both sides (REC-MIG-04) |
 | Active repository references reconciled; history kept | PASS | Reconciliation pull request; historical records unchanged (DEC-OPS-02) |
 | Website back-port planned | PASS (plan only) | Section 3, step 2; migration handoff section 5 |
-| Push-triggered `main` run for `844ccf4` | NOT RUN: GitHub created no run (REC-MIG-05) | Covered by the reconciliation pull request's run and its merge |
+| Push-triggered `main` run for `844ccf4` | NOT RUN: GitHub created no run, probably because of the GitHub Actions incident of 2026-12-07 (REC-MIG-05) | Covered by the reconciliation pull request's run and its merge |
 
 ## 3. What happens next
 

@@ -47,7 +47,7 @@ Every run is the `CI` workflow on GitHub-hosted `ubuntu-24.04` runners. `pull_re
 | 47895653409 | `pull_request` (PR #4) | `6623f60` | 11 | **PASS**, all 11 |
 | 47897089456 | `push` to `main` | `b6206a2` | 11 | **PASS** |
 | 47897259361 | `pull_request` (PR #5) | `f1bba3e` | 13 | **PASS**, all 13, including `Native fuzz smoke (libFuzzer, 60 s per harness)` and `Native benchmarks (build and smoke run)` |
-| none | `push` to `main` | `844ccf4` | | NOT RUN: GitHub created no run (REC-MIG-05) |
+| none | `push` to `main` | `844ccf4` | | NOT RUN: GitHub created no run (REC-MIG-05); probable cause: GitHub reported an Actions incident ("Disruption with GitHub Actions", major outage, investigating from 19:33 UTC on githubstatus.com); no run was created in the repository after 19:00:23 UTC, including for this pull request's commits |
 
 `native-macos` (manual dispatch) was not run. No run used macOS runners.
 
@@ -96,7 +96,7 @@ Kept as written (historical): the Phase 0A, 0B and 1A handoffs and their addenda
 - Phase 1B not started. No lab command run; `agentforge-lab` was running and was left as found.
 - No repository setting changed (Actions permissions, Dependabot, apps): each is an open owner decision. No plan purchased or changed.
 - Actions allowance and spending limit not readable with the session's token scopes.
-- No push-triggered run exists for `844ccf4` (REC-MIG-05).
+- No push-triggered run exists for `844ccf4` (REC-MIG-05), probably because of the GitHub Actions incident of 2026-12-07 (from about 19:00 UTC); this pull request waits for CI on its exact head before it merges.
 - Daniel's local working tree was not modified: it stays on `feat/forgesensor-portable-core` at `b4eb445` with the uncommitted `prompts/11a` reflow. The session worked in separate worktrees under its scratch directory.
 - 0A, 0B and 1A rows stay Implemented, not Verified: Verified needs each row's stated method on the exact merged revision and the owner gate reviews.
 
