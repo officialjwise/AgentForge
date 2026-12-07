@@ -6,6 +6,49 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 1A: ForgeSensor portable core (2026-12-07)
+
+Delivered on branch `feat/forgesensor-portable-core`, stacked on the Phase 0B branch (DEC-0B-16).
+Commands, commits and exit codes for every result below are in
+`docs/evidence/phase-1a/README.md`. No live kernel collection exists yet; every event is
+synthetic.
+
+Added
+
+- Wire layout v1 (`raw_event_v1.h`, shared by C and C++) and an allocation-free, bounds-checked
+  parser with 14 stable rejection codes (FR-SEN-015).
+- The six sensor interfaces with implementations: process normalizer (never emits the exec
+  filename, argv or environment), portable and fake clocks, static workload resolver with a
+  cgroup allowlist, in-memory, JSON Lines and counting sinks, recording and log health reporters
+  (FR-SEN-002, FR-SEN-016, FR-SEN-017, FR-SEN-023).
+- Per-stream sequencer (starts at 1, never wraps) and a bounded sequence tracker (FR-SEN-018);
+  bounded queue with three overflow policies; two-thread `SensorPipeline` with drain deadline,
+  restart and boot-change epochs and reconciled stage counters (FR-SEN-019); health snapshots
+  with degraded reasons derived from counters (FR-SEN-020); strict sensor configuration
+  (FR-SEN-021).
+- `agentforge::sensor_mock`: the mock source, now a separate library, with a deterministic,
+  seeded fault plan (FR-SEN-022).
+- Contracts: process event 1.1 (optional `workload`, `config_version`, `time_uncertainty_ns`)
+  and health 1.0, released snapshots pinned by hash, TypeScript types, a normalized golden
+  stream and a degraded health fixture. 90 contract tests.
+- Tests: 164 native tests (unit, property, privacy, zero-allocation, corpus replay); three
+  libFuzzer harnesses with a generated seed corpus; Google Benchmark microbenchmarks behind the
+  optional `benchmarks` vcpkg feature (Apache-2.0); `bench` and `fuzz` presets.
+- CI jobs `native-fuzz-smoke` and `native-bench-build`, clang-tidy over the bench sources, and
+  `scripts/check-native-portability.sh` (NFR-SEN-007). Not yet run on hosted CI (billing block).
+
+Changed
+
+- `EventSource` now delivers raw records (`start`, `poll`, `stop`, `capabilities`, `counters`)
+  instead of the 0B `next()` interface; the 0B mock and its test were replaced (DEC-1A-01).
+
+Fixed
+
+- A lost wake-up in `SensorPipeline::wait_until_idle` found by the pipeline benchmark
+  (DEC-1A-12); a GCC 13 `-Wshadow` error (REC-1A-03); an AddressSanitizer
+  alloc-dealloc mismatch caused by the allocation test's partial allocator replacement, and its
+  link failure under ThreadSanitizer (REC-1A-06). All three were found by lab runs, not the Mac.
+
 ### Phase 0B: engineering foundation (2026-12-07)
 
 Delivered on branch `chore/phase-0b-engineering-foundation`. Commands, commits and exit codes for

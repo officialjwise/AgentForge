@@ -358,20 +358,22 @@ For Clang, configure with `CC=clang-18 CXX=clang++-18` after removing `build/<pr
 
 Do not sync uncommitted changes, secrets, `.env` files or production data. VS Code Remote - SSH may be used for Linux-only compilation, debugging and reviewing the lab checkout; it edits remote files and does not synchronize the Mac working copy. If a remote edit is necessary, review it, commit it, and bring it back to the Mac as a commit. Avoid parallel divergent edits.
 
-## 11. Native build, contracts and checks (Phase 0B)
+## 11. Native build, contracts and checks (Phase 0B and 1A)
 
-These exist on branch `chore/phase-0b-engineering-foundation`. Every command runs from the repository root with `VCPKG_ROOT` set (section 3.1). The tables record what passed on 2026-12-07; the [Phase 0B evidence record](docs/evidence/phase-0b/README.md) has the exact commits and exit codes.
+These exist on branch `chore/phase-0b-engineering-foundation` and, with the Phase 1A additions (`bench` and `fuzz` presets, 164 tests), on `feat/forgesensor-portable-core`. Every command runs from the repository root with `VCPKG_ROOT` set (section 3.1). The tables record what passed on 2026-12-07; the [Phase 0B](docs/evidence/phase-0b/README.md) and [Phase 1A](docs/evidence/phase-1a/README.md) evidence records have the exact commits and exit codes.
 
 ### 11.1 Presets
 
 | Preset | Purpose | Mac | Lab |
 |---|---|---|---|
-| `dev` | Debug build with tests | PASS (31 of 31) | Not used: `ci-linux` is `dev` plus warnings as errors |
-| `release` | Optimized build with tests | PASS (31 of 31) | Not run |
-| `asan` | AddressSanitizer and UndefinedBehaviorSanitizer | BLOCKED (section 11.3) | PASS with Clang 18 |
-| `tsan` | ThreadSanitizer | BLOCKED (section 11.3) | PASS with Clang 18 |
-| `ci-linux` | `dev` with `AGENTFORGE_WERROR=ON`; Linux only | Not available | PASS with GCC 13.3.0 and Clang 18.1.3, 0 warnings |
-| `linux-integration` | `dev` with the eBPF prerequisite check; no BPF targets until 1B; Linux only | Not available | PASS with GCC 13.3.0 |
+| `dev` | Debug build with tests | PASS (164 of 164 at 1A) | Not used: `ci-linux` is `dev` plus warnings as errors |
+| `release` | Optimized build with tests | PASS (31 of 31 at 0B) | Not run |
+| `asan` | AddressSanitizer and UndefinedBehaviorSanitizer | BLOCKED (section 11.3) | PASS with Clang 18 (164 of 164 at 1A) |
+| `tsan` | ThreadSanitizer | BLOCKED (section 11.3) | PASS with Clang 18 (163 of 163: the allocation test is not built under TSan, REC-1A-06) |
+| `ci-linux` | `dev` with `AGENTFORGE_WERROR=ON`; Linux only | Not available | PASS with GCC 13.3.0 and Clang 18.1.3, 0 warnings (164 of 164 at 1A) |
+| `linux-integration` | `dev` with the eBPF prerequisite check; no BPF targets until 1B; Linux only | Not available | PASS with GCC 13.3.0 (164 of 164 at 1A) |
+| `bench` | `release` plus Google Benchmark (vcpkg feature `benchmarks`); builds `forge_sensor_bench` | PASS (164 of 164; benchmarks recorded) | PASS with GCC 13.3.0 (164 of 164; benchmarks recorded) |
+| `fuzz` | `dev` plus libFuzzer targets with ASan and UBSan; Linux and LLVM Clang only | Not available (Apple Clang has no libFuzzer) | PASS with Clang 18: suite 164 of 164 under ASan and UBSan; each harness 60 s, 0 crashes |
 
 ```bash
 cmake --preset dev
@@ -387,8 +389,8 @@ Each preset builds into `build/<preset>`. Remove that directory before switching
 # clang-format 18, check only (CI runs the same check)
 git ls-files -z 'native/*.cpp' 'native/*.hpp' | xargs -0 clang-format --dry-run --Werror
 
-# clang-tidy 18 against the dev build's compile commands
-find native -name '*.cpp' -print0 | xargs -0 -n 1 clang-tidy -p build/dev --quiet \
+# clang-tidy 18 against the bench build's compile commands (they include the bench sources)
+find native -name '*.cpp' -print0 | xargs -0 -n 1 clang-tidy -p build/bench --quiet \
   --extra-arg-before=-nostdinc++ \
   --extra-arg-before=-isystem/opt/homebrew/opt/llvm@18/include/c++/v1
 ```
@@ -414,8 +416,36 @@ node scripts/check-licenses.mjs --pnpm build/license-inventory.json
 ```
 
 - **Contract drift check** (`packages/contracts/test/contract-compat.test.ts`, NFR-EVD-001). Released contracts are frozen in `packages/contracts/schemas/<area>/released/<contract>.v<major>.<minor>.schema.json`, each pinned by canonical SHA-256 in the test. Within a major version, only annotations and new optional properties may change. A compatible change needs a new minor snapshot and pin. An incompatible change needs a new major version ([API conventions, section 4.4](docs/api/conventions.md)). The [contracts README](packages/contracts/README.md) has the procedure.
-- **License check** (`scripts/check-licenses.mjs`, FR-SEC-004). It compares every dependency license with `scripts/license-policy.json`. Exit codes: 0 when everything is allowed or covered by an approved exception, 1 when something is not, 64 for a usage error, 70 for bad input or policy. It currently exits 1 by design: five npm packages under MPL-2.0 or LGPL-3.0-or-later await owner approval of their exceptions. The native ports are checked from the vcpkg SPDX files with `--vcpkg-installed build/<preset>/vcpkg_installed`.
+- **License check** (`scripts/check-licenses.mjs`, FR-SEC-004). It compares every dependency license with `scripts/license-policy.json`. Exit codes: 0 when everything is allowed or covered by an approved exception, 1 when something is not, 64 for a usage error, 70 for bad input or policy. It exits 0 since Daniel approved the three exception groups (DEC-0B-14). The native ports are checked from the vcpkg SPDX files with `--vcpkg-installed build/<preset>/vcpkg_installed`.
 - `node --test` needs the test file's path; it does not accept a directory.
+- **Node version.** Run `nvm use` first: `.nvmrc` selects Node 22, which resolved to 22.23.5 in 1A. The Node 22.17.0 found first on this Mac's `PATH` fails the workspace `engines` check.
+- **Portability check.** `bash scripts/check-native-portability.sh` fails when a portable ForgeSensor source includes an operating-system header (NFR-SEN-007); CI runs it in the `native-format` job.
+
+### 11.5 Fuzzing, benchmarks and golden files (Phase 1A)
+
+```bash
+# Benchmarks (Mac or lab): Release build plus the optional 'benchmarks' vcpkg feature
+cmake --preset bench && cmake --build --preset bench
+./build/bench/native/forge-sensor/bench/forge_sensor_bench \
+  --benchmark_repetitions=5 --benchmark_report_aggregates_only=true \
+  --benchmark_out=bench.json --benchmark_out_format=json
+
+# Fuzzing (Linux with LLVM Clang 18 and libFuzzer; in the lab add --parallel 1)
+rm -rf build/fuzz
+CC=clang-18 CXX=clang++-18 cmake --preset fuzz && cmake --build --preset fuzz
+setarch "$(uname -m)" -R ctest --preset fuzz                       # whole suite under ASan and UBSan
+scratch=$(mktemp -d)
+setarch "$(uname -m)" -R ./build/fuzz/native/forge-sensor/fuzz/fuzz_raw_event_parser \
+  -max_total_time=60 -rss_limit_mb=1024 "$scratch" native/forge-sensor/fuzz/corpus/raw_event
+
+# Regenerate the seed corpus (never hand-edit it) and the golden files, then review the diff
+./build/dev/native/forge-sensor/fuzz/forge_sensor_corpus_generator --write native/forge-sensor/fuzz/corpus
+AGENTFORGE_UPDATE_GOLDEN=1 ctest --preset dev -R 'GoldenStream|SharedFixture'
+```
+
+- Harnesses and corpora: `fuzz_raw_event_parser` (`corpus/raw_event`), `fuzz_config_loader` (`corpus/config`), `fuzz_fixture_loader` (`corpus/fixture`). Pass a scratch directory first so libFuzzer never writes into the checked-in corpus.
+- Benchmark numbers describe the portable core on the machine that ran them, not sensor performance; record the machine, load and repetitions with them ([Phase 1A evidence](docs/evidence/phase-1a/README.md)). Shared CI runners only build and smoke-run the benchmarks.
+- Golden files: `packages/contracts/fixtures/sensor/normalized/mock-stream.v1.jsonl` and `fixtures/sensor/health/degraded.synthetic.v1.json`. A golden change is a contract change: review it and run the contract tests.
 
 ## 12. Production host protection and website exception
 

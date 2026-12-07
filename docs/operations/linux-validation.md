@@ -22,7 +22,7 @@ Those activities run in the dedicated local VirtualBox guest `agentforge-lab`, r
 
 | Target | Status |
 |---|---|
-| Ubuntu Server 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic` (`agentforge-lab`) | Lab environment validated for a narrow out-of-repo reference experiment (owner-reported). Repository portable build and tests: **PASS** on 2026-12-07 for commits `6a2e88a` and `5ea4878` (presets `ci-linux` with GCC and Clang, `linux-integration`, `asan`, `tsan`). eBPF build prerequisites: `available` according to the verification script. AgentForge sensor support on this target: **Planned**, not yet tested. |
+| Ubuntu Server 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic` (`agentforge-lab`) | Lab environment validated for a narrow out-of-repo reference experiment (owner-reported). Repository portable build and tests: **PASS** on 2026-12-07 for commits `6a2e88a` and `5ea4878` (Phase 0B: presets `ci-linux` with GCC and Clang, `linux-integration`, `asan`, `tsan`) and for `0cf91a5` (Phase 1A: the same presets plus `fuzz` and `bench`; see section 4.5). eBPF build prerequisites: `available` according to the verification script. AgentForge sensor support on this target: **Planned**, not yet tested. |
 | Other Ubuntu 24.04 LTS releases or other validated 6.x kernels on `aarch64` | Not verified |
 | x86-64 Linux | Compile-only CI jobs are defined (`native-linux`, `native-sanitizers` and `native-linux-integration-compile` on GitHub-hosted `ubuntu-24.04` runners). **NOT RUN**: hosted CI cannot start yet (REC-0A-11). Live support **not verified**; it needs a separately approved environment. ARM64 results never imply x86-64 support. |
 | Linux 5.15 and later | Candidate compatibility floor only, not a guarantee |
@@ -116,6 +116,10 @@ The Phase 0B session observed these values with read-only commands over `ssh age
 | Disk | 29 GB total, 4.1 GB used, 24 GB available; build trees 180 MB, `~/vcpkg` 148 MB, `~/.cache/vcpkg` 4.5 MB |
 | Memory | 1.9 GiB total; about 1.5 GiB available during the builds |
 | Privileged actions | None: no sudo, no BPF program built, loaded or attached, no snapshot taken or restored |
+
+### 4.5 Phase 1A runs (2026-12-07)
+
+The Phase 1A session started the stopped VM headless (`VBoxManage startvm agentforge-lab --type headless`), connected with BatchMode SSH and ran only non-root builds, tests, bounded fuzz runs and benchmarks of commits pushed from the Mac. Baseline, toolchain and packages were unchanged from section 4.4; no package was installed, no sudo was used, no BPF program exists and no snapshot was touched. Results by commit are in the [Phase 1A evidence record](../evidence/phase-1a/README.md); the final code commit is `0cf91a5`. Guest at the end of the final run: 1.6 GiB memory available, 4.8 GB of 29 GB disk used (23 GB free); build trees 810 MB, logs `~/lab-runs` 3.6 MB.
 
 ## 5. Snapshot facts
 
@@ -337,13 +341,16 @@ Phase 0B delivered the CMake project and presets (branch `chore/phase-0b-enginee
 | `release` | Optimized portable build with tests | macOS, Linux |
 | `ci-linux` | `dev` with warnings as errors (`AGENTFORGE_WERROR=ON`) | Linux only |
 | `linux-integration` | `dev` with `AGENTFORGE_ENABLE_EBPF=ON`: checks the eBPF build prerequisites (Clang BPF target, libbpf, libelf). Phase 0B adds no BPF targets | Linux only |
+| `bench` | `release` with `AGENTFORGE_BUILD_BENCHMARKS=ON`, which enables the vcpkg feature `benchmarks` (Google Benchmark 1.10.0) and builds `forge_sensor_bench` (Phase 1A) | macOS, Linux |
+| `fuzz` | `dev` with `AGENTFORGE_ENABLE_FUZZING=ON` and ASan with UBSan: builds `fuzz_raw_event_parser`, `fuzz_config_loader` and `fuzz_fixture_loader` with libFuzzer (Phase 1A). Needs LLVM Clang (`CC=clang-18 CXX=clang++-18`) | Linux only |
 
 Build settings that apply to every preset:
 
 - C++20 without compiler extensions.
 - `CMAKE_CXX_SCAN_FOR_MODULES OFF`. AgentForge uses no C++20 named modules. With CMake 3.28 and Clang 16 or later, module scanning needs `clang-scan-deps`, which the lab and the CI Clang packages lack (DEC-0B-07, REC-0B-07).
 - GoogleTest discovery runs at test time (`DISCOVERY_MODE PRE_TEST`), so a build never executes a test binary (DEC-0B-13).
-- Dependencies come from vcpkg at the pinned baseline: GoogleTest 1.18.0 for tests and nlohmann-json 3.12.0 for the fixture loader (DEC-0B-03).
+- Dependencies come from vcpkg at the pinned baseline: GoogleTest 1.18.0 for tests and nlohmann-json 3.12.0 for the fixture loader (DEC-0B-03); Google Benchmark 1.10.0 only with the `bench` preset (DEC-1A-08).
+- The allocation test replaces the global allocator, so it is its own executable and is left out of ThreadSanitizer builds, whose runtime defines the allocator itself: `tsan` runs one test fewer than the other presets (REC-1A-06).
 
 ### 11.2 Commands
 
@@ -378,7 +385,7 @@ To build with Clang 18 instead of GCC 13, run the configure step with `CC=clang-
 - On 2026-12-07 both sanitizer presets passed in the lab with Clang 18.1.3: 31 of 31 tests, with no sanitizer report.
 - On the Mac they are BLOCKED. A hello-world built with `-fsanitize=address` hangs on macOS 26.5.1 with Apple Clang 17 and with Homebrew LLVM 18, and a ThreadSanitizer hello-world crashes (REC-0B-08).
 - Sanitizer support differs between Apple Clang and the Linux toolchains. Record which sanitizers ran where; a sanitizer that did not run is NOT RUN, not PASS.
-- libFuzzer is not available in every toolchain. On the Mac, Apple Clang 17 from the Command Line Tools ships no libFuzzer runtime; Homebrew LLVM 18 ships one (`libclang_rt.fuzzer_osx.a`), but its ASan hangs on macOS 26.5.1, so a fuzz build with ASan is not expected to run there either (not tried). The lab's LLVM 18 includes the libFuzzer runtime. Run fuzz targets where the toolchain supports them, for example LLVM Clang in the lab or Linux CI, with bounded time and under `setarch -R` like the sanitizer tests. Fuzzing starts in Phase 1.
+- libFuzzer is not available in every toolchain. On the Mac, Apple Clang 17 from the Command Line Tools ships no libFuzzer runtime; Homebrew LLVM 18 ships one (`libclang_rt.fuzzer_osx.a`), but its ASan hangs on macOS 26.5.1, so a fuzz build with ASan is not expected to run there either (not tried). The lab's LLVM 18 includes the libFuzzer runtime. Run fuzz targets where the toolchain supports them, for example LLVM Clang in the lab or Linux CI, with bounded time and under `setarch -R` like the sanitizer tests. Phase 1A added the `fuzz` preset and three harnesses; the lab commands are in `DEVELOPMENT.md` section 11.5. Each libFuzzer run gets a scratch output directory before the checked-in corpus and `-artifact_prefix` outside the checkout, so a run never writes into the repository.
 
 ### 11.4 Live tests (authorized lab only)
 
@@ -594,7 +601,8 @@ If the owner ever approves a compatibility inspection, it uses only non-root, no
 | x86-64 live support | Not verified; needs a separately approved environment | Future, owner approval |
 | Active BPF LSM enforcement | Not verified | Only if a phase needs it |
 | Hooks beyond the reference tracepoint | Not verified | Phase 1B, 1C |
-| Load and long-running tests, benchmarks | Not verified | Phase 1 gate, Phase 13 |
+| Load and long-running tests | Not verified | Phase 1 gate, Phase 13 |
+| Benchmarks | Portable microbenchmarks only (Phase 1A, `bench` preset, [evidence](../evidence/phase-1a/README.md) section 6); no kernel-path benchmark yet | Phase 1B to 1D |
 | Nested virtualization, `/dev/kvm`, Firecracker | Treated as unavailable | Deferred to an approved compatible environment |
 | gVisor on ARM64 and its sensor visibility | Not verified | Phase 4C or later |
 | Independent detach and leak verification of the reference experiment | Outstanding | Phase 1B repository smoke test |

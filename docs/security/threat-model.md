@@ -2,14 +2,14 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.2 (Phase 0B engineering foundation) |
+| Version | 0.3 (Phase 1A ForgeSensor portable core) |
 | Status | Draft; owner review pending; reviewed at every phase gate and fully in Phase 13 |
 | Date | 2026-12-07 (version 0.1: 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
 | Method | Asset and actor inventory, trust boundaries, STRIDE per boundary and per module, named threats from `CLAUDE.md` section 8, mitigation register with owning phase, residual risk |
 | Related | [SRS-AF-001](../srs/SRS-AF-001.md), [API conventions](../api/conventions.md), [trust domains](../architecture/trust-domains.md), [ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md), [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md), [ADR-0010](../adr/ADR-0010-commerce-entitlements-and-billing-boundary.md), [ADR-0011](../adr/ADR-0011-release-distribution-and-signing.md) |
 
-> **Scope note.** On 2026-12-07 two slices exist as code. The Phase 0A public website is merged on `main`; section 9 covers it. The Phase 0B engineering foundation is on branch `chore/phase-0b-engineering-foundation` and not yet merged; section 10 covers it. 0B consists of the native build system, the portable `forge-sensor` core with a deterministic mock event source, the sensor process event contract v1 draft with synthetic fixtures, the read-only environment check script and the CI jobs. Everything else in this document analyzes the planned architecture so that mitigations are designed in from the first commit; no mitigation listed for a later phase exists yet. Each phase prompt must update this document with a slice threat model and mark mitigations Implemented or Verified only with evidence, using the same status vocabulary as the [traceability matrix](../traceability/matrix.md).
+> **Scope note.** On 2026-12-07 two slices exist as code. The Phase 0A public website is merged on `main`; section 9 covers it. The Phase 0B engineering foundation is on branch `chore/phase-0b-engineering-foundation` and not yet merged; section 10 covers it. The Phase 1A ForgeSensor portable core is on branch `feat/forgesensor-portable-core`, stacked on 0B; section 10A covers it. 0B consists of the native build system, the portable `forge-sensor` core with a deterministic mock event source, the sensor process event contract v1 draft with synthetic fixtures, the read-only environment check script and the CI jobs. Everything else in this document analyzes the planned architecture so that mitigations are designed in from the first commit; no mitigation listed for a later phase exists yet. Each phase prompt must update this document with a slice threat model and mark mitigations Implemented or Verified only with evidence, using the same status vocabulary as the [traceability matrix](../traceability/matrix.md).
 
 ## 1. Scope and assumptions
 
@@ -481,6 +481,38 @@ Deferred to Phase 2A (evidence envelope and integrity):
 - Deriving the tenant from authenticated identity at ingestion, never from the payload.
 - Key management: collector and batch signing keys, rotation, and verification of historical records.
 
+## 10A. Phase 1A ForgeSensor portable core
+
+This section covers branch `feat/forgesensor-portable-core`: the wire layout and parser, normalizer, clocks, workload resolver, sequencing, bounded queue, sinks, pipeline, health snapshot, strict configuration, the mock source library, fuzz harnesses and benchmarks. 1A still loads no BPF program, collects no live evidence, opens no network connection and adds no service or credential. Results are in the [Phase 1A evidence record](../evidence/phase-1a/README.md).
+
+### 10A.1 Trust boundaries touched
+
+| Boundary | What crosses it | 1A controls |
+|---|---|---|
+| Kernel-to-userspace records (exercised with the mock now, the eBPF ring buffer in 1B) | Raw bytes the parser must treat as untrusted: a buggy or hostile producer can send any length and content | Fixed-size layout with zero padding; parser checks length, size, magic, version, type, flags, reserved bits, padding and termination before copying; no allocation on the parse path |
+| Configuration file to sensor | Operator-supplied JSON | Strict parser: 64 KiB cap, unknown and duplicate keys rejected, ranges checked, production profile refuses the mock |
+| Sensor to sink and health consumers | Normalized events and health snapshots | Contract schemas; only the normalizer emits contract fields; the exec filename, argv and environment never leave the sensor |
+
+### 10A.2 Threats and mitigations
+
+| ID | STRIDE | Threat in 1A | Mitigation | Verifiable check | Requirement | Status |
+|---|---|---|---|---|---|---|
+| S-01 | T, D | A malformed or hostile raw record crashes the parser, reads out of bounds or is misinterpreted | Bounds checks before every read; `memcpy` into typed fields (no buffer casts); unknown flags, types and versions rejected; one stable error code per rejection, counted in health | `wire_parser_test.cpp` (all 14 codes, boundary lengths, unaligned buffer); `fuzz_raw_event_parser` 60 s runs; corpus replay under ASan and UBSan | FR-SEN-015, NFR-SEN-002 | Implemented on branch; lab and fuzz results in the evidence |
+| S-02 | I | Sensitive process data (paths, arguments, environment) leaks into events or health output | The layout carries no argv or environment; the filename is parsed but never emitted (DEC-1A-03); the command name is limited to 16 bytes and nulled when not valid UTF-8 | `privacy_test.cpp` plants markers in the filename, an argv-like region and the command-name tail and finds none in any output | FR-SEN-016 | Implemented on branch |
+| S-03 | S | Mock or fixture data relabeled as live | `source_kind` comes only from `EventSource::kind()`; the mock lives in a separate test library; the production profile refuses the mock | Normalizer and configuration tests; the mock library is not linked by `agentforge_sensor` | FR-SEN-003, FR-SEN-022 | Implemented on branch |
+| S-04 | R, T | Loss hidden: events dropped by the queue or a failing sink with no trace | Numbers assigned before the queue (gaps show downstream); every discard, failure and undrained event counted; degraded reasons derived from counters; counters always reconcile | `QueueOverflowShowsAsSequenceGaps`, `SinkFailuresDegradeHealth`, `CountsWhatMissesTheDrainDeadline`; property tests over random faults | FR-SEN-018, FR-SEN-019, FR-SEN-020 | Implemented on branch |
+| S-05 | D | A burst or a slow sink exhausts memory | Bounded queue with an explicit overflow policy; bounded tracker memory and stream count; fixed-capacity reporters; config caps every size | Capacity tests; `allocation_test.cpp`; benchmark runs report 0 lost events at the configured capacity | NFR-SEN-008 | Implemented on branch |
+| S-06 | T | A clock jump or reboot reorders or merges streams | Monotonic time and sequence order are independent of UTC; a boot change starts a new epoch; UTC mapping uncertainty is reported as unknown, never 0 | `clock_test.cpp`, `BootChangeStartsANewStream` | FR-SEN-017 | Implemented on branch |
+| S-07 | D | A shutdown race loses events or hangs | Two threads with atomic stop flags; drain until a deadline, then count the remainder; the lost wake-up in `wait_until_idle` fixed (DEC-1A-12); TSan in the lab | Pipeline tests; `IdleWaitNeverMissesCompletion`; lab `tsan` run | FR-SEN-004 | Implemented on branch |
+| S-08 | T | Linux-only code enters the portable core and changes behavior per platform | Portability check in CI; golden output compared byte for byte on every platform and compiler | `scripts/check-native-portability.sh`; `JsonOutputMatchesTheGoldenStream` on macOS, GCC and Clang | NFR-SEN-007, NFR-SEN-010 | Implemented on branch |
+
+### 10A.3 Residual risks and open items
+
+- The 1A parser rejects what it can see is malformed. A well-formed record with false content from a compromised kernel or producer passes (R-01, R-02 in section 8). Health counters show what the sensor saw, not what happened.
+- `kernel_seq` gaps in the wire header hint at source-side loss but are per-CPU and not yet interpreted; 1B defines how ring-buffer loss is counted.
+- Whether a redacted or hashed exec path is needed for investigations is an open owner decision (decisions log, "Exec filename in the contract").
+- Hosted CI has not run any 1A job (billing block, B-11); the fuzz smoke and sanitizer results come from the lab only.
+
 ## 11. Maintenance
 
 - Each phase prompt adds a slice threat model, updates the relevant module table, and changes the status of mitigations only with evidence.
@@ -491,3 +523,4 @@ Deferred to Phase 2A (evidence envelope and integrity):
 |---|---|---|
 | 0.1 | 2026-12-06 | Initial threat model: assets, actors, boundaries, STRIDE per boundary and module, named threats, residual risks, Phase 0A website section |
 | 0.2 | 2026-12-07 | Phase 0B section 10: trust boundaries, threats B-01 to B-13 with evidence, accepted risk AR-0B-01 (secret scanner), open items deferred to 1B and 2A. Residual risk R-13 added. W-14 and AR-0A-02 updated: actions are now pinned by SHA. Note on the owner-reported Vercel hosting of the website. Maintenance renumbered to section 11 |
+| 0.3 | 2026-12-07 | Phase 1A section 10A: trust boundaries of the portable sensor core, threats S-01 to S-08 with checks, residual risks and open items. Scope note updated |

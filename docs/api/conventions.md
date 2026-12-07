@@ -302,6 +302,25 @@ Events carry references (IDs, digests, object URIs) instead of large or sensitiv
 
 AgentForge provides at-least-once delivery with idempotent consumers. It does not claim exactly-once distributed delivery. Documentation, UI and marketing must not describe event processing as exactly-once.
 
+### 4.8 Native wire layouts and sensor contracts (Phase 1A)
+
+The record layout between a kernel program and the ForgeSensor userspace is a binary contract, versioned separately from the JSON contracts. Version 1 is `native/forge-sensor/include/agentforge/sensor/wire/raw_event_v1.h`.
+
+- **Shape.** Fixed-size, little-endian records: a 32-byte header (magic, version, type, size, flags, kernel sequence, monotonic time) followed by a type-specific body. Exec records are 360 bytes in all, exit records 96. Big-endian hosts are unsupported and fail at compile time.
+- **One header for C and C++.** The header is plain C with project typedefs, so the eBPF program and the parser share it. Every size and field offset has a `static_assert` in C and in C++; a test compiles it as C.
+- **Strict parsing.** The parser checks length, `size`, magic, version, type, flags, reserved bits, zero padding and NUL termination before copying fields with `memcpy` (no casts of the buffer, no alignment assumptions). Each rejection has one stable `ParseErrorCode`; codes are append-only.
+- **Version rules.** Any change to a field's position, size, type or meaning, or to a record's size, is a new layout version with a new header file; the old parser keeps working until every producer has moved. New flags or record types also need a new version, because a version 1 parser rejects unknown flags and types instead of guessing. Reserved bits and padding stay zero, so they can never carry data by accident.
+- **What crosses into JSON.** Only the normalizer turns wire records into contract events. Wire-only fields (the exec filename, the kernel's own sequence number) are not emitted (DEC-1A-03).
+
+The JSON contracts the sensor produces follow section 4.4:
+
+| Contract | Version | Schema | Released snapshot |
+|---|---|---|---|
+| Process event | 1.1 (adds optional `workload`, `config_version`, `time_uncertainty_ns`) | `packages/contracts/schemas/sensor/process-event.v1.schema.json` | `released/process-event.v1.0` and `v1.1`, pinned by hash |
+| Health snapshot | 1.0 | `packages/contracts/schemas/sensor/health.v1.schema.json` | `released/health.v1.0`, pinned by hash |
+
+A reader of minor version N ignores fields added in a later minor version, and rejects them in a record that declares version N or earlier (DEC-1A-07). Golden files in `packages/contracts/fixtures/sensor/normalized/` and `fixtures/sensor/health/` are byte-exact pipeline output checked by both the C++ and the TypeScript tests.
+
 ## 5. Identifier formats
 
 **Proposed** (finalized in Phase 3A; evidence IDs in Phase 2A):
