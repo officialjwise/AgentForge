@@ -8,72 +8,18 @@ import { SplitSection } from "@/components/page/SplitSection";
 import { CtaBand } from "@/components/sections/CtaBand";
 import { ButtonLink } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { moduleGroups, platformModules } from "@/content/modules";
 import { productLinks } from "@/content/routes";
 import { pageMetadata } from "@/lib/metadata";
+import { site } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
   title: "Platform",
   description:
-    "AgentForge combines AI software engineering, cloud delivery, DevSecOps, observability and forensic readiness in one governed platform. Planned capabilities and their status.",
+    "AgentForge, developed by J-Wise Tech Solutions, brings project planning, AI software engineering, delivery, security, observability and forensic readiness into one governed platform. Planned capabilities and their status.",
   path: "/product",
 });
-
-const MODULES = [
-  {
-    term: "ForgeSensor",
-    meta: "C++20 · eBPF · libbpf",
-    detail:
-      "Native Linux runtime acquisition: process, file and network metadata for authorized workloads, with sequence numbers, drop counters and health reporting.",
-  },
-  {
-    term: "ForgeForensics",
-    meta: "C++ core · TypeScript API",
-    detail:
-      "Canonical evidence envelopes, signed batches, integrity verification, custody records, provenance graph and timeline reconstruction.",
-  },
-  {
-    term: "ForgeIdentity",
-    meta: "OIDC · TypeScript",
-    detail:
-      "Users, organizations, memberships, service identities, MFA, SSO and scoped authorization across every surface.",
-  },
-  {
-    term: "ForgeCore",
-    meta: "Python · provider SDKs",
-    detail:
-      "Our own agent runtime: provider-neutral model gateway, typed run state machine, context, plans, budgets and checkpoints.",
-  },
-  {
-    term: "ForgeMCP",
-    meta: "TypeScript · MCP SDK",
-    detail:
-      "MCP client and server registry with schema validation, pinned trusted servers, approvals and connector lifecycle.",
-  },
-  {
-    term: "ForgeRuntime",
-    meta: "Go · containers · VMs",
-    detail:
-      "Workspace provisioning, quotas, backend registration and switching, real process execution and cleanup.",
-  },
-  {
-    term: "ForgeDeploy",
-    meta: "Go · Terraform",
-    detail:
-      "Build once, sign, promote the same digest through environments, health checks, rollback and audit.",
-  },
-  {
-    term: "ForgeShield",
-    meta: "Policy · scanners",
-    detail:
-      "Policy enforcement, security scanning through licensed tools, runtime alerts and authorized incident actions.",
-  },
-  {
-    term: "ForgeObserve",
-    meta: "OpenTelemetry",
-    detail:
-      "Traces, metrics, diagnostics, availability and usage telemetry, kept separate from forensic evidence.",
-  },
-];
 
 export default function ProductPage() {
   return (
@@ -82,7 +28,7 @@ export default function ProductPage() {
         eyebrow="Platform"
         status="planned"
         title="One platform for the whole software lifecycle."
-        lead="AgentForge brings AI software engineering, cloud delivery, DevSecOps, observability and forensic readiness together, so the work and the evidence of the work live in one place."
+        lead="AgentForge brings project planning, AI software engineering, delivery, security, observability and forensic readiness together, so the plan, the work and the evidence of the work live in one place."
       >
         <div className="flex flex-wrap gap-3">
           <ButtonLink href="#modules">See the modules</ButtonLink>
@@ -90,6 +36,9 @@ export default function ProductPage() {
             Read the concepts
           </ButtonLink>
         </div>
+        <p className="mt-6 font-mono text-[11px] tracking-[0.12em] text-subtle uppercase">
+          Developed by <span className="text-muted">{site.owner}</span>
+        </p>
       </PageHero>
 
       <section aria-label="Lifecycle demo" className="pb-20 sm:pb-28">
@@ -132,11 +81,41 @@ export default function ProductPage() {
 
       <SplitSection
         id="modules"
-        eyebrow="Architecture"
-        title="Modules with explicit boundaries."
-        lead="Logical modules with typed contracts between them, not a promise that every box becomes its own service. All of them are planned; none has shipped yet."
+        eyebrow="The platform map"
+        title={`${platformModules.length} modules, each with one job.`}
+        lead="The platform is organized by responsibility, with clear boundaries between the parts. All of them are planned; none has shipped yet."
       >
-        <DefinitionList items={MODULES} />
+        <div className="space-y-11">
+          {moduleGroups.map((group) => (
+            <div key={group.id}>
+              <h3 className="text-[15px] font-medium text-fg">{group.title}</h3>
+              <p className="mt-1 text-sm text-muted">{group.summary}</p>
+              <ul className="mt-4 divide-y divide-line border-y border-line">
+                {group.modules.map((m) => (
+                  <li
+                    key={m.name}
+                    className="grid gap-x-6 gap-y-1.5 py-4 sm:grid-cols-[148px_minmax(0,1fr)_auto] sm:items-baseline"
+                  >
+                    <span className="text-[15px] font-medium text-fg">
+                      {m.href ? (
+                        <Link
+                          href={m.href}
+                          className="underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+                        >
+                          {m.name}
+                        </Link>
+                      ) : (
+                        m.name
+                      )}
+                    </span>
+                    <span className="text-[14px] leading-relaxed text-muted">{m.line}</span>
+                    <StatusBadge status="planned" className="justify-self-start" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       </SplitSection>
 
       <SplitSection

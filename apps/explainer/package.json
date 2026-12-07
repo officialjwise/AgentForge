@@ -1,0 +1,40 @@
+{
+  "name": "@agentforge/explainer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Editable source of the AgentForge product explainer video (Remotion, React, TypeScript). Not deployed; renders the video the website serves.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "css": "node scripts/build-css.mjs",
+    "studio": "node scripts/studio.mjs",
+    "stills": "node scripts/build-css.mjs && node scripts/stills.mjs",
+    "preview": "node scripts/build-css.mjs && node scripts/preview.mjs",
+    "audio": ".venv/bin/python audio/score.py && .venv/bin/python audio/sfx.py && .venv/bin/python audio/mix.py",
+    "audio:sfx": ".venv/bin/python audio/sfx.py && .venv/bin/python audio/mix.py",
+    "narrate": ".venv/bin/python scripts/narrate.py && .venv/bin/python scripts/check_narration.py",
+    "render": "node scripts/build-css.mjs && node scripts/render.mjs",
+    "typecheck": "node scripts/build-css.mjs && tsc --noEmit"
+  },
+  "dependencies": {
+    "@agentforge/ui": "workspace:*",
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@remotion/bundler": "4.0.548",
+    "@remotion/cli": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "lucide-react": "1.88.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "postcss": "8.5.34",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3"
+  }
+}

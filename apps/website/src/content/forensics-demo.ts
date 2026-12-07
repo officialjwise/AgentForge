@@ -19,9 +19,9 @@ export interface ProcNode {
 export const workspace = {
   id: "ws_7f2",
   run: "run_9c17",
-  cgroup: "/agentforge/ws_7f2",
   node: "build-07",
-  arch: "linux arm64",
+  /** What the collector is allowed to watch. Everything else on the host is out of scope. */
+  scope: "workspace ws_7f2 only",
 };
 
 export const procTree: ProcNode[] = [
@@ -39,18 +39,28 @@ export const destinations: Array<{ addr: string; label: string; verdict: Verdict
   { addr: "10.0.4.15:5432", label: "test database", verdict: "allowed" },
 ];
 
-export const hooks: Array<{ name: string; kind: string; status: "attached" | "unsupported" }> = [
-  { name: "sched_process_exec", kind: "tracepoint", status: "attached" },
-  { name: "sched_process_exit", kind: "tracepoint", status: "attached" },
-  { name: "tcp_connect", kind: "kprobe", status: "attached" },
-  { name: "inet_sock_set_state", kind: "tracepoint", status: "attached" },
-  { name: "security_file_open", kind: "lsm", status: "unsupported" },
+export interface CollectionPoint {
+  /** The kind of runtime activity this point reports. */
+  name: string;
+  kind: "process" | "network" | "file";
+  /** "unsupported" means this host cannot report it; the gap is shown, never hidden. */
+  status: "attached" | "unsupported";
+}
+
+/** What the collector can and cannot see on this (simulated) host. */
+export const collectionPoints: CollectionPoint[] = [
+  { name: "Process start", kind: "process", status: "attached" },
+  { name: "Process exit", kind: "process", status: "attached" },
+  { name: "Connection attempt", kind: "network", status: "attached" },
+  { name: "Connection state", kind: "network", status: "attached" },
+  { name: "File open", kind: "file", status: "unsupported" },
 ];
 
-export const maps: Array<{ name: string; type: string; base: number }> = [
-  { name: "events", type: "ringbuf", base: 0.34 },
-  { name: "workspace_cgroups", type: "hash", base: 0.04 },
-  { name: "pid_lineage", type: "lru_hash", base: 0.21 },
+/** Bounded collector buffers and how full each one is (0 to 1) before the wave is added. */
+export const buffers: Array<{ name: string; note: string; base: number }> = [
+  { name: "Event buffer", note: "bounded", base: 0.34 },
+  { name: "Workspace scope", note: "allowlist", base: 0.04 },
+  { name: "Process lineage", note: "recent", base: 0.21 },
 ];
 
 export interface StreamEvent {

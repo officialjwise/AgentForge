@@ -7,7 +7,7 @@ export interface FaqItem {
 export const faq: FaqItem[] = [
   {
     q: "Can I use AgentForge today?",
-    a: "Not yet. This website is the first delivered piece, and it runs as a private local preview. The platform itself is being built in phases, starting with the engineering foundation and the native ForgeSensor. Every capability on this site is labeled with its real status.",
+    a: "Not yet. This website is the first delivered piece, and it runs as a private local preview. The platform itself is being built in phases, starting with the engineering foundation and ForgeSensor, the runtime evidence collector. Every capability on this site is labeled with its real status.",
   },
   {
     q: "Is AgentForge a wrapper around another coding agent?",

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CtaBand } from "@/components/sections/CtaBand";
+import { FilmSection } from "@/components/sections/FilmSection";
 import { Hero } from "@/components/sections/Hero";
 import {
   AgentsSection,
@@ -15,6 +16,12 @@ import {
   StatusSection,
   SurfacesSection,
 } from "@/components/sections/HomeSections";
+import {
+  BuildSection,
+  DeliverySection,
+  IntegrationsSection,
+  WorkspaceSection,
+} from "@/components/sections/PlatformSections";
 import { pageMetadata } from "@/lib/metadata";
 import { site } from "@/lib/site";
 
@@ -27,11 +34,16 @@ export default function HomePage() {
   return (
     <>
       <Hero />
+      <FilmSection />
       <DifferenceSection />
-      <AgentsSection />
       <LifecycleSection />
+      <WorkspaceSection />
+      <AgentsSection />
       <DesignSection />
+      <BuildSection />
+      <IntegrationsSection />
       <GovernanceSection />
+      <DeliverySection />
       <EvidenceSection />
       <SurfacesSection />
       <BackendsSection />

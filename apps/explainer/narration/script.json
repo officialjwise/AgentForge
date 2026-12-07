@@ -1,0 +1,297 @@
+{
+  "$comment": "Narration source of truth (film V2). `text` is what captions show; `tts` (optional) is the spelling sent to the speech model so product names are pronounced correctly. A scene or a line may set `speed` and `gap` (seconds of pause after the line) to shape the pacing. Timings are derived from the generated audio by scripts/narrate.py; never edit timeline.json by hand. The narration describes capabilities, never the technologies AgentForge is built with.",
+  "fps": 30,
+  "voice": "af_heart",
+  "speed": 1.05,
+  "lang": "en-us",
+  "lineGapSeconds": 0.36,
+  "$phonemeFixes": "Applied to the phonemized text of every line. A short break keeps the /dʒ ʃ/ of \"Forge Shield\" from blurring into \"Ford's Shield\" (a glottal stop was heard as \"Forged Shield\"; verified with scripts/check_narration.py).",
+  "phonemeFixes": [["fˈɔːɹdʒ ʃˈiːld", "fˈɔːɹdʒ, ʃˈiːld"]],
+  "scenes": [
+    {
+      "id": "open",
+      "lead": 1.6,
+      "tail": 0.7,
+      "speed": 1.0,
+      "gap": 0.6,
+      "lines": [
+        { "id": "open-1", "text": "Every organization runs on software." },
+        { "id": "open-2", "text": "But building it is only part of the challenge." },
+        {
+          "id": "open-3",
+          "text": "Teams have to plan together, deliver on time, and ship securely."
+        },
+        {
+          "id": "open-4",
+          "text": "They need to understand what is really happening inside their systems."
+        },
+        {
+          "id": "open-5",
+          "text": "And when something goes wrong, they need evidence they can trust."
+        }
+      ]
+    },
+    {
+      "id": "title",
+      "lead": 1.3,
+      "tail": 1.1,
+      "speed": 1.0,
+      "gap": 0.45,
+      "minSeconds": 8.0,
+      "lines": [
+        { "id": "title-1", "text": "This is AgentForge.", "tts": "This is Agent Forge." },
+        {
+          "id": "title-2",
+          "text": "One intelligent engineering platform, developed by J-Wise Tech Solutions.",
+          "tts": "One intelligent engineering platform, developed by Jay Wise Tech Solutions."
+        }
+      ]
+    },
+    {
+      "id": "lifecycle",
+      "lead": 0.4,
+      "tail": 0.7,
+      "lines": [
+        {
+          "id": "lifecycle-1",
+          "text": "It is being built to connect the whole journey, from the first idea to production and beyond."
+        },
+        {
+          "id": "lifecycle-2",
+          "text": "Planning, design, code, testing, security, deployment, monitoring and investigation."
+        },
+        {
+          "id": "lifecycle-3",
+          "text": "One ecosystem, where people and AI agents work side by side."
+        }
+      ]
+    },
+    {
+      "id": "plan",
+      "lead": 0.4,
+      "tail": 0.8,
+      "lines": [
+        { "id": "plan-1", "text": "It starts in a shared workspace." },
+        {
+          "id": "plan-2",
+          "text": "Describe an idea, and AgentForge helps your team turn it into requirements, milestones and tasks, with owners, dependencies and blockers in plain view.",
+          "tts": "Describe an idea, and Agent Forge helps your team turn it into requirements, milestones and tasks, with owners, dependencies and blockers in plain view."
+        },
+        {
+          "id": "plan-3",
+          "text": "Managers assign the work, and agents take on what they are given."
+        },
+        {
+          "id": "plan-4",
+          "text": "As code, tests and approvals land, the plan keeps itself up to date."
+        }
+      ]
+    },
+    {
+      "id": "design",
+      "lead": 0.4,
+      "tail": 0.7,
+      "lines": [
+        { "id": "design-1", "text": "Design comes before code." },
+        {
+          "id": "design-2",
+          "text": "Architects and designers review the architecture, the wireframes and the interface, and nothing is built until it is approved."
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "lead": 0.4,
+      "tail": 0.8,
+      "lines": [
+        { "id": "build-1", "text": "Then the agents get to work." },
+        {
+          "id": "build-2",
+          "text": "ForgeCore plans each task, and ForgeHarness carries it out, one authorized step at a time.",
+          "tts": "Forge Core plans each task, and Forge Harness carries it out, one authorized step at a time."
+        },
+        {
+          "id": "build-3",
+          "text": "ForgeRuntime gives every task an isolated workspace, where ForgeTerminal runs real commands.",
+          "tts": "Forge Runtime gives every task an isolated workspace, where Forge Terminal runs real commands."
+        },
+        {
+          "id": "build-4",
+          "text": "ForgeIndex finds the right code, and ForgeMemory keeps the context.",
+          "tts": "Forge Index finds the right code, and Forge Memory keeps the context."
+        },
+        {
+          "id": "build-5",
+          "text": "ForgeTest runs the real tests. ForgeBrowser checks the running app. And ForgeArtifacts keeps every result.",
+          "tts": "Forge Test runs the real tests. Forge Browser checks the running app. And Forge Artifacts keeps every result."
+        },
+        {
+          "id": "build-6",
+          "text": "A reviewer agent checks the change, and an engineer makes the final call."
+        }
+      ]
+    },
+    {
+      "id": "surfaces",
+      "lead": 0.4,
+      "tail": 0.7,
+      "lines": [
+        {
+          "id": "surfaces-1",
+          "text": "Work where you already work: in Forge IDE, the Forge Extension, the Forge CLI, or Forge Web.",
+          "tts": "Work where you already work: in Forge I D E, the Forge Extension, the Forge C L I, or Forge Web."
+        },
+        {
+          "id": "surfaces-2",
+          "text": "ForgeIdentity gives every person and every agent one identity, with only the access their role allows.",
+          "tts": "Forge Identity gives every person and every agent one identity, with only the access their role allows."
+        }
+      ]
+    },
+    {
+      "id": "mcp",
+      "lead": 0.4,
+      "tail": 0.8,
+      "lines": [
+        { "id": "mcp-1", "text": "Agents are only as useful as the work they can actually do." },
+        {
+          "id": "mcp-2",
+          "text": "ForgeMCP connects them to the tools your teams rely on: repositories, files, databases, build systems, browsers, cloud infrastructure and more.",
+          "tts": "Forge M C P connects them to the tools your teams rely on: repositories, files, databases, build systems, browsers, cloud infrastructure and more."
+        },
+        { "id": "mcp-3", "text": "Every request is checked against scoped permissions." },
+        {
+          "id": "mcp-4",
+          "text": "Sensitive actions wait for a person, and every tool call leaves a record."
+        }
+      ]
+    },
+    {
+      "id": "deploy",
+      "lead": 0.4,
+      "tail": 0.9,
+      "lines": [
+        {
+          "id": "deploy-1",
+          "text": "When a change is approved, ForgeDeploy takes it to production with the same care.",
+          "tts": "When a change is approved, Forge Deploy takes it to production with the same care."
+        },
+        {
+          "id": "deploy-2",
+          "text": "Reviewed, tested and scanned, it is built once, then verified and signed."
+        },
+        {
+          "id": "deploy-3",
+          "text": "It proves itself in staging, and a named person approves the release."
+        },
+        {
+          "id": "deploy-4",
+          "text": "Then it rolls out gradually, while ForgeObserve watches its health, with a rollback ready if it is needed.",
+          "tts": "Then it rolls out gradually, while Forge Observe watches its health, with a rollback ready if it is needed."
+        }
+      ]
+    },
+    {
+      "id": "sensor",
+      "lead": 0.5,
+      "tail": 0.8,
+      "lines": [
+        {
+          "id": "sensor-1",
+          "text": "Once software is running, ForgeSensor is designed to show what is actually happening inside it.",
+          "tts": "Once software is running, Forge Sensor is designed to show what is actually happening inside it."
+        },
+        {
+          "id": "sensor-2",
+          "text": "Processes, files, network connections and runtime events, observed at the system level."
+        },
+        { "id": "sensor-3", "text": "And it is honest about what it cannot see." }
+      ]
+    },
+    {
+      "id": "shield",
+      "lead": 0.4,
+      "tail": 0.7,
+      "lines": [
+        {
+          "id": "shield-1",
+          "text": "ForgeShield watches for risk across the whole lifecycle: vulnerable dependencies, exposed secrets, unusual behavior at runtime.",
+          "tts": "Forge Shield watches for risk across the whole lifecycle: vulnerable dependencies, exposed secrets, unusual behavior at runtime."
+        },
+        {
+          "id": "shield-2",
+          "text": "When something looks wrong, it raises a finding for the security team."
+        }
+      ]
+    },
+    {
+      "id": "forensics",
+      "lead": 0.5,
+      "tail": 0.9,
+      "gap": 0.45,
+      "lines": [
+        {
+          "id": "forensics-1",
+          "text": "And when an incident demands answers, ForgeForensics is designed to be ready, because the evidence is preserved from the start.",
+          "tts": "And when an incident demands answers, Forge Forensics is designed to be ready, because the evidence is preserved from the start."
+        },
+        {
+          "id": "forensics-2",
+          "text": "An investigator opens a case, and the timeline comes together: what happened, when, and which people, processes and agents were involved."
+        },
+        {
+          "id": "forensics-3",
+          "text": "Every record is sealed, verified, and tracked through a chain of custody."
+        },
+        {
+          "id": "forensics-4",
+          "text": "A forensic assistant helps organize the evidence and suggests the next question, always separating what was observed from what is inferred, and what is still unknown."
+        },
+        {
+          "id": "forensics-5",
+          "text": "The investigator stays in charge of the findings, and the report is ready for independent review."
+        },
+        {
+          "id": "forensics-6",
+          "text": "For incident response, audits and AI governance, that means answers backed by evidence."
+        }
+      ]
+    },
+    {
+      "id": "governance",
+      "lead": 0.4,
+      "tail": 0.8,
+      "lines": [
+        { "id": "governance-1", "text": "Through it all, people stay in control." },
+        {
+          "id": "governance-2",
+          "text": "Policy decides what agents may do. Roles define who can approve. And every decision is on the record."
+        }
+      ]
+    },
+    {
+      "id": "closing",
+      "lead": 0.8,
+      "tail": 5.6,
+      "speed": 1.0,
+      "gap": 0.55,
+      "lines": [
+        { "id": "closing-1", "text": "From the first idea to the final deployment." },
+        {
+          "id": "closing-2",
+          "text": "From everyday engineering to the moments that demand answers."
+        },
+        {
+          "id": "closing-3",
+          "text": "AgentForge. One intelligent platform for building, securing, operating and understanding software.",
+          "tts": "Agent Forge. One intelligent platform for building, securing, operating and understanding software."
+        },
+        {
+          "id": "closing-4",
+          "text": "Developed by J-Wise Tech Solutions. In development now.",
+          "tts": "Developed by Jay Wise Tech Solutions. In development now."
+        }
+      ]
+    }
+  ]
+}

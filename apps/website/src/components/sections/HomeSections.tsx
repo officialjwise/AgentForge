@@ -21,7 +21,7 @@ import { BackendSwitcher } from "@/components/demos/BackendSwitcher";
 import { CliDemo } from "@/components/demos/CliDemo";
 import { DesignStudioDemo } from "@/components/demos/design-studio/DesignStudioDemo";
 import { DeviceShowcase } from "@/components/demos/DeviceShowcase";
-import { ForensicsShowcase } from "@/components/demos/forensics/ForensicsShowcase";
+import { DeferredForensicsShowcase } from "@/components/demos/DeferredDemos";
 import { LifecycleDemo } from "@/components/demos/LifecycleDemo";
 import { PipelineTerminal } from "@/components/demos/PipelineTerminal";
 import { ButtonLink } from "@/components/ui/Button";
@@ -256,15 +256,40 @@ export function EvidenceSection() {
         <SectionHeading
           id="evidence-title"
           eyebrow="Forensic readiness by design"
-          title="Evidence an investigator can check, not just logs."
-          lead="AgentForge is designed to link a task, a model call, a tool action, a commit, an artifact, a deployment and a runtime event, using independently collected evidence. Every link says how it was established, and gaps are shown."
+          title="When something goes wrong, know what happened and how sure you can be."
+          lead="AgentForge is designed to answer an investigator's questions: what happened, when, and who or what did it. System-level telemetry from ForgeSensor is linked to the task, the tool call, the commit, the build and the release, so runtime activity can be traced back to the change that caused it."
         />
         <TextLink href="/product/forensics">Forensic readiness</TextLink>
       </div>
       <div className="mt-12">
-        <ForensicsShowcase />
+        <DeferredForensicsShowcase />
       </div>
-      <p className="mt-5 max-w-3xl text-[13px] leading-relaxed text-subtle">
+      <ul className="mt-10 grid gap-x-10 gap-y-6 border-t border-line pt-8 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          [
+            "What, when and who",
+            "A timeline built from independent sources, each record with its time, its actor and where it came from.",
+          ],
+          [
+            "Integrity and chain of custody",
+            "Records are sealed and checked for alteration, and every access, transfer and export is written down.",
+          ],
+          [
+            "Observed, inferred or unknown",
+            "Every link says how it was established. Collection status and visibility limits are shown, and gaps are never filled in.",
+          ],
+          [
+            "The investigator decides",
+            "AI assistance can summarize and suggest questions. The findings and the conclusions stay with a qualified person.",
+          ],
+        ].map(([title, body]) => (
+          <li key={title}>
+            <p className="text-[15px] font-medium text-fg">{title}</p>
+            <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{body}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-8 max-w-3xl text-[13px] leading-relaxed text-subtle">
         This website does not collect telemetry or forensic evidence. Every process, address, hash
         and record above is synthetic and shows the planned design, not real collection. A fully
         compromised host can falsify or suppress events; signing cannot make a dishonest source

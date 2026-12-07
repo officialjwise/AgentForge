@@ -34,7 +34,7 @@ export default function OpengraphImage() {
           From idea to production, engineered with AI.
         </span>
         <span style={{ fontSize: 28, color: c.textMuted }}>
-          A governed AI software engineering platform. In development.
+          A governed AI software engineering platform. Developed by J-Wise Tech Solutions.
         </span>
       </div>
     </div>,

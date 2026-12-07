@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { watchPage } from "./helpers";
 
 test("skip link moves focus to main content", async ({ page }) => {
   await page.goto("/");
@@ -121,4 +122,139 @@ test("no page contains a form that collects data", async ({ page }) => {
     await expect(page.locator("form")).toHaveCount(0);
     await expect(page.locator('input[type="email"], input[type="password"]')).toHaveCount(0);
   }
+});
+
+/** Collects requests for the film's media files. */
+function watchMedia(page: Page) {
+  const media: string[] = [];
+  page.on("request", (r) => {
+    if (/\.(mp4|webm)(\?|$)/.test(r.url())) media.push(r.url());
+  });
+  return media;
+}
+
+const playFilm = /^Play the product film:\s*Watch AgentForge in action/;
+
+test("under reduced motion the film requests no media until played, then plays with sound controls and captions", async ({
+  page,
+  baseURL,
+}) => {
+  const watch = watchPage(page, baseURL!);
+  const media = watchMedia(page);
+  await page.goto("/");
+  const section = page.locator("#film");
+  await section.scrollIntoViewIfNeeded();
+  await expect(section.getByRole("heading", { name: "Watch AgentForge in action" })).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
+  expect(media).toEqual([]);
+  await expect(section.getByRole("button", { name: /the product film$/ })).toHaveCount(0);
+
+  // Keyboard only: focus the poster button and press Enter.
+  await section.getByRole("button", { name: playFilm }).focus();
+  await page.keyboard.press("Enter");
+  const video = section.locator("video");
+  await expect(video).toBeFocused();
+  await expect(video).toHaveAttribute("controls", "");
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 20_000 })
+    .toBeGreaterThan(0.5);
+  expect(media.length).toBeGreaterThan(0);
+  expect(await video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(false);
+  const tracks = await video.evaluate((v: HTMLVideoElement) =>
+    Array.from(v.textTracks).map((t) => ({ kind: t.kind, language: t.language, mode: t.mode })),
+  );
+  expect(tracks).toEqual([{ kind: "captions", language: "en", mode: "showing" }]);
+  await video.evaluate((v: HTMLVideoElement) => v.pause());
+  expect(watch.problems).toEqual([]);
+  expect(watch.external).toEqual([]);
+});
+
+test.describe("first visit with motion allowed", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("the film plays without sound only once it is in view, and can be paused or watched with sound", async ({
+    page,
+    baseURL,
+  }) => {
+    const watch = watchPage(page, baseURL!);
+    const media = watchMedia(page);
+    // A short window keeps the player below the fold when the page loads.
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 });
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    expect(media).toEqual([]);
+
+    const section = page.locator("#film");
+    const video = section.locator("video");
+    const state = () =>
+      video.evaluate((v: HTMLVideoElement) => ({
+        paused: v.paused,
+        muted: v.muted,
+        time: v.currentTime,
+        controls: v.controls,
+      }));
+
+    await video.scrollIntoViewIfNeeded();
+    const pause = section.getByRole("button", { name: /^Pause\s*the product film$/ });
+    await expect(pause).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => (await state()).time, { timeout: 20_000 }).toBeGreaterThan(0.3);
+    expect(await state()).toMatchObject({ paused: false, muted: true, controls: false });
+    expect(media.length).toBeGreaterThan(0);
+    const tracks = await video.evaluate((v: HTMLVideoElement) =>
+      Array.from(v.textTracks).map((t) => ({ kind: t.kind, mode: t.mode })),
+    );
+    expect(tracks).toEqual([{ kind: "captions", mode: "showing" }]);
+    await expect(section.getByText("Playing without sound. Captions are on.")).toBeVisible();
+
+    // Scrolling away pauses it; coming back resumes the muted run.
+    await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
+    await expect.poll(async () => (await state()).paused).toBe(true);
+    await video.scrollIntoViewIfNeeded();
+    await expect.poll(async () => (await state()).paused).toBe(false);
+
+    // The visitor's own pause is respected, also after scrolling away and back.
+    await pause.click();
+    await expect.poll(async () => (await state()).paused).toBe(true);
+    const play = section.getByRole("button", { name: /^Play\s*the product film$/ });
+    await expect(play).toBeVisible();
+    await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
+    await video.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    expect((await state()).paused).toBe(true);
+    await play.click();
+    await expect.poll(async () => (await state()).paused).toBe(false);
+
+    // Sound is the visitor's choice: it restarts from the beginning with the native controls.
+    await expect.poll(async () => (await state()).time, { timeout: 20_000 }).toBeGreaterThan(1);
+    await section.getByRole("button", { name: "Watch with sound" }).click();
+    const after = await state();
+    expect(after.muted).toBe(false);
+    expect(after.time).toBeLessThan(1);
+    await expect(video).toBeFocused();
+    await expect(video).toHaveAttribute("controls", "");
+    await expect(section.getByRole("button", { name: /the product film$/ })).toHaveCount(0);
+    await video.evaluate((v: HTMLVideoElement) => v.pause());
+    expect(watch.problems).toEqual([]);
+    expect(watch.external).toEqual([]);
+  });
+
+  test("a visitor who asks to save data gets the poster and no automatic playback", async ({
+    page,
+  }) => {
+    const media = watchMedia(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "connection", {
+        configurable: true,
+        value: { saveData: true, effectiveType: "4g" },
+      });
+    });
+    await page.goto("/");
+    const section = page.locator("#film");
+    await section.locator("video").scrollIntoViewIfNeeded();
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(800);
+    expect(media).toEqual([]);
+    await expect(section.getByRole("button", { name: playFilm })).toBeVisible();
+    await expect(section.getByRole("button", { name: /the product film$/ })).toHaveCount(0);
+  });
 });

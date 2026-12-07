@@ -39,8 +39,8 @@ export default function ForensicsPage() {
       <SplitSection
         id="sensor-title"
         eyebrow="ForgeSensor"
-        title="Native runtime acquisition on Linux."
-        lead="The first native module: a C++ collector with restricted eBPF programs, scoped to authorized workloads."
+        title="System-level telemetry, collected independently."
+        lead="ForgeSensor records runtime activity on the machines where work runs, scoped to authorized workloads, so there is a record that does not depend on what an agent says it did."
       >
         <DefinitionList
           items={[
@@ -48,22 +48,28 @@ export default function ForensicsPage() {
               term: "What it observes",
               status: "planned",
               detail:
-                "Process exec and exit first, then selected file and network connection metadata for allowlisted workspaces. Not all file reads, writes or network traffic.",
+                "Process starts and exits first, then selected file and network connection metadata for allowlisted workspaces. Not all file reads, writes or network traffic, and no payloads.",
             },
             {
               term: "Health and loss",
               detail:
-                "Sequence numbers, drop counters, unsupported hooks, backpressure, heartbeats and degraded-mode reporting. It never substitutes synthetic events for real ones.",
+                "Collection status and visibility limits are part of the record: sequence numbers, dropped-event counts, unsupported collection points, backpressure, heartbeats and degraded-mode reporting. It never substitutes synthetic events for real ones.",
             },
             {
               term: "Minimal privilege",
               detail:
-                "Narrow loader capabilities where the kernel allows, a privileged loader separated from unprivileged processing where possible.",
+                "The collector asks for the narrowest permissions the host allows, and the small privileged part is separated from event processing where possible.",
             },
             {
               term: "Validation",
               detail:
-                "Live kernel tests run only in a dedicated, isolated Linux lab, never on shared production hosts.",
+                "Live collection is tested only in a dedicated, isolated lab with synthetic workloads, never on shared production hosts.",
+            },
+            {
+              term: "Where it runs",
+              status: "planned",
+              detail:
+                "Linux hosts first. Other operating systems are not covered, and each backend states whether runtime evidence is available for it.",
             },
           ]}
         />
@@ -112,10 +118,10 @@ export default function ForensicsPage() {
         title="What forensic readiness does not mean."
       >
         <Callout tone="warning" title="Stated plainly">
-          A fully compromised host or kernel can falsify or suppress events, and signing cannot make
-          a dishonest source truthful. Sequence gaps can indicate omission but cannot prove every
-          loss. AgentForge will not claim legal admissibility or perfect attribution; it supports
-          documented chain of custody for review by qualified investigators.
+          A fully compromised host or operating system can falsify or suppress events, and signing
+          cannot make a dishonest source truthful. Sequence gaps can indicate omission but cannot
+          prove every loss. AgentForge will not claim legal admissibility or perfect attribution; it
+          supports documented chain of custody for review by qualified investigators.
         </Callout>
         <p className="mt-6 text-sm leading-relaxed text-muted">
           This website collects no forensic evidence. Read the{" "}

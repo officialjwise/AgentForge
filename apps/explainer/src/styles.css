@@ -1,0 +1,34 @@
+/*
+ * Explainer stylesheet: the website's global stylesheet (tokens, Tailwind theme, components)
+ * plus a few film-only rules. Compiled by scripts/build-css.mjs.
+ */
+@import "../../website/src/app/globals.css";
+
+@source "../../website/src";
+@source "./";
+
+:root {
+  /* next/font sets these on the website; the film loads the same files in src/fonts.ts. */
+  --font-inter: "Inter Variable";
+  --font-jetbrains: "JetBrains Mono Variable";
+}
+
+/*
+ * Every frame is rendered independently, so time-based CSS animation and transitions would
+ * capture arbitrary moments. The film drives all motion from the frame number instead, and
+ * website components inside it show their resting state.
+ */
+.af-film,
+.af-film *,
+.af-film *::before,
+.af-film *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.af-film {
+  font-family: var(--font-sans);
+  letter-spacing: var(--af-tracking-body);
+  -webkit-font-smoothing: antialiased;
+  font-optical-sizing: auto;
+}

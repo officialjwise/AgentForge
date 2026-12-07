@@ -70,13 +70,13 @@ const NODES: EvidenceNode[] = [
   {
     id: "exec",
     time: "14:02:19.530Z",
-    layer: "Linux kernel",
+    layer: "Runtime sensor",
     title: "Process exec observed by ForgeSensor",
     icon: Cpu,
     source: "ForgeSensor collector col-a1",
     hash: "sha256:e44d…0f98",
     link: "corroborated",
-    linkedBy: "workspace cgroup and process start time",
+    linkedBy: "workspace identity and process start time",
     note: "Independently collected. Corroborates that the tool call ran in the expected workspace.",
   },
   {

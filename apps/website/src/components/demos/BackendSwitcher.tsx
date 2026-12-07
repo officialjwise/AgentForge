@@ -35,7 +35,11 @@ const BACKENDS: Backend[] = [
       ["Isolation", "Per-run container, non-root, read-only root where possible", "neutral"],
       ["Network", "Egress denied by default, approved destinations only", "good"],
       ["Credentials", "Brokered and short-lived; no ambient cloud keys", "good"],
-      ["Runtime evidence", "ForgeSensor on a Linux host, scoped to the run's cgroup", "good"],
+      [
+        "Runtime evidence",
+        "ForgeSensor on a supported host, scoped to the run's workspace",
+        "good",
+      ],
     ],
   },
   {
@@ -47,7 +51,11 @@ const BACKENDS: Backend[] = [
       ["Isolation", "Dedicated VM; stronger than a shared container", "good"],
       ["Network", "Enrolled backend; remote URL not trusted until verified", "good"],
       ["Credentials", "Scoped per backend, never copied between backends", "good"],
-      ["Runtime evidence", "ForgeSensor where the kernel supports required hooks", "neutral"],
+      [
+        "Runtime evidence",
+        "ForgeSensor where the host supports the required collection points",
+        "neutral",
+      ],
     ],
   },
   {

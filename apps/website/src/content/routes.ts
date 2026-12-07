@@ -34,9 +34,12 @@ export type LegalSlug = (typeof legalSlugs)[number];
 export const routes: RouteEntry[] = [
   { path: "/", title: "Home", section: "home" },
   { path: "/product", title: "Platform", section: "product" },
+  { path: "/product/projects", title: "Projects and collaboration", section: "product" },
   { path: "/product/agents", title: "Agents", section: "product" },
   { path: "/product/ide", title: "Forge IDE", section: "product" },
   { path: "/product/cli", title: "Forge CLI", section: "product" },
+  { path: "/product/integrations", title: "Tools and integrations", section: "product" },
+  { path: "/product/deploy", title: "Delivery and releases", section: "product" },
   { path: "/product/cloud", title: "Forge Web and cloud", section: "product" },
   { path: "/product/devsecops", title: "DevSecOps", section: "product" },
   { path: "/product/forensics", title: "Forensic readiness", section: "product" },
@@ -78,6 +81,11 @@ export const productLinks: NavLink[] = [
     description: "The governed lifecycle, from requirements to runtime",
   },
   {
+    label: "Projects and collaboration",
+    href: "/product/projects",
+    description: "Plans, tasks and teamwork beside the code",
+  },
+  {
     label: "Agents",
     href: "/product/agents",
     description: "Specialized roles with real boundaries",
@@ -93,9 +101,19 @@ export const productLinks: NavLink[] = [
     description: "Scriptable runs with structured output",
   },
   {
+    label: "Tools and integrations",
+    href: "/product/integrations",
+    description: "ForgeMCP: governed access to tools",
+  },
+  {
+    label: "Delivery and releases",
+    href: "/product/deploy",
+    description: "ForgeDeploy: verified, approved releases",
+  },
+  {
     label: "Forge Web and cloud",
     href: "/product/cloud",
-    description: "Workspaces, backends and delivery",
+    description: "Workspaces, backends and automations",
   },
   {
     label: "DevSecOps",
@@ -133,6 +151,7 @@ export const footerNav: NavGroup[] = [
     label: "Product",
     links: [
       { label: "Platform overview", href: "/product" },
+      { label: "Projects and collaboration", href: "/product/projects" },
       { label: "Lifecycle", href: "/docs/lifecycle" },
       { label: "Early access", href: "/early-access" },
     ],
@@ -149,6 +168,7 @@ export const footerNav: NavGroup[] = [
     label: "AI Agents",
     links: [
       { label: "Specialized agents", href: "/product/agents" },
+      { label: "Tools and integrations", href: "/product/integrations" },
       { label: "Governance", href: "/docs/governance" },
     ],
   },
@@ -156,6 +176,7 @@ export const footerNav: NavGroup[] = [
     label: "Cloud Platform",
     links: [
       { label: "Forge Web and cloud", href: "/product/cloud" },
+      { label: "Delivery and releases", href: "/product/deploy" },
       { label: "Execution backends", href: "/docs/backends" },
       { label: "Surfaces", href: "/docs/surfaces" },
     ],

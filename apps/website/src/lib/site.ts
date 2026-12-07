@@ -16,7 +16,7 @@ export const site = {
   owner: "J-Wise Tech Solutions",
   tagline: "From idea to production, engineered with AI.",
   description:
-    "AgentForge is a governed AI software engineering platform in development by J-Wise Tech Solutions. Agents plan, build, test, review, deploy and monitor software inside policy gates you control, and every action is designed to leave verifiable evidence.",
+    "AgentForge is a governed AI software engineering platform developed by J-Wise Tech Solutions. Teams and AI agents plan, build, test, review, deploy and monitor software inside approval gates you control, and every action is designed to leave verifiable evidence. In development.",
   /** Absolute origin used for metadata. Falls back to the local preview origin. */
   origin: configuredOrigin ?? "http://localhost:3000",
   /** True only when an approved public origin is configured. */
@@ -29,5 +29,5 @@ export const site = {
    */
   social: [] as ReadonlyArray<{ label: string; href: string }>,
   /** Date of the content in this build; update when copy changes materially. */
-  contentDate: "2026-12-06",
+  contentDate: "2026-12-07",
 } as const;

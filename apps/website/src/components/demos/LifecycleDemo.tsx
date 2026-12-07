@@ -102,7 +102,7 @@ const STAGES: Stage[] = [
           viewBox="0 0 420 170"
           className="w-full"
           role="img"
-          aria-label="Diagram: API calls the reservation service, which writes to PostgreSQL; an expiry worker releases expired reservations and publishes events."
+          aria-label="Diagram: API calls the reservation service, which writes to the database; an expiry worker releases expired reservations and publishes events."
         >
           <defs>
             <marker
@@ -120,7 +120,7 @@ const STAGES: Stage[] = [
           {[
             { x: 10, y: 20, w: 100, label: "Checkout API" },
             { x: 160, y: 20, w: 120, label: "Reservation service", accent: true },
-            { x: 330, y: 20, w: 80, label: "PostgreSQL" },
+            { x: 330, y: 20, w: 80, label: "Database" },
             { x: 160, y: 112, w: 120, label: "Expiry worker" },
             { x: 330, y: 112, w: 80, label: "Event bus" },
           ].map((b) => (
@@ -209,14 +209,14 @@ const STAGES: Stage[] = [
     icon: FlaskConical,
     agent: "QA agent",
     summary:
-      "Discovers and runs the real test suites, parses native reports and keeps failed, skipped and unavailable results distinct. A green exit code is not treated as full coverage.",
+      "Discovers and runs the real test suites, parses each framework's own reports and keeps failed, skipped and unavailable results distinct. A green exit code is not treated as full coverage.",
     gate: "Quality gate",
     approver: "Automated checks",
     artifact: (
       <div>
         {[
           ["Unit", "41 passed", "text-success"],
-          ["Integration (PostgreSQL)", "6 passed", "text-success"],
+          ["Integration (database)", "6 passed", "text-success"],
           ["Concurrency (oversell)", "1 passed", "text-success"],
           ["Load (200 rps)", "not run: needs approved environment", "text-warning"],
         ].map(([suite, result, tone]) => (

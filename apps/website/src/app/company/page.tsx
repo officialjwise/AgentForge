@@ -9,7 +9,7 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
   title: "Company",
-  description: `${site.owner} is building AgentForge, a governed AI software engineering platform. What the company is doing, how it builds and what it will not claim.`,
+  description: `AgentForge is developed by ${site.owner}: a governed AI software engineering platform. What the company is doing, how it builds and what it will not claim.`,
   path: "/company",
 });
 
@@ -19,7 +19,7 @@ export default function CompanyPage() {
       <PageHero
         eyebrow="Company"
         title="Building software that can account for itself."
-        lead={`AgentForge is proprietary software in development by ${site.owner}. This page says what we are building and how, without numbers we cannot back up.`}
+        lead={`AgentForge is developed by ${site.owner}. It is proprietary software and still in development. This page says what we are building and how, without numbers we cannot back up.`}
       />
 
       <SplitSection
@@ -83,7 +83,7 @@ export default function CompanyPage() {
       <SplitSection id="facts-title" eyebrow="Facts" title="What we can say today.">
         <DefinitionList
           items={[
-            { term: "Company", detail: site.owner },
+            { term: "Developed by", detail: site.owner },
             {
               term: "Product stage",
               detail: "In development. Private preview of this website only.",

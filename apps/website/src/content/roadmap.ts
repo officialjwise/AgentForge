@@ -25,13 +25,15 @@ export const phases: PhaseSummary[] = [
   {
     id: "0B",
     name: "Engineering foundation",
-    summary: "SRS, ADRs, threat model, CMake and vcpkg presets, CI and the event schema.",
+    summary:
+      "Requirements, architecture decisions, threat model, build and test automation, and the event schema.",
     status: "planned",
   },
   {
     id: "1",
     name: "ForgeSensor",
-    summary: "Native C++ and eBPF runtime acquisition with loss and health reporting.",
+    summary:
+      "Independent runtime evidence collection for authorized workloads, with loss and health reporting.",
     status: "planned",
   },
   {
