@@ -1,0 +1,449 @@
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  canonicalJson,
+  findIncompatibilities,
+  isJsonObject,
+  stripAnnotations,
+  type Json,
+  type JsonObject,
+} from "./support/schema-compat";
+
+// Contract drift check (NFR-EVD-001; docs/api/conventions.md section 4.4).
+//
+// Every schema file schemas/<area>/<contract>.v<major>.schema.json is compared with the snapshots
+// of its released versions in schemas/<area>/released/<contract>.v<major>.<minor>.schema.json.
+// A snapshot is a verbatim copy of the schema as merged, and it never changes afterwards: its
+// canonical SHA-256 is pinned below, so replacing one takes a deliberate, reviewable edit here.
+//
+// - Additive change (a new optional field): add the next minor snapshot and its pin.
+// - Breaking change (anything else that is not an annotation): a new major schema file with its
+//   own x.0 snapshot; the old major stays published in parallel.
+const PINNED_RELEASES: Readonly<Record<string, string>> = {
+  "sensor/released/process-event.v1.0.schema.json":
+    "12abdd41f5d4516a3ac05e20e69c12cfa5eb41e1388a83b5d16b8f62a3c94aae",
+};
+
+const schemasDir = fileURLToPath(new URL("../schemas", import.meta.url));
+const CURRENT_FILE = /^(?<contract>[a-z0-9-]+)\.v(?<major>[1-9][0-9]*)\.schema\.json$/;
+const RELEASED_FILE =
+  /^(?<contract>[a-z0-9-]+)\.v(?<major>[1-9][0-9]*)\.(?<minor>0|[1-9][0-9]*)\.schema\.json$/;
+
+interface SchemaFile {
+  area: string;
+  contract: string;
+  major: number;
+  path: string;
+}
+
+interface ReleasedFile extends SchemaFile {
+  minor: number;
+  relativePath: string;
+}
+
+function readJson(path: string): Json {
+  return JSON.parse(readFileSync(path, "utf8")) as Json;
+}
+
+function canonicalSha256(value: Json): string {
+  return createHash("sha256").update(canonicalJson(value), "utf8").digest("hex");
+}
+
+function areas(): string[] {
+  return readdirSync(schemasDir)
+    .filter((name) => statSync(join(schemasDir, name)).isDirectory())
+    .sort();
+}
+
+function currentSchemas(): SchemaFile[] {
+  return areas().flatMap((area) =>
+    readdirSync(join(schemasDir, area))
+      .sort()
+      .flatMap((name) => {
+        const groups = CURRENT_FILE.exec(name)?.groups;
+        if (groups?.contract === undefined || groups.major === undefined) {
+          return [];
+        }
+        return [
+          {
+            area,
+            contract: groups.contract,
+            major: Number(groups.major),
+            path: join(schemasDir, area, name),
+          },
+        ];
+      }),
+  );
+}
+
+function releasedSchemas(): ReleasedFile[] {
+  return areas().flatMap((area) => {
+    const dir = join(schemasDir, area, "released");
+    if (!existsSync(dir)) {
+      return [];
+    }
+    return readdirSync(dir).flatMap((name) => {
+      const groups = RELEASED_FILE.exec(name)?.groups;
+      if (
+        groups?.contract === undefined ||
+        groups.major === undefined ||
+        groups.minor === undefined
+      ) {
+        throw new Error(`Unexpected file in ${area}/released: ${name}`);
+      }
+      return [
+        {
+          area,
+          contract: groups.contract,
+          major: Number(groups.major),
+          minor: Number(groups.minor),
+          path: join(dir, name),
+          relativePath: `${area}/released/${name}`,
+        },
+      ];
+    });
+  });
+}
+
+function releasesOf(schema: SchemaFile): ReleasedFile[] {
+  return releasedSchemas()
+    .filter(
+      (release) =>
+        release.area === schema.area &&
+        release.contract === schema.contract &&
+        release.major === schema.major,
+    )
+    .sort((left, right) => left.minor - right.minor);
+}
+
+describe("released contract snapshots (NFR-EVD-001)", () => {
+  it("finds the schema files to check", () => {
+    expect(
+      currentSchemas().map((schema) => `${schema.area}/${schema.contract}.v${schema.major}`),
+    ).toEqual(["sensor/process-event.v1"]);
+  });
+
+  it("pins every released snapshot, and none has changed", () => {
+    const released = releasedSchemas().map((release) => release.relativePath);
+    expect(released.sort()).toEqual(Object.keys(PINNED_RELEASES).sort());
+    for (const release of releasedSchemas()) {
+      expect(canonicalSha256(readJson(release.path)), release.relativePath).toBe(
+        PINNED_RELEASES[release.relativePath],
+      );
+    }
+  });
+
+  it("has releases for every schema, numbered from minor 0 without gaps", () => {
+    for (const schema of currentSchemas()) {
+      const minors = releasesOf(schema).map((release) => release.minor);
+      expect(
+        minors.length,
+        `${schema.contract}.v${schema.major} has no released snapshot`,
+      ).toBeGreaterThan(0);
+      expect(minors).toEqual(minors.map((_, index) => index));
+    }
+  });
+
+  it("keeps each release compatible with the one before it", () => {
+    for (const schema of currentSchemas()) {
+      const releases = releasesOf(schema);
+      for (let index = 1; index < releases.length; index += 1) {
+        const before = releases[index - 1] as ReleasedFile;
+        const after = releases[index] as ReleasedFile;
+        expect(
+          findIncompatibilities(readJson(before.path), readJson(after.path)),
+          `${before.relativePath} -> ${after.relativePath}`,
+        ).toEqual([]);
+      }
+    }
+  });
+
+  it("matches the newest release of its major version, apart from annotations", () => {
+    for (const schema of currentSchemas()) {
+      const newest = releasesOf(schema).at(-1);
+      expect(newest).toBeDefined();
+      if (newest === undefined) {
+        continue;
+      }
+      const current = readJson(schema.path);
+      const released = readJson(newest.path);
+      // An incompatible change fails here first, with the reasons.
+      expect(
+        findIncompatibilities(released, current),
+        `${schema.contract} against ${newest.relativePath}`,
+      ).toEqual([]);
+      // A compatible change still needs a new minor snapshot.
+      expect(
+        canonicalJson(stripAnnotations(current)),
+        `${schema.contract} changed: add the next minor snapshot in ${schema.area}/released/`,
+      ).toBe(canonicalJson(stripAnnotations(released)));
+    }
+  });
+
+  it("names its major version in $id and accepts its newest release in schema_version", () => {
+    for (const schema of currentSchemas()) {
+      const current = readJson(schema.path);
+      const newest = releasesOf(schema).at(-1);
+      expect(isJsonObject(current)).toBe(true);
+      if (!isJsonObject(current) || newest === undefined) {
+        continue;
+      }
+      expect(current.$id).toMatch(new RegExp(`:v${schema.major}$`));
+      const pattern = objectAt(current, "properties", "schema_version").pattern;
+      expect(typeof pattern).toBe("string");
+      expect(new RegExp(String(pattern)).test(`${schema.major}.${newest.minor}`)).toBe(true);
+    }
+  });
+});
+
+function objectAt(value: Json, ...path: (string | number)[]): JsonObject {
+  let node: Json | undefined = value;
+  for (const key of path) {
+    if (Array.isArray(node)) {
+      node = node[Number(key)];
+    } else if (isJsonObject(node)) {
+      node = node[String(key)];
+    } else {
+      node = undefined;
+    }
+  }
+  if (!isJsonObject(node)) {
+    throw new Error(`No object at ${path.join("/")}`);
+  }
+  return node;
+}
+
+function requiredNames(schema: JsonObject): string[] {
+  const required = schema.required;
+  return Array.isArray(required)
+    ? required.filter((name): name is string => typeof name === "string")
+    : [];
+}
+
+function arrayAt(value: Json, ...path: string[]): Json[] {
+  const parent = objectAt(value, ...path.slice(0, -1));
+  const array = parent[path.at(-1) ?? ""];
+  if (!Array.isArray(array)) {
+    throw new Error(`No array at ${path.join("/")}`);
+  }
+  return array;
+}
+
+type Mutation = [string, (schema: JsonObject) => void];
+
+const INCOMPATIBLE_CHANGES: Mutation[] = [
+  [
+    "remove a field",
+    (s) => {
+      delete objectAt(s, "properties").cgroup_id;
+      s.required = requiredNames(s).filter((name) => name !== "cgroup_id");
+    },
+  ],
+  [
+    "rename a field",
+    (s) => {
+      const properties = objectAt(s, "properties");
+      properties.cgroup = properties.cgroup_id ?? null;
+      delete properties.cgroup_id;
+      s.required = requiredNames(s).map((name) => (name === "cgroup_id" ? "cgroup" : name));
+    },
+  ],
+  [
+    "add a required field",
+    (s) => {
+      objectAt(s, "properties").container_id = { type: ["string", "null"] };
+      s.required = [...requiredNames(s), "container_id"];
+    },
+  ],
+  [
+    "stop requiring a field",
+    (s) => {
+      s.required = requiredNames(s).filter((name) => name !== "exit_code");
+    },
+  ],
+  [
+    "drop null from a nullable field",
+    (s) => {
+      objectAt(s, "properties", "cgroup_id").type = "string";
+    },
+  ],
+  [
+    "change a field's type",
+    (s) => {
+      objectAt(s, "$defs", "process", "properties", "pid").type = "string";
+    },
+  ],
+  [
+    "remove an enum value",
+    (s) => {
+      objectAt(s, "properties", "source_kind").enum = ["synthetic_fixture", "live_kernel"];
+    },
+  ],
+  [
+    "add a value to a closed enum",
+    (s) => {
+      arrayAt(s, "properties", "event_type", "enum").push("process_fork");
+    },
+  ],
+  [
+    "change a pattern",
+    (s) => {
+      objectAt(s, "properties", "boot_id").pattern = "^[0-9a-f]{32}$";
+    },
+  ],
+  [
+    "tighten a length limit",
+    (s) => {
+      objectAt(s, "$defs", "process", "properties", "comm").maxLength = 15;
+    },
+  ],
+  [
+    "change a numeric bound",
+    (s) => {
+      objectAt(s, "$defs", "process", "properties", "pid").minimum = 0;
+    },
+  ],
+  [
+    "change a constant",
+    (s) => {
+      objectAt(s, "properties", "schema").const = "agentforge.sensor.process";
+    },
+  ],
+  [
+    "allow unknown fields in a 1.0 record",
+    (s) => {
+      s.additionalProperties = true;
+    },
+  ],
+  [
+    "point a reference elsewhere",
+    (s) => {
+      objectAt(s, "properties", "parent").$ref = "#/$defs/process";
+    },
+  ],
+  [
+    "remove a definition",
+    (s) => {
+      delete objectAt(s, "$defs").process_ref;
+    },
+  ],
+  [
+    "change a shared definition",
+    (s) => {
+      objectAt(s, "$defs", "decimal_u64").pattern = "^[0-9]+$";
+    },
+  ],
+  [
+    "change a conditional rule",
+    (s) => {
+      objectAt(s, "allOf", 0, "then", "properties", "exit_code").type = "integer";
+    },
+  ],
+  [
+    "remove a conditional rule",
+    (s) => {
+      arrayAt(s, "allOf").pop();
+    },
+  ],
+  [
+    "change the schema identifier",
+    (s) => {
+      s.$id = "urn:agentforge:contracts:sensor:process-event:v2";
+    },
+  ],
+];
+
+const COMPATIBLE_CHANGES: Mutation[] = [
+  [
+    "edit titles, descriptions and comments",
+    (s) => {
+      s.title = "Edited title";
+      s.description = "Edited description";
+      s.$comment = "Edited comment";
+      objectAt(s, "properties", "sequence").description = "Edited";
+      objectAt(s, "$defs", "process").description = "Edited";
+    },
+  ],
+  [
+    "add an optional field",
+    (s) => {
+      objectAt(s, "properties").container_id = {
+        description: "Added in a later minor version.",
+        type: ["string", "null"],
+        pattern: "^[0-9a-f]{64}$",
+      };
+    },
+  ],
+  [
+    "add an optional field to a nested object",
+    (s) => {
+      objectAt(s, "$defs", "process", "properties").tid = { type: "integer", minimum: 1 };
+    },
+  ],
+  [
+    "add a definition used by a new optional field",
+    (s) => {
+      objectAt(s, "$defs").container = { type: ["string", "null"] };
+      objectAt(s, "properties").container = { $ref: "#/$defs/container" };
+    },
+  ],
+  [
+    "reorder enum values, type lists and required names",
+    (s) => {
+      arrayAt(s, "properties", "source_kind", "enum").reverse();
+      arrayAt(s, "properties", "observed_time_utc", "type").reverse();
+      s.required = [...requiredNames(s)].reverse();
+    },
+  ],
+];
+
+describe("contract compatibility check", () => {
+  const baseline = readJson(
+    join(schemasDir, "sensor", "released", "process-event.v1.0.schema.json"),
+  );
+
+  function mutated(mutation: (schema: JsonObject) => void): JsonObject {
+    const copy = structuredClone(baseline);
+    if (!isJsonObject(copy)) {
+      throw new Error("The released schema is not a JSON object");
+    }
+    mutation(copy);
+    return copy;
+  }
+
+  it("finds nothing between a schema and itself", () => {
+    expect(findIncompatibilities(baseline, structuredClone(baseline))).toEqual([]);
+  });
+
+  it.each(INCOMPATIBLE_CHANGES)("reports an incompatible change: %s", (_name, mutation) => {
+    expect(findIncompatibilities(baseline, mutated(mutation))).not.toEqual([]);
+  });
+
+  it.each(COMPATIBLE_CHANGES)("accepts a compatible change: %s", (_name, mutation) => {
+    expect(findIncompatibilities(baseline, mutated(mutation))).toEqual([]);
+  });
+
+  it("flags a compatible change as unreleased until a new minor snapshot exists", () => {
+    const changed = mutated((s) => {
+      objectAt(s, "properties").container_id = { type: ["string", "null"] };
+    });
+    expect(canonicalJson(stripAnnotations(changed))).not.toBe(
+      canonicalJson(stripAnnotations(baseline)),
+    );
+  });
+
+  it("removes annotations only at schema positions", () => {
+    const schema: Json = {
+      description: "dropped",
+      properties: { description: { type: "string", title: "dropped" } },
+      required: ["description"],
+    };
+    expect(stripAnnotations(schema)).toEqual({
+      properties: { description: { type: "string" } },
+      required: ["description"],
+    });
+  });
+});

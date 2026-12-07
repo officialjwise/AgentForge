@@ -201,6 +201,18 @@ jobs:
       - name: Test
         run: ctest --preset ci-linux
 
+      # vcpkg writes an SPDX 2.3 document for every dependency port it installs. Uploaded from one
+      # leg only (artifact names are unique per run). It covers the third-party native
+      # dependencies, not a distributable AgentForge binary: 0B produces none (NFR-SEC-001).
+      - name: Upload the native dependency SBOM (SPDX, from vcpkg)
+        if: matrix.compiler == 'gcc-13'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-dependency-sbom-spdx
+          path: build/ci-linux/vcpkg_installed/*/share/*/vcpkg.spdx.json
+          if-no-files-found: error
+          retention-days: 14
+
   native-sanitizers:
     name: Native sanitizers (${{ matrix.preset }})
     runs-on: ubuntu-24.04

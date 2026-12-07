@@ -34,6 +34,12 @@ option(AGENTFORGE_ENABLE_FUZZING "Build fuzz targets (the first arrives in Phase
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# AgentForge does not use C++20 named modules. From CMake 3.28, C++20 targets are scanned for
+# module imports whenever the compiler supports it, and with Clang 16 or later that needs
+# clang-scan-deps, which the lab and the CI Clang packages do not include: every Clang configure
+# then fails ("CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS-NOTFOUND"). Set before any find_package() so
+# that dependency checks (try_compile) skip scanning too. Adopting modules needs an ADR.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(AgentForgeBuildOptions)
