@@ -4,7 +4,7 @@
 |---|---|
 | Document ID | SRS-AF-001 |
 | Version | 0.3 |
-| Status | Draft. Foundation, ForgeSensor and evidence-contract areas finalized in Phase 0B; version 0.3 adds the owner-requested work tracking and team collaboration requirements (section 16); version 1.0 needs owner approval (OD-01) |
+| Status | Draft. Foundation, ForgeSensor and evidence-contract areas finalized in Phase 0B; version 0.3 adds ten work tracking and team collaboration requirements, which Daniel approved on 2026-12-07 (DEC-0B-17); approval of the whole document as version 1.0 (OD-01) is still open |
 | Date | 2026-12-07 |
 | Product | AgentForge |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -1021,4 +1021,4 @@ Constraints (CON-001 to CON-018) and assumptions (ASM-001 to ASM-014) are listed
 |---|---|---|---|
 | 0.1 | 2026-12-06 | Claude Code (cloud initialization session) for the product owner | Initial draft from CLAUDE.md Revision 2.0 and the master initialization prompt; Phase 0A website requirements in full detail; owner approval pending |
 | 0.2 | 2026-12-07 | Claude Code (local Phase 0B session) for the product owner | Phase 0B finalization of the foundation, ForgeSensor and evidence-contract areas: added FR-SEN-013, FR-SEN-014, FR-EVD-008, NFR-SEN-004 to NFR-SEN-006, NFR-SEC-003 to NFR-SEC-005, CON-018, ASM-013 and ASM-014; FR-EVD-001 moved to Phase 2A (REC-0B-01); current state updated. Owner approval (OD-01) still pending |
-| 0.3 | 2026-12-07 | Claude Code (local Phase 0B session) for the product owner | Owner-requested gap analysis for integrated project management and AI-powered team collaboration: added FR-LIF-007 to FR-LIF-012 (work items, status derived from records, project progress, discussion threads with mentions, AI summaries and handoff notes, run handoff), FR-AUT-006 (issue tracker linking), FR-WAP-004 and FR-EXT-004 (views and notifications), NFR-SEC-006 (no widened access), OD-16, a retention row and an out-of-scope statement. No existing requirement, acceptance criterion or phase changed. Owner approval (OD-01) still pending |
+| 0.3 | 2026-12-07 | Claude Code (local Phase 0B session) for the product owner | Owner-requested gap analysis for integrated project management and AI-powered team collaboration: added FR-LIF-007 to FR-LIF-012 (work items, status derived from records, project progress, discussion threads with mentions, AI summaries and handoff notes, run handoff), FR-AUT-006 (issue tracker linking), FR-WAP-004 and FR-EXT-004 (views and notifications), NFR-SEC-006 (no widened access), OD-16, a retention row and an out-of-scope statement. No existing requirement, acceptance criterion or phase changed. Daniel approved the ten requirements on 2026-12-07 under OD-01 (DEC-0B-17); the prompts for 7D, 10B, 11A and 11B now reference them. OD-16 stays open |

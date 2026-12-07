@@ -23,10 +23,13 @@ Added
   project management product.
 - Traceability rows for the ten requirements (274 in total) and threat model 0.3, section 6.13.
 
+- Daniel approved the ten requirements on 2026-12-07 (DEC-0B-17). Prompts 07d, 10b, 11a and 11b
+  (revision 1.1) now reference them, with only the acceptance criteria they need. OD-16 stays
+  open.
+
 Not changed
 
-- No existing requirement, acceptance criterion, prompt, ADR or module. The prompts for 7D, 10B,
-  11A and 11B do not name the new rows yet; aligning them needs Daniel's go-ahead.
+- No existing requirement, acceptance criterion, ADR or module, and no other prompt text.
 
 ### Phase 0B: engineering foundation (2026-12-07)
 
