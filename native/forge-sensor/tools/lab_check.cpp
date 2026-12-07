@@ -539,7 +539,7 @@ LabCheckResult check_lab_run(const LabInputs& inputs) {
 
   std::size_t true_ok = 0;
   for (const auto pid : manifest.true_pids) {
-    true_ok += child_ok(pid, workload, expect.true_comm, 0).has_value() ? 1 : 0;
+    true_ok += child_ok(pid, workload, expect.true_comm, 0).has_value() ? 1U : 0U;
   }
   check.expect(true_ok == manifest.true_pids.size(),
                "each " + expect.true_comm +
@@ -563,7 +563,7 @@ LabCheckResult check_lab_run(const LabInputs& inputs) {
       if (event.event_type == "process_exec" && event.parent.has_value() &&
           event.parent->pid == nested->pid &&
           event.parent->start_time_ns == nested->start_time_ns) {
-        grandchildren += child_ok(event.pid, *nested, expect.true_comm, 0).has_value() ? 1 : 0;
+        grandchildren += child_ok(event.pid, *nested, expect.true_comm, 0).has_value() ? 1U : 0U;
       }
     }
   }

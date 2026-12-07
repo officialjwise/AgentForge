@@ -62,7 +62,7 @@ and are not distributed with AgentForge. The owner approved their exceptions in
 `scripts/license-policy.json` on 2026-12-07 (DEC-0B-14), together with the conditional one for
 `@img/sharp-libvips-*` (LGPL-3.0-or-later).
 
-## Native dependencies (Phase 0B and 1A, from vcpkg at baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31`)
+## Native dependencies (Phase 0B to 1B, from vcpkg at baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31`)
 
 | Component | Version | License | Use |
 |---|---|---|---|
@@ -74,10 +74,31 @@ and are not distributed with AgentForge. The owner approved their exceptions in
 CI uploads the SPDX documents that vcpkg writes for these ports (`vcpkg.spdx.json`) as the
 `native-dependency-sbom-spdx` artifact.
 
-Present on the Linux lab and checked by `scripts/verify-ebpf-env.sh`, but **not linked or
-distributed in Phase 0B**: libbpf 1.3.0 (LGPL-2.1 OR BSD-2-Clause) and libelf 0.190 from elfutils
-(GPL-2.0-or-later OR LGPL-3.0-or-later). Before Phase 1B links either, the license choice and its
-obligations are reviewed and recorded in ADR-0009 (threat model, section 10.5).
+### Linux system libraries linked by the Phase 1B eBPF build (lab and CI only, not distributed)
+
+Only the `linux-integration` preset (`AGENTFORGE_ENABLE_EBPF=ON`) links these, dynamically, from
+the operating system's packages (Ubuntu 24.04). They are not vendored, not built from source and
+not part of any distributed artifact; Phase 1B distributes nothing. The owner approved their use
+on 2026-12-07 (DEC-1B-03), with a gate: before any artifact that links libelf leaves J-Wise Tech
+Solutions, its LGPL obligations are reviewed (ADR-0009 section 2).
+
+| Component | Version (lab) | License elected | Use |
+|---|---|---|---|
+| libbpf | 1.3.0 (`libbpf-dev`) | BSD-2-Clause (libbpf is dual licensed LGPL-2.1 OR BSD-2-Clause) | Loading the BPF objects, ring buffer consumption (`agentforge_sensor_ebpf`); its headers (`bpf_helpers.h`, `bpf_tracing.h`, `bpf_core_read.h`) are included by the BPF program |
+| libelf (elfutils) | 0.190 (`libelf-dev`) | LGPL-3.0-or-later (dual licensed GPL-2.0-or-later OR LGPL-3.0-or-later), dynamic linking only | ELF parsing, required by libbpf |
+| zlib | 1.3 (`zlib1g`) | Zlib | Required by libbpf and libelf |
+
+`vmlinux.h` is generated per kernel from the running kernel's BTF into the build directory
+(`build/<preset>/generated/`) and is never committed or distributed. It describes the Linux
+kernel's types (the kernel is GPL-2.0); it is compiled only into the BPF object.
+
+The BPF object `af_process.bpf.o` declares the license string `Dual BSD/GPL` provisionally
+(DEC-1B-02, ADR-0009 section 3). It is not distributed outside J-Wise Tech Solutions before the
+legal review (OD-06). The generated skeleton embeds this object in the loader binary
+(`forge_sensor_smoke`), so the same restriction applies to that binary.
+
+bpftool 7.4.0 (GPL-2.0-only OR BSD-2-Clause, from `linux-tools-common`) generates the skeleton
+header and `vmlinux.h`; it is a build tool and nothing of it is linked.
 
 ## Contract and test tooling (Phase 0B, not shipped)
 
