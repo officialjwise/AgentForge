@@ -1,5 +1,5 @@
 {
-  "$comment": "Dependency license policy for scripts/check-licenses.mjs (ADR-0009 section 2; FR-SEC-004). 'allowed' lists the permissive SPDX identifiers that need no approval; their notices are preserved in THIRD_PARTY_NOTICES.md. Every other license needs an entry in 'exceptions', and only an entry with status 'approved' (with the approver and date) passes the check. An exception names the license it covers, so a dependency that changes license needs a new review. Unknown or missing licenses never pass. 'native' maps each vcpkg.json dependency (and the vcpkg helper ports) to the license its SPDX document must report.",
+  "$comment": "Dependency license policy for scripts/check-licenses.mjs (ADR-0009 section 2; FR-SEC-004). 'allowed' lists the permissive SPDX identifiers that need no approval; their notices are preserved in THIRD_PARTY_NOTICES.md. Every other license needs an entry in 'exceptions', and only an entry with status 'approved' (with the approver and date) passes the check. An exception names the license it covers, so a dependency that changes license needs a new review. Unknown or missing licenses never pass. An optional 'condition' records limits the owner attached to an approval; the script does not enforce it, so each condition is also tracked as a decision in docs/planning/decisions.md. 'native' maps each vcpkg.json dependency (and the vcpkg helper ports) to the license its SPDX document must report.",
   "allowed": [
     "0BSD",
     "Apache-2.0",
@@ -18,27 +18,28 @@
       "packages": ["axe-core", "@axe-core/playwright"],
       "license": "MPL-2.0",
       "use": "Accessibility checks in the website's end-to-end tests. Used unmodified during testing; not distributed.",
-      "status": "pending_owner_approval",
-      "approved_by": null,
-      "approved_on": null,
+      "status": "approved",
+      "approved_by": "Daniel Amoako Kodua (product owner)",
+      "approved_on": "2026-12-07",
       "reference": "ADR-0009 section 2 (weak copyleft: owner approval per case); THIRD_PARTY_NOTICES.md"
     },
     {
       "packages": ["lightningcss", "lightningcss-*"],
       "license": "MPL-2.0",
       "use": "CSS engine of Tailwind CSS 4, run at build time. Used unmodified; its code is not part of the built website.",
-      "status": "pending_owner_approval",
-      "approved_by": null,
-      "approved_on": null,
+      "status": "approved",
+      "approved_by": "Daniel Amoako Kodua (product owner)",
+      "approved_on": "2026-12-07",
       "reference": "ADR-0009 section 2 (weak copyleft: owner approval per case); THIRD_PARTY_NOTICES.md"
     },
     {
       "packages": ["@img/sharp-libvips-*"],
       "license": "LGPL-3.0-or-later",
-      "use": "Optional native libvips binaries of sharp, installed by Next.js for image optimization. The website does not use image optimization and its static output does not contain them; a container or server bundle that ships them needs an LGPL compliance review first.",
-      "status": "pending_owner_approval",
-      "approved_by": null,
-      "approved_on": null,
+      "use": "Native libvips binaries of sharp (Apache-2.0), an optional dependency of Next.js 16 for image optimization. The website does not use image optimization, but the standalone build (output: \"standalone\") copies sharp and the libvips binary for the build platform into apps/website/.next/standalone, and the root Dockerfile copies that folder into its runtime image. Used unmodified.",
+      "condition": "Allowed unmodified for development, builds and hosting that J-Wise Tech Solutions operates. Before any artifact containing libvips is distributed to anyone else (container image, desktop or server bundle), an LGPL compliance review is required.",
+      "status": "approved",
+      "approved_by": "Daniel Amoako Kodua (product owner)",
+      "approved_on": "2026-12-07",
       "reference": "ADR-0009 section 2 (weak copyleft: owner approval per case); THIRD_PARTY_NOTICES.md"
     }
   ],
