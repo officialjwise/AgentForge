@@ -22,7 +22,7 @@ This index lists every AgentForge phase and subphase, its prompt file, prerequis
 
 Features and gates use **Planned**, **In progress**, **Implemented**, **Verified** and **Blocked**. Validation results use PASS, FAIL, BLOCKED, NOT RUN and NOT APPLICABLE (see [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) section 4.3).
 
-Current state (2026-12-06): Phase 0A is **In progress** in the initial cloud session. Every other phase and subphase is **Planned**; none is implemented.
+Current state (2026-12-06): Phase 0A is **Implemented**: [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) merged into `main` (merge commit `8f61f43`); hosted CI has not run because GitHub Actions cannot start in this repository, and the owner design review is open (see the [handoff](../docs/planning/handoffs/2026-12-06-phase-0a-cloud-session.md)). Every other phase and subphase is **Planned**; none is implemented.
 
 ## 3. Environment classes
 
@@ -40,7 +40,7 @@ The existing Coolify production VPS is never an environment for any phase.
 
 | ID | Prompt | Title | Prerequisites | Environment | Model (effort) | Status | Acceptance gate (summary) |
 |---|---|---|---|---|---|---|---|
-| 0A | [00a-public-website-first.md](00a-public-website-first.md) | Public website first | Minimal safe repository setup | Cloud, Local | `sonnet` (medium) | **In progress** | Actual build, browser and visual evidence, accessibility checks, honest availability labels, local preview and owner design review before 0B |
+| 0A | [00a-public-website-first.md](00a-public-website-first.md) | Public website first | Minimal safe repository setup | Cloud, Local | `sonnet` (medium) | **Implemented** (owner review open) | Actual build, browser and visual evidence, accessibility checks, honest availability labels, local preview and owner design review before 0B |
 | 0B | [00-engineering-foundation.md](00-engineering-foundation.md) | Engineering foundation | 0A owner review | Local, Compile, Lab (read-only inventory and non-root compile) | `opus` (high) | Planned | Clean reproducible native build and tests, CI validated, no secrets, local and isolated-Linux setup and support matrix, safe verification script tested, live capability recorded as unverified unless proven, Phase 1 plan approved |
 | 1 | [01-forgesensor.md](01-forgesensor.md) | ForgeSensor (phase overview and gate) | 0B | Local, Compile, Lab | `opus` (high) | Planned | Isolated Linux integration (never the Coolify host) observes a known synthetic workload, unsupported hooks reported; sanitizer and fuzz tests, loss and restart tests, recorded benchmarks |
 | 1A | [01a-sensor-portable-core.md](01a-sensor-portable-core.md) | Portable sensor core, interfaces, mock source | 0B | Local, Compile | `opus` (high) | Planned | Six interfaces, bounded queue, sequence tracking and mock source pass unit, property, fuzz-smoke and sanitizer tests on macOS and Linux CI; no Linux-only code in portable targets |

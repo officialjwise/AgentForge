@@ -5,7 +5,7 @@
 | Last updated | 2026-12-06 (initial cloud session) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Current phase | **0A, public website first** ([prompt](../../prompts/00a-public-website-first.md)) |
-| Phase status | **Implemented, awaiting owner design review** once the Phase 0A pull request merges. Until then: In progress |
+| Phase status | **Implemented**: [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1) was merged into `main` by Daniel on 2026-12-06 at 21:04 UTC (merge commit `8f61f43`). Hosted CI never ran (REC-0A-11). Close-out records in [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2). Next: owner design review, then Verified |
 | Next phase | 0B, engineering foundation ([prompt](../../prompts/00-engineering-foundation.md)), only after Daniel reviews 0A and explicitly authorizes 0B |
 | Latest handoff | [2026-12-06-phase-0a-cloud-session.md](handoffs/2026-12-06-phase-0a-cloud-session.md) |
 | Related | [roadmap.md](roadmap.md), [implementation-status.md](implementation-status.md), [decisions.md](decisions.md), [PHASE-INDEX.md](../../prompts/PHASE-INDEX.md), [SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md) |
@@ -34,17 +34,18 @@ Nothing else is implemented. There is no native code, service, database, model c
 | Screenshots at 1440, 1024, 768 and 390, dark and light, inspected and refined | Done in cloud container | [screenshots](../evidence/phase-0a/screenshots/) |
 | Reduced motion, no horizontal overflow, no third-party requests, no cookies, no hydration or console errors | PASS (automated) | [evidence](../evidence/phase-0a/README.md) |
 | Measured performance | Recorded (local, unthrottled, single run) | [performance-budget.md](../design/performance-budget.md) |
-| CI green on the pull request head | See handoff | [handoff](handoffs/2026-12-06-phase-0a-cloud-session.md) |
-| PR merged into `main` | See handoff | [handoff](handoffs/2026-12-06-phase-0a-cloud-session.md) |
+| CI green on the pull request head | **Blocked**: GitHub Actions ends every run in `startup_failure` before any job starts, on `main` as well as on branches; an organization or billing setting is the likely cause. Every CI step passes locally | [handoff section 6](handoffs/2026-12-06-phase-0a-cloud-session.md#6-known-issues-blocked-and-not-run-items) |
+| PR merged into `main` | Done by Daniel: [PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1), merge commit `8f61f43` (a merge commit, not a squash). Close-out records: [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) | [handoff section 8](handoffs/2026-12-06-phase-0a-cloud-session.md#8-commit-and-pr-status) |
 | Live review of reference sites (Linear, Cursor, sensor and forensics references) | **Blocked in cloud** (DNS lookups for those hosts failed); deferred to the local session | [reference-study.md](../design/reference-study.md) |
 | Owner design review on the Mac | **Open** (Daniel) | Local preview commands below |
 
 ## 3. What happens next
 
-1. Daniel runs the site locally on the Mac and reviews it (commands below), including the live reference comparison described in the [handoff](handoffs/2026-12-06-phase-0a-cloud-session.md#12-next-session-instruction).
-2. Any design changes Daniel asks for are made in a short 0A follow-up session using the same prompt.
-3. Daniel records the design review outcome here (or asks the session to) and explicitly authorizes Phase 0B.
-4. Phase 0B starts with [prompts/00-engineering-foundation.md](../../prompts/00-engineering-foundation.md). It is not started automatically.
+1. Daniel fixes the GitHub Actions setting that stops CI from starting ([handoff section 6](handoffs/2026-12-06-phase-0a-cloud-session.md#6-known-issues-blocked-and-not-run-items)). A session then confirms a green run on `main` and on [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2), and merges [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) if it is still open.
+2. Daniel runs the site locally on the Mac and reviews it (commands below), including the live reference comparison described in the [handoff](handoffs/2026-12-06-phase-0a-cloud-session.md#12-next-session-instruction).
+3. Any design changes Daniel asks for are made in a short 0A follow-up session using the same prompt.
+4. Daniel records the design review outcome here (or asks the session to) and explicitly authorizes Phase 0B.
+5. Phase 0B starts with [prompts/00-engineering-foundation.md](../../prompts/00-engineering-foundation.md). It is not started automatically.
 
 Local preview on the Mac:
 
@@ -62,6 +63,7 @@ Then open http://localhost:3000. For the production build: `pnpm build && pnpm -
 
 | Item | Status | Next action |
 |---|---|---|
+| Hosted CI (GitHub Actions) cannot start | Blocked (owner setting) | Daniel checks the organization's Actions and billing settings; the next session confirms a green run and merges [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2) if still open |
 | Reference sites unreachable from the cloud container | Blocked in cloud | Review live in the local session; record results in [reference-study.md](../design/reference-study.md) |
 | Local Linux lab (`agentforge-lab`) | Not reachable from cloud sessions by design; not needed for 0A | Used from 0B onward through the binding SSH workflow in [linux-validation.md](../operations/linux-validation.md) |
 | Live kernel validation of any AgentForge code | Not applicable yet (no native code exists) | Phase 1B in the lab |

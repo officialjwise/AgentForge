@@ -45,6 +45,23 @@ Changed
   decimal strings, matching the 0B and 2A prompts.
 - SRS FR-WEB-026: canonical links only when an owner-approved origin is configured.
 
+Fixed (design and accessibility review, before merge)
+
+- Four horizontally scrolling tables are now keyboard-focusable named regions, and the axe suite
+  also runs at 390 px (8 serious `scrollable-region-focusable` findings at 390 px, now 0).
+- First visit follows the operating system color scheme instead of always dark.
+- Escape returns focus to the control that opened a menu; the open mobile menu makes the rest of
+  the page inert and locks scrolling, and closes itself at the desktop breakpoint.
+- Every concept preview is a named group described by its visible label, checked on every route.
+- A demo's Pause control pauses every animation inside it; decorative loops outside demos stop
+  within five seconds.
+- Tokens: `tokens.ts` mirrors every CSS custom property, adds breakpoints, evidence-source colors
+  and reduced-motion values; tests compare whole blocks and check focus-ring and source-color
+  contrast in both themes (40 token tests).
+- CSP uses `form-action 'none'`; indexing needs both the indexing flag and an approved origin;
+  hero actions use the required labels; footer links skip prefetch; the docs sidebar collapses
+  into a disclosure below 1024 px; link-status colors corrected; unused code removed.
+
 Not included
 
 - No native code, services, infrastructure, model calls, billing or deployments. Those begin in
