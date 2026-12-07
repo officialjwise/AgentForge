@@ -6,6 +6,34 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Repository migration and stack consolidation (2026-12-07)
+
+The repository moved from `J-Wise-Tech-Solutions/AgentForge` to `officialjwise/AgentForge` (private;
+J-Wise Tech Solutions remains the product owner). Hosted CI runs again. Run IDs, heads and merge
+commits: `docs/planning/handoffs/2026-12-07-repository-migration-reconciliation.md`.
+
+Added
+
+- ADR-0013 (repository hosting under the owner's personal account) and decisions DEC-OPS-02 to
+  DEC-OPS-05, including the temporary branch-protection exception on the GitHub Free plan
+  (DEC-OPS-03) with procedural merge enforcement in SESSION-PROTOCOL section 8.3.
+- The website back-port plan for Film V2 from `officialjwise/AgentForge-Web`.
+
+Changed
+
+- PR #3 (Phase 0B), PR #4 (SRS 0.3) and PR #5 (Phase 1A) merged into `main` with merge commits
+  (`7afebdb`, `b6206a2`, `844ccf4`), each after every CI job passed on its exact head. The
+  stacked-branch exception (DEC-0B-16) ended.
+- Active repository references, CODEOWNERS (`@officialjwise`), planning records and the
+  traceability matrix (0B and 1A rows Implemented) updated. Historical records are unchanged.
+
+Fixed
+
+- CI: ShellCheck 0.9.0 on the runner reports trap handlers as SC2317; the existing SC2329
+  directives now name both codes (REC-MIG-01).
+- CI: the vcpkg setup action no longer pipes `vcpkg version` into `head` under `pipefail`
+  (REC-MIG-02).
+
 ### Phase 1A: ForgeSensor portable core (2026-12-07)
 
 Delivered on branch `feat/forgesensor-portable-core`, stacked on the Phase 0B branch (DEC-0B-16).

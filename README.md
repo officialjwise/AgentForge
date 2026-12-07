@@ -5,7 +5,7 @@
 AgentForge is a product of **J-Wise Tech Solutions**. It is private, proprietary software. All rights reserved (see [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md)).
 
 > [!IMPORTANT]
-> **Status at time of writing (2026-12-07):** Phase 0A (public website) is **Implemented** (merged on `main`). Phase 0B (engineering foundation) is **In progress** on branch `chore/phase-0b-engineering-foundation`: the native build system, the portable ForgeSensor core with a mock event source, the sensor event contract v1 draft, the Linux environment check script and CI jobs. Every other module, service and product surface described in this README is **Planned**. No backend, agent runtime, live sensor, forensic engine, IDE, CLI, billing system or cloud deployment exists in this repository yet. This README describes the approved target product so that every contributor works toward the same design. The authoritative engineering contract is [CLAUDE.md](CLAUDE.md).
+> **Status at time of writing (2026-12-07):** Phase 0A (public website) is **Implemented** (merged on `main`). Phase 0B (engineering foundation) and Phase 1A (ForgeSensor portable core) are **Implemented** (merged on `main` after hosted CI passed): the native build system, the portable ForgeSensor core with its mock source library, wire parser, pipeline and health reporting, the sensor process event and health contracts, the Linux environment check script and CI jobs. No BPF program exists yet. Every other module, service and product surface described in this README is **Planned**. No backend, agent runtime, live sensor, forensic engine, IDE, CLI, billing system or cloud deployment exists in this repository yet. This README describes the approved target product so that every contributor works toward the same design. The authoritative engineering contract is [CLAUDE.md](CLAUDE.md).
 
 ---
 
@@ -181,7 +181,7 @@ The Forge IDE and extension will open with a welcome experience of actionable ca
 
 | Module | Responsibility | Default implementation | First delivered in | Status |
 |---|---|---|---|---|
-| ForgeSensor | Native runtime acquisition, workload identity, bounded event buffering, loss and health reporting | C++20/23 userspace, C eBPF, libbpf | 0B (portable core), 1 | Portable core **In progress** (0B); the rest Planned |
+| ForgeSensor | Native runtime acquisition, workload identity, bounded event buffering, loss and health reporting | C++20/23 userspace, C eBPF, libbpf | 0B (portable core), 1 | Portable core **Implemented** (0B, 1A); the rest Planned |
 | ForgeForensics | Evidence normalization, hashing and signatures, preservation, correlation, timeline, case, custody and verification | C++ native core, TypeScript API, Python investigation assistance | 2 | Planned |
 | ForgeIdentity | Users, tenants, organizations, membership, service identities, MFA, SSO, scoped authorization | Keycloak or an approved OIDC provider, TypeScript authorization | 3 | Planned |
 | ForgeCore | Own agent runtime, workflow state, context and plans, specialized agents, model adapters | Python, official provider SDKs, Temporal for durable workflows when needed | 6 | Planned |
@@ -410,7 +410,7 @@ The authoritative working copy is Daniel's Mac (Apple M2, macOS) in VS Code with
 **Prerequisites:** Git, Node.js 22 LTS (or a newer LTS line), and pnpm 10.28.0 through Corepack.
 
 ```bash
-git clone https://github.com/J-Wise-Tech-Solutions/AgentForge.git
+git clone https://github.com/officialjwise/AgentForge.git
 cd AgentForge
 corepack enable
 corepack prepare pnpm@10.28.0 --activate
@@ -485,8 +485,8 @@ Every phase delivers a working vertical slice with reproducible evidence, update
 | Phase | Scope | Status |
 |---|---|---|
 | 0A | Public website first (original site, concept demos, navigation, design tokens) | **Implemented** |
-| 0B | Engineering foundation (SRS, ADRs, threat model, CMake, vcpkg, CI, event schema, mock fixture, Linux preflight script) | **In progress** |
-| 1 | ForgeSensor (portable core, Linux eBPF exec/exit, file and network metadata, transport, spool, health) | Planned |
+| 0B | Engineering foundation (SRS, ADRs, threat model, CMake, vcpkg, CI, event schema, mock fixture, Linux preflight script) | **Implemented** |
+| 1 | ForgeSensor (portable core, Linux eBPF exec/exit, file and network metadata, transport, spool, health) | 1A **Implemented**; 1B to 1D Planned |
 | 2 | ForgeForensics foundation (envelope, integrity, ingestion, vault, custody, provenance, timeline, offline verifier) | Planned |
 | 3 | Identity and control plane (TypeScript API, PostgreSQL, OIDC, tenancy, authorization, evidence API) | Planned |
 | 4 | ForgeRuntime (BackendAdapter, workspaces, ForgeTerminal, isolation, egress, backend switching) | Planned |
@@ -510,11 +510,11 @@ Status labels: **Planned** (approved, not started), **In progress** (work under 
 | Item | Status | Notes |
 |---|---|---|
 | Engineering constitution (`CLAUDE.md` Revision 2.0) | Implemented | At the repository root |
-| Repository foundation (root config, docs, prompts, CI workflow) | Implemented | Hosted CI has not run. It is blocked by a GitHub organization billing restriction (REC-0B-12) |
+| Repository foundation (root config, docs, prompts, CI workflow) | Implemented | Private repository `officialjwise/AgentForge` since 2026-12-07 ([ADR-0013](docs/adr/ADR-0013-repository-hosting-personal-account.md)); hosted CI runs on every pull request. No GitHub branch protection on the Free plan: merges are gated procedurally (DEC-OPS-03) |
 | Public website (`apps/website`) | Implemented | Phase 0A, merged on `main`; the owner reports it is deployed on Vercel from a separate repository |
 | Design tokens (`packages/ui`) | Implemented | Framework-neutral CSS custom properties and typed export |
 | Local Linux lab (`agentforge-lab`) | Operational (environment only) | Validated per owner-provided transcripts, 2026-12-06. Not product evidence |
-| Native foundation, CMake, `scripts/verify-ebpf-env.sh`, sensor contract v1, ForgeSensor portable core | In progress | Phase 0B: built and tested on the Mac and in the lab; [PR #3](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/3) open until hosted CI passes (blocked by billing); later work stacks on it (DEC-0B-16). No BPF program exists |
+| Native foundation, CMake, `scripts/verify-ebpf-env.sh`, sensor contracts, ForgeSensor portable core | Implemented | Phase 0B ([PR #3](https://github.com/officialjwise/AgentForge/pull/3), `7afebdb`) and Phase 1A ([PR #5](https://github.com/officialjwise/AgentForge/pull/5), `844ccf4`): built and tested on the Mac, in the lab and on hosted CI. No BPF program exists |
 | ForgeSensor (beyond the portable core), ForgeForensics, ForgeIdentity, ForgeRuntime, ForgeMCP, ForgeCore, ForgeShield, ForgeDeploy, ForgeObserve | Planned | Phases 1 to 10 |
 | CLI, Forge Web, VS Code extension, Forge IDE | Planned | Phases 6F, 11, 12 |
 | Commerce, customer portal, public docs, signed downloads | Planned | Phase 14. No live billing or public release without owner approval |

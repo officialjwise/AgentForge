@@ -17,7 +17,7 @@
 - Never access the Hostinger KVM 4 / Coolify production VPS: no SSH, probing, installation, deployment or telemetry collection there.
 - No paid resources, public deployment, real secrets in Git or fabricated results. Every gate row reports PASS, FAIL, BLOCKED, NOT RUN or NOT APPLICABLE with an environment label and actual evidence.
 - Mocked model providers by default. With a scripted mock provider, the agent's decisions are scripted while file edits, test runs, app processes, browser actions, Git operations and evidence are real; reports must say so. A live-provider run (where a real model diagnoses the failure) happens only with Daniel's authorization and spending cap and is labeled "live provider".
-- GitHub: mocked by default; the GitHub sandbox flow uses only Daniel's test App installed on the synthetic sandbox repository, never `J-Wise-Tech-Solutions/AgentForge` or any customer repository.
+- GitHub: mocked by default; the GitHub sandbox flow uses only Daniel's test App installed on the synthetic sandbox repository, never `officialjwise/AgentForge` or any customer repository.
 - The CLI alpha is not published: no npm, GitHub Packages or binary release; signed distribution belongs to Phases 12 and 14D.
 
 ## 1. Objective and outcome

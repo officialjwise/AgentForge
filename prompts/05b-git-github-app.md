@@ -15,7 +15,7 @@
 ## Binding boundaries
 
 - Never access the Hostinger KVM 4 / Coolify production VPS. No paid resources, no public deployment, no public webhook endpoint.
-- Do not create GitHub Apps, repositories, rulesets or webhooks yourself. Daniel creates the test GitHub App (minimal permissions) and the dedicated synthetic sandbox repository (name to be decided, owner) and installs the App only on that repository. Never install it on `J-Wise-Tech-Solutions/AgentForge` or any customer repository.
+- Do not create GitHub Apps, repositories, rulesets or webhooks yourself. Daniel creates the test GitHub App (minimal permissions) and the dedicated synthetic sandbox repository (name to be decided, owner) and installs the App only on that repository. Never install it on `officialjwise/AgentForge` or any customer repository.
 - The App private key and webhook secret are Daniel's secrets: they stay in ignored local files or the OS keychain, are never printed, logged, committed or pasted into chat.
 - No fabricated results: PR URLs, check results and merge SHAs come only from actual mocked or sandbox responses, labeled accordingly.
 - The product's agents never get blanket merge permission. The Claude Code development merge authorization for AgentForge itself is unrelated and does not apply here.

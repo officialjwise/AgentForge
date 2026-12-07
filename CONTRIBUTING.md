@@ -97,7 +97,7 @@ docs(operations): record lab cleanup checklist
 
 This is the standing repository delivery and merge policy from [CLAUDE.md](CLAUDE.md) (revision 2.0) and the master initialization prompt.
 
-**Standing authorization.** Daniel grants standing authorization to push feature branches, open pull requests and merge **all eligible AgentForge development PRs within the authorized session scope** into their intended target branches in `J-Wise-Tech-Solutions/AgentForge`. This includes the initial cloud foundation PR and every later phase and subphase PR. A completed, eligible PR is not left open just to request another manual merge approval. Daniel reviews source and diffs during local development and can inspect merged history afterward.
+**Standing authorization.** Daniel grants standing authorization to push feature branches, open pull requests and merge **all eligible AgentForge development PRs within the authorized session scope** into their intended target branches in `officialjwise/AgentForge`. This includes the initial cloud foundation PR and every later phase and subphase PR. A completed, eligible PR is not left open just to request another manual merge approval. Daniel reviews source and diffs during local development and can inspect merged history afterward.
 
 **Before merging, every time:**
 

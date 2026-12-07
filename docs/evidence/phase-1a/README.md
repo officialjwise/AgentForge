@@ -187,3 +187,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
   'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && rm -rf build/tsan && timeout 3600 sh -c "CC=clang-18 CXX=clang++-18 cmake --preset tsan && cmake --build --preset tsan --parallel 1 && setarch \"\$(uname -m)\" -R ctest --preset tsan"; echo "exit=$?"'
 ```
+
+## Addendum: hosted CI after the repository transfer (2026-12-07)
+
+This record is unchanged above. Hosted CI, recorded here as BLOCKED by the organization billing restriction, ran after the repository moved to `officialjwise/AgentForge` (ADR-0013). PR #5 passed all 13 jobs, including `native-fuzz-smoke` and `native-bench-build`, on head `f1bba3e` (run 47897259361), after `main` (PR #3 and PR #4) was merged into it, and merged as `844ccf4`. Details: [migration handoff](../../planning/handoffs/2026-12-07-repository-migration-reconciliation.md), section 3.

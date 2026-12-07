@@ -101,7 +101,7 @@ Confirm the default branch and your Git access first. Do not clone over an exist
 
 ```bash
 cd ~/Desktop
-git clone https://github.com/J-Wise-Tech-Solutions/AgentForge.git
+git clone https://github.com/officialjwise/AgentForge.git
 cd AgentForge
 code .
 ```
@@ -360,7 +360,7 @@ Do not sync uncommitted changes, secrets, `.env` files or production data. VS Co
 
 ## 11. Native build, contracts and checks (Phase 0B and 1A)
 
-These exist on branch `chore/phase-0b-engineering-foundation` and, with the Phase 1A additions (`bench` and `fuzz` presets, 164 tests), on `feat/forgesensor-portable-core`. Every command runs from the repository root with `VCPKG_ROOT` set (section 3.1). The tables record what passed on 2026-12-07; the [Phase 0B](docs/evidence/phase-0b/README.md) and [Phase 1A](docs/evidence/phase-1a/README.md) evidence records have the exact commits and exit codes.
+These are on `main` (Phase 0B, and the Phase 1A additions: `bench` and `fuzz` presets, 164 tests). Every command runs from the repository root with `VCPKG_ROOT` set (section 3.1). The tables record what passed on 2026-12-07; the [Phase 0B](docs/evidence/phase-0b/README.md) and [Phase 1A](docs/evidence/phase-1a/README.md) evidence records have the exact commits and exit codes.
 
 ### 11.1 Presets
 

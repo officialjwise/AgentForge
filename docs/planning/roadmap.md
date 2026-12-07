@@ -55,7 +55,8 @@ Status of each item: [current.md](current.md#2-phase-0b-gate-checklist). From [0
 | Item | Affects | Status | What unblocks it |
 |---|---|---|---|
 | Live review of reference sites (Linear, Cursor, sensor and forensics references) | 0A design record | Blocked in cloud (DNS lookups failed) | Local session with normal internet access |
-| Hosted CI (GitHub Actions) cannot start | 0B gate, every later gate; every merge (DEC-0B-05) | Blocked: GitHub organization billing restriction, confirmed by Daniel on 2026-12-07 (REC-0B-12); every run ends in `startup_failure` (REC-0A-11) | Daniel restores organization billing. Meanwhile work continues on stacked branches and nothing merges (DEC-0B-16) |
+| Hosted CI (GitHub Actions) | 0B gate, every later gate; every merge (DEC-0B-05) | **Resolved 2026-12-07**: the organization billing block (REC-0B-12) ended with the transfer to `officialjwise/AgentForge` (ADR-0013); PR #3, PR #4 and PR #5 merged after green CI on their exact heads | None |
+| GitHub branch protection on `main` | Merge enforcement (NFR-SEC-001) | Unavailable on the GitHub Free plan; temporary owner exception with procedural enforcement (DEC-OPS-03) | Daniel upgrades to GitHub Pro; then require the CI jobs on `main` |
 | LGPL review before distributing libvips | Any container image, desktop or server bundle that contains `@img/sharp-libvips-*` and goes to anyone outside J-Wise Tech Solutions | Condition of the approval (DEC-0B-14) | An LGPL compliance review of that artifact |
 | Mac sanitizer presets | 0B gate item for `asan` on the Mac | Blocked by a macOS 26.5.1 sanitizer runtime fault (REC-0B-08) | A macOS or Command Line Tools update; the lab and CI cover sanitizers meanwhile |
 | `--generate-vmlinux` in the lab | 1B | Not run | Owner authorization |
