@@ -6,6 +6,35 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Website back-port: Film V2 (2026-12-07)
+
+Film V2, built and released in the deployment mirror `officialjwise/AgentForge-Web`, is brought
+back into this repository from the mirror's authoritative revision `b89f042`. Details, commands
+and results: `docs/planning/handoffs/2026-12-07-website-film-v2-backport.md`.
+
+Added
+
+- `apps/explainer`: the Remotion 4.0.548 source of the product film (scenes, components, render,
+  audio and narration scripts, narration clips, storyboard and reproduction README), with the
+  corrected title animation and the Modern Tech Pulse score.
+- Homepage film section, player, captions and the web encodes in
+  `apps/website/public/media/explainer/`; the product routes `deploy`, `integrations` and
+  `projects`; deferred loading of the homepage demos (`DeferredDemos.tsx`); their tests.
+- The mirror's handoff records, imported to `docs/planning/handoffs/website/`.
+- SRS-AF-001 0.5: FR-LIF-013, FR-WAP-005 and FR-WAP-006 (owner-approved, DEC-WEB-02), all Planned;
+  prompts 07d and 11a (revision 1.2) name them with their acceptance criteria.
+- Owner approval of Film V2 recorded (DEC-WEB-04); the integrated media match `b89f042`.
+- License policy exceptions for the film's toolchain (owner-approved, DEC-WEB-01) and a
+  fail-closed `declared` list in the license check for packages without SPDX metadata
+  (REC-WEB-01).
+
+Changed
+
+- `pnpm-workspace.yaml`: security override `ws` 8.23.1 (GHSA-37g9-w4hg-h9qr); `pnpm-lock.yaml`
+  regenerated.
+- `.prettierignore` and `THIRD_PARTY_NOTICES.md` merged by hand: the film's entries were added and
+  every native-dependency entry was kept.
+
 ### Repository migration and stack consolidation (2026-12-07)
 
 The repository moved from `J-Wise-Tech-Solutions/AgentForge` to `officialjwise/AgentForge` (private;

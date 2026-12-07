@@ -110,6 +110,28 @@ obligations are reviewed and recorded in ADR-0009 (threat model, section 10.5).
 | vcpkg (tool) | MIT | Native dependency manager |
 | ShellCheck | GPL-3.0-or-later | Lint of shell scripts; run as a tool only, nothing linked |
 
+## Product film (apps/explainer)
+
+The homepage film (`apps/website/public/media/explainer/`) was produced with the tools below. Only
+the encoded video, poster and captions are published; none of these tools or model files are
+shipped. Details and checksums are in `apps/explainer/README.md`.
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| remotion, @remotion/bundler, @remotion/cli, @remotion/renderer | 4.0.548 | Remotion License (free for individuals and companies of up to three people; a Company License is required beyond that) | Renders the film from React. J-Wise Tech Solutions qualifies as a one-person company (owner confirmation, 2026-12-07). Recorded as `LicenseRef-Remotion-License`, verified against the reviewed `LICENSE.md` digest (DEC-WEB-01). |
+| Kokoro-82M v1.0 weights | v1.0 | Apache-2.0 | Synthetic narration voice |
+| kokoro-onnx, onnxruntime | 0.6.1, 1.32.0 | MIT | Local speech synthesis |
+| phonemizer, espeak-ng (espeakng-loader) | 3.6.0, 0.2.4 | GPL-3.0 | Local phonemization only, not distributed |
+| faster-whisper, CTranslate2, Whisper base.en weights | 1.2.1, 4.9.2 | MIT | Local speech-recognition check of the narration |
+| numpy, scipy, soundfile | 2.5.5, 1.18.1, 0.14.0 | BSD-3-Clause | Original procedural score and mix |
+| ffmpeg, cwebp | 7.1.1, libwebp | GPL (build with libx264), BSD-3-Clause | Local encoding only, not distributed |
+| ws (security override) | 8.23.1 | MIT | Replaces ws 8.21.0 pinned by @remotion/renderer (GHSA-37g9-w4hg-h9qr) |
+| mediabunny, @mediabunny/aac-encoder, flac-encoder, mp3-encoder; memfs, fs-monkey; argparse | 1.66.0; 3.4.3, 1.0.3; 2.0.1 | MPL-2.0; Unlicense; Python-2.0 | Transitive packages of the Remotion Studio and media packages, used unmodified while rendering; not distributed. Owner-approved exceptions in `scripts/license-policy.json` (DEC-WEB-01) |
+
+The music is original work synthesised for the film; no samples, loops or presets were used. The
+film renders the website's own fonts (Inter and JetBrains Mono, SIL OFL 1.1) and icons
+(lucide-react, ISC).
+
 ## Upstream references used for design only
 
 linear.app and cursor.com were named as visual and storytelling references. Tetragon, Isovalent

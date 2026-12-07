@@ -58,8 +58,8 @@ export const docs: DocPage[] = [
           a concept preview or an illustrative demo.
         </p>
         <p>
-          The next phases build the engineering foundation and then ForgeSensor, the native Linux
-          runtime collector. The <Link href="/changelog">changelog</Link> records what has actually
+          The next phases build the engineering foundation and then ForgeSensor, the runtime
+          evidence collector. The <Link href="/changelog">changelog</Link> records what has actually
           shipped.
         </p>
         <H2 id="how-to-read">How to read these docs</H2>
@@ -240,7 +240,7 @@ export const docs: DocPage[] = [
       "provenance",
       "timeline",
       "sensor",
-      "ebpf",
+      "telemetry",
     ],
     headings: [
       { id: "sources", text: "Evidence sources" },
@@ -255,7 +255,7 @@ export const docs: DocPage[] = [
           <li>Agent tool invocations, policy decisions, approvals and responses.</li>
           <li>Git provider activity, CI attestations and artifact digests.</li>
           <li>Deployment changes and cloud audit trails.</li>
-          <li>ForgeSensor runtime observations from authorized Linux workloads.</li>
+          <li>ForgeSensor runtime observations from authorized workloads on supported hosts.</li>
         </ul>
         <p>Evidence produced by an agent is untrusted until corroborated where possible.</p>
         <H2 id="integrity">Integrity and authenticity</H2>
@@ -465,16 +465,16 @@ export const docs: DocPage[] = [
         <ul>
           <li>Legal admissibility of evidence, or perfect attribution.</li>
           <li>Exhaustive capture of all file, process or network activity.</li>
-          <li>Truthful events from a fully compromised host or kernel.</li>
+          <li>Truthful events from a fully compromised host or operating system.</li>
           <li>Exactly-once distributed delivery.</li>
           <li>Compliance certifications or service levels before independent validation.</li>
           <li>Correctness of agent output. Agents are governed, not guaranteed.</li>
         </ul>
         <H2 id="reported">What is reported instead</H2>
         <p>
-          Sequence gaps, missing heartbeats, unsupported hooks, dropped events, redactions, missing
-          sensors and clock uncertainty are surfaced in timelines and case reports. Competing
-          explanations are shown where the evidence allows more than one.
+          Sequence gaps, missing heartbeats, unsupported collection points, dropped events,
+          redactions, missing sensors and clock uncertainty are surfaced in timelines and case
+          reports. Competing explanations are shown where the evidence allows more than one.
         </p>
         <H2 id="website">About this website</H2>
         <p>

@@ -1,15 +1,16 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { ForgeIdeDemo } from "@/components/demos/forge-ide/ForgeIdeDemo";
 import { ButtonLink } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
+import { site } from "@/lib/site";
 
+/** Headline and calls to action. The product film (FilmSection) follows as the hero's visual. */
 export function Hero() {
   return (
     <section
       aria-labelledby="hero-title"
       data-pointer-glow=""
-      className="relative overflow-hidden pt-14 pb-6 sm:pt-20"
+      className="relative overflow-hidden pt-10 pb-8 sm:pt-12 sm:pb-9"
     >
       {/* Backdrop: dotted grid, accent dots revealed around the pointer, and a restrained glow. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
@@ -23,12 +24,12 @@ export function Hero() {
           href="/changelog"
           className="group mx-auto inline-flex animate-fade-up items-center gap-2 rounded-full border border-line-strong bg-surface-1/70 py-1 pr-3 pl-1 text-[13px] text-muted backdrop-blur transition-colors hover:text-fg"
         >
-          <span className="rounded-full bg-accent-soft px-2 py-0.5 font-mono text-[11px] tracking-wide text-accent uppercase">
+          <span className="rounded-full bg-accent-soft px-2 py-0.5 font-mono text-[11px] tracking-wide whitespace-nowrap text-accent uppercase">
             Private preview
           </span>
-          <span className="sm:hidden">The platform is in development</span>
+          <span className="sm:hidden">Platform in development</span>
           <span className="hidden sm:inline">
-            Phase 0A: the public site is live locally. The platform is in development.
+            This website is the first delivered piece. The platform is in development.
           </span>
           <ArrowRight
             aria-hidden="true"
@@ -38,16 +39,16 @@ export function Hero() {
 
         <h1
           id="hero-title"
-          className="text-display text-gradient mx-auto mt-8 max-w-4xl animate-fade-up [animation-delay:80ms]"
+          className="text-display text-gradient mx-auto mt-6 max-w-4xl animate-fade-up [animation-delay:80ms]"
         >
           From idea to production, engineered with AI.
         </h1>
-        <p className="mx-auto mt-6 max-w-2xl animate-fade-up text-lg leading-relaxed text-muted [animation-delay:160ms] sm:text-xl">
-          AgentForge is a governed software engineering platform. Agents take work from requirements
-          to architecture, code, tests, review, deployment and monitoring, inside approval gates you
-          control, and every step is designed to leave verifiable evidence.
+        <p className="mx-auto mt-5 max-w-3xl animate-fade-up text-lg leading-relaxed text-muted [animation-delay:160ms] sm:text-xl">
+          AgentForge is a governed platform where teams and AI agents plan, build, test, ship and
+          monitor software together, inside approval gates you control. Every step is designed to
+          leave evidence you can verify.
         </p>
-        <div className="mt-10 flex animate-fade-up flex-col items-center justify-center gap-3 [animation-delay:240ms] sm:flex-row">
+        <div className="mt-8 flex animate-fade-up flex-col items-center justify-center gap-3 [animation-delay:240ms] sm:flex-row">
           <ButtonLink href="/product" size="lg" data-magnetic="">
             Explore product
             <ArrowRight aria-hidden="true" className="size-4" />
@@ -56,16 +57,9 @@ export function Hero() {
             Preview experience
           </ButtonLink>
         </div>
-      </Container>
-
-      <Container size="wide" className="mt-16 animate-fade-up [animation-delay:360ms] sm:mt-20">
-        <div className="relative">
-          <div
-            aria-hidden="true"
-            className="absolute -inset-x-6 -top-8 bottom-24 -z-10 rounded-[28px] bg-gradient-to-b from-accent/[0.10] to-transparent blur-2xl"
-          />
-          <ForgeIdeDemo />
-        </div>
+        <p className="mt-5 animate-fade-up font-mono text-[11.5px] tracking-[0.08em] text-subtle uppercase [animation-delay:300ms]">
+          Developed by <span className="text-muted">{site.owner}</span>
+        </p>
       </Container>
     </section>
   );

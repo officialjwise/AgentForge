@@ -228,7 +228,7 @@ export function DesignStudioDemo() {
         <p>
           Illustrative demo of the planned design workflow for a fictional inventory app. Step 1: a
           one-sentence idea becomes four numbered requirements and one unconfirmed assumption. Step
-          2: an architecture with a web app, API, inventory and reservation modules, PostgreSQL, an
+          2: an architecture with a web app, API, inventory and reservation modules, a database, an
           event outbox and an expiry worker, plus a proposed decision record. Step 3: a data model
           with warehouses, products, stock levels and reservations. Step 4: wireframes at desktop,
           tablet and mobile sizes with a component tree. Step 5: the finished interface compared

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Document | Requirements traceability matrix for [SRS-AF-001](../srs/SRS-AF-001.md) version 0.4 |
+| Document | Requirements traceability matrix for [SRS-AF-001](../srs/SRS-AF-001.md) version 0.5 |
 | Status | Draft; maintained by every implementing session |
 | Date | 2026-12-07 (first version 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -91,14 +91,14 @@ Counts include both FR and NFR rows. Phases without rows (for example 2, 5, 9 ov
 | 7A | [07a-forgeartifacts.md](../../prompts/07a-forgeartifacts.md) | 3 | Planned |
 | 7B | [07b-specialized-agents.md](../../prompts/07b-specialized-agents.md) | 3 | Planned |
 | 7C | [07c-design-preview-validation.md](../../prompts/07c-design-preview-validation.md) | 1 | Planned |
-| 7D | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) | 8 | Planned |
+| 7D | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) | 9 | Planned |
 | 8A | [08a-security-scanning-findings.md](../../prompts/08a-security-scanning-findings.md) | 3 | Planned |
 | 8B | [08b-cases-forensic-agent-reports.md](../../prompts/08b-cases-forensic-agent-reports.md) | 4 | Planned |
 | 9A | [09a-build-provenance-registry.md](../../prompts/09a-build-provenance-registry.md) | 2 | Planned |
 | 9B | [09b-aws-testbed-staging-evidence.md](../../prompts/09b-aws-testbed-staging-evidence.md) | 6 | Planned |
 | 10A | [10a-observability.md](../../prompts/10a-observability.md) | 4 | Planned |
 | 10B | [10b-automations-integrations.md](../../prompts/10b-automations-integrations.md) | 6 | Planned |
-| 11A | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) | 6 | Planned |
+| 11A | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) | 8 | Planned |
 | 11B | [11b-vscode-extension.md](../../prompts/11b-vscode-extension.md) | 4 | Planned |
 | 12 | [12-forgeide.md](../../prompts/12-forgeide.md) | 1 | Planned |
 | 12A | [12a-code-oss-fork-branding.md](../../prompts/12a-code-oss-fork-branding.md) | 2 | Planned |
@@ -110,7 +110,7 @@ Counts include both FR and NFR rows. Phases without rows (for example 2, 5, 9 ov
 | 14C | [14c-commerce-account-entitlements.md](../../prompts/14c-commerce-account-entitlements.md) | 13 | Planned |
 | 14D | [14d-download-release-distribution.md](../../prompts/14d-download-release-distribution.md) | 8 | Planned |
 | 14E | [14e-commercial-launch-readiness.md](../../prompts/14e-commercial-launch-readiness.md) | 1 | Planned |
-| **Total** | | **287** | |
+| **Total** | | **290** | |
 
 ## 5. Matrix by area
 
@@ -430,6 +430,7 @@ SRS: [section 10.18](../srs/SRS-AF-001.md#1018-software-engineering-lifecycle-li
 | FR-LIF-010 | Discussion threads with mentions on artifact revisions, work items, runs, diffs and approval requests; agent-role mentions become scoped task requests | 7D | [architecture/overview](../architecture/overview.md), [threat-model](../security/threat-model.md) section 6.13 | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: mention scope, prompt-injection, visibility and audit-history tests | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
 | FR-LIF-011 | Cited, AI-labeled summaries and handoff notes from records the requester may read; no state change | 7D | [architecture/overview](../architecture/overview.md), [threat-model](../security/threat-model.md) section 6.13 | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: citation, scope and no-write tests on a seeded project | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
 | FR-LIF-012 | Hand off or take over a paused, awaiting-approval or needs-attention run with the intersection of grants and recorded lineage | 7D | [architecture/overview](../architecture/overview.md), [threat-model](../security/threat-model.md) section 6.13 | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: handoff scope, approval-requester and lineage tests | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
+| FR-LIF-013 | Optional milestone target date; at-risk or overdue state derived from recorded state (unfinished, blocked or approval-pending linked work), with reasons, never model-forecast | 7D | [architecture/overview](../architecture/overview.md), [pm-collaboration-requirements](../planning/handoffs/website/pm-collaboration-requirements.md) (PM-NEW-1) | Control-plane API and `services/agent-orchestrator` (planned; 7D decides) | Test: fixed-clock rollup tests against fixture records; no model call | Planned | [07d-idea-to-application-e2e.md](../../prompts/07d-idea-to-application-e2e.md) |
 
 ### AGT: Specialized agents
 
@@ -520,6 +521,8 @@ SRS: [section 10.26](../srs/SRS-AF-001.md#1026-forge-web-application-wap)
 | FR-WAP-002 | Provide a task plan panel, agent chat, activity timeline, artifact preview, diff viewer,... | 11A | [module-map](../architecture/module-map.md), [ADR-0005](../adr/ADR-0005-shared-design-tokens.md) | `apps/web` | Test, Demonstration: Playwright end-to-end tests against a disposable environment | Planned | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) |
 | FR-WAP-003 | Share contracts and permissions with the API, CLI and extension, hold no secrets in the... | 11A | [module-map](../architecture/module-map.md), [ADR-0005](../adr/ADR-0005-shared-design-tokens.md) | `apps/web` | Test, Inspection: Playwright end-to-end tests against a disposable environment | Planned | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) |
 | FR-WAP-004 | Views for work items, threads and mentions, progress and labeled AI summaries; notification center with per-user preferences, scoped to readable subjects, no secrets or evidence content | 11A | [module-map](../architecture/module-map.md), [ADR-0005](../adr/ADR-0005-shared-design-tokens.md) | `apps/web` | Test: Playwright end-to-end tests against a disposable environment, including access-loss and seeded-secret cases | Planned | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) |
+| FR-WAP-005 | Board view of work items by state; a card move only requests the FR-LIF-008 state change, is refused with the reason when not allowed, and has a keyboard alternative to dragging | 11A | [module-map](../architecture/module-map.md), [ADR-0005](../adr/ADR-0005-shared-design-tokens.md), [pm-collaboration-requirements](../planning/handoffs/website/pm-collaboration-requirements.md) (PM-NEW-2) | `apps/web` | Test: Playwright end-to-end tests against a disposable environment (refused move, revision history, read-only board, keyboard moves) | Planned | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) |
+| FR-WAP-006 | Per-project activity feed of work-item revisions, assignments, approvals and run state changes, scoped to readable subjects, no secrets or evidence content | 11A | [module-map](../architecture/module-map.md), [pm-collaboration-requirements](../planning/handoffs/website/pm-collaboration-requirements.md) (PM-NEW-3) | `apps/web` | Test: Playwright end-to-end tests against a disposable environment, including access-loss and seeded-secret cases | Planned | [11a-design-system-forge-web.md](../../prompts/11a-design-system-forge-web.md) |
 
 ### EXT: Forge Extension (VS Code)
 
@@ -665,3 +668,5 @@ When an assumption proves false, record it in [`docs/planning/decisions.md`](../
 | 2026-12-07 | SRS-AF-001 version 0.4 (Phase 1A branch): added FR-SEN-015 to FR-SEN-023 and NFR-SEN-007 to NFR-SEN-010 (277 requirements on the Phase 1A branch, without the 0.3 rows). FR-SEN-002 to FR-SEN-004, NFR-SEN-002 and the new rows set to In progress (Phase 1A) with concrete paths, tests and evidence | Claude Code (local Phase 1A session) |
 | 2026-12-07 | Merge of PR #4 (0.3) and Phase 1A (0.4) on the way to `main`: 287 requirements (236 FR, 51 NFR). Every SRS requirement ID has exactly one matrix row and the per-phase counts sum to 287 (REC-1A-05) | Claude Code (migration reconciliation session) |
 | 2026-12-07 | Repository transfer to `officialjwise/AgentForge` (ADR-0013) and stack consolidation: Phase 0B rows (except NFR-SEC-001) and all Phase 1A rows set to Implemented with their merge commits; "CI NOT RUN (billing)" notes replaced with the hosted runs on the exact heads; NFR-SEC-001 and FR-SEC-003 record the Free-plan branch-protection exception (DEC-OPS-03). No requirement added or removed (287) | Claude Code (migration reconciliation session) |
+| 2026-12-07 | SRS-AF-001 version 0.5 (website back-port, DEC-WEB-02): added FR-LIF-013, FR-WAP-005 and FR-WAP-006 from the mirror's proposal PM-NEW-1 to PM-NEW-3, all Planned (approved, not started); 290 requirements (239 FR, 51 NFR); 7D owns 9 and 11A owns 8. No existing row changed. The 7D and 11A prompts do not name the new rows yet; until they are aligned, those sessions take them from this matrix | Claude Code (local website back-port session) |
+| 2026-12-07 | Prompts 07d and 11a (revision 1.2) now name FR-LIF-013 (7D-F16), FR-WAP-005 (11A-F22) and FR-WAP-006 (11A-F23) with their acceptance criteria; the rows stay Planned. No requirement added or removed (290) | Claude Code (local website back-port session) |

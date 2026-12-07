@@ -1,0 +1,324 @@
+WEBVTT
+
+NOTE AgentForge explainer captions, generated from narration/script.json.
+
+1
+00:00:01.600 --> 00:00:03.859
+Every organization runs on software.
+
+2
+00:00:04.479 --> 00:00:06.783
+But building it is only
+part of the challenge.
+
+3
+00:00:07.402 --> 00:00:10.963
+Teams have to plan together,
+deliver on time, and ship securely.
+
+4
+00:00:11.583 --> 00:00:15.307
+They need to understand what is
+really happening inside their systems.
+
+5
+00:00:15.927 --> 00:00:19.197
+And when something goes wrong,
+they need evidence they can trust.
+
+6
+00:00:21.233 --> 00:00:22.531
+This is AgentForge.
+
+7
+00:00:23.001 --> 00:00:27.800
+One intelligent engineering platform,
+developed by J-Wise Tech Solutions.
+
+8
+00:00:29.333 --> 00:00:31.929
+It is being built to
+connect the whole journey,
+
+9
+00:00:31.949 --> 00:00:34.433
+from the first idea to
+production and beyond.
+
+10
+00:00:34.813 --> 00:00:40.020
+Planning, design, code, testing, security,
+deployment, monitoring and investigation.
+
+11
+00:00:40.400 --> 00:00:44.529
+One ecosystem, where people and
+AI agents work side by side.
+
+12
+00:00:45.667 --> 00:00:47.286
+It starts in a shared workspace.
+
+13
+00:00:47.666 --> 00:00:52.340
+Describe an idea, and AgentForge helps
+your team turn it into requirements,
+
+14
+00:00:52.360 --> 00:00:57.033
+milestones and tasks, with owners,
+dependencies and blockers in plain view.
+
+15
+00:00:57.413 --> 00:01:00.950
+Managers assign the work, and
+agents take on what they are given.
+
+16
+00:01:01.330 --> 00:01:05.406
+As code, tests and approvals land,
+the plan keeps itself up to date.
+
+17
+00:01:06.633 --> 00:01:08.043
+Design comes before code.
+
+18
+00:01:08.423 --> 00:01:13.112
+Architects and designers review the
+architecture, the wireframes and the interface,
+
+19
+00:01:13.132 --> 00:01:15.495
+and nothing is built until it is approved.
+
+20
+00:01:16.633 --> 00:01:18.110
+Then the agents get to work.
+
+21
+00:01:18.490 --> 00:01:22.216
+ForgeCore plans each task, and
+ForgeHarness carries it out,
+
+22
+00:01:22.236 --> 00:01:24.121
+one authorized step at a time.
+
+23
+00:01:24.501 --> 00:01:28.046
+ForgeRuntime gives every
+task an isolated workspace,
+
+24
+00:01:28.066 --> 00:01:30.720
+where ForgeTerminal runs real commands.
+
+25
+00:01:31.100 --> 00:01:35.187
+ForgeIndex finds the right code,
+and ForgeMemory keeps the context.
+
+26
+00:01:35.567 --> 00:01:39.910
+ForgeTest runs the real tests.
+ForgeBrowser checks the running app.
+
+27
+00:01:39.930 --> 00:01:42.385
+And ForgeArtifacts keeps every result.
+
+28
+00:01:42.765 --> 00:01:46.813
+A reviewer agent checks the change,
+and an engineer makes the final call.
+
+29
+00:01:48.033 --> 00:01:54.423
+Work where you already work: in Forge IDE, the
+Forge Extension, the Forge CLI, or Forge Web.
+
+30
+00:01:54.803 --> 00:01:58.766
+ForgeIdentity gives every person
+and every agent one identity,
+
+31
+00:01:58.786 --> 00:02:01.271
+with only the access their role allows.
+
+32
+00:02:02.400 --> 00:02:05.827
+Agents are only as useful as
+the work they can actually do.
+
+33
+00:02:06.207 --> 00:02:11.559
+ForgeMCP connects them to the tools
+your teams rely on: repositories, files,
+
+34
+00:02:11.579 --> 00:02:16.224
+databases, build systems, browsers,
+cloud infrastructure and more.
+
+35
+00:02:16.604 --> 00:02:19.137
+Every request is checked
+against scoped permissions.
+
+36
+00:02:19.517 --> 00:02:23.664
+Sensitive actions wait for a person,
+and every tool call leaves a record.
+
+37
+00:02:24.900 --> 00:02:29.183
+When a change is approved, ForgeDeploy
+takes it to production with the same care.
+
+38
+00:02:29.563 --> 00:02:33.780
+Reviewed, tested and scanned, it is
+built once, then verified and signed.
+
+39
+00:02:34.160 --> 00:02:38.000
+It proves itself in staging, and a
+named person approves the release.
+
+40
+00:02:38.380 --> 00:02:42.147
+Then it rolls out gradually, while
+ForgeObserve watches its health,
+
+41
+00:02:42.167 --> 00:02:44.295
+with a rollback ready if it is needed.
+
+42
+00:02:45.733 --> 00:02:47.097
+Once software is running,
+
+43
+00:02:47.117 --> 00:02:50.916
+ForgeSensor is designed to show what
+is actually happening inside it.
+
+44
+00:02:51.296 --> 00:02:54.825
+Processes, files, network
+connections and runtime events,
+
+45
+00:02:54.845 --> 00:02:56.630
+observed at the system level.
+
+46
+00:02:57.010 --> 00:02:59.047
+And it is honest about what it cannot see.
+
+47
+00:03:00.300 --> 00:03:05.797
+ForgeShield watches for risk across the
+whole lifecycle: vulnerable dependencies,
+
+48
+00:03:05.817 --> 00:03:08.862
+exposed secrets, unusual
+behavior at runtime.
+
+49
+00:03:09.242 --> 00:03:12.902
+When something looks wrong, it raises
+a finding for the security team.
+
+50
+00:03:14.133 --> 00:03:18.420
+And when an incident demands answers,
+ForgeForensics is designed to be ready,
+
+51
+00:03:18.440 --> 00:03:21.161
+because the evidence is
+preserved from the start.
+
+52
+00:03:21.631 --> 00:03:26.590
+An investigator opens a case, and the
+timeline comes together: what happened, when,
+
+53
+00:03:26.610 --> 00:03:29.769
+and which people, processes
+and agents were involved.
+
+54
+00:03:30.239 --> 00:03:34.102
+Every record is sealed, verified, and
+tracked through a chain of custody.
+
+55
+00:03:34.572 --> 00:03:39.277
+A forensic assistant helps organize the
+evidence and suggests the next question,
+
+56
+00:03:39.297 --> 00:03:44.296
+always separating what was observed from
+what is inferred, and what is still unknown.
+
+57
+00:03:44.766 --> 00:03:47.574
+The investigator stays in
+charge of the findings,
+
+58
+00:03:47.594 --> 00:03:50.287
+and the report is ready
+for independent review.
+
+59
+00:03:50.757 --> 00:03:53.716
+For incident response,
+audits and AI governance,
+
+60
+00:03:53.736 --> 00:03:56.074
+that means answers backed by evidence.
+
+61
+00:03:57.400 --> 00:03:59.459
+Through it all, people stay in control.
+
+62
+00:03:59.839 --> 00:04:03.854
+Policy decides what agents may
+do. Roles define who can approve.
+
+63
+00:04:03.874 --> 00:04:06.124
+And every decision is on the record.
+
+64
+00:04:07.767 --> 00:04:10.338
+From the first idea to the final deployment.
+
+65
+00:04:10.908 --> 00:04:14.482
+From everyday engineering to
+the moments that demand answers.
+
+66
+00:04:15.052 --> 00:04:19.083
+AgentForge. One intelligent
+platform for building, securing,
+
+67
+00:04:19.103 --> 00:04:21.581
+operating and understanding software.
+
+68
+00:04:22.151 --> 00:04:25.779
+Developed by J-Wise Tech
+Solutions. In development now.

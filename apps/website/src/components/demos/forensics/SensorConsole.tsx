@@ -4,9 +4,9 @@ import { Activity, Cpu, Gauge, Radar, TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
 import { MotionToggle } from "@/components/ui/MotionToggle";
 import {
+  buffers,
+  collectionPoints,
   destinations,
-  hooks,
-  maps,
   procTree,
   stream,
   workspace,
@@ -85,7 +85,7 @@ export function SensorConsole() {
         <p className="font-mono text-[12px] text-muted">
           ForgeSensor{" "}
           <span className="text-subtle">
-            · node {workspace.node} · {workspace.arch} · cgroup {workspace.cgroup}
+            · node {workspace.node} · scope: {workspace.scope}
           </span>
         </p>
         <PreviewLabel kind="concept-preview" className="ml-auto" id={labelId} />
@@ -115,16 +115,16 @@ export function SensorConsole() {
         </div>
         <div className="border-b border-line p-4 @xl:border-r @4xl:border-b-0">
           <dt className="flex items-center gap-1.5 text-[12px] text-subtle">
-            <Gauge aria-hidden="true" className="size-3.5" /> Ring buffer used
+            <Gauge aria-hidden="true" className="size-3.5" /> Event buffer used
           </dt>
           <dd className="mt-1">
             <span className="font-mono text-xl text-fg tabular-nums">
-              {Math.round(maps[0]!.base * 100 + 10 * wave(n))}%
+              {Math.round(buffers[0]!.base * 100 + 10 * wave(n))}%
             </span>
             <span className="mt-2 block h-1 overflow-hidden rounded-full bg-surface-3">
               <span
                 className="block h-full origin-left rounded-full bg-info transition-transform duration-500"
-                style={{ transform: `scaleX(${(maps[0]!.base + 0.1 * wave(n)).toFixed(3)})` }}
+                style={{ transform: `scaleX(${(buffers[0]!.base + 0.1 * wave(n)).toFixed(3)})` }}
               />
             </span>
           </dd>
@@ -155,16 +155,16 @@ export function SensorConsole() {
         </div>
         <div className="col-span-2 p-4 @xl:col-span-1 @4xl:col-span-1">
           <dt className="flex items-center gap-1.5 text-[12px] text-subtle">
-            <Cpu aria-hidden="true" className="size-3.5" /> Hooks attached
+            <Cpu aria-hidden="true" className="size-3.5" /> Collection points
           </dt>
           <dd className="mt-1 font-mono text-xl text-fg tabular-nums">
-            {hooks.filter((h) => h.status === "attached").length}
-            <span className="text-subtle"> / {hooks.length}</span>
+            {collectionPoints.filter((c) => c.status === "attached").length}
+            <span className="text-subtle"> / {collectionPoints.length}</span>
           </dd>
         </div>
       </dl>
 
-      {/* Process ancestry and hook health */}
+      {/* Process ancestry and collection health */}
       <div className="grid border-b border-line @4xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 p-4 sm:p-5">
           <p className="text-[12px] text-subtle">
@@ -301,34 +301,34 @@ export function SensorConsole() {
         </div>
 
         <div className="border-t border-line p-4 sm:p-5 @4xl:border-t-0 @4xl:border-l">
-          <p className="text-[12px] text-subtle">Hooks</p>
+          <p className="text-[12px] text-subtle">Collection status</p>
           <ul className="mt-2 space-y-1.5 font-mono text-[11.5px]">
-            {hooks.map((h) => (
-              <li key={h.name} className="flex items-center gap-2">
+            {collectionPoints.map((c) => (
+              <li key={c.name} className="flex items-center gap-2">
                 <span
                   aria-hidden="true"
                   className={cn(
                     "size-1.5 rounded-full",
-                    h.status === "attached" ? "bg-success" : "bg-warning",
+                    c.status === "attached" ? "bg-success" : "bg-warning",
                   )}
                 />
-                <span className="text-subtle">{h.kind}</span>
-                <span className="min-w-0 flex-1 truncate text-fg">{h.name}</span>
-                <span className={h.status === "attached" ? "text-subtle" : "text-warning"}>
-                  {h.status}
+                <span className="w-14 shrink-0 text-subtle">{c.kind}</span>
+                <span className="min-w-0 flex-1 truncate text-fg">{c.name}</span>
+                <span className={c.status === "attached" ? "text-subtle" : "text-warning"}>
+                  {c.status}
                 </span>
               </li>
             ))}
           </ul>
-          <p className="mt-5 text-[12px] text-subtle">BPF maps</p>
+          <p className="mt-5 text-[12px] text-subtle">Collector buffers</p>
           <ul className="mt-2 space-y-2.5 font-mono text-[11.5px]">
-            {maps.map((m, i) => {
+            {buffers.map((m, i) => {
               const v = Math.min(0.95, m.base + 0.06 * wave(n + i * 3));
               return (
                 <li key={m.name}>
                   <span className="flex justify-between gap-2">
                     <span className="text-fg">
-                      {m.name} <span className="text-subtle">{m.type}</span>
+                      {m.name} <span className="text-subtle">{m.note}</span>
                     </span>
                     <span className="text-muted tabular-nums">{Math.round(v * 100)}%</span>
                   </span>
@@ -343,8 +343,8 @@ export function SensorConsole() {
             })}
           </ul>
           <p className="mt-5 text-[11.5px] leading-relaxed text-subtle">
-            Unsupported hooks are reported, never silently skipped. File-open coverage is absent on
-            this simulated kernel.
+            Visibility limits are reported, never silently skipped. File-open activity cannot be
+            collected on this simulated host.
           </p>
         </div>
       </div>
@@ -356,7 +356,7 @@ export function SensorConsole() {
           <thead className="text-subtle">
             <tr className="border-b border-line">
               <th className="px-4 py-2 font-normal sm:px-5">seq</th>
-              <th className="py-2 font-normal">monotonic</th>
+              <th className="py-2 font-normal">elapsed</th>
               <th className="py-2 font-normal">type</th>
               <th className="py-2 font-normal">pid</th>
               <th className="py-2 font-normal">process</th>
@@ -369,7 +369,7 @@ export function SensorConsole() {
               r.kind === "gap" ? (
                 <tr key={`gap-${r.seq}`} className="border-b border-line bg-warning-soft/60">
                   <td colSpan={7} className="px-4 py-1.5 text-warning sm:px-5">
-                    sequence gap at {r.seq}: 1 event lost (ring buffer full) · reported, not hidden
+                    sequence gap at {r.seq}: 1 event lost (event buffer full) · reported, not hidden
                   </td>
                 </tr>
               ) : (

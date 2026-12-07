@@ -1,0 +1,299 @@
+{
+  "model": "faster-whisper base.en int8",
+  "lines": [
+    {
+      "id": "open-1",
+      "wer": 0.0,
+      "expected": "Every organization runs on software.",
+      "heard": "Every organization runs on software."
+    },
+    {
+      "id": "open-2",
+      "wer": 0.0,
+      "expected": "But building it is only part of the challenge.",
+      "heard": "But building it is only part of the challenge."
+    },
+    {
+      "id": "open-3",
+      "wer": 0.0,
+      "expected": "Teams have to plan together, deliver on time, and ship securely.",
+      "heard": "Teams have to plan together, deliver on time, and ship securely."
+    },
+    {
+      "id": "open-4",
+      "wer": 0.0,
+      "expected": "They need to understand what is really happening inside their systems.",
+      "heard": "They need to understand what is really happening inside their systems."
+    },
+    {
+      "id": "open-5",
+      "wer": 0.0,
+      "expected": "And when something goes wrong, they need evidence they can trust.",
+      "heard": "And when something goes wrong, they need evidence they can trust."
+    },
+    {
+      "id": "title-1",
+      "wer": 0.0,
+      "expected": "This is AgentForge.",
+      "heard": "This is Agent Forge."
+    },
+    {
+      "id": "title-2",
+      "wer": 0.0,
+      "expected": "One intelligent engineering platform, developed by J-Wise Tech Solutions.",
+      "heard": "One intelligent engineering platform developed by JY's tech solutions."
+    },
+    {
+      "id": "lifecycle-1",
+      "wer": 0.0,
+      "expected": "It is being built to connect the whole journey, from the first idea to production and beyond.",
+      "heard": "It is being built to connect the whole journey from the first idea to production and beyond."
+    },
+    {
+      "id": "lifecycle-2",
+      "wer": 0.0,
+      "expected": "Planning, design, code, testing, security, deployment, monitoring and investigation.",
+      "heard": "Planning, Design, Code, Testing, Security, Deployment, Monitoring and Investigation"
+    },
+    {
+      "id": "lifecycle-3",
+      "wer": 0.0,
+      "expected": "One ecosystem, where people and AI agents work side by side.",
+      "heard": "One ecosystem where people and AI agents work side by side."
+    },
+    {
+      "id": "plan-1",
+      "wer": 0.0,
+      "expected": "It starts in a shared workspace.",
+      "heard": "It starts in a shared workspace."
+    },
+    {
+      "id": "plan-2",
+      "wer": 0.0,
+      "expected": "Describe an idea, and AgentForge helps your team turn it into requirements, milestones and tasks, with owners, dependencies and blockers in plain view.",
+      "heard": "Describe an idea, and Agent Forge helps your team turn it into requirements, milestones and tasks, with owners, dependencies and blockers in plainview."
+    },
+    {
+      "id": "plan-3",
+      "wer": 0.0,
+      "expected": "Managers assign the work, and agents take on what they are given.",
+      "heard": "Managers assign the work, and agents take on what they are given."
+    },
+    {
+      "id": "plan-4",
+      "wer": 0.0,
+      "expected": "As code, tests and approvals land, the plan keeps itself up to date.",
+      "heard": "As code, tests and approvals land, the plan keeps itself up to date."
+    },
+    {
+      "id": "design-1",
+      "wer": 1.5,
+      "expected": "Design comes before code.",
+      "heard": "Design comes before code. The The The The The The"
+    },
+    {
+      "id": "design-2",
+      "wer": 0.0,
+      "expected": "Architects and designers review the architecture, the wireframes and the interface, and nothing is built until it is approved.",
+      "heard": "Architects and designers review the architecture, the wire frames and the interface, and nothing is built until it is approved."
+    },
+    {
+      "id": "build-1",
+      "wer": 0.0,
+      "expected": "Then the agents get to work.",
+      "heard": "Then the agents get to work."
+    },
+    {
+      "id": "build-2",
+      "wer": 0.0,
+      "expected": "ForgeCore plans each task, and ForgeHarness carries it out, one authorized step at a time.",
+      "heard": "Forge Corps plans each task, and Forge Harness carries it out. One authorized step at a time."
+    },
+    {
+      "id": "build-3",
+      "wer": 0.0,
+      "expected": "ForgeRuntime gives every task an isolated workspace, where ForgeTerminal runs real commands.",
+      "heard": "Forge runtime gives every task an isolated workspace, where Forge Terminal runs real commands."
+    },
+    {
+      "id": "build-4",
+      "wer": 0.0,
+      "expected": "ForgeIndex finds the right code, and ForgeMemory keeps the context.",
+      "heard": "Forge index finds the right code, and Forge memory keeps the context."
+    },
+    {
+      "id": "build-5",
+      "wer": 0.0,
+      "expected": "ForgeTest runs the real tests. ForgeBrowser checks the running app. And ForgeArtifacts keeps every result.",
+      "heard": "Forge test runs the real tests. Forge browser checks the running app, and Forge artifacts keeps every result."
+    },
+    {
+      "id": "build-6",
+      "wer": 0.0,
+      "expected": "A reviewer agent checks the change, and an engineer makes the final call.",
+      "heard": "A reviewer agent checks the change, and an engineer makes the final call."
+    },
+    {
+      "id": "surfaces-1",
+      "wer": 0.0,
+      "expected": "Work where you already work: in Forge IDE, the Forge Extension, the Forge CLI, or Forge Web.",
+      "heard": "Work where you already work. In FORGE IDE, the FORGE extension, the FORGE CLI, or FORGE web."
+    },
+    {
+      "id": "surfaces-2",
+      "wer": 0.0,
+      "expected": "ForgeIdentity gives every person and every agent one identity, with only the access their role allows.",
+      "heard": "Forge Identity gives every person and every agent one identity, with only the access their role allows."
+    },
+    {
+      "id": "mcp-1",
+      "wer": 0.0,
+      "expected": "Agents are only as useful as the work they can actually do.",
+      "heard": "Agents are only as useful as the work they can actually do."
+    },
+    {
+      "id": "mcp-2",
+      "wer": 0.0,
+      "expected": "ForgeMCP connects them to the tools your teams rely on: repositories, files, databases, build systems, browsers, cloud infrastructure and more.",
+      "heard": "Forge MCP connects them to the tools your teams rely on. Repositories, files, databases, build systems, browsers, cloud infrastructure, and more."
+    },
+    {
+      "id": "mcp-3",
+      "wer": 0.0,
+      "expected": "Every request is checked against scoped permissions.",
+      "heard": "Every request is checked against scoped permissions."
+    },
+    {
+      "id": "mcp-4",
+      "wer": 0.0,
+      "expected": "Sensitive actions wait for a person, and every tool call leaves a record.",
+      "heard": "Sensitive actions wait for a person, and every tool call leaves a record."
+    },
+    {
+      "id": "deploy-1",
+      "wer": 0.0,
+      "expected": "When a change is approved, ForgeDeploy takes it to production with the same care.",
+      "heard": "When a change is approved, Forge Deploy takes it to production with the same care."
+    },
+    {
+      "id": "deploy-2",
+      "wer": 0.0,
+      "expected": "Reviewed, tested and scanned, it is built once, then verified and signed.",
+      "heard": "Reviewed, tested, and scanned, it is built once, then verified and signed."
+    },
+    {
+      "id": "deploy-3",
+      "wer": 0.0,
+      "expected": "It proves itself in staging, and a named person approves the release.",
+      "heard": "It proves itself in staging, and a named person approves the release."
+    },
+    {
+      "id": "deploy-4",
+      "wer": 0.0,
+      "expected": "Then it rolls out gradually, while ForgeObserve watches its health, with a rollback ready if it is needed.",
+      "heard": "Then it rolls out gradually, while Forge Observe watches its health, with a rollback ready if it is needed."
+    },
+    {
+      "id": "sensor-1",
+      "wer": 0.0,
+      "expected": "Once software is running, ForgeSensor is designed to show what is actually happening inside it.",
+      "heard": "Once software is running, Forge Sensor is designed to show what is actually happening inside it."
+    },
+    {
+      "id": "sensor-2",
+      "wer": 0.0,
+      "expected": "Processes, files, network connections and runtime events, observed at the system level.",
+      "heard": "Processes, files, network connections, and runtime events observed at the system level."
+    },
+    {
+      "id": "sensor-3",
+      "wer": 0.0,
+      "expected": "And it is honest about what it cannot see.",
+      "heard": "and it is honest about what it cannot see."
+    },
+    {
+      "id": "shield-1",
+      "wer": 0.0,
+      "expected": "ForgeShield watches for risk across the whole lifecycle: vulnerable dependencies, exposed secrets, unusual behavior at runtime.",
+      "heard": "Forge shield watches for risk across the whole life cycle. Vulnerable dependencies, exposed secrets, unusual behavior at runtime."
+    },
+    {
+      "id": "shield-2",
+      "wer": 0.0,
+      "expected": "When something looks wrong, it raises a finding for the security team.",
+      "heard": "When something looks wrong, it raises a finding for the security team."
+    },
+    {
+      "id": "forensics-1",
+      "wer": 0.0,
+      "expected": "And when an incident demands answers, ForgeForensics is designed to be ready, because the evidence is preserved from the start.",
+      "heard": "And when an incident demands answers, Forge forensics is designed to be ready, because the evidence is preserved from the start."
+    },
+    {
+      "id": "forensics-2",
+      "wer": 0.0,
+      "expected": "An investigator opens a case, and the timeline comes together: what happened, when, and which people, processes and agents were involved.",
+      "heard": "An investigator opens a case and the timeline comes together. What happened when and which people, processes and agents were involved?"
+    },
+    {
+      "id": "forensics-3",
+      "wer": 0.0,
+      "expected": "Every record is sealed, verified, and tracked through a chain of custody.",
+      "heard": "Every record is sealed, verified, and tracked through a chain of custody."
+    },
+    {
+      "id": "forensics-4",
+      "wer": 0.0,
+      "expected": "A forensic assistant helps organize the evidence and suggests the next question, always separating what was observed from what is inferred, and what is still unknown.",
+      "heard": "A forensic assistant helps organize the evidence and suggests the next question, always separating what was observed from what is inferred and what is still unknown."
+    },
+    {
+      "id": "forensics-5",
+      "wer": 0.0,
+      "expected": "The investigator stays in charge of the findings, and the report is ready for independent review.",
+      "heard": "The investigator stays in charge of the findings, and the report is ready for independent review."
+    },
+    {
+      "id": "forensics-6",
+      "wer": 0.0,
+      "expected": "For incident response, audits and AI governance, that means answers backed by evidence.",
+      "heard": "For incident response, audits and AI governance, that means answers backed by evidence."
+    },
+    {
+      "id": "governance-1",
+      "wer": 0.0,
+      "expected": "Through it all, people stay in control.",
+      "heard": "Through it all, people stay in control."
+    },
+    {
+      "id": "governance-2",
+      "wer": 0.0,
+      "expected": "Policy decides what agents may do. Roles define who can approve. And every decision is on the record.",
+      "heard": "Policy decides what agents may do, roles define who can approve, and every decision is on the record."
+    },
+    {
+      "id": "closing-1",
+      "wer": 0.0,
+      "expected": "From the first idea to the final deployment.",
+      "heard": "from the first idea to the final deployment."
+    },
+    {
+      "id": "closing-2",
+      "wer": 0.0,
+      "expected": "From everyday engineering to the moments that demand answers.",
+      "heard": "from everyday engineering to the moments that demand answers."
+    },
+    {
+      "id": "closing-3",
+      "wer": 0.0,
+      "expected": "AgentForge. One intelligent platform for building, securing, operating and understanding software.",
+      "heard": "Agent Forge. One intelligent platform for building, securing, operating, and understanding software."
+    },
+    {
+      "id": "closing-4",
+      "wer": 0.0,
+      "expected": "Developed by J-Wise Tech Solutions. In development now.",
+      "heard": "Developed by JY's tech solutions, in development now."
+    }
+  ]
+}

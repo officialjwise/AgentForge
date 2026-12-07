@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -208,6 +209,108 @@ describe("check-licenses", () => {
         .status,
       70,
     );
+  });
+
+  describe("declared licenses", () => {
+    const reviewedText = "Example source-available license, reviewed text\n";
+    const digest = createHash("sha256").update(reviewedText).digest("hex");
+    const declared = {
+      packages: ["vendor", "@vendor/*"],
+      versions: ["4.0.0"],
+      license_file: "LICENSE.md",
+      license_file_sha256: digest,
+      license: "LicenseRef-Vendor",
+    };
+    const approved = {
+      packages: ["vendor", "@vendor/*"],
+      license: "LicenseRef-Vendor",
+      status: "approved",
+      approved_by: "Owner",
+      approved_on: "2026-12-07",
+    };
+    const policy = { ...basePolicy, exceptions: [approved], declared: [declared] };
+    function installed(name, text = reviewedText) {
+      const dir = join(workdir(), name.replace("/", "+"));
+      mkdirSync(dir, { recursive: true });
+      if (text !== null) writeFileSync(join(dir, "LICENSE.md"), text);
+      return dir;
+    }
+    const unknownPkg = (name, version, paths) => ({
+      name,
+      versions: [version],
+      license: "Unknown",
+      paths,
+    });
+
+    it("passes an unknown license whose installed file matches the reviewed digest", () => {
+      const inventory = {
+        Unknown: [
+          unknownPkg("vendor", "4.0.0", [installed("vendor")]),
+          unknownPkg("@vendor/cli", "4.0.0", [installed("@vendor/cli")]),
+        ],
+      };
+      const result = run({ policy, inventory });
+      assert.equal(result.status, 0, result.output);
+      assert.match(result.output, /approved exception: 2/);
+    });
+
+    it("still needs an approved exception for the declared LicenseRef", () => {
+      const inventory = { Unknown: [unknownPkg("vendor", "4.0.0", [installed("vendor")])] };
+      const result = run({ policy: { ...policy, exceptions: [] }, inventory });
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /LicenseRef-Vendor: not in the allowed list/);
+    });
+
+    it("fails on a version that was not reviewed", () => {
+      const inventory = { Unknown: [unknownPkg("vendor", "5.0.0", [installed("vendor")])] };
+      const result = run({ policy, inventory });
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /declared license covers 4\.0\.0 only; review 5\.0\.0/);
+    });
+
+    it("fails when the license text changed, is missing or cannot be located", () => {
+      const changed = run({
+        policy,
+        inventory: {
+          Unknown: [unknownPkg("vendor", "4.0.0", [installed("vendor", "Different terms\n")])],
+        },
+      });
+      assert.equal(changed.status, 1, changed.output);
+      assert.match(changed.output, /LICENSE\.md differs from the reviewed text/);
+      const missing = run({
+        policy,
+        inventory: { Unknown: [unknownPkg("vendor", "4.0.0", [installed("vendor", null)])] },
+      });
+      assert.equal(missing.status, 1, missing.output);
+      assert.match(missing.output, /declared license file LICENSE\.md is missing/);
+      const noPath = run({ policy, inventory: { Unknown: [unknownPkg("vendor", "4.0.0", [])] } });
+      assert.equal(noPath.status, 1, noPath.output);
+      assert.match(noPath.output, /cannot be verified: no installed path/);
+    });
+
+    it("leaves unknown licenses of other packages failing", () => {
+      const inventory = { Unknown: [unknownPkg("stranger", "4.0.0", [installed("stranger")])] };
+      const result = run({ policy, inventory });
+      assert.equal(result.status, 1, result.output);
+      assert.match(result.output, /unknown or missing license/);
+    });
+
+    it("rejects malformed declared entries", () => {
+      const inventory = { Unknown: [unknownPkg("vendor", "4.0.0", [installed("vendor")])] };
+      for (const bad of [
+        { license_file: "../LICENSE.md" },
+        { license_file: "sub/LICENSE.md" },
+        { license_file_sha256: "ABC" },
+        { license: "MIT" },
+        { versions: [] },
+      ]) {
+        const result = run({
+          policy: { ...policy, declared: [{ ...declared, ...bad }] },
+          inventory,
+        });
+        assert.equal(result.status, 70, `${JSON.stringify(bad)}: ${result.output}`);
+      }
+    });
   });
 
   it("validates the repository policy file", () => {

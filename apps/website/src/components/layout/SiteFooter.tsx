@@ -20,7 +20,7 @@ export function SiteFooter() {
             </Link>
             <p className="mt-4 text-[15px] leading-relaxed text-muted">
               Governed AI software engineering, from idea to production, with evidence you can
-              verify. In development by {site.owner}.
+              verify. Developed by {site.owner}.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">

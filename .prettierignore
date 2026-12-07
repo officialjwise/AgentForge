@@ -14,3 +14,13 @@ packages/contracts/fixtures/**
 
 # Generated fuzz seed corpus: exact bytes, some deliberately invalid (fuzz/corpus_generator.cpp).
 native/forge-sensor/fuzz/corpus/
+
+# Product film (apps/explainer): files written by its Python scripts
+apps/explainer/narration/timeline.json
+apps/explainer/narration/asr-report.json
+apps/explainer/narration/captions.en.vtt
+apps/explainer/out/
+apps/explainer/src/generated/
+apps/explainer/.venv/
+apps/explainer/.cache/
+apps/explainer/audio/sfx.json

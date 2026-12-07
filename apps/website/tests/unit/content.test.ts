@@ -1,8 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { platforms } from "@/content/downloads";
 import { faq } from "@/content/faq";
+import { film, transcript } from "@/content/film";
 import { comparison, plans } from "@/content/pricing";
 import { phases } from "@/content/roadmap";
 import { blogSlugs, docsSlugs, footerNav, legalSlugs, routes } from "@/content/routes";
@@ -126,5 +127,43 @@ describe("honest availability", () => {
 
   it("keeps FAQ answers free of em dashes", () => {
     for (const item of faq) expect(item.q + item.a).not.toMatch(/—/);
+  });
+});
+
+describe("product film", () => {
+  const publicDir = join(__dirname, "../../public");
+  const vtt = () => readFileSync(join(publicDir, film.captions.src), "utf8");
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+
+  it("ships every file the player references", () => {
+    const files = [
+      ...film.sources.map((s) => s.src),
+      film.captions.src,
+      film.poster.src,
+      film.poster.full,
+    ];
+    for (const f of files) expect(existsSync(join(publicDir, f)), f).toBe(true);
+  });
+
+  it("has captions that match the transcript word for word", () => {
+    const cueText = vtt()
+      .split(/\r?\n\r?\n/)
+      .filter((block) => block.includes("-->"))
+      .map((block) =>
+        block
+          .split(/\r?\n/)
+          .filter((line) => !line.includes("-->") && !/^\d+$/.test(line))
+          .join(" "),
+      )
+      .join(" ");
+    expect(norm(cueText)).toBe(norm(transcript.flatMap((c) => c.lines).join(" ")));
+  });
+
+  it("keeps every caption inside the film", () => {
+    const ends = [...vtt().matchAll(/--> (\d+):(\d+):(\d+\.\d+)/g)].map(
+      ([, h, m, s]) => Number(h) * 3600 + Number(m) * 60 + Number(s),
+    );
+    expect(ends.length).toBeGreaterThan(0);
+    expect(Math.max(...ends)).toBeLessThanOrEqual(film.durationSeconds + 1);
   });
 });

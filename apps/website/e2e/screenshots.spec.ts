@@ -21,7 +21,19 @@ const PAGES = [
   { name: "docs", path: "/docs" },
   { name: "forensics", path: "/product/forensics" },
 ];
-const SECTIONS = ["difference", "agents", "design", "evidence", "surfaces", "security"] as const;
+const SECTIONS = [
+  "film",
+  "difference",
+  "plan",
+  "agents",
+  "design",
+  "build",
+  "tools",
+  "deliver",
+  "evidence",
+  "surfaces",
+  "security",
+] as const;
 
 for (const theme of ["dark", "light"] as const) {
   for (const width of WIDTHS) {

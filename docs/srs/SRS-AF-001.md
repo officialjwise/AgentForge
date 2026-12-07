@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | SRS-AF-001 |
-| Version | 0.4 |
-| Status | Draft. Foundation, ForgeSensor and evidence-contract areas finalized in Phase 0B; version 0.3 adds ten work tracking and team collaboration requirements, which Daniel approved on 2026-12-07 (DEC-0B-17); version 0.4 adds the ForgeSensor portable-core requirements of Phase 1A; approval of the whole document as version 1.0 (OD-01) is still open |
+| Version | 0.5 |
+| Status | Draft. Foundation, ForgeSensor and evidence-contract areas finalized in Phase 0B; version 0.3 adds ten work tracking and team collaboration requirements, which Daniel approved on 2026-12-07 (DEC-0B-17); version 0.4 adds the ForgeSensor portable-core requirements of Phase 1A; version 0.5 adds three project-management requirements from the Film V2 back-port (FR-LIF-013, FR-WAP-005, FR-WAP-006), which Daniel approved on 2026-12-07 (DEC-WEB-02); approval of the whole document as version 1.0 (OD-01) is still open |
 | Date | 2026-12-07 |
 | Product | AgentForge |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -69,7 +69,7 @@ This version (0.3) covers every approved area at the level needed to plan and tr
 - Any use of the existing Hostinger KVM 4 VPS (a live Coolify production host). It is excluded from AgentForge entirely.
 - Legal advice, legal admissibility guarantees, compliance certification or perfect attribution claims.
 - Production deployment, paid infrastructure, live billing, domain purchase or public launch without explicit owner approval.
-- A standalone project management product. Work tracking and team collaboration exist only as part of the engineering lifecycle and its surfaces (FR-LIF-007 to FR-LIF-012, FR-WAP-004, FR-EXT-004), and they connect to the team's existing issue tracker (FR-AUT-006). Capabilities such as iteration planning, Gantt charts, time tracking or portfolio management are not specified and need an owner decision first (OD-16).
+- A standalone project management product. Work tracking and team collaboration exist only as part of the engineering lifecycle and its surfaces (FR-LIF-007 to FR-LIF-013, FR-WAP-004 to FR-WAP-006, FR-EXT-004), and they connect to the team's existing issue tracker (FR-AUT-006). Capabilities such as iteration planning, Gantt charts, time tracking or portfolio management are not specified and need an owner decision first (OD-16).
 
 ### 2.4 Current state (2026-12-07)
 
@@ -579,7 +579,7 @@ In this area "the system" means ForgeArtifacts, the versioned artifact store, re
 
 ### 10.18 Software engineering lifecycle (LIF)
 
-In this area "the system" means the lifecycle workflow implemented by ForgeCore, ForgeArtifacts and the specialized agents. The stages and gates below come from CLAUDE.md section 2. FR-LIF-007 to FR-LIF-012 add work tracking and team collaboration on the lifecycle's own records (work items, threads, summaries, handoffs). They are part of the lifecycle and its existing surfaces, not a separate project management product, and they connect to the team's existing issue tracker through FR-AUT-006.
+In this area "the system" means the lifecycle workflow implemented by ForgeCore, ForgeArtifacts and the specialized agents. The stages and gates below come from CLAUDE.md section 2. FR-LIF-007 to FR-LIF-013 add work tracking and team collaboration on the lifecycle's own records (work items, threads, summaries, handoffs, milestone target dates). They are part of the lifecycle and its existing surfaces, not a separate project management product, and they connect to the team's existing issue tracker through FR-AUT-006.
 
 | Stage | Required deliverables and behavior | Gate |
 |---|---|---|
@@ -608,6 +608,7 @@ In this area "the system" means the lifecycle workflow implemented by ForgeCore,
 | FR-LIF-010 | The system shall provide discussion threads on artifact revisions, work items, runs, diffs and approval requests, with mentions of project members and agent roles. Mentioning an agent role creates a task request that follows the normal planning, policy and approval path with, at most, the mentioning member's scope. An agent's reply is labeled with its role and run ID. Thread content is untrusted input for agents. Edits and deletions keep an audit history, and a thread is visible only to principals who can read its parent record. | Must | 7D | Test | A mention of an agent role starts nothing beyond a task request bounded by the requester's scope; a prompt-injection fixture in a comment changes no grant; a member without read access to a run sees neither its threads nor its mentions; an edited comment keeps its earlier revision in the audit history. |
 | FR-LIF-011 | The system should produce summaries of a project, milestone, work item or run, and handoff notes between members, on request or from an automation (FR-AUT-001). A summary is generated in Ask mode with the project's approved model profile, only from records the requesting principal may read. It cites the record behind each statement (work item, run, artifact revision, pull request, approval or evidence ID), is labeled as AI-generated, states gaps and uncertainty, and never changes state, assigns work or approves anything. | Should | 7D | Test | A summary of a seeded project cites only records the requester can read; every statement links to a cited record; a summary run holds no write tool and changes no work item, assignment or approval. |
 | FR-LIF-012 | The system should let a member hand off a paused, awaiting-approval or needs-attention run to another member, or take it over when their project role allows it, with a recorded handoff note. The new owner continues with the intersection of the run's original grants and their own permissions; pending approvals stay bound to their original action; both principals count as requesters under FR-POL-003 for the run's approvals; and the run's lineage records both principals. | Should | 7D | Test | After a handoff the run cannot use a scope that the new owner lacks; neither principal can approve the run's high-risk actions; the lineage shows both principals and the handoff note. |
+| FR-LIF-013 | The system should let a milestone carry an optional target date. While a target date is set and falls within the project's configured warning window, or has passed, the system shows the milestone as at risk (overdue once the date has passed) when any work item linked to it, or on its dependency path, is not done, has an open blocker or waits for a pending approval, and lists those items as the reasons. The state is derived from recorded state under FR-LIF-008, never forecast by a model, and it is included in the rollup of FR-LIF-009. | Should | 7D | Test | With a fixed clock, the at-risk or overdue state and its listed reasons for a seeded milestone equal those computed from its fixture records; closing the last blocker and merging the last linked pull request with passing required checks clears it; computing the state makes no model call. |
 
 ### 10.19 Specialized agents (AGT)
 
@@ -709,6 +710,8 @@ In this area "the system" means Forge Web (`apps/web`), the authenticated engine
 | FR-WAP-002 | The system shall provide a task plan panel, agent chat, activity timeline, artifact preview, diff viewer, approval inbox, streamed terminal, browser preview, diagnostics, model/backend selector, security panel and investigation view, showing real execution status, pending permissions, token and cost usage and incomplete evidence. | Must | 11A | Test, Demonstration | Each view renders live state from a test-environment run; production builds contain no fixture data. |
 | FR-WAP-003 | The system shall share contracts and permissions with the API, CLI and extension, hold no secrets in the client, and offer browser-based editing only through a supported remote execution design, without assuming desktop Electron features. | Must | 11A | Test, Inspection | The client bundle secret scan passes; generated API clients are shared packages. |
 | FR-WAP-004 | The system shall provide views for work items (filtered by state, assignee, milestone and requirement), discussion threads with mentions, project and milestone progress, and AI-generated summaries labeled as such, plus a notification center with per-user preferences for mentions, assignments, review and approval requests and run state changes. It lists only notifications whose subject the recipient can read, and notification text contains no secrets and no evidence content. | Must | 11A | Test | End-to-end tests against the real API cover each view; a member who loses access to a project stops receiving its notifications; a seeded secret never appears in notification text. |
+| FR-WAP-005 | The system should provide a board view of work items grouped by state (for example backlog, in progress, in review, blocked and done) alongside the filtered views of FR-WAP-004. Moving a card only requests the state change through the same API, permissions and rules as any other change: when FR-LIF-008 or the member's permissions do not allow it, the move is refused, the card returns to its column and the reason is shown, so a card never reaches done without its acceptance evidence. Every move is also available as a keyboard action that needs no dragging. | Should | 11A | Test | End-to-end tests against the real API: moving a card linked to a pull request whose required checks failed into done is refused with the reason and the card returns; a permitted move appears in the work item's revision history with the actor; a member without write access sees the board read-only; each move works by keyboard alone. |
+| FR-WAP-006 | The system could provide a per-project activity feed of work-item revisions, assignments, approvals and run state changes, newest first with cursor pagination. It lists only entries whose subject the reader can read when the feed is read, and entry text contains no secrets and no evidence content. | Could | 11A | Test | For a seeded project the feed equals the ordered changes of the fixture records the reader may read; a member who loses access to a run stops seeing its entries; a seeded secret never appears in feed text. |
 
 ### 10.27 Forge Extension for VS Code (EXT)
 
@@ -985,7 +988,7 @@ These decisions affect requirements in this SRS. They are tracked in [`docs/plan
 | OD-13 | Private package scope and registry; extension registry (private or Open VSX) | FR-EXT-003, FR-IDE-002 |
 | OD-14 | Documentation hosting, reviewers and public docs license | FR-DOC-001 to FR-DOC-004 |
 | OD-15 | Adoption of Temporal for durable workflows | FR-HAR-006 |
-| OD-16 | Collaboration scope beyond FR-LIF-007 to FR-LIF-012: further trackers (for example Jira), iteration planning, email notifications | FR-AUT-006, FR-WAP-004 |
+| OD-16 | Collaboration scope beyond FR-LIF-007 to FR-LIF-013 and FR-WAP-004 to FR-WAP-006: further trackers (for example Jira), iteration planning, email notifications | FR-AUT-006, FR-WAP-004 |
 
 ## 15. Requirement summary
 
@@ -1008,7 +1011,7 @@ These decisions affect requirements in this SRS. They are tracked in [`docs/plan
 | `TST` | ForgeTest | 3 | 0 | 6D |
 | `BRW` | ForgeBrowser and web tools | 4 | 0 | 6E, 12B |
 | `ART` | ForgeArtifacts | 4 | 0 | 7A, 7C |
-| `LIF` | Software engineering lifecycle | 12 | 0 | 7, 7D |
+| `LIF` | Software engineering lifecycle | 13 | 0 | 7, 7D |
 | `AGT` | Specialized agents | 3 | 0 | 7B |
 | `SHD` | ForgeShield | 3 | 0 | 8A |
 | `INV` | Investigation | 4 | 0 | 8B |
@@ -1016,7 +1019,7 @@ These decisions affect requirements in this SRS. They are tracked in [`docs/plan
 | `OBS` | ForgeObserve | 3 | 1 | 10A |
 | `AUT` | Automations | 6 | 0 | 10B |
 | `CLI` | Forge CLI | 3 | 0 | 6F |
-| `WAP` | Forge Web application | 4 | 0 | 11A |
+| `WAP` | Forge Web application | 6 | 0 | 11A |
 | `EXT` | Forge Extension (VS Code) | 4 | 0 | 11B |
 | `IDE` | Forge IDE | 6 | 1 | 12, 12A, 12B, 12C |
 | `ENT` | Enterprise | 5 | 2 | 13 |
@@ -1025,7 +1028,7 @@ These decisions affect requirements in this SRS. They are tracked in [`docs/plan
 | `REL` | Release distribution | 6 | 2 | 14D |
 | `SEC` | Cross-cutting security | 7 | 6 | 0B, 1, 2A, 3B, 7D |
 | `PRV` | Privacy | 5 | 2 | 2A, 2B, 3A, 6B, 13, 14C |
-| **Total** | | **236** | **51** | **287 requirements** |
+| **Total** | | **239** | **51** | **290 requirements** |
 
 Constraints (CON-001 to CON-018) and assumptions (ASM-001 to ASM-014) are listed separately in sections 8 and 9 and are not counted as requirements. Phase 0A owns 55 requirements (WEB and BRD). Phase 0B owns 17: FR-SEN-001, FR-SEN-013, FR-SEN-014, FR-EVD-008, FR-SEC-001 to FR-SEC-005, NFR-SEN-004 to NFR-SEN-006, NFR-EVD-001, NFR-SEC-001 and NFR-SEC-003 to NFR-SEC-005. Phase 1A owns 13 new requirements (FR-SEN-015 to FR-SEN-023 and NFR-SEN-007 to NFR-SEN-010) and the 1A parts of FR-SEN-002 to FR-SEN-004 and NFR-SEN-002. Their status is recorded only in the traceability matrix.
 
@@ -1037,3 +1040,4 @@ Constraints (CON-001 to CON-018) and assumptions (ASM-001 to ASM-014) are listed
 | 0.2 | 2026-12-07 | Claude Code (local Phase 0B session) for the product owner | Phase 0B finalization of the foundation, ForgeSensor and evidence-contract areas: added FR-SEN-013, FR-SEN-014, FR-EVD-008, NFR-SEN-004 to NFR-SEN-006, NFR-SEC-003 to NFR-SEC-005, CON-018, ASM-013 and ASM-014; FR-EVD-001 moved to Phase 2A (REC-0B-01); current state updated. Owner approval (OD-01) still pending |
 | 0.3 | 2026-12-07 | Claude Code (local Phase 0B session) for the product owner | Owner-requested gap analysis for integrated project management and AI-powered team collaboration: added FR-LIF-007 to FR-LIF-012 (work items, status derived from records, project progress, discussion threads with mentions, AI summaries and handoff notes, run handoff), FR-AUT-006 (issue tracker linking), FR-WAP-004 and FR-EXT-004 (views and notifications), NFR-SEC-006 (no widened access), OD-16, a retention row and an out-of-scope statement. No existing requirement, acceptance criterion or phase changed. Daniel approved the ten requirements on 2026-12-07 under OD-01 (DEC-0B-17); the prompts for 7D, 10B, 11A and 11B now reference them. OD-16 stays open |
 | 0.4 | 2026-12-07 | Claude Code (local Phase 1A session) for the product owner | Phase 1A ForgeSensor portable core: added FR-SEN-015 to FR-SEN-023 and NFR-SEN-007 to NFR-SEN-010; counts and status note updated. Written on 0.2 in parallel with revision 0.3 (PR #4); the merge that brought both into `main` reconciled the counts to 287 (236 FR, 51 NFR), checked against the requirement IDs the document defines (REC-1A-05). Owner approval (OD-01) still pending. Editorial on the merge into `main` (no requirement changed): repository location and pull request links updated for the transfer to `officialjwise/AgentForge` (ADR-0013); Phase 0B and 1A context rows record their merges |
+| 0.5 | 2026-12-07 | Claude Code (local website back-port session) for the product owner | Reconciliation of the mirror's proposal PM-NEW-1 to PM-NEW-3 (`officialjwise/AgentForge-Web` `docs/handoff/pm-collaboration-requirements.md`, imported to `docs/planning/handoffs/website/`) with version 0.4. Added FR-LIF-013 (milestone target date and derived at-risk state, PM-NEW-1), FR-WAP-005 (board view whose moves only request FR-LIF-008 state changes, PM-NEW-2) and FR-WAP-006 (per-project activity feed scoped to readable subjects, PM-NEW-3); counts 290 (239 FR, 51 NFR); the out-of-scope statement, the LIF introduction and OD-16 name the new rows. Daniel approved the three on 2026-12-07 (DEC-WEB-02). No existing requirement, acceptance criterion or phase changed. Prompts 07d and 11a (revision 1.2) now name them (7D-F16, 11A-F22, 11A-F23) with their acceptance criteria; OD-16 stays open |

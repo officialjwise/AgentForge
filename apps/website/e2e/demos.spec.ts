@@ -39,7 +39,7 @@ test("every preview region on every route is described by its visible label (FR-
     }
     total += regions.length;
   }
-  expect(total, "preview regions found across the site").toBeGreaterThanOrEqual(13);
+  expect(total, "preview regions found across the site").toBeGreaterThanOrEqual(19);
 });
 
 test("the site sets no cookies", async ({ page, context }) => {
@@ -94,6 +94,65 @@ test("pipeline output tabs follow the tabs pattern", async ({ page }) => {
   await expect(page.getByText(/Coverage gap: no runtime sensor/)).toBeVisible();
   await page.keyboard.press("Home");
   await expect(terminal).toHaveAttribute("aria-selected", "true");
+});
+
+test("project workspace views follow the tabs pattern and send nothing", async ({ page }) => {
+  const writes = watchWrites(page);
+  await page.goto("/product/projects");
+  const tablist = page.getByRole("tablist", { name: "Project workspace views" });
+  const board = tablist.getByRole("tab", { name: "Board" });
+  await expect(page.getByRole("group", { name: "Blocked: 1 tasks" })).toContainText("STK-34");
+  await board.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tablist.getByRole("tab", { name: "Timeline" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("region", { name: "Project timeline" })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tabpanel").getByText("Approval needed")).toBeVisible();
+  await page.keyboard.press("End");
+  const summary = tablist.getByRole("tab", { name: "Summary" });
+  await expect(summary).toBeFocused();
+  await expect(
+    page.getByRole("tabpanel").getByText(/Generated from 14 linked records/),
+  ).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test("the governed tool call shows its checks, approval, result and a refusal", async ({
+  page,
+}) => {
+  await page.goto("/product/integrations");
+  const demo = page.getByRole("group", { name: "ForgeMCP tool call" });
+  for (const text of [
+    "Identity",
+    "Scope",
+    "Arguments",
+    "Policy",
+    "Approved by",
+    "Pull request #214 opened",
+    "Agents cannot deploy to production",
+  ]) {
+    await expect(demo.getByText(text).first()).toBeVisible();
+  }
+  await expect(demo.locator("img")).toHaveCount(0);
+});
+
+test("the release demo rolls back in local state only", async ({ page }) => {
+  const writes = watchWrites(page);
+  await page.goto("/product/deploy");
+  const demo = page.getByRole("group", { name: "ForgeDeploy release" });
+  await expect(
+    demo.getByRole("list", { name: "Release pipeline" }).getByRole("listitem"),
+  ).toHaveCount(9);
+  await demo.getByRole("button", { name: "Roll back to 1.3.2" }).click();
+  await expect(demo.getByText("Rolled back in this demo")).toBeVisible();
+  await expect(demo.getByText("live again")).toBeVisible();
+  await demo.getByRole("button", { name: "Reset demo" }).click();
+  await expect(demo.getByRole("button", { name: "Roll back to 1.3.2" })).toBeEnabled();
+  await expect(demo.getByText(/No real infrastructure is involved/)).toBeVisible();
+  expect(writes).toEqual([]);
 });
 
 test("forensic views label simulated data and filters change the case table", async ({ page }) => {
@@ -159,8 +218,11 @@ test.describe("with motion allowed", () => {
   test("long-running demos can be paused and resumed", async ({ page }) => {
     await page.goto("/");
     for (const subject of [
-      "Forge IDE demo",
+      "project workspace demo",
       "design studio demo",
+      "Forge IDE demo",
+      "tool call demo",
+      "release demo",
       "pipeline demo",
       "multi-device story",
     ]) {

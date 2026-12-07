@@ -38,9 +38,9 @@ export const posts: BlogPost[] = [
         <h2>Agent claims are not facts</h2>
         <p>
           An agent saying it ran the tests is a claim. A real exit code from the runtime, a process
-          observed by a kernel sensor in the expected workspace and a CI attestation over the same
-          commit are evidence. The platform keeps those apart and labels every link as observed,
-          corroborated, inferred or unknown.
+          observed by an independent runtime sensor in the expected workspace and a CI attestation
+          over the same commit are evidence. The platform keeps those apart and labels every link as
+          observed, corroborated, inferred or unknown.
         </p>
         <h2>Being honest about limits</h2>
         <p>
@@ -75,15 +75,15 @@ export const posts: BlogPost[] = [
         <h2>Why the website came first</h2>
         <p>
           The public site defines the product narrative, the brand and a shared design token system
-          that later surfaces can reuse. It does not depend on any native module, so it can be built
-          and reviewed while the engineering foundation is prepared.
+          that later surfaces can reuse. It does not depend on any other part of the platform, so it
+          can be built and reviewed while the engineering foundation is prepared.
         </p>
         <h2>Why the sensor comes next</h2>
         <p>
-          After the foundation, the first native module is ForgeSensor, the Linux runtime collector.
-          Forensic readiness depends on independently collected evidence, so we prove that part
-          early, in an isolated lab, before building the agent runtime on top of it. Follow progress
-          on the <Link href="/changelog">changelog</Link>.
+          After the foundation, the first platform module is ForgeSensor, the runtime evidence
+          collector. Forensic readiness depends on independently collected evidence, so we prove
+          that part early, in an isolated lab, before building the agent runtime on top of it.
+          Follow progress on the <Link href="/changelog">changelog</Link>.
         </p>
       </>
     ),

@@ -6,3 +6,8 @@ packages:
 onlyBuiltDependencies:
   - sharp
   - unrs-resolver
+
+# Security override: @remotion/renderer 4.0.548 pins ws 8.21.0, affected by GHSA-37g9-w4hg-h9qr
+# (high). 8.23.1 is the patched release on the same major line. Remove once Remotion updates.
+overrides:
+  "ws@>=8.0.0 <8.23.0": 8.23.1

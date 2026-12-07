@@ -1,5 +1,5 @@
 {
-  "$comment": "Dependency license policy for scripts/check-licenses.mjs (ADR-0009 section 2; FR-SEC-004). 'allowed' lists the permissive SPDX identifiers that need no approval; their notices are preserved in THIRD_PARTY_NOTICES.md. Every other license needs an entry in 'exceptions', and only an entry with status 'approved' (with the approver and date) passes the check. An exception names the license it covers, so a dependency that changes license needs a new review. Unknown or missing licenses never pass. An optional 'condition' records limits the owner attached to an approval; the script does not enforce it, so each condition is also tracked as a decision in docs/planning/decisions.md. 'native' maps each vcpkg.json dependency (and the vcpkg helper ports) to the license its SPDX document must report.",
+  "$comment": "Dependency license policy for scripts/check-licenses.mjs (ADR-0009 section 2; FR-SEC-004). 'allowed' lists the permissive SPDX identifiers that need no approval; their notices are preserved in THIRD_PARTY_NOTICES.md. Every other license needs an entry in 'exceptions', and only an entry with status 'approved' (with the approver and date) passes the check. An exception names the license it covers, so a dependency that changes license needs a new review. Unknown or missing licenses never pass. An optional 'condition' records limits the owner attached to an approval; the script does not enforce it, so each condition is also tracked as a decision in docs/planning/decisions.md. 'native' maps each vcpkg.json dependency (and the vcpkg helper ports) to the license its SPDX document must report. 'declared' (optional) gives a reviewed LicenseRef to pnpm packages whose metadata names no SPDX license, for the exact versions listed and only when the installed license file matches the recorded SHA-256; the LicenseRef still needs an approved exception.",
   "allowed": [
     "0BSD",
     "Apache-2.0",
@@ -41,6 +41,53 @@
       "approved_by": "Daniel Amoako Kodua (product owner)",
       "approved_on": "2026-12-07",
       "reference": "ADR-0009 section 2 (weak copyleft: owner approval per case); THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "packages": ["remotion", "@remotion/*"],
+      "license": "LicenseRef-Remotion-License",
+      "use": "Used only by apps/explainer, the private app that renders the homepage product film on Daniel's Mac. Not shipped: the website imports none of it and serves only the encoded video, poster and caption files. The @remotion/compositor-* platform binaries bundle ffmpeg; run locally, not distributed.",
+      "condition": "Remotion Free License: valid while J-Wise Tech Solutions is an individual or a for-profit company of up to three employees (owner confirmation, 2026-12-07: one person). Re-check before the company grows past three people, and review again before any upgrade to Remotion 5, whose license changes.",
+      "status": "approved",
+      "approved_by": "Daniel Amoako Kodua (product owner)",
+      "approved_on": "2026-12-07",
+      "reference": "ADR-0009 section 2 (non-OSI license: owner approval per case); DEC-WEB-01; THIRD_PARTY_NOTICES.md (Product film)"
+    },
+    {
+      "packages": ["mediabunny", "@mediabunny/*"],
+      "license": "MPL-2.0",
+      "use": "Media muxing and encoders pulled in by @remotion/media and @remotion/studio. Used only by apps/explainer, the private app that renders the homepage product film on Daniel's Mac. Not shipped: the website imports none of it and serves only the encoded video, poster and caption files. Used unmodified.",
+      "status": "approved",
+      "approved_by": "Daniel Amoako Kodua (product owner)",
+      "approved_on": "2026-12-07",
+      "reference": "ADR-0009 section 2 (weak copyleft: owner approval per case); DEC-WEB-01; THIRD_PARTY_NOTICES.md (Product film)"
+    },
+    {
+      "packages": ["memfs", "fs-monkey"],
+      "license": "Unlicense",
+      "use": "In-memory file system of the Remotion Studio dev server (@remotion/studio). Used only by apps/explainer, the private app that renders the homepage product film on Daniel's Mac. Not shipped: the website imports none of it and serves only the encoded video, poster and caption files.",
+      "status": "approved",
+      "approved_by": "Daniel Amoako Kodua (product owner)",
+      "approved_on": "2026-12-07",
+      "reference": "ADR-0009 section 2 (license outside the allowed list: owner approval per case); DEC-WEB-01"
+    },
+    {
+      "packages": ["argparse"],
+      "license": "Python-2.0",
+      "use": "Argument parser of js-yaml, reached through @remotion/studio-server, @svgr/core and cosmiconfig. Used only by apps/explainer, the private app that renders the homepage product film on Daniel's Mac. Not shipped: the website imports none of it and serves only the encoded video, poster and caption files.",
+      "status": "approved",
+      "approved_by": "Daniel Amoako Kodua (product owner)",
+      "approved_on": "2026-12-07",
+      "reference": "ADR-0009 section 2 (license outside the allowed list: owner approval per case); DEC-WEB-01"
+    }
+  ],
+  "declared": [
+    {
+      "packages": ["remotion", "@remotion/*"],
+      "versions": ["4.0.548"],
+      "license_file": "LICENSE.md",
+      "license_file_sha256": "53e92b6560f26f9d913a8ac97e4861e013c99ee9164fa0b11c25d8a02672fc09",
+      "license": "LicenseRef-Remotion-License",
+      "reference": "Remotion License text shipped in each package (package.json: \"SEE LICENSE IN LICENSE.md\"), reviewed 2026-12-07; DEC-WEB-01, REC-WEB-01"
     }
   ],
   "native": {

@@ -186,12 +186,12 @@ type NodeId = "web" | "api" | "inv" | "res" | "db" | "events" | "worker";
 const NODE_W = 150;
 const NODE_H = 52;
 const nodes: Record<NodeId, { label: string; sub: string; at: number }> = {
-  web: { label: "Web app", sub: "Next.js", at: 0.04 },
+  web: { label: "Web app", sub: "browser UI", at: 0.04 },
   api: { label: "API", sub: "REST · OpenAPI", at: 0.13 },
   inv: { label: "Inventory", sub: "module", at: 0.22 },
   res: { label: "Reservations", sub: "module", at: 0.3 },
-  db: { label: "PostgreSQL", sub: "stock · reservations", at: 0.39 },
-  events: { label: "Events", sub: "outbox → NATS", at: 0.47 },
+  db: { label: "Database", sub: "stock · reservations", at: 0.39 },
+  events: { label: "Events", sub: "outbox → queue", at: 0.47 },
   worker: { label: "Expiry worker", sub: "scheduled job", at: 0.55 },
 };
 const edges: Array<[NodeId, NodeId]> = [
@@ -312,7 +312,7 @@ export function ArchitectView({ p }: { p: number }) {
             ADR-003 <span className="rounded bg-info-soft px-1.5 py-px text-info">proposed</span>
           </p>
           <p className="mt-1 leading-snug text-fg">
-            Use PostgreSQL row locks for reservations, so concurrent orders cannot oversell
+            Use database row locks for reservations, so concurrent orders cannot oversell
             (NFR-INV-001).
           </p>
         </div>

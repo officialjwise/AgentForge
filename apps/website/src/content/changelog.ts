@@ -15,7 +15,7 @@ export const changelog: ChangelogEntry[] = [
     phase: "Phase 0A",
     title: "Public website, local preview",
     items: [
-      "First implemented AgentForge surface: this multipage public website, built with Next.js and TypeScript in strict mode.",
+      "First implemented AgentForge surface: this multipage public website.",
       "Original brand mark, wordmark and provisional design tokens in a shared package, with dark and light themes.",
       "Interactive, clearly labeled concept previews and illustrative demos running only in the browser with synthetic data.",
       "Honest availability labels on every capability. No downloads, accounts, checkout or forms are live.",

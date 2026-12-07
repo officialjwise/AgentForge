@@ -8,7 +8,7 @@
 | Title | Shared accessible design system and Forge Web engineering console |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua, product owner, J-Wise Tech Solutions. Implementation by Claude Code sessions under owner review. |
-| Revision / date | 1.1, 2026-12-07 (SRS 0.3 work tracking and collaboration references, DEC-0B-17; 1.0: 2026-12-06) |
+| Revision / date | 1.2, 2026-12-07 (SRS 0.5 board view and activity feed, FR-WAP-005 and FR-WAP-006, DEC-WEB-02; 1.1: SRS 0.3 work tracking and collaboration references, DEC-0B-17; 1.0: 2026-12-06) |
 | Parent phase | [Phase 11 overview and exit gate](11-web-vscode-extension.md) (also read it) |
 | Prerequisites | 0A (`packages/ui` tokens), 3, 4B, 5A, 6 (including 6E), 7A; 8, 9 and 10 for the views that surface their capabilities |
 | Estimated session count | 4 to 6 sessions, one milestone (M1 to M6) per session where possible. Estimate, not a commitment. |
@@ -178,6 +178,8 @@ Map each row to concrete SRS IDs (`FR-WAP-*`, `FR-BRD-*`, `NFR-WAP-*`, `NFR-BRD-
 | 11A-F19 | Observability panels for runs and deployments from ForgeObserve APIs (Phase 10A) without embedding dashboard credentials |
 | 11A-F20 | Localization readiness: externalized messages, Intl formatting for numbers, dates, durations and currency, UTC plus local time display |
 | 11A-F21 | FR-WAP-004 (SRS 0.3): views for work items, threads with mentions, project and milestone progress and AI summaries labeled as such, plus a notification center with per-user preferences, on the 7D APIs; notifications only for subjects the recipient can read, with no secrets or evidence content (NFR-SEC-006). Milestone M5 |
+| 11A-F22 | FR-WAP-005 (SRS 0.5, Should): board view of work items grouped by state beside the 11A-F21 filtered views; a card move only requests the state change through the 7D API (FR-LIF-008), is refused with its reason and returns the card when not allowed, and every move has a keyboard action that needs no dragging (WCAG 2.2 dragging movements). Milestone M5 |
+| 11A-F23 | FR-WAP-006 (SRS 0.5, Could): per-project activity feed of work-item revisions, assignments, approvals and run state changes, newest first with cursor pagination, listing only entries whose subject the reader can read when the feed is read, with no secrets or evidence content (NFR-SEC-006). Milestone M5 |
 
 ### Nonfunctional (targets to verify and record; never report a target as a measurement)
 
@@ -278,7 +280,7 @@ Privacy: no third-party scripts, fonts or analytics; fonts self-hosted through l
 2. **M2 (shell):** scaffold `apps/web`, auth BFF, session store (ADR: server-side store in PostgreSQL or Redis already present from Phase 3; no new infrastructure without justification), CSP middleware with nonces, navigation, capabilities endpoint usage, start page with quick actions, error boundaries and the five standard view states.
 3. **M3 (runs):** run list and detail, SSE proxy with resume, reducer keyed by sequence, plan panel, usage, evidence coverage, approval inbox and cards with step-up, diff viewer, artifacts and revisions.
 4. **M4 (terminal and preview):** stream-ticket relay, TerminalView with xterm.js (verify current package names, for example `@xterm/xterm` and addons, and MIT licenses), accessible text view, preview iframe with sandbox attributes and exchange flow.
-5. **M5 (operations views):** backends, automations, deployments, findings, cases, organization console, audit, observability panels; work items, threads, progress, summaries and the notification center (11A-F21).
+5. **M5 (operations views):** backends, automations, deployments, findings, cases, organization console, audit, observability panels; work items, threads, progress, summaries and the notification center (11A-F21); the work-item board (11A-F22) and the project activity feed (11A-F23).
 6. **M6 (validation):** full test suites, screenshots, accessibility and performance measurements, security tests, docs, evidence folder, handoff.
 
 ```text
@@ -381,6 +383,8 @@ docker compose -f infrastructure/docker/compose.dev.yaml down
 - [ ] M4: terminal shows real process output from ForgeTerminal with resume and truncation; preview runs on an isolated origin with cookie isolation tests PASS.
 - [ ] M5: backends, automations, deployments, findings, cases, org console and audit views work against real APIs or show honest capability-unavailable states recorded as Blocked.
 - [ ] M5, 11A-F21 (FR-WAP-004): E2E tests against the real API cover each view; a member who loses project access stops receiving its notifications; a seeded secret never appears in notification text.
+- [ ] M5, 11A-F22 (FR-WAP-005): E2E tests against the real API: moving a card linked to a pull request whose required checks failed into done is refused with the reason and the card returns; a permitted move appears in the work item's revision history with the actor; a member without write access sees the board read-only; each move works by keyboard alone. Deferred only with Daniel's recorded acceptance.
+- [ ] M5, 11A-F23 (FR-WAP-006, Could): for a seeded project the feed equals the ordered changes of the fixture records the reader may read; a member who loses access to a run stops seeing its entries; a seeded secret never appears in feed text. May be deferred with a recorded reason.
 - [ ] M6: N01 to N09 measured and recorded; security suite PASS; screenshots inspected and one refinement pass done; docs, traceability and handoff updated.
 - [ ] Definition of done per CLAUDE.md section 12: linked requirements, real test output, docs and ADRs, security and evidence impacts assessed, rollback documented, no unresolved critical findings.
 
