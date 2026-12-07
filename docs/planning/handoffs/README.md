@@ -19,3 +19,4 @@ Every Claude Code session that changes the repository ends with a handoff file h
 | Date | Phase | File | Summary |
 |---|---|---|---|
 | 2026-12-06 | 0A | [2026-12-06-phase-0a-cloud-session.md](2026-12-06-phase-0a-cloud-session.md) | Repository initialization, engineering docs, all phase prompts, Phase 0A website and visual enhancement pass, delivered from the initial cloud session |
+| 2026-12-07 | 0B | [2026-12-07-phase-0b-engineering-foundation.md](2026-12-07-phase-0b-engineering-foundation.md) | Native build foundation, forge-sensor portable core, sensor contract v1 with drift check, eBPF environment script, license check, CI jobs, lab setup and validation, Phase 1 prompt alignment and the Phase 1 plan for approval. Local Mac session and `agentforge-lab` |

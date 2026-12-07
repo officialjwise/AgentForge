@@ -1,8 +1,8 @@
 # Linux validation
 
-**Status:** Living document. First revision 2026-12-06 (Phase 0A initialization session).
-**Lab status:** `agentforge-lab` is **operational and validated per owner-provided terminal transcripts (2026-12-06)**.
-**Product status:** ForgeSensor, the verification script and every native build described here are **Planned** (Phase 0B onward). Nothing in this document claims that AgentForge code has been compiled or tested on Linux.
+**Status:** Living document. First revision 2026-12-06 (Phase 0A initialization session); updated 2026-12-07 with the Phase 0B results.
+**Lab status:** `agentforge-lab` is **operational and validated per owner-provided terminal transcripts (2026-12-06)**. On 2026-12-07 the Phase 0B session also reached it over SSH: it ran read-only checks and non-root builds, and installed no packages.
+**Product status:** The verification script, its tests and the CMake presets exist on branch `chore/phase-0b-engineering-foundation` (Phase 0B, not yet merged). On 2026-12-07 the lab built commits `6a2e88a` and `5ea4878` (the last code commit of the branch) with GCC 13.3.0 and Clang 18.1.3 and passed the portable test suite, including ASan with UBSan and TSan builds (section 11). Those runs are portable tests and Linux compile-only checks: no BPF program was built, loaded or attached. ForgeSensor's Linux adapter and every live test remain **Planned** (Phase 1B onward).
 **Related:** [DEVELOPMENT.md](../../DEVELOPMENT.md), [environment-matrix.md](environment-matrix.md), [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md), [CLAUDE.md](../../CLAUDE.md) section 4, [threat model](../security/threat-model.md)
 
 This document defines how Linux-dependent work is validated: which Linux targets are in scope, how the local lab is reached, what the planned preflight script does, how BTF headers are generated, how privileges are minimized, how results are recorded, and what must never happen on the production host.
@@ -22,17 +22,17 @@ Those activities run in the dedicated local VirtualBox guest `agentforge-lab`, r
 
 | Target | Status |
 |---|---|
-| Ubuntu Server 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic` (`agentforge-lab`) | Lab environment validated for a narrow out-of-repo reference experiment (owner-reported). AgentForge sensor support on this target: **Planned**, not yet tested. |
+| Ubuntu Server 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic` (`agentforge-lab`) | Lab environment validated for a narrow out-of-repo reference experiment (owner-reported). Repository portable build and tests: **PASS** on 2026-12-07 for commits `6a2e88a` and `5ea4878` (presets `ci-linux` with GCC and Clang, `linux-integration`, `asan`, `tsan`). eBPF build prerequisites: `available` according to the verification script. AgentForge sensor support on this target: **Planned**, not yet tested. |
 | Other Ubuntu 24.04 LTS releases or other validated 6.x kernels on `aarch64` | Not verified |
-| x86-64 Linux | Compile-only CI planned. Live support **not verified**; it needs a separately approved environment. ARM64 results never imply x86-64 support. |
+| x86-64 Linux | Compile-only CI jobs are defined (`native-linux`, `native-sanitizers` and `native-linux-integration-compile` on GitHub-hosted `ubuntu-24.04` runners). **NOT RUN**: hosted CI cannot start yet (REC-0A-11). Live support **not verified**; it needs a separately approved environment. ARM64 results never imply x86-64 support. |
 | Linux 5.15 and later | Candidate compatibility floor only, not a guarantee |
-| macOS | Portable code and mock tests only. No kernel collector is implemented or simulated on macOS. eBPF readiness is `unsupported`. |
+| macOS | Portable code and mock tests only: `dev` and `release` presets **PASS** with Apple Clang 17 on 2026-12-07. Sanitizer presets **BLOCKED** by a local toolchain fault (REC-0B-08). No kernel collector is implemented or simulated on macOS. eBPF readiness is `unsupported`. |
 
 Rules:
 
 - Prefer Ubuntu 24.04 LTS (or another supported Ubuntu release) and a validated 6.x kernel.
 - A kernel version alone does not establish hook, program-type, map-type or capability support. Verify each requirement on each target.
-- The final support matrix is recorded in ADR-0008 during Phase 0B and updated whenever a target is actually validated.
+- The support matrix is recorded in ADR-0008 (Phase 0B record) and in [environment-matrix.md](environment-matrix.md), and is updated whenever a target is actually validated.
 - The sensor observes the guest kernel, not macOS or the hypervisor.
 
 ## 3. Environment inventory
@@ -99,6 +99,24 @@ A privileged feature probe, run by the owner in the lab, reported:
 
 LSM program-type support does not prove active BPF LSM enforcement. These are environment-specific observations, not universal support guarantees.
 
+### 4.4 State after Phase 0B (2026-12-07)
+
+The Phase 0B session observed these values with read-only commands over `ssh agentforge-lab`, as the non-root user (uid 1000), and with the verification script. Unlike sections 4.1 to 4.3, they are not owner-reported.
+
+| Item | State |
+|---|---|
+| Baseline in 4.1 and toolchain in 4.2 | Unchanged: same OS, kernel, architecture, compilers, CMake, Ninja, libbpf 1.3.0, libelf 0.190 and bpftool 7.4.0 |
+| Kernel settings read by the script | `/sys/kernel/btf/vmlinux` readable (`-r--r--r--`, 6995860 bytes); `/boot/config-6.8.0-155-generic` shows `CONFIG_BPF=y`, `CONFIG_BPF_SYSCALL=y` and `CONFIG_DEBUG_INFO_BTF=y`; `kernel.unprivileged_bpf_disabled=2` |
+| Packages added | `zip` and `unzip`, installed by the owner on 2026-12-07 because the vcpkg bootstrap needs them. The session installed no package |
+| Development packages present (read-only `dpkg-query`) | `libssl-dev` 3.0.13, `libelf-dev` 0.190, `libbpf-dev` 1.3.0, `zlib1g-dev` 1.3, `pkg-config` 1.8.1, GDB 15.1, `jq` 1.7.1, `curl` 8.5.0, `zip` 3.0, `unzip` 6.0. `clang` and `clang++` resolve to Clang 18, and the LLVM 18 libFuzzer runtime is installed |
+| vcpkg | `~/vcpkg`: an anonymous, shallow HTTPS fetch of baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31` from `github.com/microsoft/vcpkg`, checked out detached, no remote configured. Bootstrapped without sudo (`./bootstrap-vcpkg.sh -disableMetrics`, which downloads the prebuilt `vcpkg-arm64-glibc` tool), version `2026-11-30`. Binary cache in `~/.cache/vcpkg` |
+| Repository | Bare repository `~/src/AgentForge.git`, filled by `git push` from the Mac; detached checkout `~/src/AgentForge` (section 7). No GitHub credential on the guest |
+| Not installed (by decision) | `clang-format`, `clang-tidy` and `shellcheck` (DEC-0B-06). Formatting, linting and shellcheck run on the Mac and in CI |
+| Other tools | Bash 5.2.21, Python 3.12.3, `setarch` (util-linux) |
+| Disk | 29 GB total, 4.1 GB used, 24 GB available; build trees 180 MB, `~/vcpkg` 148 MB, `~/.cache/vcpkg` 4.5 MB |
+| Memory | 1.9 GiB total; about 1.5 GiB available during the builds |
+| Privileged actions | None: no sudo, no BPF program built, loaded or attached, no snapshot taken or restored |
+
 ## 5. Snapshot facts
 
 | Fact | State |
@@ -150,132 +168,137 @@ Binding rules:
 
 ## 7. Local-to-Linux Git workflow
 
-Git is the only synchronization mechanism between the Mac and the lab.
+Git is the only synchronization mechanism between the Mac and the lab. The guest never talks to GitHub for AgentForge source and holds no GitHub credential (owner decision 3, DEC-0B-04). The Mac pushes the exact commit over the existing SSH alias into a bare repository in the guest, and the lab checkout fetches from that bare repository.
 
-1. Keep the Mac checkout authoritative for authoring and reviewing changes.
-2. Push validated, in-scope feature-branch commits (for example `feat/forgesensor-event-source`) to the private GitHub repository under the standing delivery authorization. Never force-push.
-3. Fetch the **exact approved commit** in a **separate, unprivileged checkout** in the lab, using an enrolled, scoped repository credential. The lab checkout path is chosen by the owner.
-4. Record the commit SHA, kernel, architecture, compiler and test results.
-5. Do not sync uncommitted changes, secrets, `.env` files or production data.
-6. VS Code Remote - SSH may be used for Linux compilation, debugging and reviewing the lab checkout. It edits remote files and does not synchronize the Mac tree. If a remote edit is necessary, review and commit it explicitly, then reconcile the branch on the Mac. Avoid parallel divergent edits.
-7. Never paste private SSH keys or credentials into Claude. No standing root access for Claude Code.
+1. Keep the Mac checkout authoritative for authoring and reviewing changes. Commit first: only committed source reaches the lab.
+2. Push the commit to the private GitHub repository under the standing delivery authorization when the change is ready for review. Lab validation does not depend on that push. Never force-push.
+3. Push the **exact commit** from the Mac to the lab's bare repository `~/src/AgentForge.git` over SSH, then check it out detached in the **separate, unprivileged checkout** `~/src/AgentForge`.
+4. Check that the checkout is at the expected SHA and has no local changes before building.
+5. Record the commit SHA, kernel, architecture, compiler and test results.
+6. Do not sync uncommitted changes, secrets, `.env` files or production data.
+7. VS Code Remote - SSH may be used for Linux compilation, debugging and reviewing the lab checkout. It edits remote files and does not synchronize the Mac tree. If a remote edit is necessary, review it, commit it explicitly, and bring it back to the Mac as a commit. Avoid parallel divergent edits.
+8. Never paste private SSH keys or credentials into Claude. No standing root access for Claude Code.
+
+One-time setup, already done on 2026-12-07 (shown so that an equivalent lab can be rebuilt):
 
 ```bash
-# On macOS
-git push -u origin feat/forgesensor-event-source
-SHA=$(git rev-parse HEAD)    # record it
-
-# Check out the exact SHA in the lab checkout (<lab-checkout> is owner-chosen)
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  "set -eu; cd <lab-checkout> && git fetch --prune origin && git checkout --detach $SHA && git rev-parse HEAD && git status --short"
+  'set -eu; mkdir -p ~/src; git init -q --bare ~/src/AgentForge.git; git clone -q ~/src/AgentForge.git ~/src/AgentForge'
 ```
 
-## 8. Planned `scripts/verify-ebpf-env.sh` (Phase 0B)
+For each validated commit:
 
-**Status: Planned.** Phase 0B creates the script and its tests ([prompts/00-engineering-foundation.md](../../prompts/00-engineering-foundation.md)); Phase 1 extends and tests it as needed ([prompts/01-forgesensor.md](../../prompts/01-forgesensor.md)). The behavior below is binding. Option names, output format and exit code values are a **proposed interface** to be finalized in Phase 0B and recorded in ADR-0008.
+```bash
+# On macOS, in the repository
+SHA=$(git rev-parse HEAD)          # record it
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" \
+  git push -q agentforge-lab:src/AgentForge.git "${SHA}:refs/heads/${BRANCH}"
 
-### 8.1 Default mode: read-only inventory
+# In the lab: fetch from the bare repository (the checkout's origin) and check out the exact SHA
+ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
+  "set -eu; cd ~/src/AgentForge && git fetch -q origin '${BRANCH}' && git checkout -q --detach '${SHA}' \
+   && test \"\$(git rev-parse HEAD)\" = '${SHA}' && test -z \"\$(git status --short)\" && echo ok"
+```
 
-The default mode is safe to run as a non-root user on any machine, including macOS. It:
+## 8. `scripts/verify-ebpf-env.sh`
 
-- **Does not** install anything, use `sudo`, modify the system, load or attach BPF programs, run privileged feature probes, make network requests, mount filesystems or write any file (including generated headers). Output goes to stdout and stderr only.
-- Reports portable build readiness and eBPF readiness **separately**.
-- Treats a missing tool or an unsupported kernel as a clear status, never as an implicit installation request.
+**Status: In progress (Phase 0B), on branch `chore/phase-0b-engineering-foundation`.** The script and its tests exist; Phase 1 extends them where needed ([prompts/01-forgesensor.md](../../prompts/01-forgesensor.md)). ADR-0008 records the interface. The plan written in Phase 0A proposed `--scope`, `--format` and exit codes 3 and 4. The implementation replaced them with the interface below. `bash scripts/verify-ebpf-env.sh --help` prints the authoritative usage.
 
-Proposed invocation:
+### 8.1 Usage and default mode
 
 ```text
-scripts/verify-ebpf-env.sh [--scope portable|ebpf|all] [--format text|json]
-scripts/verify-ebpf-env.sh --generate-vmlinux --out-dir <build-dir> [--format text|json]
-scripts/verify-ebpf-env.sh --help
+bash scripts/verify-ebpf-env.sh [--json | --quiet]
+bash scripts/verify-ebpf-env.sh --generate-vmlinux --output-dir <dir> [--force] [--quiet]
+bash scripts/verify-ebpf-env.sh --help | --version
 ```
 
-`--scope` defaults to `all`. On macOS, use `--scope portable`; the `ebpf` scope is `unsupported` there by design.
+The default mode is a read-only inventory, safe to run as a non-root user on macOS and on Linux. It:
+
+- **Does not** use `sudo`, install anything, make a network request, change a kernel setting, mount anything, load or attach a BPF program, run a privileged feature probe or write any file. Output goes to stdout and stderr only. The script avoids here-documents (Bash may back them with temporary files), compiles its C++20 snippet from a pipe with `-fsyntax-only`, and reads the vcpkg checkout from its `.git` files instead of running `git` or `vcpkg`.
+- Reports portable build readiness and eBPF build readiness **separately**.
+- Treats a missing tool or an unsupported kernel as a status, never as an installation request.
+- Bounds every external command with a 20-second limit.
+
+Set `VCPKG_ROOT` first (`export VCPKG_ROOT="$HOME/vcpkg"`); without it the `vcpkg` check reports `missing` and the portable build is not ready.
 
 ### 8.2 Checks
 
-| Check | Scope | How (read-only) |
+| Check | Group | How (read-only) |
 |---|---|---|
-| Operating system and release | both | `/etc/os-release` on Linux, `sw_vers` on macOS |
-| Kernel name and release | ebpf | `uname -s`, `uname -r` |
-| Architecture | both | `uname -m` (expect `aarch64` in the lab) |
-| Kernel BTF readable | ebpf | `test -r /sys/kernel/btf/vmlinux` |
-| Kernel BPF configuration | ebpf | Read `/boot/config-$(uname -r)` or `/proc/config.gz` if readable (for example `CONFIG_BPF_SYSCALL`, `CONFIG_DEBUG_INFO_BTF`); `not_verified` if unreadable |
-| Unprivileged BPF setting | ebpf | Read `/proc/sys/kernel/unprivileged_bpf_disabled` (informational) |
-| C and C++ compilers | portable | `cc --version`, `c++ --version` |
-| C++20 support | portable | Compile a small C++20 snippet from stdin with `-std=c++20 -fsyntax-only` (no output files) |
-| Clang and LLVM | both | `clang --version` |
-| Clang BPF backend | ebpf | `clang -print-targets` lists `bpf`, `bpfel`, `bpfeb` |
-| CMake | portable | `cmake --version` |
-| Ninja | portable | `ninja --version` |
-| pkg-config | ebpf | `pkg-config --version` |
-| libbpf | ebpf | `pkg-config --modversion libbpf` |
-| libelf | ebpf | `pkg-config --modversion libelf` |
-| zlib (libbpf dependency) | ebpf | `pkg-config --modversion zlib` |
-| bpftool | ebpf | `bpftool version` (no privileges required) |
-| Live attach, detach and event | ebpf, informational | Always `not_verified` in this mode; needs the separately authorized smoke test |
-| Active BPF LSM enforcement | ebpf, informational | Always `not_verified` in this mode |
+| `os` | info | `uname -s`; on Linux also `PRETTY_NAME` from `/etc/os-release` |
+| `kernel_release` | info | `uname -r` |
+| `architecture` | info | `uname -m` (`aarch64` in the lab, `arm64` on the Mac) |
+| `kernel_btf` | ebpf | `/sys/kernel/btf/vmlinux` exists and is readable |
+| `kernel_bpf_config` | info | `CONFIG_BPF`, `CONFIG_BPF_SYSCALL` and `CONFIG_DEBUG_INFO_BTF` from `/boot/config-<release>` or `/proc/config.gz`, if readable |
+| `unprivileged_bpf` | info | `/proc/sys/kernel/unprivileged_bpf_disabled`, reported with its meaning |
+| `c_compiler`, `cxx_compiler` | portable | `cc --version`, `c++ --version` |
+| `cxx20` | portable | `c++ -std=c++20 -fsyntax-only` on a snippet that uses concepts, `std::span` and `starts_with` |
+| `cmake` | portable | `cmake --version`; below 3.28 is `unsupported` |
+| `ninja` | portable | `ninja --version` |
+| `vcpkg` | portable | Executable `$VCPKG_ROOT/vcpkg`; tool version from `scripts/vcpkg-tool-metadata.txt`; checkout commit compared with `builtin-baseline` in `vcpkg.json` |
+| `pkg_config` | portable on Linux, info on macOS | `pkg-config --version` |
+| `clang_bpf_target` | ebpf | `clang -print-targets` lists `bpf`; if not, `llc --version` lists it |
+| `libbpf`, `libelf` | ebpf | `pkg-config --modversion libbpf`, `pkg-config --modversion libelf` |
+| `bpftool` | ebpf | `bpftool version` (no privileges needed) |
 
-Minimum versions, where needed, are defined in Phase 0B from the verified toolchain (for example, the CMake minimum must be compatible with the lab's CMake 3.28.3 unless the owner approves an upgrade).
+On macOS every `ebpf` check is `unsupported` by design. Live attachment, detachment and event delivery are never checked: `ebpf_live_ready` is always `not_verified`.
 
 ### 8.3 Statuses
 
 | Status | Meaning |
 |---|---|
-| `available` | Present, version determined, and at or above any defined minimum |
-| `missing` | Not installed or not found |
-| `unsupported` | The platform or kernel cannot satisfy the check (for example the `ebpf` scope on macOS, or a version below the defined minimum) |
-| `not_verified` | Cannot be determined without privileges or a live test, or the source is unreadable |
+| `available` | Present and working, and at or above any defined minimum |
+| `missing` | Not present (a status, never a request to install anything) |
+| `unsupported` | Not applicable on this host (for example eBPF on macOS) or below a defined minimum |
+| `not_verified` | Present but could not be checked: unreadable, or the tool failed |
 
-Informational checks (live attach, LSM enforcement) are always printed as `not_verified` so that a clean inventory is never mistaken for live readiness. They do not affect the exit code.
+Checks in group `info` are reported but do not affect readiness.
 
 ### 8.4 Output
 
-Text output prints one line per check (`<check> <status> <detail>`) followed by two summary lines, `portable_readiness=<status>` and `ebpf_readiness=<status>`. JSON output carries the same data plus `schema_version`, `script_version` and `generated_at_utc`. Neither format includes secrets, environment variable values or file contents beyond version strings.
+Text output prints a table (`CHECK`, `GROUP`, `STATUS`, `VERSION`, `DETAIL`) followed by three summary lines: `portable_build_ready`, `ebpf_build_ready` and `ebpf_live_ready`. `--json` prints one object with `tool`, `script_version`, `mode`, `checks` (each with `name`, `group`, `status`, `version` and `detail`, `null` when unknown) and the three readiness values. `--quiet` prints nothing. Neither format includes secrets, environment variable values or file contents beyond version strings and the kernel settings listed above.
 
-### 8.5 Exit codes (proposed)
-
-The exit code reflects the most severe non-informational status in the selected scope.
+### 8.5 Exit codes
 
 | Code | Meaning |
 |---|---|
-| 0 | Every check in scope is `available` |
-| 1 | At least one `not_verified`; nothing `missing` or `unsupported` |
-| 2 | At least one `missing`; nothing `unsupported` |
-| 3 | At least one `unsupported` |
-| 4 | `--generate-vmlinux` failed (path rejected, BTF unreadable, bpftool missing or generation error); no partial output left behind |
-| 64 | Usage error (unknown option, missing argument) |
-| 70 | Internal error in the script |
+| 0 | Portable build and eBPF build prerequisites available (generation mode: files written) |
+| 1 | Portable build ready; eBPF build prerequisites missing, unsupported or not verified (the expected result on macOS) |
+| 2 | Portable build prerequisites missing or not verified |
+| 64 | Usage error, including a refused `--output-dir` or generation on a non-Linux host |
+| 70 | Internal error |
+| 73 | Generation failed: BTF unreadable, bpftool failed, or a metadata value could not be read (then the files are written with `null` for that value) |
+
+Observed on 2026-12-07: exit 0 in the lab (commits `6a2e88a` and `5ea4878`) and exit 1 on the Mac with `VCPKG_ROOT` set.
 
 ### 8.6 `--generate-vmlinux` mode (authorized isolated lab only)
 
-- Runs only when explicitly requested, only on Linux, and by policy only in the authorized isolated lab. It refuses to run on non-Linux hosts.
-- Requires `--out-dir`. After resolving symlinks, the output directory must be inside the repository's Git-ignored build tree, must not be a tracked path, and must not already contain `vmlinux.h`. The script never overwrites tracked files or an existing header.
-- Generates with `bpftool btf dump file /sys/kernel/btf/vmlinux format c`, writing to a temporary file in the output directory and renaming it atomically on success. On any failure the temporary file is removed.
-- Writes a manifest next to the header recording kernel release, architecture, SHA-256 of `/sys/kernel/btf/vmlinux`, bpftool version, script version, output SHA-256 and generation time (UTC).
-- Runs as the non-root user (the lab's BTF file is readable without privileges).
-- Generation does **not** prove that loading or attachment works.
-- Phase 0B decides whether an additional confirmation guard is needed for this mode.
+- Runs only when explicitly requested, only on Linux, and by policy only in the authorized isolated lab, after owner authorization. It was **not run** in Phase 0B.
+- Runs `bpftool btf dump file /sys/kernel/btf/vmlinux format c` and writes `vmlinux.h` and `vmlinux.h.meta.json` into `--output-dir`, through temporary files and a rename, with a 300-second limit.
+- The metadata records the kernel release, architecture, SHA-256 of the BTF file and of the header, bpftool version, script version and UTC time.
+- `--output-dir` must be inside the repository's `build/` tree, or an absolute path outside the repository with no symlink in it. The script refuses `..`, a symlinked directory or file, a directory holding paths tracked by Git, and a checkout whose tracked paths cannot be checked. It replaces existing files only with `--force`.
+- Never elevates privileges; the lab's BTF file is readable by the non-root user.
+- A header proves only that one was produced for this kernel. It proves nothing about CO-RE relocation, loading or attachment.
 
-### 8.7 Required tests (Phase 0B)
+### 8.7 Tests
 
-Tests use fixtures and stubbed tools, never real privileged operations:
+`scripts/tests/verify-ebpf-env.test.sh` is plain Bash, compatible with 3.2 (macOS) and 5.x (Linux), with no test framework. Each case runs the script under `env -i` with a `PATH` holding only test doubles (`scripts/tests/fixtures/verify-ebpf-env`) and fake sysfs, proc, boot and vcpkg trees in one temporary directory, selected through `AGENTFORGE_VERIFY_SYSFS_ROOT`, `AGENTFORGE_VERIFY_PROC_ROOT` and `AGENTFORGE_VERIFY_BOOT_ROOT`. No case performs a real privileged operation.
 
-| Case | Expected result |
+| Group | Covers |
 |---|---|
-| Required tool absent from `PATH` | `missing`, exit 2 |
-| Kernel BTF absent in a fixture root | `missing` or `not_verified` as specified, correct exit code |
-| Non-Linux platform with `--scope ebpf` | `unsupported`, exit 3 |
-| Version below a defined minimum | `unsupported`, exit 3 |
-| Stubbed command exits nonzero or prints garbage | Status degrades with a clear detail; no crash |
-| Unknown option or missing argument | Exit 64 with usage text |
-| Default mode | Writes no files (verified against a read-only fixture tree) |
-| Script content | Contains no package manager, `sudo`, `mount`, network or program-load commands outside the documented generation path (static check) |
-| `--generate-vmlinux` with output outside the build tree, a tracked path, a symlink escape or an existing header | Rejected, exit 4, nothing written |
-| `--generate-vmlinux` with unreadable BTF or failing bpftool stub | Exit 4, temporary file removed |
-| `--generate-vmlinux` success on a fixture | Header and manifest written, manifest fields complete |
+| 1 | macOS profile: eBPF checks `unsupported`, portable checks `available`, exit 1 |
+| 2 | Linux full profile: everything `available`, exit 0, JSON parses, live readiness `not_verified` |
+| 3 | Clang BPF backend: missing from Clang, found through `llc` only, and found in neither |
+| 4 | Kernel BTF absent, then present but unreadable |
+| 5 | A tool that exits non-zero: `not_verified` with detail; the inventory continues |
+| 6 | Portable prerequisites missing: exit 2 |
+| 7 | Default mode safety: shims for `sudo`, network, package and mount tools record any call and none is called; nothing is written anywhere |
+| 8 | Usage errors exit 64; `--help` and `--version` exit 0 |
+| 9 | Generation against a fake BTF file and a bpftool double: path safety (tracked paths, symlinks, `..`, `--force`), metadata, temporary-file cleanup, failure exit codes, and no forbidden command |
+| 10 | shellcheck, where installed (CI installs it; the lab does not have it) |
 
-A test-only filesystem root override (name set in Phase 0B) lets fixtures replace `/sys`, `/proc` and `/etc` paths. The test runner is chosen in Phase 0B; adding a new test dependency follows the license policy in [LICENSING.md](../../LICENSING.md).
+Results on 2026-12-07: 181 passed on the Mac (Bash 3.2.57); 180 passed and 1 skipped (group 10) in the lab (Bash 5.2.21). CI runs the suite and shellcheck in the `verify-ebpf-env` job.
 
 ## 9. BTF and `vmlinux.h` generation rules
 
@@ -298,41 +321,64 @@ A test-only filesystem root override (name set in Phase 0B) lets fixtures replac
 - Scope every live test: known synthetic workload IDs, an allowlisted cgroup or workspace, bounded runtime and resources, guaranteed detach and cleanup, and no capture of unrelated payloads or secrets.
 - Never configure unrestricted passwordless sudo. Never capture the owner's sudo password.
 
-## 11. Compile commands, presets, sanitizers and live tests (Planned)
+## 11. Compile commands, presets, sanitizers and live tests
 
-Nothing in this section exists yet. Phase 0B delivers the CMake project and presets; Phase 1 delivers the sensor targets. Commands below are placeholders until then.
+Phase 0B delivered the CMake project and presets (branch `chore/phase-0b-engineering-foundation`). Phase 1 adds the sensor's Linux targets. Live tests (section 11.4) remain Planned.
 
-### 11.1 Planned presets
+### 11.1 Presets
 
-| Preset (name final in 0B) | Purpose | Platforms |
+`CMakePresets.json` uses preset schema version 8 and requires CMake 3.28 or later, the lab's version. Every preset uses Ninja, the vcpkg toolchain file from `$VCPKG_ROOT`, the build directory `build/<preset>` and `CMAKE_EXPORT_COMPILE_COMMANDS=ON`.
+
+| Preset | Purpose | Platforms |
 |---|---|---|
-| `dev` | Debug build of portable targets with tests | macOS, Linux |
-| `asan` | AddressSanitizer and UndefinedBehaviorSanitizer build of portable targets | macOS, Linux |
-| `release` | Optimized portable build | macOS, Linux |
-| Linux integration preset(s) | Linux-only targets, including eBPF objects and the libbpf loader | Linux only |
+| `dev` | Debug build of the portable targets with tests | macOS, Linux |
+| `asan` | `dev` with AddressSanitizer and UndefinedBehaviorSanitizer (`AGENTFORGE_SANITIZE=address;undefined`) | Linux (macOS BLOCKED, REC-0B-08) |
+| `tsan` | `dev` with ThreadSanitizer (`AGENTFORGE_SANITIZE=thread`) | Linux (macOS BLOCKED, REC-0B-08) |
+| `release` | Optimized portable build with tests | macOS, Linux |
+| `ci-linux` | `dev` with warnings as errors (`AGENTFORGE_WERROR=ON`) | Linux only |
+| `linux-integration` | `dev` with `AGENTFORGE_ENABLE_EBPF=ON`: checks the eBPF build prerequisites (Clang BPF target, libbpf, libelf). Phase 0B adds no BPF targets | Linux only |
 
-ThreadSanitizer runs as a separate job. Presets must use a schema version supported by CMake 3.28 unless the owner approves a lab upgrade.
+Build settings that apply to every preset:
 
-### 11.2 Placeholder commands
+- C++20 without compiler extensions.
+- `CMAKE_CXX_SCAN_FOR_MODULES OFF`. AgentForge uses no C++20 named modules. With CMake 3.28 and Clang 16 or later, module scanning needs `clang-scan-deps`, which the lab and the CI Clang packages lack (DEC-0B-07, REC-0B-07).
+- GoogleTest discovery runs at test time (`DISCOVERY_MODE PRE_TEST`), so a build never executes a test binary (DEC-0B-13).
+- Dependencies come from vcpkg at the pinned baseline: GoogleTest 1.18.0 for tests and nlohmann-json 3.12.0 for the fixture loader (DEC-0B-03).
+
+### 11.2 Commands
 
 ```bash
 # macOS, portable targets
+export VCPKG_ROOT="$HOME/vcpkg"
 cmake --preset dev
-cmake --build --preset dev --parallel 1
-ctest --preset dev --output-on-failure
+cmake --build --preset dev
+ctest --preset dev
 
-# Lab, Linux targets, after checking out the exact SHA (section 7)
+# Lab: after pushing and checking out the exact SHA (section 7). One build job, vcpkg limited to one job.
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
-  "set -eu; cd <lab-checkout> && test \"\$(git rev-parse HEAD)\" = \"$SHA\" && cmake --preset <linux-preset> && cmake --build --preset <linux-preset> --parallel 1 && ctest --preset <linux-preset> --output-on-failure"
+  "set -eu; cd ~/src/AgentForge && test \"\$(git rev-parse HEAD)\" = '${SHA}' && test -z \"\$(git status --short)\" \
+   && export VCPKG_ROOT=\"\$HOME/vcpkg\" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 \
+   && cmake --preset ci-linux && cmake --build --preset ci-linux --parallel 1 && ctest --preset ci-linux"
 ```
 
-The remote command checks that the lab checkout is at the expected SHA before building, and its exit status propagates back through SSH.
+The remote command checks the SHA and the clean state before building, and its exit status propagates back through SSH. The lab environment variables:
+
+| Variable | Why |
+|---|---|
+| `VCPKG_ROOT=$HOME/vcpkg` | Location of the pinned vcpkg checkout (section 4.4) |
+| `VCPKG_FORCE_SYSTEM_BINARIES=1` | vcpkg on arm64 Linux must use the system CMake and Ninja instead of downloading its own |
+| `VCPKG_MAX_CONCURRENCY=1` | Builds dependencies with one job, within the 2 GiB memory budget |
+| `VCPKG_DISABLE_METRICS=1` | No telemetry from vcpkg |
+
+To build with Clang 18 instead of GCC 13, run the configure step with `CC=clang-18 CXX=clang++-18` and remove `build/<preset>` first, because CMake keeps the compiler of an existing build directory. The Phase 0B lab runs used this sequence for `ci-linux` (GCC and Clang), `linux-integration` (GCC), and `asan` and `tsan` (Clang). Each run removed the build directory first and bounded every step with `timeout`. The [evidence record](../evidence/phase-0b/README.md) has the full command and the results.
 
 ### 11.3 Sanitizers and fuzzing
 
-- ASan and UBSan in one job, TSan in a separate job, on supported platforms.
+- ASan with UBSan in one preset and job, TSan in a separate one. In the lab and in CI the sanitizer test runs use `setarch "$(uname -m)" -R ctest --preset <asan|tsan>`. That turns address randomization off for `ctest` and the test processes it starts, because LLVM 18 sanitizer runtimes can fail under the high mmap randomization of recent Ubuntu kernels. No host setting changes (DEC-0B-11).
+- On 2026-12-07 both sanitizer presets passed in the lab with Clang 18.1.3: 31 of 31 tests, with no sanitizer report.
+- On the Mac they are BLOCKED. A hello-world built with `-fsanitize=address` hangs on macOS 26.5.1 with Apple Clang 17 and with Homebrew LLVM 18, and a ThreadSanitizer hello-world crashes (REC-0B-08).
 - Sanitizer support differs between Apple Clang and the Linux toolchains. Record which sanitizers ran where; a sanitizer that did not run is NOT RUN, not PASS.
-- libFuzzer is not available in every toolchain (it is not assumed for Apple Clang). Run fuzz targets where the toolchain supports them, for example LLVM Clang in the lab or Linux CI, with bounded time.
+- libFuzzer is not available in every toolchain. On the Mac, Apple Clang 17 from the Command Line Tools ships no libFuzzer runtime; Homebrew LLVM 18 ships one (`libclang_rt.fuzzer_osx.a`), but its ASan hangs on macOS 26.5.1, so a fuzz build with ASan is not expected to run there either (not tried). The lab's LLVM 18 includes the libFuzzer runtime. Run fuzz targets where the toolchain supports them, for example LLVM Clang in the lab or Linux CI, with bounded time and under `setarch -R` like the sanitizer tests. Fuzzing starts in Phase 1.
 
 ### 11.4 Live tests (authorized lab only)
 
@@ -385,7 +431,8 @@ A live test runs only after explicit, scoped owner authorization. Procedure:
 
 ### 12.3 Where results go
 
-- Sanitized reports for a phase go under `docs/evidence/<phase-id>/` (for example `docs/evidence/phase-1b/`), created by the phase that produces them, following the pattern of [docs/evidence/phase-0a/](../evidence/phase-0a/README.md).
+- Sanitized reports for a phase go under `docs/evidence/<phase-id>/` (for example `docs/evidence/phase-1b/`), created by the phase that produces them, following the pattern of [docs/evidence/phase-0a/](../evidence/phase-0a/README.md). Phase 0B results are in [docs/evidence/phase-0b/](../evidence/phase-0b/README.md).
+- Full build and test logs of lab runs stay in the guest's home directory (for Phase 0B, `~/lab-final-*.log`) and are not committed. The evidence record quotes the relevant sanitized lines.
 - Authorized synthetic evidence bundles and larger artifacts, with integrity manifests, go to approved private storage chosen by the owner.
 - Never put raw sensitive telemetry, large dumps, secrets or production data in Git.
 
@@ -460,6 +507,8 @@ Limitations:
 | Idle | Shut the VM down when not testing |
 | Persistent services | None in the guest; no persistent platform deployment |
 
+Measured on 2026-12-07 (Phase 0B, one build job, `VCPKG_MAX_CONCURRENCY=1`, warm vcpkg binary cache): about 1.5 GiB of guest memory available during every build, builds of 21 to 32 seconds per preset, 24 GB of disk free afterwards, build trees 180 MB. The first `ci-linux` run with a cold vcpkg cache took 107 seconds to configure, because vcpkg built GoogleTest and nlohmann-json, and 46 seconds to build.
+
 Monitor macOS memory pressure, guest available memory (`free -h`) and actual disk usage (`df -h /`). If the guest fails to boot or resources are inadequate, document the issue and propose an approved local alternative such as UTM or Multipass, never a paid server.
 
 ## 15. Cleanup and export checklist
@@ -486,11 +535,14 @@ The existing lab is already installed and has the observed toolchain. This secti
 
    ```bash
    sudo apt-get install build-essential clang llvm libbpf-dev libelf-dev zlib1g-dev \
-     pkg-config cmake ninja-build git linux-tools-common "linux-tools-$(uname -r)"
+     pkg-config cmake ninja-build git curl zip unzip tar \
+     linux-tools-common "linux-tools-$(uname -r)"
    ```
 
+   `curl`, `zip`, `unzip` and `tar` are needed by the vcpkg bootstrap and port downloads.
+
 6. Take a powered-off baseline snapshot only with owner approval and enough disk space.
-7. Use separate, scoped Git credentials for the lab checkout. No production secrets.
+7. Create the bare repository and checkout of section 7, and set up vcpkg at the `vcpkg.json` baseline as in section 4.4. The guest gets no Git credential: source arrives only by push from the Mac (DEC-0B-04). No production secrets.
 8. Run the read-only verification script and record the inventory before any privileged work.
 
 ## 17. Troubleshooting
@@ -508,6 +560,12 @@ The existing lab is already installed and has the observed toolchain. This secti
 | Build killed or very slow | Guest memory pressure | Keep `--parallel 1`, close other host workloads; raise guest RAM to 3072 MiB only if host pressure allows. |
 | Guest disk nearly full | Build trees, caches, snapshots | Remove only your own temporary build output. Never delete owner data or snapshots without approval. |
 | Timestamps look reset after a restart | Monotonic clock restarts at boot | Expected. Record the boot identity with monotonic timestamps; they are not wall-clock time. |
+| Clang configure fails in the Threads check with `CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS-NOTFOUND` | CMake 3.28 scans C++20 sources for module imports, and the lab has no `clang-scan-deps` | Fixed in the repository: `CMAKE_CXX_SCAN_FOR_MODULES OFF` in the root `CMakeLists.txt` (DEC-0B-07). If it reappears, check that the setting still precedes every `find_package()`. Do not install packages to work around it. |
+| vcpkg bootstrap or a port download fails | `zip`, `unzip`, `curl` or `tar` missing, no network, or `VCPKG_FORCE_SYSTEM_BINARIES` unset on arm64 | Report the missing tool; installing it needs owner approval (the owner installed `zip` and `unzip` on 2026-12-07). Set the variables in section 11.2. |
+| vcpkg reports a baseline different from `vcpkg.json` | `~/vcpkg` is at another commit | Fetch the baseline commit as in section 4.4 and check it out detached; never update vcpkg to a floating branch. |
+| Sanitizer tests crash or hang at startup | Address randomization incompatible with the sanitizer runtime | Run the tests under `setarch "$(uname -m)" -R` (section 11.3). Do not change `vm.mmap_rnd_bits` or other host settings. |
+| `ctest` fails before any test runs, with a discovery error or timeout | The test binary failed or hung while listing its tests (`PRE_TEST` discovery) | Run the binary directly with `--gtest_list_tests` and read its error; on the Mac with sanitizers this is the known REC-0B-08 fault. |
+| The lab checkout is not at the expected SHA, or has local changes | Push or checkout step skipped, or a remote edit | Repeat section 7. Never build a dirty checkout; bring a needed remote edit back to the Mac as a commit. |
 
 ## 18. Production host protection (existing Coolify VPS)
 
@@ -541,7 +599,10 @@ If the owner ever approves a compatibility inspection, it uses only non-root, no
 | gVisor on ARM64 and its sensor visibility | Not verified | Phase 4C or later |
 | Independent detach and leak verification of the reference experiment | Outstanding | Phase 1B repository smoke test |
 | Snapshot restore | Not exercised | Only with owner approval |
-| Lab checkout path and scoped Git credential | To be decided (owner) | Phase 0B |
+| Lab checkout path and source transfer | Decided: `~/src/AgentForge`, filled from the bare repository `~/src/AgentForge.git` that the Mac pushes to; no Git credential on the guest (DEC-0B-04) | Done in Phase 0B |
+| `vmlinux.h` generation in the lab | Not run; needs owner authorization | Phase 1B |
+| `clang-format`, `clang-tidy` and `shellcheck` in the lab | Not installed by decision (DEC-0B-06) | Only if a later phase needs them in the lab |
+| Repository native build on x86-64 Linux | CI jobs defined; NOT RUN because hosted CI cannot start (REC-0A-11) | Owner fixes the organization's Actions settings |
 | eBPF program license declaration | To be decided (owner and legal) | Before Phase 1B |
 
 ## 20. Related documents
@@ -551,4 +612,5 @@ If the owner ever approves a compatibility inspection, it uses only non-root, no
 - [ADR-0008 native Linux target and validation lab](../adr/ADR-0008-native-linux-target-and-validation-lab.md)
 - [prompts/00-engineering-foundation.md](../../prompts/00-engineering-foundation.md) and [prompts/01-forgesensor.md](../../prompts/01-forgesensor.md): the phases that implement this plan
 - [docs/planning/current.md](../planning/current.md): current blockers
+- [docs/evidence/phase-0b/README.md](../evidence/phase-0b/README.md): Phase 0B validation results
 - [SECURITY.md](../../SECURITY.md): secret handling

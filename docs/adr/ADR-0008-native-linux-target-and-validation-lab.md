@@ -4,6 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 2026-12-06 |
+| Updated | 2026-12-07: Phase 0B record (support matrix, lab results, verification script); status unchanged until the owner confirms |
 | Deciders | Daniel Amoako Kodua (product owner); proposed by the Claude Code initialization session |
 | Finalize in | Phase 0B (engineering foundation) |
 | Related | [`CLAUDE.md`](../../CLAUDE.md) section 4; [`docs/operations/linux-validation.md`](../operations/linux-validation.md); [`docs/operations/environment-matrix.md`](../operations/environment-matrix.md); [ADR-0006](ADR-0006-polyglot-stack.md); [SRS-AF-001](../srs/SRS-AF-001.md) FR-SEN-*, NFR-SEN-003, CON-003, CON-009, CON-010 |
@@ -65,9 +66,28 @@ The two smoke tests are owner-reported historical reference evidence for an out-
 - 2048 MiB of guest RAM limits build parallelism and test scale; RAM may be raised to 3072 MiB only when needed and host memory pressure permits.
 - Live validation depends on the owner being available to start or unlock the VM and enter sudo credentials.
 
+## Phase 0B record (2026-12-07)
+
+**Support matrix after 0B** (details and evidence: [environment matrix](../operations/environment-matrix.md), [Phase 0B evidence](../evidence/phase-0b/README.md)):
+
+| Target | Portable build and unit tests | eBPF build | Live kernel validation |
+|---|---|---|---|
+| macOS arm64 (owner's Mac) | Supported: `dev` and `release` PASS (31 of 31); `asan` and `tsan` BLOCKED by a macOS 26.5.1 toolchain issue (REC-0B-08) | Unsupported by design | Unsupported |
+| Linux aarch64, Ubuntu 24.04.5, kernel 6.8.0-155-generic (`agentforge-lab`) | Supported: `ci-linux` with GCC 13.3.0 and Clang 18.1.3, `linux-integration`, `asan` and `tsan` PASS (31 of 31 each), non-root, one build job | Prerequisites present (Clang 18 BPF target, libbpf 1.3.0, libelf 0.190, bpftool 7.4.0, readable BTF); no BPF program exists before 1B | Not verified for the AgentForge sensor; planned from 1B |
+| Linux x86-64 (hosted CI) | Configured (`native-linux`, `native-sanitizers`); no run yet (REC-0A-11) | Compile-only job configured; programs arrive in 1B | Not verified; needs a separately approved environment |
+| Linux 5.15+, other distributions | Candidate floor only | Not verified | Not verified |
+| Windows | Not supported for native code | Not applicable | Not applicable |
+| Existing Coolify VPS | Excluded | Excluded | Excluded |
+
+- **Lab baseline, re-observed 2026-12-07** by `scripts/verify-ebpf-env.sh` and bounded SSH commands: Ubuntu 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic`, `CONFIG_BPF=y`, `CONFIG_BPF_SYSCALL=y`, `CONFIG_DEBUG_INFO_BTF=y`, `kernel.unprivileged_bpf_disabled=2`, 2 vCPUs, 1.9 GiB RAM (about 1.5 GiB available during builds), 24 GB free disk. Builds used about 180 MB of build trees, 148 MB for vcpkg and 4.5 MB of binary cache.
+- **Verification script.** `scripts/verify-ebpf-env.sh` reports `available`, `missing`, `unsupported` or `not_verified` for each check, separates portable from eBPF readiness, and exits 0 (ready), 1 (eBPF not ready), 2 (portable not ready), 64 (usage), 70 (internal) or 73 (generation failed). Its default mode is read-only, proven by tests (NFR-SEC-003). `--generate-vmlinux` writes `vmlinux.h` and a metadata file (kernel release, architecture, BTF SHA-256, header SHA-256, bpftool version, UTC time) only inside a `build/` directory of the repository or an absolute path outside it, never over a tracked file or through a symlink, and atomically. It was not run in 0B (DEC-0B-01 scope; open decision).
+- **CO-RE and `vmlinux.h`.** The header is generated per target kernel into a build directory and never committed (`.gitignore` covers `vmlinux.h` and `vmlinux.h.meta.json`). BPF programs select the BPF target architecture of the kernel they build for; no x86 definitions are hard-coded.
+- **Source transfer.** Exact commits reach the lab over SSH into a bare repository; the guest holds no GitHub credentials (DEC-0B-04).
+- **Still unverified:** BPF load, attach and detach by AgentForge code, CO-RE relocation, x86-64 live support, BPF LSM enforcement, uprobes and other hooks, load and long-running tests, nested virtualization, snapshot restore.
+
 ## Follow-ups
 
-- Phase 0B: create `scripts/verify-ebpf-env.sh` (read-only default; explicit lab-only `--generate-vmlinux`), its tests, CMake presets including Linux integration presets, Linux compile-only CI, and `docs/operations/linux-validation.md` with the lab baseline, SSH workflow, resource budget and cleanup and export checklist.
+- Phase 0B (done on branch `chore/phase-0b-engineering-foundation`): `scripts/verify-ebpf-env.sh` and its tests, the CMake presets including `linux-integration`, Linux compile-only CI, and the 0B updates to `docs/operations/linux-validation.md` (section above).
 - Phase 1: repository-specific smoke tests in the lab with attach, event, detach and cleanup verification; benchmark methodology.
 - Later: propose an x86-64 live validation environment for owner approval before claiming x86-64 support.
 

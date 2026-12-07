@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.1 (owner approval pending). REST sections are finalized in Phase 3A; event and evidence sections in Phases 0B and 2A. |
-| Date | 2026-12-06 |
+| Status | Draft v0.2 (owner approval pending). REST sections are finalized in Phase 3A; event and evidence sections in Phases 0B and 2A. |
+| Date | 2026-12-07 (Phase 0B: sensor contract, drift check, section 9 schedule) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
 | Applies to | Every AgentForge HTTP API, event stream, webhook and shared contract in `packages/contracts` and `packages/protobuf` |
 | Requirements | [SRS-AF-001](../srs/SRS-AF-001.md): FR-IDN-001, FR-IDN-003, FR-IDN-006, FR-EVD-*, FR-AUT-003, FR-COM-003, NFR-EVD-001, NFR-IDN-001 |
 
-> Nothing described here is implemented yet. The Phase 0A website has no API. These conventions exist now so that Phase 0B contracts and Phase 3A services start from one agreed shape. Where a choice is marked **Proposed**, the owning phase confirms or replaces it through an ADR.
+> No API or service is implemented yet; the Phase 0A website has none. Phase 0B implemented the first shared contract that follows these conventions, the sensor process event contract v1 (draft) in `packages/contracts/schemas/sensor/`, with its contract drift check (section 4.4). These conventions exist so that later contracts and the Phase 3A services start from one agreed shape. Where a choice is marked **Proposed**, the owning phase confirms or replaces it through an ADR.
 
 ## 1. Scope and precedence
 
@@ -47,7 +47,7 @@
 | Nulls | `null` means "unknown or not applicable" as documented per field; omitted optional fields mean "not provided". Never use empty strings or zero values as stand-ins for unknown. |
 | Timestamps | RFC 3339 in UTC with `Z` (section 6) |
 | Durations | Integer milliseconds in fields suffixed `_ms`, or seconds suffixed `_s`; no ambiguous units |
-| 64-bit integers | Any value that can exceed 2^53 - 1 (sequences, epochs, nanosecond clocks, cgroup IDs, `aggregate_sequence`) is a decimal string matching `^(0\|[1-9][0-9]{0,19})$` plus a range check for unsigned 64-bit. JSON numbers lose precision above 2^53 - 1 in JavaScript, nanoseconds since boot pass that limit after about 104 days, and the `agentforge-jcs-1` canonicalization profile (2A) only accepts safe-range integers. Integers that cannot exceed the safe range (durations, counts, HTTP status) stay JSON numbers. |
+| 64-bit integers | Any value that can exceed 2^53 - 1 (sequences, epochs, nanosecond clocks, cgroup IDs, `aggregate_sequence`) is a decimal string matching `^(0\|[1-9][0-9]{0,19})$` plus a range check for unsigned 64-bit. JSON numbers lose precision above 2^53 - 1 in JavaScript, nanoseconds since boot pass that limit after about 104 days, and the `agentforge-jcs-1` canonicalization profile (2A) only accepts safe-range integers. Integers that cannot exceed the safe range (durations, counts, HTTP status) stay JSON numbers. The sensor process event contract v1 applies this rule (Phase 0B, [ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md)). |
 | Money | Integer minor units with an ISO 4217 currency code field; no floating point. Currency values appear only after owner approval of prices (CON-015). |
 | Binary and hashes | Hashes as lowercase hex with an algorithm prefix: `sha256:3f2a...`. Binary payloads by reference (object store URI or artifact ID), not inline |
 | Enumerations | Lowercase `snake_case` strings. Each enum is documented as closed or extensible; clients must handle unknown values of extensible enums. |
@@ -283,7 +283,7 @@ Events carry references (IDs, digests, object URIs) instead of large or sensitiv
 
 - Producers validate strictly against the declared schema version before writing to the outbox. Consumers are tolerant readers: they ignore unknown fields and reject only what they cannot process safely.
 - A new major version is published in parallel with the old one (dual publishing) until all consumers have migrated; the migration plan is part of the change.
-- CI runs a compatibility check of each changed schema against the last released version (NFR-EVD-001).
+- CI runs a compatibility check of each changed schema against the last released version (NFR-EVD-001). Since Phase 0B this is `packages/contracts/test/contract-compat.test.ts`: each released version is a frozen snapshot in `schemas/<area>/released/<contract>.v<major>.<minor>.schema.json` with a pinned canonical SHA-256; the current schema must equal its newest snapshot apart from annotations, and each snapshot must differ from the previous one only by annotations and new optional fields. No enum in a v1 contract is declared extensible, so a new enum value needs a new major version.
 
 ### 4.5 Transactional outbox and inbox
 
@@ -368,7 +368,7 @@ External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, im
 
 ## 9. Evidence contract v1 draft field list
 
-> **Draft.** This list restates the required fields from `CLAUDE.md` section 8 with proposed names and types. It is formalized, with canonicalization and signing rules, in Phase 2A ([ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md)); a draft JSON Schema and synthetic fixture are produced in Phase 0B (FR-EVD-001). A null value always means unknown, never a guess (FR-EVD-007).
+> **Draft.** This list restates the required fields from `CLAUDE.md` section 8 with proposed names and types. It is formalized, with canonicalization and signing rules, in Phase 2A ([ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md)); a draft JSON Schema and synthetic fixture are produced in Phase 2A together with the canonicalization rules (FR-EVD-001; moved from Phase 0B by REC-0B-01, because a fixture's `content_hash` depends on the canonical form). A null value always means unknown, never a guess (FR-EVD-007).
 
 | Group | Field | Type | Null allowed | Notes |
 |---|---|---|---|---|

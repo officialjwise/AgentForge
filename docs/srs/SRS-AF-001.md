@@ -3,16 +3,16 @@
 | Field | Value |
 |---|---|
 | Document ID | SRS-AF-001 |
-| Version | 0.1 |
-| Status | Draft (owner approval pending; finalized in Phase 0B) |
-| Date | 2026-12-06 |
+| Version | 0.2 |
+| Status | Draft. Foundation, ForgeSensor and evidence-contract areas finalized in Phase 0B; version 1.0 needs owner approval (OD-01) |
+| Date | 2026-12-07 |
 | Product | AgentForge |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
 | Classification | Internal, proprietary |
 | Authoritative sources | [`CLAUDE.md`](../../CLAUDE.md) Revision 2.0 (engineering constitution); owner-provided master initialization prompt Revision 2.0 |
 | Traceability | [`docs/traceability/matrix.md`](../traceability/matrix.md) |
 
-> **Status note.** This SRS describes the approved target product. It is not a statement that any capability exists. On 2026-12-06 only Phase 0A (public website, `apps/website`, with design tokens in `packages/ui`) is being implemented. Every other requirement is **Planned**. The current status of each requirement is recorded only in the traceability matrix, and a status may be raised only with evidence.
+> **Status note.** This SRS describes the approved target product. It is not a statement that any capability exists. Phase 0A (public website, `apps/website`, with design tokens in `packages/ui`) is merged. Phase 0B (engineering foundation: native build, the portable `forge-sensor` core, the sensor event contract and the eBPF environment check) is implemented on a feature branch and awaits hosted CI and owner review. No eBPF program, live capture or service exists. Every other requirement is **Planned**. The current status of each requirement is recorded only in the traceability matrix, and a status may be raised only with evidence.
 
 ## Contents
 
@@ -70,14 +70,15 @@ This version (0.1) covers every approved area at the level needed to plan and tr
 - Legal advice, legal admissibility guarantees, compliance certification or perfect attribution claims.
 - Production deployment, paid infrastructure, live billing, domain purchase or public launch without explicit owner approval.
 
-### 2.4 Current state (2026-12-06)
+### 2.4 Current state (2026-12-07)
 
 | Item | State |
 |---|---|
 | Repository | Private `J-Wise-Tech-Solutions/AgentForge`, default branch `main` |
-| Implemented in this session | Phase 0A public website (`apps/website`) and shared design tokens (`packages/ui`): **In progress** |
-| Native code, services, CMake, contracts | Not present; Phase 0B and later: **Planned** |
-| Linux validation lab | Operational per owner-provided transcripts (see [section 7](#7-operating-environments)); no repository code has been tested there yet |
+| Phase 0A | Public website (`apps/website`) and shared design tokens (`packages/ui`) merged ([PR #1](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/1), [PR #2](https://github.com/J-Wise-Tech-Solutions/AgentForge/pull/2)); owner design review recorded in the decision log |
+| Phase 0B | Root CMake build with presets and vcpkg, the portable `native/forge-sensor` core (event types, fixture loader, mock event source, GoogleTest suite), the sensor process event contract v1 (draft) in `packages/contracts` with a contract drift check, `scripts/verify-ebpf-env.sh` with its tests, and native CI jobs: implemented on branch `chore/phase-0b-engineering-foundation`, not yet merged; hosted CI cannot start (organization-level `startup_failure`) |
+| Services, eBPF programs, evidence integrity | Not present; Phase 1 and later: **Planned** |
+| Linux validation lab | Operational. Repository code was built and tested there as a non-root user (Linux compile-only and environment inventory; no BPF program loaded); see [`docs/evidence/phase-0b/README.md`](../evidence/phase-0b/README.md) |
 
 ## 3. Definitions, acronyms and conventions
 
@@ -284,6 +285,7 @@ The two lab smoke tests are owner-reported historical reference evidence for an 
 | CON-015 | Prices, currencies, quotas, trial durations, taxes, payment provider, merchant jurisdiction and legal policies require owner approval and provider eligibility review, including Ghana-based business settlement. | CLAUDE.md section 1 |
 | CON-016 | Legal documents are drafts until owner/legal review. No claims of legal admissibility, perfect attribution, compliance certification or SLA before independent validation. | CLAUDE.md sections 1, 8, 9 |
 | CON-017 | Model IDs, capabilities, context windows and pricing are discovered from provider documentation and configuration at implementation time, never hard-coded from assumptions. | CLAUDE.md section 5 |
+| CON-018 | Native code uses the C++20 baseline (`CMAKE_CXX_STANDARD 20`, no compiler extensions). C++23 features need a recorded toolchain check on every supported compiler first; C++20 named modules need an ADR. | CLAUDE.md section 4; [ADR-0006](../adr/ADR-0006-polyglot-stack.md) |
 
 ## 9. Assumptions
 
@@ -303,6 +305,8 @@ Assumptions are not requirements. If an assumption proves false, the affected re
 | ASM-010 | English is the initial content language; localization comes later. | The typed content model keeps copy separate from layout (FR-WEB-006, FR-BRD-006) |
 | ASM-011 | The public production origin (domain) is unknown and will be configured later. | The website keeps a configurable origin and private-preview indexing rules (FR-WEB-027, FR-WEB-028) |
 | ASM-012 | Customers accept that forensic coverage is limited to authorized, scoped workloads and stated hooks. | Product messaging and docs make the limits explicit |
+| ASM-013 | `agentforge-lab` keeps its recorded baseline: Ubuntu 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic`, 2 vCPUs, about 2 GiB RAM, 30 GiB disk, the toolchain in [`docs/operations/linux-validation.md`](../operations/linux-validation.md). | Lab results are re-recorded against the new baseline before they are cited |
+| ASM-014 | GitHub-hosted Linux runners expose `/sys/kernel/btf/vmlinux`. Not verified: the CI runner preflight artifact records the actual result, and nothing in 0B depends on it. | Compile-only CI for Phase 1B generates no `vmlinux.h` on the runner and uses a reviewed alternative |
 
 ## 10. Functional requirements
 
@@ -384,6 +388,8 @@ In this area "the system" means ForgeSensor (`native/forge-sensor`) and its Linu
 | FR-SEN-010 | The system shall restrict collection to allowlisted cgroups or workspaces and capture only selected file metadata and network connection metadata for authorized workloads, never command secrets, raw file content or network payloads, and shall label coverage as limited to the observed hooks. | Must | 1C | Test | Lab tests show events only from the allowlisted synthetic cgroup; payload marker strings in fixtures never appear in captured records; the coverage report lists the hooks in use. |
 | FR-SEN-011 | The system shall attribute events to workspace and run identity through `WorkloadResolver`, handle PID reuse and process/container churn using PID plus start time and boot ID, and distinguish build/test workloads from deployed workloads. | Must | 1D | Test | PID reuse and rapid container churn fixtures attribute every event correctly or mark it `unknown`. |
 | FR-SEN-012 | The system shall transport events through a bounded buffer and, where required, a durable encrypted spool with bounded disk, using TLS or mTLS with an enrolled collector identity, acknowledgments, reconnect with backoff, sequence-gap tracking, deduplication, an explicit loss and backpressure policy, heartbeats, drop counters and reporting of configuration version and binary digest, without blocking the kernel path. | Must | 1D | Test | Disconnect/reconnect, restart, queue overflow and gap tests show counted loss, no duplicates at the sink after dedupe, and heartbeats carrying drop counters. |
+| FR-SEN-013 | The system shall provide a portable `EventSource` interface and a mock implementation that replays versioned synthetic fixture files deterministically, in file order, labeling every event with the `source_kind` of its fixture and never inventing events. | Must | 0B | Test | GoogleTest suites on macOS and Linux show that two replays of the same fixture produce identical event sequences and that the mock emits exactly the records the fixture contains. |
+| FR-SEN-014 | The system shall load fixture files by validating every record against the sensor event contract and reporting each violation with its line number, field and a stable error code, within bounded line, record and error counts; an invalid record is never silently skipped. | Must | 0B | Test | Every invalid fixture produces exactly the (line, field, code) list in the shared `expectations.json`, in C++ and in TypeScript. |
 
 ### 10.4 ForgeForensics (FOR)
 
@@ -407,13 +413,14 @@ In this area "the system" means the evidence contract and its validators in `pac
 
 | ID | Requirement | Pri | Phase | Verif. | Acceptance criterion |
 |---|---|---|---|---|---|
-| FR-EVD-001 | The system shall define evidence contract version 1 with `schema_version` and a globally unique `evidence_id`, versioned with explicit compatibility rules; a draft schema and a synthetic fixture are produced in Phase 0B. | Must | 0B | Test, Inspection | The draft schema and fixture exist in `packages/contracts`, the fixture validates, and the field list matches `docs/api/conventions.md`. |
+| FR-EVD-001 | The system shall define evidence contract version 1 with `schema_version` and a globally unique `evidence_id`, versioned with explicit compatibility rules; a draft schema and a synthetic fixture are produced together with the canonicalization and hashing rules they depend on (re-scoped from Phase 0B, REC-0B-01). | Must | 2A | Test, Inspection | The draft schema and fixture exist in `packages/contracts`, the fixture validates, its `content_hash` is computed by the 2A canonicalization rules, and the field list matches `docs/api/conventions.md`. |
 | FR-EVD-002 | The system shall derive `tenant_id` on every evidence record from the authenticated identity of the submitting source or principal, never from the event payload, and reject records whose payload tenant conflicts. | Must | 2A | Test | An ingestion test with a forged payload tenant is rejected and audited. |
 | FR-EVD-003 | The system shall record source and ordering fields: source ID and type, collector identity and version, event type, source sequence, boot ID, stream epoch, and predecessor hash or checkpoint reference. | Must | 2A | Test | Schema validation requires these fields, nullable only where the contract marks them nullable. |
 | FR-EVD-004 | The system shall record `event_time_utc`, `observed_time_utc`, `ingest_time_utc`, monotonic time with boot identity where available, clock source and an explicit time uncertainty value. | Must | 2A | Test | A fixture with unknown event time stores null plus an uncertainty reason, never a substituted timestamp. |
 | FR-EVD-005 | The system shall record actor and workload identity with resolution method; session, task, run, step, trace and span IDs where known; policy decision and approval IDs; and resource references (repository, commit, build, image digest, deployment, cloud account, region). | Must | 2A | Test | Correlation fixtures populate each field; unknown values are null. |
 | FR-EVD-006 | The system shall record payload classification, redacted normalized metadata, a raw evidence object reference only when authorized, content hash, signature with key ID or signed-batch reference, provenance confidence and coverage/error indicators, keeping transport authentication, hash integrity and source authenticity as separate fields. | Must | 2A | Test, Inspection | Schema review confirms the separate fields; tests show raw references absent without authorization. |
 | FR-EVD-007 | The system shall treat a null evidence field as unknown and never populate fields with guessed or default values. | Must | 2A | Test | Validators reject sentinel values (for example zero timestamps or placeholder IDs) in fixtures. |
+| FR-EVD-008 | The system shall define the sensor process event contract version 1 (draft) as a JSON Schema in `packages/contracts`, with an explicit `source_kind` (`synthetic_fixture`, `mock` or `live_kernel`), a process key of PID, process start time and boot ID that survives PID reuse, boot and stream identity, per-stream sequence numbers, monotonic time kept separate from UTC, 64-bit values as canonical decimal strings, and `null` meaning unknown. | Must | 0B | Test | The schema compiles in strict draft 2020-12 mode; every valid fixture validates and every fixture record is `synthetic_fixture`; C++ and TypeScript readers agree on every valid and invalid fixture. |
 
 ### 10.6 Identity and control plane (IDN)
 
@@ -822,6 +829,9 @@ Numeric values below are targets or limits to be verified, never measured result
 | NFR-SEN-001 | The system shall measure CPU, memory, throughput, p50/p95/p99 event latency and dropped events on recorded hardware, kernel, compiler and workload configuration; numeric targets are set after measurement in Phase 1. | Must | 1 | Analysis | A benchmark report records methodology and results; no target is claimed before measurement. |
 | NFR-SEN-002 | The system shall run AddressSanitizer and UndefinedBehaviorSanitizer (and ThreadSanitizer where supported, in separate jobs) and libFuzzer harnesses for every parser, with zero unresolved findings at the Phase 1 gate. | Must | 1A | Test | CI sanitizer and fuzz jobs pass; findings are tracked to closure. |
 | NFR-SEN-003 | The system shall declare a kernel and architecture support matrix in which a target is "validated" only after repository-specific tests on that target; Linux 5.15+ is a candidate floor only; x86-64 is compile-only until an approved live environment exists; unsupported kernels fail closed with an explicit status. | Must | 1 | Inspection, Test | The support matrix in `docs/operations/linux-validation.md` cites evidence per validated target; unsupported-kernel tests show explicit failure. |
+| NFR-SEN-004 | The system shall configure, build and test the native code from an empty build directory with one command sequence (`cmake --preset dev && cmake --build --preset dev && ctest --preset dev`), exit status 0, on macOS and on Linux. | Must | 0B | Test | The sequence exits 0 on the Mac and in Linux CI; the lab runs the equivalent `ci-linux` sequence. |
+| NFR-SEN-005 | The system shall compile the native code with zero warnings under the project warning set with warnings as errors (`AGENTFORGE_WERROR=ON`) on GCC and on Clang. | Must | 0B | Test | The `ci-linux` build with GCC 13 and with Clang 18 exits 0 and the build log contains no `warning:` line. |
+| NFR-SEN-006 | The system shall run AddressSanitizer with UndefinedBehaviorSanitizer, and separately ThreadSanitizer, over the native tests with zero findings for the code that exists. | Must | 0B | Test | The `asan` and `tsan` test presets exit 0 with no sanitizer report on Linux; platforms where a sanitizer cannot run are recorded as blocked with the reason. |
 | NFR-FOR-001 | The system shall produce byte-identical canonical forms, hashes and verification reports for identical inputs across macOS and Linux builds. | Must | 2A | Test | Cross-platform golden tests pass. |
 | NFR-FOR-002 | The system shall detect every case in the controlled alteration suite (modified byte, reordered, deleted, inserted and replayed records, wrong tenant, wrong or revoked key, truncated batch, missing checkpoint). | Must | 2C | Test | The suite reports zero undetected alterations. |
 | NFR-FOR-003 | The system shall measure ingestion and verification throughput and latency on recorded hardware; targets are set after measurement in Phase 2. | Should | 2 | Analysis | A benchmark report with methodology exists before targets are stated. |
@@ -858,6 +868,9 @@ Numeric values below are targets or limits to be verified, never measured result
 |---|---|---|---|---|---|
 | NFR-SEC-001 | The system shall block merges with secret-scan findings and with unaccepted critical or high dependency vulnerabilities, and produce an SBOM for each build artifact from Phase 0B onward. | Must | 0B | Test | CI fails on a seeded finding; SBOM files are attached to build outputs. |
 | NFR-SEC-002 | The system shall use only vetted cryptographic libraries and services (OpenSSL, provider KMS), SHA-256 or stronger for integrity, and support key rotation without losing historical verification. | Must | 2A | Inspection, Test | Dependency review shows no custom primitives; rotation tests pass (FR-FOR-002). |
+| NFR-SEC-003 | The system shall keep the default mode of `scripts/verify-ebpf-env.sh` free of file writes, network requests and privileged calls. | Must | 0B | Test | Script tests on macOS and Linux show no new or changed file in the working directory, temporary directory, home, repository or vcpkg root, and that `sudo`, network clients, package managers and mount or module tools are never invoked. |
+| NFR-SEC-004 | The system shall pin every GitHub Action to a full commit SHA, set workflow token permissions to `contents: read` by default, and run CI only on GitHub-hosted, unprivileged runners. | Must | 0B | Inspection | Workflow review finds no tag or branch reference, no broader default permission and no self-hosted or privileged runner. |
+| NFR-SEC-005 | The system shall pin third-party build inputs: a `builtin-baseline` commit in `vcpkg.json` and a lockfile that covers every workspace package, including `packages/contracts`. | Must | 0B | Inspection, Test | `vcpkg.json` names a 40-character baseline commit that CI fetches exactly; `pnpm install --frozen-lockfile` passes. |
 | NFR-PRV-001 | The system shall make retention configurable per data class with owner-approved defaults and enforce disposal automatically, with legal hold overriding disposal. | Must | 13 | Test | Retention tests dispose expired data and skip data under legal hold. |
 | NFR-PRV-002 | The system shall redact 100% of the seeded synthetic secrets in the redaction test corpus before persistence in logs, terminal output, browser traces, model records and evidence metadata. | Must | 6B | Test | The corpus test reports zero unredacted seeded secrets. |
 
@@ -953,9 +966,9 @@ These decisions affect requirements in this SRS. They are tracked in [`docs/plan
 |---|---|---|---|---|
 | `WEB` | Public website | 38 | 12 | 0A, 14A |
 | `BRD` | Brand and design system | 6 | 2 | 0A, 11A |
-| `SEN` | ForgeSensor | 12 | 3 | 0B, 1, 1A, 1B, 1C, 1D |
+| `SEN` | ForgeSensor | 14 | 6 | 0B, 1, 1A, 1B, 1C, 1D |
 | `FOR` | ForgeForensics | 9 | 3 | 2, 2A, 2B, 2C |
-| `EVD` | Evidence contract | 7 | 1 | 0B, 2A |
+| `EVD` | Evidence contract | 8 | 1 | 0B, 2A |
 | `IDN` | Identity and control plane | 8 | 2 | 3A, 3B |
 | `RUN` | Runtime and backends | 8 | 1 | 4A, 4B, 4C, 4D, 9B |
 | `TRM` | ForgeTerminal | 4 | 0 | 4B |
@@ -983,14 +996,15 @@ These decisions affect requirements in this SRS. They are tracked in [`docs/plan
 | `COM` | Commerce, entitlements and billing | 11 | 2 | 14C, 14E |
 | `DOC` | Customer documentation, trust, status, support | 4 | 1 | 14B |
 | `REL` | Release distribution | 6 | 2 | 14D |
-| `SEC` | Cross-cutting security | 7 | 2 | 0B, 1, 2A, 3B |
+| `SEC` | Cross-cutting security | 7 | 5 | 0B, 1, 2A, 3B |
 | `PRV` | Privacy | 5 | 2 | 2A, 2B, 3A, 6B, 13, 14C |
-| **Total** | | **215** | **40** | **255 requirements** |
+| **Total** | | **218** | **46** | **264 requirements** |
 
-Constraints (CON-001 to CON-017) and assumptions (ASM-001 to ASM-012) are listed separately in sections 8 and 9 and are not counted as requirements. Phase 0A owns 55 requirements (WEB and BRD); all others are Planned.
+Constraints (CON-001 to CON-018) and assumptions (ASM-001 to ASM-014) are listed separately in sections 8 and 9 and are not counted as requirements. Phase 0A owns 55 requirements (WEB and BRD). Phase 0B owns 17: FR-SEN-001, FR-SEN-013, FR-SEN-014, FR-EVD-008, FR-SEC-001 to FR-SEC-005, NFR-SEN-004 to NFR-SEN-006, NFR-EVD-001, NFR-SEC-001 and NFR-SEC-003 to NFR-SEC-005. Their status is recorded only in the traceability matrix.
 
 ## 16. Revision history
 
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-12-06 | Claude Code (cloud initialization session) for the product owner | Initial draft from CLAUDE.md Revision 2.0 and the master initialization prompt; Phase 0A website requirements in full detail; owner approval pending |
+| 0.2 | 2026-12-07 | Claude Code (local Phase 0B session) for the product owner | Phase 0B finalization of the foundation, ForgeSensor and evidence-contract areas: added FR-SEN-013, FR-SEN-014, FR-EVD-008, NFR-SEN-004 to NFR-SEN-006, NFR-SEC-003 to NFR-SEC-005, CON-018, ASM-013 and ASM-014; FR-EVD-001 moved to Phase 2A (REC-0B-01); current state updated. Owner approval (OD-01) still pending |

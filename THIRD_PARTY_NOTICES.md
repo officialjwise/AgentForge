@@ -4,9 +4,18 @@ AgentForge is proprietary software owned by J-Wise Tech Solutions (see [LICENSE]
 It uses the third-party components listed below, each under its own license. Nothing in the
 AgentForge license supersedes these terms.
 
-This inventory was generated on 2026-12-06 from the installed dependency tree with
-`pnpm licenses list --prod --json` and `pnpm licenses list --json`, then reviewed by hand.
-Regenerate it whenever dependencies change; CI license scanning is planned for Phase 0B.
+The website inventory below was generated on 2026-12-06 from the installed dependency tree with
+`pnpm licenses list --prod --json` and `pnpm licenses list --json`, then reviewed by hand. The
+native, contract and tooling sections were added on 2026-12-07 (Phase 0B, branch
+`chore/phase-0b-engineering-foundation`). Update this file in the same change as any dependency.
+
+Since Phase 0B the CI job `licenses` checks the whole npm inventory, and the `native-linux` job
+checks the vcpkg SPDX documents. Both use `scripts/check-licenses.mjs` against
+`scripts/license-policy.json` (ADR-0009 section 2, FR-SEC-004). Permissive licenses on the policy's
+allowed list pass. Any other license needs an exception approved by the owner, and an unknown
+license never passes. The first inventory on 2026-12-07 had 405 npm packages: 400 allowed and 5
+awaiting owner approval (the MPL-2.0 and LGPL-3.0-or-later packages named below). The check
+therefore fails until the owner decides those exceptions.
 
 ## Shipped in the public website (production dependencies)
 
@@ -44,7 +53,55 @@ libvips, relinking) must be reviewed and recorded in an ADR before distribution.
 | CC0-1.0 | language-subtag-registry |
 
 MPL-2.0 is file-level copyleft. These tools are used unmodified during development and testing
-and are not distributed with AgentForge.
+and are not distributed with AgentForge. Their exceptions in `scripts/license-policy.json`, like
+the one for `@img/sharp-libvips-*` (LGPL-3.0-or-later), have the status `pending_owner_approval`.
+
+## Native dependencies (Phase 0B, from vcpkg at baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31`)
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| nlohmann-json | 3.12.0 (port revision 2) | MIT | JSON parsing in the `forge-sensor` fixture loader; compiled into the `agentforge_sensor` static library. Its notice must accompany any binary that contains it |
+| GoogleTest | 1.18.0 | BSD-3-Clause | Native unit tests only; not part of any shipped binary |
+| vcpkg-cmake, vcpkg-cmake-config | 2026-11-09, 2026-07-21 | MIT | vcpkg build helpers; not shipped |
+
+CI uploads the SPDX documents that vcpkg writes for these ports (`vcpkg.spdx.json`) as the
+`native-dependency-sbom-spdx` artifact.
+
+Present on the Linux lab and checked by `scripts/verify-ebpf-env.sh`, but **not linked or
+distributed in Phase 0B**: libbpf 1.3.0 (LGPL-2.1 OR BSD-2-Clause) and libelf 0.190 from elfutils
+(GPL-2.0-or-later OR LGPL-3.0-or-later). Before Phase 1B links either, the license choice and its
+obligations are reviewed and recorded in ADR-0009 (threat model, section 10.5).
+
+## Contract and test tooling (Phase 0B, not shipped)
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| Ajv | 8.20.0 | MIT | JSON Schema validation in the contract tests (`packages/contracts`) |
+| fast-deep-equal, json-schema-traverse, require-from-string | 3.1.3, 1.0.0, 2.0.2 | MIT | Ajv dependencies |
+| fast-uri | 3.1.9 | BSD-3-Clause | Ajv dependency |
+| Vitest | 5.1.2 | MIT | Contract test runner |
+| TypeScript, @types/node | 6.0.3, 22.20.7 | Apache-2.0, MIT | Type checking of the contract package |
+
+## CI actions (Phase 0B, pinned by commit SHA)
+
+| Action | Version | License |
+|---|---|---|
+| actions/checkout, actions/setup-node | 4.4.0 | MIT |
+| actions/cache | 4.3.0 | MIT |
+| actions/upload-artifact | 4.6.2 | MIT |
+| pnpm/action-setup | 4.3.0 | MIT |
+
+## Build and analysis tools (used, not distributed)
+
+| Tool | License | Note |
+|---|---|---|
+| LLVM and Clang 18 (clang-format, clang-tidy, clangd) | Apache-2.0 WITH LLVM-exception | Compiler on Linux; format, lint and language server everywhere |
+| Apple Clang (Xcode Command Line Tools) | Apple license terms | Compiler on macOS |
+| GCC 13 | GPL-3.0-or-later with the GCC Runtime Library Exception | Compiler on Linux; the exception covers the runtime libraries linked into compiled programs |
+| CMake | BSD-3-Clause | Build configuration |
+| Ninja | Apache-2.0 | Build execution |
+| vcpkg (tool) | MIT | Native dependency manager |
+| ShellCheck | GPL-3.0-or-later | Lint of shell scripts; run as a tool only, nothing linked |
 
 ## Upstream references used for design only
 

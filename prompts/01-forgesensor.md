@@ -10,7 +10,7 @@
 | Title | ForgeSensor: native runtime acquisition, workload identity, bounded buffering, loss and health reporting |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-07 (aligned with the Phase 0B foundation as delivered; 1.0: 2026-12-06) |
 | Parent | Build order in [CLAUDE.md](../CLAUDE.md) section 11; index in [PHASE-INDEX.md](PHASE-INDEX.md) |
 | Prerequisites | Phase 0B **Verified** (native build, presets, vcpkg, `packages/contracts` sensor event v1 draft, `scripts/verify-ebpf-env.sh`, CI) and Daniel's approval of the Phase 1 plan recorded in `docs/planning/decisions.md` |
 | Subphase files | [01a-sensor-portable-core.md](01a-sensor-portable-core.md), [01b-linux-ebpf-process-events.md](01b-linux-ebpf-process-events.md), [01c-file-network-metadata.md](01c-file-network-metadata.md), [01d-transport-spool-health.md](01d-transport-spool-health.md) |
@@ -51,11 +51,13 @@ Order: 1A first. 1B after 1A. 1C after 1B. 1D after 1B; its portable parts (spoo
 Inspect, do not assume, before any Phase 1 session:
 
 - `docs/planning/current.md`, `implementation-status.md` and the latest handoff show 0B **Verified** and the Phase 1 plan approved.
-- `CMakePresets.json` contains `dev`, `asan`, `tsan`, `release`, `ci-linux` and `linux-integration` (or the names 0B actually chose; adapt and record).
-- `native/forge-sensor/` contains the 0B minimum (`EventSource`, `MockEventSource`, fixture loader, tests).
-- `packages/contracts/schemas/sensor/process-event.v1.schema.json` and the synthetic fixtures exist.
+- `CMakePresets.json` contains the presets 0B delivered: `dev`, `asan`, `tsan`, `release`, `ci-linux` (warnings as errors) and `linux-integration` (`AGENTFORGE_ENABLE_EBPF=ON`; configure fails closed unless `cmake/AgentForgeEbpfPrerequisites.cmake` finds Clang with the BPF target, libbpf and libelf). C++ module scanning is off (DEC-0B-07).
+- `native/forge-sensor/` contains the 0B minimum: `Result`, `ProcessEventV1`, `ProcessKey`, `SourceKind`, `EventSource` (`next()` and `kind()`), the bounded fixture loader with its append-only `FixtureErrorCode` values, `MockEventSource` and 31 GoogleTest tests ([README](../native/forge-sensor/README.md)).
+- `packages/contracts/schemas/sensor/process-event.v1.schema.json` and the synthetic fixtures exist, with the frozen snapshot `released/process-event.v1.0.schema.json` pinned in the contract drift check (`packages/contracts/test/contract-compat.test.ts`). Every Phase 1 contract change passes that check: a new optional field adds the next minor snapshot and its pin; a new contract (health, file or network events) starts with its own v1.0 snapshot, a pin and an entry in the check's expected list; anything else, including a new enum value such as another `source_kind`, needs a new major version ([API conventions](../docs/api/conventions.md), section 4.4).
+- Mac sanitizers: `asan` and `tsan` were BLOCKED on macOS 26.5.1 in 0B (REC-0B-08). Recheck once; while they stay blocked, sanitizer results come from the lab and Linux CI, where the tests run under `setarch "$(uname -m)" -R` (DEC-0B-11).
+- Hosted CI: in 0B every run ended in `startup_failure` before any job started (REC-0A-11). Confirm that CI starts before counting on it for a gate.
 - `scripts/verify-ebpf-env.sh` exists with tests; ADR-0006, ADR-0007 and ADR-0008 statuses as recorded.
-- vcpkg availability on the Mac and in the lab, and any pending owner decision about lab dependencies.
+- vcpkg at baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31` on the Mac and in the lab (set up in 0B; [DEVELOPMENT.md](../DEVELOPMENT.md), section 3.1, and [linux-validation.md](../docs/operations/linux-validation.md), section 4.4), and any pending owner decision about lab dependencies.
 
 ## 4. Mandatory reading (phase level)
 
@@ -80,8 +82,8 @@ Start with `claude --model opus --effort high`; confirm with `/model` and `/effo
 | Work | Local macOS | Linux compile-only CI | Authorized lab | Never |
 |---|---|---|---|---|
 | Portable core, mocks, unit and property tests | Yes | Yes | Optional | |
-| Fuzzing (libFuzzer) | Corpus replay only if Apple Clang lacks libFuzzer | Yes, bounded time | Optional, bounded | |
-| Sanitizers (ASan, UBSan, TSan) | Where supported | Yes | Optional | |
+| Fuzzing (libFuzzer) | Corpus replay only: Apple Clang 17 ships no libFuzzer runtime, and Homebrew LLVM 18's ASan hangs on macOS 26.5.1 | Yes, bounded time | Yes, bounded, Clang 18 under `setarch -R` | |
+| Sanitizers (ASan, UBSan, TSan) | BLOCKED on macOS 26.5.1 since 0B (REC-0B-08); recheck | Yes | Yes while the Mac is blocked: Clang 18 under `setarch -R`, `--parallel 1` | |
 | Google Benchmark microbenchmarks | Yes, labeled portable | Not for numbers (noisy shared runners) | Yes | |
 | eBPF C compile, skeleton generation | No | Yes, if the runner provides prerequisites and BTF | Yes | |
 | BPF load, attach, detach; live synthetic workloads | No | No | Yes, owner-authorized privileged steps only | Coolify VPS |
@@ -104,7 +106,7 @@ This restates [CLAUDE.md](../CLAUDE.md) section 4, "Dedicated local Linux valida
 | Authentication | Public key; the key is passphrase-protected and never leaves the Mac (never copy it to the guest, the repository or the cloud) |
 | Snapshot | Powered-off baseline `AgentForge-Lab-Baseline-v1`, UUID `eabdba9d-2ea0-4a9e-ab9c-e4c66844e611`. Restore has never been exercised. Never create, restore or delete a snapshot without owner approval |
 
-**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. GoogleTest, vcpkg, OpenSSL development headers and other dependencies were not part of the observed inventory: verify them, and treat any installation as an owner-approved action.
+**Observed toolchain:** GCC/G++ 13.3.0; Clang/LLVM 18.1.3 (BPF, bpfel and bpfeb targets); CMake 3.28.3; Ninja 1.11.1; libbpf development package 1.3.0; bpftool 7.4.0 (reports its own libbpf 1.4); readable kernel BTF. Since Phase 0B (read-only checks by the session on 2026-12-07): vcpkg is at `~/vcpkg` at the pinned baseline, bootstrapped without sudo and with no remote; GoogleTest and nlohmann-json come from the vcpkg manifest into each build tree; the owner installed `zip` and `unzip`; `libssl-dev` 3.0.13, `libelf-dev` 0.190, `zlib1g-dev`, `pkg-config`, GDB, `jq` and `curl` are present; `clang-format`, `clang-tidy` and `shellcheck` are not installed, by decision ([linux-validation.md](../docs/operations/linux-validation.md), section 4.4). Verify anything else before relying on it, and treat any installation as an owner-approved action.
 
 **Observed kernel capabilities (environment-specific, not universal guarantees):** a privileged feature probe reported BPF syscall and JIT, kprobe, tracepoint, raw tracepoint, tracing, perf_event, cgroup and LSM program-type support, and hash, array and ringbuf maps; `inode_storage` was unavailable. Uprobe configuration is enabled, which does not prove uprobe attachment. BPF syscalls are restricted to privileged users; keep that restriction. LSM program-type support does not prove active BPF LSM enforcement.
 
@@ -137,7 +139,7 @@ Rules that bind every lab step:
 - Snapshot restore reverts guest disk changes; never restore automatically.
 - Cloud Claude Code sessions and hosted CI cannot reach the loopback-only alias. They prepare scripts and docs, run non-privileged checks and defer lab execution to Daniel's local session.
 
-**Local-to-Linux source synchronization.** Push the reviewed feature-branch commit from the Mac, then in a separate non-root lab checkout (suggested path `~/src/AgentForge`; inspect what exists first) fetch and check out that exact commit, for example `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch origin <branch> && git checkout --detach <sha> && git rev-parse HEAD'`, and record the SHA. Never sync uncommitted changes, secrets, `.env` files or production data, and never force-push. The lab uses a scoped, enrolled repository credential set up by Daniel; never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
+**Local-to-Linux source synchronization.** The guest holds no GitHub credential (owner decision 3, DEC-0B-04). Push the exact reviewed commit from the Mac over SSH into the lab's bare repository `~/src/AgentForge.git` (`GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" git push -q agentforge-lab:src/AgentForge.git "${SHA}:refs/heads/<branch>"`). Then, in the separate non-root checkout `~/src/AgentForge`, whose `origin` is that bare repository, fetch and check out the exact commit: `ssh agentforge-lab 'cd ~/src/AgentForge && git fetch -q origin <branch> && git checkout -q --detach <sha> && git rev-parse HEAD && git status --short'`. Record the SHA and build only a clean checkout. Lab builds export `VCPKG_ROOT=$HOME/vcpkg`, `VCPKG_FORCE_SYSTEM_BINARIES=1`, `VCPKG_MAX_CONCURRENCY=1` and `VCPKG_DISABLE_METRICS=1`; the one-time setup is in [linux-validation.md](../docs/operations/linux-validation.md), sections 7 and 11. Never sync uncommitted changes, secrets, `.env` files or production data, never force-push, and never paste private keys or tokens into Claude. VS Code Remote - SSH edits remote files and does not synchronize the Mac working copy: review, commit and reconcile any remote edit explicitly and avoid parallel divergent edits.
 
 **Resource budget (8 GiB host).** One build job by default; bound test duration, event buffers, workload counts and storage; watch macOS memory pressure and the guest's `free -h` and `df -h /`. Never run the full platform stack, an IDE build, a Docker or Kubernetes cluster and live sensor stress tests at the same time. Raise guest RAM to 3072 MiB only with owner approval and when host memory permits. If resources prove inadequate, document it and propose an approved local alternative (for example UTM or Multipass), never a paid server.
 
@@ -241,7 +243,10 @@ Shared fixtures live in `packages/contracts/fixtures/sensor/` (JSON) and `native
 
 ```bash
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev           # macOS portable
-cmake --preset asan && cmake --build --preset asan && ctest --preset asan
+cmake --preset asan && cmake --build --preset asan && ctest --preset asan       # BLOCKED on macOS 26.5.1 in 0B (REC-0B-08): recheck
+# Lab sanitizers (after pushing and checking out the exact SHA; Clang 18 from an empty build directory):
+ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
+  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && rm -rf build/asan && timeout 3600 sh -c "CC=clang-18 CXX=clang++-18 cmake --preset asan && cmake --build --preset asan --parallel 1 && setarch \"\$(uname -m)\" -R ctest --preset asan"; echo "exit=$?"'
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab 'hostname; uname -m; uname -r; free -h; df -h /'
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab 'cd ~/src/AgentForge && bash scripts/verify-ebpf-env.sh; echo "exit=$?"'
 # Placeholder until 1B defines it; privileged and owner-interactive only:

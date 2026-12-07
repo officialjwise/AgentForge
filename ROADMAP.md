@@ -1,8 +1,8 @@
 # AgentForge roadmap
 
-**Current phase:** **0A, Public website first (In progress).** Every later phase is **Planned**.
-**Gate to the next phase:** Phase 0B starts only after Daniel's owner design review of Phase 0A and his explicit authorization. Nothing advances automatically.
-**Last updated:** 2026-12-06
+**Current phase:** **0B, Engineering foundation (In progress).** Phase 0A is Implemented; every later phase is **Planned**.
+**Gate to the next phase:** Phase 1 starts only after Daniel approves the Phase 1 plan and explicitly authorizes 1A. Nothing advances automatically.
+**Last updated:** 2026-12-07
 
 This roadmap restates the build order and exit gates from [CLAUDE.md](CLAUDE.md) section 11 and adds the subphase split used by the implementation prompts. The detailed planning record, with concrete acceptance criteria and blocked items, is [docs/planning/roadmap.md](docs/planning/roadmap.md). The prompt for every phase and subphase is listed in [prompts/PHASE-INDEX.md](prompts/PHASE-INDEX.md).
 
@@ -22,7 +22,7 @@ The backbone order is linear. Solid arrows are the backbone; the second diagram 
 
 ```mermaid
 flowchart TD
-    P0A["0A Public website (In progress)"] --> P0B["0B Engineering foundation"]
+    P0A["0A Public website (Implemented)"] --> P0B["0B Engineering foundation (In progress)"]
     P0B --> P1["1 ForgeSensor"]
     P1 --> P2["2 ForgeForensics foundation"]
     P2 --> P3["3 Identity and control plane"]
@@ -93,8 +93,8 @@ Dependency refinements in words:
 
 | Phase | Title | Phase prompt | Status |
 |---|---|---|---|
-| 0A | Public website first | [prompts/00a-public-website-first.md](prompts/00a-public-website-first.md) | **In progress** |
-| 0B | Engineering foundation | [prompts/00-engineering-foundation.md](prompts/00-engineering-foundation.md) | Planned |
+| 0A | Public website first | [prompts/00a-public-website-first.md](prompts/00a-public-website-first.md) | **Implemented** |
+| 0B | Engineering foundation | [prompts/00-engineering-foundation.md](prompts/00-engineering-foundation.md) | **In progress** |
 | 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | Planned |
 | 2 | ForgeForensics foundation | [prompts/02-forgeforensics.md](prompts/02-forgeforensics.md) | Planned |
 | 3 | Identity and control plane | [prompts/03-identity-control-plane.md](prompts/03-identity-control-plane.md) | Planned |

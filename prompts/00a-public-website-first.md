@@ -155,7 +155,7 @@ Keep `.github/workflows/ci.yml` green (website and tokens job, dependency audit,
 
 ## 18. Acceptance criteria and definition of done
 
-The exit gate from [CLAUDE.md](../CLAUDE.md) section 11: actual build, browser and visual evidence, accessibility checks, honest availability labels, local preview and owner design review before 0B. Concretely, every item in [docs/planning/roadmap.md section 2.1](../docs/planning/roadmap.md#21-phase-0a-current) is true, with evidence.
+The exit gate from [CLAUDE.md](../CLAUDE.md) section 11: actual build, browser and visual evidence, accessibility checks, honest availability labels, local preview and owner design review before 0B. Concretely, every item in [docs/planning/roadmap.md section 2.1](../docs/planning/roadmap.md#21-phase-0a-implemented) is true, with evidence.
 
 ## 19. Review, rollback and known limitations
 

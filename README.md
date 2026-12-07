@@ -5,7 +5,7 @@
 AgentForge is a product of **J-Wise Tech Solutions**. It is private, proprietary software. All rights reserved (see [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md)).
 
 > [!IMPORTANT]
-> **Status at time of writing (2026-12-06):** Phase 0A (public website) is **In progress**. Every other module, service and product surface described in this README is **Planned**. No backend, agent runtime, sensor, forensic engine, IDE, CLI, billing system or cloud deployment exists in this repository yet. This README describes the approved target product so that every contributor works toward the same design. The authoritative engineering contract is [CLAUDE.md](CLAUDE.md).
+> **Status at time of writing (2026-12-07):** Phase 0A (public website) is **Implemented** (merged on `main`). Phase 0B (engineering foundation) is **In progress** on branch `chore/phase-0b-engineering-foundation`: the native build system, the portable ForgeSensor core with a mock event source, the sensor event contract v1 draft, the Linux environment check script and CI jobs. Every other module, service and product surface described in this README is **Planned**. No backend, agent runtime, live sensor, forensic engine, IDE, CLI, billing system or cloud deployment exists in this repository yet. This README describes the approved target product so that every contributor works toward the same design. The authoritative engineering contract is [CLAUDE.md](CLAUDE.md).
 
 ---
 
@@ -31,7 +31,7 @@ AgentForge is a product of **J-Wise Tech Solutions**. It is private, proprietary
 - [Repository layout](#-repository-layout)
 - [Local development](#-local-development)
 - [Local Linux validation lab](#-local-linux-validation-lab)
-- [Production host exclusion (Coolify VPS)](#-production-host-exclusion-coolify-vps)
+- [Coolify VPS boundary](#-coolify-vps-boundary)
 - [Quality gates](#-quality-gates)
 - [Roadmap](#-roadmap)
 - [Current status](#-current-status)
@@ -181,7 +181,7 @@ The Forge IDE and extension will open with a welcome experience of actionable ca
 
 | Module | Responsibility | Default implementation | First delivered in | Status |
 |---|---|---|---|---|
-| ForgeSensor | Native runtime acquisition, workload identity, bounded event buffering, loss and health reporting | C++20/23 userspace, C eBPF, libbpf | 1 | Planned |
+| ForgeSensor | Native runtime acquisition, workload identity, bounded event buffering, loss and health reporting | C++20/23 userspace, C eBPF, libbpf | 0B (portable core), 1 | Portable core **In progress** (0B); the rest Planned |
 | ForgeForensics | Evidence normalization, hashing and signatures, preservation, correlation, timeline, case, custody and verification | C++ native core, TypeScript API, Python investigation assistance | 2 | Planned |
 | ForgeIdentity | Users, tenants, organizations, membership, service identities, MFA, SSO, scoped authorization | Keycloak or an approved OIDC provider, TypeScript authorization | 3 | Planned |
 | ForgeCore | Own agent runtime, workflow state, context and plans, specialized agents, model adapters | Python, official provider SDKs, Temporal for durable workflows when needed | 6 | Planned |
@@ -190,7 +190,7 @@ The Forge IDE and extension will open with a welcome experience of actionable ca
 | ForgeDeploy | Build, artifact registry, environment promotions, cloud change plans, rollback | Go, Terraform, GitHub Actions, Argo CD when Kubernetes is used | 9 | Planned |
 | ForgeShield | Policy enforcement and security scans, runtime alerts, authorized incident actions | C++/Go/Python, approved scanners through adapters | 8 | Planned |
 | ForgeObserve | Traces, metrics, diagnostics, availability, billing and usage telemetry | OpenTelemetry, Prometheus, Grafana | 10 | Planned |
-| Interfaces | CLI, extension, branded editor, web, public website | TypeScript, React, Next.js, Electron/Code - OSS | 0A (website), 6F, 11, 12 | Website **In progress**, others Planned |
+| Interfaces | CLI, extension, branded editor, web, public website | TypeScript, React, Next.js, Electron/Code - OSS | 0A (website), 6F, 11, 12 | Website **Implemented**, others Planned |
 
 Every module and logical sub-module, with language, planned path, phase and owning prompt, is listed in the [module map](docs/architecture/module-map.md).
 
@@ -484,8 +484,8 @@ Every phase delivers a working vertical slice with reproducible evidence, update
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0A | Public website first (original site, concept demos, navigation, design tokens) | **In progress** |
-| 0B | Engineering foundation (SRS, ADRs, threat model, CMake, vcpkg, CI, event schema, mock fixture, Linux preflight script) | Planned |
+| 0A | Public website first (original site, concept demos, navigation, design tokens) | **Implemented** |
+| 0B | Engineering foundation (SRS, ADRs, threat model, CMake, vcpkg, CI, event schema, mock fixture, Linux preflight script) | **In progress** |
 | 1 | ForgeSensor (portable core, Linux eBPF exec/exit, file and network metadata, transport, spool, health) | Planned |
 | 2 | ForgeForensics foundation (envelope, integrity, ingestion, vault, custody, provenance, timeline, offline verifier) | Planned |
 | 3 | Identity and control plane (TypeScript API, PostgreSQL, OIDC, tenancy, authorization, evidence API) | Planned |
@@ -501,7 +501,7 @@ Every phase delivers a working vertical slice with reproducible evidence, update
 | 13 | Enterprise hardening and private release | Planned |
 | 14 | Commercial SaaS and launch readiness (website integration, docs, trust, commerce, distribution, launch) | Planned |
 
-**Owner design review of Phase 0A gates the start of Phase 0B.**
+**Daniel authorized Phase 0B on 2026-12-07. Phase 1 starts only after he approves the Phase 1 plan.**
 
 ## 📊 Current status
 
@@ -509,14 +509,13 @@ Status labels: **Planned** (approved, not started), **In progress** (work under 
 
 | Item | Status | Notes |
 |---|---|---|
-| Engineering constitution (`CLAUDE.md` Revision 2.0) | In progress | Added verbatim at the repository root in the initialization pull request |
-| Repository foundation (root config, docs, prompts, CI workflow) | In progress | Created in the initialization session; CI results are not claimed here |
-| Public website (`apps/website`) | In progress | Phase 0A. Visual, accessibility and owner design review gates are open |
-| Design tokens (`packages/ui`) | In progress | Framework-neutral CSS custom properties and typed export |
-| Phase 0A owner design review | Planned | Required before Phase 0B starts |
+| Engineering constitution (`CLAUDE.md` Revision 2.0) | Implemented | At the repository root |
+| Repository foundation (root config, docs, prompts, CI workflow) | Implemented | Hosted CI has not run: GitHub Actions cannot start in this repository yet |
+| Public website (`apps/website`) | Implemented | Phase 0A, merged on `main`; the owner reports it is deployed on Vercel from a separate repository |
+| Design tokens (`packages/ui`) | Implemented | Framework-neutral CSS custom properties and typed export |
 | Local Linux lab (`agentforge-lab`) | Operational (environment only) | Validated per owner-provided transcripts, 2026-12-06. Not product evidence |
-| Native foundation, CMake, `scripts/verify-ebpf-env.sh` | Planned | Phase 0B |
-| ForgeSensor, ForgeForensics, ForgeIdentity, ForgeRuntime, ForgeMCP, ForgeCore, ForgeShield, ForgeDeploy, ForgeObserve | Planned | Phases 1 to 10 |
+| Native foundation, CMake, `scripts/verify-ebpf-env.sh`, sensor contract v1, ForgeSensor portable core | In progress | Phase 0B: built and tested on the Mac and in the lab; pull request open until hosted CI passes. No BPF program exists |
+| ForgeSensor (beyond the portable core), ForgeForensics, ForgeIdentity, ForgeRuntime, ForgeMCP, ForgeCore, ForgeShield, ForgeDeploy, ForgeObserve | Planned | Phases 1 to 10 |
 | CLI, Forge Web, VS Code extension, Forge IDE | Planned | Phases 6F, 11, 12 |
 | Commerce, customer portal, public docs, signed downloads | Planned | Phase 14. No live billing or public release without owner approval |
 | x86-64 live eBPF, CO-RE relocation, BPF LSM enforcement, nested virtualization | Not verified | Must not be claimed until tested in an approved environment |

@@ -6,6 +6,71 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 0B: engineering foundation (2026-12-07)
+
+Delivered on branch `chore/phase-0b-engineering-foundation`. Commands, commits and exit codes for
+every result below are in `docs/evidence/phase-0b/README.md`.
+
+Added
+
+- `packages/contracts`: the sensor process event contract v1 (draft JSON Schema), its TypeScript
+  types, synthetic JSON Lines fixtures (valid, minor-version and 26 invalid cases) and the shared
+  `expectations.json`. The C++ and TypeScript readers are both checked against it.
+- Contract drift check (`test/contract-compat.test.ts`, NFR-EVD-001). Released versions are frozen
+  snapshots with pinned canonical SHA-256 values. Within a major version, only annotations and new
+  optional fields may change. 78 contract tests pass on the Mac.
+- Native build foundation: root CMake project (C++20, no extensions, no named modules), presets
+  `dev`, `asan`, `tsan`, `release`, `ci-linux` and `linux-integration`, vcpkg manifest at a pinned
+  baseline (GoogleTest 1.18.0, nlohmann-json 3.12.0), clang-format and clang-tidy configuration,
+  and VS Code recommendations, tasks and a CodeLLDB launch configuration.
+- `native/forge-sensor` portable core: process event types with a PID-reuse-safe process key, the
+  `EventSource` interface, a bounded fixture loader with stable error codes, and a deterministic
+  `MockEventSource`. 31 GoogleTest tests.
+- `scripts/verify-ebpf-env.sh`: a read-only inventory of the portable and eBPF build
+  prerequisites, plus an explicit lab-only `--generate-vmlinux` mode (not run). Its tests:
+  181 checks on the Mac (Bash 3.2); 180 in the lab (Bash 5.2), where shellcheck is skipped.
+- `scripts/check-licenses.mjs` and `scripts/license-policy.json`: the dependency license check
+  for the npm inventory and the vcpkg SPDX documents (FR-SEC-004), with 10 tests.
+- CI jobs: `licenses`, `native-format`, `native-lint`, `native-linux` (GCC 13 and Clang 18,
+  warnings as errors, native SBOM upload), `native-sanitizers` (ASan with UBSan, TSan),
+  `native-linux-integration-compile` and `verify-ebpf-env`. A manual-dispatch `native-macos`
+  workflow. Every action is pinned by commit SHA.
+- Documentation: SRS 0.2, ADR-0006 to ADR-0009 Phase 0B records, threat model 0.2, support matrix,
+  updated Linux validation and development guides, `native/forge-sensor/README.md`, third-party
+  notices, decision records DEC-0B-01 to DEC-0B-13 and reconciliations REC-0B-01 to REC-0B-11,
+  the evidence record, the 0B handoff and the Phase 1 plan for owner approval.
+- Prompts: the lab source transfer, lab build environment and lab inventory updated in every
+  prompt that uses the lab; prompts 01 and 01a to 01d aligned with the delivered foundation
+  (files, presets, drift-check steps, license policy, Mac sanitizer block, lab commands).
+
+Verified
+
+- Mac (macOS 26.5.1, Apple Clang 17): `dev` and `release` presets build with 0 warnings and pass
+  31 of 31 tests.
+- `agentforge-lab` (Ubuntu 24.04.5, `aarch64`), commits `6a2e88a` and `5ea4878` (the last code
+  commit), non-root, one build job: `ci-linux` with GCC 13.3.0 and Clang 18.1.3,
+  `linux-integration`, `asan` and `tsan` pass 31 of 31 tests each, with 0 warnings and no
+  sanitizer report. These are portable tests and Linux
+  compile-only checks. No BPF program was built, loaded or attached.
+
+Fixed
+
+- Clang configure failure with CMake 3.28: C++20 module scanning required `clang-scan-deps`,
+  which the lab and the CI Clang packages lack. Module scanning is now off (DEC-0B-07).
+- Broken Markdown anchors in `README.md`, `docs/planning/roadmap.md` and
+  `prompts/00a-public-website-first.md`.
+
+Not included and known limitations
+
+- No eBPF program, kernel collection or live evidence: those start in Phase 1B. No service,
+  database or credential.
+- Hosted CI has not run: every GitHub Actions run so far ended in `startup_failure`, an
+  organization setting the owner must fix (REC-0A-11).
+- Mac `asan` and `tsan` are blocked by a sanitizer runtime fault on macOS 26.5.1 (REC-0B-08).
+- The license check fails until the owner decides the three pending exceptions (MPL-2.0 and
+  LGPL-3.0-or-later).
+- The secret scan is pattern based; a dedicated scanner awaits an owner decision (AR-0B-01).
+
 ### Phase 0A: public website and repository initialization (2026-12-06)
 
 Added

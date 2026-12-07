@@ -4,6 +4,7 @@
 |---|---|
 | Status | Proposed (owner and legal review required) |
 | Date | 2026-12-06 |
+| Updated | 2026-12-07: Phase 0B record (license policy check, first inventory); status unchanged until owner and legal review |
 | Deciders | Daniel Amoako Kodua (product owner); legal reviewer to be appointed by the owner; proposed by the Claude Code initialization session |
 | Finalize in | Phase 0B for the repository license and dependency policy; Phase 12A for the Code - OSS fork |
 | Related | [`LICENSE`](../../LICENSE), [`LICENSING.md`](../../LICENSING.md), [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md); [ADR-0006](ADR-0006-polyglot-stack.md); [ADR-0011](ADR-0011-release-distribution-and-signing.md); [SRS-AF-001](../srs/SRS-AF-001.md) CON-001, CON-007, CON-008, FR-IDE-001, FR-EXT-003, FR-SEC-004 |
@@ -39,7 +40,7 @@ Specific licensing questions:
 | Source-available, non-commercial or paid | BSL, SSPL, commercial SDKs | Owner approval required before adoption |
 | Unknown or missing license | | Not allowed |
 
-CI runs a license inventory check that fails on an unapproved license (FR-SEC-004). Each new dependency is justified in its PR.
+CI runs a license inventory check that fails on an unapproved license (FR-SEC-004). Each new dependency is justified in its PR. Since Phase 0B the check is `scripts/check-licenses.mjs` with the policy in `scripts/license-policy.json` (see the Phase 0B record).
 
 ### 3. eBPF program license
 
@@ -82,9 +83,18 @@ The AgentForge name and marks are provisional until the owner approves the brand
 - Some popular extensions will be unavailable in Forge IDE; documentation must say so.
 - The eBPF license decision may constrain which helpers can be used if a non-GPL-compatible string is chosen.
 
+## Phase 0B record (2026-12-07)
+
+- **Policy enforcement.** `scripts/check-licenses.mjs` applies section 2 to the pnpm inventory (`pnpm licenses list --json`) and to the SPDX documents vcpkg writes for native ports. The allowed identifiers are 0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC-BY-4.0, CC0-1.0, ISC, MIT, OFL-1.1 and Zlib; four of them (0BSD, BlueOak-1.0.0, CC-BY-4.0, CC0-1.0) are not named in section 2 and await owner confirmation. Any other license needs an exception that names the package and the exact license and has `status: approved` with approver and date. Unknown licenses never pass. CI job `licenses` runs it; `native-linux` checks the native ports ([Phase 0B evidence](../evidence/phase-0b/README.md)).
+- **First inventory (Mac, 2026-12-07).** 405 npm packages: MIT 340, Apache-2.0 25, ISC 14, BSD-2-Clause 9, MPL-2.0 4, BlueOak-1.0.0 4, BSD-3-Clause 4, OFL-1.1 2, LGPL-3.0-or-later 1, CC-BY-4.0 1, CC0-1.0 1. Native ports: GoogleTest BSD-3-Clause, nlohmann-json MIT, vcpkg-cmake MIT, vcpkg-cmake-config MIT.
+- **Awaiting owner approval** (weak copyleft, all brought in by Phase 0A): axe-core and @axe-core/playwright (MPL-2.0, website tests only), lightningcss (MPL-2.0, Tailwind CSS build engine) and `@img/sharp-libvips-*` (LGPL-3.0-or-later, optional Next.js image binaries that the website does not use). Until approved, the `licenses` job fails by design.
+- **Native dependencies in 0B.** GoogleTest is linked only into the test executable; nlohmann-json is a header-only library compiled into `agentforge_sensor`. Build tools are not distributed: LLVM and Clang (Apache-2.0 WITH LLVM-exception), GCC (GPL-3.0-or-later; its runtime libraries carry the GCC Runtime Library Exception), CMake (BSD-3-Clause), Ninja (Apache-2.0), vcpkg (MIT), ShellCheck (GPL-3.0, used as a tool only).
+- **Phase 1B review needed before linking:** libbpf (LGPL-2.1 OR BSD-2-Clause; the BSD-2-Clause option is the expected choice) and libelf from elfutils (GPL-2.0-or-later OR LGPL-3.0-or-later). Neither is linked in 0B.
+- **Notices.** `THIRD_PARTY_NOTICES.md` is maintained by hand from the inventory. The CI artifacts `license-inventory` and `native-dependency-sbom-spdx` are the machine-readable inventories; generating the notices file is deferred to the first distributable artifact.
+
 ## Follow-ups
 
-- Phase 0B: dependency and license policy document; CI license inventory; `THIRD_PARTY_NOTICES.md` generation approach.
+- Phase 0B (done on branch `chore/phase-0b-engineering-foundation`): license policy check in CI and the notices approach (section above). Owner approval of three exceptions is pending.
 - Phase 1B: confirm the eBPF license string with the owner before merging kernel-side code beyond provisional status.
 - Phase 11B: extension registry decision and publishing terms review.
 - Phase 12A: upstream pin, patch queue, vendoring ADR, branding audit, notices packaging.

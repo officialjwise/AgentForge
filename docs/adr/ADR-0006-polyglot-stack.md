@@ -4,6 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 2026-12-06 |
+| Updated | 2026-12-07: Phase 0B record (verified toolchain); status unchanged until the owner confirms |
 | Deciders | Daniel Amoako Kodua (product owner); proposed by the Claude Code initialization session |
 | Finalize in | Phase 0B (engineering foundation) |
 | Related | [`CLAUDE.md`](../../CLAUDE.md) sections 3, 4 and 12; [ADR-0003](ADR-0003-monorepo-and-package-management.md); [ADR-0004](ADR-0004-public-website-stack.md); [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md); [SRS-AF-001](../srs/SRS-AF-001.md) CON-006, CON-007, FR-SEC-004 |
@@ -71,9 +72,37 @@ Language boundary rules:
 - Cross-language contract tests are mandatory, which adds work in every phase.
 - Running the full stack at once may exceed the workstation's memory. Mitigation: never require all modules simultaneously; Docker Compose profiles per phase.
 
+## Phase 0B record (2026-12-07)
+
+Toolchain versions observed and used in Phase 0B ([Phase 0B evidence](../evidence/phase-0b/README.md)):
+
+| Tool | Mac (macOS 26.5.1, arm64) | Lab (`agentforge-lab`, Ubuntu 24.04.5, aarch64) | Hosted CI (`ubuntu-24.04`, x86-64) |
+|---|---|---|---|
+| C++ compilers | Apple clang 17.0.0 (clang-1700.3.19.1) | GCC 13.3.0, Clang 18.1.3 | `g++-13` and `clang-18` from apt (configured; no run has started, REC-0A-11) |
+| CMake | 4.0.3 | 3.28.3 | runner image version |
+| Ninja | 1.13.2 (Homebrew) | 1.11.1 | `ninja-build` from apt |
+| vcpkg | tool 2026-11-30, checkout at the baseline | tool 2026-11-30, shallow fetch of the baseline | composite action fetches the baseline |
+| `builtin-baseline` | `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31` | same | same |
+| GoogleTest | 1.18.0 (vcpkg) | 1.18.0 (vcpkg) | 1.18.0 (vcpkg) |
+| nlohmann-json | 3.12.0, port version 2 (vcpkg) | same | same |
+| vcpkg helper ports | vcpkg-cmake 2026-11-09, vcpkg-cmake-config 2026-07-21 | same | same |
+| clang-format, clang-tidy | 18.1.8 (Homebrew `llvm@18`, keg-only) | not installed (DEC-0B-06) | `clang-format-18`, `clang-tidy-18` from apt |
+| Node.js, pnpm | 22.23.5, 10.28.0 | not installed | `.nvmrc`, `packageManager` |
+| Contracts tooling | Ajv 8.20.0, Vitest 5.1.2, TypeScript 6.0.3, @types/node 22.20.7 | | same lockfile |
+| ShellCheck | 0.12.0 | not installed | apt (or the runner's copy) |
+
+Decisions recorded with this ADR:
+
+- **C++ baseline.** `CMAKE_CXX_STANDARD 20`, required, compiler extensions off; `cmake_minimum_required(VERSION 3.28)`, the lowest CMake verified on any build host (the lab's 3.28.3); `CMakePresets.json` schema version 8, which CMake 3.28 reads. A C++23 feature needs a recorded check on Apple Clang, GCC 13 and Clang 18 first (CON-018). C++20 named modules are not used and module scanning is off (DEC-0B-07).
+- **Warning set.** `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual -Wcast-align -Wdouble-promotion -Wformat=2 -Wimplicit-fallthrough`, with `-Werror` when `AGENTFORGE_WERROR=ON` (CI and the `ci-linux` preset). GCC 13 and Clang 18 produced no warning on the 0B code.
+- **Presets.** `dev`, `asan` (address and undefined), `tsan`, `release`, `ci-linux` (Linux, warnings as errors) and `linux-integration` (Linux, checks the eBPF build prerequisites and adds no BPF target), with matching build and test presets. Fuzzing is off until Phase 1A adds the first target.
+- **Formatting and linting.** `.clang-format` and `.clang-tidy` are pinned to LLVM 18 (DEC-0B-08).
+- **Dependencies.** vcpkg manifest mode with one baseline everywhere (DEC-0B-03). 0B depends only on GoogleTest (tests) and nlohmann-json (fixture parsing); no OpenSSL, libbpf or benchmark library yet. Licenses follow [ADR-0009](ADR-0009-proprietary-licensing-and-code-oss-upstream.md) section 2, checked by `scripts/check-licenses.mjs` (DEC-0B-10).
+- **Cross-language contracts.** `packages/contracts` holds the JSON Schemas and fixtures that C++ and TypeScript both read in place; parity is tested through one shared `expectations.json`.
+
 ## Follow-ups
 
-- Phase 0B: create the CMake presets, vcpkg manifest, initial `packages/contracts` layout, CI jobs per language present at that time, and a dependency and license policy document. Verify and pin tool versions.
+- Phase 0B (done on branch `chore/phase-0b-engineering-foundation`): CMake presets, vcpkg manifest, `packages/contracts`, native CI jobs, license policy check and verified tool versions (section above).
 - Phase 3A: confirm NestJS with Fastify after a spike, pin Node.js LTS for services.
 - Phase 6: confirm the Python version and uv workflow; decide on Temporal adoption.
 - Every phase: record version selections and license reviews in the phase handoff and, when material, in an ADR.
