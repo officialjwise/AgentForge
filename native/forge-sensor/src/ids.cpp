@@ -108,17 +108,18 @@ std::string BootId::to_string() const {
 
 std::size_t std::hash<agentforge::sensor::BootId>::operator()(
     const agentforge::sensor::BootId& id) const noexcept {
-  std::uint64_t hash = agentforge::sensor::kFnvOffset;
+  // Not named "hash": GCC's -Wshadow flags a local that shadows the enclosing std::hash.
+  std::uint64_t digest = agentforge::sensor::kFnvOffset;
   for (const auto byte : id.bytes()) {
-    hash = agentforge::sensor::fnv_mix(hash, byte);
+    digest = agentforge::sensor::fnv_mix(digest, byte);
   }
-  return static_cast<std::size_t>(hash);
+  return static_cast<std::size_t>(digest);
 }
 
 std::size_t std::hash<agentforge::sensor::ProcessKey>::operator()(
     const agentforge::sensor::ProcessKey& key) const noexcept {
-  std::uint64_t hash = std::hash<agentforge::sensor::BootId>{}(key.boot_id);
-  hash = agentforge::sensor::fnv_mix(hash, key.pid);
-  hash = agentforge::sensor::fnv_mix(hash, key.start_time_ns);
-  return static_cast<std::size_t>(hash);
+  std::uint64_t digest = std::hash<agentforge::sensor::BootId>{}(key.boot_id);
+  digest = agentforge::sensor::fnv_mix(digest, key.pid);
+  digest = agentforge::sensor::fnv_mix(digest, key.start_time_ns);
+  return static_cast<std::size_t>(digest);
 }
