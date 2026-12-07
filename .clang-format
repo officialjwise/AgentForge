@@ -1,0 +1,22 @@
+# clang-format configuration for AgentForge native code.
+# Pinned to clang-format major version 18: CI runs clang-format-18, and on macOS use Homebrew
+# llvm@18 (see DEVELOPMENT.md). Output differs between major versions, so do not format with
+# another version.
+---
+Language: Cpp
+BasedOnStyle: Google
+ColumnLimit: 100
+DerivePointerAlignment: false
+PointerAlignment: Left
+InsertBraces: true
+IncludeBlocks: Regroup
+IncludeCategories:
+  # C++ standard library
+  - Regex: "^<[a-z_]+>$"
+    Priority: 1
+  # Third-party libraries
+  - Regex: "^<"
+    Priority: 2
+  # AgentForge headers
+  - Regex: '^"'
+    Priority: 3

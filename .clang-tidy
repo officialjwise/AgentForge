@@ -1,0 +1,33 @@
+# clang-tidy configuration for AgentForge native code (clang-tidy 18, as pinned in CI).
+#
+# Enabled groups: bugprone, cert, clang-analyzer, cppcoreguidelines, modernize, performance and
+# readability. Disabled checks and why:
+#   bugprone-easily-swappable-parameters: flags every (line, field, code) helper; argument order
+#     is covered by tests and review instead.
+#   cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers: parsing code uses base 10 and
+#     fixed UUID offsets; contract limits are named constants in event.hpp.
+#   cppcoreguidelines-pro-bounds-constant-array-index: flags all indexing with a variable and
+#     pushes .at(), which throws, against the no-exceptions-across-boundaries rule. Indexes are
+#     bounded by the loop or checked explicitly.
+#   modernize-use-trailing-return-type: style preference, not a defect.
+#   readability-identifier-length: short names such as `id` and loop indexes are clear here.
+# Tests add their own exceptions in native/forge-sensor/tests/.clang-tidy.
+---
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  cppcoreguidelines-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length,
+  -readability-magic-numbers
+WarningsAsErrors: "*"
+HeaderFilterRegex: ".*/native/.*"
+FormatStyle: file

@@ -1,0 +1,89 @@
+{
+  "version": 8,
+  "cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+    },
+    {
+      "name": "dev",
+      "displayName": "dev: Debug, portable",
+      "description": "Default for local work. Needs VCPKG_ROOT (see DEVELOPMENT.md).",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "asan",
+      "displayName": "asan: Debug with AddressSanitizer and UndefinedBehaviorSanitizer",
+      "inherits": "dev",
+      "cacheVariables": { "AGENTFORGE_SANITIZE": "address;undefined" }
+    },
+    {
+      "name": "tsan",
+      "displayName": "tsan: Debug with ThreadSanitizer",
+      "inherits": "dev",
+      "cacheVariables": { "AGENTFORGE_SANITIZE": "thread" }
+    },
+    {
+      "name": "release",
+      "displayName": "release: Release, portable",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "ci-linux",
+      "displayName": "ci-linux: dev with warnings as errors (Linux)",
+      "inherits": "dev",
+      "cacheVariables": { "AGENTFORGE_WERROR": "ON" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
+      "name": "linux-integration",
+      "displayName": "linux-integration: Debug with eBPF prerequisite checks (Linux)",
+      "description": "Fails closed unless Clang with the BPF target, libbpf and libelf are present. Phase 0B builds the portable targets only.",
+      "inherits": "dev",
+      "cacheVariables": { "AGENTFORGE_ENABLE_EBPF": "ON" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev", "configurePreset": "dev" },
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "ci-linux", "configurePreset": "ci-linux" },
+    { "name": "linux-integration", "configurePreset": "linux-integration" }
+  ],
+  "testPresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    { "name": "dev", "inherits": "base", "configurePreset": "dev" },
+    {
+      "name": "asan",
+      "inherits": "base",
+      "configurePreset": "asan",
+      "environment": {
+        "ASAN_OPTIONS": "strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1",
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+      }
+    },
+    {
+      "name": "tsan",
+      "inherits": "base",
+      "configurePreset": "tsan",
+      "environment": { "TSAN_OPTIONS": "halt_on_error=1:second_deadlock_stack=1" }
+    },
+    { "name": "release", "inherits": "base", "configurePreset": "release" },
+    { "name": "ci-linux", "inherits": "base", "configurePreset": "ci-linux" },
+    { "name": "linux-integration", "inherits": "base", "configurePreset": "linux-integration" }
+  ]
+}

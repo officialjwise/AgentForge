@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "forge_sensor_tests (dev, CodeLLDB)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/dev/native/forge-sensor/forge_sensor_tests",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "native: build dev"
+    }
+  ]
+}

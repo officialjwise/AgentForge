@@ -17,6 +17,12 @@
     "**/playwright-report": true,
     "pnpm-lock.yaml": true
   },
+  "cmake.useCMakePresets": "always",
+  "cmake.configureOnOpen": false,
+  "[cpp]": {
+    "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
+    "editor.formatOnSave": false
+  },
   "C_Cpp.intelliSenseEngine": "disabled",
   "clangd.arguments": [
     "--compile-commands-dir=${workspaceFolder}/build/dev",

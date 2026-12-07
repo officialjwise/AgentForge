@@ -1,0 +1,64 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "native: configure dev",
+      "type": "shell",
+      "command": "cmake --preset dev",
+      "problemMatcher": []
+    },
+    {
+      "label": "native: build dev",
+      "type": "shell",
+      "command": "cmake --build --preset dev",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "native: test dev",
+      "type": "shell",
+      "command": "ctest --preset dev",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "native: configure asan",
+      "type": "shell",
+      "command": "cmake --preset asan",
+      "problemMatcher": []
+    },
+    {
+      "label": "native: build asan",
+      "type": "shell",
+      "command": "cmake --build --preset asan",
+      "group": "build",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "native: test asan",
+      "type": "shell",
+      "command": "ctest --preset asan",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "native: format check (clang-format 18)",
+      "type": "shell",
+      "command": "clang-format --dry-run --Werror $(git ls-files 'native/*.cpp' 'native/*.hpp')",
+      "problemMatcher": []
+    },
+    {
+      "label": "contracts: test",
+      "type": "shell",
+      "command": "pnpm --filter @agentforge/contracts test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "scripts: verify-ebpf-env (default mode)",
+      "type": "shell",
+      "command": "bash scripts/verify-ebpf-env.sh",
+      "problemMatcher": []
+    }
+  ]
+}
