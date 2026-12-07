@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <fstream>
 #include <ios>
 #include <limits>
@@ -10,7 +11,6 @@
 #include <string_view>
 
 #include <sys/timex.h>
-#include <time.h>
 
 namespace agentforge::sensor::linux_adapter {
 namespace {

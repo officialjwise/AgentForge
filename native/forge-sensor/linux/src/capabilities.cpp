@@ -68,9 +68,9 @@ std::optional<std::uint64_t> parse_hex_mask(std::string_view text) {
     if (character >= '0' && character <= '9') {
       digit = static_cast<std::uint64_t>(character - '0');
     } else if (character >= 'a' && character <= 'f') {
-      digit = static_cast<std::uint64_t>(character - 'a' + 10);
+      digit = static_cast<std::uint64_t>(character - 'a') + 10U;
     } else if (character >= 'A' && character <= 'F') {
-      digit = static_cast<std::uint64_t>(character - 'A' + 10);
+      digit = static_cast<std::uint64_t>(character - 'A') + 10U;
     } else {
       return std::nullopt;
     }

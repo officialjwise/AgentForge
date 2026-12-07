@@ -324,6 +324,46 @@ The owner ran a narrow out-of-repo eBPF experiment (`~/agentforge-lab-tests/ebpf
 
 Still unverified in the lab: CO-RE relocation, x86-64 live support, active BPF LSM enforcement, other hooks, load and long-running tests, nested virtualization, full product integration and production readiness.
 
+### 9.8 ForgeSensor live runs and the two-terminal demonstration (Phase 1B)
+
+The automated live runs (smoke, overflow, signal, kill, attach failure) and their pass criteria are in [docs/operations/linux-validation.md section 11.6](docs/operations/linux-validation.md#116-phase-1b-live-runs-authorized-lab-only). Build the `linux-integration` preset of the exact commit first (non-root, one job).
+
+The **owner demonstration** shows ForgeSensor's own C++ engine printing live kernel process events while you run ordinary commands. It needs two SSH terminals on the Mac. Everything runs as your non-root user except the one `sudo setpriv` loader command and the read-only `bpftool` check, where you type the password yourself.
+
+**Terminal 2 (workload shell), first:**
+
+```bash
+ssh -t agentforge-lab
+# A shell in its own transient cgroup; only this cgroup will be observed.
+systemd-run --user --scope --unit=af-demo bash
+echo "/sys/fs/cgroup$(cut -d: -f3 /proc/$$/cgroup)"   # copy this path; also note: echo $$
+```
+
+**Terminal 1 (sensor):**
+
+```bash
+ssh -t agentforge-lab
+cd ~/src/AgentForge
+sudo -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+  --inh-caps=-all,+bpf,+perfmon --ambient-caps=-all,+bpf,+perfmon --bounding-set=-all,+bpf,+perfmon \
+  -- build/linux-integration/native/forge-sensor/linux/forge_sensor_smoke \
+  --confirm-host agentforge-lab --cgroup-path <path from terminal 2> \
+  --workload-id owner-demo --format pretty --duration-s 600
+```
+
+The header shows the host, kernel, architecture, boot ID, `source=live_kernel`, the effective capabilities (`cap_perfmon,cap_bpf`), the cgroup allowlist and both hooks `attached`.
+
+**Terminal 2:** run ordinary commands, for example `ls /`, `id`, `date`, `sleep 2`, `sh -c 'exit 7'`, `bash -c 'true; false'`, `/bin/true`. Each external command produces an `EXEC` line and an `EXIT` line in terminal 1 with `[live_kernel]`, a sequence number (`#n`, contiguous), the PID, the parent PID (your shell), UID, command name, the cgroup ID, the process start time and `mono_ns`, a UTC time with its uncertainty, and for exits the decoded status (`exited(7)` for `sh -c 'exit 7'`). Shell builtins (`echo`, `cd`) start no process and show nothing. Commands in terminal 1 or any other shell are outside the allowlist and never appear; the kernel only counts them as filtered.
+
+**Stop and verify (terminal 1):** press Ctrl-C. The sensor detaches, prints its final health with the kernel counters and their reconciliation, and reports the BPF descriptors left in the process (0). Then check that nothing stayed loaded:
+
+```bash
+sudo bpftool prog show | grep -c ' name af_'    # expect 0
+sudo bpftool map show | grep -c ' name af_'     # expect 0
+```
+
+Exit the shell in terminal 2 (`exit`), which ends the `af-demo` scope. Paste both terminals' output back into the session: Claude Code records your participation as an owner demonstration, separate from the automated run evidence, with the commit SHA and the observed values.
+
 ## 10. Local-to-Linux workflow
 
 Git is the only synchronization mechanism between the Mac and the lab. The guest holds **no GitHub credential**: the Mac pushes the exact commit over the existing SSH alias into a bare repository in the guest, `~/src/AgentForge.git`. The lab checkout `~/src/AgentForge` fetches from that bare repository (owner decision 3, DEC-0B-04).

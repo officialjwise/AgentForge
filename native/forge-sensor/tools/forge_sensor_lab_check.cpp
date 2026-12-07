@@ -5,7 +5,9 @@
 //          [--manifest <file>] [--control-manifest <file>] [--scan <file>]... --forbid <marker>...
 // Exit 0 when every check passes, 1 when any fails, 2 on a usage or input error.
 
+#include <algorithm>
 #include <cstddef>
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -33,110 +35,138 @@ std::optional<std::string> read_file(const std::string& path) {
   return text;
 }
 
-}  // namespace
+struct Arguments {
+  std::string mode;
+  std::string summary;
+  std::string events;
+  std::string health;
+  std::string expect;
+  std::string manifest;
+  std::string control_manifest;
+  std::vector<std::string> scan;
+  std::vector<std::string> forbid;
+};
 
-int main(int argc, char** argv) {
-  using agentforge::sensor::lab::LabInputs;
-  const std::span<char*> arguments(argv, static_cast<std::size_t>(argc));
-  std::string mode_text;
-  std::string summary_path;
-  std::string events_path;
-  std::string health_path;
-  std::string expect_path;
-  std::string manifest_path;
-  std::string control_path;
-  std::vector<std::string> scan_paths;
-  LabInputs inputs;
-  for (std::size_t index = 1; index < arguments.size(); ++index) {
+/// Parses "--name value" pairs. Returns false (after printing why) on a usage error.
+bool parse_arguments(std::span<char*> arguments, Arguments& out) {
+  const std::vector<std::pair<std::string_view, std::string*>> single{
+      {"--mode", &out.mode},
+      {"--summary", &out.summary},
+      {"--events", &out.events},
+      {"--health", &out.health},
+      {"--expect", &out.expect},
+      {"--manifest", &out.manifest},
+      {"--control-manifest", &out.control_manifest}};
+  for (std::size_t index = 1; index < arguments.size(); index += 2) {
     const std::string_view name{arguments[index]};
     if (index + 1 >= arguments.size()) {
       std::cerr << "forge_sensor_lab_check: " << name << " needs a value\n";
-      return 2;
-    }
-    const std::string value{arguments[++index]};
-    if (name == "--mode") {
-      mode_text = value;
-    } else if (name == "--summary") {
-      summary_path = value;
-    } else if (name == "--events") {
-      events_path = value;
-    } else if (name == "--health") {
-      health_path = value;
-    } else if (name == "--expect") {
-      expect_path = value;
-    } else if (name == "--manifest") {
-      manifest_path = value;
-    } else if (name == "--control-manifest") {
-      control_path = value;
-    } else if (name == "--scan") {
-      scan_paths.push_back(value);
-    } else if (name == "--forbid") {
-      inputs.forbidden_markers.push_back(value);
-    } else {
-      std::cerr << "forge_sensor_lab_check: unknown option " << name << "\n";
-      return 2;
-    }
-  }
-  const auto mode = agentforge::sensor::lab::parse_mode(mode_text);
-  if (!mode || summary_path.empty() || events_path.empty() || health_path.empty() ||
-      expect_path.empty()) {
-    std::cerr << "forge_sensor_lab_check: --mode, --summary, --events, --health and --expect are "
-                 "required\n";
-    return 2;
-  }
-  inputs.mode = *mode;
-
-  auto load = [&](const std::string& path, std::string& into) {
-    auto text = read_file(path);
-    if (!text) {
-      std::cerr << "forge_sensor_lab_check: cannot read " << path << "\n";
       return false;
     }
-    into = std::move(*text);
-    inputs.scanned.emplace_back(path, into);
-    return true;
-  };
+    std::string value{arguments[index + 1]};
+    const auto match = std::find_if(single.begin(), single.end(),
+                                    [&](const auto& option) { return option.first == name; });
+    if (match != single.end()) {
+      *match->second = std::move(value);
+    } else if (name == "--scan") {
+      out.scan.push_back(std::move(value));
+    } else if (name == "--forbid") {
+      out.forbid.push_back(std::move(value));
+    } else {
+      std::cerr << "forge_sensor_lab_check: unknown option " << name << "\n";
+      return false;
+    }
+  }
+  if (out.mode.empty() || out.summary.empty() || out.events.empty() || out.health.empty() ||
+      out.expect.empty()) {
+    std::cerr << "forge_sensor_lab_check: --mode, --summary, --events, --health and --expect are "
+                 "required\n";
+    return false;
+  }
+  return true;
+}
+
+/// Reads a file into `into` and records it for the privacy scan.
+bool load(agentforge::sensor::lab::LabInputs& inputs, const std::string& path, std::string& into) {
+  auto text = read_file(path);
+  if (!text) {
+    std::cerr << "forge_sensor_lab_check: cannot read " << path << "\n";
+    return false;
+  }
+  into = std::move(*text);
+  inputs.scanned.emplace_back(path, into);
+  return true;
+}
+
+/// Loads every input named by the arguments. Returns false (after printing why) on an input error.
+bool load_inputs(const Arguments& arguments, agentforge::sensor::lab::LabInputs& inputs) {
+  const auto mode = agentforge::sensor::lab::parse_mode(arguments.mode);
+  if (!mode) {
+    std::cerr << "forge_sensor_lab_check: unknown mode " << arguments.mode << "\n";
+    return false;
+  }
+  inputs.mode = *mode;
+  inputs.forbidden_markers = arguments.forbid;
   std::string expect_text;
-  if (!load(summary_path, inputs.summary_text) || !load(events_path, inputs.events_text) ||
-      !load(health_path, inputs.health_text) || !load(expect_path, expect_text)) {
-    return 2;
+  if (!load(inputs, arguments.summary, inputs.summary_text) ||
+      !load(inputs, arguments.events, inputs.events_text) ||
+      !load(inputs, arguments.health, inputs.health_text) ||
+      !load(inputs, arguments.expect, expect_text)) {
+    return false;
   }
   auto expectations = agentforge::sensor::lab::parse_expectations(expect_text);
   if (!expectations) {
     std::cerr << "forge_sensor_lab_check: " << expectations.error().message << "\n";
-    return 2;
+    return false;
   }
   inputs.expectations = expectations.value();
-  if (!manifest_path.empty()) {
+  if (!arguments.manifest.empty()) {
     std::string manifest_text;
     std::string control_text;
-    if (!load(manifest_path, manifest_text) ||
-        (!control_path.empty() && !load(control_path, control_text))) {
-      return 2;
+    if (!load(inputs, arguments.manifest, manifest_text) ||
+        (!arguments.control_manifest.empty() &&
+         !load(inputs, arguments.control_manifest, control_text))) {
+      return false;
     }
     auto manifest = agentforge::sensor::lab::parse_manifest(manifest_text + "\n" + control_text);
     if (!manifest) {
       std::cerr << "forge_sensor_lab_check: " << manifest.error().message << "\n";
-      return 2;
+      return false;
     }
     inputs.manifest = manifest.value();
   }
-  for (const auto& path : scan_paths) {
+  for (const auto& path : arguments.scan) {
     std::string text;
-    if (!load(path, text)) {
-      return 2;
+    if (!load(inputs, path, text)) {
+      return false;
     }
   }
+  return true;
+}
 
-  const auto result = agentforge::sensor::lab::check_lab_run(inputs);
-  for (const auto& name : result.passed) {
-    std::cout << "PASS " << name << "\n";
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    Arguments arguments;
+    agentforge::sensor::lab::LabInputs inputs;
+    if (!parse_arguments(std::span<char*>(argv, static_cast<std::size_t>(argc)), arguments) ||
+        !load_inputs(arguments, inputs)) {
+      return 2;
+    }
+    const auto result = agentforge::sensor::lab::check_lab_run(inputs);
+    for (const auto& name : result.passed) {
+      std::cout << "PASS " << name << "\n";
+    }
+    for (const auto& name : result.failed) {
+      std::cout << "FAIL " << name << "\n";
+    }
+    std::cout << (result.ok() ? "LAB CHECK PASSED" : "LAB CHECK FAILED") << " ("
+              << result.passed.size() << " passed, " << result.failed.size() << " failed, mode "
+              << arguments.mode << ")\n";
+    return result.ok() ? 0 : 1;
+  } catch (const std::exception& error) {
+    std::cerr << "forge_sensor_lab_check: " << error.what() << "\n";
+    return 2;
   }
-  for (const auto& name : result.failed) {
-    std::cout << "FAIL " << name << "\n";
-  }
-  std::cout << (result.ok() ? "LAB CHECK PASSED" : "LAB CHECK FAILED") << " ("
-            << result.passed.size() << " passed, " << result.failed.size() << " failed, mode "
-            << mode_text << ")\n";
-  return result.ok() ? 0 : 1;
 }

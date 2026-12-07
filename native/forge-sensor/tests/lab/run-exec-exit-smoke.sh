@@ -121,6 +121,7 @@ watcher_pid=""
 cleanup() {
   # Release a workload still waiting at the gate, stop the watcher, remove the FIFO. Outputs stay.
   if [[ -n "$workload_pid" ]] && kill -0 "$workload_pid" 2>/dev/null; then
+    # shellcheck disable=SC2016 # $1 expands in the inner shell, on purpose
     timeout 5 bash -c 'printf "stop\n" >"$1"' _ "$gate" 2>/dev/null || kill "$workload_pid" 2>/dev/null || true
   fi
   if [[ -n "$watcher_pid" ]]; then

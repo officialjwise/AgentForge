@@ -66,8 +66,9 @@ Synthetic complete_run() {
     run.events.push_back(event(++seq, type, pid, start, comm, ppid, pstart, code));
   };
   for (std::uint32_t pid : {501U, 502U}) {
-    add("process_exec", pid, pid * 10, "true", kWorkload, kWorkloadStart, std::nullopt);
-    add("process_exit", pid, pid * 10, "true", kWorkload, kWorkloadStart, 0);
+    add("process_exec", pid, std::uint64_t{pid} * 10, "true", kWorkload, kWorkloadStart,
+        std::nullopt);
+    add("process_exit", pid, std::uint64_t{pid} * 10, "true", kWorkload, kWorkloadStart, 0);
   }
   add("process_exec", 503, 5030, "sh", kWorkload, kWorkloadStart, std::nullopt);
   add("process_exit", 503, 5030, "sh", kWorkload, kWorkloadStart, 7 << 8);

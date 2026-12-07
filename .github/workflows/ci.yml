@@ -428,7 +428,10 @@ jobs:
       # PATH for verify-ebpf-env.sh and point CMake at it.
       - name: Select bpftool
         run: |
-          bpftool_bin="$(find /usr/lib/linux-tools -name bpftool -type f -perm -u+x | sort -V | tail -n 1)"
+          # /usr/lib/linux-tools/<version>/bpftool is a symlink into /usr/lib/linux-tools-<version>/.
+          bpftool_bin="$(for f in /usr/lib/linux-tools/*/bpftool /usr/lib/linux-tools-*/bpftool; do
+            if [ -x "$f" ]; then readlink -f "$f"; fi
+          done | sort -uV | tail -n 1)"
           test -n "$bpftool_bin"
           mkdir -p "$RUNNER_TEMP/bin"
           ln -s "$bpftool_bin" "$RUNNER_TEMP/bin/bpftool"
