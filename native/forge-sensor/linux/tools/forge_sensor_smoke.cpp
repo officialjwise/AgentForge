@@ -10,6 +10,14 @@
 // --raw-capture-out keeps a bounded number of raw kernel records of a synthetic workload for
 // parser regression tests (DEC-1C-06, DEC-1C-16); see tools/lab_tools.hpp for what is kept.
 //
+// Phase 1D: --delivery-config sends the events, instead of --events-out, through the encrypted
+// spool and the sender over TLS 1.3 with mutual authentication to a receiver (the collector
+// delivery composition). The configuration 1.3 file gives the spool and delivery sections and the
+// pipeline's lifecycle settings; its collector_id must equal --collector-id. The ring buffer, the
+// queue and every other default stay those of the tool. After the stop the tool waits up to
+// --drain-timeout-s for the spool to drain; records still pending then stay in the spool (not lost:
+// the next run sends them) and the run fails with exit code 5.
+//
 // It is meant to run only inside the authorized validation lab, through the narrow privileged
 // command of native/forge-sensor/tests/lab/run-exec-exit-smoke.sh or docs/operations/
 // linux-validation.md (sudo setpriv keeping CAP_BPF and CAP_PERFMON for the non-root user). It
@@ -56,8 +64,11 @@
 #include <unistd.h>
 
 #include "agentforge/sensor/clock.hpp"
+#include "agentforge/sensor/collector/delivery_runtime.hpp"
 #include "agentforge/sensor/config.hpp"
 #include "agentforge/sensor/coverage_report.hpp"
+#include "agentforge/sensor/delivery_metrics.hpp"
+#include "agentforge/sensor/digest.hpp"
 #include "agentforge/sensor/event_sink.hpp"
 #include "agentforge/sensor/health.hpp"
 #include "agentforge/sensor/health_reporter.hpp"
@@ -67,6 +78,10 @@
 #include "agentforge/sensor/normalizer.hpp"
 #include "agentforge/sensor/pipeline.hpp"
 #include "agentforge/sensor/redaction.hpp"
+#include "agentforge/sensor/sender/sender.hpp"
+#include "agentforge/sensor/spool/file_system.hpp"
+#include "agentforge/sensor/transport/backoff.hpp"
+#include "agentforge/sensor/transport/batcher.hpp"
 #include "agentforge/sensor/workload_resolver.hpp"
 #include "lab_tools.hpp"
 
@@ -120,6 +135,9 @@ struct Options {
   std::optional<std::filesystem::path> redaction_policy;
   std::optional<std::filesystem::path> raw_capture_out;
   std::size_t raw_capture_max{64};
+  // Phase 1D.
+  std::optional<std::filesystem::path> delivery_config;
+  std::chrono::seconds drain_timeout{30};
 
   [[nodiscard]] bool groups_on() const noexcept {
     return file_group != HookGroupMode::off || network_group != HookGroupMode::off;
@@ -138,6 +156,7 @@ void usage(std::ostream& out) {
          "         [--file-hooks off|optional|required] [--network-hooks off|optional|required]\n"
          "         [--file-open-mode all|write_intent_only] [--redaction-policy <file>]\n"
          "         [--raw-capture-out <file> [--raw-capture-max <1..256>]]\n"
+         "         [--delivery-config <file> [--drain-timeout-s <0..3600>]]\n"
          "         [--allow-sys-admin]\n"
          "Lab only (agentforge-lab). Needs CAP_BPF and CAP_PERFMON; refuses root and "
          "CAP_SYS_ADMIN.\n";
@@ -202,7 +221,7 @@ enum class Parsed : std::uint8_t { not_mine, ok, error };
 
 Parsed parse_path_option(std::string_view name, ArgumentCursor& cursor, Options& options) {
   using PathMember = std::optional<std::filesystem::path> Options::*;
-  static constexpr std::array<std::pair<std::string_view, PathMember>, 9> kPathOptions{{
+  static constexpr std::array<std::pair<std::string_view, PathMember>, 10> kPathOptions{{
       {"--events-out", &Options::events_out},
       {"--health-out", &Options::health_out},
       {"--report-out", &Options::report_out},
@@ -212,6 +231,7 @@ Parsed parse_path_option(std::string_view name, ArgumentCursor& cursor, Options&
       {"--probe-object", &Options::probe_object},
       {"--redaction-policy", &Options::redaction_policy},
       {"--raw-capture-out", &Options::raw_capture_out},
+      {"--delivery-config", &Options::delivery_config},
   }};
   for (const auto& [option, member] : kPathOptions) {
     if (name == option) {
@@ -233,7 +253,7 @@ struct NumberOption {
   void (*apply)(Options&, std::uint64_t);
 };
 
-constexpr std::array<NumberOption, 6> kNumberOptions{{
+constexpr std::array<NumberOption, 7> kNumberOptions{{
     {"--cgroup-id", 1, UINT64_MAX,
      [](Options& options, std::uint64_t number) { options.cgroups.push_back(CgroupId{number}); }},
     {"--duration-s", 1, 3600,
@@ -255,6 +275,10 @@ constexpr std::array<NumberOption, 6> kNumberOptions{{
     {"--raw-capture-max", 1, lab::kRawCaptureLimit,
      [](Options& options, std::uint64_t number) {
        options.raw_capture_max = static_cast<std::size_t>(number);
+     }},
+    {"--drain-timeout-s", 0, 3600,
+     [](Options& options, std::uint64_t number) {
+       options.drain_timeout = std::chrono::seconds{number};
      }},
 }};
 
@@ -356,10 +380,16 @@ bool valid_options(const Options& options) {
                  "--probe-optional\n";
     return false;
   }
-  if (options.format == Format::json_lines &&
-      (!options.events_out || !options.health_out || !options.summary_out)) {
-    std::cerr << "forge_sensor_smoke: --format json needs --events-out, --health-out and "
-                 "--summary-out\n";
+  if (options.format == Format::json_lines && ((!options.events_out && !options.delivery_config) ||
+                                               !options.health_out || !options.summary_out)) {
+    std::cerr << "forge_sensor_smoke: --format json needs --events-out (or --delivery-config), "
+                 "--health-out and --summary-out\n";
+    return false;
+  }
+  if (options.delivery_config.has_value() &&
+      (options.format != Format::json_lines || options.events_out.has_value())) {
+    std::cerr << "forge_sensor_smoke: --delivery-config sends the events to the spool and the "
+                 "receiver: it needs --format json and excludes --events-out\n";
     return false;
   }
   // The capture is for records of an authorized synthetic workload only (DEC-1C-16).
@@ -703,7 +733,10 @@ bool open_outputs(const Options& options, Outputs& outputs) {
     outputs.sink = std::make_unique<PrettySink>();
     outputs.reporter = std::make_unique<PrettyHealthReporter>();
   } else {
-    outputs.sink = std::make_unique<JsonLinesSink>(outputs.events_file);
+    // In delivery mode the sink is the delivery runtime's (collect()).
+    if (!options.delivery_config.has_value()) {
+      outputs.sink = std::make_unique<JsonLinesSink>(outputs.events_file);
+    }
     outputs.reporter = std::make_unique<LogHealthReporter>(outputs.health_file);
   }
   return true;
@@ -1072,6 +1105,98 @@ std::optional<RedactionPolicy> lab_redaction_policy(const Options& options) {
   return std::move(loaded).value();
 }
 
+// Phase 1D delivery mode: the configuration and the delivery runtime with what it uses.
+struct DeliveryMode {
+  SensorConfig config;
+  std::unique_ptr<spool::SpoolFileSystem> file_system = spool::make_posix_file_system();
+  transport::RandomBatchIdSource ids;
+  transport::OpenSslRandomSource random;
+  std::unique_ptr<collector::DeliveryRuntime> runtime;
+};
+
+// The running binary's digest, kernel release and architecture (health 1.3, lifecycle events and
+// HELLO.binary_sha256).
+SensorBuildInfo build_info() {
+  SensorBuildInfo build;
+  if (auto digest = sha256_file("/proc/self/exe"); digest.has_value()) {
+    build.binary_digest = std::move(digest).value();
+  }
+  const KernelIdentity kernel = kernel_identity();
+  build.kernel_release = kernel.release;
+  build.architecture = kernel.machine;
+  return build;
+}
+
+// Loads the configuration and opens the delivery runtime (TLS files, then stream epochs and the
+// spool); nullptr, after a message, when anything fails: the tool then does not collect.
+std::unique_ptr<DeliveryMode> open_delivery(const Options& options, const Clock& clock,
+                                            const SensorBuildInfo& build) {
+  auto loaded = load_sensor_config(*options.delivery_config);
+  if (!loaded.has_value()) {
+    std::cerr << "forge_sensor_smoke: the delivery configuration is not valid\n";
+    for (const auto& problem : loaded.error()) {
+      std::cerr << "  " << problem.path << ": " << problem.message << "\n";
+    }
+    return nullptr;
+  }
+  auto mode = std::make_unique<DeliveryMode>();
+  mode->config = std::move(loaded).value();
+  if (mode->config.collector_id != options.collector_id) {
+    std::cerr << "forge_sensor_smoke: the delivery configuration's collector_id must equal "
+                 "--collector-id\n";
+    return nullptr;
+  }
+  collector::DeliveryRuntimeOptions runtime_options;
+  constexpr std::string_view kDigestPrefix = "sha256:";
+  if (build.binary_digest.has_value() && build.binary_digest->starts_with(kDigestPrefix)) {
+    runtime_options.binary_sha256 = build.binary_digest->substr(kDigestPrefix.size());
+  }
+  auto opened = collector::DeliveryRuntime::open(
+      mode->config, {*mode->file_system, clock, mode->ids, mode->random, nullptr}, runtime_options);
+  if (!opened.has_value()) {
+    std::cerr << "forge_sensor_smoke: delivery: " << opened.error().message << "\n";
+    return nullptr;
+  }
+  mode->runtime = std::move(opened).value();
+  return mode;
+}
+
+json optional_json(const std::optional<std::uint64_t>& value) {
+  return value.has_value() ? json(*value) : json();
+}
+
+// The summary's "delivery" member: the stream, whether the spool drained, the sender's counters and
+// the loss and degradation the delivery output reports.
+json delivery_json(const collector::DeliveryRuntime& runtime, const HealthSnapshot& snapshot,
+                   bool drained) {
+  const sender::SenderStatus status = runtime.sender_status();
+  const DeliveryMetricsProvider& health = runtime.health();
+  return {{"stream",
+           {{"boot_id", snapshot.boot_id.to_string()},
+            {"stream_epoch", snapshot.stream_epoch},
+            {"last_sequence", optional_json(snapshot.last_sequence)}}},
+          {"drained", drained},
+          {"sender",
+           {{"connect_attempts", status.connect_attempts},
+            {"sessions", status.sessions},
+            {"reconnects", status.reconnects},
+            {"batches_sent", status.batches_sent},
+            {"loss_batches_sent", status.loss_batches_sent},
+            {"durable_acks", status.durable_acks},
+            {"non_durable_acks", status.non_durable_acks},
+            {"duplicates", status.duplicates},
+            {"settled_by_coverage", status.settled_by_coverage},
+            {"retryable_rejections", status.retryable_rejections},
+            {"quarantined", status.quarantined},
+            {"quarantined_events", status.quarantined_events},
+            {"unsendable_records", status.unsendable_records},
+            {"settle_failures", status.settle_failures},
+            {"pending_records", status.pending_records}}},
+          {"spool_loss", optional_json(health.spool_loss())},
+          {"transport_loss", optional_json(health.transport_loss())},
+          {"degraded_reasons", health.degraded_reasons()}};
+}
+
 // Loads, collects until a stop signal or the duration limit, detaches and reconciles.
 int collect(Options& options, const std::string& host, const CapabilitySets& caps) {
   auto clock_result = LinuxClock::create();
@@ -1081,6 +1206,16 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
   }
   const LinuxClock& clock = *clock_result.value();
 
+  std::unique_ptr<DeliveryMode> delivery;
+  SensorBuildInfo build;
+  if (options.delivery_config.has_value()) {
+    build = build_info();
+    delivery = open_delivery(options, clock, build);
+    if (delivery == nullptr) {
+      return kExitUsage;
+    }
+  }
+
   std::vector<WorkloadMapping> mappings;
   if (options.workload_id.has_value()) {
     for (const CgroupId cgroup : options.cgroups) {
@@ -1088,7 +1223,9 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
     }
   }
   StaticWorkloadResolver resolver(mappings, options.cgroups);
-  const std::string config_version = "lab-smoke-1";
+  // In delivery mode the run's configuration is the delivery configuration.
+  const std::string config_version =
+      delivery != nullptr ? delivery->config.config_version : std::string("lab-smoke-1");
   auto policy = lab_redaction_policy(options);
   if (!policy.has_value()) {
     return kExitUsage;
@@ -1135,9 +1272,23 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
   pipeline_options.config_version = config_version;
   pipeline_options.health_interval = options.health_interval;
   pipeline_options.source_options.cgroup_allowlist = options.cgroups;
+  if (delivery != nullptr) {
+    pipeline_options.lifecycle_events = delivery->config.pipeline.lifecycle_events;
+    pipeline_options.heartbeat_interval = delivery->config.pipeline.heartbeat_interval;
+    pipeline_options.build = build;
+    auto prepared = delivery->runtime->pipeline_options(pipeline_options);
+    if (!prepared.has_value()) {
+      std::cerr << "forge_sensor_smoke: delivery: " << prepared.error().message << "\n";
+      return kExitRuntime;
+    }
+    pipeline_options = std::move(prepared).value();
+  }
+  EventSink& sink = delivery != nullptr ? delivery->runtime->sink() : *outputs.sink;
+  const DeliveryMetricsProvider* delivery_metrics =
+      delivery != nullptr ? &delivery->runtime->health() : nullptr;
   auto pipeline_result = SensorPipeline::create(
-      pipeline_options,
-      SensorPipeline::Parts{*source, *normalizer, *outputs.sink, clock, *outputs.reporter});
+      pipeline_options, SensorPipeline::Parts{*source, *normalizer, sink, clock, *outputs.reporter,
+                                              delivery_metrics});
   if (!pipeline_result.has_value()) {
     std::cerr << "forge_sensor_smoke: " << pipeline_result.error().message << "\n";
     return kExitUsage;
@@ -1154,6 +1305,12 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
     return kExitRuntime;
   }
 
+  if (delivery != nullptr) {
+    if (auto running = delivery->runtime->start(); !running.has_value()) {
+      std::cerr << "forge_sensor_smoke: delivery: " << running.error().message << "\n";
+      return kExitRuntime;
+    }
+  }
   const KernelIdentity kernel = kernel_identity();
   const auto started = pipeline.start();
   StartView start{&options,       &caps,
@@ -1185,6 +1342,22 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
 
   bool ok =
       !view.snapshot.error.has_value() && view.remaining_bpf_fds == 0 && view.reconciliation.ok();
+  std::optional<json> delivery_view;
+  if (delivery != nullptr) {
+    const bool drained = delivery->runtime->drain(options.drain_timeout);
+    delivery->runtime->stop();
+    delivery_view = delivery_json(*delivery->runtime, view.snapshot, drained);
+    if (auto closed = delivery->runtime->close(); !closed.has_value()) {
+      std::cerr << "forge_sensor_smoke: delivery: closing the spool failed: "
+                << closed.error().message << "\n";
+      ok = false;
+    }
+    if (!drained) {
+      std::cerr << "forge_sensor_smoke: delivery: records remain in the spool after "
+                << options.drain_timeout.count() << " s (not lost: the next run sends them)\n";
+      ok = false;
+    }
+  }
   std::optional<CaptureView> capture_view;
   if (capture.has_value() && options.raw_capture_out.has_value()) {
     capture_view = CaptureView{capture->captured(), capture->max_records(), capture->not_eligible(),
@@ -1198,9 +1371,12 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
     std::cerr << "forge_sensor_smoke: raw capture: " << capture->captured() << " of at most "
               << capture->max_records() << " records kept\n";
   }
+  json summary = run_summary(start, view, stop_reason, capture_view);
+  if (delivery_view.has_value()) {
+    summary["delivery"] = std::move(*delivery_view);
+  }
   if (options.summary_out.has_value() &&
-      !write_text_file(*options.summary_out,
-                       run_summary(start, view, stop_reason, capture_view).dump() + "\n")) {
+      !write_text_file(*options.summary_out, summary.dump() + "\n")) {
     std::cerr << "forge_sensor_smoke: cannot write the summary\n";
     ok = false;
   }

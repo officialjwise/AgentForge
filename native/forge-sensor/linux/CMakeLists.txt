@@ -43,7 +43,7 @@ target_link_libraries(
   PRIVATE agentforge::sensor_bpf_skeleton agentforge::warnings agentforge::sanitizers)
 
 add_executable(forge_sensor_smoke tools/forge_sensor_smoke.cpp)
-target_link_libraries(forge_sensor_smoke PRIVATE agentforge::sensor_ebpf agentforge::sensor_labcheck nlohmann_json::nlohmann_json
+target_link_libraries(forge_sensor_smoke PRIVATE agentforge::sensor_ebpf agentforge::sensor_labcheck agentforge::sensor_collector nlohmann_json::nlohmann_json
                                                  agentforge::warnings agentforge::sanitizers)
 target_compile_definitions(forge_sensor_smoke PRIVATE AGENTFORGE_BPFTOOL_VERSION="${AGENTFORGE_BPFTOOL_VERSION}")
 
