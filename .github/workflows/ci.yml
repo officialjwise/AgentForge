@@ -473,12 +473,20 @@ jobs:
 
       # The header filter keeps diagnostics to the repository's own headers: the bpftool-generated
       # skeleton under build/ (its path also contains /native/) is generated code, not ours.
+      # process_skeleton.cpp only forwards to the generated skeleton functions. It is linted with
+      # every check except clang-analyzer-unix.Malloc, which reports a leak in the generated error
+      # path because libbpf's bpf_object__destroy_skeleton is declared in a system header and so
+      # is assumed not to free (REC-1B-06). Every other file gets the full configuration.
       - name: clang-tidy 18 on the Linux layer (compile database with the BPF build on)
         run: |
           clang-tidy-18 --version
+          skeleton_glue=native/forge-sensor/linux/src/process_skeleton.cpp
           git ls-files -z 'native/forge-sensor/linux/*.cpp' |
+            grep -zvxF "$skeleton_glue" |
             xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/linux-integration --quiet \
               --header-filter="^$PWD/native/"
+          clang-tidy-18 -p build/linux-integration --quiet --header-filter="^$PWD/native/" \
+            --checks=-clang-analyzer-unix.Malloc "$skeleton_glue"
 
   verify-ebpf-env:
     name: Verify-eBPF-env script

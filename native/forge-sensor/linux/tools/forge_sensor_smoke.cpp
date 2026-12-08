@@ -591,8 +591,8 @@ bool take_instance_lock(const Options& options) {
   const std::filesystem::path lock_path =
       options.lock_file.value_or(std::filesystem::path{"/run/user"} / std::to_string(::getuid()) /
                                  "agentforge-forge-sensor.lock");
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): open(2) takes the mode as a variadic
-  // argument
+  // open(2) takes the mode as a variadic argument.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
   const int lock_fd = ::open(lock_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
   if (lock_fd < 0 || ::flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
     std::cerr << "forge_sensor_smoke: refusing: cannot take the lock " << lock_path

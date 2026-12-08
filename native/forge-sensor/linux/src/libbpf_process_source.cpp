@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <mutex>
 #include <optional>
@@ -26,6 +27,7 @@
 #include "agentforge/sensor/linux/bpf_handles.hpp"
 #include "agentforge/sensor/wire/raw_event_v1.h"
 #include "libbpf_log.hpp"
+#include "process_skeleton.hpp"
 
 namespace agentforge::sensor::linux_adapter {
 namespace {
@@ -36,7 +38,9 @@ constexpr std::uint32_t kMaxRingBytes = 1U << 30U;
 constexpr int kStopConsuming = -ENOBUFS;
 
 struct SkeletonDeleter {
-  void operator()(af_process* skeleton) const noexcept { af_process__destroy(skeleton); }
+  void operator()(af_process* skeleton) const noexcept {
+    detail::destroy_process_skeleton(skeleton);
+  }
 };
 using SkeletonHandle = std::unique_ptr<af_process, SkeletonDeleter>;
 
@@ -203,7 +207,7 @@ struct LibbpfProcessSource::State {
       return "libbpf_num_possible_cpus failed";
     }
     last_seq_by_cpu.assign(static_cast<std::size_t>(possible_cpus), 0);
-    skeleton.reset(af_process__open());
+    skeleton.reset(detail::open_process_skeleton());
     if (!skeleton) {
       const int error = errno;
       fail_hooks(HookStatus::failed, "open failed: " + errno_text(error));
@@ -215,7 +219,7 @@ struct LibbpfProcessSource::State {
       fail_hooks(HookStatus::failed, "ring buffer size rejected: " + errno_text(-error));
       return "cannot set the ring buffer size: " + errno_text(-error);
     }
-    if (const int error = af_process__load(skeleton.get()); error != 0) {
+    if (const int error = detail::load_process_skeleton(skeleton.get()); error != 0) {
       fail_hooks(HookStatus::failed, "load failed: " + errno_text(-error));
       return "the kernel refused to load the BPF programs: " + errno_text(-error) +
              " (see the libbpf log)";
@@ -270,13 +274,12 @@ struct LibbpfProcessSource::State {
   }
 
   /// The test-only probe object (lab attach-failure runs), required or optional.
-  std::optional<std::string> attach_probe() {
+  std::optional<std::string> attach_probe(const std::filesystem::path& object) {
     const std::string role = options.probe_required ? "required" : "optional";
-    probe_object.reset(bpf_object__open_file(options.probe_object->c_str(), nullptr));
+    probe_object.reset(bpf_object__open_file(object.c_str(), nullptr));
     const int error = probe_object ? bpf_object__load(probe_object.get()) : -errno;
     if (error != 0) {
-      hooks.push_back(HookReport{"probe:" + options.probe_object->filename().string(),
-                                 HookStatus::failed,
+      hooks.push_back(HookReport{"probe:" + object.filename().string(), HookStatus::failed,
                                  role + " test probe; load failed: " + errno_text(-error)});
       if (!options.probe_required) {
         return std::nullopt;
@@ -378,7 +381,7 @@ Result<void> LibbpfProcessSource::start(const SourceStartOptions& options) {
     error = s.attach_process_hooks();
   }
   if (!error && s.options.probe_object.has_value()) {
-    error = s.attach_probe();
+    error = s.attach_probe(*s.options.probe_object);
   }
   s.start_log = detail::LibbpfLogCapture::text();
   if (error) {

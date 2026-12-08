@@ -26,7 +26,8 @@ if(NOT AGENTFORGE_ENABLE_EBPF)
   return()
 endif()
 
-add_library(agentforge_sensor_ebpf STATIC src/libbpf_process_source.cpp src/libbpf_log.cpp)
+add_library(agentforge_sensor_ebpf STATIC src/libbpf_process_source.cpp src/libbpf_log.cpp
+                                          src/process_skeleton.cpp)
 add_library(agentforge::sensor_ebpf ALIAS agentforge_sensor_ebpf)
 target_include_directories(agentforge_sensor_ebpf PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_include_directories(agentforge_sensor_ebpf SYSTEM PUBLIC ${AGENTFORGE_LIBBPF_INCLUDE_DIRS})
