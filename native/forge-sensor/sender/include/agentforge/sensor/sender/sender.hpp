@@ -69,6 +69,11 @@ struct SenderOptions {
   std::chrono::milliseconds write_timeout{10'000};
   /// Clock time to wait for HELLO_ACK after HELLO.
   std::chrono::milliseconds hello_ack_timeout{10'000};
+  /// Longest idle time between the frames the sender writes (a HEARTBEAT when nothing else is
+  /// sent). The interval the receiver announces in HELLO_ACK applies when it is shorter (spec
+  /// section 7.3); the default, the protocol's maximum, leaves it to the receiver. The liveness
+  /// timeout is always three of the announced intervals.
+  std::chrono::milliseconds heartbeat_interval{60'000};
   /// Longest single wait of the sender thread (1 ms to 1 s): a connection read, an idle wait. It
   /// bounds how late a notify(), a deadline of the Clock or a stop is noticed.
   std::chrono::milliseconds poll_slice{50};
@@ -170,6 +175,10 @@ struct SenderStatus {
   std::uint64_t settled_by_coverage{0};
   /// Non-retryable rejections: each record is quarantined (a health alert).
   std::uint64_t quarantined{0};
+  /// Events of the batch records quarantined, after a non-retryable rejection or as unsendable
+  /// records: loss at the transport stage. Loss markers count none (their events were already lost
+  /// at an earlier stage).
+  std::uint64_t quarantined_events{0};
   std::uint64_t retryable_rejections{0};
   /// Spool records the sender cannot turn into a valid BATCH (a loss marker with an invalid range,
   /// or a payload whose batch_id is not the record ID); quarantined locally, never sent (a health

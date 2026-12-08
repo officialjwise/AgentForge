@@ -660,6 +660,7 @@ TEST_F(SenderTest, NonRetryableRejectionQuarantinesTheRecordAndCountsIt) {
   EXPECT_EQ(spool().usage().rejected_records, 1U);
   const auto current = status();
   EXPECT_EQ(current.quarantined, 1U);
+  EXPECT_EQ(current.quarantined_events, 2U) << "the two events of the rejected batch";
   EXPECT_EQ(current.last_rejection_reason, std::optional<AckReason>(AckReason::sequence_overlap));
   EXPECT_TRUE(receiver().quiet()) << "a quarantined record is never sent again";
   EXPECT_FALSE(receiver().is_closed());
@@ -787,6 +788,27 @@ TEST_F(SenderTest, SendsHeartbeatsWhenIdleAndEndsAfterThreeSilentIntervals) {
   EXPECT_TRUE(receiver().closed());
   ASSERT_TRUE(eventually([&] { return status().heartbeat_timeouts == 1; }));
   EXPECT_TRUE(receiver().accept()) << "the sender reconnects";
+}
+
+TEST_F(SenderTest, ConfiguredHeartbeatShorterThanTheAnnouncedOneApplies) {
+  auto options = sender_options();
+  options.heartbeat_interval = 400ms;
+  start(options);
+  ServerLimits limits;
+  limits.heartbeat_interval_ms = 1000;
+  ASSERT_TRUE(receiver().open(std::nullopt, limits));
+  ASSERT_TRUE(eventually([&] { return status().state == SenderState::streaming; }));
+
+  clock().advance(400'000'000);
+  const auto heartbeat = receiver().message(kWait, false);
+  ASSERT_TRUE(heartbeat.has_value());
+  EXPECT_TRUE(std::holds_alternative<HeartbeatV1>(*heartbeat)) << "the configured interval";
+
+  // The liveness timeout stays three announced intervals: 2.6 s of receiver silence is not one.
+  clock().advance(2'200'000'000);
+  EXPECT_TRUE(eventually([&] { return status().heartbeats_sent >= 2; }));
+  EXPECT_EQ(status().heartbeat_timeouts, 0U);
+  EXPECT_FALSE(receiver().is_closed());
 }
 
 TEST_F(SenderTest, ReceiverErrorClosesTheSessionAndBacksOff) {
@@ -1021,6 +1043,7 @@ TEST_F(SenderTest, RecordWhosePayloadNamesAnotherBatchIsQuarantinedLocally) {
   receiver().ack(received->batch.batch_id);
   EXPECT_TRUE(eventually([&] { return pending() == 0; }));
   EXPECT_EQ(status().unsendable_records, 1U);
+  EXPECT_EQ(status().quarantined_events, mislabeled.events);
   EXPECT_EQ(spool().usage().rejected_records, 1U);
 }
 
@@ -1105,6 +1128,10 @@ TEST(SenderCreate, ValidatesOptions) {
 
   options = sender_options();
   options.max_in_flight_batches = 0;
+  EXPECT_EQ(create(options, live_stream()).error().code, ErrorCode::invalid_argument);
+
+  options = sender_options();
+  options.heartbeat_interval = 0ms;
   EXPECT_EQ(create(options, live_stream()).error().code, ErrorCode::invalid_argument);
 
   options = sender_options();

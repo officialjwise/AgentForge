@@ -25,7 +25,13 @@
 #include <stdlib.h>  // NOLINT(modernize-deprecated-headers): mkdtemp is POSIX, not in <cstdlib>
 
 #include "agentforge/sensor/clock.hpp"
+#include "agentforge/sensor/collector/delivery_runtime.hpp"
+#include "agentforge/sensor/config.hpp"
+#include "agentforge/sensor/health_reporter.hpp"
 #include "agentforge/sensor/ids.hpp"
+#include "agentforge/sensor/mock/mock_event_source.hpp"
+#include "agentforge/sensor/normalizer.hpp"
+#include "agentforge/sensor/pipeline.hpp"
 #include "agentforge/sensor/receiver/enrollment.hpp"
 #include "agentforge/sensor/receiver/receiver.hpp"
 #include "agentforge/sensor/receiver/session.hpp"
@@ -35,8 +41,11 @@
 #include "agentforge/sensor/tls/dev_pki.hpp"
 #include "agentforge/sensor/tls/tls.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
+#include "agentforge/sensor/transport/batcher.hpp"
 #include "agentforge/sensor/transport/connection.hpp"
 #include "agentforge/sensor/transport/protocol_v1.hpp"
+#include "agentforge/sensor/workload_resolver.hpp"
+#include "sensor_harness.hpp"
 
 namespace agentforge::sensor {
 namespace {
@@ -343,6 +352,9 @@ class Loopback : public ::testing::Test {
   [[nodiscard]] receiver::Receiver& receiver() { return *receiver_; }
   [[nodiscard]] sender::Sender& sender() { return *sender_; }
   [[nodiscard]] bool run_failed() const { return run_failed_.load(); }
+  [[nodiscard]] const fs::path& scratch() const { return scratch_.path(); }
+  [[nodiscard]] spool::SpoolFileSystem& file_system() { return *file_system_; }
+  [[nodiscard]] std::uint16_t port() const { return port_; }
 
   /// The next batch of the stream: a new ID and the sequence numbers after the last batch made.
   [[nodiscard]] Batch next_batch(std::uint32_t events = 2, std::size_t pad = 0) {
@@ -604,6 +616,72 @@ TEST_F(Loopback, ACollectorExpectingAnotherReceiverNameRefusesTheConnection) {
   expect_refused(3);
   EXPECT_EQ(sender().status().last_connection_error,
             std::optional<ConnectionErrorCode>{ConnectionErrorCode::identity});
+}
+
+// The collector as its main assembles it (Phase 1D composition): configuration 1.3 names the
+// state directory and the TLS files, the runtime builds its TLS connector from them, and the real
+// pipeline replays the main fixture through it, over 127.0.0.1, to the receiver.
+TEST_F(Loopback, ACollectorRunReachesTheReceiverWholeOverTls) {
+  start_receiver();
+  SensorConfig config;
+  config.config_version = "loopback-config-1";
+  config.collector_id = std::string(kCollector);
+  config.source = SourceSelection::mock;
+  SpoolConfig spool_config;
+  spool_config.directory = (scratch() / "collector-state").string();
+  config.spool = spool_config;
+  DeliveryConfig delivery;
+  delivery.host = "127.0.0.1";
+  delivery.port = port();
+  delivery.server_name = "localhost";
+  delivery.ca_file = regular(dev_pki::kCa).certificate.string();
+  delivery.cert_file = regular(dev_pki::collector_name(kCollector)).certificate.string();
+  delivery.key_file = regular(dev_pki::collector_name(kCollector)).key.string();
+  delivery.batch_max_events = 4;
+  delivery.backoff_base = 20ms;
+  delivery.backoff_cap = 200ms;
+  config.delivery = delivery;
+
+  SystemClock clock(test::boot(1));
+  transport::RandomBatchIdSource ids;
+  transport::OpenSslRandomSource random;
+  collector::DeliveryRuntimeOptions runtime_options;
+  runtime_options.stop_timeout = 2s;
+  auto opened = collector::DeliveryRuntime::open(
+      config, {file_system(), clock, ids, random, nullptr}, runtime_options);
+  ASSERT_TRUE(opened) << opened.error().message;
+  collector::DeliveryRuntime& runtime = *opened.value();
+
+  PipelineOptions base = test::default_options();
+  base.collector_id = std::string(kCollector);
+  auto options = runtime.pipeline_options(base);
+  ASSERT_TRUE(options) << options.error().message;
+  auto source = mock::MockEventSource::from_fixture(test::main_fixture());
+  ASSERT_TRUE(source);
+  StaticWorkloadResolver resolver(test::fixture_workloads(), std::nullopt);
+  ProcessNormalizer normalizer(clock, resolver, options.value().config_version);
+  RecordingHealthReporter reporter;
+  auto pipeline = SensorPipeline::create(
+      std::move(options).value(), SensorPipeline::Parts{*source.value(), normalizer, runtime.sink(),
+                                                        clock, reporter, &runtime.health()});
+  ASSERT_TRUE(pipeline) << pipeline.error().message;
+  ASSERT_TRUE(runtime.start());
+  ASSERT_TRUE(pipeline.value()->start());
+  ASSERT_TRUE(pipeline.value()->wait_until_idle(kWait));
+  pipeline.value()->stop();
+  const HealthSnapshot snapshot = pipeline.value()->snapshot();
+  ASSERT_TRUE(snapshot.last_sequence.has_value());
+  EXPECT_TRUE(runtime.drain(kWait)) << "the spool did not drain to the receiver";
+  runtime.stop();
+  EXPECT_EQ(runtime.health().transport_loss(), std::optional<std::uint64_t>(0));
+  EXPECT_TRUE(runtime.health().degraded_reasons().empty());
+  ASSERT_TRUE(runtime.close());
+
+  stop_receiver();
+  EXPECT_FALSE(run_failed());
+  const StreamIdentity stream{std::string(kCollector), snapshot.boot_id, snapshot.stream_epoch};
+  EXPECT_EQ(receiver().store().highest_contiguous(stream), snapshot.last_sequence)
+      << "every sequence number of the run is durable at the receiver";
 }
 
 }  // namespace

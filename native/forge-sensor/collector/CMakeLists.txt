@@ -1,0 +1,60 @@
+# ForgeSensor collector delivery composition (Phase 1D, ADR-0023 decisions 4, 5 and 12): the
+# delivery output (stream epochs, encrypted spool, SpoolSink), the sender and its TLS connector in
+# one process, with the bridge that wakes the sender and publishes its status to health. Portable:
+# POSIX sockets and OpenSSL through the TLS library; tested with the in-memory network and, end to
+# end over TLS, in loopback/.
+
+add_library(agentforge_sensor_collector STATIC src/delivery_runtime.cpp)
+add_library(agentforge::sensor_collector ALIAS agentforge_sensor_collector)
+target_include_directories(agentforge_sensor_collector
+                           PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+target_compile_features(agentforge_sensor_collector PUBLIC cxx_std_20)
+target_link_libraries(
+  agentforge_sensor_collector
+  PUBLIC agentforge::sensor_delivery agentforge::sensor_sender agentforge::sensor_tls
+         Threads::Threads
+  PRIVATE agentforge::warnings agentforge::sanitizers)
+
+# A test tool, never a product collector: the mock source through the delivery composition, for
+# loopback runs and process-level crash tests (tests/collector_crash_test.sh).
+add_executable(forge_sensor_mock_collector tools/forge_sensor_mock_collector.cpp)
+set_target_properties(forge_sensor_mock_collector PROPERTIES OUTPUT_NAME forge-sensor-mock-collector)
+target_link_libraries(
+  forge_sensor_mock_collector
+  PRIVATE agentforge::sensor_collector agentforge::sensor_mock nlohmann_json::nlohmann_json
+          agentforge::warnings agentforge::sanitizers)
+
+add_executable(forge_sensor_collector_tests tests/delivery_runtime_test.cpp)
+target_link_libraries(
+  forge_sensor_collector_tests
+  PRIVATE agentforge::sensor_collector
+          agentforge::sensor_receiver
+          agentforge::sensor_transport_testing
+          agentforge::sensor_spool_testing
+          agentforge::sensor_mock
+          GTest::gtest_main
+          agentforge::warnings
+          agentforge::sanitizers)
+target_compile_definitions(forge_sensor_collector_tests
+                           PRIVATE AGENTFORGE_CONTRACTS_DIR="${PROJECT_SOURCE_DIR}/packages/contracts")
+# The end-to-end tests assemble a pipeline with the sensor's own test harness.
+target_include_directories(forge_sensor_collector_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tests"
+                                                                "${CMAKE_CURRENT_SOURCE_DIR}/../tests/unit")
+
+# Discovery runs at test time (not after linking), so a build never executes test binaries.
+gtest_discover_tests(
+  forge_sensor_collector_tests
+  DISCOVERY_MODE PRE_TEST
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES LABELS portable TIMEOUT 120)
+
+# Process-level crash tests with the real binaries over TLS on 127.0.0.1: a receiver that exits
+# between store and ACK, and a collector killed with SIGKILL and restarted (needs bash and python3).
+add_test(
+  NAME forge_sensor_collector_crash_test
+  COMMAND
+    bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/collector_crash_test.sh"
+    "$<TARGET_FILE:forge_sensor_mock_collector>" "$<TARGET_FILE:forge_sensor_test_receiver>"
+    "$<TARGET_FILE:forge_dev_pki>"
+    "${PROJECT_SOURCE_DIR}/packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl")
+set_tests_properties(forge_sensor_collector_crash_test PROPERTIES LABELS portable TIMEOUT 300)

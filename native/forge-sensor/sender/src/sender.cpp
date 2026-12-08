@@ -234,6 +234,8 @@ class Sender::Session {
     spool::RecordId id;
     RandomId batch_id;
     std::uint64_t bytes{0};
+    /// Events of a batch record; 0 for a loss marker (its events were lost at an earlier stage).
+    std::uint32_t events{0};
   };
   struct Retry {
     spool::RecordId id;
@@ -496,7 +498,11 @@ Sender::Session::Flow Sender::Session::send_record(const spool::SpoolRecord& rec
   }
   if (payload.empty()) {
     // Not expressible as a valid BATCH: never sent, quarantined locally and counted (an alert).
-    sender_.update([](SenderStatus& current) { ++current.unsendable_records; });
+    const std::uint32_t lost = loss ? 0 : record.meta.event_count;
+    sender_.update([lost](SenderStatus& current) {
+      ++current.unsendable_records;
+      current.quarantined_events += lost;
+    });
     settle(record.meta.id, Settle::quarantine);
     return {};
   }
@@ -522,7 +528,7 @@ Sender::Session::Flow Sender::Session::send_record(const spool::SpoolRecord& rec
   if (auto end = write_frame(frame.value()); end.has_value()) {
     return Flow{.wait = false, .end = end};
   }
-  in_flight_.push_back(InFlight{record.meta.id, batch_id_of(record.meta.id), frame_bytes});
+  in_flight_.push_back(InFlight{record.meta.id, batch_id_of(record.meta.id), frame_bytes, events});
   in_flight_bytes_ += frame_bytes;
   sender_.update([loss, frame_bytes](SenderStatus& current) {
     ++current.batches_sent;
@@ -632,8 +638,12 @@ std::optional<SessionEnd> Sender::Session::on_message(const HelloAckV1& ack) {
   }
   limits_ = ack.limits;
   coverage_ = options_.settle_on_coverage ? ack.highest_contiguous_sequence : std::nullopt;
-  heartbeat_ns_ = to_ns(std::chrono::milliseconds{ack.limits.heartbeat_interval_ms});
-  liveness_ns_ = heartbeat_ns_ * kLivenessIntervals;
+  // Spec section 7.3: the receiver sends at least every announced interval, so three of them
+  // bound its silence; this side sends at least that often too, and more often when configured.
+  const std::uint64_t announced =
+      to_ns(std::chrono::milliseconds{ack.limits.heartbeat_interval_ms});
+  heartbeat_ns_ = std::min(announced, to_ns(options_.heartbeat_interval));
+  liveness_ns_ = announced * kLivenessIntervals;
   streaming_ = true;
   sender_.backoff_.reset();
   sender_.update([](SenderStatus& current) {
@@ -713,12 +723,13 @@ void Sender::Session::on_delivery(const InFlight& entry, const AckV1& ack) {
 
 void Sender::Session::on_rejection(const InFlight& entry, AckReason reason) {
   const bool retryable = transport::is_retryable(reason);
-  sender_.update([reason, retryable](SenderStatus& current) {
+  sender_.update([reason, retryable, events = entry.events](SenderStatus& current) {
     current.last_rejection_reason = reason;
     if (retryable) {
       ++current.retryable_rejections;
     } else {
       ++current.quarantined;
+      current.quarantined_events += events;
     }
   });
   if (retryable) {
@@ -839,8 +850,8 @@ Result<std::unique_ptr<Sender>> Sender::create(SenderOptions options, spool::Spo
   }
   const std::chrono::milliseconds least{1};
   if (options.connect_timeout < least || options.write_timeout < least ||
-      options.hello_ack_timeout < least || options.resync_interval < least ||
-      options.settle_retry_interval < least) {
+      options.hello_ack_timeout < least || options.heartbeat_interval < least ||
+      options.resync_interval < least || options.settle_retry_interval < least) {
     return fail<Created>(ErrorCode::invalid_argument, "timeouts must be at least 1 ms");
   }
   auto backoff = transport::Backoff::create(options.backoff);
