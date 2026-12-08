@@ -16,6 +16,7 @@
 #include <array>
 #include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -66,6 +67,7 @@ struct Arguments {
   std::string manifest;
   bool print_policy{false};
   std::uint32_t burst{0};
+  std::uint32_t time_opens{0};
   std::string name_marker{"name-marker"};
   std::string content_marker{"content-marker"};
   std::string payload_marker{"payload-marker"};
@@ -76,7 +78,10 @@ void usage(std::ostream& out) {
          "       af_lab_workload --root <absolute dir> --manifest <file> [--burst <n>]\n"
          "                       [--name-marker <text>] [--content-marker <text>]\n"
          "                       [--payload-marker <text>] [--argv-marker <text>]\n"
-         "Synthetic lab workload: file operations under <dir> and loopback TCP connections.\n";
+         "       af_lab_workload --root <absolute dir> --time-opens <n>\n"
+         "Synthetic lab workload: file operations under <dir> and loopback TCP connections.\n"
+         "--time-opens opens and closes one file under <dir> <n> times and prints the time "
+         "taken.\n";
 }
 
 bool marker_ok(std::string_view text) {
@@ -142,6 +147,15 @@ std::optional<Arguments> parse_arguments(std::span<char*> arguments) {
         return std::nullopt;
       }
       parsed.burst = burst;
+    } else if (name == "--time-opens") {
+      std::uint32_t opens = 0;
+      const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), opens);
+      if (error != std::errc{} || end != value.data() + value.size() || opens == 0 ||
+          opens > kMaxBurst) {
+        std::cerr << "af_lab_workload: --time-opens is 1 to " << kMaxBurst << "\n";
+        return std::nullopt;
+      }
+      parsed.time_opens = opens;
     } else {
       std::cerr << "af_lab_workload: unknown option " << name << "\n";
       return std::nullopt;
@@ -152,7 +166,7 @@ std::optional<Arguments> parse_arguments(std::span<char*> arguments) {
               << " bytes without a trailing slash\n";
     return std::nullopt;
   }
-  if (!parsed.print_policy && parsed.manifest.empty()) {
+  if (!parsed.print_policy && parsed.time_opens == 0 && parsed.manifest.empty()) {
     std::cerr << "af_lab_workload: --manifest is required\n";
     return std::nullopt;
   }
@@ -739,6 +753,42 @@ class Workload {
   bool ok_{true};
 };
 
+/// Opens (read-only) and closes one synthetic file `count` times and prints the time taken. Run
+/// with and without the sensor attached, it gives an indicative cost of the file hooks.
+int time_opens(const std::string& root, std::uint32_t count) {
+  const std::string path = root + "/timing.txt";
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): open(2) is variadic
+  const int created = ::open(path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+  if (created < 0) {
+    std::cerr << "af_lab_workload: cannot create " << path << "\n";
+    return kExitUnexpected;
+  }
+  ::close(created);
+  std::uint32_t failed = 0;
+  const auto start = std::chrono::steady_clock::now();
+  for (std::uint32_t index = 0; index < count; ++index) {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): open(2) is variadic
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+      ++failed;
+    } else {
+      ::close(fd);
+    }
+  }
+  const auto elapsed =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start)
+          .count();
+  std::cout << json{{"schema", "agentforge.sensor.lab_open_timing"},
+                    {"schema_version", "1.0"},
+                    {"opens", count},
+                    {"failed", failed},
+                    {"elapsed_ns", elapsed},
+                    {"ns_per_open_close", elapsed / static_cast<long long>(count)}}
+                   .dump()
+            << "\n";
+  return failed == 0 ? kExitOk : kExitUnexpected;
+}
+
 int run(std::span<char*> arguments) {
   const auto parsed = parse_arguments(arguments);
   if (!parsed.has_value()) {
@@ -748,6 +798,9 @@ int run(std::span<char*> arguments) {
   if (parsed->print_policy) {
     std::cout << lab_policy(parsed->root).dump(2) << "\n";
     return kExitOk;
+  }
+  if (parsed->time_opens != 0) {
+    return time_opens(parsed->root, parsed->time_opens);
   }
   Workload workload(*parsed);
   const bool ok = workload.run();

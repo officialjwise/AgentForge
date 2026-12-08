@@ -137,6 +137,13 @@ Use absolute paths below: a relative path cannot be matched to a rule and is red
   process that made the call; the EXEC line with the same pid and start time just above it is
   that process (process-to-file and process-to-network correlation).
 
+=== Terminal 2: load and loss accounting ===
+  $workload_bin --root "\$D/root" --time-opens 20000
+  This makes 20000 open and close calls of one synthetic file and prints the time taken; terminal 1
+  prints an OPEN line for each one it received. If the ring buffer fills while the terminal is
+  printing, the kernel counts every lost record (file rb_reserve_failed), the sequence shows the
+  gaps, and the final reconciliation still holds. Zero loss is an equally valid outcome.
+
 === Terminal 3: out-of-scope negative test (nothing of this may appear in terminal 1) ===
   echo outside > "\$D/root/outside.txt"
   cat "\$D/root/outside.txt"

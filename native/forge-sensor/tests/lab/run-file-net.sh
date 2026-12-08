@@ -17,6 +17,10 @@
 #                      dropped, redacted), nothing is lost, and the same workload run outside the
 #                      allowlisted cgroup is not observed. Keeps a bounded raw record capture.
 #   file-net-overflow  4 KiB ring buffer, consumer paused 5 s: loss is counted and reconciled
+#   file-net-timing    indicative cost of the file hooks: the time of 20000 open and close calls
+#                      of one synthetic file without the sensor, with the sensor attached but
+#                      outside the allowlisted cgroup, and inside it. No pass threshold on the
+#                      times; the run passes when the counters reconcile and everything detaches
 #
 # No file content, network payload, argument, environment variable or credential is collected:
 # five random markers (argv, environment, file name, file content, TCP payload) are planted by
@@ -35,7 +39,7 @@ repo="$(cd -- "$here/../../../.." && pwd)"
 
 usage() {
   cat >&2 <<USAGE
-usage: $0 --confirm-host <hostname> [--mode file-net|file-net-overflow]
+usage: $0 --confirm-host <hostname> [--mode file-net|file-net-overflow|file-net-timing]
           [--duration <5..600 seconds>] [--expect <expectations.json>] [--build-dir <dir>]
 USAGE
 }
@@ -74,7 +78,7 @@ refuse() {
 [[ "$(id -u)" -ne 0 ]] || refuse "run as the non-root lab user; only the loader is elevated"
 [[ -t 0 ]] || refuse "needs an interactive terminal for sudo (use ssh -t)"
 case "$mode" in
-  file-net | file-net-overflow) ;;
+  file-net | file-net-overflow | file-net-timing) ;;
   *) usage; exit 2 ;;
 esac
 [[ "$duration" =~ ^[0-9]+$ && "$duration" -ge 5 && "$duration" -le 600 ]] ||
@@ -160,11 +164,24 @@ log "redaction policy: $policy ($(jq -r '.policy_version' "$policy"))"
 
 burst=0
 [[ "$mode" == "file-net-overflow" ]] && burst=400
+# Timing mode: the workload runs the helper's timing loop instead of the manifest sequence.
+time_opens=0
+timing_baseline="$run_dir/timing-no-sensor.json"
+timing_in_scope="$run_dir/timing-in-scope.json"
+timing_out_of_scope="$run_dir/timing-out-of-scope.json"
+workload_done="$manifest"
+if [[ "$mode" == "file-net-timing" ]]; then
+  time_opens=20000
+  workload_done="$timing_in_scope"
+  "$workload_bin" --root "$control_root" --time-opens "$time_opens" >"$timing_baseline"
+  log "without the sensor: $(jq -c '{opens, ns_per_open_close}' "$timing_baseline")"
+fi
 
 # 1. Synthetic workload in its own transient cgroup; it blocks at the gate.
 systemd-run --user --scope --quiet --collect --unit="$unit" -- \
   bash "$here/workload-file-net.sh" --gate "$gate" --pre "$pre" --helper "$workload_bin" \
   --root "$root" --manifest "$manifest" --burst "$burst" \
+  --time-opens "$time_opens" --timing-out "$timing_in_scope" \
   --argv-marker "$argv_marker" --env-marker "$env_marker" --name-marker "$name_marker" \
   --content-marker "$content_marker" --payload-marker "$payload_marker" \
   </dev/null >"$run_dir/workload.out" 2>&1 &
@@ -208,6 +225,7 @@ loader_args=(
 case "$mode" in
   file-net) loader_args+=(--raw-capture-out "$run_dir/raw-capture.ndjson" --raw-capture-max 64) ;;
   file-net-overflow) loader_args+=(--ring-bytes 4096 --pause-consumer-ms 5000) ;;
+  file-net-timing) ;;
 esac
 # shellcheck disable=SC2054 # the commas belong to setpriv's capability lists
 privileged=(
@@ -230,15 +248,21 @@ watch_and_drive() {
   log "loader attached (pid $loader_pid); opening the gate"
   printf 'go\n' >"$gate"
   for _ in $(seq 1 300); do
-    [[ -s "$manifest" ]] && break
+    [[ -s "$workload_done" ]] && break
     sleep 0.1
   done
-  [[ -s "$manifest" ]] || log "workload manifest missing after 30 s"
-  log "running the control workload outside the allowlisted cgroup"
-  AF_LAB_MARKER="$env_marker" "$workload_bin" --root "$control_root" --manifest "$control_manifest" \
-    --name-marker "$name_marker" --content-marker "$content_marker" \
-    --payload-marker "$payload_marker" --argv-marker "$argv_marker" \
-    >"$run_dir/control.out" 2>&1 || log "control workload failed"
+  [[ -s "$workload_done" ]] || log "the workload did not finish within 30 s"
+  if [[ "$mode" == "file-net-timing" ]]; then
+    log "timing the same calls outside the allowlisted cgroup"
+    "$workload_bin" --root "$control_root" --time-opens "$time_opens" >"$timing_out_of_scope" ||
+      log "out-of-scope timing failed"
+  else
+    log "running the control workload outside the allowlisted cgroup"
+    AF_LAB_MARKER="$env_marker" "$workload_bin" --root "$control_root" --manifest "$control_manifest" \
+      --name-marker "$name_marker" --content-marker "$content_marker" \
+      --payload-marker "$payload_marker" --argv-marker "$argv_marker" \
+      >"$run_dir/control.out" 2>&1 || log "control workload failed"
+  fi
   if [[ "$mode" == "file-net-overflow" ]]; then
     sleep 6 # past the 5 s consumer pause, so the consumer drains what the ring kept
   else
@@ -275,27 +299,43 @@ fi
 
 # 6. Verify. The manifests are the workload's own record and are not scanned for markers; every
 #    sensor output is.
-check_args=(
-  --mode "$mode" --summary "$run_dir/summary.json" --events "$run_dir/events.ndjson"
-  --health "$run_dir/health.ndjson" --report "$run_dir/capability-report.json"
-  --expect "$expect" --manifest "$manifest" --scan "$loader_log"
-)
-for marker in "${markers[@]}"; do
-  check_args+=(--forbid "$marker")
-done
-if [[ "$mode" == "file-net" ]]; then
-  check_args+=(--control-manifest "$control_manifest" --raw-capture "$run_dir/raw-capture.ndjson")
-fi
-set +e
-"$check_bin" "${check_args[@]}" | tee "$run_dir/check.txt"
-check_exit=${PIPESTATUS[0]}
-set -e
-# The markers were really used: the workload's own file is named with the name marker and holds
-# the content marker.
-marker_planted=0
-planted_file="$root/private/p-$name_marker.txt"
-if [[ -f "$planted_file" ]] && grep -qF -- "$content_marker" "$planted_file"; then
-  marker_planted=1
+marker_planted=1
+if [[ "$mode" == "file-net-timing" ]]; then
+  # No manifest to compare: the run must stop cleanly with every counter identity holding, and
+  # the three timings must exist.
+  set +e
+  {
+    jq -e '.stop_reason == "SIGINT" and ([.reconciliation[]] | all)' "$run_dir/summary.json" >/dev/null &&
+      [[ -s "$timing_baseline" && -s "$timing_in_scope" && -s "$timing_out_of_scope" ]] &&
+      ! grep -qF -e "$argv_marker" -e "$env_marker" "$run_dir/events.ndjson" "$loader_log"
+  }
+  check_exit=$?
+  set -e
+  echo "timing checks exit $check_exit (clean stop, reconciliation, three timings, no marker)" |
+    tee "$run_dir/check.txt"
+else
+  check_args=(
+    --mode "$mode" --summary "$run_dir/summary.json" --events "$run_dir/events.ndjson"
+    --health "$run_dir/health.ndjson" --report "$run_dir/capability-report.json"
+    --expect "$expect" --manifest "$manifest" --scan "$loader_log"
+  )
+  for marker in "${markers[@]}"; do
+    check_args+=(--forbid "$marker")
+  done
+  if [[ "$mode" == "file-net" ]]; then
+    check_args+=(--control-manifest "$control_manifest" --raw-capture "$run_dir/raw-capture.ndjson")
+  fi
+  set +e
+  "$check_bin" "${check_args[@]}" | tee "$run_dir/check.txt"
+  check_exit=${PIPESTATUS[0]}
+  set -e
+  # The markers were really used: the workload's own file is named with the name marker and
+  # holds the content marker.
+  marker_planted=0
+  planted_file="$root/private/p-$name_marker.txt"
+  if [[ -f "$planted_file" ]] && grep -qF -- "$content_marker" "$planted_file"; then
+    marker_planted=1
+  fi
 fi
 
 result="PASS"
@@ -320,6 +360,12 @@ result="PASS"
             redaction_policy_version, kernel_counters, kernel_groups, kernel_seq_gaps,
             undelivered_at_stop, pipeline, last_sequence, final_state, degraded_reasons,
             reconciliation, raw_capture, bpf_descriptors_after_stop}' "$run_dir/summary.json"
+  fi
+  if [[ "$mode" == "file-net-timing" ]]; then
+    echo "time of $time_opens open and close calls of one synthetic file (indicative, 2 vCPU guest):"
+    for timing in "$timing_baseline" "$timing_out_of_scope" "$timing_in_scope"; do
+      [[ -s "$timing" ]] && echo "  $(basename -- "$timing" .json): $(jq -c '{opens, failed, elapsed_ns, ns_per_open_close}' "$timing")"
+    done
   fi
   if [[ -s "$run_dir/events.ndjson" ]]; then
     echo "events by contract and operation:"

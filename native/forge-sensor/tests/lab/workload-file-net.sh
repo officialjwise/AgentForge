@@ -8,12 +8,16 @@
 # sequence of file system calls under the synthetic root and loopback TCP connections and writes
 # the manifest that forge_sensor_lab_check compares with the sensor's events.
 #
+# With --time-opens <n> --timing-out <file> it runs the helper's timing loop instead (n opens of
+# one synthetic file) and writes the helper's timing line to <file>.
+#
 # The markers (an argument, an environment variable, a file name, file content, a TCP payload)
 # must never appear in sensor output (privacy check).
 set -u
 
 gate="" pre="" helper="" root="" manifest="" burst=0
 argv_marker="" env_marker="" name_marker="" content_marker="" payload_marker=""
+time_opens=0 timing_out=""
 while [[ $# -gt 0 ]]; do
   [[ $# -ge 2 ]] || { echo "workload-file-net: $1 needs a value" >&2; exit 2; }
   case "$1" in
@@ -23,6 +27,8 @@ while [[ $# -gt 0 ]]; do
     --root) root="$2" ;;
     --manifest) manifest="$2" ;;
     --burst) burst="$2" ;;
+    --time-opens) time_opens="$2" ;;
+    --timing-out) timing_out="$2" ;;
     --argv-marker) argv_marker="$2" ;;
     --env-marker) env_marker="$2" ;;
     --name-marker) name_marker="$2" ;;
@@ -34,10 +40,12 @@ while [[ $# -gt 0 ]]; do
 done
 if [[ -z "$gate" || -z "$pre" || ! -x "$helper" || ! -d "$root" || -z "$manifest" ||
   -z "$argv_marker" || -z "$env_marker" || -z "$name_marker" || -z "$content_marker" ||
-  -z "$payload_marker" || ! "$burst" =~ ^[0-9]{1,6}$ ]]; then
+  -z "$payload_marker" || ! "$burst" =~ ^[0-9]{1,6}$ || ! "$time_opens" =~ ^[0-9]{1,6}$ ]] ||
+  [[ "$time_opens" -gt 0 && -z "$timing_out" ]]; then
   echo "usage: $0 --gate <fifo> --pre <file> --helper <af_lab_workload> --root <dir>" \
     "--manifest <file> --argv-marker <m> --env-marker <m> --name-marker <m>" \
-    "--content-marker <m> --payload-marker <m> [--burst <n>]" >&2
+    "--content-marker <m> --payload-marker <m> [--burst <n>]" \
+    "[--time-opens <n> --timing-out <file>]" >&2
   exit 2
 fi
 
@@ -52,6 +60,12 @@ mv -- "$pre.tmp" "$pre"
 # Blocks until the harness writes a line; "go" once the sensor is attached, anything else aborts.
 read -r command <"$gate"
 if [[ "$command" != "go" ]]; then
+  exit 0
+fi
+
+if [[ "$time_opens" -gt 0 ]]; then
+  "$helper" --root "$root" --time-opens "$time_opens" >"$timing_out.tmp" || exit 1
+  mv -- "$timing_out.tmp" "$timing_out"
   exit 0
 fi
 
