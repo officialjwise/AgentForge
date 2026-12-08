@@ -4,7 +4,7 @@
 |---|---|
 | Status | Binding for every AgentForge Claude Code session (cloud and local) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.3, 2026-12-08 (deferred capabilities register: mandatory review at every phase boundary, sections 3.1, 3.3, 9.1 and 9.2. 1.2, 2026-12-07: repository moved to `officialjwise/AgentForge`, ADR-0013; stacked-branch exception ended; procedural merge enforcement without branch protection, DEC-OPS-03. 1.1: Phase 0B lab facts and DEC-0B-16; 1.0: 2026-12-06) |
+| Revision / date | 1.4, 2026-12-08 (managed fleet and platform administration rows in section 5, DEC-PAM-36. 1.3, 2026-12-08: deferred capabilities register: mandatory review at every phase boundary, sections 3.1, 3.3, 9.1 and 9.2. 1.2, 2026-12-07: repository moved to `officialjwise/AgentForge`, ADR-0013; stacked-branch exception ended; procedural merge enforcement without branch protection, DEC-OPS-03. 1.1: Phase 0B lab facts and DEC-0B-16; 1.0: 2026-12-06) |
 | Sources | [CLAUDE.md](../CLAUDE.md) sections 0, 4, 11, 12 and 13; [Master Prompt](../docs/planning/sources/AgentForge_Master_Prompt.md) sections 8, 12 and 13 |
 | Related | [README.md](README.md), [MODEL-STRATEGY.md](MODEL-STRATEGY.md), [PHASE-INDEX.md](PHASE-INDEX.md), [docs/planning/current.md](../docs/planning/current.md), [docs/planning/handoffs/TEMPLATE.md](../docs/planning/handoffs/TEMPLATE.md) |
 
@@ -160,6 +160,8 @@ When a prerequisite is missing (tool, permission, lab offline, model unavailable
 | Linux compile-only (hosted CI, non-privileged) | Linux compilation of portable and Linux-only targets, sanitizer and unit runs, BPF object compilation where the runner allows | Loading or attaching BPF programs; live evidence; privileged tests |
 | Authorized isolated Linux lab (`agentforge-lab`) | Linux-native builds, real eBPF load/attach/detach, syscall observation, scoped synthetic live evidence, cgroup and container attribution, bounded Linux-specific runtime tests | Persistent platform deployment, production services, hostile workloads, stress tests beyond the resource budget |
 | AWS (later phases) | Owner-approved testbed and staging with explicit budget | Anything without a reviewed plan and approval |
+| AWS managed execution fleet (Phase 9C, later) | Short-lived synthetic test fleets, only for the slice Daniel named | Any resource without a recorded approval naming account, region, scope, duration, spending limit and teardown (CON-021); customer workloads before the 9C gate; an optional evaluation (9C-E) under another slice's approval; ending a session without verified teardown and a cost check |
+| Platform administration (Phases 3C, 11C; local only) | Synthetic staff, virtual authenticators, per-test recovery anchors in ignored files | Real staff data, real recovery material or custody details in the repository or the chat; any deployment; treating a simulator or mock as a real boundary test |
 | Existing Coolify VPS | Nothing | Everything (excluded) |
 
 ## 6. Operational Linux lab baseline and binding SSH workflow

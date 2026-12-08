@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Living index. Update it in the same pull request that adds an ADR or changes an ADR's status. |
-| Last updated | 2026-12-08 (ADR-0015 accepted) |
+| Last updated | 2026-12-08 (ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
 | Owner | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions) |
 | Process | [ADR-0001](ADR-0001-record-architecture-decisions.md) |
 
@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0016.**
+**ADR-0023.**
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -42,6 +42,13 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0013](ADR-0013-repository-hosting-personal-account.md) | Repository hosting under the owner's personal GitHub account | Accepted (owner decision, 2026-12-07) | 2026-12-07 | When the plan supports branch protection (DEC-OPS-03), or if the repository moves again |
 | [ADR-0014](ADR-0014-sensor-privilege-model-and-process-hooks.md) | ForgeSensor privilege model and process hooks (tp_btf, CAP_BPF and CAP_PERFMON) | Accepted (2026-12-08) | 2026-12-07 | Phase 1B owner gate review |
 | [ADR-0015](ADR-0015-file-and-network-metadata-hooks.md) | ForgeSensor file and network metadata hooks, attribution and redaction (tp_btf syscall and socket-state hooks, socket map, redaction in userspace) | Accepted | 2026-12-08 | Accepted by the owner on 2026-12-08 (DEC-1C-25) for controlled live validation in the lab; license string provisional (OD-06) |
+| [ADR-0016](ADR-0016-administration-surface-and-api-boundary.md) | Administration surface and API boundary | Accepted (2026-12-08, DEC-PAM-38); the access mechanism stays open (OD-20) | 2026-12-08 | Phase 3C, Phase 11C |
+| [ADR-0017](ADR-0017-platform-identity-roles-and-privileged-access.md) | Platform identity, roles and privileged access | Accepted (2026-12-08, DEC-PAM-38); durations, custody and authenticators stay open (OD-17 to OD-19) | 2026-12-08 | Phase 3C |
+| [ADR-0018](ADR-0018-platform-configuration-and-versioned-activation.md) | Platform configuration and versioned activation | Proposed (direction approved by the owner, DEC-PAM-31; acceptance pending) | 2026-12-08 | Phase 3C, Phase 6A, Phase 7B |
+| [ADR-0019](ADR-0019-managed-execution-isolation-and-tenancy.md) | Managed execution isolation and tenancy | Accepted (2026-12-08, DEC-PAM-38); no environment approved (OD-09, OD-22) | 2026-12-08 | Phase 9C |
+| [ADR-0020](ADR-0020-compute-profiles-admission-and-execution-authority.md) | Compute profiles, admission and execution authority | Proposed (direction approved by the owner, DEC-PAM-14, DEC-PAM-25, DEC-PAM-26; acceptance pending; all values open) | 2026-12-08 | Phase 9C |
+| [ADR-0021](ADR-0021-sensor-placement-and-coverage-reporting.md) | Sensor placement and coverage reporting on managed workers | Proposed (direction approved by the owner, DEC-PAM-17; acceptance pending; depends on Phase 1D and OD-30) | 2026-12-08 | Phase 9C (after 1D, 2B, 2C) |
+| [ADR-0022](ADR-0022-provider-cost-attribution.md) | Provider cost attribution and reconciliation | Proposed (direction approved by the owner, DEC-PAM-18, DEC-PAM-33; acceptance pending; thresholds and prices open) | 2026-12-08 | Phase 9C, Phase 14C |
 
 No ADR is Superseded, Deprecated or Rejected yet.
 

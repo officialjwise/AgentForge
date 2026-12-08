@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-08 (Phase 1C: file and TCP metadata accepted as Verified within the lab scope, DEC-1C-30; [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
+| Last updated | 2026-12-08 (planning amendment for platform administration and managed cloud execution recorded as Planned rows only, DEC-PAM-01 to DEC-PAM-36; Phase 1C: file and TCP metadata accepted as Verified within the lab scope, DEC-1C-30; [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
 | Status vocabulary | Planned, In progress, Implemented, Verified, Blocked ([SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records)) |
 | Related | [current.md](current.md), [roadmap.md](roadmap.md), [traceability matrix](../traceability/matrix.md) |
 
@@ -80,21 +80,25 @@ Everything in this table merged into `main` through [PR #11](https://github.com/
 
 ## 2. Product modules
 
-Every row below is **Planned** except ForgeSensor, whose portable core started in Phase 0B (section 1A), was extended in Phase 1A (section 1B) and gained its first Linux kernel adapter in Phase 1B (section 1C) and file and network metadata in Phase 1C (section 1D). No other module has code.
+Every row below is **Planned** except ForgeSensor, whose portable core started in Phase 0B (section 1A), was extended in Phase 1A (section 1B) and gained its first Linux kernel adapter in Phase 1B (section 1C) and file and network metadata in Phase 1C (section 1D). No other module has code. The planning amendment of 2026-12-08 (DEC-PAM-01 to DEC-PAM-36) added the rows for platform administration, managed cloud execution and the internal dogfooding milestone; they are requirements, ADRs and prompts only.
 
 | Module | Planned phase | Prompt |
 |---|---|---|
 | ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata Verified within the lab scope (1C, DEC-1C-30, PR #11 `eb0289d`; delivery capacity under bursts open, DC-SEN-023); transport and spool Planned (1D); extended file and network telemetry Planned (1E, after 1D, DEC-1C-27; 1E-3 conditional) | 1A to 1E | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
 | ForgeForensics (envelope, integrity, vault, custody, provenance, verifier) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
 | API foundation, persistence, ForgeIdentity, evidence API | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
+| Platform administration foundation (staff realm and roles, privileged entry point, approval engine and action classes, bootstrap and recovery, delegated support access, break-glass, versioned configuration, administrative audit); API only | 3C (inside the Phase 3 gate) | [03c-platform-administration-foundation.md](../../prompts/03c-platform-administration-foundation.md); [record](../security/platform-administration.md); ADR-0016 and ADR-0017 (Accepted), ADR-0018 (Proposed) |
 | ForgeRuntime and ForgeTerminal | 4A to 4D | [04-forgeruntime.md](../../prompts/04-forgeruntime.md) |
 | Policy and approvals, ForgeMCP gateway, Git and GitHub App, connectors | 5A to 5C | [05-forgemcp-git-infrastructure.md](../../prompts/05-forgemcp-git-infrastructure.md) |
 | Model gateway, ForgeHarness, ForgeMemory, ForgeIndex, ForgeTest, ForgeBrowser, CLI alpha | 6A to 6F | [06-forgecore-ai-agents.md](../../prompts/06-forgecore-ai-agents.md) |
+| Controlled internal dogfooding milestone DF-1 (no unrestricted internal execution bypass; placement confirmed, DEC-PAM-37; credentials and budget open under OD-31) | After the Phase 6 gate | [06-forgecore-ai-agents.md](../../prompts/06-forgecore-ai-agents.md) |
 | ForgeArtifacts, specialized agents, design previews, idea-to-application flow | 7A to 7D | [07-software-engineering-lifecycle.md](../../prompts/07-software-engineering-lifecycle.md) |
 | ForgeShield, cases, forensic agent, reports | 8A, 8B | [08-forgeshield-investigation.md](../../prompts/08-forgeshield-investigation.md) |
 | ForgeDeploy, build provenance, AWS testbed | 9A, 9B | [09-forgedeploy-cloud-infrastructure.md](../../prompts/09-forgedeploy-cloud-infrastructure.md) |
+| Managed cloud execution (profile catalogue, admission and reservations, queue and scheduler, one ephemeral VM per active run, worker enrollment, workspaces and previews, sensor placement and coverage, autoscaling, cost attribution, abuse controls) | 9C (separately gated extension, slices 9C-1 to 9C-5 and optional 9C-E; every cloud slice Blocked on owner approval of account, region, scope, duration, spending limit and teardown, OD-22) | [09c-managed-cloud-execution-fleet.md](../../prompts/09c-managed-cloud-execution-fleet.md); [architecture](../architecture/managed-execution.md); ADR-0019 (Accepted), ADR-0020 to ADR-0022 (Proposed) |
 | ForgeObserve, automations and integrations | 10A, 10B | [10-forgeobserve-automations.md](../../prompts/10-forgeobserve-automations.md) |
 | Shared component library, Forge Web, VS Code extension | 11A, 11B | [11-web-vscode-extension.md](../../prompts/11-web-vscode-extension.md) |
+| Platform Administration Console (`apps/admin`: separate origin, staff-only realm, panels over the 3C API and the operator ports that exist) | 11C (inside the Phase 11 gate, DEC-PAM-37) | [11c-platform-administration-console.md](../../prompts/11c-platform-administration-console.md) |
 | Forge IDE (Code - OSS based), integrated surfaces, signed builds | 12A to 12C | [12-forgeide.md](../../prompts/12-forgeide.md) |
 | Enterprise hardening and private release | 13 | [13-enterprise-hardening-release.md](../../prompts/13-enterprise-hardening-release.md) |
 | Website integration, public docs, commerce, distribution, launch readiness | 14A to 14E | [14-commercial-saas-launch.md](../../prompts/14-commercial-saas-launch.md) |
@@ -110,3 +114,4 @@ ForgeComputer (optional graphical interaction) is capability-gated inside 12B an
 | `agentforge-lab` (VirtualBox, Ubuntu 24.04.5 aarch64, kernel 6.8.0-155-generic) | Used for 0B and 1A (non-root builds and tests) and for 1B: non-root builds and `vmlinux.h` generation by Claude Code; privileged feature probe, six automated live runs and the owner demonstration typed by Daniel (DEC-1B-04) | [Phase 1B evidence](../evidence/phase-1b/README.md); [1A](../evidence/phase-1a/README.md); [0B](../evidence/phase-0b/README.md) | Not reachable from cloud sessions. The reference experiment is outside the repository and is not evidence that the AgentForge sensor exists |
 | GitHub Actions hosted runners | Available | Runs start and pass since the transfer to `officialjwise/AgentForge` (ADR-0013) | Personal account allowance; branch protection unavailable on the Free plan (DEC-OPS-03) |
 | Existing Hostinger and Coolify VPS | Public website only approved by DEC-OPS-01; platform/backend infrastructure remains excluded | Not accessed | Website deployment preparation only; actual deployment requires its own task |
+| Managed execution environments (provider VMs, staff realm, administration network path) | **None exists.** Not provisioned, not approved (CON-021, OD-22) | None | Each paid environment needs its own owner approval naming account, region, scope, duration, spending limit and teardown |

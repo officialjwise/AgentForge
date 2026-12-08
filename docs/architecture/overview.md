@@ -1,7 +1,7 @@
 # Architecture overview
 
-**Status:** Initial (2026-12-06). Target architecture from [CLAUDE.md](../../CLAUDE.md) Revision 2.0. Only the public website and design tokens are being implemented (Phase 0A, In progress); every other container on this page is **Planned**.
-**Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md) (entry point), [trust-domains.md](trust-domains.md), [module-map.md](module-map.md), [ADR index](../adr/README.md), [threat model](../security/threat-model.md)
+**Status:** Initial (2026-12-06). Target architecture from [CLAUDE.md](../../CLAUDE.md) Revision 2.0. Only the public website and design tokens are being implemented (Phase 0A, In progress); every other container on this page is **Planned**. Amended 2026-12-08 by the planning amendment of 2026-12-08 (DEC-PAM-01 to DEC-PAM-36): the administration plane and managed execution are **Planned** only.
+**Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md) (entry point), [trust-domains.md](trust-domains.md), [module-map.md](module-map.md), [ADR index](../adr/README.md), [threat model](../security/threat-model.md), [managed-execution.md](managed-execution.md), [platform administration](../security/platform-administration.md)
 
 This document gives C4-style views of AgentForge: system context, containers, the four planes, the lifecycle flow, the agent execution contract and the evidence flow. The views are logical. A container shown separately here may be co-located with others until an ADR justifies separate deployment.
 
@@ -165,6 +165,8 @@ flowchart TB
 | Telemetry plane | Diagnostic metrics, logs, traces, availability and usage telemetry | Act as the store of required evidence; sample evidence |
 | Independent forensic plane | Acquisition, canonicalization, integrity, custody, correlation, timeline, investigation and verification | Accept tenant identity from payloads; let AI edit evidence; claim completeness it cannot show |
 
+The planning amendment of 2026-12-08 adds no plane. Platform administration is a separately bounded part of the control plane: one codebase with a customer entry point and a privileged administration entry point that deploy independently and share no process identity, database role, token audience, network path or secret ([ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md), [platform administration](../security/platform-administration.md)). Managed cloud execution is part of the execution plane: admission, reservations, queueing and scheduling sit in the control plane, and each admitted run executes on its own ephemeral provider VM ([managed-execution.md](managed-execution.md)). Both are Planned (3C, 11C, 9C).
+
 ## 4. Lifecycle flow
 
 From an idea to a running, observable system. Each stage produces versioned artifacts and stops at a gate. Approvals bind to exact artifact revisions and become stale when material inputs change. Focused tasks (bug fix, review, refactor, test, incident) use proportional subsets of this flow.
@@ -301,5 +303,7 @@ Rules carried by this flow (detailed in [ADR-0007](../adr/ADR-0007-evidence-sema
 | Local Linux lab | `agentforge-lab` for Linux-native compilation and authorized eBPF and isolation tests; no persistent platform deployment | Lab operational (owner-reported); product use Planned |
 | AWS testbed | EC2 through a reviewed Terraform plan, budget alerts, idle teardown | Planned (Phase 9, owner approval) |
 | AWS enterprise target | CloudFront and WAF, load balancer, private subnets, EKS (after validated isolation) or EC2 pools, ECR, RDS PostgreSQL, Redis as needed, NATS, Secrets Manager, workload IAM roles, CloudTrail, KMS, separate evidence account | Planned |
+| Managed execution fleet | One ephemeral provider VM per active run in an execution account separate from control, production and evidence; ARM64 first; warm capacity zero at the start; region open (OD-09) | Planned (Phase 9C; no environment exists or is approved, OD-22) |
+| Administration plane | Privileged entry point and `apps/admin` on a separate origin behind a private network or identity-aware access path (OD-20) | Planned (3C API, 11C console) |
 
 The existing Hostinger KVM 4 (Coolify) production server is not part of any deployment view. It is excluded from AgentForge.

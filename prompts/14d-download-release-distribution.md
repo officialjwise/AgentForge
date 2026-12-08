@@ -8,9 +8,9 @@
 | Title | Signed downloads, release channels, version and compatibility metadata, update manifests, rollback and revocation for Forge IDE, CLI and extension |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua, product owner, J-Wise Tech Solutions. Declared platforms, channels, artifact hosting and CDN, download gating, signing credentials and any public release are owner decisions. |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): the release administration flow is a panel set in the 11C console on the 3C API |
 | Parent phase | [Phase 14 overview and exit gate](14-commercial-saas-launch.md) (also read it) |
-| Prerequisites | 12C (IDE packaging, signing, manifests, rollback, revocation); 9A (provenance, SBOM, signing pipeline); 11B (VSIX); 6F (CLI alpha and its build); Phase 13 M9 (operator admin surface) and M12 (staged release procedure); 14C if downloads are entitlement-gated; [ADR-0011](../docs/adr/ADR-0011-release-distribution-and-signing.md); [docs/commerce/release-distribution.md](../docs/commerce/release-distribution.md) |
+| Prerequisites | 12C (IDE packaging, signing, manifests, rollback, revocation); 9A (provenance, SBOM, signing pipeline); 11B (VSIX); 6F (CLI alpha and its build); Phase 3C and Phase 11C (administration API and Platform Administration Console, hardened in Phase 13 M9); Phase 13 M12 (staged release procedure); 14C if downloads are entitlement-gated; [ADR-0011](../docs/adr/ADR-0011-release-distribution-and-signing.md); [docs/commerce/release-distribution.md](../docs/commerce/release-distribution.md) |
 | Estimated session count | 2 to 4 (S1 release metadata model, service and admin; S2 CLI and extension distribution through the shared pipeline; S3 website integration contract and per-target verification; S4 remaining targets). Estimate, not a commitment. |
 | Environment class | Local macOS (primary; macOS ARM64 verification). Hosted CI runners for other targets. Signing only in protected environments with owner-held credentials. No Linux lab. |
 
@@ -21,7 +21,7 @@ Complete the "Distribution and updates" scope of CLAUDE.md section 1 for every d
 Outcome when done:
 
 1. A release metadata model and service covering all three products, fed only by the signed pipeline (artifacts referenced by digest), exposing a public, read-only, signed metadata view of published releases.
-2. An audited release administration flow (operator console) to create release records, view verification results, request and record owner approval, publish to a channel, roll back and revoke.
+2. An audited release administration flow (panels in the Platform Administration Console, `apps/admin`, for the Release Manager role) to create release records, view verification results, request and record owner approval, publish to a channel, roll back and revoke.
 3. CLI and extension distribution using the same signing, SBOM, checksum and manifest rules as the IDE (12C).
 4. The website `/download` contract (consumed by 14A) and installation and verification instructions for each supported target.
 5. A per-product, per-target verification matrix with actual results; unsupported or blocked targets labeled.
@@ -33,7 +33,7 @@ Outcome when done:
 flowchart TD
     C12["12C: IDE signing, manifests, rollback, revocation"] --> S1["S1: release metadata model, service, admin"]
     A9["9A: provenance and SBOM"] --> S1
-    ADM["13 M9: operator admin surface"] --> S1
+    ADM["3C API and 11C console (hardened in 13 M9)"] --> S1
     S1 --> S2["S2: CLI and extension distribution"]
     CLI["6F: CLI build"] --> S2
     EXT["11B: VSIX"] --> S2
@@ -133,7 +133,7 @@ Map to concrete `FR-REL-*`, `NFR-REL-*`, `FR-CLI-*`, `FR-EXT-*`, `NFR-SEC-*` IDs
 | 14D-F10 | Rollback: per product and channel, publish a higher-sequence manifest pointing to a previous good version; metadata updated atomically |
 | 14D-F11 | Revocation: revoked versions removed from public metadata and listed in manifests; clients refuse them; website never shows them; revocation reason recorded |
 | 14D-F12 | Optional download gating (owner decision): signed-in, entitled users receive short-lived signed URLs; anonymous users see sign-in guidance |
-| 14D-F13 | Operator console: create release from pipeline digests, view verification matrix, request approval, publish, rollback, revoke; least privilege, audited, optional dual control |
+| 14D-F13 | Release panels in the Platform Administration Console for the Release Manager role: create release from pipeline digests, view verification matrix, request approval, publish, rollback, revoke; least privilege and audited. Promotion to a stable channel is class B and is approved by someone other than the proposer (under governed single-operator mode only with the cooling-off period); revocation is a class A protective action; signing keys are never readable (platform matrix, 3C) |
 
 | Ref | Nonfunctional requirement | Check |
 |---|---|---|

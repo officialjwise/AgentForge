@@ -6,6 +6,54 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Requirements amendment: platform administration and managed cloud execution (2026-12-08)
+
+On branch `docs/platform-admin-managed-cloud-amendment`. Documentation only: nothing is
+implemented, provisioned or purchased, and every new requirement is Planned. Daniel approved the
+direction for planning and requirements on 2026-12-08 (DEC-PAM-01 to DEC-PAM-36) and gave his final
+approval of the amended records the same day (DEC-PAM-37 to DEC-PAM-44).
+
+Added
+
+- SRS-AF-001 version 0.8: areas ADM (FR-ADM-001 to FR-ADM-030, NFR-ADM-001 to NFR-ADM-006) and
+  MEX (FR-MEX-001 to FR-MEX-031, NFR-MEX-001 to NFR-MEX-007), and FR-IDN-009, FR-RUN-009,
+  NFR-RUN-002, FR-OBS-004, FR-ENT-006 and FR-COM-012 to FR-COM-014; constraints CON-019 to
+  CON-022; open decisions OD-17 to OD-34. 383 requirements in total (316 functional, 67
+  non-functional); 82 are new.
+- `docs/security/platform-administration.md` (nine platform roles, permission matrix, action
+  classes A to D, bootstrap and recovery, delegated support access, break-glass) and
+  `docs/architecture/managed-execution.md` (one ephemeral VM per active run, admission and
+  reservations, execution correctness without an exactly-once claim, worker enrollment,
+  workspaces and previews, six-dimension coverage reporting).
+- ADR-0016 to ADR-0022. ADR-0016, ADR-0017 and ADR-0019 are Accepted (DEC-PAM-38); ADR-0018,
+  ADR-0020, ADR-0021 and ADR-0022 stay Proposed. Threat model 1.0: actors T-A13 to T-A15, boundaries TB-13
+  to TB-15, threats TH-14 to TH-30, residual risks R-14 to R-19.
+- Prompts 3C (platform administration foundation, API only, inside the Phase 3 gate), 9C
+  (managed cloud execution, a separately gated extension of Phase 9) and 11C (Platform
+  Administration Console, `apps/admin`); milestone DF-1 (controlled internal dogfooding) in the
+  Phase 6 overview.
+- 82 Planned rows in the traceability matrix and 27 entries in the deferred capabilities
+  register (50 in total).
+
+Changed
+
+- Prompts 03, 04a, 04c, 04d, 05a, 06, 06a, 06b, 07b, 08a, 09, 10a, 11, 13, 14b, 14c and 14d, the
+  phase index, the prompts README, the model strategy and the session protocol, each with only
+  the items the amendment needs. Phase 13 milestone M9 becomes hardening and verification of the
+  administration plane built in 3C and 11C. FR-ENT-005 keeps managed cloud as a required
+  deployment model and counts it as supported only when the 9C gate is Verified.
+- CLAUDE.md section 9A and the architecture, roadmap, planning and commerce records.
+- The cooling-off, recovery waiting and break-glass durations are owner-approved, configurable
+  values finalized before production activation (DEC-PAM-39; OD-17 to OD-19).
+- A broken anchor in `docs/planning/roadmap.md` (the Phase 0B gate checklist) now points to the
+  implementation status and the Phase 0B evidence record.
+
+Not changed
+
+- No code, contract, test, CI workflow or evidence record. Phase 1C acceptance, its evidence and
+  its limitations are untouched. Phase 1D and Phase 1E are not started.
+- No existing requirement identifier was removed or renumbered.
+
 ### Phase 1C: ForgeSensor file and network metadata (2026-12-08; PR #11, merge `eb0289d`; owner-accepted as Verified within the lab scope, DEC-1C-30)
 
 File open, unlink and rename metadata and outbound TCP connection metadata for allowlisted

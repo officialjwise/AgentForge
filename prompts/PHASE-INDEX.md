@@ -4,7 +4,7 @@
 |---|---|
 | Status | Active index (update in the same PR whenever a phase status changes) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.1, 2026-12-08 (platform administration and managed execution planning amendment, DEC-PAM-01 to DEC-PAM-36: subphases 3C and 11C, separately gated extension 9C, milestone DF-1; 1.0: 2026-12-06) |
 | Sources | [CLAUDE.md](../CLAUDE.md) section 11 (build order and phase gates); Master Prompt section 10 |
 | Related | [README.md](README.md), [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md), [MODEL-STRATEGY.md](MODEL-STRATEGY.md), [docs/planning/roadmap.md](../docs/planning/roadmap.md), [docs/planning/current.md](../docs/planning/current.md) |
 
@@ -52,16 +52,17 @@ The existing Coolify production VPS is never an environment for any phase.
 | 2A | [02a-evidence-envelope-integrity.md](02a-evidence-envelope-integrity.md) | Canonical envelope, hashing, signing, verification | 0B, 1A fixtures | Local, Compile | `fable` (high) | Planned | Golden canonicalization vectors, domain-separated hashing, signature, key rotation and revocation, chain and tamper tests pass on macOS and Linux CI; ADR-0007 finalized |
 | 2B | [02b-ingestion-vault-custody.md](02b-ingestion-vault-custody.md) | Append-only ingestion, dev vault, custody | 2A, 1D transport contract | Local, Compile | `opus` (high) | Planned | Idempotent append-only ingestion with durable-before-ack, custody chain verifiable, wrong-tenant and invalid-signature batches rejected, crash recovery tested |
 | 2C | [02c-provenance-timeline-verifier.md](02c-provenance-timeline-verifier.md) | Provenance graph, timeline, offline verifier, sensor end-to-end | 2B, Phase 1 gate | Local, Lab | `fable` (high) | Planned | Deterministic timeline with partial order and uncertainty; offline verifier detects alteration and gaps; lab end-to-end ingest, preserve, verify, reconstruct with the live sensor |
-| 3 | [03-identity-control-plane.md](03-identity-control-plane.md) | Identity and control plane (overview and gate) | 0B (evidence API needs 2A) | Local, Compile | `opus` (high) | Planned | Cross-tenant isolation and permission matrix tested, refresh, session and identity flows, versioned contracts, secure logs |
+| 3 | [03-identity-control-plane.md](03-identity-control-plane.md) | Identity and control plane (overview and gate) | 0B (evidence API needs 2A) | Local, Compile | `opus` (high) | Planned | Cross-tenant isolation and permission matrix tested, refresh, session and identity flows, versioned contracts, secure logs; platform administration foundation (3C) tested |
 | 3A | [03a-api-foundation-persistence.md](03a-api-foundation-persistence.md) | TypeScript API foundation, PostgreSQL, contracts, outbox | 0B | Local, Compile | `opus` (high) | Planned | Versioned OpenAPI, explicit migrations, typed errors, correlation IDs, transactional outbox with idempotent consumer tests, health and readiness |
 | 3B | [03b-identity-authorization-evidence-api.md](03b-identity-authorization-evidence-api.md) | OIDC identity, tenancy, authorization, evidence API | 3A, 2A | Local, Compile | `opus` (high) | Planned | OIDC login, refresh and session flows, service identities, permission matrix and cross-tenant tests, evidence API with case-scoped access |
+| 3C | [03c-platform-administration-foundation.md](03c-platform-administration-foundation.md) | Platform administration foundation, API only: staff realm, administration entry point, nine-role matrix, action classes and approvals, bootstrap and recovery, audit, tenant administration, configuration, delegated access | 3B | Local, Compile | `opus` (high; xhigh for the approval engine) | Planned (added by the owner on 2026-12-08, DEC-PAM-09; inside the Phase 3 gate) | Staff realm and administration entry point contained from the customer API; matrix and action classes pass cell by cell; class C refused with one operator; bootstrap once, governed recovery; no platform role can read tenant content, evidence or secrets; audit chain verifies against an anchor; delegated access and break-glass negatives pass; no graphical interface |
 | 4 | [04-forgeruntime.md](04-forgeruntime.md) | ForgeRuntime (overview and gate) | 3 | Local, Compile, Lab | `opus` (high) | Planned | Reproducible isolated run (Linux-only isolation tests in the dedicated lab, never Coolify production); credential and egress boundaries, cancellation and cleanup, backend switch and coverage tests |
 | 4A | [04a-backend-contract-workspace-lifecycle.md](04a-backend-contract-workspace-lifecycle.md) | BackendAdapter contract, workspace and run lifecycle | 3 | Local, Compile | `opus` (high) | Planned | BackendAdapter contract tests, workspace and run state machine, cancellation and cleanup with the local backend |
 | 4B | [04b-forgeterminal-execution.md](04b-forgeterminal-execution.md) | ForgeTerminal: real processes, PTYs, streaming | 4A | Local, Compile | `opus` (high) | Planned | Real argv and PTY execution with bounded output, process-group termination, timeouts and authenticated streaming |
 | 4C | [04c-container-isolation-egress.md](04c-container-isolation-egress.md) | Docker isolation, egress, credentials, quotas | 4B | Local, Lab | `opus` (xhigh) | Planned | Per-run Docker isolation, non-root, read-only root where compatible, deny-by-default egress, credential broker, quotas; Linux isolation tests in the lab |
 | 4D | [04d-remote-backends-switching-sensor-mapping.md](04d-remote-backends-switching-sensor-mapping.md) | Remote backends, enrollment, switching, sensor mapping | 4A, 1D | Local, Lab | `opus` (high) | Planned | Mutually authenticated enrollment, capability and health, switching without silent migration, sensor workload mapping |
 | 5 | [05-forgemcp-git-infrastructure.md](05-forgemcp-git-infrastructure.md) | ForgeMCP and Git (overview and gate) | 3, 4A | Local, Compile | `opus` (high) | Planned | Mocked and sandbox integration of branch, PR and checks; denied tool calls, replay, schema change, path escape and webhook tests; no merge bypass |
-| 5A | [05a-policy-approval-mcp-gateway.md](05a-policy-approval-mcp-gateway.md) | Policy and approval service, MCP gateway | 3B, 4A | Local, Compile | `opus` (xhigh) | Planned | Deterministic policy decisions; approvals bound to exact action, schema version, arguments, tenant, resource, expiry and nonce; gateway schema validation; denial and replay tests |
+| 5A | [05a-policy-approval-mcp-gateway.md](05a-policy-approval-mcp-gateway.md) | Policy and approval service, MCP gateway | 3B, 3C, 4A | Local, Compile | `opus` (xhigh) | Planned | Deterministic policy decisions; approvals bound to exact action, schema version, arguments, tenant, resource, expiry and nonce; gateway schema validation; denial and replay tests |
 | 5B | [05b-git-github-app.md](05b-git-github-app.md) | Git/GitHub MCP and GitHub App | 5A | Local, Compile | `opus` (high) | Planned | Short-lived installation tokens, branch, PR and check operations, merges bound to head SHA, webhook signature tests, no protection bypass |
 | 5C | [05c-build-database-evidence-connectors.md](05c-build-database-evidence-connectors.md) | Build/test, read-only DB and evidence connectors | 5A, 2B | Local, Compile | `opus` (high) | Planned | Build and test connector, enforced read-only database connector, read-only scoped evidence MCP, path-escape and schema-change tests |
 | 6 | [06-forgecore-ai-agents.md](06-forgecore-ai-agents.md) | ForgeCore and initial coding agent (overview and gate) | 4B, 5A | Local, Compile | `opus` (high) | Planned | Scoped issue to approved patch to tests to PR on an authorized synthetic repository; evidence joins model, tool, runtime and Git; real fail-fix-retest, app start and browser test, mocked provider failure, budget and cancel tests |
@@ -71,6 +72,7 @@ The existing Coolify production VPS is never an environment for any phase.
 | 6D | [06d-forgetest-runner.md](06d-forgetest-runner.md) | ForgeTest | 4B | Local, Compile | `sonnet` (high) | Planned | Framework-aware discovery, execution and parsing; failed, skipped, unavailable and passed distinguished |
 | 6E | [06e-forgebrowser-web-tools.md](06e-forgebrowser-web-tools.md) | ForgeBrowser headless slice and web tools | 4B | Local, Compile | `opus` (high) | Planned | Isolated per-run Playwright contexts, URL, egress and SSRF policy, screenshots, DOM and accessibility checks |
 | 6F | [06f-cli-alpha-end-to-end.md](06f-cli-alpha-end-to-end.md) | CLI alpha and end-to-end issue to PR | 6A to 6E | Local, Compile | `opus` (high) | Planned | CLI alpha with proper exit codes; issue to approved patch to tests to PR on a synthetic repository with correlated evidence |
+| DF-1 | [06-forgecore-ai-agents.md](06-forgecore-ai-agents.md) (section "Milestone DF-1") | Controlled internal dogfooding milestone: AgentForge used on the AgentForge repository in an ordinary tenant under the same controls as a customer workload | Phase 6 gate Verified; owner authorization of provider credentials and budget | Local, Compile | `opus` (high) | Planned (added by the owner on 2026-12-08, DEC-PAM-32; a milestone, not a phase; not part of the Phase 6 gate; placement after the Phase 6 gate confirmed, DEC-PAM-37; credentials and budget open, OD-31) | A recorded run on the AgentForge repository shows an ordinary tenant, repository-scoped credentials, a policy decision for every tool call, human review before merge and evidence records; no rule in the policy or permission model is keyed to that tenant or to staff (FR-ENT-006, CON-022) |
 | 7 | [07-software-engineering-lifecycle.md](07-software-engineering-lifecycle.md) | Full lifecycle and specialized agents (overview and gate) | 6 | Local, Compile | `opus` (high) | Planned | Idea to working test app (frontend and backend) with approved design before writes, requirement coverage, secure preview and invalidated stale approvals; review agent cannot self-authorize |
 | 7A | [07a-forgeartifacts.md](07a-forgeartifacts.md) | ForgeArtifacts: versioned artifacts and approvals | 6 | Local, Compile | `opus` (high) | Planned | Versioned, hash-addressed artifacts; approvals bound to exact revisions; stale approval invalidation |
 | 7B | [07b-specialized-agents.md](07b-specialized-agents.md) | Specialized agents with separate permissions | 7A | Local, Compile | `opus` (high) | Planned | Separate enforced permissions per role; coordinator cannot elevate; reviewer cannot self-authorize |
@@ -82,12 +84,14 @@ The existing Coolify production VPS is never an environment for any phase.
 | 9 | [09-forgedeploy-cloud-infrastructure.md](09-forgedeploy-cloud-infrastructure.md) | ForgeDeploy and AWS (overview and gate) | 3, 5, 2B | Local, Compile, AWS | `opus` (high) | Planned | Approved code to signed artifact to staging to runtime evidence chain; independent cloud audit, rollback, cost and teardown checks; no production deployment by default |
 | 9A | [09a-build-provenance-registry.md](09a-build-provenance-registry.md) | Build provenance, signing, private registry | 5B | Local, Compile | `opus` (high) | Planned | SLSA and in-toto provenance, signed artifacts, private registry, promotion by digest |
 | 9B | [09b-aws-testbed-staging-evidence.md](09b-aws-testbed-staging-evidence.md) | AWS testbed, staging, CloudTrail, evidence vault | 9A, owner budget approval | Local, AWS | `opus` (high) | Planned | Reviewed Terraform plan before apply; staging deployment; CloudTrail digest validation; protected evidence vault; rollback, cost and teardown checks |
+| 9C | [09c-managed-cloud-execution-fleet.md](09c-managed-cloud-execution-fleet.md) | Managed cloud execution fleet, in slices: 9C-1 admission, reservations, scheduling, pre-commercial entitlements, simulator (no cloud); 9C-2 provider-VM workers, enrollment, teardown, isolation validation; 9C-3 persistent workspaces and secure previews; 9C-4 sensor placement, coverage, evidence acknowledgment; 9C-5 autoscaling, cost ledger, abuse controls, operator ports; 9C-E optional density and isolation evaluations | 9C-1: Phase 4 gate, 6B, 3C. 9C-2: 9C-1, 9A, 9B, owner approval. 9C-3: 9C-2, 6C, 6E. 9C-4: 9C-2, 1D, 2B, 2C. 9C-5: 9C-2, 10A. 9C-E: 9C-2 and its own approval | Local, Compile (9C-1); AWS and Lab (9C-2 to 9C-5) | `opus` (high; xhigh for admission, leases and enrollment) | Planned (added by the owner on 2026-12-08, DEC-PAM-11; a separately gated extension, not part of the Phase 9 gate; cloud slices Blocked until owner approval of account, region, scope, duration, spending limit and teardown; 9C-E optional and never a prerequisite) | Own 9C gate: admission and execution-authority invariants pass under fault injection; a synthetic run on an ephemeral provider VM with verified enrollment and provider-confirmed teardown; isolation of the provider-VM architecture validated on the real fleet; workspace survives its VM; previews pass cross-tenant tests; six independent coverage values per run with loss reported; cost ledger reconciled; verified teardown and cost check for every cloud session. Managed execution stays reported as not available until this gate is Verified |
 | 10 | [10-forgeobserve-automations.md](10-forgeobserve-automations.md) | ForgeObserve and automations (overview and gate) | 3, 5 | Local, Compile | `opus` (high) | Planned | Dedupe, replay and authorization, schedules, disable and cancel, idempotency, audit and policy gates under failure; no silent backend or secret transfer |
 | 10A | [10a-observability.md](10a-observability.md) | OpenTelemetry, metrics, alerting, dashboards | 3A | Local, Compile | `sonnet` (high) | Planned | Traces and metrics with bounded cardinality, alerts and dashboards; required evidence never sampled |
 | 10B | [10b-automations-integrations.md](10b-automations-integrations.md) | Scheduler, webhooks, templates, integrations | 5B | Local, Compile | `opus` (high) | Planned | Durable scheduler with timezone, DST and missed-run policy; signed webhooks with replay window and dedupe; templates and integrations behind approvals |
-| 11 | [11-web-vscode-extension.md](11-web-vscode-extension.md) | Forge Web and VS Code extension (overview and gate) | 3, 6, 0A tokens | Local, Compile | `opus` (high) | Planned | CLI, API, web and extension share contracts and permissions; real end-to-end workflow, accessibility and UX tests, no secrets in client |
+| 11 | [11-web-vscode-extension.md](11-web-vscode-extension.md) | Forge Web and VS Code extension (overview and gate) | 3, 6, 0A tokens | Local, Compile | `opus` (high) | Planned | CLI, API, web and extension share contracts and permissions; real end-to-end workflow, accessibility and UX tests, no secrets in client; Platform Administration Console (11C) verified |
 | 11A | [11a-design-system-forge-web.md](11a-design-system-forge-web.md) | Shared design system and Forge Web console | 0A, 3B, 6F | Local, Compile | `sonnet` then `opus` (high) | Planned | Shared design system on `packages/ui` tokens; console views on shared contracts; accessibility tests |
 | 11B | [11b-vscode-extension.md](11b-vscode-extension.md) | VS Code extension | 11A | Local, Compile | `opus` (high) | Planned | Chat, diff review, approvals, terminal stream and previews in the extension; no secrets in client |
+| 11C | [11c-platform-administration-console.md](11c-platform-administration-console.md) | Platform Administration Console (`apps/admin`): separate application on the shared design system, against the 3C API and the operator ports actually merged | 3C, 11A (M1); per panel, the phase that implements its operator port | Local, Compile | `sonnet` and `opus` (high) | Planned (added by the owner on 2026-12-08, DEC-PAM-10; inside the Phase 11 gate) | Separate origin, realm and sessions; absent from customer bundles; per-role end-to-end suite equals the matrix; every panel backed by an implemented port or stating "not yet available"; no fabricated operational data; accessibility and security checks recorded |
 | 12 | [12-forgeide.md](12-forgeide.md) | Forge IDE (overview and gate) | 11 | Local, Compile | `opus` (high) | Planned | Signed installable builds for declared platforms, upstream license and branding compliance, regression and extension tests, update and rollback, secure integration |
 | 12A | [12a-code-oss-fork-branding.md](12a-code-oss-fork-branding.md) | Pinned Code - OSS, branding, licensing, registry | 11B | Local, Compile | `opus` (high) | Planned | Pinned upstream with patch queue, original branding, preserved MIT notices, approved extension registry |
 | 12B | [12b-integrated-agent-surfaces.md](12b-integrated-agent-surfaces.md) | Welcome actions, agent, terminal, browser panel, optional ForgeComputer | 12A | Local, Compile | `opus` (high) | Planned | Welcome quick actions open real workflows; secure webviews; agent, terminal and browser panels; ForgeComputer optional and capability-gated |
@@ -95,14 +99,14 @@ The existing Coolify production VPS is never an environment for any phase.
 | 13 | [13-enterprise-hardening-release.md](13-enterprise-hardening-release.md) | Enterprise hardening and private release (milestones) | 1 to 12 | Local, Compile, Lab, AWS | `opus` per milestone, `fable` for M2 (high) | Planned | Measured acceptance and reliability, all release checks green, unresolved risks documented and accepted, owner approval; staged release with rollback |
 | 14 | [14-commercial-saas-launch.md](14-commercial-saas-launch.md) | Commercial SaaS and launch readiness (overview and gate) | 3, 9, 11, 12, 13 | Local, Compile | `opus` (high) | Planned | Sandbox acquisition-to-install-to-billing lifecycle verified, accessibility, security and release tests, documented commercial and legal approvals; no automatic public launch |
 | 14A | [14a-public-website-design.md](14a-public-website-design.md) | Integrate and refresh the existing 0A website | 11A | Local, Compile | `sonnet` and `opus` per session (high) | Planned | Existing 0A site refreshed with verified product assets and real identity, status and download states; accessibility and link checks |
-| 14B | [14b-public-docs-trust-support.md](14b-public-docs-trust-support.md) | Public docs, trust, status, support | 14A | Local, Compile | `sonnet` and `opus` per session (high) | Planned | Versioned public docs projected from `docs/public` with validated examples and links; trust and status from real monitoring; support flows |
-| 14C | [14c-commerce-account-entitlements.md](14c-commerce-account-entitlements.md) | Commerce, customer portal, entitlements | 3B, 13, owner provider approval | Local, Compile | `opus` (xhigh, then high) | Planned | Sandbox checkout, signed webhooks with replay protection, idempotent entitlement activation, server-authoritative entitlements, billing RBAC, reconciliation |
-| 14D | [14d-download-release-distribution.md](14d-download-release-distribution.md) | Signed downloads, release channels, updates | 12C, 9A | Local, Compile | `opus` (high) | Planned | Signed downloads with checksums and SBOM, release channels, secure update manifests, rollback and revocation |
+| 14B | [14b-public-docs-trust-support.md](14b-public-docs-trust-support.md) | Public docs, trust, status, support | 14A, 3C, 11C | Local, Compile | `sonnet` and `opus` per session (high) | Planned | Versioned public docs projected from `docs/public` with validated examples and links; trust and status from real monitoring; support flows |
+| 14C | [14c-commerce-account-entitlements.md](14c-commerce-account-entitlements.md) | Commerce, customer portal, entitlements | 3B, 3C, 11C, 13, owner provider approval (9C-1 where managed execution is offered) | Local, Compile | `opus` (xhigh, then high) | Planned | Sandbox checkout, signed webhooks with replay protection, idempotent entitlement activation, server-authoritative entitlements, billing RBAC, reconciliation |
+| 14D | [14d-download-release-distribution.md](14d-download-release-distribution.md) | Signed downloads, release channels, updates | 12C, 9A, 3C, 11C | Local, Compile | `opus` (high) | Planned | Signed downloads with checksums and SBOM, release channels, secure update manifests, rollback and revocation |
 | 14E | [14e-commercial-launch-readiness.md](14e-commercial-launch-readiness.md) | End-to-end commercial launch readiness | 14A to 14D | Local, Compile | `opus` (high) | Planned | Sandbox visitor journey through checkout, entitlement, signed download, install, sign-in, billing changes and enforcement; owner and legal approvals recorded |
 
 ## 5. Dependency graph
 
-The backbone is 0A, 0B, then Phases 1 to 14 in order. Refinements (from the shared planning brief, recorded in [docs/planning/roadmap.md](../docs/planning/roadmap.md)): Phase 2 portable work depends on 1A fixtures and can overlap with 1B to 1E; 1E follows 1D, and neither Phase 2A nor the Phase 1 gate criteria depend on it (DEC-1C-27; 1E-3 is conditional); Phase 3 can start after 0B but its evidence API needs 2A contracts; 4D needs 1D; Phase 5 needs Phase 3 and 4A; Phase 6 needs 4B and 5A; 6E needs 4B; Phase 7 needs Phase 6; Phase 8 needs Phases 2 and 5; Phase 9 needs Phases 3 and 5 and 2B; Phase 10 needs Phases 3 and 5; Phase 11 needs Phases 3 and 6 and the 0A tokens; Phase 12 needs Phase 11; Phase 13 needs all prior phases; Phase 14 needs Phases 3, 9, 11, 12 and 13, and 14A can start after 11A. Edges between individual subphases below are this index's refinement of those rules; a session that finds a better order records it in `docs/planning/decisions.md` and updates this graph.
+The backbone is 0A, 0B, then Phases 1 to 14 in order. Refinements (from the shared planning brief, recorded in [docs/planning/roadmap.md](../docs/planning/roadmap.md)): Phase 2 portable work depends on 1A fixtures and can overlap with 1B to 1E; 1E follows 1D, and neither Phase 2A nor the Phase 1 gate criteria depend on it (DEC-1C-27; 1E-3 is conditional); Phase 3 can start after 0B but its evidence API needs 2A contracts; 4D needs 1D; Phase 5 needs Phase 3 and 4A; Phase 6 needs 4B and 5A; 6E needs 4B; Phase 7 needs Phase 6; Phase 8 needs Phases 2 and 5; Phase 9 needs Phases 3 and 5 and 2B; Phase 10 needs Phases 3 and 5; Phase 11 needs Phases 3 and 6 and the 0A tokens; Phase 12 needs Phase 11; Phase 13 needs all prior phases; Phase 14 needs Phases 3, 9, 11, 12 and 13, and 14A can start after 11A. Added on 2026-12-08 (DEC-PAM-34): 3C follows 3B inside the Phase 3 gate, and 5A uses its roles and approval records; 11C follows 3C and 11A inside the Phase 11 gate; 9C is a separately gated extension after the Phase 9 gate's subphases, with its first slice (9C-1) needing no cloud and its dashboards and cost ledger (9C-5) depending on 10A, while 10A does not depend on 9C; the optional evaluations of 9C-E are never a prerequisite of anything; milestone DF-1 follows the Phase 6 gate; the Phase 13 pilot includes managed execution only if the 9C gate is Verified. The earlier rules are unchanged: 1D, then the baseline Phase 1 gate review; 1E separately gated; 2A independent of 1E. Edges between individual subphases below are this index's refinement of those rules; a session that finds a better order records it in `docs/planning/decisions.md` and updates this graph.
 
 ```mermaid
 flowchart TD
@@ -125,7 +129,8 @@ flowchart TD
   P0B --> P3A["3A API foundation"]
   P3A --> P3B["3B Identity, authorization, evidence API"]
   P2A --> P3B
-  P3B --> G3{"Phase 3 gate"}
+  P3B --> P3C["3C Platform administration foundation"]
+  P3C --> G3{"Phase 3 gate"}
   G2 --> G3
   G3 --> P4A["4A Backend contract and lifecycle"]
   P4A --> P4B["4B ForgeTerminal"]
@@ -135,6 +140,7 @@ flowchart TD
   P4C --> G4{"Phase 4 gate"}
   P4D --> G4
   P3B --> P5A["5A Policy, approvals, MCP gateway"]
+  P3C --> P5A
   P4A --> P5A
   P5A --> P5B["5B Git and GitHub App"]
   P5A --> P5C["5C Build, DB, evidence connectors"]
@@ -153,6 +159,7 @@ flowchart TD
   P6E --> P6F
   P6F --> G6{"Phase 6 gate"}
   G5 --> G6
+  G6 --> DF1(["DF-1 Internal dogfooding milestone"])
   G6 --> P7A["7A ForgeArtifacts"]
   P7A --> P7B["7B Specialized agents"]
   P7A --> P7C["7C Design previews"]
@@ -170,6 +177,24 @@ flowchart TD
   P2B --> P9B
   P9B --> G9{"Phase 9 gate"}
   G8 --> G9
+  G4 --> P9C1["9C-1 Admission, scheduling, entitlements, simulator"]
+  P6B --> P9C1
+  P3C --> P9C1
+  P9C1 --> P9C2["9C-2 Provider-VM fleet and isolation validation"]
+  P9A --> P9C2
+  P9B --> P9C2
+  P9C2 --> P9C3["9C-3 Persistent workspaces and previews"]
+  P6C --> P9C3
+  P6E --> P9C3
+  P9C2 --> P9C4["9C-4 Sensor placement and coverage"]
+  P1D --> P9C4
+  P2C --> P9C4
+  P9C2 --> P9C5["9C-5 Autoscaling, cost, abuse, operator ports"]
+  P10A --> P9C5
+  P9C3 --> G9C{"9C gate"}
+  P9C4 --> G9C
+  P9C5 --> G9C
+  P9C2 -.->|"optional, separately approved"| P9CE["9C-E Density and isolation evaluations"]
   P3A --> P10A["10A Observability"]
   P5B --> P10B["10B Automations and integrations"]
   P10A --> G10{"Phase 10 gate"}
@@ -180,6 +205,9 @@ flowchart TD
   P6F --> P11A
   P11A --> P11B["11B VS Code extension"]
   P11B --> G11{"Phase 11 gate"}
+  P11A --> P11C["11C Platform Administration Console"]
+  P3C --> P11C
+  P11C --> G11
   G10 --> G11
   G11 --> P12A["12A Code - OSS fork and branding"]
   P12A --> P12B["12B Integrated agent surfaces"]
@@ -188,8 +216,10 @@ flowchart TD
   P12B --> G12{"Phase 12 gate"}
   P12C --> G12
   G12 --> P13["13 Enterprise hardening and release"]
+  G9C -.->|"managed execution in the pilot only if Verified"| P13
   P11A --> P14A["14A Website integration and refresh"]
   P14A --> P14B["14B Public docs, trust, support"]
+  P11C --> P14B
   P13 --> P14C["14C Commerce and entitlements"]
   P3B --> P14C
   P12C --> P14D["14D Downloads and updates"]
@@ -200,7 +230,7 @@ flowchart TD
   P14E --> G14{"Phase 14 gate"}
 ```
 
-Reading the graph: an arrow means "must be merged and verified first". Diamond nodes are phase-gate reviews owned by the overview files. The backbone ordering through the gates keeps phases sequential for owner review even where a subphase could technically start earlier; starting a subphase early (for example 2A after 1A) still needs Daniel's instruction.
+Reading the graph: an arrow means "must be merged and verified first"; a dashed arrow is a conditional or optional relation that blocks nothing. The 9C gate is separate from the Phase 9 gate: Phase 10 and later phases do not wait for it. Diamond nodes are phase-gate reviews owned by the overview files. The backbone ordering through the gates keeps phases sequential for owner review even where a subphase could technically start earlier; starting a subphase early (for example 2A after 1A) still needs Daniel's instruction.
 
 ## 6. Phase exit gates (CLAUDE.md section 11)
 
@@ -212,7 +242,7 @@ These are the authoritative gates, restated in substance. Each overview file car
 | 0B | Environment inspection; initial charter and SRS, ADRs, threat model, dependency policy, supported platforms, CMake presets, vcpkg, CI, event schema and mock fixture; root docs, ignore and config, test runner | Clean reproducible native build and tests, CI config validated, no secrets, explicit local and isolated-Linux setup and support matrix, safe verification script tested; live capability status recorded as unverified if no authorized lab; Phase 1 plan approved |
 | 1 | Native event abstractions; mock, then Linux exec/exit, then file and network metadata; workload mapping, sequence and drop metrics, secure transport and spool; C++ and eBPF first | Authorized isolated Linux integration (never on the existing Coolify production host) observes a known synthetic workload, unsupported hooks reported; sanitizer and fuzz tests, loss and restart tests, recorded benchmarks |
 | 2 | Canonical envelope, signed evidence batches, integrity verification, append-only ingestion, dev vault, case and custody, graph and timeline, verification CLI; sensor connected end to end | Portable engine tested locally; isolated Linux sensor integration demonstrates ingest, preserve, verify, reconstruct; controlled alteration and gaps detected; wrong-tenant and invalid signatures rejected; offline verifier works |
-| 3 | Minimal TypeScript API, PostgreSQL migrations, users, organization and project membership, OIDC, service identities, authorization, typed errors, correlation IDs, contracts, outbox; evidence API with scoped case access | Cross-tenant isolation and permission matrix tested, refresh, session and identity flows, versioned contracts, secure logs |
+| 3 | Minimal TypeScript API, PostgreSQL migrations, users, organization and project membership, OIDC, service identities, authorization, typed errors, correlation IDs, contracts, outbox; evidence API with scoped case access; platform administration foundation (3C: staff identity, role enforcement, approvals, audit, tenant administration, configuration, delegated access; API only) | Cross-tenant isolation and permission matrix tested, refresh, session and identity flows, versioned contracts, secure logs; platform role matrix, approval classes and no-standing-access tests |
 | 4 | Local and remote contract, isolated Docker or VM workspace, backend enrollment and capability and health, workspace and run state, cancellation, ForgeTerminal, secure file and process execution, sensor mapping | Reproducible isolated run (Linux-only isolation tests in the dedicated lab, not Coolify production); credential and egress boundaries, cancellation and cleanup, backend switch and coverage tests |
 | 5 | Policy and approval service, filesystem and Git MCP, GitHub App, build and test connector, read-only DB and evidence interfaces | Mocked and sandbox integration of branch, PR and checks; denied tool calls, replay, schema change, path escape and webhook tests; no merge bypass |
 | 6 | Anthropic and Google adapters, streaming and cost limits, ForgeHarness, ForgeMemory, ForgeIndex, ForgeTest, context retrieval, checkpoints, approvals, diff, test and review workflow; ForgeBrowser headless slice and CLI alpha | Scoped issue to approved patch to tests to PR on an authorized synthetic repository; evidence joins model, tool, runtime and Git; actual fail-fix-retest, app start and browser test, mocked provider failure and explicit budget and cancel tests |
@@ -220,10 +250,21 @@ These are the authoritative gates, restated in substance. Each overview file car
 | 8 | Security scanners, rule findings, incident cases, cross-layer correlation, source, commit and artifact links, forensic agent, signed report and custody UX and API | Controlled incident reconstructed with supporting evidence, uncertainty and integrity verification; scoped authorization, false-positive and gap handling and redaction tests |
 | 9 | Build provenance, private registry, Terraform EC2 testbed, authorized staging deployment, CloudTrail validation, protected vault, runtime telemetry; EKS or gVisor only after coverage and isolation testing | Approved code to signed artifact to staging to runtime evidence chain; independent cloud audit, rollback, cost and teardown checks; no production deployment by default |
 | 10 | Dashboards, traces and metrics, alerts, durable scheduler and webhook events, issue-to-PR, PR review, repository monitor and incident workflow; Slack, Linear and Notion adapters | Dedupe, replay and authorization, schedules, disable and cancel, idempotency, audit and policy gates under failure; no silent backend or secret transfer |
-| 11 | Shared design system, organization console, project, artifact, diff and approval views, backend selector, automation, deploy and forensic case UI; extension with chat and workspace actions, streamed terminal and browser previews | CLI, API, web and extension share contracts and permissions; real end-to-end workflow, accessibility and UX tests, no secrets in client |
+| 11 | Shared design system, organization console, project, artifact, diff and approval views, backend selector, automation, deploy and forensic case UI; extension with chat and workspace actions, streamed terminal and browser previews; Platform Administration Console (11C, `apps/admin`) | CLI, API, web and extension share contracts and permissions; real end-to-end workflow, accessibility and UX tests, no secrets in client; console panels backed by implemented services, no fabricated operational data |
 | 12 | Pinned Code - OSS fork, branding, welcome quick actions, secure webviews, agent and chat, artifact previews, terminal, browser panel, optional capability-gated ForgeComputer, Git, deployment, evidence and incident UI, extension distribution and update pipeline | Signed installable builds for declared platforms, upstream license and branding compliance, regression and extension tests, update and rollback and secure integration |
-| 13 | Load, threat model review, pen-test in an authorized lab, dependency review, chaos, backup and restore, tenant isolation, SLOs, retention, quotas, admin controls, runbooks, private distribution and pilot | Measured acceptance and reliability, all release checks green, unresolved risks documented and accepted, owner approval; staged release with rollback |
+| 13 | Load, threat model review, pen-test in an authorized lab, dependency review, chaos, backup and restore, tenant isolation, SLOs, retention, quotas, admin controls (hardening and verification of the 3C and 11C administration surface), runbooks, private distribution and pilot (managed execution included only if the 9C gate is Verified) | Measured acceptance and reliability, all release checks green, unresolved risks documented and accepted, owner approval; staged release with rollback |
 | 14 | Integrate and refresh the existing 0A website, docs, trust, status and support, account portal, subscriptions and server-side entitlements, signed download and update distribution, approved launch plan | Sandbox acquisition-to-install-to-billing lifecycle verified, accessibility, security and release tests and documented commercial and legal approvals; no automatic public launch |
+
+### 6.1 Separately gated extensions and milestones
+
+These are not rows of CLAUDE.md's phase table as phases of their own; they have their own gates and do not change any phase exit gate above.
+
+| ID | What | Gate | Relation to phase gates |
+|---|---|---|---|
+| 1E | Extended file and network telemetry | Per slice, in [prompt 01e](01e-extended-file-network-telemetry.md) | Not part of the Phase 1 gate; Phase 2A does not depend on it (DEC-1C-27) |
+| 9C | Managed cloud execution fleet | The 9C gate in [prompt 09c](09c-managed-cloud-execution-fleet.md) | Not part of the Phase 9 gate; needed for FR-ENT-005's managed option; the Phase 13 pilot includes managed execution only if this gate is Verified (DEC-PAM-11). Validation before 9C-4 and 9C-5 uses authorized synthetic workloads under separately approved budgets; no real customer workload before the gates are satisfied; the 9C-1 simulator is not fleet or isolation verification (DEC-PAM-40) |
+| 9C-E | Optional density and isolation evaluations | Per evaluation, each with its own owner approval | Never a prerequisite of the 9C gate or of any phase (DEC-PAM-13) |
+| DF-1 | Controlled internal dogfooding | Milestone record after the Phase 6 gate | Not part of the Phase 6 gate; same controls as a customer workload, no internal bypass (DEC-PAM-32, OD-31) |
 
 ## 7. Maintaining this index
 

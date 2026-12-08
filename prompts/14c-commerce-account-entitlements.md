@@ -8,9 +8,9 @@
 | Title | Customer portal, sandbox checkout, signed webhooks, subscription state machine, entitlements, metering, spend limits, seats and billing RBAC |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua, product owner, J-Wise Tech Solutions. Payment provider, merchant model, Ghana-based business settlement eligibility, prices, currencies, taxes, trials, grace periods, refunds and legal policies are owner decisions (with legal and tax review). |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): the staff interface is the 11C console; financial adjustment thresholds; subscription state feeds the 9C-1 enforcement points; trial compute limits |
 | Parent phase | [Phase 14 overview and exit gate](14-commercial-saas-launch.md) (also read it) |
-| Prerequisites | Phase 3 (OIDC, tenancy, authorization, entitlement seams); Phase 6A (model usage and budgets); Phase 4C (runtime quotas); Phase 10A (usage telemetry); Phase 11A (component library, BFF pattern); Phase 13 M8 (quotas, spend-limit seam) and M9 (admin and operator controls); [ADR-0010](../docs/adr/ADR-0010-commerce-entitlements-and-billing-boundary.md); [docs/commerce/entitlements-and-billing.md](../docs/commerce/entitlements-and-billing.md) |
+| Prerequisites | Phase 3 (OIDC, tenancy, authorization, entitlement seams); Phase 6A (model usage and budgets); Phase 4C (runtime quotas); Phase 10A (usage telemetry); Phase 11A (component library, BFF pattern); Phase 13 M8 (quotas, spend-limit seam) and M9 (admin controls hardened); Phase 3C and Phase 11C (administration API and console); Phase 9C-1 where managed execution is offered (pre-commercial entitlements and reservations); [ADR-0010](../docs/adr/ADR-0010-commerce-entitlements-and-billing-boundary.md); [docs/commerce/entitlements-and-billing.md](../docs/commerce/entitlements-and-billing.md) |
 | Estimated session count | 4 to 6 (S1 domain, ADR update, fake provider; S2 webhooks, inbox, state machine, reconciliation; S3 entitlements, metering, spend limits, seats; S4 customer portal; S5 provider sandbox adapter after owner authorization; S6 validation). Estimate, not a commitment. |
 | Environment class | Local macOS (primary). Provider sandbox only after the owner selects a provider and authorizes sandbox account creation. No Linux lab. |
 
@@ -138,7 +138,7 @@ Boundaries:
 - **Enforcement points** stay in their owning modules (run creation, model gateway pre-authorization, runtime workspace creation, concurrency limits, storage, invites, feature gates, optional download gating) and call the entitlement API. They fail closed for paid features when the decision service is unavailable, and degrade explicitly (logged) for free-tier features.
 - **Provider adapter** behind `PaymentProviderAdapter`; the fake adapter is the default in development and CI.
 - **Customer portal** (`apps/customer-portal`) is a client using the BFF pattern; it never decides entitlements.
-- **Operator console** (Phase 13 M9) hosts reconciliation review and audited manual grants.
+- **Platform Administration Console** (`apps/admin`, Phase 11C, on the 3C API) hosts reconciliation review and audited manual grants as panels added by this subphase.
 
 ## 9. Functional and nonfunctional requirements
 
@@ -165,7 +165,10 @@ Map to concrete `FR-COM-*`, `NFR-COM-*`, `FR-IDN-*`, `NFR-SEC-*`, `NFR-PRV-*` ID
 | 14C-F17 | Customer portal: account, organization, members and seats, plan and subscription, checkout, invoices, usage and limits, spend limits, connected environments (read-only), support tickets (14B), data export, account and data deletion |
 | 14C-F18 | Account and data deletion: re-authentication, export offer, legal hold check, owner-approved cooling-off, orchestrated deletion across services with a verification report, retention of billing records as legally required, custody records for any evidence disposition |
 | 14C-F19 | Desktop and CLI authorization uses the shared OIDC flow through the system browser; desktop clients may receive a short-lived signed entitlement snapshot for display and owner-approved offline grace only; servers never accept it for consumption |
-| 14C-F20 | Operator reconciliation console and audited manual grants with reason and expiry, with second-operator approval if the owner requires dual control |
+| 14C-F20 | Reconciliation panels in the Platform Administration Console and audited manual grants with reason and expiry, for the Finance Administrator role, under the approval rules of 14C-F21 |
+| 14C-F21 | Financial adjustments (refunds, credits, entitlement overrides): approval by owner-set thresholds applied to a single adjustment and to the aggregate per tenant and per actor over a window, so that repeated small adjustments cannot avoid the threshold; until thresholds are approved (OD-21) no role has unrestricted authority, every adjustment needs approval, and a high-risk adjustment needs a genuinely independent approver (class C, never self-approved); every adjustment is audited, attributable, idempotent and reconciled with the payment provider and the billing ledger (FR-COM-013) |
+| 14C-F22 | Subscription state supplies the entitlement, quota and spending-limit enforcement points that 9C-1 already enforces for operator-assigned entitlements; 14C adds no second enforcement path. Trial or evaluation managed compute is a limited entitlement with hard compute and token limits, concurrency limits, expiry, rate limiting and account abuse controls; unlimited or unrestricted recurring free managed compute is never offered; limit values and the final Free plan are owner decisions (OD-26) (FR-MEX-029, FR-COM-014) |
+| 14C-F23 | Cost and margin: revenue from the billing ledger is set against the provider cost ledger of 9C-5; margin by plan and tenant is visible only to the roles the platform matrix lists (FR-COM-012) |
 
 | Ref | Nonfunctional requirement | Check |
 |---|---|---|

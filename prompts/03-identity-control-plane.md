@@ -6,11 +6,11 @@
 | Title | Identity and control plane (overview, shared context, exit gate) |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
+| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): subphase 3C added inside the Phase 3 gate |
 | Parent | Build order, CLAUDE.md section 11 |
-| Subphases | [3A](03a-api-foundation-persistence.md) API foundation and persistence; [3B](03b-identity-authorization-evidence-api.md) identity, authorization and evidence API |
+| Subphases | [3A](03a-api-foundation-persistence.md) API foundation and persistence; [3B](03b-identity-authorization-evidence-api.md) identity, authorization and evidence API; [3C](03c-platform-administration-foundation.md) platform administration foundation (API only) |
 | Prerequisites | 0B merged. 3A can start after 0B. 3B evidence API needs 2A contracts merged; live evidence queries need 2B. |
-| Estimated sessions | 3A: 2 to 3; 3B: 3 to 4; phase gate verification: 1 |
+| Estimated sessions | 3A: 2 to 3; 3B: 3 to 4; 3C: 4; phase gate verification: 1 |
 | Environment class | Local macOS (Docker Compose for PostgreSQL, NATS and the identity provider). No Linux lab required. Cloud sessions only for documentation edits. |
 
 ## Binding boundaries (restated for every session)
@@ -44,7 +44,8 @@ flowchart LR
   P3A --> P3B["3B Identity, authorization, evidence API"]
   P2A["2A Evidence envelope and integrity"] --> P3B
   P2B["2B Ingestion, vault, custody"] -.->|"live evidence data"| P3B
-  P3B --> G3{"Phase 3 exit gate"}
+  P3B --> P3C["3C Platform administration foundation"]
+  P3C --> G3{"Phase 3 exit gate"}
   G3 --> P4["4 ForgeRuntime"]
   G3 --> P5["5 ForgeMCP and Git (needs 3 and 4A)"]
   G3 --> P9["9 ForgeDeploy"]
@@ -168,7 +169,8 @@ Cite and map to concrete IDs in [SRS-AF-001](../docs/srs/SRS-AF-001.md): FR-IDN-
 
 1. Execute [3A](03a-api-foundation-persistence.md) in its own session(s). Merge when its acceptance criteria pass.
 2. Execute [3B](03b-identity-authorization-evidence-api.md) after 3A is merged and 2A contracts are available.
-3. Run the phase gate session (this file): re-run all gate checks on `main` at a recorded commit SHA, collect evidence in `docs/evidence/phase-3/README.md`, update status and stop.
+3. Execute [3C](03c-platform-administration-foundation.md) after 3B is merged. It is API only; the console is Phase 11C.
+4. Run the phase gate session (this file): re-run all gate checks on `main` at a recorded commit SHA, collect evidence in `docs/evidence/phase-3/README.md`, update status and stop.
 
 ## 13. Error handling, idempotency and recovery (phase-wide rules)
 
@@ -186,6 +188,7 @@ Side-effecting endpoints accept `Idempotency-Key`; replays return the stored res
 | Log redaction tests | 3A, 3B | Local |
 | OpenAPI and event schema drift and breaking-change check | 3A | CI |
 | Evidence API case scoping and access custody records | 3B | Fixture-backed if 2B is incomplete (label it); live if 2B is merged |
+| Platform administration: cross-realm and audience negatives, nine-role matrix with action labels, approval classes and governed single-operator mode, bootstrap and recovery invariants, database negative coverage for the administration role, audit chain with anchoring and tenant-trail reconciliation, delegated access and break-glass negatives | 3C | Local Docker Compose and CI; local identity provider with synthetic staff and virtual authenticators |
 
 ## 15. Reproducible commands (placeholders until the tools exist; confirm exact script names in `package.json`)
 
@@ -217,6 +220,7 @@ Phase 3 builds a minimal TypeScript API, PostgreSQL migrations, users/organizati
 - [ ] **Versioned contracts**: `/v1` routes, committed OpenAPI snapshot and event schemas, generated TypeScript client compiles, CI drift and breaking-change checks pass.
 - [ ] **Secure logs**: redaction tests pass; no secrets, tokens, cookies or Authorization headers in logs; correlation IDs present on every log line for a request.
 - [ ] Evidence API returns only case-scoped data to authorized principals; every access produces a custody/access record; no mutation or deletion endpoint exists.
+- [ ] **Platform administration foundation tested (3C, DEC-PAM-09)**: staff realm and administration entry point separated from the customer API with the containment test passing; the platform role matrix and action classes pass cell by cell; class C is refused with one operator and single-operator mode is not restored automatically; bootstrap runs once and recovery is governed; no platform role, Platform Owner included, can read tenant content, evidence or secrets (database negative coverage complete); every mutating administration route is audited and the chain verifies against an anchor; delegated access and break-glass are refused when expired, out of scope or revoked. No graphical administration interface is part of this gate.
 - [ ] Master prompt row 3 satisfied: TypeScript enterprise API, PostgreSQL migrations, identity and organization/project boundaries, OIDC, service identity, policy, typed errors and correlation, outbox and evidence API; authorization matrix, generated contracts and cross-tenant tests.
 - [ ] Real test output recorded with commands, exit codes and commit SHA; docs and traceability updated; owner review requested.
 
@@ -224,7 +228,7 @@ If 2B is not merged, the evidence API part of the gate is **Blocked** (fixture-b
 
 ## 18. Acceptance criteria and definition of done (phase)
 
-All gate boxes above are checked with evidence on `main`; 3A and 3B acceptance criteria are met; no unresolved critical security finding; ADRs for API stack, migration tool, validation approach and identity provider are Accepted or explicitly Proposed with owner decision pending; Daniel has reviewed the phase report.
+All gate boxes above are checked with evidence on `main`; 3A, 3B and 3C acceptance criteria are met; residual risks R-14 and R-18 have been presented to Daniel; no unresolved critical security finding; ADRs for API stack, migration tool, validation approach and identity provider are Accepted or explicitly Proposed with owner decision pending; Daniel has reviewed the phase report.
 
 ## 19. Review, rollback and known limitations
 
@@ -242,4 +246,4 @@ Create `docs/planning/handoffs/<YYYY-MM-DD>-phase-3-gate.md` from [TEMPLATE.md](
 
 ## 22. Session start instruction (phase gate)
 
-> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, the latest handoff and prompts/03-identity-control-plane.md completely. Execute only the Phase 3 exit-gate verification: confirm 3A and 3B are merged, re-run every gate check on main at a recorded commit, record evidence and status, open and merge eligible in-scope documentation PRs under the delivery policy, report results and stop at the phase boundary. No Coolify VPS access, paid resources, public deployment or real secrets.
+> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, the latest handoff and prompts/03-identity-control-plane.md completely. Execute only the Phase 3 exit-gate verification: confirm 3A, 3B and 3C are merged, re-run every gate check on main at a recorded commit, record evidence and status, open and merge eligible in-scope documentation PRs under the delivery policy, report results and stop at the phase boundary. No Coolify VPS access, paid resources, public deployment or real secrets.

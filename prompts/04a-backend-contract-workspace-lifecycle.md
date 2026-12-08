@@ -6,7 +6,7 @@
 | Title | BackendAdapter contract, workspace and run lifecycle |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
+| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): capability report gains `tenancy`; run requests reference a compute profile |
 | Parent phase | [Phase 4 overview and exit gate](04-forgeruntime.md) |
 | Prerequisites | Phase 3 gate passed (service identities, tenancy, migration mechanism, outbox pattern). |
 | Estimated sessions | 2 (1: contracts, state machines, persistence, fake adapter, contract suite; 2: local backend, workspace file API, artifacts, event stream, runtimectl, CI) |
@@ -147,7 +147,7 @@ Functional:
 | Local ID | Requirement |
 |---|---|
 | 4A-F01 | Backends register with kind (`local`, `docker`, `remote_vm`, `managed_sandbox`, `fake`), tenant, name and capability report; registration is idempotent by (tenant, name). |
-| 4A-F02 | Capability report lists each capability with `status` (`available`, `missing`, `unsupported`, `not_verified`), `enforcement` (`enforced`, `advisory`, `none`), `verified_at` and an evidence reference; plus `isolation_level` (`trusted_local_none`, `container`, `container_gvisor`, `vm`, `microvm`), OS, architecture, kernel and maximum concurrent runs. |
+| 4A-F02 | Capability report lists each capability with `status` (`available`, `missing`, `unsupported`, `not_verified`), `enforcement` (`enforced`, `advisory`, `none`), `verified_at` and an evidence reference; plus `isolation_level` (`trusted_local_none`, `container`, `container_gvisor`, `vm`, `microvm`), `tenancy` (`shared_host`, `single_tenant_host`, `dedicated_pool`), OS, architecture, kernel and maximum concurrent runs. `isolation_level`, `tenancy` and architecture each carry a verification status; a value that is not verified is treated as unsupported for multi-tenant placement (FR-RUN-009). |
 | 4A-F03 | Health reports `healthy`, `degraded` or `unavailable` with reason codes and last heartbeat; stale heartbeats beyond 30 seconds mark the backend `unavailable` for scheduling. |
 | 4A-F04 | `CreateRun` requires an idempotency key unique per tenant; repeated calls with the same key and spec return the same run; same key with a different spec returns `IDEMPOTENCY_KEY_REUSED`. |
 | 4A-F05 | `CreateRun` requires a `decision_ref`. Tenant, project and principal are taken from the verified decision, not from request fields. Without verification the run is rejected with `POLICY_DECISION_REQUIRED`. |
@@ -163,6 +163,7 @@ Functional:
 | 4A-F15 | Cleanup is idempotent and returns a report: removed items, retained items with reasons (for example `quarantined`, `legal_hold`), and failures. |
 | 4A-F16 | Local backend requires an explicitly configured and authorized workspace root (no default to the home directory); the authorization record stores principal, path and time; processes run with an explicit environment allowlist, not the broker's environment. |
 | 4A-F17 | Broker authenticates callers with service-identity tokens (audience `forge-runtime`) from 3B; local development may add mTLS on loopback. |
+| 4A-F18 | Compute profile in the contract: a run request names a profile from a versioned catalogue whose entries state the workload's allocation (CPU, memory, workspace disk, time, process and output limits, network class, allowed isolation levels and architectures, minimum coverage); a backend reports which profiles it can serve. The catalogue with host reservations and its validation is built in 9C-1 (FR-MEX-002). |
 
 Nonfunctional (measure and record):
 
@@ -285,7 +286,7 @@ CI: Go job (format, vet, tests, race, fuzz smoke with short time, golangci-lint 
 
 ## 17. Acceptance criteria and definition of done
 
-- [ ] 4A-F01 to 4A-F17 implemented with tests; 4A-N01 to 4A-N07 measured and recorded.
+- [ ] 4A-F01 to 4A-F18 implemented with tests; 4A-N01 to 4A-N07 measured and recorded.
 - [ ] Contract suite passes for fake and local adapters and is documented as mandatory for future adapters.
 - [ ] Escape corpus rejected completely; symlink swap race test passes.
 - [ ] Local backend refuses untrusted runs and requires explicit root authorization.

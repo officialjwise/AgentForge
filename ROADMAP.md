@@ -1,8 +1,8 @@
 # AgentForge roadmap
 
-**Current phase:** between 1A and 1B. Phases 0A, 0B and 1A (ForgeSensor portable core) are **Implemented** (merged on `main`); Phase 1B and every later phase are **Planned**.
-**Gate to the next phase:** Phase 1 starts only after Daniel approves the Phase 1 plan and explicitly authorizes 1A. Nothing advances automatically.
-**Last updated:** 2026-12-07
+**Current phase:** none active; between 1C and 1D. Phases 0A, 0B, 1A, 1B and 1C are merged on `main`; 1C is **Verified** within the lab scope (DEC-1C-30). Phase 1D and every later phase are **Planned**. The current state is kept in [docs/planning/current.md](docs/planning/current.md).
+**Gate to the next phase:** Phase 1D starts only when Daniel authorizes it. Nothing advances automatically.
+**Last updated:** 2026-12-08 (planning amendment for platform administration and managed cloud execution, DEC-PAM-01 to DEC-PAM-36: subphases 3C and 11C, the separately gated extension 9C and milestone DF-1 added as Planned; the status lines above corrected to the recorded state)
 
 This roadmap restates the build order and exit gates from [CLAUDE.md](CLAUDE.md) section 11 and adds the subphase split used by the implementation prompts. The detailed planning record, with concrete acceptance criteria and blocked items, is [docs/planning/roadmap.md](docs/planning/roadmap.md). The prompt for every phase and subphase is listed in [prompts/PHASE-INDEX.md](prompts/PHASE-INDEX.md).
 
@@ -69,6 +69,17 @@ flowchart LR
     S12 --> S14
     S13 --> S14
     S11A["11A design system"] -.->|"14A may start"| S14A["14A website integration"]
+    S3B --> S3C["3C platform administration (inside the Phase 3 gate)"]
+    S3C --> S5A
+    S3C --> S11C["11C administration console (inside the Phase 11 gate)"]
+    S11A --> S11C
+    S6 -.->|"after the Phase 6 gate"| SDF["DF-1 internal dogfooding milestone"]
+    S9 --> S9C["9C managed cloud execution (own gate)"]
+    S3C --> S9C
+    S4D --> S9C
+    S6 --> S9C
+    S10 -.->|"9C-5 dashboards only"| S9C
+    S9C -.->|"pilot only if the 9C gate is verified"| S13
 ```
 
 Dependency refinements in words:
@@ -76,9 +87,9 @@ Dependency refinements in words:
 | Phase | Depends on | Refinement |
 |---|---|---|
 | 2 | 1 | Needs the 1A event fixtures and contracts; portable forensic work can overlap with 1B to 1E. Live sensor integration in 2C needs 1D. Nothing in Phase 2 depends on 1E (DEC-1C-27). |
-| 3 | 2 | 3A (API foundation) can start after 0B; 3B (evidence API) needs the 2A contracts. |
+| 3 | 2 | 3A (API foundation) can start after 0B; 3B (evidence API) needs the 2A contracts. 3C (platform administration foundation, API only) follows 3B and is inside the Phase 3 gate. |
 | 4 | 3 | 4D needs 1D (transport and health) for sensor mapping. |
-| 5 | 3, 4A | Policy and connectors need identity and the BackendAdapter contract. |
+| 5 | 3, 4A | Policy and connectors need identity and the BackendAdapter contract. 5A's approval service uses the platform roles and approval engine from 3C, which the Phase 3 gate already includes. |
 | 6 | 4B, 5A | The harness needs real process execution and the policy and approval service. 6E needs 4B. |
 | 7 | 6 | Specialized agents build on the working single agent. |
 | 8 | 2, 5 | Investigation needs the forensic foundation and the evidence connector. |
@@ -88,6 +99,9 @@ Dependency refinements in words:
 | 12 | 11 | The IDE reuses the extension and shared UI. |
 | 13 | All prior phases | Hardening covers the whole platform. |
 | 14 | 3, 9, 11, 12, 13 | 14A can start after 11A. |
+| 9C (extension) | Phase 4 gate, 3C, 6B, 9A, 9B; 1D, 2B, 2C for sensor and evidence; 6C, 6E for workspaces and previews; 10A for dashboards | Slice 9C-1 needs no cloud. 9C does not block the Phase 9 gate, Phase 10 or any later backbone phase; it emits metrics that 10A accepts, so there is no cycle. A simulator cannot verify tenant isolation. Managed execution joins the Phase 13 pilot only if the 9C gate is verified. |
+| 11C | 11A, 3C | The console shows only what the 3C API and the existing operator interfaces provide. Phase 13 hardens and verifies the administration plane; it does not build it. |
+| DF-1 (milestone) | Phase 6 gate | Controlled internal use in an ordinary tenant with no bypass; placement, credentials and budget are owner decisions (OD-31). |
 
 ## 3. Phases, prompts and status
 
@@ -151,6 +165,7 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 2C | Provenance graph, timeline, offline verifier, sensor end to end | [prompts/02c-provenance-timeline-verifier.md](prompts/02c-provenance-timeline-verifier.md) | Planned |
 | 3A | TypeScript API foundation, PostgreSQL, contracts, outbox | [prompts/03a-api-foundation-persistence.md](prompts/03a-api-foundation-persistence.md) | Planned |
 | 3B | OIDC identity, tenancy, authorization, evidence API | [prompts/03b-identity-authorization-evidence-api.md](prompts/03b-identity-authorization-evidence-api.md) | Planned |
+| 3C | Platform administration foundation (API only) | [prompts/03c-platform-administration-foundation.md](prompts/03c-platform-administration-foundation.md) | Planned |
 | 4A | BackendAdapter contract, workspace and run lifecycle | [prompts/04a-backend-contract-workspace-lifecycle.md](prompts/04a-backend-contract-workspace-lifecycle.md) | Planned |
 | 4B | ForgeTerminal: real processes, PTYs, streaming | [prompts/04b-forgeterminal-execution.md](prompts/04b-forgeterminal-execution.md) | Planned |
 | 4C | Docker isolation, egress, credentials, quotas | [prompts/04c-container-isolation-egress.md](prompts/04c-container-isolation-egress.md) | Planned |
@@ -164,6 +179,7 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 6D | ForgeTest | [prompts/06d-forgetest-runner.md](prompts/06d-forgetest-runner.md) | Planned |
 | 6E | ForgeBrowser headless slice and web tools | [prompts/06e-forgebrowser-web-tools.md](prompts/06e-forgebrowser-web-tools.md) | Planned |
 | 6F | CLI alpha and end-to-end issue to PR | [prompts/06f-cli-alpha-end-to-end.md](prompts/06f-cli-alpha-end-to-end.md) | Planned |
+| DF-1 | Milestone: controlled internal dogfooding, after the Phase 6 gate | [prompts/06-forgecore-ai-agents.md](prompts/06-forgecore-ai-agents.md) | Planned (OD-31) |
 | 7A | ForgeArtifacts: versioned artifacts and approvals | [prompts/07a-forgeartifacts.md](prompts/07a-forgeartifacts.md) | Planned |
 | 7B | Specialized agents with separate permissions | [prompts/07b-specialized-agents.md](prompts/07b-specialized-agents.md) | Planned |
 | 7C | Safe previews, wireframes, responsive validation | [prompts/07c-design-preview-validation.md](prompts/07c-design-preview-validation.md) | Planned |
@@ -172,10 +188,12 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 8B | Cases, forensic agent, signed reports | [prompts/08b-cases-forensic-agent-reports.md](prompts/08b-cases-forensic-agent-reports.md) | Planned |
 | 9A | Build provenance, signing, private registry | [prompts/09a-build-provenance-registry.md](prompts/09a-build-provenance-registry.md) | Planned |
 | 9B | AWS testbed, staging, CloudTrail, evidence vault | [prompts/09b-aws-testbed-staging-evidence.md](prompts/09b-aws-testbed-staging-evidence.md) | Planned |
+| 9C | Managed cloud execution (separately gated extension; slices 9C-1 to 9C-5, optional 9C-E) | [prompts/09c-managed-cloud-execution-fleet.md](prompts/09c-managed-cloud-execution-fleet.md) | Planned; cloud slices Blocked on owner approval (OD-22) |
 | 10A | OpenTelemetry, metrics, alerting, dashboards | [prompts/10a-observability.md](prompts/10a-observability.md) | Planned |
 | 10B | Scheduler, webhooks, templates, integrations | [prompts/10b-automations-integrations.md](prompts/10b-automations-integrations.md) | Planned |
 | 11A | Shared design system and Forge Web console | [prompts/11a-design-system-forge-web.md](prompts/11a-design-system-forge-web.md) | Planned |
 | 11B | VS Code extension | [prompts/11b-vscode-extension.md](prompts/11b-vscode-extension.md) | Planned |
+| 11C | Platform Administration Console (`apps/admin`) | [prompts/11c-platform-administration-console.md](prompts/11c-platform-administration-console.md) | Planned |
 | 12A | Pinned Code - OSS, branding, licensing, registry | [prompts/12a-code-oss-fork-branding.md](prompts/12a-code-oss-fork-branding.md) | Planned |
 | 12B | Welcome actions, agent, terminal, browser panel, optional ForgeComputer | [prompts/12b-integrated-agent-surfaces.md](prompts/12b-integrated-agent-surfaces.md) | Planned |
 | 12C | Signed installers, update and rollback pipeline | [prompts/12c-signed-builds-updates.md](prompts/12c-signed-builds-updates.md) | Planned |
@@ -185,7 +203,7 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 14D | Signed downloads, release channels, updates | [prompts/14d-download-release-distribution.md](prompts/14d-download-release-distribution.md) | Planned |
 | 14E | End-to-end commercial launch readiness | [prompts/14e-commercial-launch-readiness.md](prompts/14e-commercial-launch-readiness.md) | Planned |
 
-Subphases within a phase run in the order listed unless the phase overview prompt states otherwise.
+Subphases within a phase run in the order listed unless the phase overview prompt states otherwise. 9C is an extension with its own gate and DF-1 is a milestone; neither is part of a backbone phase gate ([prompts/PHASE-INDEX.md](prompts/PHASE-INDEX.md) section 6.1).
 
 ## 6. Environment needs by phase
 
@@ -199,11 +217,12 @@ Subphases within a phase run in the order listed unless the phase overview promp
 | 1E | Authoring, portable tests and the 1E-2 design | Yes | Required for live attach, event and detach (1E-1; 1E-3 if its conditions are lifted) | No |
 | 2A, 2B | Yes | Yes | Not needed | No |
 | 2C | Yes | Yes | Required for live sensor to evidence integration | No |
-| 3 | Yes | Not needed | Not needed | No |
+| 3 (including 3C) | Yes | Not needed | Not needed | No |
 | 4A, 4B | Yes | Yes | Linux-specific behavior only | No |
 | 4C, 4D | Orchestration | Yes | Required for Linux isolation, cgroup attribution and sensor mapping | No |
 | 5 to 8 | Yes | As needed | Synthetic incident simulation in 8 | No |
 | 9 | Yes | Yes | Not needed | Required, with explicit budget and deployment approval |
+| 9C | Yes (9C-1: catalogue, admission, scheduler, simulator) | Yes | Not sufficient for the isolation gate (no nested virtualization; a simulator cannot verify tenant isolation) | Required from 9C-2; each environment needs its own owner approval naming account, region, scope, duration, spending limit and teardown |
 | 10 to 12 | Yes | As needed | Not needed | Optional, with approval |
 | 13 | Yes | Yes | Authorized security lab assessment | With approval |
 | 14 | Yes | As needed | Not needed | Sandbox only, with approval |
@@ -216,3 +235,4 @@ Subphases within a phase run in the order listed unless the phase overview promp
 - [docs/planning/current.md](docs/planning/current.md) and [docs/planning/implementation-status.md](docs/planning/implementation-status.md): current state
 - [ADR-0002 website-first sequencing](docs/adr/ADR-0002-website-first-sequencing.md): why 0A precedes 0B
 - [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/architecture/module-map.md](docs/architecture/module-map.md): what each phase builds
+- [docs/security/platform-administration.md](docs/security/platform-administration.md) and [docs/architecture/managed-execution.md](docs/architecture/managed-execution.md): what 3C, 11C and 9C build
