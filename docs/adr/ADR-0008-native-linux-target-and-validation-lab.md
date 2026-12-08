@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (owner, 2026-12-08, DEC-1C-02) |
 | Date | 2026-12-06 |
-| Updated | 2026-12-07: Phase 0B record (support matrix, lab results, verification script); status unchanged until the owner confirms |
+| Updated | 2026-12-07: Phase 0B record (support matrix, lab results, verification script); status unchanged until the owner confirms. 2026-12-08: accepted by the owner (DEC-1C-02) |
 | Deciders | Daniel Amoako Kodua (product owner); proposed by the Claude Code initialization session |
 | Finalize in | Phase 0B (engineering foundation) |
 | Related | [`CLAUDE.md`](../../CLAUDE.md) section 4; [`docs/operations/linux-validation.md`](../operations/linux-validation.md); [`docs/operations/environment-matrix.md`](../operations/environment-matrix.md); [ADR-0006](ADR-0006-polyglot-stack.md); [SRS-AF-001](../srs/SRS-AF-001.md) FR-SEN-*, NFR-SEN-003, CON-003, CON-009, CON-010 |

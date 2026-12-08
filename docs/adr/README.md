@@ -34,13 +34,13 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0005](ADR-0005-shared-design-tokens.md) | Shared design tokens | Accepted | 2026-12-06 | Phase 11A (component library ADR) |
 | [ADR-0006](ADR-0006-polyglot-stack.md) | Polyglot stack and language boundaries | Proposed | 2026-12-06 | Phase 0B |
 | [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md) | Evidence semantics and integrity | Proposed | 2026-12-06 | Phase 0B, Phase 2A |
-| [ADR-0008](ADR-0008-native-linux-target-and-validation-lab.md) | Native Linux target and validation lab | Proposed | 2026-12-06 | Phase 0B |
+| [ADR-0008](ADR-0008-native-linux-target-and-validation-lab.md) | Native Linux target and validation lab | Accepted (2026-12-08) | 2026-12-06 | Phase 0B |
 | [ADR-0009](ADR-0009-proprietary-licensing-and-code-oss-upstream.md) | Proprietary licensing and Code - OSS upstream strategy | Proposed (owner and legal review required) | 2026-12-06 | Phase 0B, Phase 12A |
 | [ADR-0010](ADR-0010-commerce-entitlements-and-billing-boundary.md) | Commerce, entitlements and billing boundary | Proposed (owner decisions pending) | 2026-12-06 | Phase 3B, Phase 14C |
 | [ADR-0011](ADR-0011-release-distribution-and-signing.md) | Release distribution and signing | Proposed | 2026-12-06 | Phase 9A, Phase 12C, Phase 14D |
 | [ADR-0012](ADR-0012-public-documentation-boundary.md) | Public documentation boundary | Proposed | 2026-12-06 | Phase 0B, Phase 14B |
 | [ADR-0013](ADR-0013-repository-hosting-personal-account.md) | Repository hosting under the owner's personal GitHub account | Accepted (owner decision, 2026-12-07) | 2026-12-07 | When the plan supports branch protection (DEC-OPS-03), or if the repository moves again |
-| [ADR-0014](ADR-0014-sensor-privilege-model-and-process-hooks.md) | ForgeSensor privilege model and process hooks (tp_btf, CAP_BPF and CAP_PERFMON) | Proposed | 2026-12-07 | Phase 1B owner gate review |
+| [ADR-0014](ADR-0014-sensor-privilege-model-and-process-hooks.md) | ForgeSensor privilege model and process hooks (tp_btf, CAP_BPF and CAP_PERFMON) | Accepted (2026-12-08) | 2026-12-07 | Phase 1B owner gate review |
 
 No ADR is Superseded, Deprecated or Rejected yet.
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (owner, 2026-12-08, DEC-1C-02) |
 | Date | 2026-12-07 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 1B Claude Code session |
 | Finalize in | Phase 1B owner gate review |
