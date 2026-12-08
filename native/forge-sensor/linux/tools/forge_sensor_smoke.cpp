@@ -1127,11 +1127,13 @@ SensorBuildInfo build_info() {
   return build;
 }
 
-// Loads the configuration and opens the delivery runtime (TLS files, then stream epochs and the
-// spool); nullptr, after a message, when anything fails: the tool then does not collect.
-std::unique_ptr<DeliveryMode> open_delivery(const Options& options, const Clock& clock,
+// Loads the configuration at `config_path` and opens the delivery runtime (TLS files, then stream
+// epochs and the spool); nullptr, after a message, when anything fails: the tool then does not
+// collect.
+std::unique_ptr<DeliveryMode> open_delivery(const std::filesystem::path& config_path,
+                                            const Options& options, const Clock& clock,
                                             const SensorBuildInfo& build) {
-  auto loaded = load_sensor_config(*options.delivery_config);
+  auto loaded = load_sensor_config(config_path);
   if (!loaded.has_value()) {
     std::cerr << "forge_sensor_smoke: the delivery configuration is not valid\n";
     for (const auto& problem : loaded.error()) {
@@ -1197,6 +1199,139 @@ json delivery_json(const collector::DeliveryRuntime& runtime, const HealthSnapsh
           {"degraded_reasons", health.degraded_reasons()}};
 }
 
+// --delivery-config: opens the delivery mode into `delivery` and the build it reports into
+// `build`. Without the option it leaves both empty and succeeds; false (after a message) when the
+// delivery mode cannot be opened.
+bool open_delivery_mode(const Options& options, const Clock& clock, SensorBuildInfo& build,
+                        std::unique_ptr<DeliveryMode>& delivery) {
+  if (!options.delivery_config.has_value()) {
+    return true;
+  }
+  const std::filesystem::path& config_path = *options.delivery_config;
+  build = build_info();
+  delivery = open_delivery(config_path, options, clock, build);
+  return delivery != nullptr;
+}
+
+// Every allowlisted cgroup mapped to --workload-id, when one is given.
+std::vector<WorkloadMapping> workload_mappings(const Options& options) {
+  std::vector<WorkloadMapping> mappings;
+  if (options.workload_id.has_value()) {
+    for (const CgroupId cgroup : options.cgroups) {
+      mappings.push_back(WorkloadMapping{cgroup, *options.workload_id, options.synthetic_workload});
+    }
+  }
+  return mappings;
+}
+
+// The pipeline's options; in delivery mode with the configuration's lifecycle settings and the
+// stream the delivery runtime opened. nullopt (after a message) when the runtime refuses them.
+std::optional<PipelineOptions> pipeline_options_for(const Options& options,
+                                                    const std::string& config_version,
+                                                    DeliveryMode* delivery,
+                                                    const SensorBuildInfo& build) {
+  PipelineOptions pipeline_options;
+  pipeline_options.collector_id = options.collector_id;
+  pipeline_options.config_version = config_version;
+  pipeline_options.health_interval = options.health_interval;
+  pipeline_options.source_options.cgroup_allowlist = options.cgroups;
+  if (delivery == nullptr) {
+    return pipeline_options;
+  }
+  pipeline_options.lifecycle_events = delivery->config.pipeline.lifecycle_events;
+  pipeline_options.heartbeat_interval = delivery->config.pipeline.heartbeat_interval;
+  pipeline_options.build = build;
+  auto prepared = delivery->runtime->pipeline_options(pipeline_options);
+  if (!prepared.has_value()) {
+    std::cerr << "forge_sensor_smoke: delivery: " << prepared.error().message << "\n";
+    return std::nullopt;
+  }
+  return std::move(prepared).value();
+}
+
+// Starts the delivery runtime (the sender) before the pipeline; true without delivery.
+bool start_delivery(DeliveryMode* delivery) {
+  if (delivery == nullptr) {
+    return true;
+  }
+  if (auto running = delivery->runtime->start(); !running.has_value()) {
+    std::cerr << "forge_sensor_smoke: delivery: " << running.error().message << "\n";
+    return false;
+  }
+  return true;
+}
+
+// After the stop: waits up to --drain-timeout-s for the spool to drain, stops the sender and
+// closes the spool; `view` gets the summary's delivery member. False when records remain in the
+// spool or the spool cannot be closed; true without delivery.
+bool finish_delivery(DeliveryMode* delivery, const Options& options, const HealthSnapshot& snapshot,
+                     std::optional<json>& view) {
+  if (delivery == nullptr) {
+    return true;
+  }
+  const bool drained = delivery->runtime->drain(options.drain_timeout);
+  delivery->runtime->stop();
+  view = delivery_json(*delivery->runtime, snapshot, drained);
+  bool ok = true;
+  if (auto closed = delivery->runtime->close(); !closed.has_value()) {
+    std::cerr << "forge_sensor_smoke: delivery: closing the spool failed: "
+              << closed.error().message << "\n";
+    ok = false;
+  }
+  if (!drained) {
+    std::cerr << "forge_sensor_smoke: delivery: records remain in the spool after "
+              << options.drain_timeout.count() << " s (not lost: the next run sends them)\n";
+    ok = false;
+  }
+  return ok;
+}
+
+// Writes the raw record capture, when one was asked for, and returns its view for the summary.
+// `ok` becomes false when the capture cannot be written or an eligible record was not in the
+// delivered batch.
+std::optional<CaptureView> finish_capture(const std::optional<lab::RawCapture>& capture,
+                                          const Options& options, bool& ok) {
+  if (!capture.has_value() || !options.raw_capture_out.has_value()) {
+    return std::nullopt;
+  }
+  const CaptureView view{capture->captured(), capture->max_records(), capture->not_eligible(),
+                         capture->over_limit(), capture->not_found()};
+  if (!write_text_file(*options.raw_capture_out, capture->to_json_lines())) {
+    std::cerr << "forge_sensor_smoke: cannot write the raw capture\n";
+    ok = false;
+  }
+  // An eligible record that was not in the delivered batch is a harness error, never ignored.
+  ok = ok && capture->not_found() == 0;
+  std::cerr << "forge_sensor_smoke: raw capture: " << capture->captured() << " of at most "
+            << capture->max_records() << " records kept\n";
+  return view;
+}
+
+// After the stop signal: stops the pipeline (detaching everything), drains the delivery, writes
+// the capture and the summary, and judges the run.
+int finish_run(const Options& options, const StartView& start, const std::string& stop_reason,
+               SensorPipeline& pipeline, const LibbpfProcessSource& kernel_source,
+               DeliveryMode* delivery, const std::optional<lab::RawCapture>& capture) {
+  pipeline.stop();  // stops the source: ring buffer freed, hooks detached, objects closed
+  const FinalView view = final_view(pipeline, kernel_source);
+  bool ok =
+      !view.snapshot.error.has_value() && view.remaining_bpf_fds == 0 && view.reconciliation.ok();
+  std::optional<json> delivery_view;
+  ok = finish_delivery(delivery, options, view.snapshot, delivery_view) && ok;
+  const std::optional<CaptureView> capture_view = finish_capture(capture, options, ok);
+  json summary = run_summary(start, view, stop_reason, capture_view);
+  if (delivery_view.has_value()) {
+    summary["delivery"] = std::move(*delivery_view);
+  }
+  if (options.summary_out.has_value() &&
+      !write_text_file(*options.summary_out, summary.dump() + "\n")) {
+    std::cerr << "forge_sensor_smoke: cannot write the summary\n";
+    ok = false;
+  }
+  print_final(view, stop_reason);
+  return ok ? kExitOk : kExitRuntime;
+}
+
 // Loads, collects until a stop signal or the duration limit, detaches and reconciles.
 int collect(Options& options, const std::string& host, const CapabilitySets& caps) {
   auto clock_result = LinuxClock::create();
@@ -1208,20 +1343,11 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
 
   std::unique_ptr<DeliveryMode> delivery;
   SensorBuildInfo build;
-  if (options.delivery_config.has_value()) {
-    build = build_info();
-    delivery = open_delivery(options, clock, build);
-    if (delivery == nullptr) {
-      return kExitUsage;
-    }
+  if (!open_delivery_mode(options, clock, build, delivery)) {
+    return kExitUsage;
   }
 
-  std::vector<WorkloadMapping> mappings;
-  if (options.workload_id.has_value()) {
-    for (const CgroupId cgroup : options.cgroups) {
-      mappings.push_back(WorkloadMapping{cgroup, *options.workload_id, options.synthetic_workload});
-    }
-  }
+  const std::vector<WorkloadMapping> mappings = workload_mappings(options);
   StaticWorkloadResolver resolver(mappings, options.cgroups);
   // In delivery mode the run's configuration is the delivery configuration.
   const std::string config_version =
@@ -1267,28 +1393,16 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
     return kExitRuntime;
   }
 
-  PipelineOptions pipeline_options;
-  pipeline_options.collector_id = options.collector_id;
-  pipeline_options.config_version = config_version;
-  pipeline_options.health_interval = options.health_interval;
-  pipeline_options.source_options.cgroup_allowlist = options.cgroups;
-  if (delivery != nullptr) {
-    pipeline_options.lifecycle_events = delivery->config.pipeline.lifecycle_events;
-    pipeline_options.heartbeat_interval = delivery->config.pipeline.heartbeat_interval;
-    pipeline_options.build = build;
-    auto prepared = delivery->runtime->pipeline_options(pipeline_options);
-    if (!prepared.has_value()) {
-      std::cerr << "forge_sensor_smoke: delivery: " << prepared.error().message << "\n";
-      return kExitRuntime;
-    }
-    pipeline_options = std::move(prepared).value();
+  auto pipeline_options = pipeline_options_for(options, config_version, delivery.get(), build);
+  if (!pipeline_options.has_value()) {
+    return kExitRuntime;
   }
   EventSink& sink = delivery != nullptr ? delivery->runtime->sink() : *outputs.sink;
   const DeliveryMetricsProvider* delivery_metrics =
       delivery != nullptr ? &delivery->runtime->health() : nullptr;
   auto pipeline_result = SensorPipeline::create(
-      pipeline_options, SensorPipeline::Parts{*source, *normalizer, sink, clock, *outputs.reporter,
-                                              delivery_metrics});
+      std::move(*pipeline_options), SensorPipeline::Parts{*source, *normalizer, sink, clock,
+                                                          *outputs.reporter, delivery_metrics});
   if (!pipeline_result.has_value()) {
     std::cerr << "forge_sensor_smoke: " << pipeline_result.error().message << "\n";
     return kExitUsage;
@@ -1305,11 +1419,8 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
     return kExitRuntime;
   }
 
-  if (delivery != nullptr) {
-    if (auto running = delivery->runtime->start(); !running.has_value()) {
-      std::cerr << "forge_sensor_smoke: delivery: " << running.error().message << "\n";
-      return kExitRuntime;
-    }
+  if (!start_delivery(delivery.get())) {
+    return kExitRuntime;
   }
   const KernelIdentity kernel = kernel_identity();
   const auto started = pipeline.start();
@@ -1337,51 +1448,7 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
   }
 
   const std::string stop_reason = wait_for_stop(stop_signals, options.duration);
-  pipeline.stop();  // stops the source: ring buffer freed, hooks detached, objects closed
-  const FinalView view = final_view(pipeline, kernel_source);
-
-  bool ok =
-      !view.snapshot.error.has_value() && view.remaining_bpf_fds == 0 && view.reconciliation.ok();
-  std::optional<json> delivery_view;
-  if (delivery != nullptr) {
-    const bool drained = delivery->runtime->drain(options.drain_timeout);
-    delivery->runtime->stop();
-    delivery_view = delivery_json(*delivery->runtime, view.snapshot, drained);
-    if (auto closed = delivery->runtime->close(); !closed.has_value()) {
-      std::cerr << "forge_sensor_smoke: delivery: closing the spool failed: "
-                << closed.error().message << "\n";
-      ok = false;
-    }
-    if (!drained) {
-      std::cerr << "forge_sensor_smoke: delivery: records remain in the spool after "
-                << options.drain_timeout.count() << " s (not lost: the next run sends them)\n";
-      ok = false;
-    }
-  }
-  std::optional<CaptureView> capture_view;
-  if (capture.has_value() && options.raw_capture_out.has_value()) {
-    capture_view = CaptureView{capture->captured(), capture->max_records(), capture->not_eligible(),
-                               capture->over_limit(), capture->not_found()};
-    if (!write_text_file(*options.raw_capture_out, capture->to_json_lines())) {
-      std::cerr << "forge_sensor_smoke: cannot write the raw capture\n";
-      ok = false;
-    }
-    // An eligible record that was not in the delivered batch is a harness error, never ignored.
-    ok = ok && capture->not_found() == 0;
-    std::cerr << "forge_sensor_smoke: raw capture: " << capture->captured() << " of at most "
-              << capture->max_records() << " records kept\n";
-  }
-  json summary = run_summary(start, view, stop_reason, capture_view);
-  if (delivery_view.has_value()) {
-    summary["delivery"] = std::move(*delivery_view);
-  }
-  if (options.summary_out.has_value() &&
-      !write_text_file(*options.summary_out, summary.dump() + "\n")) {
-    std::cerr << "forge_sensor_smoke: cannot write the summary\n";
-    ok = false;
-  }
-  print_final(view, stop_reason);
-  return ok ? kExitOk : kExitRuntime;
+  return finish_run(options, start, stop_reason, pipeline, kernel_source, delivery.get(), capture);
 }
 
 int run(std::span<char*> arguments) {
