@@ -247,7 +247,8 @@ Result<void> write_file(const fs::path& path, mode_t mode, bool replace,
   }
   ERR_clear_error();
   const BioPtr bio(BIO_new_fd(file.get(), BIO_NOCLOSE));
-  if (!bio || write(bio.get()) != 1 || BIO_flush(bio.get()) != 1) {
+  // BIO_flush() is a macro with a C-style cast; this is the call it expands to.
+  if (!bio || write(bio.get()) != 1 || BIO_ctrl(bio.get(), BIO_CTRL_FLUSH, 0, nullptr) != 1) {
     return R::failure(openssl_error("cannot write '" + path.string() + "'"));
   }
   if (::fsync(file.get()) != 0) {

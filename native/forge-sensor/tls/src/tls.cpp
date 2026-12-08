@@ -471,6 +471,14 @@ class TlsConnection final : public Connection {
   TlsConnection(TlsConnection&&) = delete;
   TlsConnection& operator=(TlsConnection&&) = delete;
 
+  /// Sets the SNI host name. SSL_set_tlsext_host_name() is a macro that casts its argument in C
+  /// style, which gcc reports under -Wold-style-cast; this is the call it expands to. OpenSSL
+  /// copies the name.
+  [[nodiscard]] bool send_server_name(std::string name) {
+    return SSL_ctrl(ssl_.get(), SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name,
+                    name.data()) == 1;
+  }
+
   /// Collector side, before the handshake: the receiver's certificate must match `name`, a DNS
   /// name (also sent as SNI) or an IP literal.
   Result<void, ConnectionError> expect_server_name(const std::string& name) {
@@ -483,8 +491,7 @@ class TlsConnection final : public Connection {
         return R::failure(openssl_failure(ConnectionErrorCode::configuration,
                                           "invalid server address '" + name + "'"));
       }
-    } else if (SSL_set1_host(ssl_.get(), name.c_str()) != 1 ||
-               SSL_set_tlsext_host_name(ssl_.get(), name.c_str()) != 1) {
+    } else if (SSL_set1_host(ssl_.get(), name.c_str()) != 1 || !send_server_name(name)) {
       return R::failure(openssl_failure(ConnectionErrorCode::configuration,
                                         "invalid server name '" + name + "'"));
     }
