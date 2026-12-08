@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-08 (Phase 1C closeout: live-validated, DC-SEN-023 recorded; Phase 1E scheduled after 1D, DEC-1C-27; temporary public visibility exception, DEC-OPS-06) |
+| Last updated | 2026-12-08 (Phase 1C accepted as Verified within the lab scope, DEC-1C-30; Phase 1 gate after 1D, DEC-1C-32; closeout: DC-SEN-023 recorded; Phase 1E scheduled after 1D, DEC-1C-27; temporary public visibility exception, DEC-OPS-06) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Summary view | [ROADMAP.md](../../ROADMAP.md) (phases, gates, subphases, environments) |
 | Prompt index | [prompts/PHASE-INDEX.md](../../prompts/PHASE-INDEX.md) |
@@ -18,7 +18,7 @@ The backbone is linear: 0A, 0B, then Phases 1 to 14 ([ADR-0002](../adr/ADR-0002-
 |---|---|
 | Phase 2 portable work depends on the 1A fixtures and can overlap with 1B to 1E | The forensic engine is portable and must not wait for the lab |
 | 1E (extended file and network telemetry) follows 1D. Neither Phase 2A nor any other phase depends on it; its slice 1E-3 is conditional on architecture acceptance, overhead measurements and a privacy review | Owner decision DEC-1C-27. 1E extends the hook groups of 1C and the collector of 1D; the evidence envelope of 2A keeps the event type registry open, so new sensor event types are additive |
-| The Phase 1 exit-gate criteria do not include 1E | CLAUDE.md section 11 is unchanged. Whether the gate review runs after 1D or after 1E-1 and 1E-2 is an open owner decision ([decisions.md](decisions.md#open-owner-decisions)) |
+| The Phase 1 exit-gate criteria do not include 1E | CLAUDE.md section 11 is unchanged. The baseline gate review runs after 1D (owner decision DEC-1C-32), with the 1E capabilities and DC-SEN-023's result listed; 1E stays an approved extension with its own acceptance requirements |
 | Phase 3 can start after 0B, but its evidence API needs the 2A contracts | Identity is independent; evidence endpoints are not |
 | 4D needs 1D | Sensor mapping for remote backends needs the transport and health work |
 | Phase 5 needs Phase 3 and 4A; Phase 6 needs 4B and 5A; 6E needs 4B | Policy and workspaces come before agent tools |

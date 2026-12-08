@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-08 (Phase 1C: file and TCP metadata live-validated at `d85dfbe`, [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
+| Last updated | 2026-12-08 (Phase 1C: file and TCP metadata accepted as Verified within the lab scope, DEC-1C-30; [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
 | Status vocabulary | Planned, In progress, Implemented, Verified, Blocked ([SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records)) |
 | Related | [current.md](current.md), [roadmap.md](roadmap.md), [traceability matrix](../traceability/matrix.md) |
 
@@ -67,16 +67,16 @@ Everything in this table merged into `main` through [PR #9](https://github.com/o
 
 ## 1D. Delivered in Phase 1C
 
-Everything in this table merged into `main` through [PR #11](https://github.com/officialjwise/AgentForge/pull/11) (merge commit `eb0289d`, 2026-12-08) after all 13 CI jobs passed on its exact head `d9e6deb` (run 48044654049), so it is **Implemented**. It becomes Verified after Daniel's 1C gate review. The live results hold for `agentforge-lab` only (Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`). Commands, commits, counters and exit codes: [Phase 1C evidence](../evidence/phase-1c/README.md).
+Everything in this table merged into `main` through [PR #11](https://github.com/officialjwise/AgentForge/pull/11) (merge commit `eb0289d`, 2026-12-08) after all 13 CI jobs passed on its exact head `d9e6deb` (run 48044654049). Daniel accepted it on 2026-12-08 (DEC-1C-30), so it is **Verified within the demonstrated scope**; the limitations listed in the Notes column stay open. The live results hold for `agentforge-lab` only (Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`). Commands, commits, counters and exit codes: [Phase 1C evidence](../evidence/phase-1c/README.md).
 
 | Item | Location | Status | Verification | Notes |
 |---|---|---|---|---|
-| BPF programs `af_file.bpf.c` (`tp_btf/sys_enter`, `tp_btf/sys_exit`: open, unlink, rename family) and `af_net.bpf.c` (`tp_btf/inet_sock_set_state`, socket-map attribution), sharing ring buffer, allowlist and sequence with the process object | `native/forge-sensor/ebpf/` | Implemented (Phase 1C, lab-verified) | Five automated lab runs and the owner demonstration at `d85dfbe` PASS; CI x86-64 compile-only PASS | Requested paths, never resolved; no content, payload, argv or environment. Provisional `Dual BSD/GPL` (OD-06). Bursts overrun the default ring buffer, every loss counted (DC-SEN-023) |
-| Hook groups, file open mode, per-group counters and reconciliation, coverage report, path redaction policy, file and network normalization | `native/forge-sensor/src/`, `include/`, `linux/` | Implemented (Phase 1C, lab-verified) | 313 of 313 on the Mac, 332 of 332 in the lab (GCC 13, Clang 18, ASan and UBSan) | Loader still needs exactly CAP_BPF and CAP_PERFMON (ADR-0014, ADR-0015) |
-| Lab workload, checker modes `file-net` and `file-net-overflow`, harness (also `file-net-timing`), raw capture, demonstration script | `native/forge-sensor/linux/tools/`, `native/forge-sensor/tools/`, `native/forge-sensor/tests/lab/` | Implemented (Phase 1C) | Harness PASS in every mode | Scripts refuse another host and root and print each `sudo` command first |
-| Captured live records as parser regression fixtures | `native/forge-sensor/tests/data/live-kernel/`, `tests/unit/live_kernel_records_test.cpp` | Implemented (Phase 1C) | 5 of 5 on the Mac and in all three lab trees; byte-exact re-encoding | Synthetic paths only (DEC-1C-06) |
-| Contracts: file event 1.0, network event 1.0, redaction policy 1.0, capability report 1.1, health 1.2, configuration 1.1 | `packages/contracts` | Implemented (Phase 1C) | 128 of 128 contract tests on the Mac | Released snapshots pinned by hash |
-| ADR-0015, SRS 0.6 and 0.7, threat model 0.6 to 0.8, deferred capabilities register 0.4, Phase 1E prompt, evidence | `docs/`, `prompts/`, root | Implemented (Phase 1C) | This folder | ADR-0015 Accepted (DEC-1C-25) |
+| BPF programs `af_file.bpf.c` (`tp_btf/sys_enter`, `tp_btf/sys_exit`: open, unlink, rename family) and `af_net.bpf.c` (`tp_btf/inet_sock_set_state`, socket-map attribution), sharing ring buffer, allowlist and sequence with the process object | `native/forge-sensor/ebpf/` | Verified (Phase 1C, lab scope) | Five automated lab runs and the owner demonstration at `d85dfbe` PASS; CI x86-64 compile-only PASS | Requested paths, never resolved; no content, payload, argv or environment. Provisional `Dual BSD/GPL` (OD-06). Bursts overrun the default ring buffer, every loss counted (DC-SEN-023) |
+| Hook groups, file open mode, per-group counters and reconciliation, coverage report, path redaction policy, file and network normalization | `native/forge-sensor/src/`, `include/`, `linux/` | Verified (Phase 1C, lab scope) | 313 of 313 on the Mac, 332 of 332 in the lab (GCC 13, Clang 18, ASan and UBSan) | Loader still needs exactly CAP_BPF and CAP_PERFMON (ADR-0014, ADR-0015) |
+| Lab workload, checker modes `file-net` and `file-net-overflow`, harness (also `file-net-timing`), raw capture, demonstration script | `native/forge-sensor/linux/tools/`, `native/forge-sensor/tools/`, `native/forge-sensor/tests/lab/` | Verified (Phase 1C) | Harness PASS in every mode | Scripts refuse another host and root and print each `sudo` command first |
+| Captured live records as parser regression fixtures | `native/forge-sensor/tests/data/live-kernel/`, `tests/unit/live_kernel_records_test.cpp` | Verified (Phase 1C) | 5 of 5 on the Mac and in all three lab trees; byte-exact re-encoding | Synthetic paths only (DEC-1C-06) |
+| Contracts: file event 1.0, network event 1.0, redaction policy 1.0, capability report 1.1, health 1.2, configuration 1.1 | `packages/contracts` | Verified (Phase 1C) | 128 of 128 contract tests on the Mac | Released snapshots pinned by hash |
+| ADR-0015, SRS 0.6 and 0.7, threat model 0.6 to 0.8, deferred capabilities register 0.4, Phase 1E prompt, evidence | `docs/`, `prompts/`, root | Verified (Phase 1C) | This folder | ADR-0015 Accepted (DEC-1C-25) |
 
 ## 2. Product modules
 
@@ -84,7 +84,7 @@ Every row below is **Planned** except ForgeSensor, whose portable core started i
 
 | Module | Planned phase | Prompt |
 |---|---|---|
-| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata Implemented (1C, PR #11 `eb0289d`, lab-verified at `d85dfbe`; delivery capacity under bursts open, DC-SEN-023); transport and spool Planned (1D); extended file and network telemetry Planned (1E, after 1D, DEC-1C-27; 1E-3 conditional) | 1A to 1E | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
+| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata Verified within the lab scope (1C, DEC-1C-30, PR #11 `eb0289d`; delivery capacity under bursts open, DC-SEN-023); transport and spool Planned (1D); extended file and network telemetry Planned (1E, after 1D, DEC-1C-27; 1E-3 conditional) | 1A to 1E | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
 | ForgeForensics (envelope, integrity, vault, custody, provenance, verifier) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
 | API foundation, persistence, ForgeIdentity, evidence API | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
 | ForgeRuntime and ForgeTerminal | 4A to 4D | [04-forgeruntime.md](../../prompts/04-forgeruntime.md) |
