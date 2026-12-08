@@ -83,7 +83,7 @@ LibbpfLogCapture::~LibbpfLogCapture() {
   }
 }
 
-std::string LibbpfLogCapture::text() const {
+std::string LibbpfLogCapture::text() {
   CaptureState& capture = state();
   const std::lock_guard lock(capture.mutex);
   return capture.text;

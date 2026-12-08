@@ -471,11 +471,14 @@ jobs:
       - name: Test (non-privileged)
         run: ctest --preset linux-integration
 
+      # The header filter keeps diagnostics to the repository's own headers: the bpftool-generated
+      # skeleton under build/ (its path also contains /native/) is generated code, not ours.
       - name: clang-tidy 18 on the Linux layer (compile database with the BPF build on)
         run: |
           clang-tidy-18 --version
           git ls-files -z 'native/forge-sensor/linux/*.cpp' |
-            xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/linux-integration --quiet
+            xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/linux-integration --quiet \
+              --header-filter="^$PWD/native/"
 
   verify-ebpf-env:
     name: Verify-eBPF-env script

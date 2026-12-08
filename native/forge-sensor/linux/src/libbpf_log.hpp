@@ -20,8 +20,9 @@ class LibbpfLogCapture {
   LibbpfLogCapture(LibbpfLogCapture&&) = delete;
   LibbpfLogCapture& operator=(LibbpfLogCapture&&) = delete;
 
-  /// The captured text; ends with a truncation marker when the bound was reached.
-  [[nodiscard]] std::string text() const;
+  /// The text captured by the active (or last) capture; ends with a truncation marker when the
+  /// bound was reached.
+  [[nodiscard]] static std::string text();
 };
 
 }  // namespace agentforge::sensor::linux_adapter::detail

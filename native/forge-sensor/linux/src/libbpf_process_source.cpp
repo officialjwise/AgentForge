@@ -55,6 +55,27 @@ bool valid_ring_size(std::uint32_t bytes) {
          bytes % page_bytes == 0;
 }
 
+/// Why these start options cannot be used, or nothing when they can.
+std::optional<std::string> invalid_start_options(const SourceStartOptions& options,
+                                                 std::uint32_t ring_bytes) {
+  if (options.cgroup_allowlist.empty()) {
+    return "the kernel source collects allowlisted cgroups only: the cgroup allowlist is empty";
+  }
+  if (options.cgroup_allowlist.size() > AF_PROCESS_MAX_CGROUPS) {
+    return "more than 1024 cgroups in the allowlist";
+  }
+  const bool has_zero =
+      std::any_of(options.cgroup_allowlist.begin(), options.cgroup_allowlist.end(),
+                  [](CgroupId cgroup) { return cgroup.value == 0; });
+  if (has_zero) {
+    return "cgroup ID 0 is not a valid allowlist entry";
+  }
+  if (!valid_ring_size(ring_bytes)) {
+    return "ring buffer size must be a power of two and a multiple of the page size, at most 1 GiB";
+  }
+  return std::nullopt;
+}
+
 KernelCounters& operator+=(KernelCounters& total, const af_kernel_counters& cpu) {
   total.seen += cpu.seen;
   total.filtered += cpu.filtered;
@@ -142,6 +163,156 @@ struct LibbpfProcessSource::State {
     running.store(false);
   }
 
+  // ---- start() steps. Each requires both mutexes and returns an error message or nothing. ----
+
+  void begin_run() {
+    hooks = {HookReport{std::string{kExecHook}, HookStatus::not_attempted, "required"},
+             HookReport{std::string{kExitHook}, HookStatus::not_attempted, "required"}};
+    // received and malformed stay cumulative over restarts (the pipeline subtracts a baseline).
+    run_received_start = received.load();
+    run_malformed_start = malformed.load();
+    last_undelivered_at_stop = 0;
+    seq_gaps.store(0);
+    last_kernel.reset();
+    start_log.clear();
+  }
+
+  /// Marks every hook not yet decided (or attached) as failed with `detail`.
+  void fail_hooks(HookStatus status, const std::string& detail) {
+    for (HookReport& hook : hooks) {
+      if (hook.status == HookStatus::not_attempted || hook.status == HookStatus::attached) {
+        hook.status = status;
+        hook.detail = detail;
+      }
+    }
+  }
+
+  /// After a required failure the teardown detaches what was attached; the report says so.
+  void mark_detached() {
+    for (HookReport& hook : hooks) {
+      if (hook.status == HookStatus::attached) {
+        hook.detail += "; detached after a required hook failed";
+      }
+    }
+  }
+
+  std::optional<std::string> open_and_load() {
+    possible_cpus = libbpf_num_possible_cpus();
+    if (possible_cpus <= 0) {
+      fail_hooks(HookStatus::failed, "cannot determine the possible CPUs");
+      return "libbpf_num_possible_cpus failed";
+    }
+    last_seq_by_cpu.assign(static_cast<std::size_t>(possible_cpus), 0);
+    skeleton.reset(af_process__open());
+    if (!skeleton) {
+      const int error = errno;
+      fail_hooks(HookStatus::failed, "open failed: " + errno_text(error));
+      return "cannot open the BPF object: " + errno_text(error);
+    }
+    if (const int error =
+            bpf_map__set_max_entries(skeleton->maps.af_events, options.ring_buffer_bytes);
+        error != 0) {
+      fail_hooks(HookStatus::failed, "ring buffer size rejected: " + errno_text(-error));
+      return "cannot set the ring buffer size: " + errno_text(-error);
+    }
+    if (const int error = af_process__load(skeleton.get()); error != 0) {
+      fail_hooks(HookStatus::failed, "load failed: " + errno_text(-error));
+      return "the kernel refused to load the BPF programs: " + errno_text(-error) +
+             " (see the libbpf log)";
+    }
+    return std::nullopt;
+  }
+
+  std::optional<std::string> fill_allowlist(std::span<const CgroupId> allowlist) {
+    const std::uint8_t allowed = 1;
+    for (const CgroupId cgroup : allowlist) {
+      if (const int error =
+              bpf_map__update_elem(skeleton->maps.af_cgroups, &cgroup.value, sizeof(cgroup.value),
+                                   &allowed, sizeof(allowed), BPF_ANY);
+          error != 0) {
+        fail_hooks(HookStatus::failed, "allowlist update failed: " + errno_text(-error));
+        return "cannot fill the cgroup allowlist: " + errno_text(-error);
+      }
+    }
+    return std::nullopt;
+  }
+
+  std::optional<std::string> open_ring() {
+    ring.reset(
+        ring_buffer__new(bpf_map__fd(skeleton->maps.af_events), &State::on_sample, this, nullptr));
+    if (!ring) {
+      const int error = errno;
+      fail_hooks(HookStatus::failed, "ring buffer setup failed: " + errno_text(error));
+      return "cannot set up the ring buffer consumer: " + errno_text(error);
+    }
+    return std::nullopt;
+  }
+
+  /// Each hook separately, so that the report names the one that failed.
+  std::optional<std::string> attach_process_hooks() {
+    const std::array<std::pair<bpf_program*, bpf_link**>, 2> process_hooks{
+        {{skeleton->progs.af_proc_exec, &skeleton->links.af_proc_exec},
+         {skeleton->progs.af_proc_exit, &skeleton->links.af_proc_exit}}};
+    for (std::size_t index = 0; index < process_hooks.size(); ++index) {
+      bpf_link* link = bpf_program__attach(process_hooks[index].first);
+      if (link == nullptr) {
+        const int error = errno;
+        hooks[index].status = HookStatus::failed;
+        hooks[index].detail = "required; attach failed: " + errno_text(error);
+        mark_detached();
+        return "required hook " + hooks[index].name + " failed to attach: " + errno_text(error);
+      }
+      *process_hooks[index].second = link;  // owned by the skeleton from here on
+      hooks[index].status = HookStatus::attached;
+      hooks[index].detail = "required";
+    }
+    return std::nullopt;
+  }
+
+  /// The test-only probe object (lab attach-failure runs), required or optional.
+  std::optional<std::string> attach_probe() {
+    const std::string role = options.probe_required ? "required" : "optional";
+    probe_object.reset(bpf_object__open_file(options.probe_object->c_str(), nullptr));
+    const int error = probe_object ? bpf_object__load(probe_object.get()) : -errno;
+    if (error != 0) {
+      hooks.push_back(HookReport{"probe:" + options.probe_object->filename().string(),
+                                 HookStatus::failed,
+                                 role + " test probe; load failed: " + errno_text(-error)});
+      if (!options.probe_required) {
+        return std::nullopt;
+      }
+      mark_detached();
+      return "required test probe failed to load: " + errno_text(-error);
+    }
+    bpf_program* program = nullptr;
+    bpf_object__for_each_program(program, probe_object.get()) {
+      if (auto failure = attach_probe_program(program, role)) {
+        return failure;
+      }
+    }
+    return std::nullopt;
+  }
+
+  std::optional<std::string> attach_probe_program(bpf_program* program, const std::string& role) {
+    HookReport report{bpf_program__section_name(program), HookStatus::attached,
+                      role + " test probe"};
+    bpf_link* link = bpf_program__attach(program);
+    if (link != nullptr) {
+      probe_links.emplace_back(link);
+      hooks.push_back(report);
+      return std::nullopt;
+    }
+    const int attach_error = errno;
+    report.status = HookStatus::failed;
+    report.detail = role + " test probe; attach failed: " + errno_text(attach_error);
+    hooks.push_back(report);
+    if (!options.probe_required) {
+      return std::nullopt;
+    }
+    mark_detached();
+    return "required hook " + report.name + " failed to attach: " + errno_text(attach_error);
+  }
+
   static int on_sample(void* context, void* data, std::size_t size) {
     auto* state = static_cast<State*>(context);
     if (size > AF_RAW_MAX_RECORD_BYTES) {
@@ -189,162 +360,32 @@ Result<void> LibbpfProcessSource::start(const SourceStartOptions& options) {
   if (s.skeleton) {
     return Result<void>::failure(Error{ErrorCode::invalid_state, "source already started"});
   }
-  if (options.cgroup_allowlist.empty()) {
-    return Result<void>::failure(Error{
-        ErrorCode::invalid_argument,
-        "the kernel source collects allowlisted cgroups only: the cgroup allowlist is empty"});
+  if (auto invalid = invalid_start_options(options, s.options.ring_buffer_bytes)) {
+    return Result<void>::failure(Error{ErrorCode::invalid_argument, std::move(*invalid)});
   }
-  if (options.cgroup_allowlist.size() > AF_PROCESS_MAX_CGROUPS) {
-    return Result<void>::failure(
-        Error{ErrorCode::invalid_argument, "more than 1024 cgroups in the allowlist"});
-  }
-  for (const CgroupId cgroup : options.cgroup_allowlist) {
-    if (cgroup.value == 0) {
-      return Result<void>::failure(
-          Error{ErrorCode::invalid_argument, "cgroup ID 0 is not a valid allowlist entry"});
-    }
-  }
-  if (!valid_ring_size(s.options.ring_buffer_bytes)) {
-    return Result<void>::failure(Error{
-        ErrorCode::invalid_argument,
-        "ring buffer size must be a power of two and a multiple of the page size, at most 1 GiB"});
-  }
-
-  s.hooks = {HookReport{std::string{kExecHook}, HookStatus::not_attempted, "required"},
-             HookReport{std::string{kExitHook}, HookStatus::not_attempted, "required"}};
-  // received and malformed stay cumulative over restarts (the pipeline subtracts a baseline).
-  s.run_received_start = s.received.load();
-  s.run_malformed_start = s.malformed.load();
-  s.last_undelivered_at_stop = 0;
-  s.seq_gaps.store(0);
-  s.last_kernel.reset();
-  s.start_log.clear();
+  s.begin_run();
   const detail::LibbpfLogCapture capture;
-
-  auto fail_start = [&](std::string message) {
-    s.start_log = capture.text();
+  // Each step returns an error message or nothing. Scope first: the allowlist is complete before
+  // any hook can fire.
+  std::optional<std::string> error = s.open_and_load();
+  if (!error) {
+    error = s.fill_allowlist(options.cgroup_allowlist);
+  }
+  if (!error) {
+    error = s.open_ring();
+  }
+  if (!error) {
+    error = s.attach_process_hooks();
+  }
+  if (!error && s.options.probe_object.has_value()) {
+    error = s.attach_probe();
+  }
+  s.start_log = detail::LibbpfLogCapture::text();
+  if (error) {
     s.teardown_locked();
     s.last_kernel.reset();
-    return Result<void>::failure(Error{ErrorCode::start_failed, std::move(message)});
-  };
-  // After a required failure, the hooks that were attached are detached again by the teardown.
-  auto mark_detached = [&] {
-    for (HookReport& hook : s.hooks) {
-      if (hook.status == HookStatus::attached) {
-        hook.detail += "; detached after a required hook failed";
-      }
-    }
-  };
-  auto fail_hooks = [&](HookStatus status, const std::string& detail) {
-    for (HookReport& hook : s.hooks) {
-      if (hook.status == HookStatus::not_attempted || hook.status == HookStatus::attached) {
-        hook.status = status;
-        hook.detail = detail;
-      }
-    }
-  };
-
-  s.possible_cpus = libbpf_num_possible_cpus();
-  if (s.possible_cpus <= 0) {
-    fail_hooks(HookStatus::failed, "cannot determine the possible CPUs");
-    return fail_start("libbpf_num_possible_cpus failed");
+    return Result<void>::failure(Error{ErrorCode::start_failed, std::move(*error)});
   }
-  s.last_seq_by_cpu.assign(static_cast<std::size_t>(s.possible_cpus), 0);
-
-  s.skeleton.reset(af_process__open());
-  if (!s.skeleton) {
-    const int error = errno;
-    fail_hooks(HookStatus::failed, "open failed: " + errno_text(error));
-    return fail_start("cannot open the BPF object: " + errno_text(error));
-  }
-  if (const int error =
-          bpf_map__set_max_entries(s.skeleton->maps.af_events, s.options.ring_buffer_bytes);
-      error != 0) {
-    fail_hooks(HookStatus::failed, "ring buffer size rejected: " + errno_text(-error));
-    return fail_start("cannot set the ring buffer size: " + errno_text(-error));
-  }
-  if (const int error = af_process__load(s.skeleton.get()); error != 0) {
-    fail_hooks(HookStatus::failed, "load failed: " + errno_text(-error));
-    return fail_start("the kernel refused to load the BPF programs: " + errno_text(-error) +
-                      " (see the libbpf log)");
-  }
-
-  // Scope first: the allowlist is complete before any hook can fire.
-  const std::uint8_t allowed = 1;
-  for (const CgroupId cgroup : options.cgroup_allowlist) {
-    if (const int error =
-            bpf_map__update_elem(s.skeleton->maps.af_cgroups, &cgroup.value, sizeof(cgroup.value),
-                                 &allowed, sizeof(allowed), BPF_ANY);
-        error != 0) {
-      fail_hooks(HookStatus::failed, "allowlist update failed: " + errno_text(-error));
-      return fail_start("cannot fill the cgroup allowlist: " + errno_text(-error));
-    }
-  }
-
-  s.ring.reset(
-      ring_buffer__new(bpf_map__fd(s.skeleton->maps.af_events), &State::on_sample, &s, nullptr));
-  if (!s.ring) {
-    const int error = errno;
-    fail_hooks(HookStatus::failed, "ring buffer setup failed: " + errno_text(error));
-    return fail_start("cannot set up the ring buffer consumer: " + errno_text(error));
-  }
-
-  // Each hook separately, so that the report names the one that failed.
-  const std::array<std::pair<bpf_program*, bpf_link**>, 2> process_hooks{
-      {{s.skeleton->progs.af_proc_exec, &s.skeleton->links.af_proc_exec},
-       {s.skeleton->progs.af_proc_exit, &s.skeleton->links.af_proc_exit}}};
-  for (std::size_t index = 0; index < process_hooks.size(); ++index) {
-    bpf_link* link = bpf_program__attach(process_hooks[index].first);
-    if (link == nullptr) {
-      const int error = errno;
-      s.hooks[index].status = HookStatus::failed;
-      s.hooks[index].detail = "required; attach failed: " + errno_text(error);
-      mark_detached();
-      return fail_start("required hook " + s.hooks[index].name +
-                        " failed to attach: " + errno_text(error));
-    }
-    *process_hooks[index].second = link;  // owned by the skeleton from here on
-    s.hooks[index].status = HookStatus::attached;
-    s.hooks[index].detail = "required";
-  }
-
-  if (s.options.probe_object.has_value()) {
-    const std::string role = s.options.probe_required ? "required" : "optional";
-    s.probe_object.reset(bpf_object__open_file(s.options.probe_object->c_str(), nullptr));
-    int error = s.probe_object ? bpf_object__load(s.probe_object.get()) : -errno;
-    if (error != 0) {
-      s.hooks.push_back(HookReport{"probe:" + s.options.probe_object->filename().string(),
-                                   HookStatus::failed,
-                                   role + " test probe; load failed: " + errno_text(-error)});
-      if (s.options.probe_required) {
-        mark_detached();
-        return fail_start("required test probe failed to load: " + errno_text(-error));
-      }
-    } else {
-      bpf_program* program = nullptr;
-      bpf_object__for_each_program(program, s.probe_object.get()) {
-        HookReport report{bpf_program__section_name(program), HookStatus::attached,
-                          role + " test probe"};
-        bpf_link* link = bpf_program__attach(program);
-        if (link == nullptr) {
-          const int attach_error = errno;
-          report.status = HookStatus::failed;
-          report.detail = role + " test probe; attach failed: " + errno_text(attach_error);
-          s.hooks.push_back(report);
-          if (s.options.probe_required) {
-            mark_detached();
-            return fail_start("required hook " + report.name +
-                              " failed to attach: " + errno_text(attach_error));
-          }
-          continue;
-        }
-        s.probe_links.emplace_back(link);
-        s.hooks.push_back(report);
-      }
-    }
-  }
-
-  s.start_log = capture.text();
   s.running.store(true);
   return Result<void>::success();
 }
@@ -377,9 +418,9 @@ void LibbpfProcessSource::stop() noexcept {
   try {
     const std::scoped_lock lock(s.poll_mutex, s.objects_mutex);
     s.teardown_locked();
-  } catch (...) {
-    // std::mutex::lock only throws on a system error; the destructors still release everything
-    // when the source is destroyed.
+  } catch (...) {  // NOLINT(bugprone-empty-catch): nothing to do; reason below
+    // std::mutex::lock only throws on a system error, and stop() must not throw. The destructors
+    // still release everything when the source is destroyed.
   }
 }
 

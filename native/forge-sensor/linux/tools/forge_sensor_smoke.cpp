@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -101,6 +102,7 @@ struct Options {
   std::chrono::milliseconds pause_consumer{0};
   std::chrono::milliseconds health_interval{1000};
   bool allow_sys_admin{false};
+  bool probe_role_given{false};
 };
 
 void usage(std::ostream& out) {
@@ -128,166 +130,215 @@ std::optional<Integer> parse_integer(std::string_view text) {
   return value;
 }
 
-std::optional<Options> parse_options(std::span<char*> arguments) {
-  Options options;
-  bool probe_role_given = false;
-  for (std::size_t index = 1; index < arguments.size(); ++index) {
-    const std::string_view name{arguments[index]};
-    auto value = [&]() -> std::optional<std::string_view> {
-      if (index + 1 >= arguments.size()) {
-        std::cerr << "forge_sensor_smoke: " << name << " needs a value\n";
-        return std::nullopt;
-      }
-      return std::string_view{arguments[++index]};
-    };
-    auto bounded = [&](std::uint64_t low, std::uint64_t high) -> std::optional<std::uint64_t> {
-      const auto text = value();
-      if (!text.has_value()) {
-        return std::nullopt;
-      }
-      const auto number = parse_integer<std::uint64_t>(*text);
-      if (!number.has_value() || *number < low || *number > high) {
-        std::cerr << "forge_sensor_smoke: " << name << " must be an integer from " << low << " to "
-                  << high << "\n";
-        return std::nullopt;
-      }
-      return number;
-    };
-    auto path = [&]() -> std::optional<std::filesystem::path> {
-      const auto text = value();
-      if (!text.has_value() || text->empty()) {
-        return std::nullopt;
-      }
-      return std::filesystem::path{std::string{*text}};
-    };
+// Walks argv; reports a missing or out-of-range value with the option's name.
+class ArgumentCursor {
+ public:
+  explicit ArgumentCursor(std::span<char*> arguments) : arguments_(arguments) {}
 
-    if (name == "--confirm-host") {
-      const auto text = value();
-      if (!text) {
-        return std::nullopt;
-      }
-      options.confirm_host = std::string{*text};
-    } else if (name == "--collector-id") {
-      const auto text = value();
-      if (!text) {
-        return std::nullopt;
-      }
-      options.collector_id = std::string{*text};
-    } else if (name == "--cgroup-id") {
-      const auto number = bounded(1, UINT64_MAX);
-      if (!number) {
-        return std::nullopt;
-      }
-      options.cgroups.push_back(CgroupId{*number});
-    } else if (name == "--cgroup-path") {
-      auto dir = path();
-      if (!dir) {
-        return std::nullopt;
-      }
-      options.cgroup_paths.push_back(std::move(*dir));
-    } else if (name == "--workload-id") {
-      const auto text = value();
-      if (!text) {
-        return std::nullopt;
-      }
-      options.workload_id = std::string{*text};
-    } else if (name == "--synthetic-workload") {
-      options.synthetic_workload = true;
-    } else if (name == "--format") {
-      const auto text = value();
-      if (!text) {
-        return std::nullopt;
-      }
-      if (*text == "json") {
-        options.format = Format::json_lines;
-      } else if (*text == "pretty") {
-        options.format = Format::pretty;
-      } else {
-        std::cerr << "forge_sensor_smoke: --format is json or pretty\n";
-        return std::nullopt;
-      }
-    } else if (name == "--events-out") {
-      if (!(options.events_out = path())) {
-        return std::nullopt;
-      }
-    } else if (name == "--health-out") {
-      if (!(options.health_out = path())) {
-        return std::nullopt;
-      }
-    } else if (name == "--report-out") {
-      if (!(options.report_out = path())) {
-        return std::nullopt;
-      }
-    } else if (name == "--summary-out") {
-      if (!(options.summary_out = path())) {
-        return std::nullopt;
-      }
-    } else if (name == "--ready-file") {
-      if (!(options.ready_file = path())) {
-        return std::nullopt;
-      }
-    } else if (name == "--lock-file") {
-      if (!(options.lock_file = path())) {
-        return std::nullopt;
-      }
-    } else if (name == "--probe-object") {
-      if (!(options.probe_object = path())) {
-        return std::nullopt;
-      }
-    } else if (name == "--probe-required" || name == "--probe-optional") {
-      options.probe_required = name == "--probe-required";
-      probe_role_given = true;
-    } else if (name == "--duration-s") {
-      const auto number = bounded(1, 3600);
-      if (!number) {
-        return std::nullopt;
-      }
-      options.duration = std::chrono::seconds{*number};
-    } else if (name == "--ring-bytes") {
-      const auto number = bounded(4096, 1U << 30U);
-      if (!number) {
-        return std::nullopt;
-      }
-      options.ring_bytes = static_cast<std::uint32_t>(*number);
-    } else if (name == "--pause-consumer-ms") {
-      const auto number = bounded(0, 60000);
-      if (!number) {
-        return std::nullopt;
-      }
-      options.pause_consumer = std::chrono::milliseconds{*number};
-    } else if (name == "--health-interval-ms") {
-      const auto number = bounded(100, 60000);
-      if (!number) {
-        return std::nullopt;
-      }
-      options.health_interval = std::chrono::milliseconds{*number};
-    } else if (name == "--allow-sys-admin") {
-      options.allow_sys_admin = true;
-    } else if (name == "--help" || name == "-h") {
-      usage(std::cout);
-      std::exit(kExitOk);  // NOLINT(concurrency-mt-unsafe): single-threaded at this point
-    } else {
-      std::cerr << "forge_sensor_smoke: unknown option " << name << "\n";
+  [[nodiscard]] bool done() const noexcept { return index_ >= arguments_.size(); }
+  std::string_view next() noexcept { return std::string_view{arguments_[index_++]}; }
+
+  std::optional<std::string_view> value(std::string_view name) {
+    if (done()) {
+      std::cerr << "forge_sensor_smoke: " << name << " needs a value\n";
       return std::nullopt;
     }
+    return next();
   }
+
+  std::optional<std::uint64_t> bounded(std::string_view name, std::uint64_t low,
+                                       std::uint64_t high) {
+    const auto text = value(name);
+    if (!text.has_value()) {
+      return std::nullopt;
+    }
+    const auto number = parse_integer<std::uint64_t>(*text);
+    if (!number.has_value() || *number < low || *number > high) {
+      std::cerr << "forge_sensor_smoke: " << name << " must be an integer from " << low << " to "
+                << high << "\n";
+      return std::nullopt;
+    }
+    return number;
+  }
+
+  std::optional<std::filesystem::path> path(std::string_view name) {
+    const auto text = value(name);
+    if (!text.has_value() || text->empty()) {
+      return std::nullopt;
+    }
+    return std::filesystem::path{std::string{*text}};
+  }
+
+ private:
+  std::span<char*> arguments_;
+  std::size_t index_{1};
+};
+
+enum class Parsed : std::uint8_t { not_mine, ok, error };
+
+Parsed parse_path_option(std::string_view name, ArgumentCursor& cursor, Options& options) {
+  using PathMember = std::optional<std::filesystem::path> Options::*;
+  static constexpr std::array<std::pair<std::string_view, PathMember>, 7> kPathOptions{{
+      {"--events-out", &Options::events_out},
+      {"--health-out", &Options::health_out},
+      {"--report-out", &Options::report_out},
+      {"--summary-out", &Options::summary_out},
+      {"--ready-file", &Options::ready_file},
+      {"--lock-file", &Options::lock_file},
+      {"--probe-object", &Options::probe_object},
+  }};
+  for (const auto& [option, member] : kPathOptions) {
+    if (name == option) {
+      auto path = cursor.path(name);
+      if (!path.has_value()) {
+        return Parsed::error;
+      }
+      options.*member = std::move(*path);
+      return Parsed::ok;
+    }
+  }
+  return Parsed::not_mine;
+}
+
+struct NumberOption {
+  std::string_view name;
+  std::uint64_t low;
+  std::uint64_t high;
+  void (*apply)(Options&, std::uint64_t);
+};
+
+constexpr std::array<NumberOption, 5> kNumberOptions{{
+    {"--cgroup-id", 1, UINT64_MAX,
+     [](Options& options, std::uint64_t number) { options.cgroups.push_back(CgroupId{number}); }},
+    {"--duration-s", 1, 3600,
+     [](Options& options, std::uint64_t number) {
+       options.duration = std::chrono::seconds{number};
+     }},
+    {"--ring-bytes", 4096, 1U << 30U,
+     [](Options& options, std::uint64_t number) {
+       options.ring_bytes = static_cast<std::uint32_t>(number);
+     }},
+    {"--pause-consumer-ms", 0, 60000,
+     [](Options& options, std::uint64_t number) {
+       options.pause_consumer = std::chrono::milliseconds{number};
+     }},
+    {"--health-interval-ms", 100, 60000,
+     [](Options& options, std::uint64_t number) {
+       options.health_interval = std::chrono::milliseconds{number};
+     }},
+}};
+
+Parsed parse_number_option(std::string_view name, ArgumentCursor& cursor, Options& options) {
+  for (const auto& option : kNumberOptions) {
+    if (name == option.name) {
+      const auto number = cursor.bounded(name, option.low, option.high);
+      if (!number.has_value()) {
+        return Parsed::error;
+      }
+      option.apply(options, *number);
+      return Parsed::ok;
+    }
+  }
+  return Parsed::not_mine;
+}
+
+Parsed parse_text_option(std::string_view name, ArgumentCursor& cursor, Options& options) {
+  if (name != "--confirm-host" && name != "--collector-id" && name != "--workload-id" &&
+      name != "--format") {
+    return Parsed::not_mine;
+  }
+  const auto text = cursor.value(name);
+  if (!text.has_value()) {
+    return Parsed::error;
+  }
+  if (name == "--confirm-host") {
+    options.confirm_host = std::string{*text};
+  } else if (name == "--collector-id") {
+    options.collector_id = std::string{*text};
+  } else if (name == "--workload-id") {
+    options.workload_id = std::string{*text};
+  } else if (*text == "json") {
+    options.format = Format::json_lines;
+  } else if (*text == "pretty") {
+    options.format = Format::pretty;
+  } else {
+    std::cerr << "forge_sensor_smoke: --format is json or pretty\n";
+    return Parsed::error;
+  }
+  return Parsed::ok;
+}
+
+Parsed parse_flag_option(std::string_view name, Options& options) {
+  if (name == "--synthetic-workload") {
+    options.synthetic_workload = true;
+  } else if (name == "--probe-required" || name == "--probe-optional") {
+    options.probe_required = name == "--probe-required";
+    options.probe_role_given = true;
+  } else if (name == "--allow-sys-admin") {
+    options.allow_sys_admin = true;
+  } else if (name == "--help" || name == "-h") {
+    usage(std::cout);
+    std::exit(kExitOk);  // NOLINT(concurrency-mt-unsafe): single-threaded at this point
+  } else {
+    return Parsed::not_mine;
+  }
+  return Parsed::ok;
+}
+
+bool valid_options(const Options& options) {
   if (options.confirm_host.empty()) {
     std::cerr << "forge_sensor_smoke: --confirm-host is required\n";
-    return std::nullopt;
+    return false;
   }
   if (options.cgroups.empty() && options.cgroup_paths.empty()) {
     std::cerr << "forge_sensor_smoke: at least one --cgroup-id or --cgroup-path is required\n";
-    return std::nullopt;
+    return false;
   }
-  if (options.probe_object.has_value() != probe_role_given) {
+  if (options.probe_object.has_value() != options.probe_role_given) {
     std::cerr << "forge_sensor_smoke: --probe-object needs exactly one of --probe-required or "
                  "--probe-optional\n";
-    return std::nullopt;
+    return false;
   }
   if (options.format == Format::json_lines &&
       (!options.events_out || !options.health_out || !options.summary_out)) {
     std::cerr << "forge_sensor_smoke: --format json needs --events-out, --health-out and "
                  "--summary-out\n";
+    return false;
+  }
+  return true;
+}
+
+std::optional<Options> parse_options(std::span<char*> arguments) {
+  Options options;
+  ArgumentCursor cursor(arguments);
+  while (!cursor.done()) {
+    const std::string_view name = cursor.next();
+    Parsed parsed = parse_flag_option(name, options);
+    if (parsed == Parsed::not_mine) {
+      parsed = parse_text_option(name, cursor, options);
+    }
+    if (parsed == Parsed::not_mine) {
+      parsed = parse_number_option(name, cursor, options);
+    }
+    if (parsed == Parsed::not_mine) {
+      parsed = parse_path_option(name, cursor, options);
+    }
+    if (parsed == Parsed::not_mine && name == "--cgroup-path") {
+      auto directory = cursor.path(name);
+      parsed = directory.has_value() ? Parsed::ok : Parsed::error;
+      if (directory.has_value()) {
+        options.cgroup_paths.push_back(std::move(*directory));
+      }
+    }
+    if (parsed == Parsed::not_mine) {
+      std::cerr << "forge_sensor_smoke: unknown option " << name << "\n";
+      return std::nullopt;
+    }
+    if (parsed == Parsed::error) {
+      return std::nullopt;
+    }
+  }
+  if (!valid_options(options)) {
     return std::nullopt;
   }
   return options;
@@ -335,7 +386,7 @@ KernelIdentity kernel_identity() {
   if (::uname(&names) != 0) {
     return {};
   }
-  return {names.release, names.machine};
+  return {static_cast<const char*>(names.release), static_cast<const char*>(names.machine)};
 }
 
 // Counts this process's open BPF objects (programs, links, maps) through /proc/self/fd.
@@ -459,7 +510,7 @@ class PrettyHealthReporter final : public HealthReporter {
            << " sequenced=" << snapshot.counters.sequenced
            << " sink_accepted=" << snapshot.counters.sink.accepted;
       std::cerr << line.str() << '\n';
-    } catch (...) {
+    } catch (...) {  // NOLINT(bugprone-empty-catch): report() is noexcept by contract
       // Reporting must never throw; a lost status line is acceptable in the demonstration.
     }
   }
@@ -513,76 +564,314 @@ bool write_text_file(const std::filesystem::path& path, const std::string& text)
   return !error;
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
-  const auto parsed = parse_options(std::span<char*>(argv, static_cast<std::size_t>(argc)));
-  if (!parsed.has_value()) {
-    usage(std::cerr);
-    return kExitUsage;
-  }
-  Options options = *parsed;
-
-  // Host guard: the lab only.
-  const std::string host = hostname();
-  if (host != options.confirm_host) {
-    std::cerr << "forge_sensor_smoke: refusing: this host is '" << host << "', not '"
-              << options.confirm_host << "'\n";
-    return kExitRefused;
-  }
-
-  // Privilege policy (ADR-0014): never root, never CAP_SYS_ADMIN unless explicitly allowed.
-  const auto capability_sets = read_own_capabilities();
-  if (!capability_sets.has_value()) {
-    std::cerr << "forge_sensor_smoke: cannot read own capabilities: "
-              << capability_sets.error().message << "\n";
-    return kExitRefused;
-  }
-  const CapabilitySets& caps = capability_sets.value();
+// Privilege policy (ADR-0014): never root, never CAP_SYS_ADMIN unless explicitly allowed.
+// Returns true when refusing.
+bool privileges_refused(const Options& options, const CapabilitySets& caps) {
   std::cerr << "forge_sensor_smoke: uid=" << ::getuid() << " euid=" << ::geteuid()
             << " effective capabilities: " << describe_effective(caps) << "\n";
   if (::geteuid() == 0 || ::getuid() == 0) {
     std::cerr << "forge_sensor_smoke: refusing to run as root; use the narrow setpriv command "
                  "that keeps only CAP_BPF and CAP_PERFMON for the non-root user\n";
-    return kExitRefused;
+    return true;
   }
   if (has_capability(caps.effective, kCapSysAdmin) && !options.allow_sys_admin) {
     std::cerr << "forge_sensor_smoke: refusing to run with CAP_SYS_ADMIN (pass --allow-sys-admin "
                  "only for a documented test)\n";
-    return kExitRefused;
+    return true;
   }
-  const bool expected_caps =
-      has_capability(caps.effective, kCapBpf) && has_capability(caps.effective, kCapPerfmon);
-  if (!expected_caps) {
+  if (!has_capability(caps.effective, kCapBpf) || !has_capability(caps.effective, kCapPerfmon)) {
     std::cerr << "forge_sensor_smoke: warning: CAP_BPF and CAP_PERFMON are not both effective; "
                  "the kernel will refuse to load the programs\n";
   }
+  return false;
+}
 
-  // Single instance per lock file.
-  std::filesystem::path lock_path =
+// Single instance per lock file. The descriptor stays open, and the lock held, until exit.
+bool take_instance_lock(const Options& options) {
+  const std::filesystem::path lock_path =
       options.lock_file.value_or(std::filesystem::path{"/run/user"} / std::to_string(::getuid()) /
                                  "agentforge-forge-sensor.lock");
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): open(2) takes the mode as a variadic
+  // argument
   const int lock_fd = ::open(lock_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
   if (lock_fd < 0 || ::flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
     std::cerr << "forge_sensor_smoke: refusing: cannot take the lock " << lock_path
               << " (another instance running, or the directory does not exist)\n";
-    return kExitRefused;
+    return false;
   }
+  return true;
+}
 
-  // Scope: explicit IDs plus the IDs of the given cgroup v2 directories.
+// Scope: explicit IDs plus the IDs of the given cgroup v2 directories, sorted and unique.
+bool resolve_cgroups(Options& options) {
   for (const auto& directory : options.cgroup_paths) {
     const auto id = cgroup_id_of(directory);
     if (!id.has_value()) {
       std::cerr << "forge_sensor_smoke: " << directory
                 << " is not a cgroup v2 directory under /sys/fs/cgroup\n";
-      return kExitUsage;
+      return false;
     }
     options.cgroups.push_back(*id);
   }
   std::sort(options.cgroups.begin(), options.cgroups.end());
   options.cgroups.erase(std::unique(options.cgroups.begin(), options.cgroups.end()),
                         options.cgroups.end());
+  return true;
+}
 
+// The sink and health reporter, with the files they write to. Not movable: the JSON sinks keep
+// references to the streams.
+struct Outputs {
+  std::ofstream events_file;
+  std::ofstream health_file;
+  std::unique_ptr<EventSink> sink;
+  std::unique_ptr<HealthReporter> reporter;
+};
+
+bool open_outputs(const Options& options, Outputs& outputs) {
+  if (options.events_out.has_value()) {
+    outputs.events_file.open(*options.events_out, std::ios::binary | std::ios::trunc);
+  }
+  if (options.health_out.has_value()) {
+    outputs.health_file.open(*options.health_out, std::ios::binary | std::ios::trunc);
+  }
+  if ((options.events_out && !outputs.events_file) ||
+      (options.health_out && !outputs.health_file)) {
+    std::cerr << "forge_sensor_smoke: cannot open an output file\n";
+    return false;
+  }
+  if (options.format == Format::pretty) {
+    outputs.sink = std::make_unique<PrettySink>();
+    outputs.reporter = std::make_unique<PrettyHealthReporter>();
+  } else {
+    outputs.sink = std::make_unique<JsonLinesSink>(outputs.events_file);
+    outputs.reporter = std::make_unique<LogHealthReporter>(outputs.health_file);
+  }
+  return true;
+}
+
+json capabilities_json(const CapabilitySets& caps) {
+  return {{"uid", ::getuid()},
+          {"euid", ::geteuid()},
+          {"effective", names_json(caps.effective)},
+          {"permitted", names_json(caps.permitted)},
+          {"inheritable", names_json(caps.inheritable)},
+          {"ambient", names_json(caps.ambient)},
+          {"bounding_has_sys_admin", has_capability(caps.bounding, kCapSysAdmin)}};
+}
+
+struct StartView {
+  const Options* options;
+  const CapabilitySets* caps;
+  const KernelIdentity* kernel;
+  BootId boot_id;
+  SourceKind source_kind;
+  std::vector<HookReport> hooks;
+  std::optional<std::string> error;  // empty when the start succeeded
+};
+
+json capability_report(const StartView& view) {
+  return {{"schema", kCapabilityReportSchema},
+          {"schema_version", "1.0"},
+          {"collector_id", view.options->collector_id},
+          {"generated_by", "forge_sensor_smoke"},
+          {"host_confirmed", true},
+          {"kernel_release", view.kernel->release},
+          {"architecture", view.kernel->machine},
+          {"boot_id", view.boot_id.to_string()},
+          {"btf_present", ::access("/sys/kernel/btf/vmlinux", R_OK) == 0},
+          {"source_kind", to_string(view.source_kind)},
+          {"hooks", hooks_json(view.hooks)},
+          {"map_types", json::array({"ringbuf", "hash", "percpu_array"})},
+          {"ring_buffer_bytes", view.options->ring_bytes},
+          {"cgroup_allowlist_size", view.options->cgroups.size()},
+          {"capabilities", capabilities_json(*view.caps)},
+          {"libbpf_version", LibbpfProcessSource::libbpf_version()},
+          {"skeleton_bpftool_version", AGENTFORGE_BPFTOOL_VERSION},
+          {"start", view.error.has_value() ? "failed" : "ok"},
+          {"start_error", view.error.has_value() ? json(*view.error) : json(nullptr)}};
+}
+
+void print_hooks(const std::vector<HookReport>& hooks) {
+  for (const auto& hook : hooks) {
+    std::cerr << "  hook " << hook.name << ": " << to_string(hook.status) << " (" << hook.detail
+              << ")\n";
+  }
+}
+
+// Fail closed: report what failed, never substitute events.
+int report_start_failure(const StartView& view, const std::string& libbpf_log) {
+  std::cerr << "forge_sensor_smoke: FAILED CLOSED: " << view.error.value_or("") << "\n";
+  print_hooks(view.hooks);
+  if (!libbpf_log.empty()) {
+    std::cerr << "--- libbpf log (bounded) ---\n" << libbpf_log << "--- end of libbpf log ---\n";
+  }
+  std::cerr << "forge_sensor_smoke: no events were produced; nothing was substituted\n";
+  std::cerr << "forge_sensor_smoke: BPF descriptors left in this process: "
+            << open_bpf_descriptors() << "\n";
+  if (view.options->summary_out.has_value()) {
+    json summary{{"schema", kSummarySchema},
+                 {"schema_version", "1.0"},
+                 {"result", "start_failed"},
+                 {"error", view.error.value_or("")},
+                 {"hooks", hooks_json(view.hooks)},
+                 {"bpf_descriptors_after_stop", open_bpf_descriptors()},
+                 {"boot_id", view.boot_id.to_string()}};
+    static_cast<void>(write_text_file(*view.options->summary_out, summary.dump() + "\n"));
+  }
+  return kExitStartFailed;
+}
+
+void print_banner(const StartView& view, const std::string& host) {
+  const Options& options = *view.options;
+  if (options.format != Format::pretty) {
+    std::cerr << "forge_sensor_smoke: attached; collecting for at most " << options.duration.count()
+              << " s\n";
+    return;
+  }
+  std::cerr << "ForgeSensor live kernel collection (Phase 1B lab demonstration)\n"
+            << "  host=" << host << " kernel=" << view.kernel->release
+            << " arch=" << view.kernel->machine << "\n  boot_id=" << view.boot_id.to_string()
+            << "\n  source=" << to_string(view.source_kind)
+            << " libbpf=" << LibbpfProcessSource::libbpf_version()
+            << " capabilities=" << describe_effective(*view.caps) << "\n  cgroup allowlist:";
+  for (const CgroupId cgroup : options.cgroups) {
+    std::cerr << ' ' << cgroup.value;
+  }
+  std::cerr << "\n";
+  print_hooks(view.hooks);
+  std::cerr << "  Collecting for at most " << options.duration.count()
+            << " s. Press Ctrl-C to stop and detach.\n";
+}
+
+// Waits for SIGINT, SIGTERM (both blocked by the caller) or the duration limit.
+std::string wait_for_stop(const sigset_t& stop_signals, std::chrono::seconds duration) {
+  const auto deadline = std::chrono::steady_clock::now() + duration;
+  while (std::chrono::steady_clock::now() < deadline) {
+    timespec wait{0, 200'000'000};
+    const int signal_number = sigtimedwait(&stop_signals, nullptr, &wait);
+    if (signal_number == SIGINT) {
+      return "SIGINT";
+    }
+    if (signal_number == SIGTERM) {
+      return "SIGTERM";
+    }
+  }
+  return "duration";
+}
+
+struct FinalView {
+  HealthSnapshot snapshot;
+  std::optional<KernelCounters> kernel_counters;
+  std::uint64_t kernel_seq_gaps{0};
+  std::uint64_t undelivered{0};
+  std::size_t remaining_bpf_fds{0};
+  bool kernel_reconciles{false};
+  bool delivery_reconciles{false};
+  bool pipeline_reconciles{false};
+};
+
+FinalView final_view(const SensorPipeline& pipeline, const LibbpfProcessSource& kernel_source) {
+  FinalView view;
+  view.snapshot = pipeline.snapshot();
+  view.remaining_bpf_fds = open_bpf_descriptors();
+  view.kernel_counters = kernel_source.kernel_counters();
+  view.kernel_seq_gaps = kernel_source.kernel_seq_gaps();
+  view.undelivered = kernel_source.undelivered_at_stop();
+  const StageCounters& stages = view.snapshot.counters;
+  view.kernel_reconciles = view.kernel_counters.has_value() && view.kernel_counters->reconciles();
+  view.delivery_reconciles = view.kernel_counters.has_value() &&
+                             view.kernel_counters->emitted == stages.source.received +
+                                                                  stages.source.malformed +
+                                                                  view.undelivered;
+  view.pipeline_reconciles =
+      stages.source.received == stages.parser.rejected + stages.parser.accepted &&
+      stages.parser.accepted ==
+          stages.normalizer.filtered + stages.normalizer.failed + stages.normalizer.normalized &&
+      stages.normalizer.normalized == stages.sequenced + stages.sequence_exhausted_drops &&
+      stages.queue.popped == stages.sink.submitted &&
+      stages.sink.submitted == stages.sink.accepted + stages.sink.rejected;
+  return view;
+}
+
+json pipeline_json(const StageCounters& stages) {
+  return {{"parser_accepted", to_decimal(stages.parser.accepted)},
+          {"parser_rejected", to_decimal(stages.parser.rejected)},
+          {"filtered", to_decimal(stages.normalizer.filtered)},
+          {"normalize_failed", to_decimal(stages.normalizer.failed)},
+          {"sequenced", to_decimal(stages.sequenced)},
+          {"queue_dropped", to_decimal(stages.queue.dropped_newest + stages.queue.dropped_oldest +
+                                       stages.queue.block_timeouts + stages.queue.cleared)},
+          {"sink_accepted", to_decimal(stages.sink.accepted)},
+          {"sink_rejected", to_decimal(stages.sink.rejected)}};
+}
+
+json run_summary(const StartView& start, const FinalView& view, const std::string& stop_reason) {
+  const StageCounters& stages = view.snapshot.counters;
+  json summary{{"schema", kSummarySchema},
+               {"schema_version", "1.0"},
+               {"result", view.snapshot.error.has_value() ? "pipeline_failed" : "completed"},
+               {"stop_reason", stop_reason},
+               {"host_confirmed", true},
+               {"kernel_release", start.kernel->release},
+               {"architecture", start.kernel->machine},
+               {"boot_id", view.snapshot.boot_id.to_string()},
+               {"collector_id", start.options->collector_id},
+               {"stream_epoch", to_decimal(view.snapshot.stream_epoch)},
+               {"source_kind", to_string(view.snapshot.source_kind)},
+               {"effective_capabilities", names_json(start.caps->effective)},
+               {"hooks", hooks_json(start.hooks)},
+               {"kernel_counters", kernel_json(view.kernel_counters)},
+               {"kernel_seq_gaps", to_decimal(view.kernel_seq_gaps)},
+               {"undelivered_at_stop", to_decimal(view.undelivered)},
+               {"source_counters",
+                {{"received", to_decimal(stages.source.received)},
+                 {"dropped_at_source", to_decimal(stages.source.dropped_at_source)},
+                 {"malformed", to_decimal(stages.source.malformed)}}},
+               {"pipeline", pipeline_json(stages)},
+               {"last_sequence", view.snapshot.last_sequence.has_value()
+                                     ? json(to_decimal(*view.snapshot.last_sequence))
+                                     : json(nullptr)},
+               {"final_state", to_string(view.snapshot.state)},
+               {"degraded_reasons", json::array()},
+               {"reconciliation",
+                {{"kernel", view.kernel_reconciles},
+                 {"kernel_to_userspace", view.delivery_reconciles},
+                 {"pipeline", view.pipeline_reconciles}}},
+               {"bpf_descriptors_after_stop", view.remaining_bpf_fds},
+               {"cgroup_allowlist", json::array()}};
+  for (const auto reason : view.snapshot.degraded_reasons) {
+    summary["degraded_reasons"].push_back(to_string(reason));
+  }
+  for (const CgroupId cgroup : start.options->cgroups) {
+    summary["cgroup_allowlist"].push_back(to_decimal(cgroup.value));
+  }
+  return summary;
+}
+
+void print_final(const FinalView& view, const std::string& stop_reason) {
+  const StageCounters& stages = view.snapshot.counters;
+  std::cerr << "forge_sensor_smoke: stopped (" << stop_reason << "); hooks detached; BPF "
+            << "descriptors left in this process: " << view.remaining_bpf_fds << "\n";
+  if (view.kernel_counters.has_value()) {
+    const KernelCounters& kernel = *view.kernel_counters;
+    std::cerr << "  kernel: seen=" << kernel.seen << " filtered=" << kernel.filtered
+              << " thread_exits_ignored=" << kernel.thread_exits_ignored
+              << " emitted=" << kernel.emitted << " rb_reserve_failed=" << kernel.rb_reserve_failed
+              << " read_errors=" << kernel.read_errors << "\n";
+  }
+  std::cerr << "  userspace: received=" << stages.source.received
+            << " sequenced=" << stages.sequenced << " sink_accepted=" << stages.sink.accepted
+            << " kernel_seq_gaps=" << view.kernel_seq_gaps
+            << " undelivered_at_stop=" << view.undelivered
+            << " last_sequence=" << view.snapshot.last_sequence.value_or(0) << "\n"
+            << "  reconciliation: kernel=" << (view.kernel_reconciles ? "ok" : "MISMATCH")
+            << " kernel_to_userspace=" << (view.delivery_reconciles ? "ok" : "MISMATCH")
+            << " pipeline=" << (view.pipeline_reconciles ? "ok" : "MISMATCH") << "\n";
+}
+
+// Loads, collects until a stop signal or the duration limit, detaches and reconciles.
+int collect(Options& options, const std::string& host, const CapabilitySets& caps) {
   auto clock_result = LinuxClock::create();
   if (!clock_result.has_value()) {
     std::cerr << "forge_sensor_smoke: " << clock_result.error().message << "\n";
@@ -610,26 +899,9 @@ int main(int argc, char** argv) {
                             ? static_cast<EventSource&>(paused)
                             : static_cast<EventSource&>(kernel_source);
 
-  std::ofstream events_file;
-  std::ofstream health_file;
-  std::unique_ptr<EventSink> sink;
-  std::unique_ptr<HealthReporter> reporter;
-  if (options.events_out.has_value()) {
-    events_file.open(*options.events_out, std::ios::binary | std::ios::trunc);
-  }
-  if (options.health_out.has_value()) {
-    health_file.open(*options.health_out, std::ios::binary | std::ios::trunc);
-  }
-  if ((options.events_out && !events_file) || (options.health_out && !health_file)) {
-    std::cerr << "forge_sensor_smoke: cannot open an output file\n";
+  Outputs outputs;
+  if (!open_outputs(options, outputs)) {
     return kExitRuntime;
-  }
-  if (options.format == Format::pretty) {
-    sink = std::make_unique<PrettySink>();
-    reporter = std::make_unique<PrettyHealthReporter>();
-  } else {
-    sink = std::make_unique<JsonLinesSink>(events_file);
-    reporter = std::make_unique<LogHealthReporter>(health_file);
   }
 
   PipelineOptions pipeline_options;
@@ -638,7 +910,8 @@ int main(int argc, char** argv) {
   pipeline_options.health_interval = options.health_interval;
   pipeline_options.source_options.cgroup_allowlist = options.cgroups;
   auto pipeline_result = SensorPipeline::create(
-      pipeline_options, SensorPipeline::Parts{source, normalizer, *sink, clock, *reporter});
+      pipeline_options,
+      SensorPipeline::Parts{source, normalizer, *outputs.sink, clock, *outputs.reporter});
   if (!pipeline_result.has_value()) {
     std::cerr << "forge_sensor_smoke: " << pipeline_result.error().message << "\n";
     return kExitUsage;
@@ -657,87 +930,20 @@ int main(int argc, char** argv) {
 
   const KernelIdentity kernel = kernel_identity();
   const auto started = pipeline.start();
-  const std::vector<HookReport> start_hooks = source.capabilities().hooks;
-
-  json report{{"schema", kCapabilityReportSchema},
-              {"schema_version", "1.0"},
-              {"collector_id", options.collector_id},
-              {"generated_by", "forge_sensor_smoke"},
-              {"host_confirmed", true},
-              {"kernel_release", kernel.release},
-              {"architecture", kernel.machine},
-              {"boot_id", clock.boot_id().to_string()},
-              {"btf_present", ::access("/sys/kernel/btf/vmlinux", R_OK) == 0},
-              {"source_kind", to_string(source.kind())},
-              {"hooks", hooks_json(start_hooks)},
-              {"map_types", json::array({"ringbuf", "hash", "percpu_array"})},
-              {"ring_buffer_bytes", options.ring_bytes},
-              {"cgroup_allowlist_size", options.cgroups.size()},
-              {"capabilities",
-               {{"uid", ::getuid()},
-                {"euid", ::geteuid()},
-                {"effective", names_json(caps.effective)},
-                {"permitted", names_json(caps.permitted)},
-                {"inheritable", names_json(caps.inheritable)},
-                {"ambient", names_json(caps.ambient)},
-                {"bounding_has_sys_admin", has_capability(caps.bounding, kCapSysAdmin)}}},
-              {"libbpf_version", LibbpfProcessSource::libbpf_version()},
-              {"skeleton_bpftool_version", AGENTFORGE_BPFTOOL_VERSION},
-              {"start", started.has_value() ? "ok" : "failed"},
-              {"start_error", started.has_value() ? json(nullptr) : json(started.error().message)}};
-  const std::string report_line = report.dump() + "\n";
-  if (options.report_out.has_value()) {
-    static_cast<void>(write_text_file(*options.report_out, report_line));
-  }
-
+  StartView start{&options,        &caps,         &kernel,
+                  clock.boot_id(), source.kind(), source.capabilities().hooks,
+                  std::nullopt};
   if (!started.has_value()) {
-    std::cerr << "forge_sensor_smoke: FAILED CLOSED: " << started.error().message << "\n";
-    for (const auto& hook : start_hooks) {
-      std::cerr << "  hook " << hook.name << ": " << to_string(hook.status) << " (" << hook.detail
-                << ")\n";
-    }
-    const std::string log = kernel_source.start_log();
-    if (!log.empty()) {
-      std::cerr << "--- libbpf log (bounded) ---\n" << log << "--- end of libbpf log ---\n";
-    }
-    std::cerr << "forge_sensor_smoke: no events were produced; nothing was substituted\n";
-    std::cerr << "forge_sensor_smoke: BPF descriptors left in this process: "
-              << open_bpf_descriptors() << "\n";
-    if (options.summary_out.has_value()) {
-      json summary{{"schema", kSummarySchema},
-                   {"schema_version", "1.0"},
-                   {"result", "start_failed"},
-                   {"error", started.error().message},
-                   {"hooks", hooks_json(start_hooks)},
-                   {"bpf_descriptors_after_stop", open_bpf_descriptors()},
-                   {"boot_id", clock.boot_id().to_string()}};
-      static_cast<void>(write_text_file(*options.summary_out, summary.dump() + "\n"));
-    }
-    return kExitStartFailed;
+    start.error = started.error().message;
+  }
+  if (options.report_out.has_value()) {
+    static_cast<void>(write_text_file(*options.report_out, capability_report(start).dump() + "\n"));
+  }
+  if (start.error.has_value()) {
+    return report_start_failure(start, kernel_source.start_log());
   }
 
-  if (options.format == Format::pretty) {
-    std::cerr << "ForgeSensor live kernel collection (Phase 1B lab demonstration)\n"
-              << "  host=" << host << " kernel=" << kernel.release << " arch=" << kernel.machine
-              << "\n  boot_id=" << clock.boot_id().to_string()
-              << "\n  source=" << to_string(source.kind())
-              << " libbpf=" << LibbpfProcessSource::libbpf_version()
-              << " capabilities=" << describe_effective(caps) << "\n  cgroup allowlist:";
-    for (const CgroupId cgroup : options.cgroups) {
-      std::cerr << ' ' << cgroup.value;
-    }
-    std::cerr << "\n";
-    for (const auto& hook : start_hooks) {
-      std::cerr << "  hook " << hook.name << ": " << to_string(hook.status) << " (" << hook.detail
-                << ")\n";
-    }
-    std::cerr << "  Collecting for at most " << options.duration.count()
-              << " s. Press Ctrl-C to stop and detach.\n";
-  } else {
-    std::cerr << "forge_sensor_smoke: attached; collecting for at most " << options.duration.count()
-              << " s\n";
-  }
-
+  print_banner(start, host);
   if (options.ready_file.has_value() &&
       !write_text_file(*options.ready_file, "pid=" + std::to_string(::getpid()) + "\n")) {
     std::cerr << "forge_sensor_smoke: cannot write the ready file\n";
@@ -745,114 +951,62 @@ int main(int argc, char** argv) {
     return kExitRuntime;
   }
 
-  // Wait for a stop signal or the duration limit.
-  std::string stop_reason = "duration";
-  const auto deadline = std::chrono::steady_clock::now() + options.duration;
-  while (std::chrono::steady_clock::now() < deadline) {
-    timespec wait{0, 200'000'000};
-    const int signal_number = sigtimedwait(&stop_signals, nullptr, &wait);
-    if (signal_number == SIGINT) {
-      stop_reason = "SIGINT";
-      break;
-    }
-    if (signal_number == SIGTERM) {
-      stop_reason = "SIGTERM";
-      break;
-    }
-  }
-
+  const std::string stop_reason = wait_for_stop(stop_signals, options.duration);
   pipeline.stop();  // stops the source: ring buffer freed, hooks detached, objects closed
-  const HealthSnapshot final_snapshot = pipeline.snapshot();
-  const std::size_t remaining_bpf_fds = open_bpf_descriptors();
-  const auto kernel_counters = kernel_source.kernel_counters();
-  const StageCounters& stages = final_snapshot.counters;
-  const bool kernel_reconciles = kernel_counters.has_value() && kernel_counters->reconciles();
-  const std::uint64_t undelivered = kernel_source.undelivered_at_stop();
-  const bool delivery_reconciles =
-      kernel_counters.has_value() &&
-      kernel_counters->emitted == stages.source.received + stages.source.malformed + undelivered;
-  const bool pipeline_reconciles =
-      stages.source.received == stages.parser.rejected + stages.parser.accepted &&
-      stages.parser.accepted ==
-          stages.normalizer.filtered + stages.normalizer.failed + stages.normalizer.normalized &&
-      stages.normalizer.normalized == stages.sequenced + stages.sequence_exhausted_drops &&
-      stages.queue.popped == stages.sink.submitted &&
-      stages.sink.submitted == stages.sink.accepted + stages.sink.rejected;
+  const FinalView view = final_view(pipeline, kernel_source);
 
-  json summary{
-      {"schema", kSummarySchema},
-      {"schema_version", "1.0"},
-      {"result", final_snapshot.error.has_value() ? "pipeline_failed" : "completed"},
-      {"stop_reason", stop_reason},
-      {"host_confirmed", true},
-      {"kernel_release", kernel.release},
-      {"architecture", kernel.machine},
-      {"boot_id", final_snapshot.boot_id.to_string()},
-      {"collector_id", options.collector_id},
-      {"stream_epoch", to_decimal(final_snapshot.stream_epoch)},
-      {"source_kind", to_string(final_snapshot.source_kind)},
-      {"effective_capabilities", names_json(caps.effective)},
-      {"hooks", hooks_json(start_hooks)},
-      {"kernel_counters", kernel_json(kernel_counters)},
-      {"kernel_seq_gaps", to_decimal(kernel_source.kernel_seq_gaps())},
-      {"undelivered_at_stop", to_decimal(undelivered)},
-      {"source_counters",
-       {{"received", to_decimal(stages.source.received)},
-        {"dropped_at_source", to_decimal(stages.source.dropped_at_source)},
-        {"malformed", to_decimal(stages.source.malformed)}}},
-      {"pipeline",
-       {{"parser_accepted", to_decimal(stages.parser.accepted)},
-        {"parser_rejected", to_decimal(stages.parser.rejected)},
-        {"filtered", to_decimal(stages.normalizer.filtered)},
-        {"normalize_failed", to_decimal(stages.normalizer.failed)},
-        {"sequenced", to_decimal(stages.sequenced)},
-        {"queue_dropped", to_decimal(stages.queue.dropped_newest + stages.queue.dropped_oldest +
-                                     stages.queue.block_timeouts + stages.queue.cleared)},
-        {"sink_accepted", to_decimal(stages.sink.accepted)},
-        {"sink_rejected", to_decimal(stages.sink.rejected)}}},
-      {"last_sequence", final_snapshot.last_sequence.has_value()
-                            ? json(to_decimal(*final_snapshot.last_sequence))
-                            : json(nullptr)},
-      {"final_state", to_string(final_snapshot.state)},
-      {"degraded_reasons", json::array()},
-      {"reconciliation",
-       {{"kernel", kernel_reconciles},
-        {"kernel_to_userspace", delivery_reconciles},
-        {"pipeline", pipeline_reconciles}}},
-      {"bpf_descriptors_after_stop", remaining_bpf_fds},
-      {"cgroup_allowlist", json::array()}};
-  for (const auto reason : final_snapshot.degraded_reasons) {
-    summary["degraded_reasons"].push_back(to_string(reason));
-  }
-  for (const CgroupId cgroup : options.cgroups) {
-    summary["cgroup_allowlist"].push_back(to_decimal(cgroup.value));
-  }
-
-  bool ok = !final_snapshot.error.has_value() && remaining_bpf_fds == 0 && kernel_reconciles &&
-            delivery_reconciles && pipeline_reconciles;
+  bool ok = !view.snapshot.error.has_value() && view.remaining_bpf_fds == 0 &&
+            view.kernel_reconciles && view.delivery_reconciles && view.pipeline_reconciles;
   if (options.summary_out.has_value() &&
-      !write_text_file(*options.summary_out, summary.dump() + "\n")) {
+      !write_text_file(*options.summary_out, run_summary(start, view, stop_reason).dump() + "\n")) {
     std::cerr << "forge_sensor_smoke: cannot write the summary\n";
     ok = false;
   }
-
-  std::cerr << "forge_sensor_smoke: stopped (" << stop_reason << "); hooks detached; BPF "
-            << "descriptors left in this process: " << remaining_bpf_fds << "\n";
-  if (kernel_counters.has_value()) {
-    std::cerr << "  kernel: seen=" << kernel_counters->seen
-              << " filtered=" << kernel_counters->filtered
-              << " thread_exits_ignored=" << kernel_counters->thread_exits_ignored
-              << " emitted=" << kernel_counters->emitted
-              << " rb_reserve_failed=" << kernel_counters->rb_reserve_failed
-              << " read_errors=" << kernel_counters->read_errors << "\n";
-  }
-  std::cerr << "  userspace: received=" << stages.source.received
-            << " sequenced=" << stages.sequenced << " sink_accepted=" << stages.sink.accepted
-            << " kernel_seq_gaps=" << kernel_source.kernel_seq_gaps()
-            << " undelivered_at_stop=" << undelivered
-            << " last_sequence=" << final_snapshot.last_sequence.value_or(0) << "\n"
-            << "  reconciliation: kernel=" << (kernel_reconciles ? "ok" : "MISMATCH")
-            << " kernel_to_userspace=" << (delivery_reconciles ? "ok" : "MISMATCH")
-            << " pipeline=" << (pipeline_reconciles ? "ok" : "MISMATCH") << "\n";
+  print_final(view, stop_reason);
   return ok ? kExitOk : kExitRuntime;
+}
+
+int run(std::span<char*> arguments) {
+  auto options = parse_options(arguments);
+  if (!options.has_value()) {
+    usage(std::cerr);
+    return kExitUsage;
+  }
+  // Host guard: the lab only.
+  const std::string host = hostname();
+  if (host != options->confirm_host) {
+    std::cerr << "forge_sensor_smoke: refusing: this host is '" << host << "', not '"
+              << options->confirm_host << "'\n";
+    return kExitRefused;
+  }
+  const auto capability_sets = read_own_capabilities();
+  if (!capability_sets.has_value()) {
+    std::cerr << "forge_sensor_smoke: cannot read own capabilities: "
+              << capability_sets.error().message << "\n";
+    return kExitRefused;
+  }
+  const CapabilitySets& caps = capability_sets.value();
+  if (privileges_refused(*options, caps)) {
+    return kExitRefused;
+  }
+  if (!take_instance_lock(*options)) {
+    return kExitRefused;
+  }
+  if (!resolve_cgroups(*options)) {
+    return kExitUsage;
+  }
+  return collect(*options, host, caps);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    return run(std::span<char*>(argv, static_cast<std::size_t>(argc)));
+  } catch (const std::exception& error) {
+    std::cerr << "forge_sensor_smoke: unexpected error: " << error.what() << "\n";
+  } catch (...) {
+    std::cerr << "forge_sensor_smoke: unexpected error\n";
+  }
+  return kExitRuntime;
 }
