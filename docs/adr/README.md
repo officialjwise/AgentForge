@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Living index. Update it in the same pull request that adds an ADR or changes an ADR's status. |
-| Last updated | 2026-12-07 (ADR-0014) |
+| Last updated | 2026-12-08 (ADR-0015) |
 | Owner | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions) |
 | Process | [ADR-0001](ADR-0001-record-architecture-decisions.md) |
 
@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0014.**
+**ADR-0016.**
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -41,6 +41,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0012](ADR-0012-public-documentation-boundary.md) | Public documentation boundary | Proposed | 2026-12-06 | Phase 0B, Phase 14B |
 | [ADR-0013](ADR-0013-repository-hosting-personal-account.md) | Repository hosting under the owner's personal GitHub account | Accepted (owner decision, 2026-12-07) | 2026-12-07 | When the plan supports branch protection (DEC-OPS-03), or if the repository moves again |
 | [ADR-0014](ADR-0014-sensor-privilege-model-and-process-hooks.md) | ForgeSensor privilege model and process hooks (tp_btf, CAP_BPF and CAP_PERFMON) | Accepted (2026-12-08) | 2026-12-07 | Phase 1B owner gate review |
+| [ADR-0015](ADR-0015-file-and-network-metadata-hooks.md) | ForgeSensor file and network metadata hooks, attribution and redaction (tp_btf syscall and socket-state hooks, socket map, redaction in userspace) | Proposed | 2026-12-08 | Phase 1C owner gate review; hooks and fields need approval before the first load |
 
 No ADR is Superseded, Deprecated or Rejected yet.
 

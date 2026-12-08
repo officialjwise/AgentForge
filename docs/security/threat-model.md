@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.5 (Phase 1B ForgeSensor Linux eBPF process events; 0.4 added the Phase 1A portable core) |
+| Version | 0.6 (Phase 1C ForgeSensor file and network metadata; 0.5 added the Phase 1B eBPF process events) |
 | Status | Draft; owner review pending; reviewed at every phase gate and fully in Phase 13 |
 | Date | 2026-12-08 (version 0.1: 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -559,6 +559,44 @@ This section covers branch `feat/forgesensor-ebpf-exec-exit`: the restricted C p
 - x86-64 is compile-only in hosted CI; no x86-64 live run exists (R-08). The live results apply to the lab's ARM64 kernel `6.8.0-155-generic` only.
 - The exec filename remains excluded from the contract through 1B (DEC-1A-03).
 
+## 10C. Phase 1C ForgeSensor file and network metadata
+
+This section covers branch `feat/forgesensor-file-network-metadata`: the restricted C programs on `tp_btf/sys_enter`, `tp_btf/sys_exit` and `tp_btf/inet_sock_set_state`, the hook groups of the loader, the redaction policy, the coverage report, the lab workload and its checker ([ADR-0015](../adr/ADR-0015-file-and-network-metadata-hooks.md)). The privileges, the loader's refusals and the lab-only execution are those of section 10B. The new hooks see more than the process hooks did: every system call on the guest passes the two syscall programs, and every TCP state change passes the network program. What they may read, and what leaves the sensor, is the subject of this section.
+
+### 10C.1 Trust boundaries touched
+
+| Boundary | What crosses it | 1C controls |
+|---|---|---|
+| Kernel to the file programs | Every system call entry and exit on the guest | The programs return after comparing the call number for every call they do not decode. For decoded calls of allowlisted cgroups they read the scalar arguments, at most 255 bytes of the requested path and the result. They read no file content, no read or write buffer, no argument vector, no environment and not the returned descriptor |
+| Kernel to the network program | Every TCP state change on the guest | Only a connect by a task in an allowlisted cgroup creates a tracked socket; later transitions are reported only for tracked sockets, with the process recorded at connect. Addresses, ports, family and states are read; no packet, payload, DNS or TLS data and no socket option |
+| BPF ring buffer to userspace | Fixed-layout records that can hold an unredacted requested path | The ring buffer belongs to the loader process alone (not pinned). The 1A parser validates each record. The normalizer applies the redaction policy before the event reaches the queue, a sink, a log or health; without a policy every path becomes `<redacted>` |
+| Operator to the sensor configuration | Hook groups, the open mode, the redaction policy | Strict configuration parsing; an invalid policy prevents the start; `verbatim` is impossible as a default; the policy version is on every file event and in the capability report |
+| Lab raw record capture to the repository | Raw kernel records kept as parser regression fixtures | Lab tool only, opt-in by flag, synthetic workload only, bounded count; a record is kept only if the policy writes every path in it verbatim or it holds no path; the checker scans the capture for the privacy markers before review (DEC-1C-06, DEC-1C-16, DEC-1C-23) |
+
+### 10C.2 Threats and mitigations
+
+| ID | STRIDE | Threat in 1C | Mitigation | Verifiable check | Requirement | Status |
+|---|---|---|---|---|---|---|
+| M-01 | I | The sensor collects file or network activity of other users or workloads on the host | The cgroup allowlist is checked in the kernel before anything is read from the caller; the socket map is filled only by in-scope connects; out-of-scope invocations are only counted | Live `file-net` run: the same workload outside the allowlisted cgroup must produce no event while the kernel's filtered counters rise; `lab_check_file_net_test.cpp` | FR-SEN-010, NFR-PRV-003 | Implemented on branch; live check pending owner approval |
+| M-02 | I | File content, network payload, arguments or environment reach an output | The wire layout and the contracts have no field for them; the programs never read them. Five random markers (argument, environment variable, file name under a redacted directory, file content, TCP payload) are planted by the workload and searched in every sensor output | `privacy_test.cpp`; live `file-net` run with `--forbid` for each marker over events, health, summary, capability report, raw capture and the loader log | NFR-PRV-003, FR-SEN-024, FR-SEN-025 | Implemented on branch; live check pending |
+| M-03 | I | A sensitive path is written in clear | Redaction policy applied in the normalizer, before the queue; default `prefix_only` or `drop_event` only; a relative path cannot match a rule and is redacted; paths are never hashed; dropped events are counted | `redaction_test.cpp`, `file_net_normalizer_test.cpp`; live run: only paths under the synthetic root appear in clear, nothing under its `secret` directory appears at all | FR-SEN-026 | Implemented on branch; live check pending |
+| M-04 | S | A TCP transition that runs in an interrupt is attributed to the unrelated task on the CPU | The running task is used only at the transition to SYN_SENT (the connect call's own context); every later transition takes the process from the socket map; a socket not in the map is counted as unattributed and not reported | Live run: every network event of a connection carries the connecting process's key and the same socket cookie; `net_unattributed` is reported | FR-SEN-025 | Implemented on branch; live check pending |
+| M-05 | T | The requested path is taken for the file the kernel acted on (symlinks, `..`, a buffer changed by another thread) | Events say `path_resolution: unresolved_requested`; the coverage report lists `path_resolution` as not observed; ADR-0015 records that the path is read at return | Contract and normalizer tests; documentation | FR-SEN-024, FR-SEN-027 | Implemented on branch |
+| M-06 | D | An open storm or connection flood exhausts the ring buffer or a map, or loss goes unnoticed | Fixed map sizes (pending calls and tracked sockets 8192 each, LRU); the ring buffer never blocks the kernel path; every reservation failure is counted and leaves a sequence gap; `write_intent_only` reduces volume in the kernel | `lab_tools_test.cpp` reconciliation tests; live `file-net-overflow` run (4 KiB ring, consumer paused 5 s) | NFR-SEN-011 | Implemented on branch; live check pending |
+| M-07 | R | An investigator reads the absence of an event as proof that nothing happened | Coverage report with a status per operation and the list of what is never observed (content, reads and writes, inbound connections, UDP, 32-bit calls, DNS, HTTP); counters for skipped, unattributed and lost records | `coverage_report_test.cpp`; the checker compares the run's coverage with the expectations file | FR-SEN-027 | Implemented on branch |
+| M-08 | E, D | The syscall hooks slow down or destabilize every process on the host | Programs are verified by the kernel, do no loops over user data, and leave after one comparison for calls they do not decode; the kernel skips a nested invocation and counts it; the cost is measured, not assumed | Live `file-net-timing` run: open and close cost without the sensor, attached out of scope, and in scope (indicative) | NFR-SEN-001 | Implemented on branch; measurement pending |
+| M-09 | I | Raw kernel records kept as test fixtures leak a path or an identity | The capture rules above; only the lab's synthetic user and synthetic directory appear; each captured file is reviewed before it is committed | `lab_tools_test.cpp` (`LabToolsRawCapture.*`); checker raw-capture checks | DEC-1C-06 | Implemented on branch |
+
+### 10C.3 Residual risks and open items
+
+- Everything in section 10B.3 still applies: root or a compromised kernel can read or falsify what the sensor sees, and the loader process is trusted for its lifetime.
+- Between the kernel program and the normalizer an unredacted requested path exists in the ring buffer and in the loader's memory. A core dump of the loader, or a debugger attached to it, could expose it. Nothing in 1C prevents that; hardening the production collector (no core dumps, no swap for these buffers) is a follow-up for 1D and Phase 13.
+- Addresses and ports are not redacted. On a multi-tenant host a destination address can be sensitive; an address policy is a follow-up, not part of 1C.
+- Visibility is at the system call and socket state level. A process that reaches a file through a descriptor it inherited, a memory mapping, `io_uring` or a call that is not decoded produces no file event. Inbound connections and UDP produce no network event.
+- A connect that fails before the socket enters SYN_SENT, and the errno of any failed connect, are not observed.
+- LRU eviction in the two maps is visible only through its effects (`file_exit_without_enter`, `net_unattributed`).
+- x86-64 (legacy calls, compat detection) is compile-only; 32-bit calls cannot be exercised on the lab's CPU.
+
 ## 11. Maintenance
 
 - Each phase prompt adds a slice threat model, updates the relevant module table, and changes the status of mitigations only with evidence.
@@ -572,3 +610,4 @@ This section covers branch `feat/forgesensor-ebpf-exec-exit`: the restricted C p
 | 0.3 | 2026-12-07 | Section 6.13: planned threats and mitigations for work tracking and team collaboration (SRS-AF-001 version 0.3) |
 | 0.4 | 2026-12-07 | Phase 1A section 10A: trust boundaries of the portable sensor core, threats S-01 to S-08 with checks, residual risks and open items. Scope note updated. Numbered 0.3 on its branch; renumbered 0.4 when it merged after PR #4's 0.3 (REC-1A-05) |
 | 0.5 | 2026-12-08 | Phase 1B section 10B: trust boundaries of the eBPF process hooks and the privileged loader, threats L-01 to L-07 with checks, residual risks |
+| 0.6 | 2026-12-08 | Phase 1C section 10C: trust boundaries of the file and network hooks, the redaction policy and the raw record capture; threats M-01 to M-09 with checks; residual risks |

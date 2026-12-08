@@ -1,6 +1,6 @@
 # forge-sensor
 
-ForgeSensor is AgentForge's native runtime acquisition module. Its design is in [CLAUDE.md](../../CLAUDE.md), section 8, [ADR-0007](../../docs/adr/ADR-0007-evidence-semantics-and-integrity.md) (including the sequence-semantics addendum) and [ADR-0008](../../docs/adr/ADR-0008-native-linux-target-and-validation-lab.md). This directory holds the **portable core delivered in Phase 1A** and, since **Phase 1B**, the **Linux eBPF process source**: BPF programs for process execution and exit, a libbpf loader and the lab harness ([prompts/01b-linux-ebpf-process-events.md](../../prompts/01b-linux-ebpf-process-events.md), [ADR-0014](../../docs/adr/ADR-0014-sensor-privilege-model-and-process-hooks.md)).
+ForgeSensor is AgentForge's native runtime acquisition module. Its design is in [CLAUDE.md](../../CLAUDE.md), section 8, [ADR-0007](../../docs/adr/ADR-0007-evidence-semantics-and-integrity.md) (including the sequence-semantics addendum) and [ADR-0008](../../docs/adr/ADR-0008-native-linux-target-and-validation-lab.md). This directory holds the **portable core delivered in Phase 1A** and, since **Phase 1B**, the **Linux eBPF process source**: BPF programs for process execution and exit, a libbpf loader and the lab harness ([prompts/01b-linux-ebpf-process-events.md](../../prompts/01b-linux-ebpf-process-events.md), [ADR-0014](../../docs/adr/ADR-0014-sensor-privilege-model-and-process-hooks.md)). **Phase 1C** adds file and network metadata: two optional hook groups, the path redaction policy and the coverage report ([prompts/01c-file-network-metadata.md](../../prompts/01c-file-network-metadata.md), [ADR-0015](../../docs/adr/ADR-0015-file-and-network-metadata-hooks.md)).
 
 The source label comes from `EventSource::kind()`, never from the record, so a normalizer cannot relabel a source. The mock is `synthetic_fixture`; only `LibbpfProcessSource` reports `live_kernel`, and only after its hooks attached. A failed start produces no event and nothing is substituted. A passing portable test says nothing about live kernel behavior; live results come only from the authorized lab ([evidence](../../docs/evidence/phase-1b/README.md)).
 
@@ -20,7 +20,12 @@ The source label comes from `EventSource::kind()`, never from the record, so a n
 | `LibbpfProcessSource` (`linux/`): RAII libbpf handles, fail-closed start, required and optional hooks, backpressure, loss accounting | Implemented (Phase 1B) | FR-SEN-004, FR-SEN-007, FR-SEN-008 |
 | `LinuxClock` (boot ID, `CLOCK_MONOTONIC`, UTC mapping and uncertainty) and capability reading | Implemented (Phase 1B) | FR-SEN-006, FR-SEN-009, FR-SEN-017 |
 | `forge_sensor_smoke` (lab harness and owner demonstration) and portable `forge_sensor_lab_check` | Implemented (Phase 1B; lab only) | prompt 01b section 6 |
-| Transport, spool, workload attribution beyond cgroup ID, file and network hooks | Planned (Phase 1C, 1D) | |
+| Wire record types 16 to 18 (file open, unlink, rename) and 32 to 34 (TCP connect, established, close), parser, `FileNetNormalizer`, address scope, errno and flag names | Implemented (Phase 1C) | FR-SEN-024, FR-SEN-025 |
+| Path redaction policy (`redaction.hpp`): `verbatim`, `prefix_only`, `drop_event`; applied in the normalizer | Implemented (Phase 1C) | FR-SEN-026 |
+| Coverage report (`coverage_report.hpp`) in the capability report and health | Implemented (Phase 1C) | FR-SEN-027 |
+| BPF programs `ebpf/af_file.bpf.c` (`tp_btf/sys_enter`, `tp_btf/sys_exit`) and `ebpf/af_net.bpf.c` (`tp_btf/inet_sock_set_state`), loaded by `LibbpfProcessSource` as hook groups `off`, `optional` or `required` | Implemented (Phase 1C); compiled and tested without privileges in the lab; live results only once the owner has approved the hooks and run them | FR-SEN-010, FR-SEN-024, FR-SEN-025, FR-SEN-028, NFR-SEN-011 |
+| Lab workload `af_lab_workload`, checker modes `file-net`, `file-net-overflow`, raw record capture | Implemented (Phase 1C; lab only) | NFR-PRV-003, DEC-1C-06 |
+| Transport, spool, workload attribution beyond cgroup ID | Planned (Phase 1D) | |
 
 ## Interfaces and threading model
 
@@ -50,13 +55,32 @@ EventSource --poll--> RawRecord --parse--> ParsedEvent --normalize--> Normalized
 
 ## Wire layout and parser
 
-`include/agentforge/sensor/wire/raw_event_v1.h` is plain C so the Phase 1B eBPF program can share it. Fixed-size, little-endian records: a 32-byte header, then an exec record (360 bytes in all) or an exit record (96 bytes). `static_assert` checks sizes and offsets in C and C++, and `tests/unit/wire_layout_c.c` compiles it as C. Versioning rules are in [API conventions](../../docs/api/conventions.md), section 4.8.
+`include/agentforge/sensor/wire/raw_event_v1.h` is plain C so the Phase 1B eBPF program can share it. Fixed-size, little-endian records: a 32-byte header, then an exec record (360 bytes in all) or an exit record (96 bytes); since Phase 1C also a file open or unlink record (360 bytes), a file rename record (616 bytes) and a TCP state record (128 bytes), in the type ranges version 1 had reserved (DEC-1C-10). `static_assert` checks sizes and offsets in C and C++, and `tests/unit/wire_layout_c.c` compiles it as C. Versioning rules are in [API conventions](../../docs/api/conventions.md), section 4.8.
 
 The parser (`wire/parser.hpp`) copies fields with `memcpy` after checking the record length, size field, magic, version, type, reserved bits, padding, NUL-terminated strings and flags. It returns one of 14 stable `ParseErrorCode` values and never allocates (checked by `allocation_test`). The exec filename is parsed but never emitted; argv and environment are not in the layout at all (`privacy_test`).
 
+## File and network metadata (Phase 1C)
+
+What is observed, and only for tasks in an allowlisted cgroup ([ADR-0015](../../docs/adr/ADR-0015-file-and-network-metadata-hooks.md)):
+
+| Operation | Hook | Reported | Not reported |
+|---|---|---|---|
+| File open | `openat`, `openat2` (x86-64 also `open`, `creat`) through `tp_btf/sys_enter` and `sys_exit` | `dirfd`, requested path, flags (names and raw value), mode, result (`ok` or errno name), process key, `tid` | The descriptor returned, file content, later reads and writes |
+| File unlink | `unlinkat` (x86-64 also `unlink`) | `dirfd`, requested path, flags, result | |
+| File rename | `renameat`, `renameat2` (x86-64 also `rename`) | Both `dirfd` values and requested paths, flags, result | |
+| TCP connect, established, close | `tp_btf/inet_sock_set_state` | Family, addresses, ports, old and new state, `addr_scope`, `socket_cookie`, `attribution` (`process_context` for the connect, `socket_map` afterwards) | Payload, inbound connections, UDP, the errno of a failed connect |
+
+Never observed, and listed as such in every coverage report (`not_observed`, 18 identifiers): file content; read and write calls and their data; operations on descriptors; `mmap`; `io_uring`; `splice`, `sendfile` and `copy_file_range`; resolved paths; other path system calls (truncate, link, mkdir, chmod and so on); 32-bit (compat) system calls; inbound TCP; the errno of a failed connect; UDP; Unix sockets; raw and packet sockets; packet payloads; TLS content; DNS names; HTTP metadata. A missing event is not proof that nothing happened. What is deferred, blocked or prohibited among these is tracked in the [deferred capabilities register](../../docs/planning/deferred-capabilities.md).
+
+- **Paths are as requested.** Not resolved, possibly relative, at most 255 bytes (`path_truncated` when cut), read when the call returns. `path_resolution` is always `unresolved_requested`.
+- **Redaction policy** (`agentforge.sensor.redaction_policy` 1.0, [schema](../../packages/contracts/schemas/sensor/redaction-policy.v1.schema.json)): ordered prefix rules, first match decides. `verbatim` writes the path, `prefix_only` writes the rule's prefix and `<redacted>`, `drop_event` drops the event (counted as `dropped_by_policy`). The default for unmatched paths is `prefix_only` (the whole path becomes `<redacted>`) or `drop_event`, never `verbatim`. Without a policy everything is redacted. A relative path matches no rule. Paths are never hashed. The policy runs in the normalizer, before the queue; every file event carries `redaction_policy_version` and `path_redaction`.
+- **Hook groups** (configuration 1.1, `collection`): `file` and `network` are `off` (default), `optional` or `required`. A required group that cannot load or attach fails the start closed; an optional one is reported in health (`hook_unavailable`) and coverage while the rest runs. `file_open_mode` is `all` or `write_intent_only` (opens without `O_WRONLY`, `O_RDWR`, `O_CREAT`, `O_TRUNC` or `O_APPEND` are skipped in the kernel and counted).
+- **Attribution of TCP events.** The process is recorded once, when the socket enters SYN_SENT in the connecting task's context, in a bounded LRU map keyed by the socket cookie. Later transitions take it from the map; a socket that is not in the map is counted (`net_unattributed`) and not reported.
+- **Counters.** Health 1.2 adds `kernel_groups`: the file group's two identities (entry half and exit half), the network group's identity, the shared sequence allocation, recursion misses and map occupancy. `seq_allocated` equals the records emitted plus the records lost at the ring buffer, over all groups.
+
 ## Configuration
 
-`config.hpp` parses a strict JSON document (`schema` `agentforge.sensor.config`, version `1.0`, at most 64 KiB). Unknown keys, duplicate keys, wrong types and out-of-range values are errors, reported with a JSON path and a stable `ConfigErrorCode`. A `production` profile refuses the mock source. `PipelineOptions::from_config` turns a configuration into pipeline options. Example:
+`config.hpp` parses a strict JSON document (`schema` `agentforge.sensor.config`, version `1.0` or `1.1`, at most 64 KiB; 1.1 adds `collection` and `redaction_policy`, see the Phase 1C section above). Unknown keys, duplicate keys, wrong types and out-of-range values are errors, reported with a JSON path and a stable `ConfigErrorCode`. A `production` profile refuses the mock source. `PipelineOptions::from_config` turns a configuration into pipeline options. Example:
 
 ```json
 {
@@ -79,7 +103,10 @@ The parser (`wire/parser.hpp`) copies fields with `memcpy` after checking the re
 - Health v1.1 ([schema](../../packages/contracts/schemas/sensor/health.v1.schema.json)): state, degraded reasons, hook reports and reconciled counters; 1.1 adds optional `kernel_counters` (`null` for sources without them). Example: [`fixtures/sensor/health/degraded.synthetic.v1.json`](../../packages/contracts/fixtures/sensor/health/degraded.synthetic.v1.json).
 - Golden stream: [`fixtures/sensor/normalized/mock-stream.v1.jsonl`](../../packages/contracts/fixtures/sensor/normalized/mock-stream.v1.jsonl) is the pipeline's exact output for the main fixture. The C++ test compares it byte for byte and Vitest validates it against the schema.
 
-- Capability report v1.0 ([schema](../../packages/contracts/schemas/sensor/capability-report.v1.schema.json)): what one host offered at one start (kernel, BTF, hooks, maps, effective capabilities, libbpf and bpftool versions, start result). An observation, never a support guarantee.
+- Capability report v1.1 ([schema](../../packages/contracts/schemas/sensor/capability-report.v1.schema.json)): what one host offered at one start (kernel, BTF, hooks, maps, effective capabilities, libbpf and bpftool versions, start result). An observation, never a support guarantee. 1.1 adds the optional `coverage`, `hook_groups` and `redaction_policy_version`.
+- File event v1.0 ([schema](../../packages/contracts/schemas/sensor/file-event.v1.schema.json)) and network event v1.0 ([schema](../../packages/contracts/schemas/sensor/network-event.v1.schema.json)): separate contracts that share the identity block of the process contract (DEC-1C-09). The process contract stays at 1.1.
+- Health v1.2 adds the optional `kernel_groups`, `coverage` and `counters.normalizer.dropped_by_policy` (DEC-1C-15). Sensor configuration 1.1 adds `collection` and an inline `redaction_policy` (DEC-1C-17).
+- Fixtures: [`fixtures/sensor/file-net/`](../../packages/contracts/fixtures/sensor/file-net/) (synthetic paths under one test root, loopback and documentation addresses) and [`fixtures/sensor/redaction/`](../../packages/contracts/fixtures/sensor/redaction/).
 
 Contract rules: `null` means unknown, never a guessed value; 64-bit integers are decimal strings; monotonic time is separate from UTC and not comparable across boots. An empty `comm` or cgroup 0 in a wire record is reported as unknown (`null`).
 
@@ -93,10 +120,13 @@ mock/                        agentforge::sensor_mock: MockEventSource, FaultPlan
 tests/                       GoogleTest: 0B contract and loader tests, tests/unit (one file per component), tests/property
 fuzz/                        libFuzzer harnesses, corpus replay driver, corpus generator, generated seed corpus
 bench/                       Google Benchmark microbenchmarks (optional)
-tools/                       portable lab checker (forge_sensor_lab_check) and its library
-ebpf/                        BPF programs (C, CO-RE), af_process_abi.h, test-only attach probe; Linux + AGENTFORGE_ENABLE_EBPF
-linux/                       Linux adapter: capabilities, LinuxClock (always on Linux); LibbpfProcessSource, libbpf log
-  tools/                     forge_sensor_smoke (eBPF build only)
+tools/                       portable lab checker (forge_sensor_lab_check) and its library: lab_check (process runs),
+                             lab_check_file_net (file and network runs), lab_tools (pretty lines, reconciliation, raw capture)
+ebpf/                        BPF programs (C, CO-RE): af_process, af_file, af_net; af_common.bpf.h (shared maps),
+                             af_process_abi.h (counters), test-only attach probe; Linux + AGENTFORGE_ENABLE_EBPF
+linux/                       Linux adapter: capabilities, LinuxClock (always on Linux); LibbpfProcessSource with hook groups,
+                             skeleton glue (process_skeleton.cpp, group_skeletons.cpp), libbpf log
+  tools/                     forge_sensor_smoke (eBPF build only); af_lab_workload (synthetic lab workload, no privilege)
   tests/                     labels "linux" (clock, capabilities) and "ebpf" (handles, source without privileges)
 tests/lab/                   lab harness scripts, synthetic and control workloads, expectations
 ```
@@ -104,10 +134,11 @@ tests/lab/                   lab harness scripts, synthetic and control workload
 ## Linux eBPF build and lab runs
 
 - Prerequisites (lab: Ubuntu 24.04, Clang 18, libbpf 1.3, libelf, bpftool 7.4; [linux-validation.md](../../docs/operations/linux-validation.md)). Generate the kernel header first, non-root, into the build tree: `bash scripts/verify-ebpf-env.sh --generate-vmlinux --output-dir build/linux-integration/generated`. CMake never generates it and fails with that command when it is missing.
-- Build: `cmake --preset linux-integration && cmake --build --preset linux-integration --parallel 1 && ctest --preset linux-integration`. The BPF objects are compiled with `clang -target bpf -D__TARGET_ARCH_<arm64|x86>` and stripped of DWARF (BTF kept); `bpftool gen skeleton` writes `af_process.skel.h` into the build tree. Nothing generated is committed.
+- Build: `cmake --preset linux-integration && cmake --build --preset linux-integration --parallel 1 && ctest --preset linux-integration`. The BPF objects are compiled with `clang -target bpf -D__TARGET_ARCH_<arm64|x86>` and stripped of DWARF (BTF kept); `bpftool gen skeleton` writes one skeleton header per object (`af_process`, `af_file`, `af_net`) into the build tree. Since 1C the objects are compiled with `-mcpu=v3` (atomic sequence allocation; kernel 5.12 or later). Nothing generated is committed.
 - Privileges ([ADR-0014](../../docs/adr/ADR-0014-sensor-privilege-model-and-process-hooks.md)): the loader needs exactly CAP_BPF and CAP_PERFMON and runs as the non-root user under `sudo setpriv` in the lab. It refuses root and CAP_SYS_ADMIN. Nothing is pinned; everything is released when the process exits.
 - Kernel data read: PID, TGID, UID, GID, cgroup ID, task and parent start times, parent TGID, the 16-byte command name and the exit status. Not read: the exec filename, argv, environment, file contents (DEC-1B-06).
 - Lab runs and the two-terminal owner demonstration: [linux-validation.md section 11.6](../../docs/operations/linux-validation.md#116-phase-1b-live-runs-authorized-lab-only) and [DEVELOPMENT.md section 9.8](../../DEVELOPMENT.md).
+- Phase 1C lab runs (`tests/lab/run-file-net.sh`: `file-net`, `file-net-overflow`, `file-net-timing`) and the three-terminal owner demonstration (`tests/lab/prepare-file-net-demo.sh`): [linux-validation.md section 11.7](../../docs/operations/linux-validation.md#117-phase-1c-live-runs-authorized-lab-only) and [DEVELOPMENT.md section 9.9](../../DEVELOPMENT.md). The privileges are unchanged: CAP_BPF and CAP_PERFMON.
 - UTC uncertainty (`time_uncertainty_ns`, printed as `+/-...us`): the spread of the UTC, monotonic, UTC sampling plus the kernel's `adjtimex` maximum error (`maxerror`, read-only query). The kernel adds 500 µs to `maxerror` every second until the time daemon corrects the clock, so the bound grows between corrections and drops after one. On `agentforge-lab` (`systemd-timesyncd`, 34-minute poll) it was ±59 ms to ±404 ms on 2026-12-08 while the measured offset was under 1 ms; it can approach about 1 s just before a poll. It bounds the UTC mapping only: ordering within one boot uses `monotonic_ns` and the sequence. Validated runs and evidence report it as observed; nothing narrows it artificially ([Phase 1B evidence](../../docs/evidence/phase-1b/README.md) section 7).
 - Health while starting: before the hooks attach they are `not_attempted`, and the Phase 1A rule (FR-SEN-020) counts any hook that is not `attached` as `hook_unavailable`. The first health record of every start is therefore `state: starting` with `degraded_reasons: ["hook_unavailable"]`; the record after a successful attach is `running` without it. Read `degraded_reasons` together with `state` and the hook reports. Whether `starting` should report pending hooks differently is an open decision for 1D.
 
@@ -117,7 +148,7 @@ Prerequisites, presets and the lab workflow are in [DEVELOPMENT.md](../../DEVELO
 
 ```bash
 export VCPKG_ROOT="$HOME/vcpkg"
-cmake --preset dev && cmake --build --preset dev && ctest --preset dev    # 177 tests, label "portable"
+cmake --preset dev && cmake --build --preset dev && ctest --preset dev    # 308 tests, label "portable"
 
 # Benchmarks: Release build with the optional 'benchmarks' vcpkg feature (Google Benchmark)
 cmake --preset bench && cmake --build --preset bench

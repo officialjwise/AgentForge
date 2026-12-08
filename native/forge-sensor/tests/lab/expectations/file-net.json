@@ -12,12 +12,20 @@
   "not_observed": [
     "file_content",
     "file_read_write_data",
+    "file_descriptor_operations",
+    "mmap",
+    "io_uring",
+    "splice_sendfile_copy_file_range",
     "path_resolution",
+    "other_path_syscalls",
     "compat_32bit_syscalls",
     "tcp_inbound_accept",
     "tcp_connect_errno",
     "udp",
+    "unix_sockets",
+    "raw_and_packet_sockets",
     "packet_payloads",
+    "tls_content",
     "dns_names",
     "http_metadata"
   ]
