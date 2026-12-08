@@ -418,7 +418,10 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
 Privileged steps (Daniel, interactive):
 
 ```bash
-# 1. Feature probe: wraps 'sudo bpftool feature probe kernel', prints only what 1B uses
+# 1. Feature probe: wraps 'sudo bpftool feature probe kernel', prints only what 1B uses.
+#    bpftool cannot probe helpers for program type tracing (libbpf returns EOPNOTSUPP), so the
+#    script reports them not_probeable and checks them under raw_tracepoint as a labeled proxy;
+#    the verifier accepting af_process.bpf.o at load is the authoritative check (REC-1B-07).
 ssh -t agentforge-lab 'cd ~/src/AgentForge && bash scripts/lab/probe-ebpf-features.sh --confirm-host agentforge-lab'
 
 # 2. Lab runs: non-root setup, then sudo for the loader and for read-only bpftool listings only

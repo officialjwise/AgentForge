@@ -506,11 +506,14 @@ jobs:
           fi
           shellcheck --version
           shellcheck scripts/verify-ebpf-env.sh scripts/tests/verify-ebpf-env.test.sh \
+            scripts/tests/probe-ebpf-features.test.sh \
             scripts/tests/fixtures/verify-ebpf-env/*.sh scripts/check-native-portability.sh \
             scripts/lab/*.sh native/forge-sensor/tests/lab/*.sh
 
       - name: Script tests
-        run: bash scripts/tests/verify-ebpf-env.test.sh
+        run: |
+          bash scripts/tests/verify-ebpf-env.test.sh
+          bash scripts/tests/probe-ebpf-features.test.sh
 
       # Records what this hosted runner offers. Labeled "CI runner preflight": it is not lab
       # evidence and says nothing about the AgentForge lab or live kernel behavior.
