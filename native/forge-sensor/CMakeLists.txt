@@ -124,6 +124,8 @@ if(NOT "thread" IN_LIST AGENTFORGE_SANITIZE)
     PROPERTIES LABELS portable TIMEOUT 120)
 endif()
 
+# Phase 1D: framing, protocol v1, batching, backoff and receiver stream tracking.
+add_subdirectory(transport)
 add_subdirectory(fuzz)
 
 # Lab checker (Phase 1B, 1C) and the portable parts of the lab harness: they only read text and
