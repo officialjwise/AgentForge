@@ -296,6 +296,197 @@ TEST(LabCheck, ARequiredHookFailureMustEmitNothing) {
   EXPECT_TRUE(failed_with(check_lab_run(inputs), "no event at all after a failed start"));
 }
 
+// ---- Phase 1D delivery runs: what the test receiver stored, lifecycle records included. ----
+
+constexpr const char* kWorkloadId = "lab-exec-exit-smoke";
+
+json lifecycle(std::uint64_t seq, const std::string& type) {
+  const bool beat = type == "heartbeat" || type == "sensor_stop";
+  json loss = beat ? json{{"kernel", "0"},
+                          {"staging", "0"},
+                          {"pipeline", "0"},
+                          {"spool", "0"},
+                          {"transport", "0"}}
+                   : json(nullptr);
+  json hooks = type == "sensor_start" ? json{{{"name", "tp_btf/sched_process_exec"},
+                                              {"status", "attached"},
+                                              {"detail", "required"}},
+                                             {{"name", "tp_btf/sched_process_exit"},
+                                              {"status", "attached"},
+                                              {"detail", "required"}}}
+                                      : json(nullptr);
+  return json{{"schema", "agentforge.sensor.lifecycle_event"},
+              {"schema_version", "1.0"},
+              {"lifecycle_type", type},
+              {"source_kind", "live_kernel"},
+              {"collector_id", "lab"},
+              {"boot_id", kBoot},
+              {"stream_epoch", "3"},
+              {"sequence", std::to_string(seq)},
+              {"monotonic_ns", std::to_string(seq * 1000)},
+              {"observed_time_utc", nullptr},
+              {"config_version", "lab-delivery-1"},
+              {"build", nullptr},
+              {"hooks", hooks},
+              {"hook_change", nullptr},
+              {"loss_marker", nullptr},
+              {"loss", loss},
+              {"uptime_ns", beat ? json(std::to_string(seq * 1000)) : json(nullptr)}};
+}
+
+struct DeliveryRun {
+  Synthetic run;
+  std::vector<json> lifecycle;
+};
+
+// The complete run as a delivery run stores it: sensor_start and config_loaded first, a heartbeat
+// after the fourth data event, sensor_stop last; every event attributed to the workload.
+DeliveryRun delivery_run() {
+  DeliveryRun delivery;
+  delivery.run = complete_run();
+  std::uint64_t seq = 0;
+  delivery.lifecycle.push_back(lifecycle(++seq, "sensor_start"));
+  delivery.lifecycle.push_back(lifecycle(++seq, "config_loaded"));
+  for (std::size_t index = 0; index < delivery.run.events.size(); ++index) {
+    if (index == 4) {
+      delivery.lifecycle.push_back(lifecycle(++seq, "heartbeat"));
+    }
+    json& record = delivery.run.events[index];
+    record["schema_version"] = "1.2";
+    record["sequence"] = std::to_string(++seq);
+    record["workload"] = {{"id", kWorkloadId},
+                          {"resolution_method", "static_cgroup_map"},
+                          {"attribution_method", "configured_cgroup"},
+                          {"confidence", "high"},
+                          {"workload_class", "synthetic_test"},
+                          {"workspace_id", nullptr},
+                          {"run_id", nullptr},
+                          {"container_id", nullptr}};
+  }
+  delivery.lifecycle.push_back(lifecycle(++seq, "sensor_stop"));
+  delivery.run.summary["last_sequence"] = std::to_string(seq);
+  delivery.run.summary["delivery"] = {
+      {"stream", {{"boot_id", kBoot}, {"stream_epoch", 3}, {"last_sequence", seq}}}};
+  return delivery;
+}
+
+LabInputs delivery_inputs(const DeliveryRun& delivery, LabMode mode = LabMode::smoke) {
+  LabInputs inputs = inputs_for(delivery.run, mode);
+  std::string text;
+  for (const auto& record : delivery.lifecycle) {
+    text += record.dump() + "\n";
+  }
+  inputs.lifecycle_text = text;
+  inputs.workload_id = kWorkloadId;
+  return inputs;
+}
+
+TEST(LabCheckDelivery, ACompleteDeliveryRunPasses) {
+  const auto result = check_lab_run(delivery_inputs(delivery_run()));
+  EXPECT_TRUE(result.ok());
+  for (const auto& failure : result.failed) {
+    ADD_FAILURE() << failure;
+  }
+  EXPECT_TRUE(std::find(result.passed.begin(), result.passed.end(),
+                        "data events and lifecycle records together number 1..n without gaps or "
+                        "repeats") != result.passed.end());
+}
+
+TEST(LabCheckDelivery, WithoutTheLifecycleRecordsTheNumberingHasGaps) {
+  // The data events alone skip the lifecycle sequence numbers: the old check must fail.
+  LabInputs inputs = delivery_inputs(delivery_run());
+  inputs.lifecycle_text.reset();
+  EXPECT_TRUE(failed_with(check_lab_run(inputs), "sequence numbers run 1..n"));
+}
+
+TEST(LabCheckDelivery, AMissingRecordFailsTheNumbering) {
+  DeliveryRun delivery = delivery_run();
+  delivery.lifecycle.erase(delivery.lifecycle.begin() + 2);  // the heartbeat
+  const auto result = check_lab_run(delivery_inputs(delivery));
+  EXPECT_TRUE(failed_with(result, "data events and lifecycle records together number 1..n"));
+  EXPECT_TRUE(failed_with(result, "the receiver holds the stream up to the loader's last"));
+  EXPECT_TRUE(failed_with(result, "heartbeats were stored"));
+}
+
+TEST(LabCheckDelivery, AStreamWithoutSensorStopFails) {
+  // What a crash leaves: the tail, sensor_stop included, never reached the receiver.
+  DeliveryRun delivery = delivery_run();
+  delivery.lifecycle.pop_back();
+  delivery.run.summary["last_sequence"] =
+      std::to_string(delivery.lifecycle.size() + delivery.run.events.size());
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)),
+                          "the stream opens with sensor_start and config_loaded and closes"));
+}
+
+TEST(LabCheckDelivery, ALossMarkerOrAReportedLossFailsANoLossRun) {
+  DeliveryRun delivery = delivery_run();
+  delivery.lifecycle[2]["lifecycle_type"] = "loss_marker";
+  delivery.lifecycle[2]["loss"] = nullptr;
+  delivery.lifecycle[2]["uptime_ns"] = nullptr;
+  delivery.lifecycle[2]["loss_marker"] = {{"stage", "spool"},
+                                          {"from_sequence", nullptr},
+                                          {"to_sequence", nullptr},
+                                          {"count", "2"},
+                                          {"reason", "spool_loss"}};
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)), "no loss marker"));
+
+  delivery = delivery_run();
+  delivery.lifecycle.back()["loss"]["transport"] = "1";
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)),
+                          "every heartbeat and the sensor_stop report zero loss"));
+  delivery = delivery_run();
+  delivery.lifecycle.back()["loss"]["spool"] = nullptr;  // a stage that should exist
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)),
+                          "every heartbeat and the sensor_stop report zero loss"));
+}
+
+TEST(LabCheckDelivery, ALifecycleRecordOfAnotherStreamFails) {
+  DeliveryRun delivery = delivery_run();
+  delivery.lifecycle[1]["stream_epoch"] = "2";
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)),
+                          "every lifecycle record is a live_kernel record of this collector"));
+  delivery = delivery_run();
+  delivery.lifecycle[1]["collector_id"] = "someone-else";
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)),
+                          "every lifecycle record is a live_kernel record of this collector"));
+  delivery = delivery_run();
+  delivery.lifecycle[1] = "not a record";
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)), "lifecycle records parse"));
+}
+
+TEST(LabCheckDelivery, ADuplicatedSequenceFails) {
+  DeliveryRun delivery = delivery_run();
+  delivery.lifecycle[2]["sequence"] = delivery.run.events[3]["sequence"];
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)),
+                          "data events and lifecycle records together number 1..n"));
+}
+
+TEST(LabCheckDelivery, TheWorkloadAttributionIsChecked) {
+  DeliveryRun delivery = delivery_run();
+  delivery.run.events[2]["workload"]["confidence"] = "low";
+  EXPECT_TRUE(
+      failed_with(check_lab_run(delivery_inputs(delivery)), "every event names the workload"));
+  delivery = delivery_run();
+  delivery.run.events[2]["workload"]["id"] = "another-workload";
+  EXPECT_TRUE(
+      failed_with(check_lab_run(delivery_inputs(delivery)), "every event names the workload"));
+  delivery = delivery_run();
+  delivery.run.events[2]["workload"]["workload_class"] = nullptr;
+  EXPECT_TRUE(
+      failed_with(check_lab_run(delivery_inputs(delivery)), "every event names the workload"));
+  // Without --workload-id the attribution is not checked (Phase 1B and 1C runs).
+  LabInputs inputs = delivery_inputs(delivery);
+  inputs.workload_id.reset();
+  EXPECT_TRUE(check_lab_run(inputs).ok());
+}
+
+TEST(LabCheckDelivery, ADetachedProcessHookAtStartFails) {
+  DeliveryRun delivery = delivery_run();
+  delivery.lifecycle[0]["hooks"][1]["status"] = "failed";
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)),
+                          "sensor_start reports both process hooks attached"));
+}
+
 TEST(LabCheck, ManifestParsingIsStrict) {
   EXPECT_FALSE(parse_manifest("workload_pid=1\nuid=1\n").has_value());
   EXPECT_FALSE(

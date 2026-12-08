@@ -52,6 +52,8 @@ struct Event {
   std::optional<ParentRef> parent;
   std::optional<std::uint64_t> cgroup_id;
   std::optional<std::int32_t> exit_code;
+  /// The workload block (null when the record has none).
+  json workload;
 };
 
 std::optional<Event> parse_event(std::string_view line) {
@@ -90,6 +92,9 @@ std::optional<Event> parse_event(std::string_view line) {
     }
     if (record.at("exit_code").is_number_integer()) {
       event.exit_code = record.at("exit_code").get<std::int32_t>();
+    }
+    if (const auto workload = record.find("workload"); workload != record.end()) {
+      event.workload = *workload;
     }
     return event;
   } catch (const std::exception&) {
@@ -301,17 +306,21 @@ void check_completed_run(Checker& check, const json& summary, const LabInputs& i
                "the file and network hook groups are off in this process-only run");
 }
 
-/// Labels, sequence, scope and boot of every delivered event.
+/// Labels, sequence, scope, boot and workload of every delivered event. In a Phase 1D delivery run
+/// the lifecycle records share the sequence, so the numbering is checked over both.
 void check_delivered(Checker& check, const json& summary, const std::vector<Event>& events,
-                     bool events_parse) {
+                     bool events_parse, const LabInputs& inputs) {
   const std::string boot = summary.value("boot_id", "");
   const std::string collector = summary.value("collector_id", "");
   const std::set<std::uint64_t> allowlist = allowlist_of(summary);
   check.expect(events_parse && !events.empty(), "events parse and at least one was observed");
   bool labels = true;
   bool contiguous = true;
+  bool increasing = true;
   bool scoped = true;
+  bool attributed = true;
   bool same_boot = boot.size() == 36 && boot != "00000000-0000-0000-0000-000000000000";
+  std::vector<std::uint64_t> sequences;
   for (std::size_t index = 0; index < events.size(); ++index) {
     const Event& event = events[index];
     // Process contract 1.1 (Phase 1B and 1C runs) or 1.2 (Phase 1D workload attribution).
@@ -319,13 +328,29 @@ void check_delivered(Checker& check, const json& summary, const std::vector<Even
     labels =
         labels && event.source_kind == "live_kernel" && known && event.collector_id == collector;
     contiguous = contiguous && event.sequence == index + 1;
+    increasing = increasing && (index == 0 || event.sequence > events[index - 1].sequence);
     scoped = scoped && event.cgroup_id.has_value() && allowlist.contains(*event.cgroup_id);
     same_boot = same_boot && event.boot_id == boot;
+    attributed =
+        attributed && (!inputs.workload_id.has_value() ||
+                       detail::workload_is_configured(event.workload, *inputs.workload_id));
+    sequences.push_back(event.sequence);
   }
   check.expect(labels, "every event is a contract 1.1 or 1.2 live_kernel record of this collector");
-  check.expect(contiguous, "sequence numbers run 1..n without gaps");
+  if (inputs.lifecycle_text.has_value()) {
+    check.expect(increasing, "events are stored in increasing sequence order");
+    detail::check_lifecycle_stream(check, summary, *inputs.lifecycle_text, std::move(sequences),
+                                   inputs.mode != LabMode::overflow);
+  } else {
+    check.expect(contiguous, "sequence numbers run 1..n without gaps");
+  }
   check.expect(scoped, "every event is in an allowlisted cgroup");
   check.expect(same_boot, "every event carries the run's non-zero boot ID");
+  if (inputs.workload_id.has_value()) {
+    check.expect(attributed,
+                 "every event names the workload " + *inputs.workload_id +
+                     ", from the configured cgroup with high confidence (synthetic test)");
+  }
 }
 
 void check_overflow(Checker& check, const json& summary, const KernelView& kernel,
@@ -619,7 +644,7 @@ LabCheckResult check_lab_run(const LabInputs& inputs) {
   }
   check.expect(kernel->read_errors == 0, "no kernel read errors",
                std::to_string(kernel->read_errors));
-  check_delivered(check, summary, events, events_parse);
+  check_delivered(check, summary, events, events_parse, inputs);
 
   switch (inputs.mode) {
     case LabMode::overflow:

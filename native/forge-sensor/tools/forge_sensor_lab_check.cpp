@@ -9,6 +9,12 @@
 //     --summary <file> --events <file> --health <file> --report <file> --expect <file>
 //     --manifest <file> [--control-manifest <file>] [--raw-capture <file>]
 //     [--scan <file>]... --forbid <marker>...
+// Phase 1D, either kind of run:
+//   [--lifecycle <file>]  a delivery run: --events and this file are what the test receiver
+//                         stored (forge-sensor-receiver-export); the lifecycle records are checked
+//                         and the numbering is checked over data events and lifecycle records
+//   [--workload-id <id>]  every event must name this workload, from the configured cgroup with
+//                         high confidence
 // Exit 0 when every check passes, 1 when any fails, 2 on a usage or input error.
 
 #include <algorithm>
@@ -51,6 +57,8 @@ struct Arguments {
   std::string control_manifest;
   std::string report;
   std::string raw_capture;
+  std::string lifecycle;
+  std::string workload_id;
   std::vector<std::string> scan;
   std::vector<std::string> forbid;
 };
@@ -66,7 +74,9 @@ bool parse_arguments(std::span<char*> arguments, Arguments& out) {
       {"--manifest", &out.manifest},
       {"--control-manifest", &out.control_manifest},
       {"--report", &out.report},
-      {"--raw-capture", &out.raw_capture}};
+      {"--raw-capture", &out.raw_capture},
+      {"--lifecycle", &out.lifecycle},
+      {"--workload-id", &out.workload_id}};
   for (std::size_t index = 1; index < arguments.size(); index += 2) {
     const std::string_view name{arguments[index]};
     if (index + 1 >= arguments.size()) {
@@ -120,6 +130,23 @@ bool load_unscanned(const std::string& path, std::string& into) {
   return true;
 }
 
+/// Loads the Phase 1D options shared by both kinds of run: the lifecycle records of a delivery run
+/// (scanned like every sensor output) and the expected workload ID.
+template <typename Inputs>
+bool load_delivery_inputs(const Arguments& arguments, Inputs& inputs) {
+  if (!arguments.lifecycle.empty()) {
+    std::string text;
+    if (!load(inputs, arguments.lifecycle, text)) {
+      return false;
+    }
+    inputs.lifecycle_text = std::move(text);
+  }
+  if (!arguments.workload_id.empty()) {
+    inputs.workload_id = arguments.workload_id;
+  }
+  return true;
+}
+
 /// Loads the inputs of a Phase 1C file and network run. Returns false (after printing why) on
 /// an input error.
 bool load_file_net_inputs(const Arguments& arguments,
@@ -164,7 +191,7 @@ bool load_file_net_inputs(const Arguments& arguments,
       return false;
     }
   }
-  return true;
+  return load_delivery_inputs(arguments, inputs);
 }
 
 int report(const agentforge::sensor::lab::LabCheckResult& result, const std::string& mode) {
@@ -226,7 +253,7 @@ bool load_inputs(const Arguments& arguments, agentforge::sensor::lab::LabInputs&
       return false;
     }
   }
-  return true;
+  return load_delivery_inputs(arguments, inputs);
 }
 
 }  // namespace

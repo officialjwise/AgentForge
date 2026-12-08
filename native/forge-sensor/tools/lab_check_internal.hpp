@@ -119,4 +119,16 @@ inline void check_markers(Checker& check, const std::vector<std::string>& marker
   check.expect(clean, name, "found in " + where);
 }
 
+/// Phase 1D: whether an event's workload block names `workload_id`, found in the configured
+/// cgroup map with high confidence, as a synthetic test workload (process 1.2, file and network
+/// 1.1 write every member).
+[[nodiscard]] bool workload_is_configured(const json& workload, std::string_view workload_id);
+
+/// Phase 1D delivery runs (lab_check_delivery.cpp): checks the lifecycle records the test receiver
+/// stored for the run's stream, and that they and the data events (`data_sequences`) together
+/// number 1..n, n being the loader's last sequence. With `expect_no_loss`, no record may report a
+/// loss at any stage.
+void check_lifecycle_stream(Checker& check, const json& summary, std::string_view lifecycle_text,
+                            std::vector<std::uint64_t> data_sequences, bool expect_no_loss);
+
 }  // namespace agentforge::sensor::lab::detail

@@ -154,7 +154,9 @@ add_subdirectory(fuzz)
 
 # Lab checker (Phase 1B, 1C) and the portable parts of the lab harness: they only read text and
 # wrap portable interfaces, so their tests run everywhere.
-add_library(agentforge_sensor_labcheck STATIC tools/lab_check.cpp tools/lab_check_file_net.cpp tools/lab_tools.cpp)
+add_library(
+  agentforge_sensor_labcheck STATIC tools/lab_check.cpp tools/lab_check_file_net.cpp
+                                    tools/lab_check_delivery.cpp tools/lab_tools.cpp)
 add_library(agentforge::sensor_labcheck ALIAS agentforge_sensor_labcheck)
 target_include_directories(agentforge_sensor_labcheck PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/tools>")
 target_link_libraries(

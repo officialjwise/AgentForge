@@ -319,16 +319,21 @@ void check_summary(Checker& check, const Run& run, const FileNetInputs& inputs) 
                "pipeline stage counters reconcile, policy drops included");
 }
 
-/// Labels, sequence, scope and boot of every delivered event.
-void check_delivered(Checker& check, const Run& run, bool events_parse) {
+/// Labels, sequence, scope, boot and workload of every delivered event. In a Phase 1D delivery run
+/// the lifecycle records share the sequence, so the numbering is checked over both.
+void check_delivered(Checker& check, const Run& run, bool events_parse,
+                     const FileNetInputs& inputs) {
   const std::string boot = run.summary.value("boot_id", "");
   const std::string collector = run.summary.value("collector_id", "");
   const std::set<std::uint64_t> allowlist = allowlist_of(run.summary);
   check.expect(events_parse && !run.events.empty(), "events parse and at least one was observed");
   bool labels = true;
   bool contiguous = true;
+  bool increasing = true;
   bool scoped = true;
+  bool attributed = true;
   bool same_boot = boot.size() == 36 && boot != "00000000-0000-0000-0000-000000000000";
+  std::vector<std::uint64_t> sequences;
   for (std::size_t index = 0; index < run.events.size(); ++index) {
     const Event& event = run.events[index];
     // Phase 1C runs wrote process 1.1, file and network 1.0; Phase 1D adds the workload
@@ -340,15 +345,31 @@ void check_delivered(Checker& check, const Run& run, bool events_parse) {
     labels =
         labels && known && event.source_kind == "live_kernel" && event.collector_id == collector;
     contiguous = contiguous && event.sequence == index + 1;
+    increasing = increasing && (index == 0 || event.sequence > run.events[index - 1].sequence);
     scoped = scoped && event.cgroup_id.has_value() && allowlist.contains(*event.cgroup_id);
     same_boot = same_boot && event.boot_id == boot;
+    attributed = attributed && (!inputs.workload_id.has_value() ||
+                                detail::workload_is_configured(
+                                    event.record.value("workload", json()), *inputs.workload_id));
+    sequences.push_back(event.sequence);
   }
   check.expect(labels,
                "every event is a live_kernel record of this collector in a known contract "
                "(process 1.1 or 1.2, file and network 1.0 or 1.1)");
-  check.expect(contiguous, "one sequence numbers process, file and network events 1..n");
+  if (inputs.lifecycle_text.has_value()) {
+    check.expect(increasing, "events are stored in increasing sequence order");
+    detail::check_lifecycle_stream(check, run.summary, *inputs.lifecycle_text, std::move(sequences),
+                                   inputs.mode != FileNetMode::overflow);
+  } else {
+    check.expect(contiguous, "one sequence numbers process, file and network events 1..n");
+  }
   check.expect(scoped, "every event is in an allowlisted cgroup");
   check.expect(same_boot, "every event carries the run's non-zero boot ID");
+  if (inputs.workload_id.has_value()) {
+    check.expect(attributed,
+                 "every event names the workload " + *inputs.workload_id +
+                     ", from the configured cgroup with high confidence (synthetic test)");
+  }
 }
 
 /// The workload's exec and exit, and the process key on every one of its events.
@@ -904,7 +925,7 @@ LabCheckResult check_file_net_run(const FileNetInputs& inputs) {
   if (!kernel.has_value()) {
     return check.result();
   }
-  check_delivered(check, run, events_parse);
+  check_delivered(check, run, events_parse, inputs);
   check.expect(allowlist_of(run.summary) == std::set<std::uint64_t>{run.manifest.cgroup_id},
                "the allowlist is exactly the workload's cgroup");
   check_coverage(check, run, inputs);
