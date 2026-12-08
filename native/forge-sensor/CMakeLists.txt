@@ -142,6 +142,8 @@ add_subdirectory(tls)
 add_subdirectory(sender)
 # Development test receiver (Phase 1D, ADR-0023 decision 13): loopback only, never a service.
 add_subdirectory(receiver)
+# End-to-end loopback tests of delivery (Phase 1D): spool, sender, TLS and receiver together.
+add_subdirectory(loopback)
 
 add_subdirectory(fuzz)
 
