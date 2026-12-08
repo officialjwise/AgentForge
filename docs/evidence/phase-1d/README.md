@@ -214,7 +214,7 @@ The baseline sweep (15:53:44 to 16:05:37, guest clock in step with the monitor) 
 
 ### 2.7 Microbenchmark and power details
 
-The lab checks of `8f9ac00` (section 3, to follow) began with the microbenchmarks; the raw JSON is in the lab run directory for that commit. Release used the `bench` preset (`-O3 -DNDEBUG`, GCC 13.3) and Debug the same preset with `CMAKE_BUILD_TYPE=Debug` (`-g`). Lab: guest load average below 1.1, Mac on battery (Low Power Mode setting on). The Mac's own runs used Homebrew LLVM 18 with the same two build types, in Low Power Mode at load average 8.6 to 10.2. These are portable microbenchmarks of one function each, not sensor performance claims.
+The lab checks of `8f9ac00` (section 3) began with the microbenchmarks; their JSON is in `lab-runs/checks-8f9ac00/`. Release used the `bench` preset (`-O3 -DNDEBUG`, GCC 13.3) and Debug the same preset with `CMAKE_BUILD_TYPE=Debug` (`-g`). Lab: guest load average below 1.1, Mac on battery (Low Power Mode setting on). The Mac's own runs used Homebrew LLVM 18 with the same two build types, in Low Power Mode at load average 8.6 to 10.2. These are portable microbenchmarks of one function each, not sensor performance claims.
 
 ### 2.8 Limitations, and what a validated capacity needs
 
@@ -251,3 +251,74 @@ The aim is the one Daniel set: 100 % capture within a substantial, validated ope
 - `SHA256SUMS.all-original-files`, covering all 516 original files including the event outputs, checked against the lab.
 
 Archiving the event outputs in approved private storage is Daniel's decision.
+
+## 3. Merged-branch checks at `8f9ac00` (lab, non-root)
+
+**Status:** PASS for every check below. These are portable, compile-and-test and fuzzing checks run on Linux. They are not live kernel validation: no BPF program was loaded.
+
+### 3.1 What ran
+
+- **What it was.** The planned checks of the branch after the three Phase 1D workstreams were merged (`656c647`) and the CI fuzz additions were made.
+- **Commit.** `8f9ac0085067be896544c981e2de15a88286edaa`, in the lab's clean detached checkout.
+- **How it ran.** Started with `nohup setsid` under the non-root user and left running. One build job.
+- **When.** 2026-12-08 18:14:07 to 19:04:06 UTC.
+- **Lab.** Ubuntu 24.04, kernel 6.8.0-155-generic aarch64, 2 vCPUs.
+- **Toolchain.** GCC 13.3.0, Clang 18.1.3, CMake 3.28.3.
+- **Result of the script.** It recorded every step's exit status and ended with `checkout unchanged`.
+
+| Check | Command (in the lab checkout) | Result |
+| --- | --- | --- |
+| Linux build and tests | `cmake --preset linux-integration` (Debug, GCC), build, `ctest` | 488/488 passed |
+| AddressSanitizer and UBSan | Clang 18, `-DAGENTFORGE_SANITIZE='address;undefined'`, ctest under `setarch -R` | 488/488 passed |
+| ThreadSanitizer | `cmake --preset tsan`, ctest under `setarch -R` | 476/476 passed |
+| Fuzz targets: build and corpus replay | `cmake --preset fuzz` (Clang, libFuzzer), ctest | 478/478 passed |
+| Fuzz campaigns | Each of the six harnesses for 60 s, `-rss_limit_mb=1024 -timeout=10` | 0 crashes, 0 artifacts (table below) |
+| Microbenchmarks | `bench` preset as Release (`-O3 -DNDEBUG`) and as Debug | Table below |
+| Spool benchmark smoke | `forge_sensor_spool_bench --benchmark_min_time=0.01s` | Ran, exit 0 |
+
+The only self-skipping test in the sensor suite, in `libbpf_process_source_test.cpp`, skips when the process is privileged. This run was unprivileged, so it ran.
+
+### 3.2 Fuzz campaigns
+
+| Harness | Executions | Executions/s | New units | Peak RSS (MB) |
+| --- | --- | --- | --- | --- |
+| `raw_event_parser` | 314,321 | 5,152 | 582 | 434 |
+| `config_loader` | 63,605 | 1,042 | 2,296 | 487 |
+| `fixture_loader` | 77,781 | 1,275 | 2,959 | 485 |
+| `frame_decoder` | 193,702 | 3,175 | 250 | 333 |
+| `protocol_message` | 185,806 | 3,046 | 4,262 | 500 |
+| `spool_segment` | 53,230 | 872 | 274 | 470 |
+
+Sixty seconds per harness finds shallow defects only. It is not a coverage claim.
+
+### 3.3 Microbenchmarks: optimized against Debug
+
+Medians of the repetitions, in nanoseconds per operation. Same lab, same commit.
+
+| Benchmark | Release (`-O3`) | Debug (`-O0 -g`) | Debug / Release |
+| --- | --- | --- | --- |
+| `BM_ParseFileOpen` | 343 | 1,181 | 3.4 |
+| `BM_ParseAndNormalize` | 735 | 8,495 | 11.6 |
+| `BM_FileOpenToJson` | 6,315 | 56,024 | 8.9 |
+
+Both capacity sweeps ran the Debug `linux-integration` build. In that build, encoding one file-open record as JSON took about 56 µs. That alone caps a single consumer thread at roughly 18,000 records per second, before any write.
+
+This is consistent with the consumer-bound JSON sweeps at about 8,000 to 10,000 records per second (section 2.4). It is not proof that the optimized build reaches a given rate. Only the post-integration capacity test, with an optimized build and the method of section 2.8, can measure that.
+
+### 3.4 Not covered here
+
+- **The fixed spool.** The fixes from the spool review (`f360406`, recorded in `docs/security/reviews/forgesensor-spool-1d.md`) came after this run. They are covered on the Mac and in CI, and by the next lab run.
+- **The rest of Phase 1D.** The TLS layer, the sender, the receiver and the collector integration did not exist yet.
+
+### 3.5 Files
+
+`lab-runs/checks-8f9ac00/` contains:
+
+- `env.txt` and `status.txt`;
+- the four ctest logs;
+- both benchmark JSON files and the spool benchmark log;
+- the last 25 lines of each fuzz campaign log;
+- `SHA256SUMS` for the files kept here;
+- `SHA256SUMS.lab-originals` for the lab originals.
+
+The full campaign and build logs remain in the lab run directory `20261208T181407Z-8f9ac00`. The nine files copied here unchanged (all except the fuzz tails and the digest files) were checked against `SHA256SUMS.lab-originals`.
