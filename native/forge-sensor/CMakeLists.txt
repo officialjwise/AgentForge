@@ -73,6 +73,7 @@ add_executable(
   tests/unit/lab_check_test.cpp
   tests/unit/lab_check_file_net_test.cpp
   tests/unit/lab_tools_test.cpp
+  tests/unit/live_kernel_records_test.cpp
   tests/property/sensor_property_test.cpp
   $<TARGET_OBJECTS:forge_sensor_wire_layout_c>)
 target_include_directories(forge_sensor_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
