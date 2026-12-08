@@ -6,7 +6,7 @@
 | Title | ForgeCore: model gateway, ForgeHarness, ForgeMemory, ForgeIndex, ForgeTest, ForgeBrowser headless slice, CLI alpha (overview, shared context, exit gate) |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): milestone DF-1 (controlled internal dogfooding) after the phase gate |
+| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): milestone DF-1 (controlled internal dogfooding) after the phase gate; 2026-12-08: DF-1 optional (DEC-1D-03) |
 | Parent | Build order, CLAUDE.md section 11 |
 | Subphases | [6A](06a-model-gateway.md) model gateway; [6B](06b-forgeharness-state-machine.md) ForgeHarness loop and durable state machine; [6C](06c-forgememory-forgeindex.md) ForgeMemory and ForgeIndex; [6D](06d-forgetest-runner.md) ForgeTest; [6E](06e-forgebrowser-web-tools.md) ForgeBrowser headless slice and web tools; [6F](06f-cli-alpha-end-to-end.md) CLI alpha and end-to-end issue to PR |
 | Prerequisites | 4B (ForgeTerminal) and 5A (policy, approvals, gateway) merged; Phase 5 gate passed for Git/PR flows in 6F; 6E needs 4B and the 4C egress proxy. |
@@ -227,7 +227,7 @@ All gate items checked with evidence at a recorded commit; all six subphases mer
 
 ### Milestone DF-1: controlled internal dogfooding (after the Phase 6 gate)
 
-DF-1 is a milestone, not a subphase, and is **not** part of the Phase 6 exit gate (DEC-PAM-32, FR-ENT-006, CON-022). It is the earliest point at which AgentForge can safely assist development of AgentForge itself: the harness, policy, approvals, Git flow and evidence joins have passed the gate. Daniel confirmed its placement after the Phase 6 gate on 2026-12-08 (DEC-PAM-37); its provider credentials and budget stay open (OD-31).
+DF-1 is an **optional** milestone, not a subphase, and is **not** part of the Phase 6 exit gate (DEC-PAM-32, FR-ENT-006, CON-022). By owner decision (DEC-1D-03) it blocks no development phase, phase gate, the Phase 13 pilot or any commercial release; FR-ENT-006 is a Could requirement. It is the earliest point at which AgentForge can safely assist development of AgentForge itself: the harness, policy, approvals, Git flow and evidence joins have passed the gate. Daniel confirmed its placement after the Phase 6 gate on 2026-12-08 (DEC-PAM-37); its provider credentials and budget stay open (OD-31).
 
 | Item | Rule |
 |---|---|

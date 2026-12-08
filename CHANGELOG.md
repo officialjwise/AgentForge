@@ -6,6 +6,21 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Owner decisions at the start of Phase 1D (2026-12-08)
+
+Documentation only. Nothing is implemented.
+
+Changed
+
+- Milestone DF-1 (controlled internal dogfooding) is optional and blocks no phase, phase gate,
+  pilot or commercial release (DEC-1D-03). SRS-AF-001 version 0.9: FR-ENT-006 is kept and its
+  priority changes from Must to Could; 383 requirements, none added or removed. Register 0.7
+  updates DC-ENT-001; CLAUDE.md section 9A and the Phase 6 row, the roadmaps, prompt 06,
+  PHASE-INDEX and the matrix say the same.
+- The two scope judgements of the ADR-0016 and ADR-0017 acceptance review are confirmed
+  (DEC-1D-02); Phase 1D is authorized (DEC-1D-01); Claude Code continues under the existing model
+  strategy (DEC-1D-04).
+
 ### Requirements amendment: platform administration and managed cloud execution (2026-12-08; PR #14, merge `aa60b71`)
 
 From branch `docs/platform-admin-managed-cloud-amendment`. Documentation only: nothing is

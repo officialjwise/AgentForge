@@ -91,7 +91,7 @@ Every row below is **Planned** except ForgeSensor, whose portable core started i
 | ForgeRuntime and ForgeTerminal | 4A to 4D | [04-forgeruntime.md](../../prompts/04-forgeruntime.md) |
 | Policy and approvals, ForgeMCP gateway, Git and GitHub App, connectors | 5A to 5C | [05-forgemcp-git-infrastructure.md](../../prompts/05-forgemcp-git-infrastructure.md) |
 | Model gateway, ForgeHarness, ForgeMemory, ForgeIndex, ForgeTest, ForgeBrowser, CLI alpha | 6A to 6F | [06-forgecore-ai-agents.md](../../prompts/06-forgecore-ai-agents.md) |
-| Controlled internal dogfooding milestone DF-1 (no unrestricted internal execution bypass; placement confirmed, DEC-PAM-37; credentials and budget open under OD-31) | After the Phase 6 gate | [06-forgecore-ai-agents.md](../../prompts/06-forgecore-ai-agents.md) |
+| Controlled internal dogfooding milestone DF-1, optional (DEC-1D-03; no unrestricted internal execution bypass; placement confirmed, DEC-PAM-37; credentials and budget open under OD-31) | After the Phase 6 gate | [06-forgecore-ai-agents.md](../../prompts/06-forgecore-ai-agents.md) |
 | ForgeArtifacts, specialized agents, design previews, idea-to-application flow | 7A to 7D | [07-software-engineering-lifecycle.md](../../prompts/07-software-engineering-lifecycle.md) |
 | ForgeShield, cases, forensic agent, reports | 8A, 8B | [08-forgeshield-investigation.md](../../prompts/08-forgeshield-investigation.md) |
 | ForgeDeploy, build provenance, AWS testbed | 9A, 9B | [09-forgedeploy-cloud-infrastructure.md](../../prompts/09-forgedeploy-cloud-infrastructure.md) |
