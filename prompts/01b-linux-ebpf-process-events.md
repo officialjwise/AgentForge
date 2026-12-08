@@ -320,13 +320,18 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
 ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
   'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 && timeout 3600 sh -c "cmake --preset linux-integration && cmake --build --preset linux-integration --parallel 1 && ctest --preset linux-integration"; echo "exit=$?"'
 
-# Lab, owner-interactive privileged steps (only after Daniel authorizes each one in the session)
-ssh -t agentforge-lab 'cd ~/src/AgentForge && bash scripts/lab/probe-ebpf-features.sh --confirm-host <hostname>'
-ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-exec-exit-smoke.sh --duration 20 --expect native/forge-sensor/tests/lab/expectations/exec-exit.json'
-ssh -t agentforge-lab "sudo bpftool prog show | grep -c ' name af_' ; sudo bpftool link show | grep -c 'af_'"
+# Lab, owner-interactive privileged steps (only after Daniel authorizes each one in the session).
+# Each script refuses unless --confirm-host equals the guest's hostname, the user is not root and
+# stdin is a terminal; it prints every sudo command in full before running it.
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash scripts/lab/probe-ebpf-features.sh --confirm-host agentforge-lab'
+# --mode smoke|overflow|signal|sigkill|attach-optional|attach-required (default smoke);
+# --duration 5..600 s (default 20). The harness takes a bpftool baseline, runs the loader through
+# sudo setpriv with CAP_BPF and CAP_PERFMON only, checks the events against
+# tests/lab/expectations/exec-exit.json, and checks that no af_ program, map or link is left.
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-exec-exit-smoke.sh --confirm-host agentforge-lab --mode smoke'
 ```
 
-Script names, options and build paths are placeholders until implemented; update this prompt, `DEVELOPMENT.md` and `docs/operations/linux-validation.md` with the real ones in the same PR.
+These are the implemented names (REC-1B-05). The owner two-terminal demonstration is in `DEVELOPMENT.md` section 9.8; the run records go to `~/agentforge-lab-runs/<utc>-<mode>/` in the guest, outside the repository.
 
 ## 17. CI, documentation and traceability updates
 
