@@ -35,7 +35,7 @@ The counter is persisted before a segment is created, so a crash can skip an ID 
 
 A segment starts with a header and then holds records. Records are only appended. After a restart the spool never appends to an old segment: the first append starts a new one. A segment is rotated when the next record would exceed `segment_bytes` or when the stream epoch changes. The old segment is fsynced before the new one is created. Creating a segment means: persist the counter, create the file exclusively with mode `0600`, write the header, fsync it, and fsync the directory.
 
-### Header (46 bytes plus the collector ID)
+### Header (78 bytes plus the collector ID)
 
 | Offset | Bytes | Field                                                                    |
 | ------ | ----- | ------------------------------------------------------------------------ |
@@ -47,8 +47,9 @@ A segment starts with a header and then holds records. Records are only appended
 | 16     | 4     | Segment ID; must match the file name                                     |
 | 20     | 8     | Stream epoch                                                             |
 | 28     | 16    | Key ID: the first 16 bytes of SHA-256(`"agentforge.sensor.spool.key-id.v1"`, a zero byte, the key); zero when unencrypted |
-| 44     | 2     | Collector ID length (1 to 128)                                           |
-| 46     | n     | Collector ID, printable ASCII 0x21 to 0x7E                               |
+| 44     | 32    | Segment salt: 32 random bytes (`RAND_bytes`) when encrypted, zero when unencrypted; the salt of the segment key |
+| 76     | 2     | Collector ID length (1 to 128)                                           |
+| 78     | n     | Collector ID, printable ASCII 0x21 to 0x7E                               |
 
 ### Record frame
 
@@ -61,10 +62,14 @@ A segment starts with a header and then holds records. Records are only appended
 
 **Encrypted (the default).** AES-256-GCM through OpenSSL EVP.
 
+- Key: the segment key, HKDF-SHA256 (RFC 5869, extract then expand) with the spool key as input key material, the segment salt as salt, and as info the label `agentforge.sensor.spool.segment-key.v1`, a zero byte and the segment ID (4 bytes, big-endian). The spool key itself never encrypts a record.
 - Nonce (12 bytes): the segment ID (4 bytes) followed by the record index (8 bytes).
-- Additional authenticated data: the exact header bytes, then the 8-byte record index.
+- Additional authenticated data: the exact header bytes (salt included), then the 8-byte record index.
 
-Under one key a (segment ID, record index) pair is never used twice. The counter rules above guarantee this, and the test `SpoolCrash.NoncesAreNeverReusedAcrossSegmentsRestartsAndCrashes` checks it.
+Two rules keep a key and nonce pair from repeating:
+
+- Within a state directory that only moves forward, a (segment ID, record index) pair is never used twice. The counter rules above guarantee this, and `SpoolCrash.NoncesAreNeverReusedAcrossSegmentsRestartsAndCrashes` checks it.
+- A state directory that is rolled back (a VM snapshot or a backup restored) restores an older counter together with the key, so the spool can create a segment ID it has used before. The reused segment gets a fresh salt and therefore a different segment key, so its nonces never repeat under one key. `SpoolCrash.RollingBackTheStateDirectoryNeverReusesAKeystream` and `SpoolFormat.SegmentSaltChangesTheKeystream` check this. Two salts collide with probability about 2^-256 per pair.
 
 **Unencrypted test mode** (`SpoolOptions::encryption = false`, reported as `SpoolUsage::encryption == false`). The trailer is SHA-256(`"agentforge.sensor.spool.record-checksum.v1"`, a zero byte, the header bytes, the index, the body). A checksum detects damage but gives no authenticity. An encrypted spool quarantines a whole unencrypted segment without reading it, and the reverse also holds, so a forged checksummed segment is never read by a production spool.
 
@@ -115,10 +120,11 @@ At open the spool checks the directory and key permissions, loads the counter an
 | Another collector ID | Open fails (`invalid_state`) | — |
 | Incomplete final frame (torn write) | Ignored; scanning of this segment stops | `torn_records` |
 | Impossible length prefix | The rest of the segment is not trusted; a bounded copy goes to `quarantine/` | `unauthenticated_records` |
-| Tag or checksum mismatch, invalid body, wrong key, repeated or decreasing index, duplicate record ID | Never returned; counted as settled for trimming; bounded copy | `unauthenticated_records` |
+| Tag or checksum mismatch, invalid body, wrong key, repeated or decreasing index | Never returned; counted as settled for trimming; bounded copy | `unauthenticated_records` |
+| Authentic, in order, but with a record ID already found (a batch appended again after a failed write or fsync whose first copy reached the disk after all) | Not returned a second time; counted as settled for trimming; no copy | `duplicate_records` |
 | Index that skips ahead | Record accepted if it authenticates | `record_index_gaps` (the size of the gap) |
 
-Quarantine copies are bounded by `max_quarantine_bytes`, which counts what earlier runs kept; copies beyond the bound are counted in `quarantine_copies_skipped`. Whole segments moved into quarantine are renamed rather than copied and are not counted against that bound. After the scan, the commit state is applied and segments whose records are all settled are removed. Unsettled records are then readable in order with their original record ID, stream identity, sequence range and creation time. `read_pending` authenticates each record again as it reads it; a record changed on disk since recovery is counted and never returned.
+Quarantine copies are bounded by `max_quarantine_bytes`, which counts what earlier runs kept; copies beyond the bound are counted in `quarantine_copies_skipped`. Whole segments moved into quarantine are renamed rather than copied and are not counted against that bound. A name already taken in `quarantine/` (possible after a rollback) gets a suffix `.1`, `.2` and so on, up to 1000, so an earlier quarantined file is never replaced; beyond that, open fails. After the scan, the commit state is applied and segments whose records are all settled are removed. Unsettled records are then readable in order with their original record ID, stream identity, sequence range and creation time. `read_pending` authenticates each record again as it reads it; a record changed on disk since recovery is counted and never returned.
 
 ## Durability and budget
 
@@ -134,8 +140,12 @@ A failed write or fsync abandons the active segment, and the next append starts 
 
 - The first drop of an episode writes an opening loss marker at once into one free slot (reason `spool_budget`, the batch's sequence range, 1 dropped batch).
 - Later consecutive drops of the same stream accumulate in memory. They are written as one closing marker into the last free slot before the next stored batch, on `flush`/`close`, or when the stream (boot ID or epoch) changes.
+- If the opening marker cannot be written, the batch joins the episode's pending range instead, so the closing marker covers it.
 - A crash during an episode loses only the closing marker; the sequence gap remains visible to the receiver.
 - A marker that cannot be written because there is no space or because of an I/O error is counted in `loss_markers_unwritten`. Dropped batches and events are always counted.
+- The two reserved slots serve one episode at a time. An episode closed by `flush`, `close` or a stream change can use the last slot, and then the next episode cannot write its opening marker until acknowledgments free space. That happens, for example, after a restart while the spool is still full. Its loss is then only in the counters and, at the receiver, a sequence gap or an unterminated stream. This is a known limit; see `docs/security/reviews/forgesensor-spool-1d.md`.
+
+**Outside the budget.** `budget_bytes` covers segment files only. Also on disk are the key (32 bytes), the counter, the commit state (at most 96 bytes plus 13 bytes per out-of-order acknowledgment, up to 1,000,000 of them, about 13 MB, briefly twice that while it is replaced), `quarantine/` (copies bounded by `max_quarantine_bytes`; whole quarantined segments not bounded), temporary files and file-system overhead.
 
 ## Concurrency
 

@@ -14,6 +14,7 @@
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
+#include <openssl/kdf.h>
 #include <openssl/rand.h>
 
 #include "byte_io.hpp"
@@ -25,6 +26,7 @@ constexpr std::array<std::uint8_t, 8> kSegmentMagic{'A', 'F', 'S', 'P', 'O', 'O'
 constexpr std::uint16_t kFlagEncrypted = 0x0001;
 constexpr std::string_view kKeyIdLabel{"agentforge.sensor.spool.key-id.v1"};
 constexpr std::string_view kChecksumLabel{"agentforge.sensor.spool.record-checksum.v1"};
+constexpr std::string_view kSegmentKeyLabel{"agentforge.sensor.spool.segment-key.v1"};
 
 std::size_t trailer_bytes(bool encrypted) noexcept {
   return encrypted ? kGcmTagBytes : kChecksumBytes;
@@ -32,6 +34,7 @@ std::size_t trailer_bytes(bool encrypted) noexcept {
 
 using CipherContext = std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>;
 using DigestContext = std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)>;
+using KeyContext = std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)>;
 
 // SHA-256 over the concatenation of the parts, with a zero byte after the label.
 std::optional<std::array<std::uint8_t, kChecksumBytes>> sha256(
@@ -178,6 +181,44 @@ bool gcm(bool encrypt, const SpoolKey& key, const std::array<std::uint8_t, kNonc
          final_length == 0;
 }
 
+// HKDF-SHA256 (RFC 5869, extract and expand): the spool key is the input key material, the
+// segment's random salt the salt, and the label, a zero byte and the segment ID the info. A
+// rolled-back state directory can make the spool reuse a segment ID, but a fresh salt gives the
+// reused segment a different key, so a nonce never repeats under one key.
+bool derive_segment_key(const SpoolKey& key, const SegmentHeader& header,
+                        std::array<std::uint8_t, kKeyBytes>& out) {
+  const KeyContext context(EVP_PKEY_CTX_new_id(EVP_PKEY_HKDF, nullptr), &EVP_PKEY_CTX_free);
+  if (!context || EVP_PKEY_derive_init(context.get()) != 1 ||
+      EVP_PKEY_CTX_set_hkdf_md(context.get(), EVP_sha256()) != 1 ||
+      EVP_PKEY_CTX_set1_hkdf_salt(context.get(), header.salt.data(),
+                                  static_cast<int>(header.salt.size())) != 1 ||
+      EVP_PKEY_CTX_set1_hkdf_key(context.get(), key.bytes().data(),
+                                 static_cast<int>(key.bytes().size())) != 1) {
+    return false;
+  }
+  std::array<std::uint8_t, kSegmentKeyLabel.size() + 1 + 4> info{};
+  std::copy(kSegmentKeyLabel.begin(), kSegmentKeyLabel.end(), info.begin());
+  store_be32(std::span<std::uint8_t>(info).last<4>(), header.segment_id);
+  if (EVP_PKEY_CTX_add1_hkdf_info(context.get(), info.data(), static_cast<int>(info.size())) != 1) {
+    return false;
+  }
+  std::size_t length = out.size();
+  return EVP_PKEY_derive(context.get(), out.data(), &length) == 1 && length == out.size();
+}
+
+// AES-256-GCM under the segment's derived key; the derived bytes are cleansed before returning.
+bool segment_gcm(bool encrypt, const SpoolKey& key, const SegmentHeader& header,
+                 const std::array<std::uint8_t, kNonceBytes>& nonce,
+                 std::initializer_list<std::span<const std::uint8_t>> aad,
+                 std::span<const std::uint8_t> input, std::span<std::uint8_t> output,
+                 std::span<std::uint8_t, kGcmTagBytes> tag) {
+  std::array<std::uint8_t, kKeyBytes> derived{};
+  const bool ok = derive_segment_key(key, header, derived);
+  const SpoolKey segment_key(derived);
+  OPENSSL_cleanse(derived.data(), derived.size());
+  return ok && gcm(encrypt, segment_key, nonce, aad, input, output, tag);
+}
+
 }  // namespace
 
 std::string RecordId::hex() const {
@@ -238,6 +279,15 @@ Result<RecordId> random_record_id() {
   return Result<RecordId>::success(id);
 }
 
+Result<std::array<std::uint8_t, kSegmentSaltBytes>> random_segment_salt() {
+  std::array<std::uint8_t, kSegmentSaltBytes> salt{};
+  if (RAND_bytes(salt.data(), static_cast<int>(salt.size())) != 1) {
+    return fail<std::array<std::uint8_t, kSegmentSaltBytes>>(ErrorCode::internal_error,
+                                                             "the random generator failed");
+  }
+  return Result<std::array<std::uint8_t, kSegmentSaltBytes>>::success(salt);
+}
+
 Bytes encode_segment_header(const SegmentHeader& header) {
   ByteWriter out;
   out.raw(kSegmentMagic);
@@ -248,6 +298,7 @@ Bytes encode_segment_header(const SegmentHeader& header) {
   out.u32(header.segment_id);
   out.u64(header.stream_epoch);
   out.raw(header.key_id);
+  out.raw(header.salt);
   out.u16(static_cast<std::uint16_t>(header.collector_id.size()));
   out.text(header.collector_id);
   return std::move(out).take();
@@ -272,6 +323,7 @@ Result<ParsedHeader, HeaderParseError> parse_segment_header(std::span<const std:
   header.segment_id = reader.u32();
   header.stream_epoch = reader.u64();
   header.key_id = reader.array<kKeyIdBytes>();
+  header.salt = reader.array<kSegmentSaltBytes>();
   const auto collector_length = reader.u16();
   if (!reader.ok()) {
     return R::failure(HeaderParseError::truncated);
@@ -335,8 +387,9 @@ Result<Bytes> seal_record(std::span<const std::uint8_t> header_bytes, const Segm
       return fail<Bytes>(ErrorCode::invalid_state, "an encrypted segment needs the spool key");
     }
     const auto nonce = record_nonce(header.segment_id, record_index);
-    if (!gcm(true, *key, nonce, {header_bytes, index}, body, sealed.first(body.size()),
-             sealed.subspan(body.size()).first<kGcmTagBytes>())) {
+    if (!segment_gcm(true, *key, header, nonce, {header_bytes, index}, body,
+                     sealed.first(body.size()),
+                     sealed.subspan(body.size()).first<kGcmTagBytes>())) {
       return fail<Bytes>(ErrorCode::internal_error, "record encryption failed");
     }
   } else {
@@ -397,7 +450,7 @@ Result<OpenedRecord, OpenError> open_record(std::span<const std::uint8_t> header
     std::copy_n(frame.sealed.begin() + static_cast<std::ptrdiff_t>(body_size), tag.size(),
                 tag.begin());
     const auto nonce = record_nonce(header.segment_id, frame.record_index);
-    if (!gcm(false, *key, nonce, {header_bytes, index}, input, body, tag)) {
+    if (!segment_gcm(false, *key, header, nonce, {header_bytes, index}, input, body, tag)) {
       OPENSSL_cleanse(body.data(), body.size());
       return R::failure(OpenError::unauthenticated);
     }

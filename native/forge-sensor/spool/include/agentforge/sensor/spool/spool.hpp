@@ -124,6 +124,10 @@ struct SpoolUsage {
   std::uint64_t non_durable_acks{0};
   /// Records that failed authentication or parsing at recovery; never returned for sending.
   std::uint64_t unauthenticated_records{0};
+  /// Authentic second copies of a record found at recovery: a batch appended again after a failed
+  /// write or fsync whose data reached the disk after all. Never sent twice; not an integrity
+  /// failure.
+  std::uint64_t duplicate_records{0};
   /// Whole segments whose header was unreadable, moved to quarantine/.
   std::uint64_t quarantined_segments{0};
   /// Records quarantined after a non-retryable rejection by the receiver.
@@ -184,7 +188,13 @@ class Spool {
   [[nodiscard]] SpoolUsage usage() const;
 
  private:
-  enum class EntryState : std::uint8_t { pending, settled, quarantined, unauthenticated };
+  enum class EntryState : std::uint8_t {
+    pending,
+    settled,
+    quarantined,
+    unauthenticated,
+    duplicate
+  };
   struct Entry {
     Position position;
     RecordId id;

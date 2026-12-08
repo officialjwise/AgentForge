@@ -41,6 +41,8 @@ constexpr std::uint8_t kCommitSettled = 1;
 constexpr std::uint8_t kCommitQuarantined = 2;
 constexpr std::size_t kCommitExtraBytes = 13;
 constexpr std::uint64_t kMaxCommitExtras = 1'000'000;
+// Suffixes tried for a quarantined segment whose name is already taken in quarantine/.
+constexpr std::uint32_t kMaxQuarantineNameAttempts = 1000;
 constexpr std::uint64_t kMaxSegmentFileBytes = std::uint64_t{256} * 1024 * 1024;
 constexpr std::uint64_t kMaxConfiguredSegmentBytes = std::uint64_t{64} * 1024 * 1024;
 constexpr std::uint32_t kNoMorePermissions = 077;
@@ -369,7 +371,28 @@ Result<void> Spool::quarantine_segment(const std::string& name, std::uint64_t si
   if (auto made = file_system_.create_private_directory(directory); !made) {
     return made;
   }
-  if (auto moved = file_system_.rename(path_of(name), directory + "/" + name); !moved) {
+  // A rename replaces its target, and a segment name can recur after the state directory was
+  // rolled back: pick a name not taken yet, so earlier quarantined evidence is never replaced.
+  std::string target = directory + "/" + name;
+  for (std::uint32_t attempt = 1;; ++attempt) {
+    auto existing = file_system_.status(target);
+    if (!existing) {
+      return Result<void>::failure(existing.error());
+    }
+    if (!existing.value().exists) {
+      break;
+    }
+    if (attempt > kMaxQuarantineNameAttempts) {
+      return Result<void>::failure(
+          Error{ErrorCode::capacity_exceeded, "no free quarantine name for '" + name + "'"});
+    }
+    target = directory;
+    target += '/';
+    target += name;
+    target += '.';
+    target += std::to_string(attempt);
+  }
+  if (auto moved = file_system_.rename(path_of(name), target); !moved) {
     return moved;
   }
   ++usage_.quarantined_segments;
@@ -453,13 +476,23 @@ void Spool::scan_records(const std::string& name, const SegmentInfo& segment,
     entry.length = frame.frame.size();
     const bool ordered = entries_.empty() || entries_.back().position < entry.position;
     auto opened = open_record(segment.header_bytes, header, key, frame);
-    if (opened && ordered && frame.record_index >= expected_index &&
-        !index_.contains(opened.value().meta.id)) {
+    const bool in_order = opened && ordered && frame.record_index >= expected_index;
+    if (in_order && !index_.contains(opened.value().meta.id)) {
       usage_.record_index_gaps += frame.record_index - expected_index;
       entry.id = opened.value().meta.id;
       entry.kind = opened.value().meta.kind;
       entry.created_monotonic_ns = opened.value().meta.created_monotonic_ns;
       index_.emplace(entry.id, entry.position);
+      entries_.push_back(entry);
+    } else if (in_order) {
+      // Authentic, in order, and an ID already found: the batch was appended again after a write or
+      // fsync failed whose data reached the disk after all (a frame copied by anyone else fails
+      // authentication, because the header and index are bound into it). Not sent twice.
+      usage_.record_index_gaps += frame.record_index - expected_index;
+      ++usage_.duplicate_records;
+      entry.id = opened.value().meta.id;
+      entry.kind = opened.value().meta.kind;
+      entry.state = EntryState::duplicate;
       entries_.push_back(entry);
     } else {
       ++usage_.unauthenticated_records;
@@ -758,6 +791,13 @@ Result<void> Spool::rotate(std::uint64_t stream_epoch) {
   segment->header.segment_id = id;
   segment->header.stream_epoch = stream_epoch;
   segment->header.key_id = options_.encryption ? key_id_ : std::array<std::uint8_t, kKeyIdBytes>{};
+  if (options_.encryption) {
+    auto salt = random_segment_salt();
+    if (!salt) {
+      return Result<void>::failure(salt.error());
+    }
+    segment->header.salt = salt.value();
+  }
   segment->header.collector_id = options_.collector_id;
   segment->header_bytes = encode_segment_header(segment->header);
   auto file = file_system_.create_file(segment->path, CreateMode::exclusive);
@@ -976,16 +1016,16 @@ Result<AppendResult> Spool::drop(const BatchInput& batch) {
     episode_.stream_epoch = batch.stream_epoch;
     // The opening marker is persisted at once and uses one of the two slots kept free; the other
     // stays free for the closing marker.
-    if (fits(slot, slot)) {
-      if (write_marker(batch.boot_id, batch.stream_epoch, batch.first_sequence, batch.last_sequence,
-                       1, batch.event_count, batch.created_monotonic_ns)) {
-        ++result.markers_written;
-        return Result<AppendResult>::success(result);
-      }
+    if (fits(slot, slot) &&
+        write_marker(batch.boot_id, batch.stream_epoch, batch.first_sequence, batch.last_sequence,
+                     1, batch.event_count, batch.created_monotonic_ns)) {
+      ++result.markers_written;
+      return Result<AppendResult>::success(result);
     }
+    // No opening marker: the batch joins the episode's pending range instead, so a closing marker
+    // written later still covers it.
     const std::lock_guard lock(state_mutex_);
     ++usage_.loss_markers_unwritten;
-    return Result<AppendResult>::success(result);
   }
   if (episode_.pending_batches == 0) {
     episode_.first_sequence = batch.first_sequence;

@@ -29,6 +29,11 @@ SegmentHeader header(bool encrypted, const SpoolKey& key) {
   header.segment_id = 7;
   header.stream_epoch = 3;
   header.key_id = encrypted ? key.key_id() : std::array<std::uint8_t, kKeyIdBytes>{};
+  if (encrypted) {
+    for (std::size_t index = 0; index < header.salt.size(); ++index) {
+      header.salt[index] = static_cast<std::uint8_t>(0xA0U + index);
+    }
+  }
   header.collector_id = "collector-a";
   return header;
 }
@@ -92,6 +97,49 @@ TEST(SpoolFormat, HeaderRejectsDamage) {
   empty_collector[kSegmentHeaderFixedBytes - 2] = 0;
   empty_collector[kSegmentHeaderFixedBytes - 1] = 0;
   EXPECT_EQ(parse_segment_header(empty_collector).error(), HeaderParseError::bad_collector_id);
+}
+
+// A rolled-back state directory can make the spool reuse a segment ID and record index under the
+// same spool key. The segment salt must then change the keystream, not only the tag: with the
+// spool key used directly, these two ciphertexts were identical.
+TEST(SpoolFormat, SegmentSaltChangesTheKeystream) {
+  const SpoolKey key(fixed_key(1));
+  const auto first = header(true, key);
+  auto second = first;
+  second.salt[0] ^= 0x01U;
+  const auto meta = batch_meta();
+  const Bytes payload(64, 0x5A);
+  auto sealed_first = seal_record(encode_segment_header(first), first, &key, 3, meta, payload);
+  auto sealed_second = seal_record(encode_segment_header(second), second, &key, 3, meta, payload);
+  ASSERT_TRUE(sealed_first);
+  ASSERT_TRUE(sealed_second);
+  ASSERT_EQ(sealed_first.value().size(), sealed_second.value().size());
+  const auto body_bytes = static_cast<std::ptrdiff_t>(kRecordBodyFixedBytes + payload.size());
+  const auto body_first = std::span<const std::uint8_t>(sealed_first.value())
+                              .subspan(kRecordPrefixBytes, static_cast<std::size_t>(body_bytes));
+  const auto body_second = std::span<const std::uint8_t>(sealed_second.value())
+                               .subspan(kRecordPrefixBytes, static_cast<std::size_t>(body_bytes));
+  std::size_t equal = 0;
+  for (std::size_t index = 0; index < body_first.size(); ++index) {
+    equal += body_first[index] == body_second[index] ? 1U : 0U;
+  }
+  // Independent keystreams agree on about 1 byte in 256.
+  EXPECT_LT(equal, body_first.size() / 8) << "the keystream did not depend on the salt";
+
+  // Each record still opens only under its own header.
+  const auto frame = next_record_frame(sealed_second.value(), kMaxRecordPayloadBytes, true);
+  ASSERT_EQ(frame.status, FrameStatus::complete);
+  EXPECT_TRUE(open_record(encode_segment_header(second), second, &key, frame));
+  EXPECT_FALSE(open_record(encode_segment_header(first), first, &key, frame));
+}
+
+TEST(SpoolFormat, RandomSegmentSaltsDiffer) {
+  std::set<std::array<std::uint8_t, kSegmentSaltBytes>> seen;
+  for (int round = 0; round < 64; ++round) {
+    auto salt = random_segment_salt();
+    ASSERT_TRUE(salt);
+    EXPECT_TRUE(seen.insert(salt.value()).second);
+  }
 }
 
 TEST(SpoolFormat, NonceIsSegmentThenIndexBigEndian) {

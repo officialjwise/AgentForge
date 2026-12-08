@@ -366,6 +366,110 @@ TEST(Spool, StreamChangeClosesTheDropEpisode) {
   EXPECT_EQ(usage.loss_markers_unwritten, 1U);
   EXPECT_EQ(usage.dropped_batches, 3U);
   EXPECT_LE(usage.used_bytes, options.budget_bytes);
+
+  // The epoch-2 batch whose opening marker was not written joined its episode, so once space is
+  // free the closing marker still covers it.
+  for (const auto& record : read_all(*spool)) {
+    ASSERT_TRUE(spool->acknowledge(record.meta.id, true));
+  }
+  const auto next = make_batch(++number, 32, 2);
+  auto stored = spool->append(next.input());
+  ASSERT_TRUE(stored);
+  EXPECT_EQ(stored.value().outcome, AppendOutcome::stored);
+  EXPECT_EQ(stored.value().markers_written, 1U);
+  const auto records = read_all(*spool);
+  ASSERT_EQ(records.size(), 2U);
+  const auto& closing = records[0];
+  EXPECT_EQ(closing.meta.kind, RecordKind::loss_marker);
+  EXPECT_EQ(closing.meta.stream_epoch, 2U);
+  EXPECT_EQ(closing.meta.dropped_batches, 1U);
+  EXPECT_EQ(closing.meta.event_count, other.events);
+  EXPECT_EQ(closing.meta.first_sequence, other.first);
+  EXPECT_EQ(closing.meta.last_sequence, other.last);
+  EXPECT_EQ(closing.meta.created_monotonic_ns, other.created);
+  expect_matches(records[1], next);
+}
+
+// A batch appended again after a failed fsync, whose first copy reached the disk after all, is an
+// authentic duplicate at recovery: counted as such, never as an integrity failure, sent once.
+TEST(Spool, RecoveryCountsAnAuthenticSecondCopyAsADuplicate) {
+  MemoryFileSystem fs;
+  const auto options = small_options();
+  auto spool = open_spool(fs, options);
+  ASSERT_TRUE(spool);
+  ASSERT_TRUE(spool->append(make_batch(1).input()));
+  const auto before = fs.mutating_operations();
+  fs.fail_once(before + 1);
+  const auto batch = make_batch(2);
+  ASSERT_FALSE(spool->append(batch.input()));
+  const auto log = fs.operation_log();
+  ASSERT_GT(log.size(), before + 1);
+  EXPECT_EQ(log[before], "append");
+  EXPECT_EQ(log[before + 1], "sync");
+  ASSERT_TRUE(spool->append(batch.input())) << "the caller retries the same batch";
+  spool.reset();
+  fs.crash(CrashMode::keep_volatile);
+
+  spool = open_spool(fs, options);
+  ASSERT_TRUE(spool);
+  auto usage = spool->usage();
+  EXPECT_EQ(usage.duplicate_records, 1U);
+  EXPECT_EQ(usage.unauthenticated_records, 0U);
+  EXPECT_EQ(usage.pending_records, 2U);
+  const auto records = read_all(*spool);
+  ASSERT_EQ(records.size(), 2U);
+  expect_matches(records[0], make_batch(1));
+  expect_matches(records[1], batch);
+  for (const auto& record : records) {
+    ASSERT_TRUE(spool->acknowledge(record.meta.id, true));
+  }
+  usage = spool->usage();
+  EXPECT_EQ(usage.pending_records, 0U);
+  EXPECT_EQ(usage.segments, 0U) << "the duplicate never keeps a segment alive";
+}
+
+// A segment name can recur in quarantine/ after the state directory was rolled back; the earlier
+// quarantined file is evidence and is never replaced.
+TEST(Spool, QuarantineNeverReplacesAnEarlierQuarantinedSegment) {
+  MemoryFileSystem fs;
+  const auto options = small_options();
+  {
+    auto spool = open_spool(fs, options);
+    ASSERT_TRUE(spool);
+    ASSERT_TRUE(spool->append(make_batch(1).input()));
+    ASSERT_TRUE(spool->close());
+  }
+  auto damaged = fs.contents(segment_path(1));
+  ASSERT_TRUE(damaged);
+  (*damaged)[0] ^= 0xFFU;
+  fs.overwrite(segment_path(1), *damaged);
+  const std::string quarantined = std::string(kDirectory) + "/quarantine/segment-0000000001.afs";
+  {
+    auto spool = open_spool(fs, options);
+    ASSERT_TRUE(spool);
+    EXPECT_EQ(spool->usage().quarantined_segments, 1U);
+    ASSERT_TRUE(spool->close());
+  }
+  ASSERT_EQ(fs.contents(quarantined), damaged);
+
+  // Another unreadable file under the same name.
+  const Bytes other(200, 0x42);
+  {
+    auto file = fs.create_file(segment_path(1), CreateMode::exclusive);
+    ASSERT_TRUE(file);
+    ASSERT_TRUE(file.value()->append(other));
+    ASSERT_TRUE(file.value()->sync());
+    ASSERT_TRUE(file.value()->close());
+    ASSERT_TRUE(fs.sync_directory(kDirectory));
+  }
+  {
+    auto spool = open_spool(fs, options);
+    ASSERT_TRUE(spool);
+    EXPECT_EQ(spool->usage().quarantined_segments, 1U);
+    ASSERT_TRUE(spool->close());
+  }
+  EXPECT_EQ(fs.contents(quarantined), damaged);
+  EXPECT_EQ(fs.contents(quarantined + ".1"), other);
 }
 
 // Every single-bit change of a segment file: nothing altered is ever returned, every original

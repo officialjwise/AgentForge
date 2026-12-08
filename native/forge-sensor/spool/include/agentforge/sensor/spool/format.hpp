@@ -25,13 +25,15 @@ inline constexpr std::uint16_t kFormatMinor = 0;
 
 inline constexpr std::size_t kKeyBytes = 32;
 inline constexpr std::size_t kKeyIdBytes = 16;
+/// Random bytes in each encrypted segment's header, the salt of its key derivation.
+inline constexpr std::size_t kSegmentSaltBytes = 32;
 inline constexpr std::size_t kRecordIdBytes = 16;
 inline constexpr std::size_t kNonceBytes = 12;
 inline constexpr std::size_t kGcmTagBytes = 16;
 inline constexpr std::size_t kChecksumBytes = 32;
 inline constexpr std::size_t kMaxCollectorIdBytes = 128;
 /// Bytes before the variable-length collector ID in a segment header.
-inline constexpr std::size_t kSegmentHeaderFixedBytes = 46;
+inline constexpr std::size_t kSegmentHeaderFixedBytes = 78;
 inline constexpr std::size_t kMaxSegmentHeaderBytes =
     kSegmentHeaderFixedBytes + kMaxCollectorIdBytes;
 /// The record frame's length prefix and record index.
@@ -90,6 +92,10 @@ struct SegmentHeader {
   std::uint32_t segment_id{0};
   std::uint64_t stream_epoch{0};
   std::array<std::uint8_t, kKeyIdBytes> key_id{};
+  /// Random when encrypted, zero otherwise. Records are sealed under a key derived from the spool
+  /// key and this salt, so a segment ID reused after the state directory was rolled back (a VM
+  /// snapshot or backup restore) never reuses a key and nonce pair.
+  std::array<std::uint8_t, kSegmentSaltBytes> salt{};
   std::string collector_id;
 
   friend bool operator==(const SegmentHeader&, const SegmentHeader&) = default;
@@ -117,6 +123,9 @@ class SpoolKey {
 
 /// Random bytes from the OpenSSL public random generator (RAND_bytes), for loss-marker IDs.
 [[nodiscard]] Result<RecordId> random_record_id();
+
+/// A fresh segment salt from the OpenSSL public random generator (RAND_bytes).
+[[nodiscard]] Result<std::array<std::uint8_t, kSegmentSaltBytes>> random_segment_salt();
 
 [[nodiscard]] Bytes encode_segment_header(const SegmentHeader& header);
 

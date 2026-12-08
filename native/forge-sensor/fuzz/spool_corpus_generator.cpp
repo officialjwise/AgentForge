@@ -40,6 +40,12 @@ spool::SegmentHeader header(bool encrypted, std::uint32_t segment_id = 1) {
   header.segment_id = segment_id;
   header.stream_epoch = 1;
   header.key_id = encrypted ? key.key_id() : std::array<std::uint8_t, spool::kKeyIdBytes>{};
+  if (encrypted) {
+    // Fixed, so the seeds are reproducible; the spool itself draws a random salt per segment.
+    for (std::size_t index = 0; index < header.salt.size(); ++index) {
+      header.salt[index] = static_cast<std::uint8_t>(0x5AU ^ index);
+    }
+  }
   header.collector_id = spool::fuzzing::kCollectorId;
   return header;
 }

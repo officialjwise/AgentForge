@@ -335,5 +335,82 @@ TEST(SpoolCrash, NoncesAreNeverReusedAcrossSegmentsRestartsAndCrashes) {
   EXPECT_EQ(fs.reused_nonces(), 0U);
 }
 
+// Every file of the state directory, as a VM snapshot or a backup would keep it.
+std::map<std::string, Bytes> snapshot_files(MemoryFileSystem& fs) {
+  std::map<std::string, Bytes> files;
+  auto names = fs.list(kDirectory);
+  EXPECT_TRUE(names);
+  for (const auto& name : names.value()) {
+    const std::string path = std::string(kDirectory) + "/" + name;
+    if (auto bytes = fs.contents(path)) {
+      files.emplace(path, std::move(*bytes));
+    }
+  }
+  return files;
+}
+
+// Restoring a snapshot of the state directory rolls back the segment counter together with the
+// key, so the spool creates a segment ID it has used before. The reused segment must not reuse a
+// keystream: before the per-segment key, the same batch at the same position gave the same bytes.
+TEST(SpoolCrash, RollingBackTheStateDirectoryNeverReusesAKeystream) {
+  MemoryFileSystem fs;
+  const auto options = small_options();
+  {
+    auto spool = open_spool(fs, options);
+    ASSERT_TRUE(spool);
+    ASSERT_TRUE(spool->append(make_batch(1).input()));
+    ASSERT_TRUE(spool->close());
+  }
+  const auto snapshot = snapshot_files(fs);
+  const auto batch = make_batch(2, 64);
+  const auto write_after_snapshot = [&]() -> std::pair<std::string, Bytes> {
+    auto spool = open_spool(fs, options);
+    EXPECT_TRUE(spool);
+    EXPECT_TRUE(spool->append(batch.input()));
+    EXPECT_TRUE(spool->close());
+    for (const auto& [path, bytes] : snapshot_files(fs)) {
+      if (!snapshot.contains(path) && path.ends_with(".afs")) {
+        return {path, bytes};
+      }
+    }
+    ADD_FAILURE() << "no new segment";
+    return {};
+  };
+  const auto [first_path, first] = write_after_snapshot();
+
+  // Roll back: remove what was created after the snapshot and restore the rest.
+  for (const auto& [path, bytes] : snapshot_files(fs)) {
+    if (!snapshot.contains(path)) {
+      ASSERT_TRUE(fs.remove(path));
+    }
+  }
+  for (const auto& [path, bytes] : snapshot) {
+    fs.overwrite(path, bytes);
+  }
+  const auto [second_path, second] = write_after_snapshot();
+
+  ASSERT_EQ(first_path, second_path) << "the rollback reuses the segment ID";
+  ASSERT_EQ(first.size(), second.size());
+  const std::size_t header = kSegmentHeaderFixedBytes + std::string(kCollector).size();
+  const std::size_t body = kRecordBodyFixedBytes + batch.payload.size();
+  ASSERT_GE(first.size(), header + kRecordPrefixBytes + body);
+  const auto first_body =
+      std::span<const std::uint8_t>(first).subspan(header + kRecordPrefixBytes, body);
+  const auto second_body =
+      std::span<const std::uint8_t>(second).subspan(header + kRecordPrefixBytes, body);
+  std::size_t equal = 0;
+  for (std::size_t index = 0; index < body; ++index) {
+    equal += first_body[index] == second_body[index] ? 1U : 0U;
+  }
+  EXPECT_LT(equal, body / 8) << "a reused segment ID reused the keystream";
+
+  // The restored spool still reads its records.
+  auto spool = open_spool(fs, options);
+  ASSERT_TRUE(spool);
+  const auto records = read_all(*spool);
+  ASSERT_EQ(records.size(), 2U);
+  expect_matches(records[1], batch);
+}
+
 }  // namespace
 }  // namespace agentforge::sensor::spool::testing
