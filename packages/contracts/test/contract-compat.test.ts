@@ -43,6 +43,18 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "fdea27fa7704b35b76503219baafe20de3d915b6cbfcde0b811070fa9045ad76",
   "sensor/released/redaction-policy.v1.0.schema.json":
     "6ff75a415a95bf7ca3bf78f94044a8288df1a4c9a4c294e6d4e75e23b82912a7",
+  "transport/released/ack.v1.0.schema.json":
+    "f74227d32c0bfc2085f2db54eb874f191ce0aaf9195f2d9c8b7ff24f5d41f764",
+  "transport/released/batch.v1.0.schema.json":
+    "812ae3b73ea97895e595df67d329d4c5498b4ee8e79ff63d7230b4674f1c7590",
+  "transport/released/error.v1.0.schema.json":
+    "471a486a70cd2986e1fdc14555df64bb301d7b87c2c1610ed49ba322d3a98889",
+  "transport/released/heartbeat.v1.0.schema.json":
+    "3918086bea4e348b782683c5fea53d0e8976f2ab642115d3f1cb5437721b028f",
+  "transport/released/hello-ack.v1.0.schema.json":
+    "dc14c14dd576fa53f170fa1993a8b3103b783241343fbd2532c836e8f0303b61",
+  "transport/released/hello.v1.0.schema.json":
+    "f2ccc0aaf7a35db2f7851fff0774f13bca2bc2c5723f3279307b1cf62e74005d",
 };
 
 const schemasDir = fileURLToPath(new URL("../schemas", import.meta.url));
@@ -148,6 +160,12 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
       "sensor/network-event.v1",
       "sensor/process-event.v1",
       "sensor/redaction-policy.v1",
+      "transport/ack.v1",
+      "transport/batch.v1",
+      "transport/error.v1",
+      "transport/heartbeat.v1",
+      "transport/hello-ack.v1",
+      "transport/hello.v1",
     ]);
   });
 
@@ -217,7 +235,13 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
         continue;
       }
       expect(current.$id).toMatch(new RegExp(`:v${schema.major}$`));
-      const pattern = objectAt(current, "properties", "schema_version").pattern;
+      // Transport messages carry no schema_version: the version is negotiated once per session in
+      // HELLO and HELLO_ACK (protocol_version), so only those two name it.
+      const versionField = schema.area === "transport" ? "protocol_version" : "schema_version";
+      if (schema.area === "transport" && !(versionField in objectAt(current, "properties"))) {
+        continue;
+      }
+      const pattern = objectAt(current, "properties", versionField).pattern;
       expect(typeof pattern).toBe("string");
       expect(new RegExp(String(pattern)).test(`${schema.major}.${newest.minor}`)).toBe(true);
     }

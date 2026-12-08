@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:transport:error:v1",
+  "title": "AgentForge sensor transport ERROR (either direction), protocol v1.0 (draft)",
+  "description": "Ends the session: the sender closes the connection after sending it. Per-batch problems are ACK reasons, not errors.",
+  "$comment": "Immutable once merged: a breaking change is a new major file (<message>.v2.schema.json); each released minor is pinned in schemas/transport/released/. The full protocol, including the rules a schema cannot express, is packages/contracts/transport/sensor-transport-v1.md.",
+  "type": "object",
+  "required": ["message", "code", "detail"],
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "description": "Repeats the frame type (0x06); a payload under another type byte is rejected.",
+      "const": "error"
+    },
+    "code": {
+      "type": "string",
+      "enum": [
+        "frame_empty",
+        "frame_too_large",
+        "unknown_message_type",
+        "malformed_message",
+        "unexpected_message",
+        "unsupported_version",
+        "unknown_collector",
+        "collector_id_mismatch",
+        "batch_too_large",
+        "heartbeat_timeout",
+        "server_busy",
+        "shutting_down",
+        "internal_error"
+      ]
+    },
+    "detail": {
+      "description": "Short diagnostic text, printable ASCII; never payload content or secrets.",
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^[ -~]*$"
+    }
+  }
+}

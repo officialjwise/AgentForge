@@ -1,0 +1,1 @@
+{"message":"batch","batch_id":"303132333435363738393a3b3c3d3e3f","collector_id":"synthetic-collector-0001","boot_id":"00000000-0000-4000-8000-000000000001","stream_epoch":"1","first_sequence":"0","last_sequence":"100","count":0,"created_monotonic_ns":"2000000000","events":[],"loss_markers":[{"from_sequence":"1","to_sequence":"100","stage":"spool","reason":"spool_budget"}]}
