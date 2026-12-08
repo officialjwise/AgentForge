@@ -4,7 +4,7 @@
 |---|---|
 | Status | Active |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): 3C, 9C and 11C added |
 | Related | [CLAUDE.md](../CLAUDE.md), [ROADMAP.md](../ROADMAP.md), [docs/planning/current.md](../docs/planning/current.md), [docs/README.md](../docs/README.md) |
 
 ## What this directory is
@@ -111,6 +111,7 @@ For a new contributor or a session preparing a phase:
 | 3 | [03-identity-control-plane.md](03-identity-control-plane.md) | Identity and control plane (overview and gate) |
 | 3A | [03a-api-foundation-persistence.md](03a-api-foundation-persistence.md) | TypeScript API foundation, PostgreSQL, contracts, outbox |
 | 3B | [03b-identity-authorization-evidence-api.md](03b-identity-authorization-evidence-api.md) | OIDC identity, tenancy, authorization, evidence API |
+| 3C | [03c-platform-administration-foundation.md](03c-platform-administration-foundation.md) | Platform administration foundation (API only; inside the Phase 3 gate) |
 | 4 | [04-forgeruntime.md](04-forgeruntime.md) | ForgeRuntime (overview and gate) |
 | 4A | [04a-backend-contract-workspace-lifecycle.md](04a-backend-contract-workspace-lifecycle.md) | BackendAdapter contract, workspace and run lifecycle |
 | 4B | [04b-forgeterminal-execution.md](04b-forgeterminal-execution.md) | ForgeTerminal: real processes, PTYs, streaming |
@@ -138,12 +139,14 @@ For a new contributor or a session preparing a phase:
 | 9 | [09-forgedeploy-cloud-infrastructure.md](09-forgedeploy-cloud-infrastructure.md) | ForgeDeploy and AWS (overview and gate) |
 | 9A | [09a-build-provenance-registry.md](09a-build-provenance-registry.md) | Build provenance, signing, private registry |
 | 9B | [09b-aws-testbed-staging-evidence.md](09b-aws-testbed-staging-evidence.md) | AWS testbed, staging, CloudTrail, evidence vault |
+| 9C | [09c-managed-cloud-execution-fleet.md](09c-managed-cloud-execution-fleet.md) | Managed cloud execution fleet (separately gated extension; cloud slices need owner approval; 9C-E optional) |
 | 10 | [10-forgeobserve-automations.md](10-forgeobserve-automations.md) | ForgeObserve and automations (overview and gate) |
 | 10A | [10a-observability.md](10a-observability.md) | OpenTelemetry, metrics, alerting, dashboards |
 | 10B | [10b-automations-integrations.md](10b-automations-integrations.md) | Scheduler, webhooks, templates, integrations |
 | 11 | [11-web-vscode-extension.md](11-web-vscode-extension.md) | Forge Web and VS Code extension (overview and gate) |
 | 11A | [11a-design-system-forge-web.md](11a-design-system-forge-web.md) | Shared design system and Forge Web console |
 | 11B | [11b-vscode-extension.md](11b-vscode-extension.md) | VS Code extension |
+| 11C | [11c-platform-administration-console.md](11c-platform-administration-console.md) | Platform Administration Console, `apps/admin` (inside the Phase 11 gate) |
 | 12 | [12-forgeide.md](12-forgeide.md) | Forge IDE (overview and gate) |
 | 12A | [12a-code-oss-fork-branding.md](12a-code-oss-fork-branding.md) | Pinned Code - OSS, branding, licensing, registry |
 | 12B | [12b-integrated-agent-surfaces.md](12b-integrated-agent-surfaces.md) | Welcome actions, agent, terminal, browser panel, optional ForgeComputer |

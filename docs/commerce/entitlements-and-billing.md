@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Status | Draft planning document. Nothing in this document is implemented. |
-| Date | 2026-12-06 |
+| Date | 2026-12-06; amended 2026-12-08 (planning amendment DEC-PAM-01 to DEC-PAM-36: section 6.4 and CD-10 to CD-14) |
 | Owner | Daniel Amoako Kodua (product owner); legal and tax review required before launch |
-| Implementation phases | Phase 3B (entitlement seam and billing roles), Phase 10A (usage telemetry), Phase 14C (commerce, portal, entitlements), Phase 14E (end-to-end launch readiness) |
+| Implementation phases | Phase 3B (entitlement seam and billing roles), Phase 10A (usage telemetry), Phase 9C-1 (pre-commercial entitlements, admission and reservations for managed execution), Phase 9C-5 (provider cost ledger), Phase 14C (commerce, portal, entitlements), Phase 14E (end-to-end launch readiness) |
 | Decision record | [ADR-0010](../adr/ADR-0010-commerce-entitlements-and-billing-boundary.md) |
-| Requirements | [SRS-AF-001](../srs/SRS-AF-001.md) FR-COM-001 to FR-COM-011, NFR-COM-001, NFR-COM-002, FR-IDN-008, FR-OBS-003, CON-004, CON-015, ASM-006 |
+| Requirements | [SRS-AF-001](../srs/SRS-AF-001.md) FR-COM-001 to FR-COM-014, NFR-COM-001, NFR-COM-002, FR-IDN-008, FR-OBS-003, FR-OBS-004, FR-MEX-006, FR-MEX-008, FR-MEX-023, FR-MEX-029, CON-004, CON-015, ASM-006 |
 | Related | [Customer journey](customer-journey.md), [site map](site-map.md), [release distribution](release-distribution.md), [API conventions](../api/conventions.md), [threat model section 6.11](../security/threat-model.md#611-commerce-and-entitlements) |
 
 > No payment provider is selected, no payment account exists, and no prices are approved. Development uses sandbox fixtures only. No real charge, payment account or merchant registration happens without explicit owner authorization.
@@ -247,6 +247,16 @@ on crash:     reservations expire after a bounded time and are reconciled from u
 - A run that reaches its limit stops at the next step boundary with state `needs_attention` and a clear message; it does not retry automatically.
 - Raising a limit requires a billing administrator and is audited.
 
+### 6.4 Managed execution: entitlements before commerce, thresholds and trial compute (planning amendment, 2026-12-08)
+
+Nothing in this section is implemented. It records what the amendment requires of this plan; the mechanism is in [managed execution](../architecture/managed-execution.md) and [ADR-0020](../adr/ADR-0020-compute-profiles-admission-and-execution-authority.md).
+
+- **Entitlements exist before commerce does.** Managed execution (Phase 9C) is built before Phase 14C. It therefore uses a pre-commercial entitlement record granted by an authorized platform role through the administration API: profile classes allowed, concurrency, compute and model-token limits and an expiry. It is the same server-authoritative entitlement model as section 3, with an administrative grant as its source in place of a subscription. Phase 14C adds subscriptions as a second source; it does not replace the model.
+- **Admission enforces the limits.** A managed run starts only after a concurrency-safe admission decision that checks the entitlement, quotas and spending limits and takes a reservation (section 6.3 describes the reserve and settle pattern; FR-MEX-006, FR-MEX-008, FR-MEX-023 and FR-MEX-029). Internal use by J-Wise goes through the same path in an ordinary tenant, with no bypass (FR-ENT-006, CON-022).
+- **Trial and evaluation compute is limited (FR-COM-014).** A trial entitlement must carry hard compute and model-token limits, a concurrency limit, an expiry, rate limiting and account abuse controls, under the platform-wide ceilings. Unlimited or unrestricted recurring free managed compute is never offered. Limit values and the final Free plan are owner decisions (OD-26).
+- **Financial adjustments need approval (FR-COM-013).** Refunds, credits and entitlement overrides follow owner-set thresholds applied to single adjustments and to their aggregate per tenant and per actor over a window. Until the thresholds are approved (OD-21), no role has unrestricted authority: every adjustment needs approval, and high-risk adjustments need a genuinely independent approver.
+- **Provider cost is recorded separately from price (FR-COM-012).** A ledger attributes provider cost to run, tenant and plan and is reconciled against the provider's bill ([ADR-0022](../adr/ADR-0022-provider-cost-attribution.md)). Cost and margin are visible only to the roles the permission matrix lists. Measured cost per run is an input to pricing (CD-02); no price, margin target or cost assumption is recorded in this repository.
+
 ## 7. Seats
 
 - Seat quantity comes from the verified subscription. Assigned seats can never exceed it.
@@ -352,3 +362,8 @@ No provider is chosen. The following are candidates for evaluation only. Their a
 | CD-07 | Default spend limits per plan | Conservative defaults that the billing administrator can raise | Spend enforcement |
 | CD-08 | Tax handling and invoicing requirements | Depends on CD-01; take tax advice | Invoices |
 | CD-09 | Data retention after cancellation | Align with the retention policy (OD-08) | Deletion jobs |
+| CD-10 | Financial approval thresholds, the aggregate window and which adjustments are high-risk (OD-21) | Keep the default-restricted rule until measured volumes justify thresholds | Refund, credit and override flows |
+| CD-11 | Which plans may use which compute profile class, and the guarantees of each class (OD-23) | Decide after the 9C measurements | Plan entitlements, pricing page |
+| CD-12 | Trial and evaluation managed compute: limits, expiry and eligibility; the final Free plan (OD-26) | Small hard limits with an expiry; no recurring free managed compute | Trial flows, Free plan |
+| CD-13 | Unit of storage metering and retention defaults for workspaces and checkpoints (OD-28) | Decide with the 9C-3 measurements | Storage usage dimension |
+| CD-14 | Pre-commercial entitlement grants: who may grant them and their default limits (OD-23, OD-31) | Grant by an authorized platform role with approval by class; conservative defaults | Managed execution before Phase 14C |

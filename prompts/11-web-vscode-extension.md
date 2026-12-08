@@ -8,14 +8,14 @@
 | Title | Forge Web and VS Code extension (phase overview and exit gate) |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua, product owner, J-Wise Tech Solutions (final authority). Implementation by fresh Claude Code sessions under owner review. |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): subphase 11C (Platform Administration Console) added inside the Phase 11 gate |
 | Parent phase | None (this is the phase overview) |
-| Subphases | [11A: Shared design system and Forge Web console](11a-design-system-forge-web.md), [11B: VS Code extension](11b-vscode-extension.md) |
+| Subphases | [11A: Shared design system and Forge Web console](11a-design-system-forge-web.md), [11B: VS Code extension](11b-vscode-extension.md), [11C: Platform Administration Console](11c-platform-administration-console.md) |
 | Prerequisites | Hard: Phase 3 (identity and control plane), Phase 6 (ForgeCore, harness, CLI alpha), Phase 0A design tokens in `packages/ui`. Backbone: Phases 4, 5, 7, 8, 9 and 10 complete or their open gates recorded (the console surfaces their capabilities). |
-| Estimated session count | 11A: 4 to 6 sessions (milestones M1 to M6). 11B: 2 to 4 sessions. Gate verification: 1 session. Estimates, not commitments. |
+| Estimated session count | 11A: 4 to 6 sessions (milestones M1 to M6). 11B: 2 to 4 sessions. 11C: 3 sessions. Gate verification: 1 session. Estimates, not commitments. |
 | Environment class | Local macOS (primary, all TypeScript/React/Node work). Cloud acceptable for documentation-only reconciliation. No Linux lab work in this phase. |
 
-This file owns the Phase 11 exit gate and the shared context for 11A and 11B. Implementation happens in the subphase files. A dedicated gate-verification session uses this file after both subphases are merged.
+This file owns the Phase 11 exit gate and the shared context for 11A, 11B and 11C. Implementation happens in the subphase files. A dedicated gate-verification session uses this file after both subphases are merged.
 
 ## 2. Objective and outcome
 
@@ -50,6 +50,9 @@ flowchart TD
     P3 --> S11B
     P6 --> S11B
     S11A --> GATE["Phase 11 exit gate"]
+    S11A -->|"M1 component library"| S11C["11C: Platform Administration Console (apps/admin)"]
+    P3C["3C: administration API"] --> S11C
+    S11C --> GATE
     S11B --> GATE
     GATE --> P12["12: Forge IDE"]
     S11A -.->|"tokens and components"| P14A["14A: website integration"]
@@ -191,6 +194,7 @@ Clients create no evidence themselves. Consequential actions are recorded server
 1. 11A M1: promote tokens into the shared component library (`packages/ui`), ADR, tests.
 2. 11A M2 to M5: Forge Web shell, auth BFF, runs, approvals, diffs and artifacts, terminal and previews, backends, automations, deployments, cases, findings, organization console and audit.
 3. 11B: VS Code extension (may start after 11A M1).
+3a. 11C: Platform Administration Console (after 3C and 11A M1). A separate application; it shares the design system and nothing else with Forge Web. The organization console in 11A is the customer's own administration and is unchanged.
 4. 11A M6 and gate session: cross-surface parity suite, accessibility and UX tests, client secret scans, documentation, owner review.
 
 ## 14. Error handling, retry, concurrency and recovery (phase level)
@@ -239,6 +243,7 @@ Gate checklist (all PASS with recorded evidence, or the gate stays open):
 - [ ] Accessibility: zero serious or critical automated violations on gate views; manual keyboard and screen reader results and gaps documented against WCAG 2.2 AA.
 - [ ] UX tests: loading, empty, error, denied, unavailable, budget and approval states verified for each flow.
 - [ ] No secrets in client artifacts: scans PASS; storage review recorded.
+- [ ] Platform Administration Console (11C, DEC-PAM-10): separate origin, realm and sessions; absent from customer bundles and the reverse; per-role end-to-end suite equals the platform matrix with denied actions refused by the API; every panel backed by an implemented service or operator port, or stating "not yet available"; no fabricated operational data; accessibility and security results recorded.
 - [ ] `apps/website` unaffected except token updates; its CI PASS.
 - [ ] Docs, traceability, ADRs and handoff updated; owner review recorded.
 

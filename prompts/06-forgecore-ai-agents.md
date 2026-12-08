@@ -6,7 +6,7 @@
 | Title | ForgeCore: model gateway, ForgeHarness, ForgeMemory, ForgeIndex, ForgeTest, ForgeBrowser headless slice, CLI alpha (overview, shared context, exit gate) |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
+| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): milestone DF-1 (controlled internal dogfooding) after the phase gate |
 | Parent | Build order, CLAUDE.md section 11 |
 | Subphases | [6A](06a-model-gateway.md) model gateway; [6B](06b-forgeharness-state-machine.md) ForgeHarness loop and durable state machine; [6C](06c-forgememory-forgeindex.md) ForgeMemory and ForgeIndex; [6D](06d-forgetest-runner.md) ForgeTest; [6E](06e-forgebrowser-web-tools.md) ForgeBrowser headless slice and web tools; [6F](06f-cli-alpha-end-to-end.md) CLI alpha and end-to-end issue to PR |
 | Prerequisites | 4B (ForgeTerminal) and 5A (policy, approvals, gateway) merged; Phase 5 gate passed for Git/PR flows in 6F; 6E needs 4B and the 4C egress proxy. |
@@ -224,6 +224,20 @@ Phase 6 builds the provider gateway with Anthropic and Google adapters, streamin
 ## 17. Acceptance and definition of done (phase)
 
 All gate items checked with evidence at a recorded commit; all six subphases merged with their acceptance met; ADRs recorded; no unresolved critical finding; owner review requested. Agent output is never marketed as guaranteed correct.
+
+### Milestone DF-1: controlled internal dogfooding (after the Phase 6 gate)
+
+DF-1 is a milestone, not a subphase, and is **not** part of the Phase 6 exit gate (DEC-PAM-32, FR-ENT-006, CON-022). It is the earliest point at which AgentForge can safely assist development of AgentForge itself: the harness, policy, approvals, Git flow and evidence joins have passed the gate. Daniel confirmed its placement after the Phase 6 gate on 2026-12-08 (DEC-PAM-37); its provider credentials and budget stay open (OD-31).
+
+| Item | Rule |
+|---|---|
+| Preconditions | Phase 6 gate Verified. Daniel's recorded authorization of live provider credentials and a budget for the milestone. Without it the milestone is Blocked, not simulated |
+| Tenant | An ordinary tenant created like any customer tenant. No rule in the policy bundle, the permission matrix, the quotas or the code is keyed to that tenant or to J-Wise staff. **No unrestricted internal execution bypass exists** (class D in the platform administration record) |
+| Controls | The same task authorization, repository-scoped credentials (GitHub App installation on the AgentForge repository only), policy decision for every tool call, approvals, budgets, code review and evidence capture as a customer workload. Human review before every merge; an agent never approves its own work; branch protection and required checks are never bypassed |
+| Execution | Local or self-hosted backends first. Managed execution only after the 9C gate is Verified |
+| Scope of work | Small, reviewable tasks on feature branches, chosen by Daniel. Not the default way the repository is developed, and it does not replace Claude Code sessions |
+| Evidence | A recorded run showing the controls above, with coverage gaps stated; an inspection showing no tenant-keyed or staff-keyed rule |
+| Reporting | Results labelled "live provider" with cost; failures recorded honestly. The repository's delivery and merge policy for AgentForge development is unchanged |
 
 ## 18. Review, rollback and known limitations
 

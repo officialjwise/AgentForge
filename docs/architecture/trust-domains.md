@@ -1,7 +1,7 @@
 # Trust domains and boundaries
 
-**Status:** Initial (2026-12-06). The domains, identities and controls below are the approved design from [CLAUDE.md](../../CLAUDE.md); none of the platform components that enforce them exist yet (all **Planned**). The Phase 0A website applies the subset that is relevant to a static site.
-**Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [overview.md](overview.md), [threat model](../security/threat-model.md), [ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md), [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md), [environment matrix](../operations/environment-matrix.md)
+**Status:** Initial (2026-12-06). The domains, identities and controls below are the approved design from [CLAUDE.md](../../CLAUDE.md); none of the platform components that enforce them exist yet (all **Planned**). The Phase 0A website applies the subset that is relevant to a static site. Amended 2026-12-08 by the planning amendment of 2026-12-08 (DEC-PAM-01 to DEC-PAM-36): section 2.1 and the rows marked 3C, 9C or 11C describe **Planned** design only.
+**Related:** [ARCHITECTURE.md](../../ARCHITECTURE.md), [overview.md](overview.md), [threat model](../security/threat-model.md), [ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md), [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md), [environment matrix](../operations/environment-matrix.md), [platform administration](../security/platform-administration.md), [managed execution](managed-execution.md)
 
 ## 1. Why trust domains
 
@@ -22,6 +22,23 @@ Domain rules:
 2. Nothing in the execution domain holds credentials that are valid outside its run, tenant and purpose.
 3. No identity that can deploy or administer the platform can modify or delete evidence.
 4. Tenant boundaries cut across every domain: a tenant's runs, data, credentials and evidence are isolated from other tenants in all four.
+
+### 2.1 Administration plane and managed workers (planning amendment, 2026-12-08)
+
+The amendment adds no fifth trust domain. It places two new parts inside the existing ones and gives each its own boundary (threat model TB-13, TB-14 and TB-15).
+
+| Part | Domain | Boundary | Key controls |
+|---|---|---|---|
+| Administration plane: the privileged administration entry point and the Platform Administration Console (`apps/admin`) | Production, as a separately bounded part | TB-13 (staff to administration plane) | Separate origin, staff-only realm, sessions and token audience; its own process identity, database role, network policy and secret access; phishing-resistant MFA for production staff roles; action classes A to D; no standing access to customer content ([ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md), [ADR-0017](../adr/ADR-0017-platform-identity-roles-and-privileged-access.md)) |
+| Managed workers: one ephemeral provider VM per active run | Execution | TB-14 (control plane to managed worker) | Verified enrollment, run-scoped short-lived credentials, no ambient cloud credentials, deny-by-default egress, no reassignment across tenants, teardown with residual-data checks ([ADR-0019](../adr/ADR-0019-managed-execution-isolation-and-tenancy.md)) |
+| Preview forwarding for managed workspaces | Execution | TB-15 (preview forwarding) | Scoped, authenticated forwarding on a separate origin; never public by default; no control-plane credentials |
+
+Additional domain rules:
+
+5. Platform is a scope, not a tenant: no tenant identifier, tenant role or token claim confers a platform permission, and no platform role has standing access to customer content (FR-IDN-009).
+6. A compromise of the customer entry point must not by itself give access to the administration entry point.
+7. A worker's own report is never the source of its identity, tenancy, capabilities or evidence coverage.
+
 
 ### Systems outside every domain
 
@@ -80,9 +97,14 @@ The excluded VPS node has no edges by design.
 |---|---|---|---|---|
 | Human user | People using CLI, extension, IDE, Forge Web, customer portal | OIDC identity provider (ForgeIdentity), with MFA and SSO where configured | Short-lived access tokens, refresh with rotation; organization, project, environment and case roles | Be inferred from a client claim or payload |
 | Organization administrator | Customer administrators | ForgeIdentity roles | Administrative scope within one tenant | Modify or delete evidence; approve their own high-risk change where independent review is required |
+| Platform principal (staff), Planned 3C | J-Wise staff holding one or more of the nine platform roles | Staff-only realm, separate from the customer realm; phishing-resistant MFA for production roles | Short sessions with their own token audience; platform scope only; elevation is time-limited and approved by class | Read or change customer content without a delegated access grant or break-glass grant; approve their own class C action; modify or delete evidence or the administrative audit trail |
+| Delegated access grant, Planned 3C | Support staff acting on a customer's request | The customer's organization administrator, through the control plane | Scoped to named resources and actions, expiring, revocable, audited | Impersonate the customer, carry customer credentials or outlive its expiry |
+| Break-glass grant, Planned 3C | An authorized platform role in an emergency | An independent approver (class C) | Narrow scope, short provisional maximum duration with no automatic renewal (OD-19); customer notified unless a documented legal delay applies | Give general database access, unrestricted credentials, evidence modification or unscoped content |
+| Recovery trust anchor, Planned 3C | Recovery of platform ownership when no eligible administrator remains | Held outside the application and outside the cloud account it recovers; custody approved by the owner before production (OD-18) and not recorded in this repository | One use per recovery, after a waiting period and notification | Act as a standing or unrestricted master credential |
 | Service identity | Each platform service | Workload identity (mTLS or OIDC client credentials) | Per service, rotated | Act for a tenant without a tenant-bound request context |
 | Agent run grant | ForgeHarness and specialized agents | Control plane after a policy decision | Per run, step and tenant, short-lived, listing allowed tools, paths, resources and budgets | Elevate itself or another agent; outlive its run |
 | Backend enrollment identity | Remote VM or server backends, managed sandboxes | Enrollment through ForgeRuntime with mutual authentication | Per backend, certificate rotation | Be trusted from a URL alone; submit events for another tenant |
+| Managed worker identity, Planned 9C | Each ephemeral managed worker VM | Enrollment verified against provider facts, bound to one run and tenant | The life of one run; short-lived run-scoped credentials from the secret broker | Be accepted on a self-reported identity or capability; be reused for another tenant; hold ambient cloud credentials |
 | Collector identity | ForgeSensor instances | Enrollment, mTLS, enrolled signing key | Per collector, rotated, revocable, historical verification supported | Have its keys stored in the evidence database |
 | GitHub App installation | Git and GitHub MCP server | GitHub App with repository-specific permissions | Short-lived installation tokens | Approve its own PRs, bypass branch protection or force-push by default |
 | CI workload identity | GitHub Actions deployments (Phase 9) | Cloud OIDC federation | Short-lived, environment-scoped | Hold long-lived cloud keys |
@@ -98,8 +120,12 @@ The excluded VPS node has no edges by design.
 | From | To | What crosses | Mechanism and controls | Recorded as |
 |---|---|---|---|---|
 | Client | Control plane | User requests | TLS, OIDC with PKCE, server-side authorization on every request, correlation ID; client claims are never trusted | Audit log, correlation ID |
+| Staff client (`apps/admin`), Planned 11C | Administration entry point, Planned 3C | Administrative requests | Separate origin and staff realm, restricted network path (private network or identity-aware access, OD-20; not an IP allowlist alone), server-side authorization and action class on every request | Administrative audit record (tamper-evident), correlation ID |
+| Administration plane | Customer resources | Support and emergency access | Delegated access grant or break-glass grant only; never a broad credential or impersonation | Grant, use and revocation records; customer notification |
 | Control plane | Model provider | Minimized context, plans, tool schemas | Policy-approved provider and model profile, redaction, no secrets, visible and approved fallback (especially to a different provider), budgets and timeouts | Model ID, provider, run and step IDs, token usage, hashes of inputs and outputs where approved |
 | Control plane | Execution | Run specification, capability grant, workspace configuration | Deterministic policy decision first; short-lived grant; secret broker instead of raw credentials | Policy decision ID, approval ID, run and attempt IDs |
+| Control plane | Managed worker, Planned 9C | Admitted run, lease with fencing token, run-scoped credentials | Admission and reservation first; verified enrollment; a lost lease is reconciled, never replayed blindly; no exactly-once claim | Admission decision, reservation, lease and placement records |
+| Managed worker | Evidence, Planned 9C | Sensor and tool records | Authenticated ingestion; treated as untrusted until acknowledged; teardown waits for acknowledgment or records the loss; coverage reported in six dimensions | Evidence records, coverage report, acknowledgment |
 | Execution | Control plane | Tool results, bounded output, artifact references | Size limits, schema validation; content treated as untrusted data, including prompt injection | Tool call record with exit status, duration, truncation flag |
 | Execution | External network | Package downloads, authorized web fetches, preview traffic | Deny-by-default egress, approved destinations, SSRF protection on redirects and DNS resolution | Egress decisions and denials |
 | Execution and control plane | Evidence | Sensor events, tool, approval and decision records | Authenticated ingestion, tenant derived from identity, signature verification, schema validation | Evidence records with hashes and signatures |
@@ -122,6 +148,7 @@ The excluded VPS node has no edges by design.
 | Claude Code on the web | Development | No credentials, no privileged or kernel tests, cannot reach the lab |
 | GitHub Actions hosted runners | Development (CI for AgentForge) | Least-privilege tokens; compile-only Linux jobs; no privileged live kernel tests |
 | AWS (Phase 9 onward, with approval) | Separate accounts for control, execution, production and evidence | Enterprise target; separate evidence account and KMS keys |
+| Managed execution environments (Phase 9C, each with its own owner approval) | Execution, in an account separate from control, production and evidence | None exists or is approved (CON-021, OD-22); region open (OD-09) |
 | Hostinger KVM 4 (Coolify) | None | Excluded |
 
 ## 7. Residual risks
@@ -138,6 +165,9 @@ These risks remain after the planned controls. They are stated so that reports a
 | Data exposure to model providers | Prompts leave AgentForge's control | Minimization, redaction, approved providers, no secrets, auditable fallback |
 | Prompt injection through repository content, web pages or tool output | Models cannot reliably ignore embedded instructions | Policy decisions independent of the model; approvals bound to exact actions; content handled as data |
 | Insider abuse by an administrator | Administrators hold broad platform rights | Separation of duties, audited reads, Object Lock retention, evidence writers separate from administrators |
+| Single-operator mode is not dual control (R-14) | One person may hold the roles that would otherwise check each other | Class B delay, out-of-band notification, cancellation and retrospective review; class C never self-approved; the mode is temporary and never returns automatically |
+| Provider hypervisor trust (R-15); root on a worker VM or a compromised worker kernel (R-19) | Managed workers run on a provider's hypervisor, and the collector runs inside the guest it observes | One VM per run, no cross-tenant reuse, source trust reported as `guest_observed`, independent corroboration; no attestation claimed until a mechanism is validated (OD-30) |
+| Spending is not bounded in real time (R-16); bounded collection on workers (R-17); a hash chain does not stop a privileged rewrite before anchoring (R-18) | Provider billing lags, buffers are finite, and anchoring is periodic | Reservations before work and reconciliation after; loss counted and reported; external anchoring and outbox reconciliation ([threat model section 8](../security/threat-model.md#8-residual-risks)) |
 | Clock skew and missing timestamps | Hosts and providers have independent clocks | Multiple timestamps with uncertainty, partial ordering, no global ordering assumption |
 | Weaker guarantees in the local dev vault | No Object Lock or separate account locally | Labeled explicitly as a development vault; never presented as production-grade custody |
 | Supply-chain compromise | Dependencies and toolchains are external | Pinned versions, lockfiles, SBOM, signatures and provenance, dependency review |
@@ -155,3 +185,5 @@ Legal admissibility and perfect attribution are never claimed. The platform supp
 | Isolation technology for hostile code (VM, microVM or hardened sandbox) | Phase 4C and an ADR, after validation in an approved environment |
 | Identity provider (Keycloak or another approved OIDC provider) | Phase 3B |
 | AWS account structure, region and retention periods | Phase 9, owner approval |
+| Administration access mechanism and staff realm hosting (OD-20); single-operator, recovery and break-glass values (OD-17 to OD-19) | Phase 3C and Phase 11C, owner approval |
+| Paid environments for managed execution (OD-22); same-tenant sharing, reuse, warm capacity and overcommit (OD-24); attestation mechanism (OD-30) | Phase 9C, owner approval per environment |

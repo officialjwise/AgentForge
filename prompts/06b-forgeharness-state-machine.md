@@ -6,7 +6,7 @@
 | Title | ForgeHarness: owned, provider-independent agent loop with a typed durable state machine, tool registry and dispatch, approval suspension, budgets, checkpoints, crash recovery and live event streaming |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
+| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): run and workspace operator port |
 | Parent phase | [Phase 6 overview and exit gate](06-forgecore-ai-agents.md) |
 | Prerequisites | 6A merged; 4B merged (jobs, PTYs, cancellation); 5A merged (decisions, approvals, execution grants, MCP gateway invocation API); 5C filesystem and build servers merged (tool backends); Phase 3 gate (identity, tenancy, outbox, SSE conventions). |
 | Estimated sessions | 3 (1: domain model, state machine, persistence, leases, task API; 2: loop, tool registry and dispatch, policy and approvals, budgets, events and SSE; 3: crash injection and reconciliation, pause, resume, cancel, verification phase, hardening) |
@@ -177,6 +177,7 @@ Functional:
 | 6B-F22 | API (control plane): `POST /v1/tasks` (Idempotency-Key required), `GET /v1/tasks/{id}`, `GET /v1/runs/{id}`, `POST /v1/runs/{id}/pause`, `/resume`, `/cancel`, `/budget` (extend, audited, permission-checked), `/answer` (reply to `ask_user`), `GET /v1/runs/{id}/steps` (cursor pagination), `GET /v1/runs/{id}/events` (SSE with `Last-Event-ID` resume and a JSON fallback `?after_seq=`), `GET /v1/runs/{id}/diff`. Authorization through the 3B permission matrix; cross-tenant access returns `404`. |
 | 6B-F23 | Plans: the run plan is a versioned structured document (items with ID, description, status, related requirement IDs); updates create new revisions; the current plan is included in each model turn's context. |
 | 6B-F24 | Temporal ADR: document whether the PostgreSQL-backed loop suffices for Phase 6 (default) and the criteria that would justify Temporal later (for example multi-day workflows or cross-service sagas in Phases 7 and 10), keeping Temporal workflow history distinct from forensic evidence if adopted. |
+| 6B-F25 | Run and workspace operator port through the 3C administration entry point: authorized platform roles inspect operational metadata (state, durations, attempt lineage, resource usage, error codes), cancel a run or quarantine a workspace with a reason. The port returns no messages, prompts, tool arguments, outputs or file content (FR-ADM-022, FR-ADM-008). |
 
 Nonfunctional:
 
@@ -327,7 +328,7 @@ CI: harness unit, property and integration jobs; crash matrix job (may run night
 
 ## 17. Acceptance criteria and definition of done
 
-- [ ] 6B-F01 to 6B-F24 implemented with tests; 6B-N01 to 6B-N08 measured with actual results recorded.
+- [ ] 6B-F01 to 6B-F25 implemented with tests; 6B-N01 to 6B-N08 measured with actual results recorded.
 - [ ] Crash matrix: zero duplicate mutations across all combinations.
 - [ ] Unknown outcomes never re-executed automatically; `needs_attention` with clear description.
 - [ ] Completion only after deterministic verification; `none_declared` visibly flagged.

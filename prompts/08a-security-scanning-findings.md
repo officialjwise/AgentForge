@@ -10,7 +10,7 @@
 | Title | Scanning adapters, findings, detection rules |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): security operations and evidence coverage operator views; abuse signals for managed compute |
 | Parent phase | 8, read [08-forgeshield-investigation.md](08-forgeshield-investigation.md) first |
 | Prerequisites | Phase 2 (evidence envelope, ingestion, graph); 5A policy and approvals; 5B GitHub App installations (repository authorization); 5C build/test and evidence connectors; 4A to 4C isolated workspaces with egress control; 3B RBAC; 7B security role registered |
 | Estimated sessions | 2 to 3 (session 1: contracts, adapter interface, runner, dependency and secret adapters, findings and triage; session 2: static and container adapters, SBOM and license inventory, rules engine, alerts, queue; session 3 if needed: response-action proposals, hardening, docs) |
@@ -130,6 +130,8 @@ flowchart TD
 | 8A-F12 | FR-SHD | Security review queue: assignment, acknowledgement, dismissal as false positive with reason, escalation to case (8B) |
 | 8A-F13 | FR-SHD | Response-action proposals with evidence preservation plan; execution only after scoped 5A approval bound to exact action, target, environment, expiry and nonce; only reversible, non-destructive actions on AgentForge-owned resources are executable in 8A; others are `capability_unavailable` |
 | 8A-F14 | FR-CLI | `forge shield scan`, `forge findings list|show|triage`, `forge suppressions create|list`, `forge alerts list|ack|dismiss|escalate`, `forge rules list|show` |
+| 8A-F15 | FR-ADM | Security incident and abuse queue for the Security Administrator role through the 3C administration entry point: platform-level detections, containment state and review decisions as operational metadata; containment is a class A protective control and its reversal is governed (FR-ADM-023). Abuse of managed compute is classified only from several combined signals, never one heuristic; the signals and thresholds are an owner decision (OD-29) and are consumed by 9C-5 (FR-MEX-027) |
+| 8A-F16 | FR-ADM | Evidence coverage operator view: coverage by backend and verification results as counts and states for authorized platform roles, with the six coverage values kept separate; no evidence content (FR-ADM-024, Should) |
 
 | Key | Area | Nonfunctional requirement (verifiable) |
 |---|---|---|

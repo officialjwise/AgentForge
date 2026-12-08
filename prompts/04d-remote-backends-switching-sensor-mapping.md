@@ -6,7 +6,7 @@
 | Title | Self-hosted VM/remote and managed sandbox backends, enrollment, capability reporting, switching, ForgeSensor workload mapping |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
+| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): tenancy verification and placement invariant; coverage mapped to six independent values; backend operator port; the real managed fleet is Phase 9C |
 | Parent phase | [Phase 4 overview and exit gate](04-forgeruntime.md) |
 | Prerequisites | 4C merged. 1D merged (workload attribution, cgroup allowlist interface, transport) for live sensor mapping; 2B ingestion contract for mapping records. Without 1D the live mapping part is Blocked. |
 | Estimated sessions | 2 to 3 (1: enrollment PKI, worker-initiated mTLS, capability verification, managed double; 2: switching, migration with lineage, disconnect reconciliation; 3: lab remote-backend and sensor-mapping validation) |
@@ -25,7 +25,7 @@
 When 4D is done:
 
 - Remote workers (self-hosted VM or server) enroll with a one-time token, generate their own key pair, receive a short-lived client certificate, and connect outbound to the broker over mutually authenticated TLS. The control plane never dials tenant-supplied addresses to reach workers.
-- Capability reports from remote workers are recorded as self-reported until the broker verifies security-relevant capabilities with probe jobs; untrusted runs are scheduled only on backends with verified isolation.
+- Capability reports from remote workers are recorded as self-reported until the broker verifies security-relevant capabilities with probe jobs; untrusted runs are scheduled only on backends with verified isolation. Placement invariant (CON-020, FR-MEX-003): runs of different tenants never execute under the same kernel at the same time unless a boundary reported and verified as `vm` or `microvm` separates them; a self-reported image digest or capability is never accepted as verification.
 - A managed cloud sandbox adapter contract (short-lived identity, provider API lifecycle, capability reporting) exists with a test double covering failure modes; no provider is integrated.
 - Backend switching changes the project's default backend for new runs only, preserves project context, never silently migrates running tasks, and never copies secrets or workspaces. Explicit migration checkpoints a run, transfers a hashed workspace snapshot, verifies hashes, preserves the run ID and creates a new attempt with lineage; secrets are re-brokered at the destination.
 - Disconnect is distinct from cancel and terminate; status reconciliation, idle TTL, usage records for later quota and billing cleanup, certificate rotation and revocation work.
@@ -175,7 +175,7 @@ Functional:
 | 4D-F04 | Workers dial out; the broker never connects to tenant-supplied worker addresses. |
 | 4D-F05 | Every event is accepted only if the run and attempt are assigned to the connected backend identity and tenant, and `seq` is the next expected value (gaps recorded, duplicates ignored idempotently); mismatches are rejected, logged as security events and counted; repeated violations quarantine the backend. |
 | 4D-F06 | Capability statuses carry `verified_by` (`self_report`, `broker_probe`, `lab_test`). Untrusted runs require `isolation_level` and egress capabilities verified by probe; self-report alone never satisfies them. |
-| 4D-F07 | Managed sandbox contract: provider adapter interface (create sandbox with short-lived identity, status, exec via worker in sandbox, destroy, quotas) and `managedfake` double with failure modes: slow start, quota exceeded, identity expired mid-run, provider 5xx, lost sandbox. |
+| 4D-F07 | Managed sandbox contract: provider adapter interface (create sandbox with short-lived identity, status, exec via worker in sandbox, destroy, quotas) and `managedfake` double with failure modes: slow start, quota exceeded, identity expired mid-run, provider 5xx, lost sandbox. The double reports `tenancy`, architecture and profile support like a real backend. This subphase delivers the contract and the double only; the real fleet is [Phase 9C](09c-managed-cloud-execution-fleet.md), and managed execution is reported as not available until the 9C gate is Verified (FR-MEX-031). |
 | 4D-F08 | Switching: `POST /v1/projects/{id}/backend` sets the default for new runs; running runs stay on their backend; the response lists active runs left in place; an audit and outbox event is written. |
 | 4D-F09 | Explicit migration (`run.migrate` permission and policy decision): quiesce the run at a safe point (processes stopped through ForgeTerminal), produce a deterministic workspace snapshot (sorted tar, normalized metadata) with a manifest of per-file SHA-256 and a manifest digest, transfer as an artifact, verify at the destination, start a new attempt with `parent_attempt_id` and `migration_id`; the run ID is unchanged; secrets are not transferred and are re-granted at the destination by policy; tampered snapshots are rejected. |
 | 4D-F10 | No automatic failover: backend loss puts runs into `lost` then reconciliation; if unresolved, `unknown_outcome` for upstream decision. |
@@ -184,7 +184,9 @@ Functional:
 | 4D-F13 | Broker-initiated outbound calls (managed provider APIs only) go through the SSRF-safe dialer with a configured host allowlist; tenant-supplied URLs are validated (HTTPS only, resolved IP checks, no redirects) and managed backends cannot reach private networks. |
 | 4D-F14 | Workload mapping record per run attempt on Linux Docker backends: tenant, run, attempt, workspace, backend, host collector ID (from sensor enrollment), boot ID, container ID, cgroup v2 path and cgroup ID, PID namespace inode, init PID with start time, start and end times, mapping method `runtime_assigned`; submitted to ingestion as evidence. |
 | 4D-F15 | The broker publishes the cgroup allowlist for authorized workloads to the sensor through the 1D interface; sensor scope never includes unauthorized workloads; removal on run end. |
-| 4D-F16 | Coverage per backend and per run: sensor `available`, `partial` (for example gVisor), `unsupported` (macOS local, managed double), `offline` or `not_verified`; included in run evidence and capability reports. |
+| 4D-F16 | Coverage per backend and per run: sensor `available`, `partial` (for example gVisor), `unsupported` (macOS local, managed double), `offline` or `not_verified`; included in run evidence and capability reports. The contract carries these as two of six independent coverage values ([ADR-0021](../docs/adr/ADR-0021-sensor-placement-and-coverage-reporting.md), FR-MEX-016): declared capability coverage per capability (`available`, `missing`, `unsupported`, `not_verified`; `partial` is expressed by the per-capability values) and collector operational health (`healthy`, `degraded`, `offline`, `unknown`). The fields for record completeness, source trust, cryptographic integrity and attribution confidence exist in the contract from 4D and are reported as `unknown`, `unverified` or `pending` until the phases that produce them (1D, 2B, 2C, 9C-4). No consumer collapses the six values into one grade. |
+| 4D-F17 | Tenancy and architecture verification: the broker verifies `tenancy` and architecture with probe jobs or provider metadata, never from the worker's own report; unverified values are treated as unsupported for multi-tenant placement, and the placement invariant is enforced with a test that attempts a violating placement (FR-RUN-009, FR-MEX-003). |
+| 4D-F18 | Backend operator port for the Infrastructure Administrator role: registered backends with capability and coverage reports, enrollment approval and revocation; operational metadata only, through the 3C administration entry point (FR-ADM-021). Fleet pools, cordon, drain and ceilings are added in 9C-5. |
 
 Nonfunctional:
 
@@ -276,7 +278,7 @@ CI: unit and loopback integration suites, protobuf breaking check. Docs: `docs/o
 
 ## 18. Acceptance criteria and definition of done
 
-- [ ] 4D-F01 to 4D-F16 implemented and tested; 4D-N01 to 4D-N07 measured with environment labels.
+- [ ] 4D-F01 to 4D-F18 implemented and tested; 4D-N01 to 4D-N07 measured with environment labels.
 - [ ] Remote worker in the lab enrolled with mTLS and passed the contract suite at a recorded commit.
 - [ ] Switching and migration scenarios pass, including tamper rejection and no silent migration.
 - [ ] Live sensor mapping PASS in the lab, or BLOCKED with the exact missing prerequisite (for example 1D not merged).

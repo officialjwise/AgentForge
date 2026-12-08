@@ -6,7 +6,7 @@
 | Title | Provider-neutral model gateway in Python with official Anthropic and Google Gen AI SDK adapters, streaming, tool calls, structured output, budgets, visible fallback and invocation records |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
+| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): versioned activation port and emergency model disable for platform administration |
 | Parent phase | [Phase 6 overview and exit gate](06-forgecore-ai-agents.md) |
 | Prerequisites | Phase 3 gate (tenancy, entitlements and limits, outbox); 5A merged (policy decisions for provider selection and cross-provider fallback); 4B merged (phase prerequisite; not used directly here). |
 | Estimated sessions | 2 (1: contracts, uv workspace, mock provider, Anthropic adapter, budgets; 2: Gemini adapter, structured output, fallback, records, redaction, catalog verification tooling) |
@@ -166,6 +166,8 @@ Functional:
 | 6A-F20 | Invocation records: one record per invocation and per provider attempt with fields in section 9; emitted to the outbox as `model.invocation.completed` or `model.invocation.failed`; payload content is not included, only hashes, counts and identifiers. |
 | 6A-F21 | Mock provider: scripted from YAML or JSONL fixtures matched by profile and request features; supports text, tool calls (including malformed JSON), usage, every finish reason, every error code with `retry_after`, mid-stream disconnect, slow first token, and injection-following behavior (used by later adversarial tests). Deterministic: same script and request produce byte-identical normalized event sequences. Records every received request (redacted) for assertions. |
 | 6A-F22 | Prompt and tool schema versioning: requests carry `prompt_template_ids` with versions and SHA-256, and the tool schema set hash; both are recorded. Templates themselves live with their owners (6B, 6C). |
+| 6A-F23 | Activation port for the AI Operations Administrator role through the 3C administration entry point: stage to a scope, activate, disable and roll back **approved, versioned** model, provider and routing-profile configurations; every change records version, content hash, actor, reason and approval. Nothing is edited in place. Activating a provider that changes where data flows is class C with the Security Administrator as an approver; a non-broadening activation is class B ([ADR-0018](../docs/adr/ADR-0018-platform-configuration-and-versioned-activation.md), FR-ADM-019). |
+| 6A-F24 | Emergency disable of a model, provider or routing profile, registered as a class A protective control in the 3C framework: takes effect for new invocations at once, with reason and audit; in-flight invocations finish or fail with a typed error; re-enabling is a governed reversal (FR-ADM-028). |
 
 Nonfunctional:
 
@@ -323,7 +325,7 @@ CI: Python job (uv sync frozen, Ruff, type check, unit, conformance, security su
 
 ## 17. Acceptance criteria and definition of done
 
-- [ ] 6A-F01 to 6A-F22 implemented with tests; 6A-N01 to 6A-N07 measured and recorded with actual numbers.
+- [ ] 6A-F01 to 6A-F24 implemented with tests; 6A-N01 to 6A-N07 measured and recorded with actual numbers.
 - [ ] Both adapters and the mock pass the conformance suite; SDK versions pinned and licenses recorded.
 - [ ] Catalog and price entries each cite an official source and date, or are absent; no values from memory.
 - [ ] Fallback impossible without a policy decision and a visible event (tests).

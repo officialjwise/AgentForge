@@ -10,7 +10,7 @@
 | Title | Specialized agents with separate permissions |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): agent manifest activation port; configuration-proposal workflow to be evaluated |
 | Parent phase | 7, read [07-software-engineering-lifecycle.md](07-software-engineering-lifecycle.md) first |
 | Prerequisites | 7A merged; Phase 6 (6A gateway with mock provider, 6B harness and capability grants, 6C memory and index, 6D ForgeTest, 6F CLI); 5A policy service; 5B Git/GitHub connector; 3B service identities and RBAC; 4A to 4C runtime workspaces |
 | Estimated sessions | 2 to 3 (session 1: role model, grant compiler, enforcement wiring, permission matrix; session 2: coordinator and fan-out, separation of duties, reviewer and QA flows; session 3: role outputs, evaluations, hardening) |
@@ -146,6 +146,8 @@ Role authority (CLAUDE.md section 5, refined into enforceable grants):
 | 7B-F09 | FR-AGT | Role outputs validated against output schemas before artifact creation; invalid output becomes a failed step with the validation error, never a partially stored artifact |
 | 7B-F10 | FR-AGT | Role model profiles resolved through the 6A gateway profiles; provider fallback visible and policy-approved |
 | 7B-F11 | FR-CLI | `forge agents roles list`, `forge agents roles show <role>`, `forge run start --role <role>`, `forge run tree <run-id>`, `forge run cancel <run-id>` |
+| 7B-F12 | FR-ADM | Manifest activation port for the AI Operations Administrator role through the 3C administration entry point: stage, activate and roll back approved, versioned agent manifests and prompts; no in-place edit; an agent version that widens tool permissions is class C with the Security Administrator as an approver (FR-ADM-020, [ADR-0018](../docs/adr/ADR-0018-platform-configuration-and-versioned-activation.md)) |
+| 7B-F13 | FR-ADM | Evaluate, with this subphase's real evaluation suites, a governed configuration-proposal workflow in which staff draft a change that then passes the same review, tests and evaluation as any version before it can be activated; record the recommendation and surface OD-33 to Daniel. Build it only if Daniel approves (FR-ADM-027, Should) |
 
 Separation-of-duties rules:
 

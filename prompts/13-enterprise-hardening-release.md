@@ -8,7 +8,7 @@
 | Title | Enterprise hardening, reliability, private distribution, pilot and staged release |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua, product owner, J-Wise Tech Solutions (final authority; risk acceptance, pilot participants, budgets and any release are owner decisions). Implementation by Claude Code sessions under owner review. |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): M9 is hardening and verification of the administration surface built in 3C and 11C; M11 pilot scope for managed execution |
 | Parent phase | None. Phase 13 is a single file structured into twelve ordered milestones (M1 to M12). |
 | Prerequisites | All prior phases (0A to 12) implemented with their gates recorded; at minimum Phases 3 to 12 gates PASS or their open items explicitly listed as blockers for the milestones that need them. AWS testbed and staging from Phase 9B with an owner-approved budget for any milestone that uses AWS. |
 | Estimated session count | 12 to 20 sessions, typically one or two per milestone. Estimate, not a commitment. |
@@ -44,7 +44,7 @@ Outcome when Phase 13 is done:
 | M6 | Tenant isolation | Cross-tenant test matrix results | M2, M3 findings |
 | M7 | SLOs after measurement | SLIs, SLOs, error budgets, alerts | M1, M5 |
 | M8 | Retention and quotas | Enforced policies, deletion and quota tests | M6 |
-| M9 | Admin controls | Organization and operator admin controls with tests | M6, M8 |
+| M9 | Admin controls | Organization admin controls with tests; hardening and verification of the platform administration surface built in 3C and 11C | M6, M8 |
 | M10 | Runbooks | Runbook set, drills | M5, M7, M9 |
 | M11 | Private distribution and pilot | Pilot plan, private builds, pilot results | M1 to M10 |
 | M12 | Staged release with rollback | Executed staged rollout and rollback drill, exit gate evidence | M11 |
@@ -214,7 +214,7 @@ Map to concrete IDs in `ENT`, `SEC`, `PRV`, `OBS`, `REL` and the affected compon
 | 13-R06 | Zero cross-tenant reads or writes across the full isolation matrix; denials audited | M6 suite |
 | 13-R07 | SLIs and SLOs with error budgets derived from measurement; RPO and RTO stated as measured values from drills; no SLA claims | M7 document |
 | 13-R08 | Tenant-configurable retention within platform bounds, legal hold precedence, verified deletion, quota enforcement without races | M8 tests |
-| 13-R09 | Admin controls with separation of duties and full audit; operator access least-privilege with break-glass | M9 tests |
+| 13-R09 | Admin controls with separation of duties and full audit; platform administration (3C API, 11C console) hardened and verified: least privilege, action classes, delegated access and break-glass, administration boundary penetration-tested | M9 tests |
 | 13-R10 | Runbooks for defined incident classes; critical runbooks drilled | M10 drill records |
 | 13-R11 | Private distribution and pilot executed under owner approval with predefined success criteria | M11 results |
 | 13-R12 | Staged release with health gates and an executed rollback drill | M12 evidence |
@@ -333,10 +333,10 @@ Acceptance: policies documented and enforced; tests PASS.
 ### M9: Admin controls
 
 1. Organization admin: SSO and OIDC configuration, MFA enforcement, service accounts with scoped, rotating credentials, RBAC/ABAC policy management with simulation, organization, project, environment and case roles, audit export, retention and quota settings, allowed models and fallback policy, bring-your-own-key profiles where approved, egress and MCP allowlists, backend enrollment approvals, session policies. SCIM only if required (record the decision).
-2. Operator (J-Wise internal) admin surface: least privilege, break-glass with audit and customer-visible records where applicable, support access only with consent; hooks for release metadata, support and billing reconciliation used in Phase 14.
+2. Platform administration surface: **not built here.** The administration API is Phase 3C and the console (`apps/admin`) is Phase 11C. M9 hardens and verifies them: re-run the 3C and 11C suites at the release candidate; penetration-test the administration boundary in the authorized lab (customer-API compromise containment, realm and audience confusion, step-up, approval bypass, delegated access and break-glass misuse, export leakage); review every platform grant and every single-operator decision recorded so far; decide and deploy the production access mechanism (OD-20) only with owner approval; confirm whether single-operator mode is still in force and record Daniel's acceptance of residual risk R-14 if it is. Phase 14 adds its panels (support, billing reconciliation, release metadata) to the existing console.
 3. Tests: escalation attempts, separation of duties (an org admin cannot read case evidence without a case role), audit completeness.
 
-Acceptance: controls implemented in Forge Web and APIs with tests PASS.
+Acceptance: organization controls implemented in Forge Web and APIs with tests PASS; platform administration suites PASS at the release candidate, the boundary penetration test has no unresolved critical or high finding, and the grant and single-operator reviews are recorded.
 
 ### M10: Runbooks
 
@@ -351,6 +351,7 @@ Acceptance: runbooks reviewed; drill records with outcomes and follow-ups.
 1. Pilot plan: owner-approved participants (personal data stays out of the repository; reference pilot IDs only), pilot agreement (owner and legal), environment (owner-approved managed pilot scope or pilot-hosted), data handling (non-production repositories, consent), support channel, predefined success and exit criteria based on measurable outcomes, incident handling.
 2. Private distribution of Forge IDE, extension and CLI through the internal or pilot channel from 12C; no public channel.
 3. Run the pilot; collect results honestly, including failures.
+4. Managed cloud execution in the pilot (DEC-PAM-11): include it only if the [Phase 9C](09c-managed-cloud-execution-fleet.md) gate is Verified (fleet, security boundaries, evidence handling, cost controls and operational gates) and Daniel approves the pilot's entitlements and spending limits, which are enforced by the 9C-1 pre-commercial entitlements without checkout. Otherwise the pilot proceeds on local and self-hosted execution, the pilot records state managed execution as not yet available, and FR-ENT-005 stays open; it is not reduced and nothing is represented as commercially available.
 
 Acceptance: pilot results recorded against predefined criteria; incidents handled through runbooks.
 

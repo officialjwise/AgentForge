@@ -2,7 +2,7 @@
 
 **Status:** Target architecture approved in [CLAUDE.md](CLAUDE.md) Revision 2.0. Only the public website (`apps/website`) and design tokens (`packages/ui`) are being implemented (Phase 0A, In progress). Every other component on this page is **Planned**.
 **Owner:** J-Wise Tech Solutions (product owner: Daniel Amoako Kodua)
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-08 (planning amendment of 2026-12-08 (DEC-PAM-01 to DEC-PAM-36): platform administration and managed cloud execution added as Planned design; the status line above predates Phases 0B to 1C, see [docs/planning/implementation-status.md](docs/planning/implementation-status.md) for current status)
 
 This is the top-level entry point to the AgentForge architecture. It summarizes the planes, trust domains, module boundaries, dependency rules, communication patterns, data ownership and tenancy model, and links to the detailed documents. When this page and [CLAUDE.md](CLAUDE.md) disagree, CLAUDE.md wins until the difference is resolved through an ADR.
 
@@ -36,6 +36,8 @@ The platform separates four trust domains. Details, identities, crossings and re
 | Evidence | Ingestion, evidence store and vault, custody records, signing and verification keys | Be writable by deployment or administration identities; allow AI agents to mutate or delete evidence |
 
 The existing Hostinger KVM 4 server running Coolify is not a general AgentForge trust domain. DEC-OPS-01 permits only the public website in an isolated Coolify application. Platform/backend workloads, customer data, privileged execution and security testing remain excluded; the website receives no Docker socket, host mounts, unrelated volumes, databases or cross-application access (see [environment matrix](docs/operations/environment-matrix.md)).
+
+The planning amendment of 2026-12-08 adds no fifth domain. The administration plane (the privileged administration entry point and the Platform Administration Console, `apps/admin`) is a separately bounded part of the production domain, and managed workers (one ephemeral provider VM per active run) belong to the execution domain. Their boundaries, identities and residual risks are in [docs/architecture/trust-domains.md](docs/architecture/trust-domains.md) section 2.1. Both are **Planned**.
 
 ## 4. Logical architecture
 
@@ -126,7 +128,9 @@ The approved modules and their default implementations are defined in CLAUDE.md 
 | ForgeDeploy | Execution | Builds, artifact registry, promotions, change plans, rollback | Approval decisions (consumes them) | Go, Terraform, GitHub Actions, Argo CD with Kubernetes |
 | ForgeShield | Control and execution | Security policy rules and scans, runtime alerts, authorized incident actions | Destructive containment without approval | C++/Go/Python, approved scanners through adapters |
 | ForgeObserve | Telemetry | Traces, metrics, diagnostics, availability, usage telemetry | Forensic evidence | OpenTelemetry, Prometheus, Grafana |
-| Interfaces | Clients | CLI, extension, IDE, Forge Web, public website, customer portal, docs site | Server-side authorization or entitlements | TypeScript, React, Next.js, Electron/Code - OSS |
+| Interfaces | Clients | CLI, extension, IDE, Forge Web, public website, customer portal, docs site, Platform Administration Console (`apps/admin`, staff only) | Server-side authorization or entitlements | TypeScript, React, Next.js, Electron/Code - OSS |
+
+Two capabilities added by the planning amendment of 2026-12-08 are not new modules. **Platform administration** is a bounded part of the control plane (ForgeIdentity and the control-plane API) with its own entry point, defined in [docs/security/platform-administration.md](docs/security/platform-administration.md) and ADR-0016 to ADR-0018. **Managed cloud execution** extends ForgeRuntime (workers, workspaces, enrollment) and the control plane (admission, reservations, scheduling), defined in [docs/architecture/managed-execution.md](docs/architecture/managed-execution.md) and ADR-0019 to ADR-0022.
 
 ## 6. Dependency direction rules
 
@@ -186,6 +190,8 @@ Each dataset has exactly one owning module. Other modules read it through that m
 - **Role model:** organization, project, environment and case roles, combined with RBAC and ABAC policies, MFA, SSO and service accounts. Billing RBAC is tenant-scoped.
 - **Credentials never cross tenant boundaries.** Backends, MCP connectors and deployment credentials are scoped per tenant and per run.
 - **Local individual mode** is a single-tenant configuration of the same model, not a separate code path with weaker checks.
+- **Platform is a scope, not a tenant.** Platform staff are platform principals in a separate realm. No tenant identifier, tenant role or token claim confers a platform permission, and no platform role, including Platform Owner, has standing access to customer content; support uses consent-based delegated access grants (FR-IDN-009, Planned 3C).
+- **Managed execution tenancy.** The initial policy is one ephemeral provider VM per active run, never reassigned across tenants; a shared-kernel container is not a tenant boundary (Planned 9C).
 - **Verification:** cross-tenant isolation and a permission matrix are part of the Phase 3 exit gate and are retested in Phase 13.
 
 ## 10. Deployment views
@@ -196,12 +202,15 @@ Each dataset has exactly one owning module. Other modules read it through that m
 | Local Linux lab (`agentforge-lab`) | Linux-native compilation and authorized eBPF and isolation tests only; no persistent platform deployment |
 | AWS testbed (Phase 9, with approval) | EC2 via reviewed Terraform plan, budget alerts, idle teardown |
 | AWS enterprise target | CloudFront and WAF, load balancer, private VPC subnets, EKS (after validated isolation) or EC2 execution pools, ECR, RDS PostgreSQL, Redis as needed, NATS, Secrets Manager, workload IAM roles, CloudTrail, KMS, separate evidence account |
+| Managed execution fleet (Phase 9C, each environment with its own owner approval) | One ephemeral provider VM per active run in a separate execution account; ARM64 first; no environment exists or is approved |
 
 ## 11. Related documents
 
 - [docs/architecture/overview.md](docs/architecture/overview.md): C4-style views, planes, lifecycle and evidence flows
 - [docs/architecture/trust-domains.md](docs/architecture/trust-domains.md): trust domains, identities and residual risks
 - [docs/architecture/module-map.md](docs/architecture/module-map.md): module and sub-module map
+- [docs/architecture/managed-execution.md](docs/architecture/managed-execution.md): managed cloud execution (Planned, Phase 9C)
+- [docs/security/platform-administration.md](docs/security/platform-administration.md): platform roles, action classes and privileged access (Planned, Phases 3C and 11C)
 - [docs/adr/README.md](docs/adr/README.md): ADR index, in particular [ADR-0006 polyglot stack](docs/adr/ADR-0006-polyglot-stack.md), [ADR-0007 evidence semantics and integrity](docs/adr/ADR-0007-evidence-semantics-and-integrity.md), [ADR-0008 native Linux target and validation lab](docs/adr/ADR-0008-native-linux-target-and-validation-lab.md) and [ADR-0010 commerce, entitlements and billing boundary](docs/adr/ADR-0010-commerce-entitlements-and-billing-boundary.md)
 - [docs/security/threat-model.md](docs/security/threat-model.md): threat model
 - [docs/api/conventions.md](docs/api/conventions.md): API and event conventions

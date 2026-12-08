@@ -6,7 +6,7 @@
 | Title | Docker per-run isolation, deny-by-default egress, secret broker, quotas, gVisor evaluation |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
+| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): per-user and per-project quotas; resource limits re-verified on the managed fleet in 9C-2 |
 | Parent phase | [Phase 4 overview and exit gate](04-forgeruntime.md) |
 | Prerequisites | 4B merged (ForgeTerminal, cross-compiled lab workflow). Owner approval for Docker Engine in the lab if it is not already present. |
 | Estimated sessions | 3 (1: Docker adapter, in-container supervisor, hardening defaults, portable tests; 2: egress proxy, SSRF corpus, secret broker; 3: lab validation, quotas, cleanup, optional gVisor evaluation) |
@@ -189,7 +189,7 @@ Functional:
 | 4C-F08 | Proxy connection log per request: run, tenant, destination host, port, resolved IP, decision, bytes in and out, duration; no payloads or headers. |
 | 4C-F09 | Secret broker: `Grant(run, secret_ref, scope, ttl)` returns a short-lived credential (TTL default 15 minutes, never longer than the run's remaining timeout and the provider's maximum); delivery through a tmpfs file (mode 0400) or on demand through the supervisor socket (for example a Git credential helper); never as environment variables; registered with the redactor; revoked at run end where the provider supports revocation, otherwise left to expire and recorded. |
 | 4C-F10 | No ambient credentials: container environment is constructed from scratch; metadata addresses blocked; credential directories never mounted; tests assert absence. |
-| 4C-F11 | Quotas: per-tenant maximum concurrent runs, total memory and CPU reservations; per-run limits checked against tenant quotas before scheduling; breaches return `QUOTA_EXCEEDED`. |
+| 4C-F11 | Quotas: per-tenant maximum concurrent runs, total memory and CPU reservations, and per-user and per-project concurrency limits within the tenant quota; per-run limits checked against these quotas before scheduling; breaches return `QUOTA_EXCEEDED` naming the quota. The managed fleet's admission controller (9C-1, FR-MEX-006) reuses these checks; it does not define a second quota model. NFR-RUN-002 is verified here on a single lab host and again on real workers in 9C-2. |
 | 4C-F12 | Cleanup on success, failure, cancel, timeout and worker restart: container, internal network, per-run directories, proxy grants and credentials removed; report produced; leftovers detected by label scan on worker start. |
 | 4C-F13 | Capability report keys updated with tested status: `read_only_root`, `non_root`, `cap_drop_all`, `seccomp`, `apparmor`, `network_none`, `egress_proxy`, `secret_broker`, `mem_limit`, `cpu_limit`, `pids_limit`, `disk_quota` (likely `advisory`), `isolation_level = container`. |
 | 4C-F14 | Quarantine: on suspected escape attempt indicators (denied mount request, repeated metadata access, seccomp kills), the workspace can be moved to `quarantined` with its container stopped (not removed) for evidence review, subject to policy. |

@@ -8,9 +8,9 @@
 | Title | Public docs site, trust center, status page and support workflow |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua, product owner, J-Wise Tech Solutions. Public docs subset, trust claims, subprocessors, support commitments and status hosting are owner decisions. |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): the staff interface is the Platform Administration Console of 11C on the 3C API; support access uses the delegated-access contract |
 | Parent phase | [Phase 14 overview and exit gate](14-commercial-saas-launch.md) (also read it) |
-| Prerequisites | Phase 3 (identity, tenancy), Phase 10A (monitoring, synthetic probes), Phase 11A (component library), Phase 13 M9 (operator admin surface) and M10 (runbooks); [ADR-0012](../docs/adr/ADR-0012-public-documentation-boundary.md) |
+| Prerequisites | Phase 3 (identity, tenancy), Phase 10A (monitoring, synthetic probes), Phase 11A (component library), Phase 3C (administration API, delegated access) and Phase 11C (Platform Administration Console, `apps/admin`), hardened in Phase 13 M9; Phase 13 M10 (runbooks); [ADR-0012](../docs/adr/ADR-0012-public-documentation-boundary.md) |
 | Estimated session count | 3 to 4 (S1 docs site and projection pipeline; S2 references, examples and search; S3 trust center and status page; S4 support workflow and validation). Estimate, not a commitment. |
 | Environment class | Local macOS (primary); hosted CI for docs build, link and example checks. No Linux lab. |
 
@@ -39,7 +39,7 @@ flowchart TD
     OBS["10A monitoring and probes"] --> S3
     S3 --> S4["S4: support workflow and validation"]
     IDN["3: identity and tenancy"] --> S4
-    ADM["13 M9: operator admin surface"] --> S4
+    ADM["3C API and 11C console (hardened in 13 M9)"] --> S4
     S4 --> A14["14A wiring"]
     S4 --> E14["14E"]
 ```
@@ -50,7 +50,7 @@ Verify before starting:
 - Public OpenAPI subset: whether `packages/contracts` marks public operations (for example an `x-public` extension) or needs that marker added.
 - Capability registries for supported models (Phase 6A model gateway) and backends (Phase 4A/4D) and whether they expose a verification date.
 - 10A probes and component health metrics; incident tooling from Phase 13 M10.
-- Operator admin surface and consent model from Phase 13 M9; customer portal status from 14C (support UI lives in the portal).
+- Administration API and delegated-access contract from Phase 3C, console from Phase 11C, hardening status from Phase 13 M9; customer portal status from 14C (support UI lives in the portal).
 - Owner decisions in [docs/planning/decisions.md](../docs/planning/decisions.md): docs hosting, status page hosting, support tooling (owned module or third-party helpdesk), email notifications provider, security contact address, subprocessors list.
 
 ## 4. Mandatory reading list
@@ -110,13 +110,13 @@ flowchart LR
     PUBLISHER --> STATUS["Static status output"]
     PORTAL["Customer portal support UI"] --> SUP["Support module in control plane"]
     CONTACT["Approved anonymous contact path"] --> SUP
-    OPS["Operator console with consent-gated access"] --> SUP
+    OPS["Platform Administration Console (apps/admin) with delegated access"] --> SUP
 ```
 
 - **`apps/docs-site`** reads only `docs/public/**` (and generated references). A projection step validates front matter and boundary rules before MDX compilation; the site has no runtime dependency on authenticated APIs.
 - **Claims registry** lives under `docs/public/trust/` with public statements; internal evidence references point to private records and are stripped from the public build.
 - **Status publisher** runs separately from the main platform so the status output remains available when the platform is degraded (hosting is an owner decision; until then local or staging only). It never computes uptime without recorded data.
-- **Support module** is a bounded control-plane module (no new service unless an ADR justifies it) using Phase 3 authorization; the portal hosts customer UI; the operator console hosts staff UI.
+- **Support module** is a bounded control-plane module (no new service unless an ADR justifies it) using Phase 3 authorization; the portal hosts customer UI; the Platform Administration Console (`apps/admin`, Phase 11C) hosts staff UI as panels added by this subphase.
 
 ## 9. Functional and nonfunctional requirements
 
@@ -133,11 +133,12 @@ Map to concrete `FR-DOC-*`, `NFR-DOC-*`, `FR-OBS-*`, `FR-SEC-*`, `NFR-PRV-*` IDs
 | 14B-F07 | Trust center: pages generated from the claims registry by category (data protection, access control, evidence integrity, tenancy, subprocessors, vulnerability disclosure, availability, certifications); each statement shows its last review date; no certification claims without an independent audit report referenced internally |
 | 14B-F08 | Status page: components (website, docs, customer portal, Forge Web, API, managed execution backends, model gateway including upstream provider dependency, downloads and updates, billing), states (operational, degraded, partial outage, major outage, maintenance, no data), active and past incidents with dated updates, data freshness timestamp, "monitoring not yet operational" when no data source is live |
 | 14B-F09 | Uptime figures only when computed from recorded monitoring data over a stated window with methodology; hidden until the owner-approved minimum window of data exists |
-| 14B-F10 | Incident authoring through the operator console by on-call roles, with review before publication and immutable history of updates |
+| 14B-F10 | Incident authoring through the Platform Administration Console by on-call roles, with review before publication and immutable history of updates |
 | 14B-F11 | Support tickets: create, view, comment, close for authenticated customers in the portal; categories (technical, billing, account, security, data request); attachments with size and type limits and malware scanning hook; secret-pattern detection that warns before submission |
 | 14B-F12 | Support staff workflow: triage, assignment, internal notes, status transitions; tenant data access only through a time-bound customer consent grant, fully audited; security reports routed per [SECURITY.md](../SECURITY.md); data export and deletion requests routed to the 14C account workflow |
 | 14B-F13 | Anonymous contact path only to an approved destination with privacy notice, consent, retention statement and abuse protection; otherwise the explanatory state remains |
 | 14B-F14 | Response-time targets displayed only if owner-approved, labeled as targets, not guarantees |
+| 14B-F15 | Support access to tenant content uses only the 3C delegated-access contract: the customer issues a consent grant (purpose, resource scope, expiry) from the portal and can revoke it; the Customer Support Agent role reads under their own staff identity through the tenant-data path, read-only, validated per request; no customer credential is issued and no customer is impersonated; diagnostics bundles and support exports use fixed operational-metadata schemas (FR-ADM-012, FR-ADM-029) |
 
 | Ref | Nonfunctional requirement | Check |
 |---|---|---|
@@ -199,7 +200,7 @@ Versioning: front matter schema and claims schema carry versions; the projection
 | R | Disputed support access to tenant data | Consent grants and audit records | Audit tests |
 | I | Internal details, secrets or personal data in docs, tickets or status | Boundary checks, secret-pattern warnings, attachment scanning, redaction, least-privilege staff roles | Fixtures with canary secrets |
 | D | Search index or contact form abuse | Static search; rate limits and abuse checks on contact | Abuse tests |
-| E | Staff exceed role; customer accesses another tenant's tickets | Tenant-scoped authorization, staff roles from Phase 13 M9 | Cross-tenant tests |
+| E | Staff exceed role; customer accesses another tenant's tickets | Tenant-scoped authorization, staff roles from Phase 3C | Cross-tenant tests |
 
 Privacy: support data minimized and retained per Phase 13 M8 policy; contact submissions only with consent; no third-party scripts on docs or status pages without owner approval.
 

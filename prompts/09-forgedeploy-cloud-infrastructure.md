@@ -6,14 +6,14 @@
 
 | Field | Value |
 |---|---|
-| ID | 9 (phase overview; subphases 9A, 9B) |
+| ID | 9 (phase overview; subphases 9A, 9B; separately gated extension 9C) |
 | Title | ForgeDeploy and AWS |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): separately gated extension 9C (managed cloud execution fleet) added; it is not part of the Phase 9 exit gate |
 | Parent | Build order in [CLAUDE.md](../CLAUDE.md) section 11; [PHASE-INDEX.md](PHASE-INDEX.md) |
 | Prerequisites | Phase 3 (identity, service identities, authorization); Phase 5 (policy and approvals, GitHub App, build/test connector); 2B (evidence ingestion, vault interface, custody); Phase 7 (generated app and deployment plan artifacts); 8A (SBOM, image and IaC scanning inputs); Phase 1 sensor lab results (for runtime telemetry on the testbed) |
-| Subphase files | [09a-build-provenance-registry.md](09a-build-provenance-registry.md), [09b-aws-testbed-staging-evidence.md](09b-aws-testbed-staging-evidence.md) |
+| Subphase files | [09a-build-provenance-registry.md](09a-build-provenance-registry.md), [09b-aws-testbed-staging-evidence.md](09b-aws-testbed-staging-evidence.md); separately gated extension: [09c-managed-cloud-execution-fleet.md](09c-managed-cloud-execution-fleet.md) |
 | Estimated sessions | 9A: 2 to 3; 9B: 3 to 4 (one preparation session that needs no AWS access, then gated apply, deploy and teardown sessions); gate review: 1 |
 | Environment class | Local macOS; Cloud (GitHub Actions hosted runners within plan quota for 9A; AWS only after recorded owner approval for 9B); authorized isolated Linux lab for pre-validating the sensor build used on the testbed |
 | Requirement areas | FR-DEP-\*, NFR-DEP-\*, FR-EVD-\*, FR-FOR-\*, FR-OBS-\* (runtime telemetry inputs), FR-REL-\* (signing shared with release distribution), SEC-\*, PRV-\* |
@@ -46,6 +46,8 @@ flowchart LR
 Order: 9A first; it needs no AWS spending (local private registry, local or KMS-less development signing for tests, hosted CI within plan quota). 9B starts with a preparation session (Terraform modules, policies, `terraform validate`, static checks, cost-estimate request) that needs no AWS credentials, then stops for owner approval before any `plan` against a real account or any `apply`.
 
 Verify before writing code (inspect, do not assume): Phases 3, 5 and 7 **Verified**; 8A SBOM and scanner adapters available; `.github/workflows/` contents and how actions are pinned today; the GitHub plan features actually available for this private repository (environments with required reviewers, artifact attestations), checked in repository settings or GitHub documentation, not assumed; `docs/planning/decisions.md` for any recorded AWS approval (account, region, budget cap, duration, auto-teardown permission). If no approval is recorded, every AWS step is **Blocked** and must be reported as such.
+
+**Separately gated extension 9C (DEC-PAM-11).** The managed cloud execution fleet is [9C](09c-managed-cloud-execution-fleet.md). It builds on 9A (image provenance) and 9B (accounts, Terraform, evidence vault) but is **not** part of the Phase 9 exit gate in section 11: Phase 9 can be Verified, and Phase 10 can start, without it. 9C has its own gate, its own owner approvals for every cloud slice (account, region, scope, duration, spending limit, teardown) and optional evaluations (9C-E) that never block anything. The Phase 9 testbed deploys a generated application; it is not a managed run environment, and a run environment is never a deployment target ([managed execution architecture](../docs/architecture/managed-execution.md), section 2).
 
 ## 4. Mandatory reading (phase level)
 

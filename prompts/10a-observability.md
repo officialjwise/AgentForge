@@ -10,7 +10,7 @@
 | Title | OpenTelemetry, metrics, alerting, dashboards |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): platform overview signals; managed-execution metrics are emitted in 9C-1 and their dashboards built in 9C-5 on this stack, so 10A does not depend on 9C |
 | Parent phase | 10, read [10-forgeobserve-automations.md](10-forgeobserve-automations.md) first |
 | Prerequisites | Phase 3 (API foundation, correlation IDs, structured logging, outbox, health endpoints); Phase 4 (runtime workers); 5A (policy and MCP gateway); 6A and 6B (model gateway and harness, for run, tool and model spans); 1D (ForgeSensor `HealthReporter`, for sensor health metrics) |
 | Estimated sessions | 2 (session 1: ADR, conventions, telemetry packages, propagation, collector with redaction, Prometheus and trace backend; session 2: dashboards and alert rules as code, cardinality and canary checks, readiness, SLI measurement plan, overhead measurement, docs) |
@@ -198,6 +198,8 @@ Boundaries and dependency direction:
 | 10A-F13 | FR-OBS | Dashboards as code: platform overview, runs and tools, policy and approvals, model gateway (diagnostic usage), events and outbox, runtime backends and workspaces, ForgeSensor health, telemetry pipeline self-monitoring |
 | 10A-F14 | FR-OBS | SLI definitions and a measurement plan; SLO burn-rate rules exist only as disabled templates until an SLO is approved |
 | 10A-F15 | FR-EVD | Documented and tested separation between telemetry and evidence (section 12) |
+| 10A-F16 | FR-ADM | Platform overview signals: an operator port that returns only real monitored aggregates (service health, error rates, queue depths, ingestion lag) for the administration console; a signal with no source is absent, not estimated (FR-ADM-025, Should) |
+| 10A-F17 | FR-OBS | The metrics stack accepts the managed-execution series of FR-OBS-004 with their cardinality limits. Those series are emitted by 9C-1 and their dashboards and cost views are built in 9C-5; nothing in 10A requires the managed fleet to exist |
 
 | ID | Area | Nonfunctional requirement (verifiable) |
 |---|---|---|
