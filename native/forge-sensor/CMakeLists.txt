@@ -124,6 +124,9 @@ if(NOT "thread" IN_LIST AGENTFORGE_SANITIZE)
     PROPERTIES LABELS portable TIMEOUT 120)
 endif()
 
+# Durable encrypted spool (Phase 1D); before fuzz, which links it.
+add_subdirectory(spool)
+
 add_subdirectory(fuzz)
 
 # Lab checker (Phase 1B, 1C) and the portable parts of the lab harness: they only read text and
