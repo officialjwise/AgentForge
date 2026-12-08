@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:sensor:capability-report:v1",
-  "title": "AgentForge sensor capability report, contract v1.0 (draft)",
-  "description": "What a kernel collector found it could observe when it started (Phase 1B): the kernel, the hooks and their status, the map types used and the privileges it actually held. Written once per start by native/forge-sensor/linux/tools/forge_sensor_smoke.cpp. It describes the collector and its environment, never the monitored workload, and carries no event data. A report is an observation of one host at one time, not a support guarantee.",
+  "title": "AgentForge sensor capability report, contract v1.1 (draft)",
+  "description": "What a kernel collector found it could observe when it started (Phase 1B): the kernel, the hooks and their status, the map types used and the privileges it actually held. Written once per start by native/forge-sensor/linux/tools/forge_sensor_smoke.cpp. It describes the collector and its environment, never the monitored workload, and carries no event data. A report is an observation of one host at one time, not a support guarantee. Version 1.1 (Phase 1C) adds coverage, hook_groups and redaction_policy_version; optional in the schema so that 1.0 reports stay valid, and always sent by a 1.1 writer.",
   "$comment": "Immutable once merged: a breaking change is a new file (capability-report.v2.schema.json); each released minor is pinned in schemas/sensor/released/.",
   "type": "object",
   "required": [
@@ -204,6 +204,79 @@
       "description": "Why the start failed; null when it succeeded.",
       "type": ["string", "null"],
       "maxLength": 4096
+    },
+    "coverage": {
+      "description": "1.1: What the collector observes and does not observe. operations lists every way of observing an operation the collector implements, with its status on this host: attached, failed, unsupported, not_applicable (the system call does not exist on this architecture) or not_attempted (the hook group is switched off). not_observed lists stable identifiers of what this collector version never observes. An operation that is not listed as attached is not observed, and a missing event is never proof that nothing happened. Null when the start failed before the hooks were tried.",
+      "type": ["object", "null"],
+      "required": ["architecture", "file_open_mode", "operations", "not_observed"],
+      "additionalProperties": false,
+      "properties": {
+        "architecture": {
+          "description": "The architecture whose system-call table the kernel programs were built for.",
+          "type": "string",
+          "enum": ["aarch64", "x86_64", "other"]
+        },
+        "file_open_mode": {
+          "description": "all: every open of an in-scope process is reported. write_intent_only: opens without O_WRONLY, O_RDWR, O_CREAT, O_TRUNC or O_APPEND are counted as skipped_by_mode and not reported.",
+          "type": "string",
+          "enum": ["all", "write_intent_only"]
+        },
+        "operations": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": ["operation", "via", "status"],
+            "additionalProperties": false,
+            "properties": {
+              "operation": {
+                "description": "The event the operation produces.",
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,64}$"
+              },
+              "via": {
+                "description": "The system call or tracepoint it is observed through.",
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,64}$"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["attached", "failed", "unsupported", "not_applicable", "not_attempted"]
+              }
+            }
+          }
+        },
+        "not_observed": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,64}$"
+          }
+        }
+      }
+    },
+    "hook_groups": {
+      "description": "1.1: how each optional hook group was configured for this start. off: not loaded. optional: a failure to load or attach degrades the collector. required: such a failure fails the start.",
+      "type": "object",
+      "required": ["file", "network"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "enum": ["off", "optional", "required"]
+        },
+        "network": {
+          "type": "string",
+          "enum": ["off", "optional", "required"]
+        }
+      }
+    },
+    "redaction_policy_version": {
+      "description": "1.1: version of the path redaction policy in force, or null when the file group is off.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
     }
   }
 }

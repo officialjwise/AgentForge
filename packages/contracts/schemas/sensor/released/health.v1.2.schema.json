@@ -1,0 +1,593 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:sensor:health:v1",
+  "title": "AgentForge sensor health snapshot, contract v1.2 (draft)",
+  "description": "State and per-stage counters of one ForgeSensor pipeline, reported at start, on an interval, on stop and on failure. Defined in Phase 1A. Counters cover the current run (start to stop) and only grow within it; a null value means unknown. Health reports describe the collector, never the monitored workload, and carry no event payloads. Version 1.1 (Phase 1B) adds kernel_counters: optional in the schema so that 1.0 records stay valid; a 1.1 writer always sends it, null for sources without a kernel part. Version 1.2 (Phase 1C) adds kernel_groups and coverage (null when not applicable), counters.normalizer.dropped_by_policy and the invalid_field_value key of rejected_by_code; all optional in the schema so that 1.0 and 1.1 records stay valid, and always sent by a 1.2 writer.",
+  "$comment": "Immutable once merged: a breaking change is a new file (health.v2.schema.json); each released minor is pinned in schemas/sensor/released/. 64-bit counters are canonical decimal strings. Counters reconcile as documented in native/forge-sensor/include/agentforge/sensor/health.hpp: source.received = parser.rejected + parser.accepted; parser.accepted = normalizer.filtered + normalizer.failed + normalizer.normalized (from 1.2: + normalizer.dropped_by_policy); normalizer.normalized = sequencer.sequenced + sequencer.exhausted_drops; sequencer.sequenced = queue.pushed + queue.dropped_newest + queue.block_timeouts + queue.rejected_closed; queue.pushed = queue.popped + queue.dropped_oldest + queue.cleared + queue.depth; and, once idle or stopped, queue.popped = sink.submitted = sink.accepted + sink.rejected.",
+  "type": "object",
+  "required": [
+    "schema",
+    "schema_version",
+    "collector_id",
+    "boot_id",
+    "stream_epoch",
+    "source_kind",
+    "state",
+    "degraded_reasons",
+    "hooks",
+    "counters",
+    "last_sequence",
+    "previous_epoch_last_sequence",
+    "config_version",
+    "uptime_ns",
+    "error"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "agentforge.sensor.health"
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "collector_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "boot_id": {
+      "description": "Boot of the current stream; all zero when the portable clock cannot determine it.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "stream_epoch": {
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "source_kind": {
+      "type": "string",
+      "enum": ["synthetic_fixture", "mock", "live_kernel"]
+    },
+    "state": {
+      "description": "degraded is running with at least one degraded reason.",
+      "type": "string",
+      "enum": ["starting", "running", "degraded", "stopping", "stopped", "failed"]
+    },
+    "degraded_reasons": {
+      "description": "Derived from the counters and hook reports; empty when nothing was lost or unavailable.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "hook_unavailable",
+          "source_loss",
+          "malformed_records",
+          "normalization_failures",
+          "queue_overflow",
+          "sink_failures",
+          "undrained_at_shutdown",
+          "sequence_exhausted"
+        ]
+      }
+    },
+    "hooks": {
+      "description": "Every hook the source tried or declined, with its outcome. An unsupported or failed hook is reported, never hidden.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "status", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "status": {
+            "type": "string",
+            "enum": ["attached", "unsupported", "failed", "not_attempted"]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        }
+      }
+    },
+    "counters": {
+      "type": "object",
+      "required": ["source", "parser", "normalizer", "sequencer", "queue", "sink"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "object",
+          "required": ["received", "dropped_at_source", "malformed", "poll_errors"],
+          "additionalProperties": false,
+          "properties": {
+            "received": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "dropped_at_source": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "malformed": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "poll_errors": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        },
+        "parser": {
+          "type": "object",
+          "required": ["accepted", "rejected", "rejected_by_code"],
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "rejected": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "rejected_by_code": {
+              "type": "object",
+              "required": [
+                "truncated_header",
+                "size_too_small",
+                "size_too_large",
+                "size_exceeds_buffer",
+                "bad_magic",
+                "unsupported_version",
+                "unknown_type",
+                "reserved_type",
+                "size_mismatch",
+                "unknown_flags",
+                "nonzero_padding",
+                "unterminated_comm",
+                "filename_length_out_of_range",
+                "unterminated_filename"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "truncated_header": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "size_too_small": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "size_too_large": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "size_exceeds_buffer": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "bad_magic": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "unsupported_version": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "unknown_type": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "reserved_type": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "size_mismatch": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "unknown_flags": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "nonzero_padding": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "unterminated_comm": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "filename_length_out_of_range": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "unterminated_filename": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "invalid_field_value": {
+                  "description": "1.2: a field of a file or network record holds a value the wire layout does not allow.",
+                  "$ref": "#/$defs/decimal_u64"
+                }
+              }
+            }
+          }
+        },
+        "normalizer": {
+          "type": "object",
+          "required": ["normalized", "filtered", "failed"],
+          "additionalProperties": false,
+          "properties": {
+            "normalized": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "filtered": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "failed": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "dropped_by_policy": {
+              "description": "1.2: file events not emitted because the redaction policy says drop_event. Not collected by policy, not loss.",
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        },
+        "sequencer": {
+          "type": "object",
+          "required": ["sequenced", "exhausted_drops"],
+          "additionalProperties": false,
+          "properties": {
+            "sequenced": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "exhausted_drops": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        },
+        "queue": {
+          "type": "object",
+          "required": [
+            "capacity",
+            "depth",
+            "high_watermark",
+            "pushed",
+            "popped",
+            "dropped_newest",
+            "dropped_oldest",
+            "block_timeouts",
+            "rejected_closed",
+            "cleared"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "capacity": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "depth": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "high_watermark": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "pushed": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "popped": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "dropped_newest": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "dropped_oldest": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "block_timeouts": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "rejected_closed": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "cleared": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        },
+        "sink": {
+          "type": "object",
+          "required": ["submitted", "accepted", "rejected", "failed_submissions", "failed_flushes"],
+          "additionalProperties": false,
+          "properties": {
+            "submitted": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "accepted": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "rejected": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "failed_submissions": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "failed_flushes": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        }
+      }
+    },
+    "last_sequence": {
+      "description": "Last sequence number assigned in the current stream, or null before the first.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "previous_epoch_last_sequence": {
+      "description": "Last sequence number of the previous stream of this pipeline (restart or reboot), or null.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "config_version": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "uptime_ns": {
+      "description": "Monotonic nanoseconds since the current run started.",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "error": {
+      "description": "Why the pipeline failed, or null.",
+      "type": ["object", "null"],
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z_]{1,64}$"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      }
+    },
+    "kernel_counters": {
+      "description": "1.1: counters of a kernel source's programs since the source's last start, or null for sources without a kernel part (mock, fixtures). They reconcile as seen = filtered + thread_exits_ignored + emitted + rb_reserve_failed; read_errors counts emitted records with at least one field the kernel could not read (carried as unknown). Not part of the stage reconciliation of counters.",
+      "type": ["object", "null"],
+      "required": [
+        "seen",
+        "filtered",
+        "thread_exits_ignored",
+        "emitted",
+        "rb_reserve_failed",
+        "read_errors"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "seen": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "filtered": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "thread_exits_ignored": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "emitted": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "rb_reserve_failed": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "read_errors": {
+          "$ref": "#/$defs/decimal_u64"
+        }
+      }
+    },
+    "kernel_groups": {
+      "description": "1.2: kernel-side counters of the file and network hook groups since the source's last start, or null for sources without them. kernel_counters stays the process group's. seq_allocated counts the kernel sequence numbers handed out by all groups together (every emitted record and every failed ring-buffer reservation takes one). recursion_misses counts hook invocations the kernel skipped because the same program was already running on that CPU; whether such an invocation was in scope is unknown. Not part of the stage reconciliation of counters.",
+      "type": ["object", "null"],
+      "required": [
+        "seq_allocated",
+        "recursion_misses",
+        "file",
+        "network",
+        "file_calls_map",
+        "sockets_map"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "seq_allocated": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "recursion_misses": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "file": {
+          "description": "Null when the file group is not loaded. Only the system calls the programs decode are counted. enter_seen = enter_filtered + stored + store_failed, and exit_seen = exit_filtered + exit_without_enter + skipped_by_mode + emitted + rb_reserve_failed. exit_without_enter: an in-scope call whose stored arguments were missing (attached mid-call, or the bounded map evicted them); it is not reported. read_errors is a subset of emitted. compat_ignored counts system calls of in-scope 32-bit tasks, none of which is decoded.",
+          "type": ["object", "null"],
+          "required": [
+            "enter_seen",
+            "enter_filtered",
+            "stored",
+            "store_failed",
+            "exit_seen",
+            "exit_filtered",
+            "exit_without_enter",
+            "skipped_by_mode",
+            "emitted",
+            "rb_reserve_failed",
+            "read_errors",
+            "compat_ignored"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "enter_seen": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "enter_filtered": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "stored": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "store_failed": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "exit_seen": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "exit_filtered": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "exit_without_enter": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "skipped_by_mode": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "emitted": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "rb_reserve_failed": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "read_errors": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "compat_ignored": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        },
+        "network": {
+          "description": "Null when the network group is not loaded. seen = filtered + unattributed_transitions + intermediate + emitted + rb_reserve_failed. seen counts TCP state transitions of every process on the host; filtered counts connects by out-of-scope processes; unattributed_transitions counts transitions of sockets that are not in the attribution map (out-of-scope and inbound sockets, and in-scope sockets whose entry was evicted), which are not reported; intermediate counts transitions of tracked sockets to states that are not reported. track_failed and read_errors are subsets of emitted.",
+          "type": ["object", "null"],
+          "required": [
+            "seen",
+            "filtered",
+            "unattributed_transitions",
+            "intermediate",
+            "emitted",
+            "rb_reserve_failed",
+            "track_failed",
+            "read_errors"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "seen": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "filtered": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "unattributed_transitions": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "intermediate": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "emitted": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "rb_reserve_failed": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "track_failed": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "read_errors": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        },
+        "file_calls_map": {
+          "description": "Occupancy of the bounded map that pairs the entry and the exit of a file system call, sampled by walking its keys; null when not sampled.",
+          "type": ["object", "null"],
+          "required": ["entries", "capacity"],
+          "additionalProperties": false,
+          "properties": {
+            "entries": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "capacity": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        },
+        "sockets_map": {
+          "description": "Occupancy of the bounded socket attribution map; null when not sampled.",
+          "type": ["object", "null"],
+          "required": ["entries", "capacity"],
+          "additionalProperties": false,
+          "properties": {
+            "entries": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "capacity": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        }
+      }
+    },
+    "coverage": {
+      "description": "1.2: What the collector observes and does not observe. operations lists every way of observing an operation the collector implements, with its status on this host: attached, failed, unsupported, not_applicable (the system call does not exist on this architecture) or not_attempted (the hook group is switched off). not_observed lists stable identifiers of what this collector version never observes. An operation that is not listed as attached is not observed, and a missing event is never proof that nothing happened. Null for sources that do not report coverage.",
+      "type": ["object", "null"],
+      "required": ["architecture", "file_open_mode", "operations", "not_observed"],
+      "additionalProperties": false,
+      "properties": {
+        "architecture": {
+          "description": "The architecture whose system-call table the kernel programs were built for.",
+          "type": "string",
+          "enum": ["aarch64", "x86_64", "other"]
+        },
+        "file_open_mode": {
+          "description": "all: every open of an in-scope process is reported. write_intent_only: opens without O_WRONLY, O_RDWR, O_CREAT, O_TRUNC or O_APPEND are counted as skipped_by_mode and not reported.",
+          "type": "string",
+          "enum": ["all", "write_intent_only"]
+        },
+        "operations": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": ["operation", "via", "status"],
+            "additionalProperties": false,
+            "properties": {
+              "operation": {
+                "description": "The event the operation produces.",
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,64}$"
+              },
+              "via": {
+                "description": "The system call or tracepoint it is observed through.",
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,64}$"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["attached", "failed", "unsupported", "not_applicable", "not_attempted"]
+              }
+            }
+          }
+        },
+        "not_observed": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,64}$"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "decimal_u64": {
+      "description": "Unsigned 64-bit integer as a canonical decimal string (no sign, no leading zeros). Readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    }
+  }
+}

@@ -46,6 +46,8 @@ interface Expectations {
     ignored_fields: { line: number; field: string }[];
   }[];
   invalid: { file: string; errors: ExpectedError[] }[];
+  /** Files of the other sensor contracts (file and network events), not process fixtures. */
+  other_contracts: { file: string; schema: string; record_count: number }[];
 }
 
 const contractsDir = fileURLToPath(new URL("..", import.meta.url));
@@ -150,7 +152,11 @@ describe("process-event v1 schema", () => {
 
 describe("expectations file", () => {
   it("lists every fixture file exactly once", () => {
-    const listed = [...expectations.valid, ...expectations.invalid].map((entry) => entry.file);
+    const listed = [
+      ...expectations.valid,
+      ...expectations.invalid,
+      ...expectations.other_contracts,
+    ].map((entry) => entry.file);
     expect(new Set(listed).size).toBe(listed.length);
     expect([...listed].sort()).toEqual(listFixtureFiles(fixturesDir).sort());
   });
