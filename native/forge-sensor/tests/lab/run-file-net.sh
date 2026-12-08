@@ -407,7 +407,13 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   check_exit=$?
   set -e
   ticks="$(getconf CLK_TCK)"
-  jq -n --slurpfile workload "$workload_done" --slurpfile summary "$run_dir/summary.json" \
+  # The generator's fields, copied as reported (capacity-workload.jq): a false met flag stays
+  # false. Pacing is decided by run-capacity.sh from these exact counts.
+  step_kind=rate
+  if [[ "$burst_opens" -gt 0 ]]; then step_kind=burst; fi
+  workload_fields="$(jq -c --arg kind "$step_kind" --arg rate "$rate" --arg seconds "$seconds" \
+    --arg burst "$burst_opens" -f "$here/capacity-workload.jq" "$workload_done")"
+  jq -n --slurpfile summary "$run_dir/summary.json" --argjson wf "$workload_fields" \
     --rawfile cpu_start "$run_dir/loader-cpu-start.txt" --rawfile cpu_end "$run_dir/loader-cpu-end.txt" \
     --rawfile mem_start "$run_dir/loader-mem-start.txt" --rawfile mem_end "$run_dir/loader-mem-end.txt" \
     --arg detach_ok "$detach_ok" --arg before "$before_progs $before_maps $before_links" \
@@ -420,14 +426,18 @@ if [[ "$mode" == "file-net-capacity" ]]; then
       {(.[0]): (.[1] | tonumber)}] | add // {};
     def counts($text): $text | split(" ") | map(tonumber) |
       {af_programs: .[0], af_maps: .[1], links_all: .[2]};
-    ($summary[0]) as $s | ($workload[0]) as $w | mem($mem_start) as $m0 | mem($mem_end) as $m1 |
+    ($summary[0]) as $s | mem($mem_start) as $m0 | mem($mem_end) as $m1 |
     (cpu($cpu_start) | map({(.tid): .ticks}) | add // {}) as $a |
-    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.1", commit: $commit,
+    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.2", commit: $commit,
      kernel: $kernel, ring_bytes: ($ring | tonumber), format: $format,
      requested_rate_per_second: ($rate | tonumber), requested_seconds: ($seconds | tonumber),
      burst_opens: ($burst | tonumber),
-     offered_opens: ($w.opens), achieved_rate_per_second: ($w.achieved_per_second // null),
-     workload_met_requested_rate: ($w.met_requested_rate // null),
+     offered_opens: $wf.offered_opens, workload_target_opens: $wf.workload_target_opens,
+     workload_elapsed_ns: $wf.workload_elapsed_ns,
+     achieved_rate_per_second: $wf.achieved_rate_per_second,
+     achieved_rate_per_second_exact: $wf.achieved_rate_per_second_exact,
+     workload_max_backlog_opens: $wf.workload_max_backlog_opens,
+     workload_met_requested_rate: $wf.workload_met_requested_rate,
      file_records_stored: $s.kernel_groups.file.stored,
      file_records_delivered: $s.kernel_groups.file.emitted,
      file_records_emitted_by_kernel: $s.kernel_groups.file.emitted,

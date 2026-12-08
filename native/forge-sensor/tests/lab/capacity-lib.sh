@@ -4,8 +4,10 @@
 # bash 3.2 as well (the macOS shell runs the tests), so no associative arrays or namerefs.
 #
 # Fix of 422ac47: the sweep compared decimal-string counters with the number 0, so every step was
-# marked lossy and the search went downward from the first rate. The original sweep and its
-# records are preserved as evidence of that defect (docs/evidence/phase-1d/).
+# marked lossy and the search went downward from the first rate. Fix of 60fb75a: jq's `//` turned
+# the generator's met flag false into null, then into true, so the search gated on loss only;
+# pacing is now decided by capacity_pacing from exact counts. Both sweeps and their records are
+# preserved as evidence (docs/evidence/phase-1d/).
 
 capacity_lib_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -20,6 +22,36 @@ capacity_classify() {
     return 0
   fi
   printf '%s\n' "$out"
+}
+
+# capacity_pacing <capacity-step.json> <tolerance ppm>: prints the pacing decision as one JSON
+# line (capacity-pacing.jq): met true or false for a paced step, true and not applicable for a
+# burst, null when the record lacks the counts (or is missing or not JSON), which the sweep
+# treats as an invalid record. Pacing is not capture: see capacity-pacing.jq.
+capacity_pacing() {
+  local step="$1" tolerance="$2" out
+  if [[ ! "$tolerance" =~ ^[0-9]+$ ]] || [[ "$tolerance" -gt 50000 ]]; then
+    printf '%s\n' '{"applicable":true,"met":null,"reason":"tolerance is not 0 to 50000 ppm"}'
+    return 0
+  fi
+  if [[ ! -s "$step" ]] || ! out="$(jq -c --argjson tolerance_ppm "$tolerance" \
+    -f "$capacity_lib_dir/capacity-pacing.jq" "$step" 2>/dev/null)" || [[ -z "$out" ]]; then
+    printf '%s\n' '{"applicable":true,"met":null,"reason":"step record missing or not valid JSON"}'
+    return 0
+  fi
+  printf '%s\n' "$out"
+}
+
+# capacity_pacing_met <pacing JSON>: prints 1 when met is true, 0 when it is false and unknown
+# otherwise (null, missing, not a boolean or not JSON). No `//`: false must stay false.
+capacity_pacing_met() {
+  local out
+  out="$(jq -r 'if .met == true then "1" elif .met == false then "0" else "unknown" end' \
+    <<<"$1" 2>/dev/null)" || out=unknown
+  case "$out" in
+    0 | 1) printf '%s\n' "$out" ;;
+    *) printf '%s\n' unknown ;;
+  esac
 }
 
 # capacity_search <ring> <format>

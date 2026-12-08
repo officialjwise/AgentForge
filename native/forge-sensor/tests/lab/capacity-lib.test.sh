@@ -4,9 +4,10 @@
 # no lab. Run: bash native/forge-sensor/tests/lab/capacity-lib.test.sh
 #
 # Covers the 422ac47 defect (decimal-string counters compared with the number 0, so every step
-# was lossy and the search went downward), nonzero counters at each stage, malformed or missing
-# counters, trailing kernel loss that is not visible as sequence gaps, the stage identities, and
-# the search decisions. Fixtures are synthetic; the two burst shapes reproduce the counters of
+# was lossy and the search went downward), the 60fb75a defect (jq's `//` turned the generator's
+# met flag false into null, then true), nonzero counters at each stage, malformed or missing
+# counters, trailing kernel loss that is not visible as sequence gaps, the stage identities, the
+# pacing decision (capacity-workload.jq, capacity-pacing.jq) and the search decisions. Fixtures are synthetic; the two burst shapes reproduce the counters of
 # the 422ac47 baseline sweep (4 MiB JSON burst and 256 KiB pretty burst).
 set -euo pipefail
 
@@ -336,6 +337,99 @@ capacity_rates="1000 5000 20000 100000"
 capacity_bisect=1
 expect_search "decimal-string records: the search rises" bounded 12500 20000 lossy \
   "1000 5000 20000 12500"
+
+# 9. Defect #2 of the corrected 60fb75a sweep: jq's `//` replaced the generator's met flag false
+#    with null when the step record was written, and run-capacity.sh read it with `// true`, so
+#    every paced step counted as met. capacity-workload.jq copies the generator's fields as
+#    reported; capacity_pacing decides pacing from the exact counts with a tolerance.
+
+# expect_jq <name> <jq predicate> <JSON>
+expect_jq() {
+  if jq -e "$2" <<<"$3" >/dev/null 2>&1; then
+    pass
+  else
+    fail "$1: $3"
+  fi
+}
+
+# expect_eq <name> <expected> <actual>
+expect_eq() {
+  if [[ "$3" == "$2" ]]; then
+    pass
+  else
+    fail "$1: got $3, expected $2"
+  fi
+}
+
+# workload_fields <generator JSON> <kind> <rate> <seconds> <burst>
+workload_fields() {
+  jq -c --arg kind "$2" --arg rate "$3" --arg seconds "$4" --arg burst "$5" \
+    -f "$here/capacity-workload.jq" <<<"$1"
+}
+
+# The 4 MiB JSON 8 750 per second step of the corrected sweep, as the generator printed it.
+gen_8750='{"schema":"agentforge.sensor.lab_open_rate","schema_version":"1.0","requested_per_second":8750,"requested_seconds":30,"opens":262498,"failed":0,"elapsed_ns":30000346058,"achieved_per_second":8749,"max_backlog_opens":597,"met_requested_rate":false}'
+expect_jq "the generator's met flag false stays false" \
+  '.workload_met_requested_rate == false' "$(workload_fields "$gen_8750" rate 8750 30 0)"
+expect_jq "workload counts copied, target and exact rate computed" \
+  '.offered_opens == 262498 and .workload_target_opens == 262500 and
+   .workload_elapsed_ns == 30000346058 and .achieved_rate_per_second == 8749 and
+   .achieved_rate_per_second_exact == 8749.832 and .workload_max_backlog_opens == 597' \
+  "$(workload_fields "$gen_8750" rate 8750 30 0)"
+expect_jq "the generator's met flag true stays true" '.workload_met_requested_rate == true' \
+  "$(workload_fields "$(jq -c '.met_requested_rate = true' <<<"$gen_8750")" rate 8750 30 0)"
+expect_jq "a missing met flag is null, not true" '.workload_met_requested_rate == null' \
+  "$(workload_fields "$(jq -c 'del(.met_requested_rate)' <<<"$gen_8750")" rate 8750 30 0)"
+gen_burst='{"schema":"agentforge.sensor.lab_open_timing","schema_version":"1.0","opens":20000,"failed":0,"elapsed_ns":67304933,"ns_per_open_close":3365}'
+expect_jq "burst: target is the burst size, no generator rate or flag" \
+  '.workload_target_opens == 20000 and .offered_opens == 20000 and
+   .achieved_rate_per_second == null and .workload_met_requested_rate == null and
+   .achieved_rate_per_second_exact == 297155.039' "$(workload_fields "$gen_burst" burst 0 30 20000)"
+expect_jq "zero elapsed time gives no exact rate" '.achieved_rate_per_second_exact == null' \
+  "$(workload_fields "$(jq -c '.elapsed_ns = 0' <<<"$gen_8750")" rate 8750 30 0)"
+
+# paced_step <opens> <elapsed ns> <rate> [generator met flag]: a schema 1.2 paced step record.
+paced_step() {
+  local file
+  file="$(mktemp "$work/paced.XXXXXX")"
+  jq --argjson opens "$1" --argjson elapsed "$2" --argjson rate "$3" --argjson met "${4:-false}" '
+    .schema_version = "1.2" | .requested_rate_per_second = $rate | .requested_seconds = 30 |
+    .burst_opens = 0 | .offered_opens = $opens | .workload_target_opens = ($rate * 30) |
+    .workload_elapsed_ns = $elapsed | .workload_met_requested_rate = $met' <<<"$base_json" >"$file"
+  printf '%s\n' "$file"
+}
+
+# The corrected sweep's largest shortfall: 57 of 375 000 opens (4 MiB JSON, 12 500 per second).
+p="$(capacity_pacing "$(paced_step 374943 30001714156 12500)" 1000)"
+expect_jq "deadline cut of 57 in 375 000 is within 1000 ppm, generator flag kept" \
+  '.applicable == true and .met == true and .shortfall_opens == 57 and
+   .generator_met_requested_rate == false and .tolerance_ppm == 1000 and
+   .achieved_exact == 12497.386' "$p"
+expect_eq "met mapping of a met step" 1 "$(capacity_pacing_met "$p")"
+p="$(capacity_pacing "$(paced_step 374000 30000000000 12500)" 1000)"
+expect_jq "1000 short of 375 000 (2 667 ppm) is not met" \
+  '.met == false and .shortfall_opens == 1000 and (.reason | test("short of the target"))' "$p"
+expect_eq "met mapping of an unmet step" 0 "$(capacity_pacing_met "$p")"
+expect_jq "tolerance 0: one open short is not met" '.met == false' \
+  "$(capacity_pacing "$(paced_step 374999 30000000000 12500)" 0)"
+expect_jq "every open issued but over 31 s: rate below the request is not met" \
+  '.met == false and .shortfall_opens == 0 and (.reason | test("achieved rate below"))' \
+  "$(capacity_pacing "$(paced_step 375000 31000000000 12500)" 1000)"
+expect_jq "generator flag true does not override a large shortfall" '.met == false' \
+  "$(capacity_pacing "$(paced_step 300000 30000000000 12500 true)" 1000)"
+expect_jq "burst: pacing does not apply" '.applicable == false and .met == true' \
+  "$(capacity_pacing "$(fixture '.burst_opens = 20000 | .requested_rate_per_second = 0')" 1000)"
+p="$(capacity_pacing "$(fixture '.burst_opens = 0 | del(.workload_elapsed_ns)')" 1000)"
+expect_jq "paced step without the generator's counts: met unknown" '.met == null' "$p"
+expect_eq "met mapping of unknown" unknown "$(capacity_pacing_met "$p")"
+expect_jq "schema 1.1 record (no target or elapsed): met unknown" '.met == null' \
+  "$(capacity_pacing "$(fixture '.burst_opens = 0 | .offered_opens = 30000')" 1000)"
+expect_jq "record not JSON: met unknown" '.met == null' "$(capacity_pacing "$work/garbage.json" 1000)"
+expect_jq "tolerance out of range: met unknown" '.met == null' \
+  "$(capacity_pacing "$(paced_step 374943 30001714156 12500)" 50001)"
+for bad in '{"met":null}' '{"met":"true"}' '{}' 'not json' '{"met":1}'; do
+  expect_eq "met mapping of $bad" unknown "$(capacity_pacing_met "$bad")"
+done
 
 printf 'capacity-lib tests: %d passed, %d failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]
