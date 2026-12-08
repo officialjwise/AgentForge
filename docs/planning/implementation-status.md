@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-08 (planning amendment for platform administration and managed cloud execution recorded as Planned rows only, DEC-PAM-01 to DEC-PAM-36; Phase 1C: file and TCP metadata accepted as Verified within the lab scope, DEC-1C-30; [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
+| Last updated | 2026-12-08 (planning amendment for platform administration and managed cloud execution recorded as Planned rows only, DEC-PAM-01 to DEC-PAM-44, [PR #14](https://github.com/officialjwise/AgentForge/pull/14) merged as `aa60b71`; Phase 1C: file and TCP metadata accepted as Verified within the lab scope, DEC-1C-30; [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
 | Status vocabulary | Planned, In progress, Implemented, Verified, Blocked ([SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records)) |
 | Related | [current.md](current.md), [roadmap.md](roadmap.md), [traceability matrix](../traceability/matrix.md) |
 
