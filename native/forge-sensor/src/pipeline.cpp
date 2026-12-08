@@ -451,6 +451,7 @@ HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
   snapshot.source_kind = parts_.source.kind();
   snapshot.config_version = options_.config_version;
   snapshot.hooks = parts_.source.capabilities().hooks;
+  snapshot.kernel_counters = parts_.source.kernel_counters();
   snapshot.degraded_reasons = degraded_reasons(snapshot.counters, snapshot.hooks);
   snapshot.state = state == HealthState::running && !snapshot.degraded_reasons.empty()
                        ? HealthState::degraded

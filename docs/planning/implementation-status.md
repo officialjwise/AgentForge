@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-07 (repository transfer to `officialjwise/AgentForge` and merge of PR #3, PR #4 and PR #5) |
+| Last updated | 2026-12-08 (Phase 1B: Linux eBPF process exec and exit, lab-verified; [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
 | Status vocabulary | Planned, In progress, Implemented, Verified, Blocked ([SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records)) |
 | Related | [current.md](current.md), [roadmap.md](roadmap.md), [traceability matrix](../traceability/matrix.md) |
 
@@ -52,13 +52,26 @@ Everything in this table merged into `main` through [PR #5](https://github.com/o
 | CI jobs `native-fuzz-smoke`, `native-bench-build`, portability step | `.github/workflows/ci.yml` | Implemented | Passed on PR #5 head `f1bba3e` (run 47897259361) | Workflow pinned by commit SHA |
 | SRS 0.4, ADR-0006 and ADR-0007 records, threat model 0.3, API conventions 4.8, module map, traceability, development guide | `docs/`, root | Implemented (Phase 1A) | This folder | |
 
+## 1C. Delivered in Phase 1B
+
+Everything in this table is on branch `feat/forgesensor-ebpf-exec-exit`, [PR #9](https://github.com/officialjwise/AgentForge/pull/9). It is **In progress** until PR #9 merges after all CI jobs pass on its exact head; the rows then become Implemented. The live results hold for `agentforge-lab` only (Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`). Commands, commits, counters and exit codes: [Phase 1B evidence](../evidence/phase-1b/README.md).
+
+| Item | Location | Status | Verification | Notes |
+|---|---|---|---|---|
+| BPF programs on `tp_btf/sched_process_exec` and `tp_btf/sched_process_exit` (CO-RE, ring buffer, cgroup allowlist, per-CPU counters and `kernel_seq`) and the test-only attach probe | `native/forge-sensor/ebpf/` | In progress (Phase 1B, lab-verified) | Six automated lab runs at `8e0857a` PASS; owner demonstration at `070ffd5` PASS; CI x86-64 compile-only PASS | The kernel never reads the exec filename, argv or environment (DEC-1B-06). Provisional `Dual BSD/GPL` (DEC-1B-02, OD-06) |
+| `LibbpfProcessSource` (fail closed on required hooks, hook reports, kernel and delivery loss accounting, RAII detach), `LinuxClock`, capability reading | `native/forge-sensor/linux/` | In progress (Phase 1B, lab-verified) | 193 of 193 tests in the lab (GCC 13, Clang 18, ASan and UBSan) and in CI x86-64; live runs | Loader needs exactly CAP_BPF and CAP_PERFMON (ADR-0014) |
+| Lab tool `forge_sensor_smoke`, checker `forge_sensor_lab_check`, harness, workloads and expectations, feature probe | `native/forge-sensor/linux/tools/`, `native/forge-sensor/tools/`, `native/forge-sensor/tests/lab/`, `scripts/lab/` | In progress (Phase 1B) | Harness PASS in all six modes; probe exit 0 at `070ffd5`; probe classification tests 10 of 10 | Every script refuses another host and root and prints each `sudo` command first |
+| Contracts: capability report 1.0, health 1.1 (`kernel_counters`) | `packages/contracts` | In progress (Phase 1B) | 97 of 97 contract tests on the Mac | Released snapshots pinned by hash |
+| CI job `native-ebpf-compile` (x86-64, compile-only, non-privileged) | `.github/workflows/ci.yml` | In progress (Phase 1B) | Passed on `8e0857a` (run 47956437865, 13 of 13 jobs) | Replaces the 0B integration compile job (DEC-1B-12) |
+| ADR-0014, threat model 0.5 section 10B, notices, operations and development guides, evidence | `docs/`, root | In progress (Phase 1B) | This folder | ADR-0014 Proposed |
+
 ## 2. Product modules
 
-Every row below is **Planned** except ForgeSensor, whose portable core started in Phase 0B (section 1A) and was extended in Phase 1A (section 1B). No other module has code.
+Every row below is **Planned** except ForgeSensor, whose portable core started in Phase 0B (section 1A), was extended in Phase 1A (section 1B) and gained its first Linux kernel adapter in Phase 1B (section 1C). No other module has code.
 
 | Module | Planned phase | Prompt |
 |---|---|---|
-| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); the Linux adapter, transport and spool Planned | 1A to 1D | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
+| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter In progress (1B, lab-verified); file and network metadata, transport and spool Planned | 1A to 1D | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
 | ForgeForensics (envelope, integrity, vault, custody, provenance, verifier) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
 | API foundation, persistence, ForgeIdentity, evidence API | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
 | ForgeRuntime and ForgeTerminal | 4A to 4D | [04-forgeruntime.md](../../prompts/04-forgeruntime.md) |
@@ -81,6 +94,6 @@ ForgeComputer (optional graphical interaction) is capability-gated inside 12B an
 |---|---|---|---|
 | Cloud container (this session) | Used for 0A | [evidence](../evidence/phase-0a/README.md) | Node 22, pnpm 10.28.0, Playwright Chromium |
 | Daniel's Mac (VS Code, local Claude Code) | Used for 0B: native tools installed in user space (DEC-0B-02) | [Phase 0B evidence](../evidence/phase-0b/README.md) | Apple M2, 8 GiB, macOS 26.5.1; Apple Clang 17, CMake 4.0.3, Ninja 1.13.2, LLVM 18.1.8 tools, vcpkg at the baseline |
-| `agentforge-lab` (VirtualBox, Ubuntu 24.04.5 aarch64, kernel 6.8.0-155-generic) | Used for 0B: non-root builds and tests of commits `6a2e88a` and `5ea4878`, read-only inventory; no BPF program loaded, no sudo | [Phase 0B evidence](../evidence/phase-0b/README.md); owner-reported reference smoke tests, 2026-12-06 ([linux-validation.md](../operations/linux-validation.md)) | Not reachable from cloud sessions. The reference experiment is outside the repository and is not evidence that the AgentForge sensor exists |
+| `agentforge-lab` (VirtualBox, Ubuntu 24.04.5 aarch64, kernel 6.8.0-155-generic) | Used for 0B and 1A (non-root builds and tests) and for 1B: non-root builds and `vmlinux.h` generation by Claude Code; privileged feature probe, six automated live runs and the owner demonstration typed by Daniel (DEC-1B-04) | [Phase 1B evidence](../evidence/phase-1b/README.md); [1A](../evidence/phase-1a/README.md); [0B](../evidence/phase-0b/README.md) | Not reachable from cloud sessions. The reference experiment is outside the repository and is not evidence that the AgentForge sensor exists |
 | GitHub Actions hosted runners | Available | Runs start and pass since the transfer to `officialjwise/AgentForge` (ADR-0013) | Personal account allowance; branch protection unavailable on the Free plan (DEC-OPS-03) |
 | Existing Hostinger and Coolify VPS | Public website only approved by DEC-OPS-01; platform/backend infrastructure remains excluded | Not accessed | Website deployment preparation only; actual deployment requires its own task |

@@ -6,6 +6,61 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 1B: ForgeSensor Linux eBPF process events (2026-12-08)
+
+The first Linux kernel adapter of ForgeSensor: process exec and exit events from BTF tracepoints,
+filtered to allowlisted cgroups in the kernel, through the Phase 1A pipeline. Details, commands
+and results: `docs/evidence/phase-1b/README.md` and the Phase 1B handoff.
+
+Added
+
+- `native/forge-sensor/ebpf/`: restricted C CO-RE programs on `tp_btf/sched_process_exec` and
+  `tp_btf/sched_process_exit` (ring buffer, cgroup allowlist hash map, per-CPU counters and
+  `kernel_seq`), a test-only attach probe, and the build rules that compile them with the
+  generated `vmlinux.h` and generate the libbpf skeleton with bpftool.
+- `native/forge-sensor/linux/`: `LibbpfProcessSource` (fails closed on any required hook, reports
+  each hook, counts kernel and delivery loss, detaches through RAII), capability and clock
+  helpers, the lab tool `forge_sensor_smoke` (JSON and owner-readable output) and their tests;
+  `tools/forge_sensor_lab_check` checks a lab run against its expectations.
+- Lab scripts: `scripts/lab/probe-ebpf-features.sh` and `native/forge-sensor/tests/lab/`
+  (workload, control workload, expectations, harness with smoke, overflow, signal, kill and
+  attach-failure modes). Both refuse another host and root, and print every `sudo` command
+  before running it; the harness also refuses a non-interactive terminal. The probe reports
+  tracing helpers as `not_probeable` with a labeled `raw_tracepoint` proxy, and `--from-file`
+  classifies a saved probe output without sudo (REC-1B-07; tests in
+  `scripts/tests/probe-ebpf-features.test.sh`).
+- Contracts: capability report 1.0 (pinned snapshot); health 1.1 with optional `kernel_counters`.
+- ADR-0014 (privilege model: `CAP_BPF` and `CAP_PERFMON` through `sudo setpriv`, BTF
+  tracepoints); threat model 0.5 section 10B; the ADR-0007 sequence addendum accepted
+  (DEC-1B-01); decisions DEC-1B-01 to DEC-1B-13, REC-1B-01 to REC-1B-07.
+- Evidence: `docs/evidence/phase-1b/` (run records with checksums, owner demonstration
+  transcript).
+- CI job `native-ebpf-compile` (x86-64, non-privileged): generates `vmlinux.h` from the runner
+  kernel, builds the BPF objects and the loader with Clang 18 and `-Werror`, runs the non-live
+  tests and clang-tidy on the Linux layer.
+
+Changed
+
+- `THIRD_PARTY_NOTICES.md`: libbpf (BSD-2-Clause elected), libelf (LGPL-3.0-or-later, dynamic
+  only), zlib, bpftool and the provisional `Dual BSD/GPL` declaration of the BPF programs
+  (DEC-1B-02, DEC-1B-03; OD-06 stays open).
+- `native-lint` lints the Linux layer through `native-ebpf-compile`; ShellCheck covers the lab
+  scripts.
+- Phase index: 0B and 1A Verified (owner-accepted, DEC-1B-05).
+- Support matrix (`environment-matrix.md` 3.2, ADR-0008): Linux `aarch64` kernel
+  `6.8.0-155-generic` validated for the process hooks; x86-64 compile-only, live BLOCKED.
+
+Verified (2026-12-08, `agentforge-lab`, Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`)
+
+- Six automated live runs at `8e0857a`, privileged steps typed by the owner: smoke, overflow,
+  SIGTERM, SIGKILL, optional and required attach failure all PASS; counters reconcile; no
+  `af_` program, map or link left after any run.
+- Owner-operated two-terminal demonstration at `070ffd5`: 18 live events for 9 processes, zero
+  loss and gaps, clean detach (DEC-1B-13).
+- Builds: lab GCC 13, Clang 18 and ASan/UBSan 193 of 193; CI x86-64 compile-only 193 of 193;
+  Mac portable 177 of 177.
+- Not verified: x86-64 live (BLOCKED, OD-05).
+
 ### Website back-port: Film V2 (2026-12-07)
 
 Film V2, built and released in the deployment mirror `officialjwise/AgentForge-Web`, is brought

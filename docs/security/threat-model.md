@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.4 (Phase 1A ForgeSensor portable core; 0.3 added the collaboration threats for SRS 0.3) |
+| Version | 0.5 (Phase 1B ForgeSensor Linux eBPF process events; 0.4 added the Phase 1A portable core) |
 | Status | Draft; owner review pending; reviewed at every phase gate and fully in Phase 13 |
-| Date | 2026-12-07 (version 0.1: 2026-12-06) |
+| Date | 2026-12-08 (version 0.1: 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
 | Method | Asset and actor inventory, trust boundaries, STRIDE per boundary and per module, named threats from `CLAUDE.md` section 8, mitigation register with owning phase, residual risk |
 | Related | [SRS-AF-001](../srs/SRS-AF-001.md), [API conventions](../api/conventions.md), [trust domains](../architecture/trust-domains.md), [ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md), [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md), [ADR-0010](../adr/ADR-0010-commerce-entitlements-and-billing-boundary.md), [ADR-0011](../adr/ADR-0011-release-distribution-and-signing.md) |
@@ -526,6 +526,39 @@ This section covers branch `feat/forgesensor-portable-core`: the wire layout and
 - Whether a redacted or hashed exec path is needed for investigations is an open owner decision (decisions log, "Exec filename in the contract").
 - Hosted CI has not run any 1A job (billing block, B-11); the fuzz smoke and sanitizer results come from the lab only.
 
+## 10B. Phase 1B ForgeSensor Linux eBPF process events
+
+This section covers branch `feat/forgesensor-ebpf-exec-exit`: the restricted C programs on `tp_btf/sched_process_exec` and `tp_btf/sched_process_exit`, the libbpf loader (`LibbpfProcessSource`), the cgroup allowlist, the kernel counters, the capability report, the lab tool `forge_sensor_smoke` and the lab harness. It is the first code that runs with kernel privileges. It runs only in the authorized `agentforge-lab` guest, started by Daniel through `sudo setpriv`; hosted CI compiles it without privileges and never loads it. It opens no network connection and adds no service, credential or persistent daemon. The privilege model is [ADR-0014](../adr/ADR-0014-sensor-privilege-model-and-process-hooks.md). Results are in the [Phase 1B evidence record](../evidence/phase-1b/README.md).
+
+### 10B.1 Trust boundaries touched
+
+| Boundary | What crosses it | 1B controls |
+|---|---|---|
+| Owner's `sudo` to the loader | Two capabilities for one process | `sudo -- setpriv` keeps only `CAP_BPF` and `CAP_PERFMON` in the effective, permitted, inheritable, ambient and bounding sets, for the non-root user; the loader refuses root, refuses `CAP_SYS_ADMIN` (unless a documented `--allow-sys-admin`), refuses a host other than `--confirm-host`, and holds a single-instance lock. Claude never types or captures the password; nothing is configured for passwordless use |
+| Kernel to BPF program | Every process exec and exit on the guest | The program reads only PID, TGID, start time, parent PID and start time, UID, GID, cgroup ID, `comm` and the exit code; it drops events outside the allowlisted cgroups in the kernel and counts them as `filtered`; thread exits are counted and ignored. No filename, argv, environment, file content or network data is read |
+| BPF ring buffer to userspace | Fixed-layout records | The 1A parser validates every record before use; `kernel_seq` per CPU makes reservation failures visible; counters reconcile `seen = filtered + thread_exits_ignored + emitted + rb_reserve_failed` and `emitted = received + malformed + undelivered_at_stop` |
+| Loader to the lab user's files | Events, health, capability report, summary | Written by the non-root user under `~/agentforge-lab-runs/`, outside the repository; files are created with the user's umask, never in the source tree |
+
+### 10B.2 Threats and mitigations
+
+| ID | STRIDE | Threat in 1B | Mitigation | Verifiable check | Requirement | Status |
+|---|---|---|---|---|---|---|
+| L-01 | E | The loader runs with more privilege than it needs (root, `CAP_SYS_ADMIN`), so a loader bug becomes a full host compromise | BTF tracepoints (`tp_btf`) need no tracefs access, so `CAP_BPF` and `CAP_PERFMON` suffice on the lab kernel; `setpriv` drops every other capability from all five sets; the loader checks its own sets and refuses root and `CAP_SYS_ADMIN`; the capability report records the sets | `WithoutPrivilegesTheStartFailsClosed`; the refusal paths of `forge_sensor_smoke` (exit 3); the harness expectation `effective_capabilities = [cap_perfmon, cap_bpf]` | FR-SEN-009 | Implemented on branch; live check in the evidence record |
+| L-02 | I | The sensor collects other users' activity or secrets on the guest | In-kernel cgroup allowlist (at most 1024 entries, ID 0 rejected; an empty allowlist refuses to start); allowlist filled before any hook attaches; no filename, argv or environment read; the control workload in another cgroup must produce zero events; privacy markers in the workload's arguments must appear in no output | Lab harness: control-workload check and `--forbid` marker scan of events, health, the loader log and the capability report | FR-SEN-006, FR-SEN-016 (FR-SEN-010 is 1C) | Implemented on branch; live check in the evidence record |
+| L-03 | S | Synthetic or mock data is presented as live kernel evidence, or a failed attach is hidden | `source_kind` `live_kernel` comes only from `LibbpfProcessSource::kind()`; a failed required hook fails the start closed (exit 4) with each hook's status, the libbpf log and no events; an optional hook's failure is reported and the run continues on the required hooks | `attach-required` and `attach-optional` harness modes; the start-failure summary records `start_failed` | FR-SEN-008 | Implemented on branch; live check in the evidence record |
+| L-04 | R, D | Kernel-side loss (ring buffer full) or a slow consumer goes unnoticed | `rb_reserve_failed` counted per CPU and reflected in `kernel_seq` gaps; the callback applies backpressure (`-ENOBUFS`) rather than discarding; undelivered records counted at stop; health degrades on loss | `overflow` harness mode (4 KiB ring, consumer paused 5 s): loss must be counted and reconcile, never silent | FR-SEN-006, FR-SEN-018 | Implemented on branch; live check in the evidence record |
+| L-05 | D, T | Programs, maps or links stay loaded after a stop, a signal or a crash | RAII handles for the skeleton, ring buffer and probe object; no pinning, so the kernel frees everything when the last descriptor closes, including after `SIGKILL`; the harness compares `bpftool prog`, `map` and `link` lists with a baseline | `signal` and `sigkill` harness modes; descriptors left in the process reported as 0 | FR-SEN-004, FR-SEN-005 | Implemented on branch; live check in the evidence record |
+| L-06 | T | A BPF object built from the wrong headers or kernel types misreads kernel memory | `vmlinux.h` generated for the lab kernel inside `build/` and recorded with the kernel release and BTF SHA-256; CO-RE relocations; the verifier rejects unsafe access; the CMake guard refuses a header outside the build tree | `--generate-vmlinux` record; object inspection in CI and the lab | FR-SEN-005, NFR-SEN-003 | Implemented on branch |
+| L-07 | E | A second instance, or another user, interferes with a running sensor | Single-instance lock under `/run/user/<uid>`, opened with `O_NOFOLLOW`; the allowlist map is private to the process (not pinned) | Lock refusal (exit 3) | FR-SEN-009 | Implemented on branch |
+
+### 10B.3 Residual risks and open items
+
+- Root on the guest, or a compromised kernel, can read or falsify everything the sensor sees (R-01, R-02). The sensor reports what its hooks observed, not what happened.
+- `CAP_BPF` with `CAP_PERFMON` still allows loading other tracing programs that read kernel memory: the loader process is trusted for its lifetime. Separating the privileged loader from unprivileged processing (FR-SEN-009 "where possible") is not done in 1B; the whole tool runs with the two capabilities. Recorded in ADR-0014.
+- The BPF programs declare `Dual BSD/GPL` provisionally (DEC-1B-02); OD-06 stays open, and the BPF object is not distributed outside J-Wise Tech Solutions before legal review.
+- x86-64 is compile-only in hosted CI; no x86-64 live run exists (R-08). The live results apply to the lab's ARM64 kernel `6.8.0-155-generic` only.
+- The exec filename remains excluded from the contract through 1B (DEC-1A-03).
+
 ## 11. Maintenance
 
 - Each phase prompt adds a slice threat model, updates the relevant module table, and changes the status of mitigations only with evidence.
@@ -538,3 +571,4 @@ This section covers branch `feat/forgesensor-portable-core`: the wire layout and
 | 0.2 | 2026-12-07 | Phase 0B section 10: trust boundaries, threats B-01 to B-13 with evidence, accepted risk AR-0B-01 (secret scanner), open items deferred to 1B and 2A. Residual risk R-13 added. W-14 and AR-0A-02 updated: actions are now pinned by SHA. Note on the owner-reported Vercel hosting of the website. Maintenance renumbered to section 11 |
 | 0.3 | 2026-12-07 | Section 6.13: planned threats and mitigations for work tracking and team collaboration (SRS-AF-001 version 0.3) |
 | 0.4 | 2026-12-07 | Phase 1A section 10A: trust boundaries of the portable sensor core, threats S-01 to S-08 with checks, residual risks and open items. Scope note updated. Numbered 0.3 on its branch; renumbered 0.4 when it merged after PR #4's 0.3 (REC-1A-05) |
+| 0.5 | 2026-12-08 | Phase 1B section 10B: trust boundaries of the eBPF process hooks and the privileged loader, threats L-01 to L-07 with checks, residual risks |

@@ -1,0 +1,175 @@
+AgentForge Phase 1B: owner-operated two-terminal demonstration
+================================================================
+
+Operator: Daniel (owner), typing every command and every sudo password himself in two interactive
+SSH terminals on agentforge-lab. Claude Code did not run any command below; it supplied the
+commands and recorded the transcript Daniel pasted into the session on 2026-12-08.
+Commit: 070ffd567704150beb77a5032200ab0523f3b1d6 (lab checkout, clean). Loader, BPF objects and
+build are byte-identical to the ones the automated runs at 8e0857a used ("ninja: no work to do";
+forge_sensor_smoke sha256 f065efd7d8ae378d3ece61baaa43f4a8df68864741c273b30cd7057de3ddaa27,
+af_process.bpf.o sha256 1dc983195d1f014073ec4b5c3963c796ce171db60ed0c4095ad43fef206bab5a).
+Workload: Daniel's interactive bash, PID 21522, in the transient scope af-demo.scope (cgroup id
+11701), created by him with `systemd-run --user --scope --unit=af-demo bash`. No synthetic fixture
+and no synthetic workload flag were used.
+
+Transcript as pasted. The paste put a blank line after every line; those blank lines are removed,
+and so are trailing spaces at the ends of the `bpftool link show` lines. Nothing else is changed. Both terminals' prompts read the same, so the terminal of each block is
+stated in a [bracketed note]; the order of the Terminal 2 commands relative to Terminal 1 follows
+from the event times (for example Terminal 2 `date` printed 05:32:56 and event #6 is `date` at
+05:32:56.689 UTC).
+
+----------------------------------------------------------------------------------------------------
+[Terminal 1: feature probe on the fixed commit]
+officialjwise@agentforge-lab:~/src/AgentForge$ cd ~/src/AgentForge
+git rev-parse --short HEAD
+bash scripts/lab/probe-ebpf-features.sh \
+  --confirm-host agentforge-lab
+echo "exit=$?"
+070ffd5
+Host: agentforge-lab  arch: aarch64  kernel: 6.8.0-155-generic
+bpftool: bpftool v7.4.0
+Privileged command (sudo asks for your password next):
+  sudo -- /usr/sbin/bpftool feature probe kernel
+Program types:
+  program_type tracing (tp_btf)            available
+  program_type raw_tracepoint (helper proxy) available
+Map types:
+  map_type ringbuf                         available
+  map_type hash                            available
+  map_type percpu_array                    available
+Helpers for program type tracing:
+  not_probeable: libbpf cannot probe helpers for program type tracing (EOPNOTSUPP);
+  the verifier accepting af_process.bpf.o at load time is the authoritative check.
+Helpers for program type raw_tracepoint (proxy for tracing, same tracing helper base):
+  bpf_map_lookup_elem                      available (proxy)
+  bpf_ringbuf_reserve                      available (proxy)
+  bpf_ringbuf_submit                       available (proxy)
+  bpf_get_current_pid_tgid                 available (proxy)
+  bpf_get_current_uid_gid                  available (proxy)
+  bpf_get_current_cgroup_id                available (proxy)
+  bpf_get_current_comm                     available (proxy)
+  bpf_ktime_get_ns                         available (proxy)
+  bpf_get_smp_processor_id                 available (proxy)
+  bpf_probe_read_kernel                    available (proxy)
+Context lines:
+  bpf() syscall restricted to privileged users (admin can change)
+  JIT compiler is enabled
+  JIT compiler hardening is disabled
+  JIT compiler kallsyms exports are enabled for root
+  CONFIG_BPF_SYSCALL is set to y
+  CONFIG_BPF_JIT is set to y
+  CONFIG_BPF_JIT_ALWAYS_ON is set to y
+  CONFIG_DEBUG_INFO_BTF is set to y
+  CONFIG_DEBUG_INFO_BTF_MODULES is set to y
+  bpf() syscall is available
+RESULT: every 1B requirement reported available (an observation of this host, not a guarantee)
+exit=0
+
+[Terminal 1: BPF state before the demonstration]
+officialjwise@agentforge-lab:~/src/AgentForge$ sudo bpftool prog show | grep -c ' name af_'
+sudo bpftool map show | grep -c ' name af_'
+sudo bpftool link show
+0
+0
+1: tracing  prog 2
+	prog_type tracing  attach_type modify_return
+	target_obj_id 1  target_btf_id 97353
+
+[Terminal 1: sensor]
+officialjwise@agentforge-lab:~/src/AgentForge$ sudo -- setpriv \
+  --reuid="$(id -u)" \
+  --regid="$(id -g)" \
+  --init-groups \
+  --inh-caps=-all,+bpf,+perfmon \
+  --ambient-caps=-all,+bpf,+perfmon \
+  --bounding-set=-all,+bpf,+perfmon \
+  -- build/linux-integration/native/forge-sensor/linux/forge_sensor_smoke \
+  --confirm-host agentforge-lab \
+  --cgroup-path /sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/af-demo.scope \
+  --workload-id owner-demo \
+  --format pretty \
+  --duration-s 600
+forge_sensor_smoke: uid=1000 euid=1000 effective capabilities: cap_perfmon,cap_bpf
+  health: state=starting degraded:hook_unavailable | received=0 sequenced=0 sink_accepted=0
+  health: state=running | kernel seen=0 filtered=0 thread_exits_ignored=0 emitted=0 rb_reserve_failed=0 read_errors=0 | received=0 sequenced=0 sink_accepted=0
+ForgeSensor live kernel collection (Phase 1B lab demonstration)
+  host=agentforge-lab kernel=6.8.0-155-generic arch=aarch64
+  boot_id=6fc6b3af-3c09-4380-9c21-e23bb5bc9dec
+  source=live_kernel libbpf=1.3 capabilities=cap_perfmon,cap_bpf
+  cgroup allowlist: 11701
+  hook tp_btf/sched_process_exec: attached (required)
+  hook tp_btf/sched_process_exit: attached (required)
+  Collecting for at most 600 s. Press Ctrl-C to stop and detach.
+[live_kernel] #1 EXEC pid=33601 ppid=21522 uid=1000 comm=ls cgroup=11701 start_ns=43421509993614 mono_ns=43421514136296 utc=2026-12-08T05:32:41.310686822Z (+/-368000us)
+[live_kernel] #2 EXIT pid=33601 ppid=21522 uid=1000 comm=ls status=exited(0) cgroup=11701 start_ns=43421509993614 mono_ns=43421527793139 utc=2026-12-08T05:32:41.324343791Z (+/-368000us)
+  health: state=running | kernel seen=2 filtered=0 thread_exits_ignored=0 emitted=2 rb_reserve_failed=0 read_errors=0 | received=2 sequenced=2 sink_accepted=2
+[live_kernel] #3 EXEC pid=33602 ppid=21522 uid=1000 comm=id cgroup=11701 start_ns=43430153771644 mono_ns=43430157153324 utc=2026-12-08T05:32:49.953703600Z (+/-372000us)
+[live_kernel] #4 EXIT pid=33602 ppid=21522 uid=1000 comm=id status=exited(0) cgroup=11701 start_ns=43430153771644 mono_ns=43430159570791 utc=2026-12-08T05:32:49.956122151Z (+/-372000us)
+  health: state=running | kernel seen=4 filtered=0 thread_exits_ignored=0 emitted=4 rb_reserve_failed=0 read_errors=0 | received=4 sequenced=4 sink_accepted=4
+[live_kernel] #5 EXEC pid=33603 ppid=21522 uid=1000 comm=date cgroup=11701 start_ns=43436891353068 mono_ns=43436892896074 utc=2026-12-08T05:32:56.689446767Z (+/-375500us)
+[live_kernel] #6 EXIT pid=33603 ppid=21522 uid=1000 comm=date status=exited(0) cgroup=11701 start_ns=43436891353068 mono_ns=43436894495497 utc=2026-12-08T05:32:56.691046773Z (+/-375500us)
+  health: state=running | kernel seen=6 filtered=0 thread_exits_ignored=0 emitted=6 rb_reserve_failed=0 read_errors=0 | received=6 sequenced=6 sink_accepted=6
+[live_kernel] #7 EXEC pid=33604 ppid=21522 uid=1000 comm=sleep cgroup=11701 start_ns=43443332712317 mono_ns=43443333158860 utc=2026-12-08T05:33:03.129709303Z (+/-379000us)
+  health: state=running | kernel seen=7 filtered=0 thread_exits_ignored=0 emitted=7 rb_reserve_failed=0 read_errors=0 | received=7 sequenced=7 sink_accepted=7
+[live_kernel] #8 EXIT pid=33604 ppid=21522 uid=1000 comm=sleep status=exited(0) cgroup=11701 start_ns=43443332712317 mono_ns=43445333857629 utc=2026-12-08T05:33:05.130408489Z (+/-380000us)
+  health: state=running | kernel seen=8 filtered=0 thread_exits_ignored=0 emitted=8 rb_reserve_failed=0 read_errors=0 | received=8 sequenced=8 sink_accepted=8
+[live_kernel] #9 EXEC pid=33605 ppid=21522 uid=1000 comm=sh cgroup=11701 start_ns=43454816412037 mono_ns=43454818205294 utc=2026-12-08T05:33:14.614756112Z (+/-384500us)
+[live_kernel] #10 EXIT pid=33605 ppid=21522 uid=1000 comm=sh status=exited(7) cgroup=11701 start_ns=43454816412037 mono_ns=43454819221089 utc=2026-12-08T05:33:14.615772574Z (+/-384500us)
+  health: state=running | kernel seen=10 filtered=0 thread_exits_ignored=0 emitted=10 rb_reserve_failed=0 read_errors=0 | received=10 sequenced=10 sink_accepted=10
+[live_kernel] #11 EXEC pid=33606 ppid=21522 uid=1000 comm=bash cgroup=11701 start_ns=43474390875168 mono_ns=43474393972346 utc=2026-12-08T05:33:34.190522831Z (+/-394500us)
+[live_kernel] #12 EXIT pid=33606 ppid=21522 uid=1000 comm=bash status=exited(1) cgroup=11701 start_ns=43474390875168 mono_ns=43474396268146 utc=2026-12-08T05:33:34.192819381Z (+/-394500us)
+  health: state=running | kernel seen=12 filtered=0 thread_exits_ignored=0 emitted=12 rb_reserve_failed=0 read_errors=0 | received=12 sequenced=12 sink_accepted=12
+[live_kernel] #13 EXEC pid=33607 ppid=21522 uid=1000 comm=true cgroup=11701 start_ns=43482756618599 mono_ns=43482758022146 utc=2026-12-08T05:33:42.554573131Z (+/-398500us)
+[live_kernel] #14 EXIT pid=33607 ppid=21522 uid=1000 comm=true status=exited(0) cgroup=11701 start_ns=43482756618599 mono_ns=43482758767149 utc=2026-12-08T05:33:42.555318592Z (+/-398500us)
+  health: state=running | kernel seen=14 filtered=0 thread_exits_ignored=0 emitted=14 rb_reserve_failed=0 read_errors=0 | received=14 sequenced=14 sink_accepted=14
+[live_kernel] #15 EXEC pid=33609 ppid=21522 uid=1000 comm=sleep cgroup=11701 start_ns=43493068949364 mono_ns=43493070109493 utc=2026-12-08T05:33:52.866660144Z (+/-403500us)
+[live_kernel] #16 EXEC pid=33608 ppid=21522 uid=1000 comm=sleep cgroup=11701 start_ns=43493066646355 mono_ns=43493084173920 utc=2026-12-08T05:33:52.880725155Z (+/-403500us)
+  health: state=running | kernel seen=16 filtered=0 thread_exits_ignored=0 emitted=16 rb_reserve_failed=0 read_errors=0 | received=16 sequenced=16 sink_accepted=16
+[live_kernel] #17 EXIT pid=33609 ppid=21522 uid=1000 comm=sleep status=exited(0) cgroup=11701 start_ns=43493068949364 mono_ns=43494072504768 utc=2026-12-08T05:33:53.869055586Z (+/-404000us)
+[live_kernel] #18 EXIT pid=33608 ppid=21522 uid=1000 comm=sleep status=signaled(15) cgroup=11701 start_ns=43493066646355 mono_ns=43494072818560 utc=2026-12-08T05:33:53.869370128Z (+/-404000us)
+  health: state=running | kernel seen=18 filtered=0 thread_exits_ignored=0 emitted=18 rb_reserve_failed=0 read_errors=0 | received=18 sequenced=18 sink_accepted=18
+^C  health: state=stopping | kernel seen=18 filtered=0 thread_exits_ignored=0 emitted=18 rb_reserve_failed=0 read_errors=0 | received=18 sequenced=18 sink_accepted=18
+  health: state=stopped | kernel seen=18 filtered=0 thread_exits_ignored=0 emitted=18 rb_reserve_failed=0 read_errors=0 | received=18 sequenced=18 sink_accepted=18
+forge_sensor_smoke: stopped (SIGINT); hooks detached; BPF descriptors left in this process: 0
+  kernel: seen=18 filtered=0 thread_exits_ignored=0 emitted=18 rb_reserve_failed=0 read_errors=0
+  userspace: received=18 sequenced=18 sink_accepted=18 kernel_seq_gaps=0 undelivered_at_stop=0 last_sequence=18
+  reconciliation: kernel=ok kernel_to_userspace=ok pipeline=ok
+
+[Terminal 1: BPF state after the demonstration]
+officialjwise@agentforge-lab:~/src/AgentForge$ sudo bpftool prog show | grep -c ' name af_'
+sudo bpftool map show | grep -c ' name af_'
+sudo bpftool link show
+0
+0
+1: tracing  prog 2
+	prog_type tracing  attach_type modify_return
+	target_obj_id 1  target_btf_id 97353
+officialjwise@agentforge-lab:~/src/AgentForge$
+officialjwise@agentforge-lab:~/src/AgentForge$
+
+[Terminal 2: the af-demo workload shell; the first two commands ran before the sensor started]
+echo $$
+cat /proc/$$/cgroup
+21522
+0::/user.slice/user-1000.slice/user@1000.service/app.slice/af-demo.scope
+officialjwise@agentforge-lab:~/src/AgentForge$ ls /
+bin                cdrom  home               lost+found  opt   run                 snap  tmp
+bin.usr-is-merged  dev    lib                media       proc  sbin                srv   usr
+boot               etc    lib.usr-is-merged  mnt         root  sbin.usr-is-merged  sys   var
+officialjwise@agentforge-lab:~/src/AgentForge$ id
+uid=1000(officialjwise) gid=1000(officialjwise) groups=1000(officialjwise),4(adm),24(cdrom),27(sudo),30(dip),46(plugdev),101(lxd)
+officialjwise@agentforge-lab:~/src/AgentForge$ date
+Tue Dec  8 05:32:56 UTC 2026
+officialjwise@agentforge-lab:~/src/AgentForge$ sleep 2
+officialjwise@agentforge-lab:~/src/AgentForge$ sh -c 'exit 7'
+officialjwise@agentforge-lab:~/src/AgentForge$ bash -c 'true; false'
+officialjwise@agentforge-lab:~/src/AgentForge$ /bin/true
+officialjwise@agentforge-lab:~/src/AgentForge$ sleep 30 &
+pid=$!
+sleep 1
+kill "$pid"
+wait "$pid"
+[1] 33608
+[1]+  Terminated              sleep 30
+officialjwise@agentforge-lab:~/src/AgentForge$
+----------------------------------------------------------------------------------------------------

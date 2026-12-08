@@ -35,7 +35,7 @@ set(AGENTFORGE_SANITIZE
     ""
     CACHE STRING "Sanitizers: empty, 'address;undefined' or 'thread'")
 set_property(CACHE AGENTFORGE_SANITIZE PROPERTY STRINGS "" "address;undefined" "thread")
-option(AGENTFORGE_ENABLE_EBPF "Check eBPF build prerequisites (Linux only; Phase 0B adds no BPF targets)" OFF)
+option(AGENTFORGE_ENABLE_EBPF "Build the BPF programs, libbpf source and lab harness (Linux only; needs a generated vmlinux.h)" OFF)
 option(AGENTFORGE_ENABLE_FUZZING "Build libFuzzer targets (Clang only; use the fuzz preset)" OFF)
 
 set(CMAKE_CXX_STANDARD 20)

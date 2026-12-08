@@ -318,7 +318,7 @@ Results on 2026-12-07: 181 passed on the Mac (Bash 3.2.57); 180 passed and 1 ski
 - BPF syscalls are restricted to privileged users in the lab. Keep that restriction; do not enable unprivileged BPF.
 - Use the minimum capabilities: `CAP_BPF` and `CAP_PERFMON` where appropriate for loading and attaching tracing programs. Add other capabilities only when the specific hook or kernel requires them (for example networking program types). Avoid broad `CAP_SYS_ADMIN`; if it is needed, justify it in the report.
 - Elevate only the narrow, reviewed loader or test command. Never elevate the compiler, the build, a shell, the IDE, a CI agent or the Claude Code session.
-- How the loader is elevated is decided in Phase 1B. Candidates: the owner runs the reviewed loader interactively with `sudo` (as in the reference experiment); a reduced capability set through a capability-dropping wrapper; or file capabilities on a reviewed test binary, which is a persistent system change and needs owner approval and removal afterward.
+- How the loader is elevated was decided in Phase 1B ([ADR-0014](../adr/ADR-0014-sensor-privilege-model-and-process-hooks.md)): the owner runs `sudo -- setpriv --reuid=<uid> --regid=<gid> --init-groups --inh-caps=-all,+bpf,+perfmon --ambient-caps=-all,+bpf,+perfmon --bounding-set=-all,+bpf,+perfmon -- forge_sensor_smoke ...` in an interactive terminal. The loader runs as the non-root lab user with CAP_BPF and CAP_PERFMON only, refuses root and CAP_SYS_ADMIN, and logs its effective set. The hooks are `tp_btf` tracepoints, which need no tracefs access (on the lab kernel `/sys/kernel/tracing` is root-only, mode 0700). No file capabilities, no persistent change.
 - Record exactly which privileges a test needed (capabilities, tracefs access, other kernel settings).
 - Separate the privileged loader from unprivileged event processing where possible.
 - Fail closed: if a hook is unsupported or attachment fails, report the degraded or unsupported state. Never substitute synthetic events for live evidence.
@@ -340,7 +340,7 @@ Phase 0B delivered the CMake project and presets (branch `chore/phase-0b-enginee
 | `tsan` | `dev` with ThreadSanitizer (`AGENTFORGE_SANITIZE=thread`) | Linux (macOS BLOCKED, REC-0B-08) |
 | `release` | Optimized portable build with tests | macOS, Linux |
 | `ci-linux` | `dev` with warnings as errors (`AGENTFORGE_WERROR=ON`) | Linux only |
-| `linux-integration` | `dev` with `AGENTFORGE_ENABLE_EBPF=ON`: checks the eBPF build prerequisites (Clang BPF target, libbpf, libelf). Phase 0B adds no BPF targets | Linux only |
+| `linux-integration` | `dev` with `AGENTFORGE_ENABLE_EBPF=ON`: checks the eBPF build prerequisites (Clang BPF target, libbpf, libelf, bpftool) and, since Phase 1B, builds the BPF objects, the skeleton, the libbpf source, `forge_sensor_smoke` and the `ebpf` tests. Needs `build/linux-integration/generated/vmlinux.h` from `verify-ebpf-env.sh --generate-vmlinux` (section 8.6); configure fails with the command to run when it is missing | Linux only |
 | `bench` | `release` with `AGENTFORGE_BUILD_BENCHMARKS=ON`, which enables the vcpkg feature `benchmarks` (Google Benchmark 1.10.0) and builds `forge_sensor_bench` (Phase 1A) | macOS, Linux |
 | `fuzz` | `dev` with `AGENTFORGE_ENABLE_FUZZING=ON` and ASan with UBSan: builds `fuzz_raw_event_parser`, `fuzz_config_loader` and `fuzz_fixture_loader` with libFuzzer (Phase 1A). Needs LLVM Clang (`CC=clang-18 CXX=clang++-18`) | Linux only |
 
@@ -400,6 +400,51 @@ A live test runs only after explicit, scoped owner authorization. Procedure:
 7. Confirm the expected synthetic events, and record drop counters, sequence gaps and unsupported hooks.
 8. Record the post-test program and link state and confirm that nothing from the test remains attached. Detach is verified, not assumed.
 9. Clean up and export the sanitized report (section 15).
+
+### 11.6 Phase 1B live runs (authorized lab only)
+
+Authorization: DEC-1B-04 (2026-12-07). Claude Code prepares and pushes the exact commit, builds it as the non-root user and hands over each privileged command; Daniel runs it in an interactive terminal and types the sudo password himself. Every command below refuses to run anywhere but `agentforge-lab`.
+
+Build (non-root, by Claude Code over BatchMode SSH, after section 7's push and checkout):
+
+```bash
+ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
+  'cd ~/src/AgentForge && bash scripts/verify-ebpf-env.sh --generate-vmlinux --output-dir build/linux-integration/generated --force; echo "exit=$?"'
+ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab \
+  'cd ~/src/AgentForge && export VCPKG_ROOT="$HOME/vcpkg" VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1 \
+   && cmake --preset linux-integration -DAGENTFORGE_WERROR=ON && cmake --build --preset linux-integration --parallel 1 && ctest --preset linux-integration'
+```
+
+Privileged steps (Daniel, interactive):
+
+```bash
+# 1. Feature probe: wraps 'sudo bpftool feature probe kernel', prints only what 1B uses.
+#    bpftool cannot probe helpers for program type tracing (libbpf returns EOPNOTSUPP), so the
+#    script reports them not_probeable and checks them under raw_tracepoint as a labeled proxy;
+#    the verifier accepting af_process.bpf.o at load is the authoritative check (REC-1B-07).
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash scripts/lab/probe-ebpf-features.sh --confirm-host agentforge-lab'
+
+# 2. Lab runs: non-root setup, then sudo for the loader and for read-only bpftool listings only
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-exec-exit-smoke.sh --confirm-host agentforge-lab --mode smoke'
+#    --mode overflow | signal | sigkill | attach-optional | attach-required
+```
+
+`run-exec-exit-smoke.sh` starts the synthetic workload (`workload-exec-exit.sh`) in its own transient cgroup with `systemd-run --user --scope`, where it records its cgroup and waits at a FIFO gate. It records the BPF object state (`bpftool -j prog|map|link show`), prints the full loader command, runs it, and when the loader reports ready it opens the gate. It then runs the control workload (`control-workload.sh`) in its own session cgroup, outside the allowlist, and stops the loader with the mode's signal. Afterwards it lists the BPF state again and runs `forge_sensor_lab_check` against `expectations/exec-exit.json`. Outputs and a sanitized `run-summary.txt` go to `~/agentforge-lab-runs/<utc>-<mode>/`, outside the repository.
+
+| Mode | Loader options | Pass criteria |
+|---|---|---|
+| `smoke` | defaults (256 KiB ring) | Loader exit 0; exactly 2N+7 events (N = `true_runs`): each `/bin/true` child's exec and exit with matching PID, start time, parent process key, command name and status 0; the exit-7 child; the nested shell (status 3) and its grandchild linked to it; the workload's own exit; no control workload event; zero loss; kernel and userspace counters reconcile; effective capabilities exactly `cap_perfmon`, `cap_bpf`; privacy marker (argv and environment) absent from every output; no `af_` program or map and the link count back to the baseline afterwards |
+| `overflow` | `--ring-bytes 4096 --pause-consumer-ms 5000`, 60 children | Reservation failures counted (`rb_reserve_failed` > 0), per-CPU `kernel_seq` gaps equal to them, health degraded with `source_loss`, counters reconcile, clean detach |
+| `signal` | stopped with SIGTERM | `stop_reason` SIGTERM, counters reconcile, clean detach |
+| `sigkill` | killed with SIGKILL | Loader status 137, no summary (by design), workload complete, no marker in partial output, and the kernel released every `af_` program, map and link |
+| `attach-optional` | `--probe-object af_attach_probe.bpf.o --probe-optional` | The probe's attach fails (real kernel error), it is reported as failed and the sensor is degraded with `hook_unavailable`; the event set is still complete |
+| `attach-required` | same with `--probe-required` | Loader exit 4; `result` `start_failed`; no event; every hook detached; nothing left loaded |
+
+Two-terminal owner demonstration (`--format pretty`): see [DEVELOPMENT.md](../../DEVELOPMENT.md) section 9.8. It is recorded separately from the automated runs.
+
+**Results recorded (2026-12-08).** All six modes PASS at commit `8e0857a` on `6.8.0-155-generic` `aarch64` (loader exits 0, 0, 0, 137, 0 and 4 as expected; detach check clean after each), and the owner demonstration at `070ffd5` PASS. Counters, run directories and checksums: [Phase 1B evidence](../evidence/phase-1b/README.md) sections 6 and 7. The first line of every start's health stream is `starting` with `hook_unavailable` (hooks `not_attempted` before attachment); the UTC bound printed with each event follows the kernel's `adjtimex` maximum error and grows between time-daemon polls (evidence section 7).
+
+Troubleshooting verifier errors: `forge_sensor_smoke` prints the bounded libbpf log (warnings and the verifier log, at most 16 KiB) when the start fails. A verifier rejection is a start failure (exit 4), never a partial start.
 
 ### 11.5 Result categories reported separately
 

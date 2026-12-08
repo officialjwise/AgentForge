@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -63,6 +64,31 @@ struct SourceCounters {
   friend bool operator==(const SourceCounters&, const SourceCounters&) = default;
 };
 
+/// Counters a kernel source reads from its programs (Phase 1B), since the source's last start.
+/// They reconcile as seen = filtered + thread_exits_ignored + emitted + rb_reserve_failed;
+/// read_errors counts emitted records with at least one field the kernel could not read (carried
+/// as unknown), so it is a subset of emitted, not another outcome.
+struct KernelCounters {
+  /// Hook invocations, in and out of scope.
+  std::uint64_t seen{0};
+  /// Out of the cgroup allowlist: not collected by design, not loss.
+  std::uint64_t filtered{0};
+  /// In scope, but the exit of a thread that is not the thread-group leader.
+  std::uint64_t thread_exits_ignored{0};
+  /// Records written to the kernel ring buffer.
+  std::uint64_t emitted{0};
+  /// Records lost because the ring buffer was full.
+  std::uint64_t rb_reserve_failed{0};
+  /// Emitted records with at least one failed kernel read.
+  std::uint64_t read_errors{0};
+
+  [[nodiscard]] bool reconciles() const noexcept {
+    return seen == filtered + thread_exits_ignored + emitted + rb_reserve_failed;
+  }
+
+  friend bool operator==(const KernelCounters&, const KernelCounters&) = default;
+};
+
 struct SourceStartOptions {
   /// Cgroups a kernel source should restrict collection to (1B enforces it in the kernel); empty
   /// means the source applies no cgroup filter of its own. The pipeline still enforces scope.
@@ -100,6 +126,12 @@ class EventSource {
 
   [[nodiscard]] virtual SourceCapabilities capabilities() const = 0;
   [[nodiscard]] virtual SourceCounters counters() const noexcept = 0;
+
+  /// Kernel-side counters of a kernel source, or nullopt for sources without a kernel part (the
+  /// default). Safe from any thread.
+  [[nodiscard]] virtual std::optional<KernelCounters> kernel_counters() const noexcept {
+    return std::nullopt;
+  }
 
   /// True when a finite source (a fixture replay) has nothing left to deliver. Live sources never
   /// become exhausted.

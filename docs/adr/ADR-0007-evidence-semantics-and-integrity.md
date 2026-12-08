@@ -4,7 +4,7 @@
 |---|---|
 | Status | Proposed |
 | Date | 2026-12-06 |
-| Updated | 2026-12-07: Phase 0B record (semantic rules, sensor contract); Phase 1A addendum (sequence semantics); status unchanged until the owner confirms |
+| Updated | 2026-12-07: Phase 0B record (semantic rules, sensor contract); Phase 1A addendum (sequence semantics), accepted by the owner at the start of Phase 1B (DEC-1B-01); the ADR as a whole stays Proposed until 2A fixes the integrity mechanism |
 | Deciders | Daniel Amoako Kodua (product owner); proposed by the Claude Code initialization session |
 | Finalize in | Phase 0B (semantics and draft contract), Phase 2A (canonicalization, hashing, signing) |
 | Related | [`CLAUDE.md`](../../CLAUDE.md) section 8; [API conventions, section 9](../api/conventions.md#9-evidence-contract-v1-draft-field-list); [threat model](../security/threat-model.md); [SRS-AF-001](../srs/SRS-AF-001.md) FR-EVD-*, FR-FOR-*, FR-INV-*, NFR-FOR-* |
@@ -98,6 +98,8 @@ Phase 0B produced no forensic evidence. It fixed the semantic rules that later e
 Left open for 2A, unchanged: canonical form, domain tags, hashing, signatures, key hierarchy, rotation and golden vectors, and the evidence-envelope draft schema and fixture (FR-EVD-001, moved from 0B by REC-0B-01 because a fixture's `content_hash` depends on the canonical form).
 
 ## Addendum: sequence semantics (Phase 1A, 2026-12-07)
+
+**Status of this addendum: Accepted** (owner confirmation, 2026-12-07, DEC-1B-01). Phase 1B adds how kernel-side loss is counted (ADR-0014 decision 6, DEC-1B-07): the kernel's per-CPU `kernel_seq` and counters account for records lost before acceptance, so they never become sequence gaps.
 
 Phase 1A implemented sensor-side sequencing (`native/forge-sensor/include/agentforge/sensor/sequence.hpp`, FR-SEN-018). These rules hold for every sensor stream and are the input the 2A hash chains build on:
 

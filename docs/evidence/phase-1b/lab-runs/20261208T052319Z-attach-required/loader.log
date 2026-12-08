@@ -1,0 +1,10 @@
+forge_sensor_smoke: uid=1000 euid=1000 effective capabilities: cap_perfmon,cap_bpf
+forge_sensor_smoke: FAILED CLOSED: required hook raw_tp/af_no_such_tracepoint failed to attach: No such file or directory (errno 2)
+  hook tp_btf/sched_process_exec: attached (required; detached after a required hook failed)
+  hook tp_btf/sched_process_exit: attached (required; detached after a required hook failed)
+  hook raw_tp/af_no_such_tracepoint: failed (required test probe; attach failed: No such file or directory (errno 2))
+--- libbpf log (bounded) ---
+libbpf: prog 'af_missing_tp': failed to attach to raw tracepoint 'af_no_such_tracepoint': No such file or directory
+--- end of libbpf log ---
+forge_sensor_smoke: no events were produced; nothing was substituted
+forge_sensor_smoke: BPF descriptors left in this process: 0

@@ -1,0 +1,37 @@
+PASS summary schema
+PASS no BPF descriptor left in the loader after stop
+PASS privacy markers were supplied
+PASS no argv or environment marker in any output
+PASS run completed
+PASS source is live_kernel
+PASS both process hooks attached
+PASS loader effective capabilities are exactly the documented set
+PASS kernel counters reconcile (seen = filtered + thread_exits_ignored + emitted + rb_reserve_failed)
+PASS kernel to userspace reconciles (emitted = received + malformed + undelivered_at_stop)
+PASS pipeline stage counters reconcile
+PASS summary carries kernel counters
+PASS no kernel read errors
+PASS events parse and at least one was observed
+PASS every event is a contract 1.1 live_kernel record of this collector
+PASS sequence numbers run 1..n without gaps
+PASS every event is in an allowlisted cgroup
+PASS every event carries the run's non-zero boot ID
+PASS no ring buffer loss
+PASS nothing left undelivered at stop
+PASS every emitted record became an event
+PASS workload manifest complete
+PASS workload ran the expected children
+PASS the allowlist is exactly the workload's cgroup
+PASS out-of-scope activity was filtered in the kernel
+PASS every event has the workload's UID and cgroup
+PASS the workload's own exit is observed with status 0
+PASS each true child: exec and exit with matching PID, parent, start time, comm and status 0
+PASS the exit-code child is observed with status 7
+PASS the nested shell is observed with status 3
+PASS the nested grandchild links to the nested shell's process key
+PASS exactly the expected events, nothing incidental
+PASS the control workload ran
+PASS no event from the control workload outside the allowlist
+PASS health lines are contract 1.1 and labeled live_kernel
+PASS health carries kernel counters
+LAB CHECK PASSED (36 passed, 0 failed, mode smoke)

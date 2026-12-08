@@ -24,7 +24,8 @@ namespace agentforge::sensor {
 
 inline constexpr std::string_view kHealthSchemaId = "agentforge.sensor.health";
 inline constexpr std::uint32_t kHealthSchemaMajor = 1;
-inline constexpr std::uint32_t kHealthSchemaMinor = 0;
+/// 1.1 (Phase 1B) adds kernel_counters; a 1.1 writer always sends it, null when not applicable.
+inline constexpr std::uint32_t kHealthSchemaMinor = 1;
 
 enum class HealthState : std::uint8_t { starting, running, degraded, stopping, stopped, failed };
 
@@ -125,6 +126,9 @@ struct HealthSnapshot {
   std::uint64_t uptime_ns{0};
   /// Set when the state is failed.
   std::optional<Error> error;
+  /// 1.1: the source's kernel-side counters since its last start; nullopt for sources without a
+  /// kernel part. Not part of the stage reconciliation above.
+  std::optional<KernelCounters> kernel_counters;
 
   friend bool operator==(const HealthSnapshot&, const HealthSnapshot&) = default;
 };

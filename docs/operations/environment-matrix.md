@@ -56,6 +56,21 @@ The same matrix is recorded in [ADR-0008](../adr/ADR-0008-native-linux-target-an
 | Windows | Not supported for native code | Not applicable | Not applicable |
 | Existing Coolify VPS | Excluded | Excluded | Excluded |
 
+### 3.2 Support matrix after Phase 1B (2026-12-08)
+
+Results from branch `feat/forgesensor-ebpf-exec-exit` ([PR #9](https://github.com/officialjwise/AgentForge/pull/9)); commands, commits, counters and exit codes are in the [Phase 1B evidence record](../evidence/phase-1b/README.md). The same matrix is recorded in [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md). "Validated" means repository-specific tests passed on that exact target, nothing wider (NFR-SEN-003).
+
+| Target | Portable build and unit tests | eBPF build (objects, skeleton, loader) | Live kernel validation of the process sensor |
+|---|---|---|---|
+| macOS arm64 (owner's Mac) | Supported: `dev` 177 of 177, 0 warnings (`070ffd5`); sanitizers BLOCKED (REC-0B-08) | Unsupported by design | Unsupported |
+| Linux aarch64, Ubuntu 24.04.5, kernel 6.8.0-155-generic (`agentforge-lab`) | Supported: 193 of 193 in `linux-integration` (GCC 13.3.0, Clang 18.1.3) and with ASan and UBSan | Supported: Clang 18 BPF target, libbpf 1.3.0, bpftool 7.4.0, `vmlinux.h` from this kernel's BTF | **Validated on this kernel only:** `tp_btf/sched_process_exec` and `tp_btf/sched_process_exit` load, attach, observe, account loss and detach with CAP_BPF and CAP_PERFMON (six automated runs at `8e0857a`, owner demonstration at `070ffd5`) |
+| Linux x86-64 (hosted CI, kernel 7.0.0-1020-azure) | Supported: 193 of 193 in `native-ebpf-compile`; `native-linux`, sanitizer, fuzz and benchmark jobs green | Compile-only: objects, skeleton and loader build with Clang 18 and `-Werror` against the runner's BTF | **BLOCKED:** no authorized x86-64 live environment (OD-05) |
+| Linux 5.15+, other kernels and distributions | Candidate floor only | Not verified | Not verified |
+| Windows | Not supported for native code | Not applicable | Not applicable |
+| Existing Coolify VPS | Excluded | Excluded | Excluded |
+
+Not verified on any target: other hooks (file, network: 1C), BPF LSM enforcement, uprobes, long-running and load tests, PID reuse forced in the kernel, CO-RE relocation across different kernels.
+
 ## 4. Access relationships
 
 | From | Can reach `agentforge-lab` | Can reach the Coolify VPS | Can push to GitHub |

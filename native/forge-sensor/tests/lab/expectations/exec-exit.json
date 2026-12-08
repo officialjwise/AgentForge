@@ -1,0 +1,10 @@
+{
+  "schema": "agentforge.sensor.lab_expectations",
+  "schema_version": "1.0",
+  "true_runs": 5,
+  "exit_child_status": 7,
+  "nested_status": 3,
+  "true_comm": "true",
+  "shell_comm": "sh",
+  "effective_capabilities": ["cap_perfmon", "cap_bpf"]
+}

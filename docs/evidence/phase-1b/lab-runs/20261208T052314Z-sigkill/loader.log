@@ -1,0 +1,2 @@
+forge_sensor_smoke: uid=1000 euid=1000 effective capabilities: cap_perfmon,cap_bpf
+forge_sensor_smoke: attached; collecting for at most 20 s

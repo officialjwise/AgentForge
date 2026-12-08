@@ -1,0 +1,25 @@
+PASS summary schema
+PASS no BPF descriptor left in the loader after stop
+PASS privacy markers were supplied
+PASS no argv or environment marker in any output
+PASS run completed
+PASS source is live_kernel
+PASS both process hooks attached
+PASS loader effective capabilities are exactly the documented set
+PASS kernel counters reconcile (seen = filtered + thread_exits_ignored + emitted + rb_reserve_failed)
+PASS kernel to userspace reconciles (emitted = received + malformed + undelivered_at_stop)
+PASS pipeline stage counters reconcile
+PASS summary carries kernel counters
+PASS no kernel read errors
+PASS events parse and at least one was observed
+PASS every event is a contract 1.1 live_kernel record of this collector
+PASS sequence numbers run 1..n without gaps
+PASS every event is in an allowlisted cgroup
+PASS every event carries the run's non-zero boot ID
+PASS the overflow run lost records at the ring buffer (counted)
+PASS kernel_seq gaps never exceed the counted reservation failures
+PASS dropped_at_source = rb_reserve_failed + undelivered_at_stop
+PASS health lines are contract 1.1 and labeled live_kernel
+PASS health carries kernel counters
+PASS health shows degraded with source_loss during the overflow
+LAB CHECK PASSED (24 passed, 0 failed, mode overflow)

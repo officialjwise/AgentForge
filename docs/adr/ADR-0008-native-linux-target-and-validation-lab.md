@@ -85,10 +85,19 @@ The two smoke tests are owner-reported historical reference evidence for an out-
 - **Source transfer.** Exact commits reach the lab over SSH into a bare repository; the guest holds no GitHub credentials (DEC-0B-04).
 - **Still unverified:** BPF load, attach and detach by AgentForge code, CO-RE relocation, x86-64 live support, BPF LSM enforcement, uprobes and other hooks, load and long-running tests, nested virtualization, snapshot restore.
 
+## Phase 1B record (2026-12-08)
+
+- **First AgentForge BPF programs on the lab kernel.** `af_process.bpf.o` (restricted C, CO-RE, `tp_btf/sched_process_exec` and `tp_btf/sched_process_exit`, ring buffer, cgroup allowlist, per-CPU counters) loaded, attached, produced events and detached on Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`, in six automated harness runs at `8e0857a` (smoke, overflow, SIGTERM, SIGKILL, optional and required attach failure) and in the owner's two-terminal demonstration at `070ffd5`. After every run: no `af_` program or map, links back to the baseline. Evidence: [Phase 1B evidence](../evidence/phase-1b/README.md).
+- **Privileges.** The loader ran as uid 1000 with exactly CAP_BPF and CAP_PERFMON through `sudo setpriv`; BTF tracepoints avoid the root-only tracefs (ADR-0014).
+- **`vmlinux.h`.** Generated non-root by `verify-ebpf-env.sh --generate-vmlinux` into the build tree (BTF SHA-256 `4857c5b6...19f7c`); CI generates its own from the runner's BTF (x86-64, compile-only).
+- **Feature probe.** bpftool cannot probe helpers for program type `tracing`; the lab probe reports them `not_probeable` and checks them under `raw_tracepoint` as a proxy (REC-1B-07). The verifier's acceptance at load is the authoritative check.
+- **Time.** The lab guest's UTC bound comes from `adjtimex` `maxerror` and grew to ±404 ms between `systemd-timesyncd` polls; ordering uses the monotonic clock and sequence (open decision in `decisions.md`).
+- **Support matrix after 1B:** [environment-matrix.md section 3.2](../operations/environment-matrix.md#32-support-matrix-after-phase-1b-2026-12-08). x86-64 live remains BLOCKED.
+
 ## Follow-ups
 
 - Phase 0B (done on branch `chore/phase-0b-engineering-foundation`): `scripts/verify-ebpf-env.sh` and its tests, the CMake presets including `linux-integration`, Linux compile-only CI, and the 0B updates to `docs/operations/linux-validation.md` (section above).
-- Phase 1: repository-specific smoke tests in the lab with attach, event, detach and cleanup verification; benchmark methodology.
+- Phase 1: repository-specific smoke tests in the lab with attach, event, detach and cleanup verification (done for the process hooks in 1B; file and network hooks in 1C); benchmark methodology (1D).
 - Later: propose an x86-64 live validation environment for owner approval before claiming x86-64 support.
 
 ## Owner decisions pending

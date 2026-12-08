@@ -1,0 +1,15 @@
+mode=smoke
+result=PASS
+commit=8e0857acef6a781cd7f10458af64acf6425ae1eb
+uncommitted_paths=0
+utc=20261208T052222Z
+host=agentforge-lab
+architecture=aarch64
+kernel=6.8.0-155-generic
+workload_runs=5
+loader_exit=0 expected=0
+checker_exit=0
+detach before: af_programs=0 af_maps=0 links=1
+detach after:  af_programs=0 af_maps=0 links=1
+detach_ok=1
+{"stop_reason":"SIGINT","source_kind":"live_kernel","effective_capabilities":["cap_perfmon","cap_bpf"],"kernel_counters":{"seen":"49","filtered":"32","thread_exits_ignored":"0","emitted":"17","rb_reserve_failed":"0","read_errors":"0"},"kernel_seq_gaps":"0","undelivered_at_stop":"0","last_sequence":"17","final_state":"stopped","degraded_reasons":[],"reconciliation":{"kernel":true,"kernel_to_userspace":true,"pipeline":true},"bpf_descriptors_after_stop":0}

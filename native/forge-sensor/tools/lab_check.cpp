@@ -1,0 +1,712 @@
+#include "lab_check.hpp"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <map>
+#include <optional>
+#include <set>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+namespace agentforge::sensor::lab {
+namespace {
+
+using json = nlohmann::json;
+
+template <typename Integer>
+std::optional<Integer> to_integer(std::string_view text) {
+  Integer value{};
+  const char* end = text.data() + text.size();
+  const auto [pointer, error] = std::from_chars(text.data(), end, value);
+  if (text.empty() || error != std::errc{} || pointer != end) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+std::optional<std::uint64_t> decimal_field(const json& object, std::string_view key) {
+  const auto found = object.find(key);
+  if (found == object.end() || !found->is_string()) {
+    return std::nullopt;
+  }
+  return to_integer<std::uint64_t>(found->get<std::string>());
+}
+
+std::vector<std::string_view> lines_of(std::string_view text) {
+  std::vector<std::string_view> lines;
+  while (!text.empty()) {
+    const std::size_t end = text.find('\n');
+    const std::string_view line = text.substr(0, end);
+    if (!line.empty()) {
+      lines.push_back(line);
+    }
+    text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+  }
+  return lines;
+}
+
+struct ParentRef {
+  std::uint32_t pid{0};
+  std::uint64_t start_time_ns{0};
+};
+
+struct Event {
+  std::string schema_version;
+  std::string event_type;
+  std::string source_kind;
+  std::string collector_id;
+  std::string boot_id;
+  std::uint64_t sequence{0};
+  std::uint64_t monotonic_ns{0};
+  std::uint32_t pid{0};
+  std::uint64_t start_time_ns{0};
+  std::uint32_t uid{0};
+  std::optional<std::string> comm;
+  std::optional<ParentRef> parent;
+  std::optional<std::uint64_t> cgroup_id;
+  std::optional<std::int32_t> exit_code;
+};
+
+std::optional<Event> parse_event(std::string_view line) {
+  try {
+    const json record = json::parse(line);
+    Event event;
+    event.schema_version = record.at("schema_version").get<std::string>();
+    event.event_type = record.at("event_type").get<std::string>();
+    event.source_kind = record.at("source_kind").get<std::string>();
+    event.collector_id = record.at("collector_id").get<std::string>();
+    event.boot_id = record.at("boot_id").get<std::string>();
+    const auto sequence = decimal_field(record, "sequence");
+    const auto monotonic = decimal_field(record, "monotonic_ns");
+    const json& process = record.at("process");
+    const auto start = decimal_field(process, "start_time_ns");
+    if (!sequence || !monotonic || !start) {
+      return std::nullopt;
+    }
+    event.sequence = *sequence;
+    event.monotonic_ns = *monotonic;
+    event.start_time_ns = *start;
+    event.pid = process.at("pid").get<std::uint32_t>();
+    event.uid = process.at("uid").get<std::uint32_t>();
+    if (process.at("comm").is_string()) {
+      event.comm = process.at("comm").get<std::string>();
+    }
+    if (const json& parent = record.at("parent"); parent.is_object()) {
+      const auto parent_start = decimal_field(parent, "start_time_ns");
+      if (!parent_start) {
+        return std::nullopt;
+      }
+      event.parent = ParentRef{parent.at("pid").get<std::uint32_t>(), *parent_start};
+    }
+    if (record.at("cgroup_id").is_string()) {
+      event.cgroup_id = decimal_field(record, "cgroup_id");
+    }
+    if (record.at("exit_code").is_number_integer()) {
+      event.exit_code = record.at("exit_code").get<std::int32_t>();
+    }
+    return event;
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
+class Checker {
+ public:
+  void expect(bool condition, const std::string& name, const std::string& detail = {}) {
+    if (condition) {
+      result_.passed.push_back(name);
+    } else {
+      result_.failed.push_back(detail.empty() ? name : name + ": " + detail);
+    }
+  }
+  [[nodiscard]] LabCheckResult result() const { return result_; }
+
+ private:
+  LabCheckResult result_;
+};
+
+std::string join(const std::vector<std::string>& values) {
+  std::string text;
+  for (const auto& value : values) {
+    text += (text.empty() ? "" : ",") + value;
+  }
+  return text;
+}
+
+bool hook_status(const json& summary, std::string_view name, std::string_view status) {
+  const auto hooks = summary.find("hooks");
+  if (hooks == summary.end() || !hooks->is_array()) {
+    return false;
+  }
+  return std::any_of(hooks->begin(), hooks->end(), [&](const json& hook) {
+    return hook.value("name", "") == name && hook.value("status", "") == status;
+  });
+}
+
+bool probe_hook_failed(const json& summary, std::string_view role) {
+  const auto hooks = summary.find("hooks");
+  if (hooks == summary.end() || !hooks->is_array()) {
+    return false;
+  }
+  return std::any_of(hooks->begin(), hooks->end(), [&](const json& hook) {
+    return hook.value("status", "") == "failed" &&
+           hook.value("detail", "").find(std::string{role} + " test probe") != std::string::npos;
+  });
+}
+
+std::optional<std::int32_t> exited_code(std::int32_t raw) {
+  const auto status = static_cast<std::uint32_t>(raw);
+  if ((status & 0x7fU) != 0) {
+    return std::nullopt;
+  }
+  return static_cast<std::int32_t>((status >> 8U) & 0xffU);
+}
+
+void check_privacy(Checker& check, const LabInputs& inputs) {
+  bool clean = true;
+  std::string where;
+  for (const auto& marker : inputs.forbidden_markers) {
+    for (const auto& [name, text] : inputs.scanned) {
+      if (!marker.empty() && text.find(marker) != std::string::npos) {
+        clean = false;
+        where += (where.empty() ? "" : ", ") + name;
+      }
+    }
+  }
+  check.expect(!inputs.forbidden_markers.empty(), "privacy markers were supplied");
+  check.expect(clean, "no argv or environment marker in any output", "found in " + where);
+}
+
+void check_health(Checker& check, const LabInputs& inputs, bool expect_degraded_source_loss,
+                  bool expect_failed_state) {
+  const auto lines = lines_of(inputs.health_text);
+  bool all_valid = !lines.empty();
+  bool any_kernel_counters = false;
+  bool any_source_loss = false;
+  bool any_failed = false;
+  for (const auto line : lines) {
+    try {
+      const json snapshot = json::parse(line);
+      all_valid = all_valid && snapshot.value("schema_version", "") == "1.1" &&
+                  snapshot.value("source_kind", "") == "live_kernel";
+      any_kernel_counters = any_kernel_counters || snapshot.at("kernel_counters").is_object();
+      any_failed = any_failed || snapshot.value("state", "") == "failed";
+      for (const auto& reason : snapshot.at("degraded_reasons")) {
+        any_source_loss = any_source_loss || (snapshot.value("state", "") == "degraded" &&
+                                              reason.get<std::string>() == "source_loss");
+      }
+    } catch (const std::exception&) {
+      all_valid = false;
+    }
+  }
+  check.expect(all_valid, "health lines are contract 1.1 and labeled live_kernel");
+  if (expect_failed_state) {
+    check.expect(any_failed, "health reports the failed start");
+  } else {
+    check.expect(any_kernel_counters, "health carries kernel counters");
+  }
+  if (expect_degraded_source_loss) {
+    check.expect(any_source_loss, "health shows degraded with source_loss during the overflow");
+  }
+}
+
+// ---- Manifest parsing: one small setter per key. ----
+
+std::optional<std::uint32_t> nonzero_pid(std::string_view value) {
+  const auto pid = to_integer<std::uint32_t>(value);
+  if (!pid.has_value() || *pid == 0) {
+    return std::nullopt;
+  }
+  return pid;
+}
+
+std::optional<std::uint64_t> nonzero_id(std::string_view value) {
+  const auto id = to_integer<std::uint64_t>(value);
+  if (!id.has_value() || *id == 0) {
+    return std::nullopt;
+  }
+  return id;
+}
+
+template <typename Value>
+bool assign(const std::optional<Value>& parsed, Value& target) {
+  if (!parsed.has_value()) {
+    return false;
+  }
+  target = parsed.value();
+  return true;
+}
+
+template <typename Value>
+bool assign_optional(const std::optional<Value>& parsed, std::optional<Value>& target) {
+  if (!parsed.has_value()) {
+    return false;
+  }
+  target = parsed;
+  return true;
+}
+
+template <typename Value>
+bool append(const std::optional<Value>& parsed, std::vector<Value>& target) {
+  if (!parsed.has_value()) {
+    return false;
+  }
+  target.push_back(parsed.value());
+  return true;
+}
+
+using ManifestSetter = bool (*)(LabManifest&, std::string_view);
+
+constexpr std::array<std::pair<std::string_view, ManifestSetter>, 9> kManifestKeys{{
+    {"workload_pid",
+     [](LabManifest& m, std::string_view v) { return assign(nonzero_pid(v), m.workload_pid); }},
+    {"uid", [](LabManifest& m,
+               std::string_view v) { return assign(to_integer<std::uint32_t>(v), m.uid); }},
+    {"workload_cgroup_id",
+     [](LabManifest& m, std::string_view v) {
+       return assign(nonzero_id(v), m.workload_cgroup_id);
+     }},
+    {"true_pid",
+     [](LabManifest& m, std::string_view v) { return append(nonzero_pid(v), m.true_pids); }},
+    {"exit_child_pid",
+     [](LabManifest& m, std::string_view v) {
+       return assign_optional(nonzero_pid(v), m.exit_child_pid);
+     }},
+    {"nested_pid",
+     [](LabManifest& m, std::string_view v) {
+       return assign_optional(nonzero_pid(v), m.nested_pid);
+     }},
+    {"control_pid",
+     [](LabManifest& m, std::string_view v) { return append(nonzero_pid(v), m.control_pids); }},
+    {"control_cgroup_id",
+     [](LabManifest& m, std::string_view v) {
+       return assign_optional(nonzero_id(v), m.control_cgroup_id);
+     }},
+    {"done",
+     [](LabManifest& m, std::string_view v) {
+       m.done = v == "1";
+       return m.done;
+     }},
+}};
+
+// ---- Run checks. ----
+
+/// The kernel and delivery counters of a completed run, all present.
+struct KernelView {
+  std::uint64_t rb_reserve_failed{0};
+  std::uint64_t emitted{0};
+  std::uint64_t filtered{0};
+  std::uint64_t read_errors{0};
+  std::uint64_t seq_gaps{0};
+  std::uint64_t undelivered_at_stop{0};
+};
+
+std::optional<KernelView> kernel_view(const json& summary) {
+  const json kernel = summary.value("kernel_counters", json());
+  if (!kernel.is_object()) {
+    return std::nullopt;
+  }
+  const auto rb_failed = decimal_field(kernel, "rb_reserve_failed");
+  const auto emitted = decimal_field(kernel, "emitted");
+  const auto filtered = decimal_field(kernel, "filtered");
+  const auto read_errors = decimal_field(kernel, "read_errors");
+  const auto gaps = decimal_field(summary, "kernel_seq_gaps");
+  const auto undelivered = decimal_field(summary, "undelivered_at_stop");
+  if (!rb_failed || !emitted || !filtered || !read_errors || !gaps || !undelivered) {
+    return std::nullopt;
+  }
+  return KernelView{*rb_failed, *emitted, *filtered, *read_errors, *gaps, *undelivered};
+}
+
+std::vector<Event> parse_events(std::string_view text, bool& all_parse) {
+  std::vector<Event> events;
+  all_parse = true;
+  for (const auto line : lines_of(text)) {
+    if (auto event = parse_event(line); event.has_value()) {
+      events.push_back(std::move(*event));
+    } else {
+      all_parse = false;
+    }
+  }
+  return events;
+}
+
+std::set<std::uint64_t> allowlist_of(const json& summary) {
+  std::set<std::uint64_t> allowlist;
+  for (const auto& id : summary.value("cgroup_allowlist", std::vector<std::string>{})) {
+    if (const auto value = to_integer<std::uint64_t>(id)) {
+      allowlist.insert(*value);
+    }
+  }
+  return allowlist;
+}
+
+/// Result, labels, hooks, capabilities and reconciliation of a run that started.
+void check_completed_run(Checker& check, const json& summary, const LabInputs& inputs) {
+  check.expect(summary.value("result", "") == "completed", "run completed",
+               summary.value("result", "?"));
+  check.expect(summary.value("source_kind", "") == "live_kernel", "source is live_kernel");
+  check.expect(hook_status(summary, "tp_btf/sched_process_exec", "attached") &&
+                   hook_status(summary, "tp_btf/sched_process_exit", "attached"),
+               "both process hooks attached");
+  const auto effective = summary.value("effective_capabilities", std::vector<std::string>{});
+  check.expect(effective == inputs.expectations.effective_capabilities,
+               "loader effective capabilities are exactly the documented set",
+               "got [" + join(effective) + "]");
+  const json reconciliation = summary.value("reconciliation", json::object());
+  check.expect(reconciliation.value("kernel", false),
+               "kernel counters reconcile (seen = filtered + thread_exits_ignored + emitted + "
+               "rb_reserve_failed)");
+  check.expect(reconciliation.value("kernel_to_userspace", false),
+               "kernel to userspace reconciles (emitted = received + malformed + "
+               "undelivered_at_stop)");
+  check.expect(reconciliation.value("pipeline", false), "pipeline stage counters reconcile");
+}
+
+/// Labels, sequence, scope and boot of every delivered event.
+void check_delivered(Checker& check, const json& summary, const std::vector<Event>& events,
+                     bool events_parse) {
+  const std::string boot = summary.value("boot_id", "");
+  const std::string collector = summary.value("collector_id", "");
+  const std::set<std::uint64_t> allowlist = allowlist_of(summary);
+  check.expect(events_parse && !events.empty(), "events parse and at least one was observed");
+  bool labels = true;
+  bool contiguous = true;
+  bool scoped = true;
+  bool same_boot = boot.size() == 36 && boot != "00000000-0000-0000-0000-000000000000";
+  for (std::size_t index = 0; index < events.size(); ++index) {
+    const Event& event = events[index];
+    labels = labels && event.source_kind == "live_kernel" && event.schema_version == "1.1" &&
+             event.collector_id == collector;
+    contiguous = contiguous && event.sequence == index + 1;
+    scoped = scoped && event.cgroup_id.has_value() && allowlist.contains(*event.cgroup_id);
+    same_boot = same_boot && event.boot_id == boot;
+  }
+  check.expect(labels, "every event is a contract 1.1 live_kernel record of this collector");
+  check.expect(contiguous, "sequence numbers run 1..n without gaps");
+  check.expect(scoped, "every event is in an allowlisted cgroup");
+  check.expect(same_boot, "every event carries the run's non-zero boot ID");
+}
+
+void check_overflow(Checker& check, const json& summary, const KernelView& kernel,
+                    const LabInputs& inputs) {
+  check.expect(kernel.rb_reserve_failed > 0,
+               "the overflow run lost records at the ring buffer (counted)");
+  check.expect(kernel.seq_gaps <= kernel.rb_reserve_failed,
+               "kernel_seq gaps never exceed the counted reservation failures");
+  const json source = summary.value("source_counters", json::object());
+  const auto dropped = decimal_field(source, "dropped_at_source");
+  check.expect(dropped.has_value() &&
+                   dropped.value() == kernel.rb_reserve_failed + kernel.undelivered_at_stop,
+               "dropped_at_source = rb_reserve_failed + undelivered_at_stop");
+  check_health(check, inputs, true, false);
+}
+
+void check_no_loss(Checker& check, const KernelView& kernel, std::size_t event_count) {
+  check.expect(kernel.rb_reserve_failed == 0 && kernel.seq_gaps == 0, "no ring buffer loss",
+               "rb_reserve_failed=" + std::to_string(kernel.rb_reserve_failed));
+  check.expect(kernel.undelivered_at_stop == 0, "nothing left undelivered at stop",
+               std::to_string(kernel.undelivered_at_stop));
+  check.expect(
+      kernel.emitted == event_count, "every emitted record became an event",
+      std::to_string(kernel.emitted) + " emitted, " + std::to_string(event_count) + " events");
+}
+
+/// Looks up events by type and PID and checks a child's exec and exit pair.
+class EventIndex {
+ public:
+  explicit EventIndex(std::span<const Event> events) : events_(events) {}
+
+  [[nodiscard]] std::vector<const Event*> find(std::string_view type, std::uint32_t pid) const {
+    std::vector<const Event*> found;
+    for (const auto& event : events_) {
+      if (event.event_type == type && event.pid == pid) {
+        found.push_back(&event);
+      }
+    }
+    return found;
+  }
+
+  /// A child that `parent` started: one exec and one exit with the same process key, the expected
+  /// command name and status, in order. Returns the child's process key.
+  [[nodiscard]] std::optional<ParentRef> child(std::uint32_t pid, const ParentRef& parent,
+                                               const std::string& comm, std::int32_t status) const {
+    const auto execs = find("process_exec", pid);
+    const auto exits = find("process_exit", pid);
+    if (execs.size() != 1 || exits.size() != 1) {
+      return std::nullopt;
+    }
+    const Event& exec = *execs[0];
+    const Event& exit = *exits[0];
+    const bool linked = exec.comm == comm && exec.parent.has_value() &&
+                        exec.parent->pid == parent.pid &&
+                        exec.parent->start_time_ns == parent.start_time_ns &&
+                        exit.start_time_ns == exec.start_time_ns;
+    const bool ordered = exec.start_time_ns <= exec.monotonic_ns &&
+                         exec.monotonic_ns <= exit.monotonic_ns && exec.sequence < exit.sequence;
+    const bool exited = !exec.exit_code.has_value() && exit.exit_code.has_value() &&
+                        exited_code(*exit.exit_code) == status;
+    if (!linked || !ordered || !exited) {
+      return std::nullopt;
+    }
+    return ParentRef{pid, exec.start_time_ns};
+  }
+
+  /// Children of `parent` (by process key) that pass child().
+  [[nodiscard]] std::size_t children_of(const ParentRef& parent, const std::string& comm,
+                                        std::int32_t status) const {
+    std::size_t count = 0;
+    for (const auto& event : events_) {
+      if (event.event_type == "process_exec" && event.parent.has_value() &&
+          event.parent->pid == parent.pid && event.parent->start_time_ns == parent.start_time_ns) {
+        count += child(event.pid, parent, comm, status).has_value() ? 1U : 0U;
+      }
+    }
+    return count;
+  }
+
+ private:
+  std::span<const Event> events_;
+};
+
+/// The workload's own exit, its children, the nested grandchild and the exact total.
+void check_workload_events(Checker& check, const std::vector<Event>& events,
+                           const LabManifest& manifest, const LabExpectations& expect) {
+  const EventIndex index(events);
+  const auto workload_exits = index.find("process_exit", manifest.workload_pid);
+  const Event* workload_exit = workload_exits.size() == 1 ? workload_exits.front() : nullptr;
+  const std::optional<std::int32_t> workload_code =
+      workload_exit != nullptr ? workload_exit->exit_code : std::nullopt;
+  const bool workload_ok = workload_code.has_value() && exited_code(*workload_code) == 0;
+  check.expect(workload_ok, "the workload's own exit is observed with status 0");
+  if (!workload_ok || workload_exit == nullptr) {
+    return;
+  }
+  const ParentRef workload{manifest.workload_pid, workload_exit->start_time_ns};
+
+  std::size_t true_ok = 0;
+  for (const auto pid : manifest.true_pids) {
+    true_ok += index.child(pid, workload, expect.true_comm, 0).has_value() ? 1U : 0U;
+  }
+  check.expect(true_ok == manifest.true_pids.size(),
+               "each " + expect.true_comm +
+                   " child: exec and exit with matching PID, parent, "
+                   "start time, comm and status 0",
+               std::to_string(true_ok) + " of " + std::to_string(manifest.true_pids.size()));
+  const bool exit_child_ok =
+      manifest.exit_child_pid.has_value() &&
+      index.child(*manifest.exit_child_pid, workload, expect.shell_comm, expect.exit_child_status)
+          .has_value();
+  check.expect(exit_child_ok, "the exit-code child is observed with status " +
+                                  std::to_string(expect.exit_child_status));
+  std::optional<ParentRef> nested;
+  if (manifest.nested_pid.has_value()) {
+    nested = index.child(*manifest.nested_pid, workload, expect.shell_comm, expect.nested_status);
+  }
+  check.expect(nested.has_value(),
+               "the nested shell is observed with status " + std::to_string(expect.nested_status));
+  const std::size_t grandchildren =
+      nested.has_value() ? index.children_of(*nested, expect.true_comm, 0) : 0;
+  check.expect(grandchildren == 1, "the nested grandchild links to the nested shell's process key");
+
+  const std::size_t expected_total = 2 * static_cast<std::size_t>(expect.true_runs) + 7;
+  check.expect(
+      events.size() == expected_total, "exactly the expected events, nothing incidental",
+      std::to_string(events.size()) + " events, expected " + std::to_string(expected_total));
+}
+
+void check_control_absent(Checker& check, const std::vector<Event>& events,
+                          const LabManifest& manifest) {
+  const auto from_control = [&](const Event& event) {
+    const bool control_pid = std::find(manifest.control_pids.begin(), manifest.control_pids.end(),
+                                       event.pid) != manifest.control_pids.end();
+    return control_pid || (manifest.control_cgroup_id.has_value() &&
+                           event.cgroup_id == manifest.control_cgroup_id);
+  };
+  check.expect(!manifest.control_pids.empty(), "the control workload ran");
+  check.expect(std::none_of(events.begin(), events.end(), from_control),
+               "no event from the control workload outside the allowlist");
+}
+
+/// smoke and attach_optional: the complete expected event set.
+void check_complete_set(Checker& check, const json& summary, const std::vector<Event>& events,
+                        const KernelView& kernel, const LabInputs& inputs) {
+  if (inputs.mode == LabMode::attach_optional) {
+    check.expect(probe_hook_failed(summary, "optional"), "the failed optional hook is reported");
+    const auto reasons = summary.value("degraded_reasons", std::vector<std::string>{});
+    check.expect(std::find(reasons.begin(), reasons.end(), "hook_unavailable") != reasons.end(),
+                 "an optional hook failure degrades the sensor (hook_unavailable)");
+  }
+  check.expect(inputs.manifest.has_value() && inputs.manifest->done, "workload manifest complete");
+  if (!inputs.manifest.has_value()) {
+    return;
+  }
+  const LabManifest& manifest = *inputs.manifest;
+  check.expect(manifest.true_pids.size() == inputs.expectations.true_runs,
+               "workload ran the expected children");
+  check.expect(allowlist_of(summary) == std::set<std::uint64_t>{manifest.workload_cgroup_id},
+               "the allowlist is exactly the workload's cgroup");
+  check.expect(kernel.filtered > 0, "out-of-scope activity was filtered in the kernel");
+  check.expect(std::all_of(events.begin(), events.end(),
+                           [&](const Event& event) {
+                             return event.uid == manifest.uid &&
+                                    event.cgroup_id == manifest.workload_cgroup_id;
+                           }),
+               "every event has the workload's UID and cgroup");
+  check_workload_events(check, events, manifest, inputs.expectations);
+  check_control_absent(check, events, manifest);
+  check_health(check, inputs, false, false);
+}
+
+}  // namespace
+
+std::string decode_wait_status(std::int32_t raw) {
+  const auto status = static_cast<std::uint32_t>(raw);
+  if ((status & 0x7fU) == 0) {
+    return "exited(" + std::to_string((status >> 8U) & 0xffU) + ")";
+  }
+  return "signaled(" + std::to_string(status & 0x7fU) + ")";
+}
+
+std::optional<LabMode> parse_mode(std::string_view text) noexcept {
+  if (text == "smoke") {
+    return LabMode::smoke;
+  }
+  if (text == "overflow") {
+    return LabMode::overflow;
+  }
+  if (text == "signal") {
+    return LabMode::signal;
+  }
+  if (text == "attach-optional") {
+    return LabMode::attach_optional;
+  }
+  if (text == "attach-required") {
+    return LabMode::attach_required;
+  }
+  return std::nullopt;
+}
+
+Result<LabManifest> parse_manifest(std::string_view text) {
+  LabManifest manifest;
+  std::set<std::string_view> seen;
+  for (const auto line : lines_of(text)) {
+    const std::size_t equals = line.find('=');
+    if (equals == std::string_view::npos) {
+      return fail<LabManifest>(ErrorCode::invalid_record, "manifest line without '='");
+    }
+    const std::string_view key = line.substr(0, equals);
+    const auto* entry = std::find_if(kManifestKeys.begin(), kManifestKeys.end(),
+                                     [&](const auto& candidate) { return candidate.first == key; });
+    if (entry == kManifestKeys.end()) {
+      return fail<LabManifest>(ErrorCode::invalid_record,
+                               "unknown manifest key " + std::string{key});
+    }
+    if (!entry->second(manifest, line.substr(equals + 1))) {
+      return fail<LabManifest>(ErrorCode::invalid_record,
+                               "malformed manifest value for " + std::string{key});
+    }
+    seen.insert(entry->first);
+  }
+  if (!seen.contains("workload_pid") || !seen.contains("uid") ||
+      !seen.contains("workload_cgroup_id")) {
+    return fail<LabManifest>(ErrorCode::invalid_record,
+                             "manifest needs workload_pid, uid and workload_cgroup_id");
+  }
+  return Result<LabManifest>::success(manifest);
+}
+
+Result<LabExpectations> parse_expectations(std::string_view text) {
+  try {
+    const json document = json::parse(text);
+    if (document.at("schema").get<std::string>() != "agentforge.sensor.lab_expectations" ||
+        document.at("schema_version").get<std::string>() != "1.0") {
+      return fail<LabExpectations>(ErrorCode::invalid_record, "not lab expectations 1.0");
+    }
+    LabExpectations expectations;
+    expectations.true_runs = document.at("true_runs").get<std::uint32_t>();
+    expectations.exit_child_status = document.at("exit_child_status").get<std::int32_t>();
+    expectations.nested_status = document.at("nested_status").get<std::int32_t>();
+    expectations.true_comm = document.at("true_comm").get<std::string>();
+    expectations.shell_comm = document.at("shell_comm").get<std::string>();
+    expectations.effective_capabilities =
+        document.at("effective_capabilities").get<std::vector<std::string>>();
+    if (expectations.true_runs == 0 || expectations.true_runs > 1000) {
+      return fail<LabExpectations>(ErrorCode::invalid_record, "true_runs must be 1 to 1000");
+    }
+    return Result<LabExpectations>::success(std::move(expectations));
+  } catch (const std::exception& error) {
+    return fail<LabExpectations>(ErrorCode::invalid_record,
+                                 std::string{"invalid expectations: "} + error.what());
+  }
+}
+
+LabCheckResult check_lab_run(const LabInputs& inputs) {
+  Checker check;
+  json summary;
+  try {
+    summary = json::parse(inputs.summary_text);
+  } catch (const std::exception&) {
+    check.expect(false, "summary is JSON");
+    return check.result();
+  }
+  check.expect(summary.value("schema", "") == "agentforge.sensor.lab_smoke_summary",
+               "summary schema");
+  const auto descriptors = summary.find("bpf_descriptors_after_stop");
+  check.expect(descriptors != summary.end() && descriptors->is_number_unsigned() &&
+                   descriptors->get<std::uint64_t>() == 0,
+               "no BPF descriptor left in the loader after stop");
+  check_privacy(check, inputs);
+  bool events_parse = true;
+  const std::vector<Event> events = parse_events(inputs.events_text, events_parse);
+
+  if (inputs.mode == LabMode::attach_required) {
+    check.expect(summary.value("result", "") == "start_failed",
+                 "a required hook failure fails the start closed");
+    check.expect(probe_hook_failed(summary, "required"), "the failed required hook is reported");
+    check.expect(inputs.events_text.empty() && events.empty(),
+                 "no event at all after a failed start (no synthetic substitution)");
+    check_health(check, inputs, false, true);
+    return check.result();
+  }
+
+  check_completed_run(check, summary, inputs);
+  const auto kernel = kernel_view(summary);
+  check.expect(kernel.has_value(), "summary carries kernel counters");
+  if (!kernel.has_value()) {
+    return check.result();
+  }
+  check.expect(kernel->read_errors == 0, "no kernel read errors",
+               std::to_string(kernel->read_errors));
+  check_delivered(check, summary, events, events_parse);
+
+  switch (inputs.mode) {
+    case LabMode::overflow:
+      check_overflow(check, summary, *kernel, inputs);
+      break;
+    case LabMode::signal:
+      check_no_loss(check, *kernel, events.size());
+      check.expect(summary.value("stop_reason", "") == "SIGTERM", "stopped by SIGTERM");
+      check_health(check, inputs, false, false);
+      break;
+    case LabMode::smoke:
+    case LabMode::attach_optional:
+    case LabMode::attach_required:
+      check_no_loss(check, *kernel, events.size());
+      check_complete_set(check, summary, events, *kernel, inputs);
+      break;
+  }
+  return check.result();
+}
+
+}  // namespace agentforge::sensor::lab
