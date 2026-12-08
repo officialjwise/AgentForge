@@ -18,13 +18,16 @@ if(NOT EXISTS "${AGENTFORGE_VMLINUX_H}")
       "AGENTFORGE_ENABLE_EBPF=ON, but no generated vmlinux.h was found at ${AGENTFORGE_VMLINUX_H}.\n"
       "Generate it for this kernel (non-root, reads /sys/kernel/btf/vmlinux), then configure again:\n"
       "  bash scripts/verify-ebpf-env.sh --generate-vmlinux --output-dir ${CMAKE_BINARY_DIR}/generated\n"
-      "or set AGENTFORGE_VMLINUX_H to a generated header outside the source tree. Nothing was generated.")
+      "or set AGENTFORGE_VMLINUX_H to a generated header under build/ or outside the repository. Nothing was generated.")
 endif()
 cmake_path(GET AGENTFORGE_VMLINUX_H PARENT_PATH _agentforge_vmlinux_dir)
 cmake_path(IS_PREFIX PROJECT_SOURCE_DIR "${AGENTFORGE_VMLINUX_H}" NORMALIZE _agentforge_vmlinux_in_source)
+# Inside the repository only under its ignored build/ tree (the rule verify-ebpf-env.sh applies).
+set(_agentforge_build_tree "${PROJECT_SOURCE_DIR}/build")
+cmake_path(IS_PREFIX _agentforge_build_tree "${AGENTFORGE_VMLINUX_H}" NORMALIZE _agentforge_vmlinux_in_build_tree)
 cmake_path(IS_PREFIX PROJECT_BINARY_DIR "${AGENTFORGE_VMLINUX_H}" NORMALIZE _agentforge_vmlinux_in_build)
-if(_agentforge_vmlinux_in_source AND NOT _agentforge_vmlinux_in_build)
-  message(FATAL_ERROR "AGENTFORGE_VMLINUX_H must not point into the source tree: ${AGENTFORGE_VMLINUX_H}")
+if(_agentforge_vmlinux_in_source AND NOT _agentforge_vmlinux_in_build AND NOT _agentforge_vmlinux_in_build_tree)
+  message(FATAL_ERROR "AGENTFORGE_VMLINUX_H must not point into the source tree outside build/: ${AGENTFORGE_VMLINUX_H}")
 endif()
 
 # The BPF target architecture comes from the build target, never a hardcoded x86.
