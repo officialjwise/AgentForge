@@ -11,7 +11,7 @@
 | Next phase | 1C, scoped file and network metadata ([prompt](../../prompts/01c-file-network-metadata.md)), **not started**: it needs Daniel's go-ahead and his presence for every privileged lab step |
 | Latest handoff | [2026-12-08-phase-1b-ebpf-exec-exit.md](handoffs/2026-12-08-phase-1b-ebpf-exec-exit.md); before it [2026-12-07-website-film-v2-backport.md](handoffs/2026-12-07-website-film-v2-backport.md) |
 | Evidence | Phase records: [1B](../evidence/phase-1b/README.md), [1A](../evidence/phase-1a/README.md), [0B](../evidence/phase-0b/README.md), [0A](../evidence/phase-0a/README.md). Hosted CI runs: the migration handoff, section 3, and each phase handoff |
-| Related | [roadmap.md](roadmap.md), [implementation-status.md](implementation-status.md), [decisions.md](decisions.md), [PHASE-INDEX.md](../../prompts/PHASE-INDEX.md), [SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md) |
+| Related | [roadmap.md](roadmap.md), [implementation-status.md](implementation-status.md), [decisions.md](decisions.md), [deferred-capabilities.md](deferred-capabilities.md), [PHASE-INDEX.md](../../prompts/PHASE-INDEX.md), [SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md) |
 
 Status vocabulary follows [SESSION-PROTOCOL.md section 9.1](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records): Planned, In progress, Implemented, Verified, Blocked.
 

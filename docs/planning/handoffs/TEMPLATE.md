@@ -45,6 +45,16 @@ Evidence files: <links under docs/evidence/>
 |---|---|---|---|
 | <...> | BLOCKED / NOT RUN | <...> | `<command>` |
 
+## 6A. Deferred capabilities review
+
+Register: [docs/planning/deferred-capabilities.md](../deferred-capabilities.md), reconciled on <date> at commit `<sha>` (or: not reconciled, with the reason).
+
+| Register ID | Change in this slice (added, updated, closed, none) | Disposition | Record (SRS, ADR, decision, evidence) |
+|---|---|---|---|
+| <DC-...> | <...> | <scheduled / deferred pending review / blocked / rejected / prohibited> | <...> |
+
+<List every new limitation, not-observed operation, reserved identifier, BLOCKED or NOT RUN test and postponed decision of this slice, and where each is now recorded. Write "none found" only after checking.>
+
 ## 7. Lab cleanup checklist (Linux work only)
 
 <Copy the checklist from SESSION-PROTOCOL section 6 with each item ticked or explained, or write NOT APPLICABLE.>
