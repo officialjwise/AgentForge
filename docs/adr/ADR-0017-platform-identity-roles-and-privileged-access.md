@@ -49,7 +49,7 @@ Accepted by the owner on 2026-12-08 (DEC-PAM-38). Each numbered decision is with
 | 5, 6, 12 | DEC-PAM-05 (action classes, single-operator mode as a temporary compensating control that never returns automatically, phishing-resistant authentication) |
 | 7, 8, 9 | DEC-PAM-06 (one-time bootstrap, governed recovery, explicit exceptions, the no-self-grant and last-owner invariants, no master credential) |
 | 11 | DEC-PAM-07 (break-glass) |
-| 13 | Restates the owner's mandatory correction on audit integrity (DEC-PAM-30) and the auditing named in DEC-PAM-08; it adds nothing to them |
+| 13 | Restates the owner's mandatory correction on audit integrity (DEC-PAM-30) and the auditing named in DEC-PAM-08; it adds nothing to them. The owner confirmed this scope judgement on 2026-12-08 (DEC-1D-02) |
 
 Acceptance sets no duration, authenticator product, custody arrangement, list of class B actions or financial threshold, and approves no purchase. The durations in decisions 5, 8 and 11 are owner-approved, configurable values with no built-in production default; they are finalized before production activation (DEC-PAM-39; OD-17 to OD-19). Single-operator mode is a compensating control and is not equivalent to dual control.
 
