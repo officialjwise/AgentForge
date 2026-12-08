@@ -64,10 +64,12 @@ class DeliveryMetricsProvider {
   [[nodiscard]] virtual std::optional<SpoolUsage> spool_usage() const = 0;
   [[nodiscard]] virtual std::optional<DeliveryMetrics> delivery_metrics() const = 0;
   /// Cumulative records lost at the spool (for example evicted when full, quarantined), or
-  /// nullopt without a spool.
+  /// nullopt without a spool. Counted from the provider's creation and never counting down: the
+  /// pipeline subtracts the value it read when a run started, so health `loss.spool` and the
+  /// heartbeat count the run's own loss, like the pipeline's per-run counters.
   [[nodiscard]] virtual std::optional<std::uint64_t> spool_loss() const = 0;
   /// Cumulative records lost at the transport (rejected by the receiver for good), or nullopt
-  /// without a transport.
+  /// without a transport. Counted like spool_loss().
   [[nodiscard]] virtual std::optional<std::uint64_t> transport_loss() const = 0;
   /// Spool and transport degradation, as snake_case names (health 1.3
   /// `extended_degraded_reasons`, an open set: for example spool_full, receiver_unreachable).

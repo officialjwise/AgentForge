@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <mutex>
 #include <ostream>
 #include <span>
@@ -9,6 +10,7 @@
 
 #include "agentforge/sensor/normalized_event.hpp"
 #include "agentforge/sensor/result.hpp"
+#include "agentforge/sensor/sequence.hpp"
 
 namespace agentforge::sensor {
 
@@ -31,6 +33,24 @@ class EventSink {
 
   [[nodiscard]] virtual Result<SinkAck> submit(std::span<const NormalizedEvent> events) = 0;
   [[nodiscard]] virtual Result<void> flush(Deadline deadline) = 0;
+
+  /// Phase 1D: time-based work between submissions, such as closing a batch that reached its age
+  /// limit (the delivery library's SpoolSink). The pipeline's consumer calls it on every loop
+  /// iteration, at least every 20 ms while it runs, whether or not events arrived; the work should
+  /// end by `deadline`. The pipeline does not count a failure: a sink reports its own (the
+  /// SpoolSink through its health provider). The default does nothing.
+  [[nodiscard]] virtual Result<void> poll(Deadline /*deadline*/) { return Result<void>::success(); }
+
+  /// Phase 1D: the run's stream ended and `last_sequence` was the last number issued in it.
+  /// stop() calls it after the drain and before flush(), when the run issued at least one number.
+  /// Numbers after the last event the sink received never reach it: they were dropped from the
+  /// queue or cleared at the drain deadline, and the pipeline counts them as loss. A sink that
+  /// accounts for every number of a stream (the delivery library's SpoolSink) covers them with
+  /// loss markers. As with poll(), a failure is the sink's to report. The default does nothing.
+  [[nodiscard]] virtual Result<void> end_stream(const StreamKey& /*stream*/,
+                                                std::uint64_t /*last_sequence*/) {
+    return Result<void>::success();
+  }
 
  protected:
   EventSink() = default;

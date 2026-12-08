@@ -1,12 +1,20 @@
 #include "agentforge/sensor/pipeline.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <memory>
+#include <mutex>
+#include <span>
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -384,6 +392,193 @@ TEST(Pipeline, CreateValidatesOptions) {
   options.queue.capacity = 0;
   EXPECT_TRUE(rejects(options));
   EXPECT_TRUE(SensorPipeline::create(test::default_options(), parts).has_value());
+}
+
+// ---- Phase 1D: the sink's poll() and end_stream() hooks and stream epoch reservation ----
+
+// Records the Phase 1D hooks: how often poll() ran, and the end_stream() and flush() calls in
+// order ("end_stream <epoch>:<last sequence>", "flush").
+class HookSink final : public EventSink {
+ public:
+  Result<SinkAck> submit(std::span<const NormalizedEvent> events) override {
+    return inner_.submit(events);
+  }
+  Result<void> flush(Deadline deadline) override {
+    record("flush");
+    return inner_.flush(deadline);
+  }
+  Result<void> poll(Deadline /*deadline*/) override {
+    polls_.fetch_add(1);
+    return Result<void>::success();
+  }
+  Result<void> end_stream(const StreamKey& stream, std::uint64_t last_sequence) override {
+    record("end_stream " + std::to_string(stream.stream_epoch) + ":" +
+           std::to_string(last_sequence));
+    return Result<void>::success();
+  }
+  [[nodiscard]] std::uint64_t polls() const { return polls_.load(); }
+  [[nodiscard]] std::vector<std::string> calls() const {
+    const std::lock_guard lock(mutex_);
+    return calls_;
+  }
+
+ private:
+  void record(std::string call) {
+    const std::lock_guard lock(mutex_);
+    calls_.push_back(std::move(call));
+  }
+
+  InMemorySink inner_;
+  std::atomic<std::uint64_t> polls_{0};
+  mutable std::mutex mutex_;
+  std::vector<std::string> calls_;
+};
+
+// A reservation hook that records every epoch it is asked for; the calls (counted from 0) in
+// `failing` fail. Must outlive the pipeline that holds its hook.
+class Reservations {
+ public:
+  explicit Reservations(std::vector<std::size_t> failing = {}) : failing_(std::move(failing)) {}
+
+  [[nodiscard]] std::function<Result<void>(std::uint64_t)> hook() {
+    return [this](std::uint64_t epoch) {
+      const std::lock_guard lock(mutex_);
+      const std::size_t call = epochs_.size();
+      epochs_.push_back(epoch);
+      if (std::find(failing_.begin(), failing_.end(), call) != failing_.end()) {
+        return Result<void>::failure(Error{ErrorCode::io_error, "injected reservation failure"});
+      }
+      return Result<void>::success();
+    };
+  }
+  [[nodiscard]] std::vector<std::uint64_t> epochs() const {
+    const std::lock_guard lock(mutex_);
+    return epochs_;
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  std::vector<std::uint64_t> epochs_;
+  std::vector<std::size_t> failing_;
+};
+
+TEST(PipelineSinkHooks, PollRunsWhileNoEventArrives) {
+  auto hooks = std::make_unique<HookSink>();
+  const HookSink* sink = hooks.get();
+  auto rig = make_rig({}, test::default_options(), std::move(hooks));
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  // The source is exhausted and the queue empty; the consumer still polls the sink.
+  const std::uint64_t idle = sink->polls();
+  const auto deadline = std::chrono::steady_clock::now() + kIdleTimeout;
+  while (sink->polls() < idle + 3 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(milliseconds{5});
+  }
+  EXPECT_GE(sink->polls(), idle + 3);
+  rig->pipeline->stop();
+}
+
+TEST(PipelineSinkHooks, StopEndsTheStreamBeforeTheFinalFlush) {
+  auto hooks = std::make_unique<HookSink>();
+  const HookSink* sink = hooks.get();
+  auto rig = make_rig({}, test::default_options(), std::move(hooks));
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  rig->pipeline->stop();
+  EXPECT_EQ(sink->calls(), (std::vector<std::string>{"end_stream 1:14", "flush"}));
+  // A run that issued no number ends no stream.
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  rig->pipeline->stop();
+  EXPECT_EQ(sink->calls(), (std::vector<std::string>{"end_stream 1:14", "flush", "flush"}));
+}
+
+TEST(PipelineSinkHooks, EndStreamReportsNumbersTheSinkNeverReceived) {
+  // The drain deadline clears the queue: the stream still ended at its last issued number.
+  auto options = test::default_options();
+  options.sink_batch = 1;
+  options.drain_deadline = milliseconds{0};
+  auto rig = make_rig({}, options, std::make_unique<SlowSink>(milliseconds{25}));
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(wait_for_sequenced(*rig->pipeline, 14));
+  rig->pipeline->stop();
+  EXPECT_GT(rig->pipeline->snapshot().counters.queue.cleared, 0U);
+  EXPECT_EQ(rig->pipeline->snapshot().last_sequence, 14U);
+}
+
+TEST(PipelineEpochReservation, EachEpochIsReservedBeforeUse) {
+  Reservations reservations;
+  mock::FaultPlan plan;
+  plan.boot_change_at = 6;
+  auto options = test::default_options();
+  options.initial_stream_epoch = 5;
+  options.reserve_stream_epoch = reservations.hook();
+  auto rig = make_rig(plan, options);
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  rig->pipeline->stop();
+  // The start reserved 5, the boot change 6.
+  EXPECT_EQ(reservations.epochs(), (std::vector<std::uint64_t>{5, 6}));
+  const auto events = rig->memory().events();
+  ASSERT_EQ(events.size(), 14U);
+  EXPECT_EQ(events.front().event.stream_epoch, 5U);
+  EXPECT_EQ(events.back().event.stream_epoch, 6U);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  rig->pipeline->stop();
+  EXPECT_EQ(reservations.epochs(), (std::vector<std::uint64_t>{5, 6, 7}));
+}
+
+TEST(PipelineEpochReservation, AFailedReservationBlocksTheStartAndTheRetryUsesTheSameEpoch) {
+  Reservations reservations({0});
+  auto options = test::default_options();
+  options.reserve_stream_epoch = reservations.hook();
+  auto rig = make_rig({}, options);
+  ASSERT_NE(rig, nullptr);
+  const auto started = rig->pipeline->start();
+  ASSERT_FALSE(started.has_value());
+  EXPECT_EQ(started.error().code, ErrorCode::io_error);
+  const auto failed = rig->pipeline->snapshot();
+  EXPECT_EQ(failed.state, HealthState::failed);
+  ASSERT_TRUE(failed.error.has_value());
+  EXPECT_EQ(failed.counters.source.received, 0U);  // the source never started
+  EXPECT_EQ(rig->memory().size(), 0U);
+  // Nothing was emitted under epoch 1: the retry reserves it again and uses it.
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  rig->pipeline->stop();
+  EXPECT_EQ(reservations.epochs(), (std::vector<std::uint64_t>{1, 1}));
+  const auto events = rig->memory().events();
+  ASSERT_EQ(events.size(), 14U);
+  EXPECT_EQ(events.front().event.stream_epoch, 1U);
+  EXPECT_FALSE(rig->pipeline->snapshot().error.has_value());
+}
+
+TEST(PipelineEpochReservation, AFailedReservationAtABootChangeEndsTheRun) {
+  Reservations reservations({1});
+  mock::FaultPlan plan;
+  plan.boot_change_at = 6;
+  auto options = test::default_options();
+  options.reserve_stream_epoch = reservations.hook();
+  auto rig = make_rig(plan, options);
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  const auto snapshot = rig->pipeline->snapshot();
+  ASSERT_TRUE(snapshot.error.has_value());
+  EXPECT_EQ(snapshot.error->code, ErrorCode::io_error);
+  EXPECT_EQ(snapshot.stream_epoch, 1U);
+  rig->pipeline->stop();
+  // Nothing is emitted under an epoch that a later run could repeat.
+  const auto events = rig->memory().events();
+  ASSERT_EQ(events.size(), 6U);
+  for (const auto& event : events) {
+    EXPECT_EQ(event.event.stream_epoch, 1U);
+    EXPECT_EQ(event.event.boot_id, test::boot(1));
+  }
 }
 
 }  // namespace

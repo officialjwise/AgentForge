@@ -298,7 +298,7 @@ TEST(ConfigV11, UnsupportedVersionsAreRejected) {
   std::string text(kMinimalV11);
   const auto at = text.find("\"1.1\"");
   ASSERT_NE(at, std::string::npos);
-  text.replace(at, 5, "\"1.3\"");
+  text.replace(at, 5, "\"1.4\"");
   const auto errors = errors_of(text);
   EXPECT_TRUE(has_error(errors, "schema_version", ConfigErrorCode::invalid_value));
 }
@@ -422,6 +422,289 @@ TEST(ConfigV12, RejectsEveryInvalidRegistryFixture) {
     ++count;
   }
   EXPECT_GE(count, 12U);
+}
+
+// Configuration 1.3 (Phase 1D): the opt-in delivery output, a spool and a delivery section.
+using std::chrono::milliseconds;
+constexpr std::string_view kSpoolDirectory = "/var/lib/agentforge/sensor";
+
+std::string v13_document(std::string_view extra, std::string_view profile = "development") {
+  std::string text(kMinimalV11);
+  text.replace(text.find("\"1.1\""), 5, "\"1.3\"");
+  text.replace(text.find("development"), 11, profile);
+  if (!extra.empty()) {
+    text.pop_back();
+    text += ",";
+    text += extra;
+    text += "}";
+  }
+  return text;
+}
+
+// The spool section with its required key and `extra` members.
+std::string spool_section(std::string_view extra = "") {
+  std::string text = R"("spool":{"directory":")" + std::string(kSpoolDirectory) + "\"";
+  if (!extra.empty()) {
+    text += ",";
+    text += extra;
+  }
+  return text + "}";
+}
+
+// The delivery section with its required keys and `extra` members.
+std::string delivery_section(std::string_view extra = "") {
+  std::string text =
+      R"("delivery":{"host":"receiver.synthetic.test","port":7443,)"
+      R"("server_name":"receiver.synthetic.test","ca_file":"/etc/agentforge/sensor/ca.pem",)"
+      R"("cert_file":"/etc/agentforge/sensor/collector.pem",)"
+      R"("key_file":"/etc/agentforge/sensor/collector.key")";
+  if (!extra.empty()) {
+    text += ",";
+    text += extra;
+  }
+  return text + "}";
+}
+
+std::string v13_output(std::string_view spool_extra = "", std::string_view delivery_extra = "",
+                       std::string_view profile = "development") {
+  return v13_document(spool_section(spool_extra) + "," + delivery_section(delivery_extra), profile);
+}
+
+TEST(ConfigV13, TheDeliveryOutputIsOffUnlessConfigured) {
+  for (const std::string& text : {std::string(kMinimal), std::string(kMinimalV11),
+                                  v12_with(R"("pipeline":{"poll_batch":8})"), v13_document("")}) {
+    const auto result = parse_sensor_config(text);
+    ASSERT_TRUE(result.has_value()) << text;
+    EXPECT_FALSE(result.value().spool.has_value()) << text;
+    EXPECT_FALSE(result.value().delivery.has_value()) << text;
+  }
+}
+
+TEST(ConfigV13, MinimalSectionsUseTheDefaults) {
+  const auto result = parse_sensor_config(v13_output());
+  ASSERT_TRUE(result.has_value());
+  const SensorConfig& config = result.value();
+  ASSERT_TRUE(config.spool.has_value());
+  ASSERT_TRUE(config.delivery.has_value());
+  SpoolConfig spool;
+  spool.directory = std::string(kSpoolDirectory);
+  EXPECT_EQ(*config.spool, spool);
+  EXPECT_EQ(config.spool->budget_bytes, 64U * 1024U * 1024U);
+  EXPECT_EQ(config.spool->segment_bytes, 4U * 1024U * 1024U);
+  EXPECT_EQ(config.spool->max_payload_bytes, 1024U * 1024U);
+  EXPECT_EQ(config.spool->sync_mode, SpoolSyncMode::every_batch);
+  EXPECT_EQ(config.spool->max_quarantine_bytes, 1024U * 1024U);
+  const DeliveryConfig& delivery = *config.delivery;
+  EXPECT_EQ(delivery.host, "receiver.synthetic.test");
+  EXPECT_EQ(delivery.port, 7443U);
+  EXPECT_EQ(delivery.server_name, "receiver.synthetic.test");
+  EXPECT_EQ(delivery.ca_file, "/etc/agentforge/sensor/ca.pem");
+  EXPECT_EQ(delivery.cert_file, "/etc/agentforge/sensor/collector.pem");
+  EXPECT_EQ(delivery.key_file, "/etc/agentforge/sensor/collector.key");
+  EXPECT_EQ(delivery.batch_max_events, 1000U);
+  EXPECT_EQ(delivery.batch_max_bytes, 512U * 1024U);
+  EXPECT_EQ(delivery.batch_max_delay, milliseconds{200});
+  EXPECT_EQ(delivery.in_flight_window, 16U);
+  EXPECT_EQ(delivery.backoff_base, milliseconds{500});
+  EXPECT_EQ(delivery.backoff_factor, 2U);
+  EXPECT_EQ(delivery.backoff_cap, milliseconds{30'000});
+  EXPECT_EQ(delivery.connect_timeout, milliseconds{5'000});
+  EXPECT_EQ(delivery.handshake_timeout, milliseconds{5'000});
+  EXPECT_EQ(delivery.heartbeat_interval, milliseconds{10'000});
+  // The delivery output changes no other setting.
+  EXPECT_EQ(config.queue, QueueConfig{});
+  EXPECT_EQ(config.pipeline, PipelineConfig{});
+  EXPECT_EQ(config.collection, CollectionConfig{});
+}
+
+TEST(ConfigV13, ReadsEveryKey) {
+  const auto result = parse_sensor_config(v13_output(
+      R"("budget_bytes":1048576,"segment_bytes":65536,"max_payload_bytes":16384,)"
+      R"("sync_mode":"interval","sync_interval_ms":250,"max_quarantine_bytes":0)",
+      R"("batch_max_events":10,"batch_max_bytes":8192,"batch_max_delay_ms":50,)"
+      R"("in_flight_window":4,"backoff_base_ms":100,"backoff_factor":3,"backoff_cap_ms":2000,)"
+      R"("connect_timeout_ms":1000,"handshake_timeout_ms":2000,"heartbeat_interval_ms":3000)"));
+  ASSERT_TRUE(result.has_value());
+  const SpoolConfig& spool = *result.value().spool;
+  EXPECT_EQ(spool.budget_bytes, 1048576U);
+  EXPECT_EQ(spool.segment_bytes, 65536U);
+  EXPECT_EQ(spool.max_payload_bytes, 16384U);
+  EXPECT_EQ(spool.sync_mode, SpoolSyncMode::interval);
+  EXPECT_EQ(spool.sync_interval, milliseconds{250});
+  EXPECT_EQ(spool.max_quarantine_bytes, 0U);
+  const DeliveryConfig& delivery = *result.value().delivery;
+  EXPECT_EQ(delivery.batch_max_events, 10U);
+  EXPECT_EQ(delivery.batch_max_bytes, 8192U);
+  EXPECT_EQ(delivery.batch_max_delay, milliseconds{50});
+  EXPECT_EQ(delivery.in_flight_window, 4U);
+  EXPECT_EQ(delivery.backoff_base, milliseconds{100});
+  EXPECT_EQ(delivery.backoff_factor, 3U);
+  EXPECT_EQ(delivery.backoff_cap, milliseconds{2000});
+  EXPECT_EQ(delivery.connect_timeout, milliseconds{1000});
+  EXPECT_EQ(delivery.handshake_timeout, milliseconds{2000});
+  EXPECT_EQ(delivery.heartbeat_interval, milliseconds{3000});
+}
+
+TEST(ConfigV13, NeedsBothSections) {
+  auto errors = errors_of(v13_document(spool_section()));
+  EXPECT_TRUE(has_error(errors, "delivery", ConfigErrorCode::missing_key));
+  errors = errors_of(v13_document(delivery_section()));
+  EXPECT_TRUE(has_error(errors, "spool", ConfigErrorCode::missing_key));
+  errors = errors_of(v13_document(R"("spool":{},"delivery":{})"));
+  EXPECT_TRUE(has_error(errors, "spool.directory", ConfigErrorCode::missing_key));
+  for (const std::string_view key :
+       {"host", "port", "server_name", "ca_file", "cert_file", "key_file"}) {
+    EXPECT_TRUE(has_error(errors, "delivery." + std::string(key), ConfigErrorCode::missing_key))
+        << key;
+  }
+}
+
+TEST(ConfigV13, RejectsInvalidMembers) {
+  struct Case {
+    std::string_view spool;
+    std::string_view delivery;
+    std::string_view path;
+    ConfigErrorCode code;
+  };
+  constexpr auto kRange = ConfigErrorCode::out_of_range;
+  constexpr auto kValue = ConfigErrorCode::invalid_value;
+  constexpr auto kType = ConfigErrorCode::invalid_type;
+  for (const auto& item : std::vector<Case>{
+           {R"("compression":"zstd")", "", "spool.compression", ConfigErrorCode::unknown_key},
+           {R"("budget_bytes":16383)", "", "spool.budget_bytes", kRange},
+           {R"("budget_bytes":1099511627777)", "", "spool.budget_bytes", kRange},
+           {R"("segment_bytes":8191)", "", "spool.segment_bytes", kRange},
+           {R"("segment_bytes":67108865)", "", "spool.segment_bytes", kRange},
+           {R"("max_payload_bytes":4095)", "", "spool.max_payload_bytes", kRange},
+           {R"("max_payload_bytes":16777217)", "", "spool.max_payload_bytes", kRange},
+           {R"("max_quarantine_bytes":1073741825)", "", "spool.max_quarantine_bytes", kRange},
+           {R"("budget_bytes":-1)", "", "spool.budget_bytes", kRange},
+           {R"("budget_bytes":"1048576")", "", "spool.budget_bytes", kType},
+           {R"("sync_mode":"never")", "", "spool.sync_mode", kValue},
+           {R"("sync_mode":1)", "", "spool.sync_mode", kType},
+           {R"("sync_interval_ms":100)", "", "spool.sync_interval_ms", kValue},
+           {R"("sync_mode":"interval","sync_interval_ms":0)", "", "spool.sync_interval_ms", kRange},
+           {R"("sync_mode":"interval","sync_interval_ms":60001)", "", "spool.sync_interval_ms",
+            kRange},
+           {"", R"("tls":"1.2")", "delivery.tls", ConfigErrorCode::unknown_key},
+           {"", R"("batch_max_events":0)", "delivery.batch_max_events", kRange},
+           {"", R"("batch_max_events":100001)", "delivery.batch_max_events", kRange},
+           {"", R"("batch_max_bytes":4095)", "delivery.batch_max_bytes", kRange},
+           {"", R"("batch_max_bytes":1048576)", "delivery.batch_max_bytes", kRange},
+           {"", R"("batch_max_delay_ms":0)", "delivery.batch_max_delay_ms", kRange},
+           {"", R"("batch_max_delay_ms":60001)", "delivery.batch_max_delay_ms", kRange},
+           {"", R"("in_flight_window":0)", "delivery.in_flight_window", kRange},
+           {"", R"("in_flight_window":1025)", "delivery.in_flight_window", kRange},
+           {"", R"("backoff_base_ms":0)", "delivery.backoff_base_ms", kRange},
+           {"", R"("backoff_factor":0)", "delivery.backoff_factor", kRange},
+           {"", R"("backoff_factor":11)", "delivery.backoff_factor", kRange},
+           {"", R"("backoff_cap_ms":86400001)", "delivery.backoff_cap_ms", kRange},
+           {"", R"("connect_timeout_ms":99)", "delivery.connect_timeout_ms", kRange},
+           {"", R"("handshake_timeout_ms":300001)", "delivery.handshake_timeout_ms", kRange},
+           {"", R"("heartbeat_interval_ms":999)", "delivery.heartbeat_interval_ms", kRange},
+           {"", R"("heartbeat_interval_ms":60001)", "delivery.heartbeat_interval_ms", kRange},
+       }) {
+    const auto errors = errors_of(v13_output(item.spool, item.delivery));
+    EXPECT_TRUE(has_error(errors, item.path, item.code)) << item.spool << item.delivery;
+  }
+}
+
+// `text` with the first occurrence of `from` replaced by `to`.
+std::string replaced(std::string text, std::string_view from, std::string_view to) {
+  const auto at = text.find(from);
+  EXPECT_NE(at, std::string::npos) << from;
+  if (at != std::string::npos) {
+    text.replace(at, from.size(), to);
+  }
+  return text;
+}
+
+TEST(ConfigV13, RejectsInvalidPorts) {
+  struct Case {
+    std::string_view port;
+    ConfigErrorCode code;
+  };
+  for (const auto& item : {Case{R"("port":0)", ConfigErrorCode::out_of_range},
+                           Case{R"("port":65536)", ConfigErrorCode::out_of_range},
+                           Case{R"("port":-1)", ConfigErrorCode::out_of_range},
+                           Case{R"("port":"7443")", ConfigErrorCode::invalid_type}}) {
+    const auto errors = errors_of(replaced(v13_output(), R"("port":7443)", item.port));
+    EXPECT_TRUE(has_error(errors, "delivery.port", item.code)) << item.port;
+  }
+}
+
+TEST(ConfigV13, RejectsInvalidNamesAndPaths) {
+  const std::string too_long = "/" + std::string(4096, 'a');
+  for (const std::string_view directory :
+       {std::string_view{"relative/state"}, std::string_view{"/var/lib/../state"},
+        std::string_view{"/var/lib/"}, std::string_view{"/"}, std::string_view{"/var//lib"},
+        std::string_view{"/var/./lib"}, std::string_view{too_long}}) {
+    const auto errors = errors_of(replaced(v13_output(), kSpoolDirectory, directory));
+    EXPECT_TRUE(has_error(errors, "spool.directory", ConfigErrorCode::invalid_value)) << directory;
+  }
+  for (const std::string_view host : {"", "-receiver", "receiver.", "receiver test", "rec_eiver"}) {
+    const auto errors = errors_of(replaced(v13_output(), R"("host":"receiver.synthetic.test")",
+                                           R"("host":")" + std::string(host) + "\""));
+    EXPECT_TRUE(has_error(errors, "delivery.host", ConfigErrorCode::invalid_value)) << host;
+  }
+  EXPECT_TRUE(
+      has_error(errors_of(replaced(v13_output(), R"("server_name":"receiver.synthetic.test")",
+                                   R"("server_name":"receiver/test")")),
+                "delivery.server_name", ConfigErrorCode::invalid_value));
+  struct File {
+    std::string_view key;
+    std::string_view path;
+  };
+  for (const auto& file : {File{"ca_file", "/etc/agentforge/sensor/ca.pem"},
+                           File{"cert_file", "/etc/agentforge/sensor/collector.pem"},
+                           File{"key_file", "/etc/agentforge/sensor/collector.key"}}) {
+    const std::string relative(file.path.substr(1));
+    const auto errors = errors_of(replaced(v13_output(), file.path, relative));
+    EXPECT_TRUE(
+        has_error(errors, "delivery." + std::string(file.key), ConfigErrorCode::invalid_value))
+        << file.key;
+  }
+  EXPECT_TRUE(has_error(errors_of(v13_document(R"("spool":[],)" + delivery_section())), "spool",
+                        ConfigErrorCode::invalid_type));
+  EXPECT_TRUE(has_error(errors_of(v13_document(spool_section() + R"(,"delivery":"tls")")),
+                        "delivery", ConfigErrorCode::invalid_type));
+}
+
+TEST(ConfigV13, BoundsMustNest) {
+  // A segment holds the largest record, the budget holds a segment and two loss-marker slots,
+  // and a batch fits the spool's largest payload.
+  auto errors = errors_of(v13_output(R"("segment_bytes":65536,"max_payload_bytes":65536)"));
+  EXPECT_TRUE(has_error(errors, "spool.segment_bytes", ConfigErrorCode::invalid_value));
+  errors = errors_of(
+      v13_output(R"("budget_bytes":65536,"segment_bytes":65536,"max_payload_bytes":4096)"));
+  EXPECT_TRUE(has_error(errors, "spool.budget_bytes", ConfigErrorCode::invalid_value));
+  EXPECT_TRUE(parse_sensor_config(v13_output(R"("budget_bytes":73728,"segment_bytes":65536,)"
+                                             R"("max_payload_bytes":61440)",
+                                             R"("batch_max_bytes":61440)"))
+                  .has_value());
+  errors = errors_of(v13_output(R"("max_payload_bytes":8192)", R"("batch_max_bytes":8193)"));
+  EXPECT_TRUE(has_error(errors, "delivery.batch_max_bytes", ConfigErrorCode::invalid_value));
+  errors = errors_of(v13_output("", R"("backoff_base_ms":2000,"backoff_cap_ms":1999)"));
+  EXPECT_TRUE(has_error(errors, "delivery.backoff_cap_ms", ConfigErrorCode::invalid_value));
+}
+
+TEST(ConfigV13, TheProductionProfileRequiresEveryBatchSync) {
+  // A crash in interval mode can lose batches appended since the last fsync without a record.
+  auto errors = errors_of(v13_output(R"("sync_mode":"interval")", "", "production"));
+  EXPECT_TRUE(has_error(errors, "spool.sync_mode", ConfigErrorCode::policy_violation));
+  std::string text = v13_output(R"("sync_mode":"every_batch")", "", "production");
+  text.replace(text.find("\"mock\""), 6, "\"linux_ebpf\"");
+  EXPECT_TRUE(parse_sensor_config(text).has_value());
+  EXPECT_TRUE(parse_sensor_config(v13_output(R"("sync_mode":"interval")")).has_value());
+}
+
+TEST(ConfigV13, SectionsAreUnknownKeysInOlderMinors) {
+  const std::string sections = spool_section() + "," + delivery_section();
+  auto errors = errors_of(v12_with(sections));
+  EXPECT_TRUE(has_error(errors, "spool", ConfigErrorCode::unknown_key));
+  EXPECT_TRUE(has_error(errors, "delivery", ConfigErrorCode::unknown_key));
+  errors = errors_of(with(sections));
+  EXPECT_TRUE(has_error(errors, "spool", ConfigErrorCode::unknown_key));
 }
 
 TEST(Config, ErrorCodeNames) {

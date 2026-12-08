@@ -41,6 +41,49 @@ constexpr std::array<std::string_view, 10> kTopLevelKeysV10{
 constexpr std::array<std::string_view, 12> kTopLevelKeysV11{
     "schema", "schema_version", "config_version", "collector_id", "profile",    "source",
     "queue",  "pipeline",       "scope",          "workloads",    "collection", "redaction_policy"};
+// 1.3 (Phase 1D) adds the delivery output: two optional sections, both or neither.
+constexpr std::array<std::string_view, 14> kTopLevelKeysV13{
+    "schema", "schema_version", "config_version", "collector_id", "profile",    "source",
+    "queue",  "pipeline",       "scope",          "workloads",    "collection", "redaction_policy",
+    "spool",  "delivery"};
+constexpr std::array<std::string_view, 7> kSpoolKeys{
+    "directory", "budget_bytes",     "segment_bytes",       "max_payload_bytes",
+    "sync_mode", "sync_interval_ms", "max_quarantine_bytes"};
+constexpr std::array<std::string_view, 1> kSpoolRequiredKeys{"directory"};
+constexpr std::array<std::string_view, 16> kDeliveryKeys{"host",
+                                                         "port",
+                                                         "server_name",
+                                                         "ca_file",
+                                                         "cert_file",
+                                                         "key_file",
+                                                         "batch_max_events",
+                                                         "batch_max_bytes",
+                                                         "batch_max_delay_ms",
+                                                         "in_flight_window",
+                                                         "backoff_base_ms",
+                                                         "backoff_factor",
+                                                         "backoff_cap_ms",
+                                                         "connect_timeout_ms",
+                                                         "handshake_timeout_ms",
+                                                         "heartbeat_interval_ms"};
+constexpr std::array<std::string_view, 6> kDeliveryRequiredKeys{
+    "host", "port", "server_name", "ca_file", "cert_file", "key_file"};
+// Paths of the 1.3 sections (state directory, certificate and key files): at most PATH_MAX.
+constexpr std::size_t kMaxConfigPathBytes = 4096;
+// Smallest margins the spool needs between its bounds: a segment holds a header (at most 206
+// bytes) and the largest record (payload plus 108 bytes); the budget holds a segment and two
+// loss-marker slots (at most 314 bytes each). Rounded up, so that a configuration that passes
+// here never fails the spool's own check.
+constexpr std::uint64_t kSegmentMarginBytes = 4096;
+constexpr std::uint64_t kBudgetMarginBytes = 8192;
+constexpr std::uint64_t kMaxSpoolSegmentBytes = std::uint64_t{64} * 1024 * 1024;
+constexpr std::uint64_t kMaxSpoolPayloadBytes = std::uint64_t{16} * 1024 * 1024;
+constexpr std::uint64_t kMaxSpoolBudgetBytes = std::uint64_t{1} << 40U;
+constexpr std::uint64_t kMaxQuarantineBytes = std::uint64_t{1024} * 1024 * 1024;
+constexpr std::uint64_t kMinBatchBytes = 4096;
+constexpr std::uint64_t kMaxBatchBytes = (std::uint64_t{1} << 20U) - 1;
+constexpr std::uint64_t kMaxBatchEvents = 100'000;
+constexpr std::uint64_t kMaxBackoffMs = std::uint64_t{24} * 60 * 60 * 1000;
 constexpr std::array<std::string_view, 3> kCollectionKeys{"file", "network", "file_open_mode"};
 constexpr std::array<std::string_view, 5> kPolicyKeys{"schema", "schema_version", "policy_version",
                                                       "rules", "default_action"};
@@ -67,11 +110,10 @@ constexpr std::array<std::string_view, 7> kWorkloadKeysV12{
 constexpr std::array<std::string_view, 2> kWorkloadRequiredKeysV12{"workload_id", "synthetic"};
 constexpr std::size_t kMaxCgroupPathBytes = 1024;
 
-// A cgroup v2 path relative to the cgroup root: "/" followed by segments, no empty, "." or ".."
-// segment, no control character, at most 1024 bytes. The root "/" itself is not a workload.
-bool is_cgroup_path(std::string_view path) {
-  if (path.size() < 2 || path.size() > kMaxCgroupPathBytes || path.front() != '/' ||
-      path.back() == '/') {
+// An absolute path: "/" followed by segments, no empty, "." or ".." segment, no control
+// character, at most `max_bytes` bytes. The root "/" itself is not accepted.
+bool is_normalized_absolute_path(std::string_view path, std::size_t max_bytes) {
+  if (path.size() < 2 || path.size() > max_bytes || path.front() != '/' || path.back() == '/') {
     return false;
   }
   if (std::any_of(path.begin(), path.end(), [](char character) {
@@ -90,6 +132,28 @@ bool is_cgroup_path(std::string_view path) {
     start = end + 1;
   }
   return true;
+}
+
+// A cgroup v2 path relative to the cgroup root, at most 1024 bytes. The root "/" itself is not a
+// workload.
+bool is_cgroup_path(std::string_view path) {
+  return is_normalized_absolute_path(path, kMaxCgroupPathBytes);
+}
+
+// A host name or IP address literal as the delivery section names a receiver: 1 to 253
+// characters of [A-Za-z0-9.:-], not starting or ending with '.' or '-'. The TLS layer verifies
+// the name; this check only keeps malformed text out of the configuration.
+bool is_host_name(std::string_view text) noexcept {
+  constexpr std::size_t kMaxHostBytes = 253;
+  if (text.empty() || text.size() > kMaxHostBytes || text.front() == '.' || text.front() == '-' ||
+      text.back() == '.' || text.back() == '-') {
+    return false;
+  }
+  return std::all_of(text.begin(), text.end(), [](char character) {
+    return (character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z') ||
+           (character >= '0' && character <= '9') || character == '.' || character == ':' ||
+           character == '-';
+  });
 }
 
 bool is_identifier(std::string_view text) noexcept {
@@ -516,6 +580,230 @@ void read_collection(Validator& check, const Json& root, CollectionConfig& colle
   }
 }
 
+// An integer member in [min, max] stored into `target`. False when it is present and invalid
+// (the error is recorded); an absent member keeps the default.
+template <typename Target>
+bool read_integer(Validator& check, const Json& section, std::string_view name,
+                  std::string_view prefix, std::uint64_t min, std::uint64_t max, Target& target) {
+  if (!section.contains(name)) {
+    return true;
+  }
+  const auto value = check.integer_member(section, name, prefix, min, max);
+  if (!value.has_value()) {
+    return false;
+  }
+  target = static_cast<Target>(*value);
+  return true;
+}
+
+bool read_milliseconds(Validator& check, const Json& section, std::string_view name,
+                       std::string_view prefix, std::uint64_t min, std::uint64_t max,
+                       std::chrono::milliseconds& target) {
+  if (!section.contains(name)) {
+    return true;
+  }
+  std::uint64_t value = 0;
+  if (!read_integer(check, section, name, prefix, min, max, value)) {
+    return false;
+  }
+  target = std::chrono::milliseconds{static_cast<std::int64_t>(value)};
+  return true;
+}
+
+// A string member that `valid` accepts, stored into `target`. False when it is present and
+// invalid; a missing required member is reported by check_keys.
+template <typename Valid>
+bool read_checked_string(Validator& check, const Json& section, std::string_view name,
+                         std::string_view prefix, Valid valid, std::string_view expected,
+                         std::string& target) {
+  if (!section.contains(name)) {
+    return true;
+  }
+  auto text = check.string_member(section, name, prefix);
+  if (!text.has_value()) {
+    return false;
+  }
+  if (!valid(*text)) {
+    check.add(join(prefix, name), ConfigErrorCode::invalid_value, std::string(expected));
+    return false;
+  }
+  target = std::move(*text);
+  return true;
+}
+
+bool is_config_path(std::string_view text) {
+  return is_normalized_absolute_path(text, kMaxConfigPathBytes);
+}
+
+constexpr std::string_view kExpectedPath =
+    "expected an absolute path without empty, '.' or '..' segments, at most 4096 bytes";
+
+// 1.3: the spool section. nullopt, with errors recorded, when it is absent or invalid.
+std::optional<SpoolConfig> read_spool(Validator& check, const Json& root) {
+  const Json* const section = check.object_member(root, "spool", "");
+  if (section == nullptr) {
+    return std::nullopt;
+  }
+  constexpr std::string_view kPrefix = "spool";
+  check.check_keys(*section, kPrefix, kSpoolKeys, kSpoolRequiredKeys);
+  SpoolConfig spool;
+  bool valid = section->contains("directory");
+  valid = read_checked_string(check, *section, "directory", kPrefix, is_config_path, kExpectedPath,
+                              spool.directory) &&
+          valid;
+  valid = read_integer(check, *section, "budget_bytes", kPrefix,
+                       kMinBatchBytes + kSegmentMarginBytes + kBudgetMarginBytes,
+                       kMaxSpoolBudgetBytes, spool.budget_bytes) &&
+          valid;
+  valid =
+      read_integer(check, *section, "segment_bytes", kPrefix, kMinBatchBytes + kSegmentMarginBytes,
+                   kMaxSpoolSegmentBytes, spool.segment_bytes) &&
+      valid;
+  valid = read_integer(check, *section, "max_payload_bytes", kPrefix, kMinBatchBytes,
+                       kMaxSpoolPayloadBytes, spool.max_payload_bytes) &&
+          valid;
+  valid = read_integer(check, *section, "max_quarantine_bytes", kPrefix, 0, kMaxQuarantineBytes,
+                       spool.max_quarantine_bytes) &&
+          valid;
+  bool mode_known = true;
+  if (const auto text = check.string_member(*section, "sync_mode", kPrefix)) {
+    if (const auto mode = parse_name<SpoolSyncMode>(*text, kSpoolSyncModeNames)) {
+      spool.sync_mode = *mode;
+    } else {
+      check.add("spool.sync_mode", ConfigErrorCode::invalid_value,
+                "expected every_batch or interval");
+      mode_known = false;
+    }
+  } else if (section->contains("sync_mode")) {
+    mode_known = false;
+  }
+  valid = mode_known && valid;
+  if (section->contains("sync_interval_ms")) {
+    valid = read_milliseconds(check, *section, "sync_interval_ms", kPrefix, 1, 60'000,
+                              spool.sync_interval) &&
+            valid;
+    if (mode_known && spool.sync_mode != SpoolSyncMode::interval) {
+      check.add("spool.sync_interval_ms", ConfigErrorCode::invalid_value,
+                "applies only with sync_mode interval");
+      valid = false;
+    }
+  }
+  if (!valid) {
+    return std::nullopt;
+  }
+  // The bounds must nest; checked once every value is known (defaults included).
+  if (spool.segment_bytes < spool.max_payload_bytes + kSegmentMarginBytes) {
+    check.add(
+        "spool.segment_bytes", ConfigErrorCode::invalid_value,
+        "must be at least max_payload_bytes + 4096 (a segment header and the largest record)");
+    return std::nullopt;
+  }
+  if (spool.budget_bytes < spool.segment_bytes + kBudgetMarginBytes) {
+    check.add("spool.budget_bytes", ConfigErrorCode::invalid_value,
+              "must be at least segment_bytes + 8192 (a segment and two loss-marker slots)");
+    return std::nullopt;
+  }
+  return spool;
+}
+
+// 1.3: the delivery section. nullopt, with errors recorded, when it is absent or invalid.
+std::optional<DeliveryConfig> read_delivery(Validator& check, const Json& root) {
+  const Json* const section = check.object_member(root, "delivery", "");
+  if (section == nullptr) {
+    return std::nullopt;
+  }
+  constexpr std::string_view kPrefix = "delivery";
+  check.check_keys(*section, kPrefix, kDeliveryKeys, kDeliveryRequiredKeys);
+  DeliveryConfig delivery;
+  bool valid = std::all_of(kDeliveryRequiredKeys.begin(), kDeliveryRequiredKeys.end(),
+                           [&](std::string_view name) { return section->contains(name); });
+  constexpr std::string_view kExpectedHost =
+      "expected a host name or IP address literal: 1 to 253 characters of [A-Za-z0-9.:-]";
+  valid = read_checked_string(check, *section, "host", kPrefix, is_host_name, kExpectedHost,
+                              delivery.host) &&
+          valid;
+  valid = read_checked_string(check, *section, "server_name", kPrefix, is_host_name, kExpectedHost,
+                              delivery.server_name) &&
+          valid;
+  for (const auto& [name, target] :
+       {std::pair<std::string_view, std::string*>{"ca_file", &delivery.ca_file},
+        std::pair<std::string_view, std::string*>{"cert_file", &delivery.cert_file},
+        std::pair<std::string_view, std::string*>{"key_file", &delivery.key_file}}) {
+    valid = read_checked_string(check, *section, name, kPrefix, is_config_path, kExpectedPath,
+                                *target) &&
+            valid;
+  }
+  valid = read_integer(check, *section, "port", kPrefix, 1, 65'535, delivery.port) && valid;
+  valid = read_integer(check, *section, "batch_max_events", kPrefix, 1, kMaxBatchEvents,
+                       delivery.batch_max_events) &&
+          valid;
+  valid = read_integer(check, *section, "batch_max_bytes", kPrefix, kMinBatchBytes, kMaxBatchBytes,
+                       delivery.batch_max_bytes) &&
+          valid;
+  valid = read_milliseconds(check, *section, "batch_max_delay_ms", kPrefix, 1, 60'000,
+                            delivery.batch_max_delay) &&
+          valid;
+  valid = read_integer(check, *section, "in_flight_window", kPrefix, 1, 1024,
+                       delivery.in_flight_window) &&
+          valid;
+  valid = read_milliseconds(check, *section, "backoff_base_ms", kPrefix, 1, kMaxBackoffMs,
+                            delivery.backoff_base) &&
+          valid;
+  valid =
+      read_integer(check, *section, "backoff_factor", kPrefix, 1, 10, delivery.backoff_factor) &&
+      valid;
+  valid = read_milliseconds(check, *section, "backoff_cap_ms", kPrefix, 1, kMaxBackoffMs,
+                            delivery.backoff_cap) &&
+          valid;
+  valid = read_milliseconds(check, *section, "connect_timeout_ms", kPrefix, 100, 300'000,
+                            delivery.connect_timeout) &&
+          valid;
+  valid = read_milliseconds(check, *section, "handshake_timeout_ms", kPrefix, 100, 300'000,
+                            delivery.handshake_timeout) &&
+          valid;
+  valid = read_milliseconds(check, *section, "heartbeat_interval_ms", kPrefix, 1'000, 60'000,
+                            delivery.heartbeat_interval) &&
+          valid;
+  if (!valid) {
+    return std::nullopt;
+  }
+  if (delivery.backoff_base > delivery.backoff_cap) {
+    check.add("delivery.backoff_cap_ms", ConfigErrorCode::invalid_value,
+              "must not be below backoff_base_ms");
+    return std::nullopt;
+  }
+  return delivery;
+}
+
+// 1.3: the delivery output, both sections or neither. `production`: the profile is production.
+void read_delivery_output(Validator& check, const Json& root, SensorConfig& config,
+                          bool production) {
+  const bool has_spool = root.contains("spool");
+  const bool has_delivery = root.contains("delivery");
+  if (has_spool != has_delivery) {
+    // A spool without delivery would only fill up; delivery without a spool has nothing to send.
+    check.add(has_spool ? "delivery" : "spool", ConfigErrorCode::missing_key,
+              "the delivery output needs both the spool and the delivery section");
+  }
+  auto spool = read_spool(check, root);
+  auto delivery = read_delivery(check, root);
+  if (spool.has_value() && production && spool->sync_mode == SpoolSyncMode::interval) {
+    // A crash can lose batches appended since the last fsync without a loss record.
+    check.add("spool.sync_mode", ConfigErrorCode::policy_violation,
+              "the production profile requires sync_mode every_batch");
+  }
+  if (!spool.has_value() || !delivery.has_value()) {
+    return;
+  }
+  if (delivery->batch_max_bytes > spool->max_payload_bytes) {
+    check.add("delivery.batch_max_bytes", ConfigErrorCode::invalid_value,
+              "must not exceed spool.max_payload_bytes");
+    return;
+  }
+  config.spool = std::move(spool);
+  config.delivery = std::move(delivery);
+}
+
 // The schema, version and default action of a policy object. False, with errors recorded, when
 // one of them is missing or wrong.
 bool read_policy_header(Validator& check, const Json& object, std::string_view prefix,
@@ -670,7 +958,7 @@ void sort_by_path(std::vector<ConfigError>& errors) {
       [](const ConfigError& left, const ConfigError& right) { return left.path < right.path; });
 }
 
-// The declared minor version: 1.1 and 1.2 sections are unknown keys in a document that declares
+// The declared minor version: 1.1 to 1.3 sections are unknown keys in a document that declares
 // an older minor (or no valid version), which reads as 0.
 int config_minor(const Json& root) {
   const auto found = root.find("schema_version");
@@ -678,6 +966,9 @@ int config_minor(const Json& root) {
     return 0;
   }
   const auto& text = found->get_ref<const Json::string_t&>();
+  if (text == "1.3") {
+    return 3;
+  }
   if (text == "1.2") {
     return 2;
   }
@@ -691,9 +982,10 @@ void read_identity(Validator& check, const Json& root, SensorConfig& config) {
     check.add("schema", ConfigErrorCode::invalid_value, "not a sensor configuration");
   }
   if (const auto version = check.string_member(root, "schema_version", "");
-      version.has_value() && *version != "1.0" && *version != "1.1" && *version != "1.2") {
+      version.has_value() && *version != "1.0" && *version != "1.1" && *version != "1.2" &&
+      *version != "1.3") {
     check.add("schema_version", ConfigErrorCode::invalid_value,
-              "this reader supports 1.0 to 1.2 only");
+              "this reader supports 1.0 to 1.3 only");
   }
   if (auto value = check.identifier_member(root, "config_version", "")) {
     config.config_version = std::move(*value);
@@ -748,8 +1040,12 @@ ConfigResult validate(const Json& root) {
   }
   const int minor = config_minor(root);
   const bool is_v11 = minor >= 1;
-  const std::span<const std::string_view> known =
-      is_v11 ? std::span<const std::string_view>(kTopLevelKeysV11) : kTopLevelKeysV10;
+  std::span<const std::string_view> known = kTopLevelKeysV10;
+  if (minor >= 3) {
+    known = kTopLevelKeysV13;
+  } else if (is_v11) {
+    known = kTopLevelKeysV11;
+  }
   check.check_keys(root, "", known, kRequiredTopLevelKeys);
   read_identity(check, root, config);
   const bool profile_known = read_profile(check, root, config);
@@ -763,6 +1059,10 @@ ConfigResult validate(const Json& root) {
     if (const auto found = root.find("redaction_policy"); found != root.end()) {
       config.redaction_policy = read_policy(check, *found, "redaction_policy");
     }
+  }
+  if (minor >= 3) {
+    read_delivery_output(check, root, config,
+                         profile_known && config.profile == Profile::production);
   }
   // FR-SEN-003: synthetic events must never be presented as production collection.
   if (profile_known && source_known && config.profile == Profile::production &&

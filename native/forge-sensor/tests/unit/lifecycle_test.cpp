@@ -77,7 +77,8 @@ class IdleSource final : public EventSource {
   std::atomic<bool> started_{false};
 };
 
-// A delivery provider with fixed values (the spool and transport are separate components).
+// A delivery provider with fixed values (the spool and transport are separate components). Its
+// spool loss is cumulative, as the interface requires: the test raises it while a run is active.
 class FixedDelivery final : public DeliveryMetricsProvider {
  public:
   [[nodiscard]] std::optional<SpoolUsage> spool_usage() const override {
@@ -89,11 +90,21 @@ class FixedDelivery final : public DeliveryMetricsProvider {
     metrics.batches_acked = 2;
     return metrics;
   }
-  [[nodiscard]] std::optional<std::uint64_t> spool_loss() const override { return 4; }
-  [[nodiscard]] std::optional<std::uint64_t> transport_loss() const override { return 0; }
+  [[nodiscard]] std::optional<std::uint64_t> spool_loss() const override {
+    return spool_lost_.load();
+  }
+  [[nodiscard]] std::optional<std::uint64_t> transport_loss() const override {
+    return transport_lost_.load();
+  }
   [[nodiscard]] std::vector<std::string> degraded_reasons() const override {
     return {"spool_full", "Not A Name", "spool_full"};
   }
+  void lose_at_spool(std::uint64_t count) { spool_lost_.fetch_add(count); }
+  void lose_at_transport(std::uint64_t count) { transport_lost_.fetch_add(count); }
+
+ private:
+  std::atomic<std::uint64_t> spool_lost_{0};
+  std::atomic<std::uint64_t> transport_lost_{0};
 };
 
 TEST(StartingHealth, IsNotDegradedBeforeTheHooksAreAttempted) {
@@ -360,8 +371,10 @@ TEST(HealthV13, DeliveryProviderFillsSpoolDeliveryAndReasons) {
                                                      *rig->clock, rig->reporter, &delivery});
   ASSERT_TRUE(created.has_value());
   auto pipeline = std::move(created).value();
+  delivery.lose_at_spool(10);  // before this run: not its loss
   ASSERT_TRUE(pipeline->start().has_value());
   ASSERT_TRUE(pipeline->wait_until_idle(kIdleTimeout));
+  delivery.lose_at_spool(4);
   const auto running = pipeline->snapshot();
   EXPECT_EQ(running.state, HealthState::degraded);
   EXPECT_TRUE(running.degraded_reasons.empty());
@@ -369,9 +382,61 @@ TEST(HealthV13, DeliveryProviderFillsSpoolDeliveryAndReasons) {
   ASSERT_TRUE(running.spool.has_value());
   EXPECT_EQ(running.spool->bytes_limit, 1000U);
   EXPECT_EQ(running.delivery->batches_sent, 3U);
+  // Health counts loss since the stream started (health 1.3 loss_by_stage), like the pipeline's
+  // own stages: the provider's cumulative count minus its value when the run started.
   EXPECT_EQ(running.loss.spool, 4U);
   EXPECT_EQ(running.loss.transport, 0U);
   pipeline->stop();
+  EXPECT_EQ(pipeline->snapshot().loss.spool, 4U);
+  ASSERT_TRUE(pipeline->start().has_value());
+  EXPECT_EQ(pipeline->snapshot().loss.spool, 0U);
+  delivery.lose_at_spool(2);
+  EXPECT_EQ(pipeline->snapshot().loss.spool, 2U);
+  pipeline->stop();
+}
+
+TEST(HealthV13, LifecycleRecordsCountTheRunsSpoolAndTransportLoss) {
+  FixedDelivery delivery;
+  delivery.lose_at_spool(10);  // before this run: not reported by it
+  IdleSource source;
+  auto clock = test::fixture_clock();
+  StaticWorkloadResolver resolver({}, std::nullopt);
+  ProcessNormalizer normalizer(*clock, resolver, std::string{"test-config-1"});
+  InMemorySink sink;
+  RecordingHealthReporter reporter;
+  auto created = SensorPipeline::create(
+      lifecycle_options(),
+      SensorPipeline::Parts{source, normalizer, sink, *clock, reporter, &delivery});
+  ASSERT_TRUE(created.has_value());
+  auto pipeline = std::move(created).value();
+  ASSERT_TRUE(pipeline->start().has_value());
+  delivery.lose_at_spool(3);
+  delivery.lose_at_transport(2);
+  pipeline->stop();  // sensor_stop reads the provider after the losses above
+  std::uint64_t spool_marked = 0;
+  std::uint64_t transport_marked = 0;
+  std::optional<LossByStage> stop_loss;
+  for (const auto& event : sink.events()) {
+    const auto* lifecycle = std::get_if<LifecycleDetail>(&event.detail);
+    if (lifecycle == nullptr) {
+      continue;
+    }
+    if (lifecycle->type == LifecycleType::loss_marker) {
+      if (lifecycle->loss_marker->stage == LossStage::spool) {
+        spool_marked += lifecycle->loss_marker->count.value_or(0);
+      } else if (lifecycle->loss_marker->stage == LossStage::transport) {
+        transport_marked += lifecycle->loss_marker->count.value_or(0);
+      }
+    }
+    if (lifecycle->type == LifecycleType::sensor_stop) {
+      stop_loss = lifecycle->loss;
+    }
+  }
+  EXPECT_EQ(spool_marked, 3U);
+  EXPECT_EQ(transport_marked, 2U);
+  ASSERT_TRUE(stop_loss.has_value());
+  EXPECT_EQ(stop_loss->spool, 3U);
+  EXPECT_EQ(stop_loss->transport, 2U);
 }
 
 TEST(HealthV13, ProfileCountsEveryBatchAndRecord) {

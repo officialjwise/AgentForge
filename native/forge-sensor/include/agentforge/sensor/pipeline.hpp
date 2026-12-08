@@ -5,6 +5,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -51,6 +52,12 @@ struct PipelineOptions {
   /// config_loaded and health. Supplied by the caller (on Linux sha256_file("/proc/self/exe")
   /// and uname); unknown members stay nullopt.
   SensorBuildInfo build;
+  /// Phase 1D (S-8): called with a stream epoch before anything is emitted under it (at start(),
+  /// at a restart and when the boot ID changes during a run), so that the caller can make it
+  /// durable; the delivery library's StreamEpochStore::reserve does. A failure stops the pipeline
+  /// rather than emit under an epoch that a later run could repeat: start() fails and a retry
+  /// uses the same epoch, or the run ends with the error in health. Empty (the default): no call.
+  std::function<Result<void>(std::uint64_t epoch)> reserve_stream_epoch;
 
   /// Options from a validated configuration.
   [[nodiscard]] static PipelineOptions from_config(const SensorConfig& config);
@@ -128,6 +135,11 @@ class SensorPipeline {
     std::vector<std::optional<wire::ParsedEvent>> parsed;
     std::vector<std::optional<NormalizedEvent>> normalized;
   };
+  // Spool and transport loss as a DeliveryMetricsProvider reports it (Phase 1D).
+  struct DeliveryLoss {
+    std::optional<std::uint64_t> spool;
+    std::optional<std::uint64_t> transport;
+  };
   // What the producer reported in its last lifecycle records.
   struct LifecycleState {
     std::vector<HookReport> hooks;
@@ -135,6 +147,10 @@ class SensorPipeline {
   };
 
   void produce();
+  // Starts the stream of a new boot ID (producer thread). False, with failure_ set, when epochs
+  // are exhausted or the reservation hook failed: the run then ends.
+  [[nodiscard]] bool begin_boot_stream(const BootId& boot, NormalizationContext& context);
+  [[nodiscard]] DeliveryLoss delivery_loss() const;
   void consume();
   void process_batch(std::span<const RawRecord> records, Staging& staging,
                      const NormalizationContext& context);
@@ -204,6 +220,9 @@ class SensorPipeline {
   std::unique_ptr<AtomicCounters> counters_;
   QueueCounters queue_baseline_;
   SourceCounters source_baseline_;
+  // Phase 1D: the delivery provider's cumulative spool and transport loss when this run started.
+  // Health reports the increase since then, like the per-run counters above. Guarded by mutex_.
+  DeliveryLoss delivery_baseline_;
 
   // Stop requests for the two threads; std::thread rather than std::jthread, which LLVM 18's
   // libc++ offers only as an experimental library.

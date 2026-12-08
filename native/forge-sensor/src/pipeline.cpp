@@ -52,6 +52,17 @@ SourceCounters since(const SourceCounters& now, const SourceCounters& base) noex
                         now.malformed - base.malformed};
 }
 
+// A delivery provider's cumulative count minus its value when the run started; nullopt when the
+// provider has no such stage. A provider must not count down; if one does, this reports 0.
+std::optional<std::uint64_t> increase_since(std::optional<std::uint64_t> now,
+                                            std::optional<std::uint64_t> base) noexcept {
+  if (!now.has_value()) {
+    return std::nullopt;
+  }
+  const std::uint64_t start = base.value_or(0);
+  return *now >= start ? *now - start : 0;
+}
+
 std::uint64_t nanoseconds_between(std::chrono::steady_clock::time_point from,
                                   std::chrono::steady_clock::time_point to) noexcept {
   const auto count = std::chrono::duration_cast<std::chrono::nanoseconds>(to - from).count();
@@ -187,20 +198,43 @@ SensorPipeline::SensorPipeline(ConstructionKey /*key*/, PipelineOptions options,
 SensorPipeline::~SensorPipeline() { stop(); }
 
 Result<void> SensorPipeline::start() {
+  std::uint64_t epoch = options_.initial_stream_epoch;
   {
     const std::lock_guard lock(mutex_);
     if (run_state_ == RunState::running) {
       return Result<void>::failure(Error{ErrorCode::invalid_state, "pipeline already running"});
     }
-    std::uint64_t epoch = options_.initial_stream_epoch;
     if (run_state_ != RunState::idle) {
       if (stream_.stream_epoch == std::numeric_limits<std::uint64_t>::max()) {
         return Result<void>::failure(
             Error{ErrorCode::sequence_exhausted, "stream epochs exhausted"});
       }
       epoch = stream_.stream_epoch + 1;
+    }
+  }
+  // S-8: the epoch is durable before anything is emitted under it. Nothing changes on a failure,
+  // so a retry uses the same epoch (nothing was emitted under it). Only this thread changes the
+  // stream while no run is active, so the state read above still holds below.
+  if (options_.reserve_stream_epoch) {
+    if (auto reserved = options_.reserve_stream_epoch(epoch); !reserved.has_value()) {
+      Error error{reserved.error().code, "stream epoch " + std::to_string(epoch) +
+                                             " could not be reserved: " + reserved.error().message};
+      {
+        const std::lock_guard lock(mutex_);
+        health_state_ = HealthState::failed;
+        failure_ = error;
+      }
+      report(HealthState::failed);
+      return Result<void>::failure(std::move(error));
+    }
+  }
+  const DeliveryLoss delivery_baseline = delivery_loss();
+  {
+    const std::lock_guard lock(mutex_);
+    if (run_state_ != RunState::idle) {
       previous_epoch_last_sequence_ = sequencer_.has_value() ? sequencer_->last() : std::nullopt;
     }
+    delivery_baseline_ = delivery_baseline;
     stream_ = StreamKey{options_.collector_id, parts_.clock.boot_id(), epoch};
     sequencer_.emplace(stream_);
     last_sequence_.store(0, kRelaxed);
@@ -289,17 +323,9 @@ void SensorPipeline::produce() {
     }
     // A reboot (new boot ID) ends the stream: the next stream gets the next epoch.
     if (const BootId boot = parts_.clock.boot_id(); boot != context.boot_id) {
-      const std::lock_guard lock(mutex_);
-      if (stream_.stream_epoch == std::numeric_limits<std::uint64_t>::max()) {
-        failure_ = Error{ErrorCode::sequence_exhausted, "stream epochs exhausted"};
-        break;  // epochs never wrap; the producer stops and health reports the error
+      if (!begin_boot_stream(boot, context)) {
+        break;  // the producer stops and health reports the error
       }
-      previous_epoch_last_sequence_ = sequencer_.has_value() ? sequencer_->last() : std::nullopt;
-      stream_ = StreamKey{options_.collector_id, boot, stream_.stream_epoch + 1};
-      sequencer_.emplace(stream_);
-      last_sequence_.store(0, kRelaxed);
-      context.boot_id = boot;
-      context.stream_epoch = stream_.stream_epoch;
     }
     const std::size_t count = std::min(polled.value(), batch.size());
     if (count > 0) {
@@ -318,6 +344,43 @@ void SensorPipeline::produce() {
     producer_done_ = true;
   }
   idle_changed_.notify_all();
+}
+
+bool SensorPipeline::begin_boot_stream(const BootId& boot, NormalizationContext& context) {
+  std::uint64_t epoch = 0;
+  {
+    const std::lock_guard lock(mutex_);
+    if (stream_.stream_epoch == std::numeric_limits<std::uint64_t>::max()) {
+      failure_ = Error{ErrorCode::sequence_exhausted, "stream epochs exhausted"};
+      return false;  // epochs never wrap
+    }
+    epoch = stream_.stream_epoch + 1;
+  }
+  // S-8, as in start(). The producer is the only writer of the stream while it runs.
+  if (options_.reserve_stream_epoch) {
+    if (auto reserved = options_.reserve_stream_epoch(epoch); !reserved.has_value()) {
+      const std::lock_guard lock(mutex_);
+      failure_ =
+          Error{reserved.error().code, "stream epoch " + std::to_string(epoch) +
+                                           " could not be reserved: " + reserved.error().message};
+      return false;
+    }
+  }
+  const std::lock_guard lock(mutex_);
+  previous_epoch_last_sequence_ = sequencer_.has_value() ? sequencer_->last() : std::nullopt;
+  stream_ = StreamKey{options_.collector_id, boot, epoch};
+  sequencer_.emplace(stream_);
+  last_sequence_.store(0, kRelaxed);
+  context.boot_id = boot;
+  context.stream_epoch = epoch;
+  return true;
+}
+
+SensorPipeline::DeliveryLoss SensorPipeline::delivery_loss() const {
+  if (parts_.delivery == nullptr) {
+    return {};
+  }
+  return DeliveryLoss{parts_.delivery->spool_loss(), parts_.delivery->transport_loss()};
 }
 
 // Each stage runs over the whole batch before the next starts, so that the stage is timed once
@@ -523,6 +586,8 @@ void SensorPipeline::consume() {
       }
       idle_changed_.notify_all();
     }
+    // Phase 1D: time-based sink work (a batch that reached its age limit), events or not.
+    static_cast<void>(parts_.sink.poll(std::chrono::steady_clock::now() + wait));
     if (stop_consumer_.load()) {
       if (queue_->size() == 0) {
         break;
@@ -570,9 +635,19 @@ void SensorPipeline::stop() noexcept {
     // Whatever is still queued missed the drain deadline: counted as cleared (undrained).
     static_cast<void>(queue_->clear());
     std::optional<std::chrono::steady_clock::time_point> deadline;
+    StreamKey stream;
+    std::optional<std::uint64_t> last_issued;
     {
       const std::lock_guard lock(mutex_);
       deadline = drain_deadline_;
+      stream = stream_;
+      last_issued = sequencer_.has_value() ? sequencer_->last() : std::nullopt;
+    }
+    // Phase 1D: the sink learns where the stream ended, so that a sink that accounts for every
+    // number can cover the numbers after the last event it received. Its failure is its own to
+    // report, as with poll().
+    if (last_issued.has_value()) {
+      static_cast<void>(parts_.sink.end_stream(stream, *last_issued));
     }
     const auto flushed = parts_.sink.flush(deadline.value_or(std::chrono::steady_clock::now()));
     if (!flushed.has_value()) {
@@ -619,9 +694,11 @@ HealthSnapshot SensorPipeline::snapshot() const { return build_snapshot(current_
 HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
   HealthSnapshot snapshot;
   bool attach_attempted = true;
+  DeliveryLoss delivery_baseline;
   {
     const std::lock_guard lock(mutex_);
     attach_attempted = attach_attempted_;
+    delivery_baseline = delivery_baseline_;
     snapshot.collector_id =
         stream_.collector_id.empty() ? options_.collector_id : stream_.collector_id;
     snapshot.boot_id = stream_.boot_id;
@@ -681,8 +758,10 @@ HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
   if (parts_.delivery != nullptr) {
     snapshot.spool = parts_.delivery->spool_usage();
     snapshot.delivery = parts_.delivery->delivery_metrics();
-    snapshot.loss.spool = parts_.delivery->spool_loss();
-    snapshot.loss.transport = parts_.delivery->transport_loss();
+    // The provider counts since it was created; health counts since this run started.
+    snapshot.loss.spool = increase_since(parts_.delivery->spool_loss(), delivery_baseline.spool);
+    snapshot.loss.transport =
+        increase_since(parts_.delivery->transport_loss(), delivery_baseline.transport);
     for (auto& reason : parts_.delivery->degraded_reasons()) {
       // Only well-formed names, each once, so that the record stays valid whatever the provider
       // returns.

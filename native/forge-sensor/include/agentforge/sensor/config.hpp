@@ -19,7 +19,9 @@
 
 /// Sensor configuration (JSON) with strict validation.
 ///
-/// Format "agentforge.sensor.config" 1.0 to 1.2, documented in native/forge-sensor/README.md.
+/// Format "agentforge.sensor.config" 1.0 to 1.3, documented in native/forge-sensor/README.md.
+/// 1.3 (Phase 1D) adds the optional "spool" and "delivery" sections, the opt-in delivery output:
+/// both or neither (without them the sensor has no delivery output).
 /// 1.2 (Phase 1D) adds the optional pipeline keys "lifecycle_events" and "heartbeat_interval_ms"
 /// and the optional workload registry keys "workload_class", "cgroup_path", "workspace_id" and
 /// "run_id" (contract workload-registry.v1); in 1.2 an entry needs "cgroup_id" or "cgroup_path".
@@ -73,6 +75,77 @@ struct CollectionConfig {
   friend bool operator==(const CollectionConfig&, const CollectionConfig&) = default;
 };
 
+/// 1.3 (Phase 1D): when the spool makes an appended batch durable (fsync).
+enum class SpoolSyncMode : std::uint8_t {
+  /// Before the append returns (default).
+  every_batch,
+  /// When sync_interval has passed since the last fsync, and at flush and close: a crash can lose
+  /// what was appended since. Not allowed with the production profile.
+  interval,
+};
+inline constexpr std::array<std::string_view, 2> kSpoolSyncModeNames{"every_batch", "interval"};
+
+/// 1.3: the durable spool of the delivery output (native/forge-sensor/spool). The delivery
+/// library maps it to the spool's options; records are always encrypted. The defaults are the
+/// spool library's and are proposals until the Phase 1D review.
+struct SpoolConfig {
+  /// Absolute path of the collector state directory: spool segments, spool key, commit state and
+  /// stream epoch. Created with mode 0700 when missing; it must belong to the sensor's user.
+  std::string directory;
+  /// Bound of all segment files together; at least segment_bytes + 8192.
+  std::uint64_t budget_bytes{std::uint64_t{64} * 1024 * 1024};
+  /// Bound of one segment file, at most 64 MiB; at least max_payload_bytes + 4096.
+  std::uint64_t segment_bytes{std::uint64_t{4} * 1024 * 1024};
+  /// Largest batch payload the spool stores, 4096 bytes to 16 MiB; at least
+  /// delivery.batch_max_bytes.
+  std::uint64_t max_payload_bytes{std::uint64_t{1024} * 1024};
+  SpoolSyncMode sync_mode{SpoolSyncMode::every_batch};
+  /// Interval of SpoolSyncMode::interval; may be set only with that mode.
+  std::chrono::milliseconds sync_interval{1000};
+  /// Bound of the copies of unauthenticated records kept in the quarantine directory.
+  std::uint64_t max_quarantine_bytes{std::uint64_t{1024} * 1024};
+
+  friend bool operator==(const SpoolConfig&, const SpoolConfig&) = default;
+};
+
+/// 1.3: delivery of spooled batches to one receiver over TLS 1.3 with mutual authentication
+/// (ADR-0023; protocol packages/contracts/transport/sensor-transport-v1.md). Batches are formed
+/// before any session and never change afterwards, so the batch limits must not exceed the limits
+/// the receiver announces. The defaults are proposals until the Phase 1D review.
+struct DeliveryConfig {
+  /// Receiver host name or IP address literal.
+  std::string host;
+  std::uint16_t port{0};
+  /// The name the receiver's certificate must carry.
+  std::string server_name;
+  /// Absolute paths of the CA certificate that issued the receiver's certificate, and of the
+  /// collector's certificate and private key.
+  std::string ca_file;
+  std::string cert_file;
+  std::string key_file;
+  /// Batch limits: 1 to 100000 events; 4096 to 1048575 bytes of BATCH payload (at most
+  /// spool.max_payload_bytes); the age at which an open batch is closed, 1 ms to 60 s.
+  std::uint32_t batch_max_events{1000};
+  std::uint32_t batch_max_bytes{512U * 1024U};
+  std::chrono::milliseconds batch_max_delay{200};
+  /// BATCHes sent and not yet acknowledged, at most (1 to 1024).
+  std::uint32_t in_flight_window{16};
+  /// Reconnect backoff with full jitter: base and cap 1 ms to 24 h with base <= cap, integer
+  /// factor 1 to 10.
+  std::chrono::milliseconds backoff_base{500};
+  std::uint32_t backoff_factor{2};
+  std::chrono::milliseconds backoff_cap{30'000};
+  /// TCP connection and TLS plus HELLO handshake timeouts, 100 ms to 5 minutes.
+  std::chrono::milliseconds connect_timeout{5'000};
+  std::chrono::milliseconds handshake_timeout{5'000};
+  /// Longest idle time between the frames the collector sends, 1 to 60 s. The interval the
+  /// receiver announces in HELLO_ACK applies when it is shorter (protocol section 7.3: each side
+  /// sends at least that often); it also sets the three-interval timeout.
+  std::chrono::milliseconds heartbeat_interval{10'000};
+
+  friend bool operator==(const DeliveryConfig&, const DeliveryConfig&) = default;
+};
+
 struct SensorConfig {
   std::string config_version;
   std::string collector_id;
@@ -88,6 +161,9 @@ struct SensorConfig {
   /// 1.1: the path redaction policy; nullopt means redact_everything_policy(). An invalid policy
   /// is a configuration error, so a sensor never starts with one.
   std::optional<RedactionPolicy> redaction_policy;
+  /// 1.3: the delivery output; both set or both nullopt (off, the default).
+  std::optional<SpoolConfig> spool;
+  std::optional<DeliveryConfig> delivery;
 
   friend bool operator==(const SensorConfig&, const SensorConfig&) = default;
 };
@@ -124,7 +200,8 @@ struct ConfigError {
 using ConfigResult = Result<SensorConfig, std::vector<ConfigError>>;
 
 /// Parses and validates a configuration document. Every error found is returned, in path order.
-/// Policy: a production profile must not select the mock source (FR-SEN-003).
+/// Policy: a production profile must not select the mock source (FR-SEN-003), nor (1.3) the
+/// interval sync mode of the spool.
 [[nodiscard]] ConfigResult parse_sensor_config(std::string_view text) noexcept;
 
 /// Reads at most kMaxConfigBytes from `path`, then parse_sensor_config().

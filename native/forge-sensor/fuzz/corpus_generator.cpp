@@ -480,6 +480,29 @@ Corpus generate() {
   corpus["config/duplicate-key.json"] =
       R"({"schema":"agentforge.sensor.config","schema":"x","queue":{"capacity":-1,"extra":true}})"
       "\n";
+  // 1.3 (Phase 1D): the delivery output, valid with every key, and with bounds that do not nest.
+  corpus["config/v13-delivery-output.json"] =
+      R"({"schema":"agentforge.sensor.config","schema_version":"1.3","config_version":"fuzz-5",)"
+      R"("collector_id":"synthetic-collector-0001","profile":"development","source":{"kind":"mock"},)"
+      R"("spool":{"directory":"/var/lib/agentforge/sensor","budget_bytes":67108864,)"
+      R"("segment_bytes":4194304,"max_payload_bytes":1048576,"sync_mode":"interval",)"
+      R"("sync_interval_ms":1000,"max_quarantine_bytes":1048576},)"
+      R"("delivery":{"host":"receiver.synthetic.test","port":7443,)"
+      R"("server_name":"receiver.synthetic.test","ca_file":"/etc/agentforge/sensor/ca.pem",)"
+      R"("cert_file":"/etc/agentforge/sensor/collector.pem",)"
+      R"("key_file":"/etc/agentforge/sensor/collector.key","batch_max_events":1000,)"
+      R"("batch_max_bytes":524288,"batch_max_delay_ms":200,"in_flight_window":16,)"
+      R"("backoff_base_ms":500,"backoff_factor":2,"backoff_cap_ms":30000,)"
+      R"("connect_timeout_ms":5000,"handshake_timeout_ms":5000,"heartbeat_interval_ms":10000}})"
+      "\n";
+  corpus["config/v13-delivery-invalid.json"] =
+      R"({"schema":"agentforge.sensor.config","schema_version":"1.3","config_version":"fuzz-6",)"
+      R"("collector_id":"synthetic-collector-0001","profile":"production","source":{"kind":"mock"},)"
+      R"("spool":{"directory":"/var/lib/../sensor","segment_bytes":8192,"sync_mode":"interval"},)"
+      R"("delivery":{"host":"-receiver","port":0,"server_name":"receiver","ca_file":"ca.pem",)"
+      R"("cert_file":"/c.pem","key_file":"/k.pem","batch_max_bytes":2097152,)"
+      R"("backoff_base_ms":9000,"backoff_cap_ms":10}})"
+      "\n";
 
   corpus["fixture/valid.jsonl"] =
       R"({"schema":"agentforge.sensor.process_event","schema_version":"1.0","event_type":"process_exec",)"

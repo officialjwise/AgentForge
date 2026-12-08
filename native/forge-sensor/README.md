@@ -82,7 +82,7 @@ Never observed, and listed as such in every coverage report (`not_observed`, 18 
 
 ## Configuration
 
-`config.hpp` parses a strict JSON document (`schema` `agentforge.sensor.config`, version `1.0` or `1.1`, at most 64 KiB; 1.1 adds `collection` and `redaction_policy`, see the Phase 1C section above). Unknown keys, duplicate keys, wrong types and out-of-range values are errors, reported with a JSON path and a stable `ConfigErrorCode`. A `production` profile refuses the mock source. `PipelineOptions::from_config` turns a configuration into pipeline options. Example:
+`config.hpp` parses a strict JSON document (`schema` `agentforge.sensor.config`, version `1.0` to `1.3`, at most 64 KiB). 1.1 adds `collection` and `redaction_policy` (see the Phase 1C section above); 1.2 adds `pipeline.lifecycle_events`, `pipeline.heartbeat_interval_ms` and the workload registry keys (`workload_class`, `cgroup_path`, `workspace_id`, `run_id`); 1.3 adds the delivery output (below). A key from a newer minor is an unknown key in a document that declares an older one. Unknown keys, duplicate keys, wrong types and out-of-range values are errors, reported with a JSON path and a stable `ConfigErrorCode`. A `production` profile refuses the mock source. `PipelineOptions::from_config` turns a configuration into pipeline options. Example:
 
 ```json
 {
@@ -96,6 +96,51 @@ Never observed, and listed as such in every coverage report (`not_observed`, 18 
   "pipeline": { "poll_batch": 64, "poll_timeout_ms": 50, "sink_batch": 256, "drain_deadline_ms": 2000, "health_interval_ms": 1000, "initial_stream_epoch": "1" },
   "scope": { "cgroup_allowlist": ["4242"] },
   "workloads": [{ "cgroup_id": "4242", "workload_id": "wl-synthetic-0001", "synthetic": true }]
+}
+```
+
+### Delivery output (configuration 1.3, Phase 1D)
+
+The delivery output is opt-in: it exists only when a 1.3 document has both a `spool` and a `delivery` section (one without the other is an error). Without them nothing changes: the JSON-lines output stays the default, and the ring buffer, queue, collection and loss settings are the same with or without delivery. The [`delivery/`](delivery/README.md) library assembles it. The defaults below are proposals until the Phase 1D review.
+
+| Key | Default | Range and rules |
+| --- | --- | --- |
+| `spool.directory` | required | Absolute path of the collector state directory (spool segments, spool key, commit state, stream epoch record); no empty, `.` or `..` segment, at most 4096 bytes. Created with mode 0700 when missing. |
+| `spool.budget_bytes` | 67108864 (64 MiB) | 16384 to 2^40; at least `segment_bytes` + 8192. |
+| `spool.segment_bytes` | 4194304 (4 MiB) | 8192 to 64 MiB; at least `max_payload_bytes` + 4096. |
+| `spool.max_payload_bytes` | 1048576 (1 MiB) | 4096 to 16 MiB; at least `delivery.batch_max_bytes`. |
+| `spool.sync_mode` | `every_batch` | `every_batch` (fsync before an append returns) or `interval`. The production profile requires `every_batch`. |
+| `spool.sync_interval_ms` | 1000 | 1 to 60000; only with `sync_mode` `interval`. |
+| `spool.max_quarantine_bytes` | 1048576 (1 MiB) | 0 to 1 GiB. |
+| `delivery.host`, `delivery.server_name` | required | Host name or IP address literal: 1 to 253 characters of `[A-Za-z0-9.:-]`, not starting or ending with `.` or `-`. |
+| `delivery.port` | required | 1 to 65535. |
+| `delivery.ca_file`, `delivery.cert_file`, `delivery.key_file` | required | Absolute paths, as for `spool.directory`. |
+| `delivery.batch_max_events` | 1000 | 1 to 100000. |
+| `delivery.batch_max_bytes` | 524288 (512 KiB) | 4096 to 1048575; at most `spool.max_payload_bytes`. |
+| `delivery.batch_max_delay_ms` | 200 | 1 to 60000: the age at which an open batch is closed. |
+| `delivery.in_flight_window` | 16 | 1 to 1024. |
+| `delivery.backoff_base_ms`, `delivery.backoff_cap_ms` | 500, 30000 | 1 ms to 24 h each; base at most cap. |
+| `delivery.backoff_factor` | 2 | 1 to 10. |
+| `delivery.connect_timeout_ms`, `delivery.handshake_timeout_ms` | 5000, 5000 | 100 to 300000. |
+| `delivery.heartbeat_interval_ms` | 10000 | 1000 to 60000. |
+
+```json
+{
+  "schema": "agentforge.sensor.config",
+  "schema_version": "1.3",
+  "config_version": "dev-2",
+  "collector_id": "synthetic-collector-0001",
+  "profile": "development",
+  "source": { "kind": "mock" },
+  "spool": { "directory": "/var/lib/agentforge/sensor" },
+  "delivery": {
+    "host": "receiver.synthetic.test",
+    "port": 7443,
+    "server_name": "receiver.synthetic.test",
+    "ca_file": "/etc/agentforge/sensor/ca.pem",
+    "cert_file": "/etc/agentforge/sensor/collector.pem",
+    "key_file": "/etc/agentforge/sensor/collector.key"
+  }
 }
 ```
 
@@ -119,6 +164,8 @@ include/agentforge/sensor/   public headers (interfaces above, ids, error, resul
   wire/                      raw_event_v1.h (C layout) and parser.hpp
 src/                         implementations (nlohmann-json is a private dependency)
 mock/                        agentforge::sensor_mock: MockEventSource, FaultPlan, wire encoder (tests and benchmarks only)
+delivery/                    agentforge::sensor_delivery: the opt-in delivery output (SpoolSink, stream epoch store,
+                             delivery health), configuration 1.3; see delivery/README.md
 tests/                       GoogleTest: 0B contract and loader tests, tests/unit (one file per component), tests/property
 fuzz/                        libFuzzer harnesses, corpus replay driver, corpus generator, generated seed corpus
 bench/                       Google Benchmark microbenchmarks (optional)

@@ -136,6 +136,8 @@ endif()
 add_subdirectory(transport)
 # Durable encrypted spool (Phase 1D); before fuzz, which links it.
 add_subdirectory(spool)
+# Delivery output (Phase 1D): SpoolSink, stream epoch store and delivery health.
+add_subdirectory(delivery)
 # TLS 1.3 connections and the development PKI (Phase 1D, ADR-0023 decision 3).
 add_subdirectory(tls)
 # Sender (Phase 1D): drains the spool to the receiver; links transport and spool.
