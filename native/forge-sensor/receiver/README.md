@@ -13,6 +13,7 @@ The library is portable. It is written against `transport::Listener` and `transp
 | `include/agentforge/sensor/receiver/session.hpp`     | One session over one authenticated connection; counters; test hooks    |
 | `include/agentforge/sensor/receiver/receiver.hpp`    | The accept loop: one thread per session, `server_busy`, orderly stop   |
 | `include/agentforge/sensor/receiver/tool.hpp`        | Command line, run loop, port and summary files, exit statuses, signals |
+| `include/agentforge/sensor/receiver/log_export.hpp`  | Export of a stopped receiver's log for the lab checker (below)         |
 
 ## Sessions
 
@@ -148,6 +149,22 @@ forge-sensor-test-receiver --ca FILE --cert FILE --key FILE --enrollment FILE --
 - `store`: `recovery` (`collectors`, `segments`, `entries`, `bytes`, `torn_entries_truncated`, `empty_segments_removed`, `temporary_files_removed`, `duplicate_entries`, `replay_rejected_entries`) and `run` (`batches_stored`, `bytes_written`, `segments_created`, `storage_failures`, `capacity_rejections`);
 - `stream_state`: the stream tracker's state (each stream's highest contiguous sequence and out-of-order ranges).
 
+## Export of the log
+
+`forge-sensor-receiver-export` reads a stopped receiver's batch log back. It writes out the records one collector delivered, for the lab checker (`forge_sensor_lab_check --lifecycle`) and the lab harness (`tests/lab/delivery-lib.sh`):
+
+```bash
+forge-sensor-receiver-export --state-dir DIR --collector ID --events-out FILE \
+  --lifecycle-out FILE [--report-out FILE]
+```
+
+- **Opening.** It opens the log as the receiver does (`BatchStore::open`, which calls the observer `StoreOptions::on_recovered_batch` for each entry it replays). It therefore validates the same things and fails closed on the same damage. It also repairs what the receiver's next start would repair: a torn final entry is truncated and an empty segment removed. Run it only while no receiver uses the state directory.
+- **Records.** The records of the collector's new batches go out one JSON line each, in log order. Lifecycle records (`agentforge.sensor.lifecycle_event`) go to the lifecycle file and every other record to the events file. A batch stored twice is exported once and counted as a duplicate. Batches of other collectors in the same directory are counted, not exported.
+- **Report.** The report (`agentforge.sensor.receiver_export`, version 1) is also printed as one JSON line. It counts batches (`new`, `duplicate`, `rejected`, `other_collectors`) and records (`events`, `lifecycle`, `by_schema`). For loss markers it gives their count, the sequences they cover, and up to 4,096 of them one by one. Per stream it gives `boot_id`, `stream_epoch`, batches, events, lifecycle records, loss-marked sequences, the first and last sequence, and the batches out of order. It ends with the store's stream state after recovery. Sequence numbers and epochs are decimal strings.
+- **Outputs.** Each output is written to a temporary file of mode `0600` and then renamed. Exit codes: 0 exported, 2 usage, 3 the log could not be read (missing, not private, damaged), 4 an output could not be written.
+
+The export verifies nothing about evidence: the log is a test artifact.
+
 ## Test hooks
 
 **TEST-ONLY.** These hooks break the receiver's guarantees on purpose, to test the collector's sender. All are off by default, and none belongs in a deployment.
@@ -169,6 +186,6 @@ The library also has `CrashMode::abrupt_stop`, an in-process simulation used by 
 
 ## Tests
 
-`forge_sensor_receiver_tests` (label `portable`) covers the enrollment format, the log format and its recovery (torn and zero-filled tails, fail-closed damage, permissions, rotation, the collector limit, concurrent submits), the session (handshake order, every ERROR path, ACK reasons and order, heartbeats and timeouts with a fake clock, the stream rule, the hooks) and the server and tool over `MemoryNetwork`, `MemoryFileSystem` and `FakeClock` (restart with a duplicate resend, HELLO_ACK coverage after a restart, store-then-crash-then-resend stored once, a torn entry, `server_busy`, orderly stop, listener failures, the command line, exit statuses, the SIGTERM handler).
+`forge_sensor_receiver_tests` (label `portable`) covers the enrollment format, the log format and its recovery (torn and zero-filled tails, fail-closed damage, permissions, rotation, the collector limit, concurrent submits), the session (handshake order, every ERROR path, ACK reasons and order, heartbeats and timeouts with a fake clock, the stream rule, the hooks) and the server and tool over `MemoryNetwork`, `MemoryFileSystem` and `FakeClock` (restart with a duplicate resend, HELLO_ACK coverage after a restart, store-then-crash-then-resend stored once, a torn entry, `server_busy`, orderly stop, listener failures, the command line, exit statuses, the SIGTERM handler) and the export (log order and the split by contract, a batch stored twice exported once, streams and batches that skip ahead, the loss-marker list limit, refused inputs, an empty store, a failed output, damage failing closed).
 
 Not covered here: the TLS listener and real sockets (TCP resets included), `--crash-mode exit` (it ends the process), and the store over the POSIX file system.

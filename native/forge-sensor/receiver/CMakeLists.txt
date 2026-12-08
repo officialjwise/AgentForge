@@ -10,6 +10,7 @@ add_library(
   src/connection_io.cpp
   src/enrollment.cpp
   src/files.cpp
+  src/log_export.cpp
   src/receiver.cpp
   src/session.cpp
   src/tool.cpp)
@@ -33,10 +34,18 @@ target_link_libraries(forge_sensor_test_receiver PRIVATE agentforge::sensor_rece
                                                          agentforge::sensor_tls agentforge::warnings
                                                          agentforge::sanitizers)
 
+# Reads a stopped receiver's batch log back for the lab checker (receiver/log_export.hpp).
+add_executable(forge_sensor_receiver_export tools/forge_sensor_receiver_export.cpp)
+set_target_properties(forge_sensor_receiver_export PROPERTIES OUTPUT_NAME
+                                                              forge-sensor-receiver-export)
+target_link_libraries(forge_sensor_receiver_export PRIVATE agentforge::sensor_receiver
+                                                           agentforge::warnings agentforge::sanitizers)
+
 add_executable(
   forge_sensor_receiver_tests
   tests/batch_store_test.cpp
   tests/enrollment_test.cpp
+  tests/log_export_test.cpp
   tests/receiver_test.cpp
   tests/session_test.cpp
   tests/tool_test.cpp)

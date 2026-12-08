@@ -500,6 +500,9 @@ Result<void> BatchStore::Impl::replay(const std::string& collector_id,
       ++recovery.replay_rejected_entries;
       break;
   }
+  if (options.on_recovered_batch) {
+    options.on_recovered_batch(*batch, decision.status);
+  }
   return Result<void>::success();
 }
 

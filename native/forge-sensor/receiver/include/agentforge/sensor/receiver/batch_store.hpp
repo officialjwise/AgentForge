@@ -30,6 +30,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -60,6 +61,13 @@ struct StoreOptions {
   /// Log bytes per collector, all segments and runs together. At least kMinLogSegmentBytes.
   std::uint64_t max_collector_bytes{std::uint64_t{1} * 1024 * 1024 * 1024};
   transport::StreamTrackerOptions tracker;
+  /// Optional, for read-only uses such as an export of the log (log_export.hpp): called by open()
+  /// for every entry recovery replays, in log order (collectors in name order, segments in
+  /// number order), with the decoded batch and the stream tracker's decision: accepted means the
+  /// range was new to the store, duplicate that it was already held. Entries that make open() fail
+  /// are not passed. Must not throw.
+  std::function<void(const transport::BatchV1& batch, transport::AckStatus decision)>
+      on_recovered_batch;
 };
 
 /// What open() found and repaired.
