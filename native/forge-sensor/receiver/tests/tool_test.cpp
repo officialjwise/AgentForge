@@ -169,7 +169,8 @@ class ToolHarness {
     if (!bytes.has_value()) {
       return std::nullopt;
     }
-    return Json::parse(text_of(*bytes));
+    // In place: gcc's -Wconversion finds the implicit conversion from a json ambiguous.
+    return std::optional<Json>(std::in_place, Json::parse(text_of(*bytes)));
   }
 
   MemoryFileSystem file_system;
