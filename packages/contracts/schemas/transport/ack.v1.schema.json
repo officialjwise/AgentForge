@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:transport:ack:v1",
+  "title": "AgentForge sensor transport ACK (receiver to collector), protocol v1.0 (draft)",
+  "description": "The receiver's decision on one BATCH. accepted: the range was new and is stored; duplicate: every number in the range was already held (a resend); rejected: the batch is refused for reason. Only a durable accepted or duplicate ACK lets the collector remove the batch from its spool. A rejected ACK is never durable; a retryable reason (stream_limit_exceeded, range_limit_exceeded, storage_unavailable) means send again later, any other reason means quarantine the batch.",
+  "$comment": "Immutable once merged: a breaking change is a new major file (<message>.v2.schema.json); each released minor is pinned in schemas/transport/released/. The full protocol, including the rules a schema cannot express, is packages/contracts/transport/sensor-transport-v1.md.",
+  "type": "object",
+  "required": ["message", "batch_id", "status", "durable", "highest_contiguous_sequence", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "description": "Repeats the frame type (0x04); a payload under another type byte is rejected.",
+      "const": "ack"
+    },
+    "batch_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "The batch_id of the BATCH this answers."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["accepted", "duplicate", "rejected"]
+    },
+    "durable": {
+      "description": "True when the receiver holds the batch durably (fsync or equivalent) at the time of the ACK.",
+      "type": "boolean"
+    },
+    "highest_contiguous_sequence": {
+      "description": "Highest contiguous sequence of the batch's stream after this batch. Canonical decimal string of an unsigned 64-bit integer, or null.",
+      "type": ["string", "null"],
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "reason": {
+      "description": "Set exactly when status is rejected.",
+      "type": ["string", "null"],
+      "enum": [
+        "invalid_batch",
+        "collector_mismatch",
+        "sequence_overlap",
+        "batch_too_large",
+        "stream_limit_exceeded",
+        "range_limit_exceeded",
+        "storage_unavailable",
+        null
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "const": "rejected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "durable": {
+            "const": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

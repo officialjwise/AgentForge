@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:transport:hello:v1",
+  "title": "AgentForge sensor transport HELLO (collector to receiver), protocol v1.0 (draft)",
+  "description": "First message of a session, sent by the collector after the TLS 1.3 mutual-authentication handshake. Names the protocol version and the stream the session carries. Carries no tenant: the receiver derives the tenant from the enrollment record of the authenticated certificate. Every 1.x HELLO carries exactly these fields, so a receiver of any 1.x minor can read it.",
+  "$comment": "Immutable once merged: a breaking change is a new major file (<message>.v2.schema.json); each released minor is pinned in schemas/transport/released/. The full protocol, including the rules a schema cannot express, is packages/contracts/transport/sensor-transport-v1.md.",
+  "type": "object",
+  "required": [
+    "message",
+    "protocol_version",
+    "collector_id",
+    "config_version",
+    "binary_digest",
+    "boot_id",
+    "stream_epoch"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "description": "Repeats the frame type (0x01); a payload under another type byte is rejected.",
+      "const": "hello"
+    },
+    "protocol_version": {
+      "description": "Protocol version MAJOR.MINOR. This schema covers major 1; a receiver answers a HELLO naming another major with ERROR unsupported_version.",
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "collector_id": {
+      "description": "Enrolled collector identity. Must equal the identity bound to the client certificate (checked by the receiver).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "config_version": {
+      "description": "Version label of the collector configuration, or null when none was loaded.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "binary_digest": {
+      "description": "SHA-256 of the running collector executable, or null when it could not be computed. Self-reported: not attestation.",
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "boot_id": {
+      "description": "Boot identifier of the collector's host, canonical lowercase UUID text.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "stream_epoch": {
+      "description": "Stream epoch: a new epoch starts a new sequence space at 1. Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    }
+  }
+}
