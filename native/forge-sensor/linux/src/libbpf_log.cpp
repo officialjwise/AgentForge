@@ -29,8 +29,11 @@ CaptureState& state() {
   return instance;
 }
 
+// The format attribute tells the compiler that `format` is a printf format supplied by libbpf, so
+// the vsnprintf call below is checked as a forwarding call (-Wformat-nonliteral).
 // NOLINTNEXTLINE(cert-dcl50-cpp): libbpf's print callback is a C variadic interface.
-int capture_print(enum libbpf_print_level level, const char* format, va_list arguments) {
+__attribute__((format(printf, 2, 0))) int capture_print(enum libbpf_print_level level,
+                                                        const char* format, va_list arguments) {
   if (level == LIBBPF_DEBUG) {
     return 0;
   }
