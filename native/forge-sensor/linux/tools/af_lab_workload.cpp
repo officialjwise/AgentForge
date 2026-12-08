@@ -63,6 +63,9 @@ constexpr std::string_view kRedactedMarker = "<redacted>";
 constexpr std::size_t kPathFieldBytes = 255;
 constexpr std::size_t kMaxRootBytes = 150;
 constexpr std::uint32_t kMaxBurst = 100000;
+/// Paced open rate (DC-SEN-023 capacity steps): opens per second and duration bounds.
+constexpr std::uint32_t kMaxRate = 1000000;
+constexpr std::uint32_t kMaxRateSeconds = 60;
 
 struct Arguments {
   std::string root;
@@ -70,6 +73,8 @@ struct Arguments {
   bool print_policy{false};
   std::uint32_t burst{0};
   std::uint32_t time_opens{0};
+  std::uint32_t rate_opens{0};
+  std::uint32_t rate_seconds{0};
   std::string name_marker{"name-marker"};
   std::string content_marker{"content-marker"};
   std::string payload_marker{"payload-marker"};
@@ -81,9 +86,12 @@ void usage(std::ostream& out) {
          "                       [--name-marker <text>] [--content-marker <text>]\n"
          "                       [--payload-marker <text>] [--argv-marker <text>]\n"
          "       af_lab_workload --root <absolute dir> --time-opens <n>\n"
+         "       af_lab_workload --root <absolute dir> --rate-opens <per second> --seconds <n>\n"
          "Synthetic lab workload: file operations under <dir> and loopback TCP connections.\n"
          "--time-opens opens and closes one file under <dir> <n> times and prints the time "
-         "taken.\n";
+         "taken.\n"
+         "--rate-opens paces open and close pairs of one file at the given rate for <n> seconds "
+         "and prints the rate achieved (capacity measurement, DC-SEN-023).\n";
 }
 
 bool marker_ok(std::string_view text) {
@@ -149,6 +157,19 @@ bool set_option(Arguments& parsed, std::string_view name, const std::string& val
     (burst ? parsed.burst : parsed.time_opens) = *count;
     return true;
   }
+  if (name == "--rate-opens" || name == "--seconds") {
+    const bool rate = name == "--rate-opens";
+    const std::uint32_t maximum = rate ? kMaxRate : kMaxRateSeconds;
+    std::uint32_t number = 0;
+    const char* const end = std::to_address(value.end());
+    const auto [pointer, error] = std::from_chars(value.data(), end, number);
+    if (error != std::errc{} || pointer != end || number < 1 || number > maximum) {
+      std::cerr << "af_lab_workload: " << name << " is 1 to " << maximum << "\n";
+      return false;
+    }
+    (rate ? parsed.rate_opens : parsed.rate_seconds) = number;
+    return true;
+  }
   std::cerr << "af_lab_workload: unknown option " << name << "\n";
   return false;
 }
@@ -159,7 +180,12 @@ bool arguments_valid(const Arguments& parsed) {
               << " bytes without a trailing slash\n";
     return false;
   }
-  if (!parsed.print_policy && parsed.time_opens == 0 && parsed.manifest.empty()) {
+  if ((parsed.rate_opens == 0) != (parsed.rate_seconds == 0)) {
+    std::cerr << "af_lab_workload: --rate-opens and --seconds go together\n";
+    return false;
+  }
+  if (!parsed.print_policy && parsed.time_opens == 0 && parsed.rate_opens == 0 &&
+      parsed.manifest.empty()) {
     std::cerr << "af_lab_workload: --manifest is required\n";
     return false;
   }
@@ -804,6 +830,66 @@ int time_opens(const std::string& root, std::uint32_t count) {
   return failed == 0 ? kExitOk : kExitUnexpected;
 }
 
+/// Opens (read-only) and closes one synthetic file at `rate` pairs per second for `seconds`
+/// seconds. The schedule catches up after a slow interval, so the offered count follows
+/// rate * elapsed; the output states the count and rate actually achieved, which can be lower
+/// than requested when the guest cannot keep up (the sensor shares its two vCPUs).
+int rate_opens(const std::string& root, std::uint32_t rate, std::uint32_t seconds) {
+  const std::string path = root + "/capacity.txt";
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): open(2) is variadic
+  const int created = ::open(path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+  if (created < 0) {
+    std::cerr << "af_lab_workload: cannot create " << path << "\n";
+    return kExitUnexpected;
+  }
+  ::close(created);
+  using Clock = std::chrono::steady_clock;
+  const auto duration = std::chrono::seconds(seconds);
+  const std::uint64_t target_total = static_cast<std::uint64_t>(rate) * seconds;
+  std::uint64_t done = 0;
+  std::uint64_t failed = 0;
+  std::int64_t max_lag = 0;
+  const auto start = Clock::now();
+  const auto stop_at = start + duration;
+  for (auto now = start; now < stop_at && done < target_total; now = Clock::now()) {
+    const auto elapsed_ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(now - start).count();
+    // Pairs due by now; issue them, then sleep briefly so the rate stays paced.
+    const auto due = std::min<std::uint64_t>(
+        target_total,
+        static_cast<std::uint64_t>((static_cast<long double>(elapsed_ns) * rate) / 1e9L) + 1);
+    max_lag = std::max<std::int64_t>(max_lag, static_cast<std::int64_t>(due - std::min(due, done)));
+    for (; done < due; ++done) {
+      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): open(2) is variadic
+      const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+      if (fd < 0) {
+        ++failed;
+      } else {
+        ::close(fd);
+      }
+    }
+    std::this_thread::sleep_for(std::chrono::microseconds(200));
+  }
+  const auto elapsed =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+  const double achieved =
+      elapsed > 0 ? static_cast<double>(done) * 1e9 / static_cast<double>(elapsed) : 0.0;
+  std::cout << json{{"schema", "agentforge.sensor.lab_open_rate"},
+                    {"schema_version", "1.0"},
+                    {"requested_per_second", rate},
+                    {"requested_seconds", seconds},
+                    {"opens", done},
+                    {"failed", failed},
+                    {"elapsed_ns", elapsed},
+                    {"achieved_per_second", static_cast<std::uint64_t>(achieved)},
+                    {"max_backlog_opens", max_lag},
+                    {"met_requested_rate",
+                     done >= target_total && achieved >= 0.95 * static_cast<double>(rate)}}
+                   .dump()
+            << "\n";
+  return failed == 0 ? kExitOk : kExitUnexpected;
+}
+
 int run(std::span<char*> arguments) {
   const auto parsed = parse_arguments(arguments);
   if (!parsed.has_value()) {
@@ -816,6 +902,9 @@ int run(std::span<char*> arguments) {
   }
   if (parsed->time_opens != 0) {
     return time_opens(parsed->root, parsed->time_opens);
+  }
+  if (parsed->rate_opens != 0) {
+    return rate_opens(parsed->root, parsed->rate_opens, parsed->rate_seconds);
   }
   Workload workload(*parsed);
   const bool ok = workload.run();
