@@ -136,6 +136,8 @@ endif()
 add_subdirectory(transport)
 # Durable encrypted spool (Phase 1D); before fuzz, which links it.
 add_subdirectory(spool)
+# Sender (Phase 1D): drains the spool to the receiver; links transport and spool.
+add_subdirectory(sender)
 
 add_subdirectory(fuzz)
 
