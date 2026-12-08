@@ -134,3 +134,7 @@ Also checked, none found beyond the above: the capability report's 18 `not_obser
 ## 12. Next-session instruction
 
 > Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, docs/planning/deferred-capabilities.md, the latest handoff, prompts/01-forgesensor.md and prompts/01d-transport-spool-health.md completely. Execute only 1D, use agentforge-lab only through the binding SSH workflow and ask me before every privileged step, merge eligible in-scope PRs under the delivery policy, report results and stop at the phase boundary.
+
+## Addendum (2026-12-08, after the merge)
+
+PR #11 merged as `eb0289d` (merge commit, 2026-12-08 11:05:12 UTC; `gh pr view 11 --json state,mergeCommit`: `MERGED`) with `gh pr merge 11 --merge --match-head-commit d9e6deb9020efbffd160084ad75c0acbf75d9825`, after all 13 CI jobs passed on that exact head (run 48044654049; 13 of 13 success, mergeable, state `CLEAN`). The records pull request `docs/phase-1c-closeout` sets the merge SHA in the traceability matrix, implementation status (new section 1D), PHASE-INDEX, roadmaps, current state, changelog, register and this index, and moves FR-SEN-010, FR-SEN-024 to FR-SEN-028, NFR-SEN-011 and NFR-PRV-003 to Implemented. Section 8's merge SHA and CI-on-head cells are answered here; nothing above is changed.
