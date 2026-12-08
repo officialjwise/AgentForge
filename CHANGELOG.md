@@ -6,6 +6,47 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 1C: ForgeSensor file and network metadata (2026-12-08, in progress)
+
+File open, unlink and rename metadata and outbound TCP connection metadata for allowlisted
+cgroups, with a path redaction policy and a coverage report. Built and tested without privileges
+on macOS and in the lab (GCC 13, Clang 18, ASan and UBSan). Live kernel results are recorded
+here only after the owner has approved the hooks (ADR-0015) and run them.
+
+Added
+
+- Contracts: file event 1.0, network event 1.0 and redaction policy 1.0; health 1.2
+  (`kernel_groups`, `coverage`, `dropped_by_policy`), capability report 1.1 (`coverage`,
+  `hook_groups`, `redaction_policy_version`) and sensor configuration 1.1 (`collection`, inline
+  `redaction_policy`), all additive. The process event contract stays at 1.1.
+- Wire record types 16 to 18 and 32 to 34 in the ranges version 1 reserved, with parser, fuzz
+  corpus and golden output; `FileNetNormalizer`, address scope classification, errno and open
+  flag names, the path redaction policy (`verbatim`, `prefix_only`, `drop_event`; never a hash)
+  and the coverage report with the list of what is never observed.
+- `native/forge-sensor/ebpf/af_file.bpf.c` (`tp_btf/sys_enter`, `tp_btf/sys_exit`: `openat`,
+  `openat2`, `unlinkat`, `renameat`, `renameat2`, and the legacy calls on x86-64) and
+  `af_net.bpf.c` (`tp_btf/inet_sock_set_state`, attribution through a bounded socket map). Three
+  BPF objects share one ring buffer, cgroup allowlist and counter block; sequence numbers come
+  from one atomic per-CPU counter (`-mcpu=v3`).
+- `LibbpfProcessSource` hook groups (`off`, `optional`, `required`), per-group kernel counters
+  and identities, `file_open_mode` (`all`, `write_intent_only`).
+- Lab: `af_lab_workload` (fixed sequence of file system calls and loopback TCP connections with
+  a manifest), `forge_sensor_lab_check` modes `file-net` and `file-net-overflow`,
+  `run-file-net.sh` (also `file-net-timing`), bounded raw record capture for parser regression
+  fixtures (DEC-1C-06), and `prepare-file-net-demo.sh` for the owner demonstration.
+- ADR-0015 (proposed); SRS 0.6 (FR-SEN-024 to FR-SEN-028, NFR-SEN-011, NFR-PRV-003); threat
+  model 0.6 section 10C; decisions DEC-1C-01 to DEC-1C-24, REC-1C-01 to REC-1C-07.
+- `docs/planning/deferred-capabilities.md`: the register of deliberately deferred capabilities
+  (22 entries), read at the start of every phase and reconciled at every phase boundary
+  (CLAUDE.md section 0 item 8, SESSION-PROTOCOL 1.3, handoff template 6A, pull request
+  template).
+
+Changed
+
+- The Phase 1B process object is recompiled with `-mcpu=v3`; its counter block gained fields
+  after the Phase 1B ones, which keep their positions.
+- `forge_sensor_lab_check` requires health contract 1.2 in every mode.
+
 ### Phase 1B: ForgeSensor Linux eBPF process events (2026-12-08)
 
 The first Linux kernel adapter of ForgeSensor: process exec and exit events from BTF tracepoints,

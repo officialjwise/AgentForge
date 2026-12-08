@@ -1186,7 +1186,7 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
   bool ok =
       !view.snapshot.error.has_value() && view.remaining_bpf_fds == 0 && view.reconciliation.ok();
   std::optional<CaptureView> capture_view;
-  if (capture.has_value()) {
+  if (capture.has_value() && options.raw_capture_out.has_value()) {
     capture_view = CaptureView{capture->captured(), capture->max_records(), capture->not_eligible(),
                                capture->over_limit(), capture->not_found()};
     if (!write_text_file(*options.raw_capture_out, capture->to_json_lines())) {

@@ -477,7 +477,8 @@ struct LibbpfProcessSource::State {
 
   /// Makes a group object use the process object's ring buffer, allowlist and counters instead of
   /// creating its own. Must run before the group object is loaded.
-  std::optional<std::string> share_maps(bpf_map* events, bpf_map* cgroups, bpf_map* counters) {
+  std::optional<std::string> share_maps(bpf_map* events, bpf_map* cgroups,
+                                        bpf_map* counters) const {
     const std::array<std::pair<bpf_map*, bpf_map*>, 3> shared{
         {{events, skeleton->maps.af_events},
          {cgroups, skeleton->maps.af_cgroups},

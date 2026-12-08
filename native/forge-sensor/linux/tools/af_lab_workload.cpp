@@ -13,6 +13,7 @@
 //
 // Exit codes: 0 every call behaved as expected; 1 a call did not; 2 usage.
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <charconv>
@@ -25,6 +26,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -88,14 +90,10 @@ bool marker_ok(std::string_view text) {
   if (text.empty() || text.size() > 64) {
     return false;
   }
-  for (const char c : text) {
-    const bool allowed = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-                         (c >= '0' && c <= '9') || c == '-' || c == '_';
-    if (!allowed) {
-      return false;
-    }
-  }
-  return true;
+  return std::ranges::all_of(text, [](char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
+           c == '_';
+  });
 }
 
 // An absolute path without a trailing slash, "." or ".." components, as a redaction rule needs.
@@ -106,10 +104,69 @@ bool root_ok(std::string_view root) {
       root.ends_with("/..")) {
     return false;
   }
-  for (const char c : root) {
-    if (static_cast<unsigned char>(c) < 0x20 || c == '"' || c == '\\' || c == 0x7f) {
+  return std::ranges::all_of(root, [](char c) {
+    return static_cast<unsigned char>(c) >= 0x20 && c != '"' && c != '\\' && c != 0x7f;
+  });
+}
+
+// A count option: minimum to kMaxBurst, or nullopt with a message.
+std::optional<std::uint32_t> parse_count(std::string_view name, std::string_view value,
+                                         std::uint32_t minimum) {
+  std::uint32_t count = 0;
+  const char* const end = std::to_address(value.end());
+  const auto [pointer, error] = std::from_chars(value.data(), end, count);
+  if (error != std::errc{} || pointer != end || count < minimum || count > kMaxBurst) {
+    std::cerr << "af_lab_workload: " << name << " is " << minimum << " to " << kMaxBurst << "\n";
+    return std::nullopt;
+  }
+  return count;
+}
+
+// Stores one option that takes a value. False, with a message, for an unknown option or a bad
+// value.
+bool set_option(Arguments& parsed, std::string_view name, const std::string& value) {
+  static constexpr std::array<std::pair<std::string_view, std::string Arguments::*>, 5> kText{
+      {{"--root", &Arguments::root},
+       {"--manifest", &Arguments::manifest},
+       {"--name-marker", &Arguments::name_marker},
+       {"--content-marker", &Arguments::content_marker},
+       {"--payload-marker", &Arguments::payload_marker}}};
+  for (const auto& [option, member] : kText) {
+    if (name == option) {
+      parsed.*member = value;
+      return true;
+    }
+  }
+  if (name == "--argv-marker") {
+    return true;  // present in argv only: the sensor must not report it (privacy check)
+  }
+  if (name == "--burst" || name == "--time-opens") {
+    const bool burst = name == "--burst";
+    const auto count = parse_count(name, value, burst ? 0U : 1U);
+    if (!count.has_value()) {
       return false;
     }
+    (burst ? parsed.burst : parsed.time_opens) = *count;
+    return true;
+  }
+  std::cerr << "af_lab_workload: unknown option " << name << "\n";
+  return false;
+}
+
+bool arguments_valid(const Arguments& parsed) {
+  if (!root_ok(parsed.root)) {
+    std::cerr << "af_lab_workload: --root must be an absolute path of at most " << kMaxRootBytes
+              << " bytes without a trailing slash\n";
+    return false;
+  }
+  if (!parsed.print_policy && parsed.time_opens == 0 && parsed.manifest.empty()) {
+    std::cerr << "af_lab_workload: --manifest is required\n";
+    return false;
+  }
+  if (!marker_ok(parsed.name_marker) || !marker_ok(parsed.content_marker) ||
+      !marker_ok(parsed.payload_marker)) {
+    std::cerr << "af_lab_workload: a marker is 1 to 64 letters, digits, '-' or '_'\n";
+    return false;
   }
   return true;
 }
@@ -126,53 +183,11 @@ std::optional<Arguments> parse_arguments(std::span<char*> arguments) {
       std::cerr << "af_lab_workload: " << name << " needs a value\n";
       return std::nullopt;
     }
-    const std::string value{arguments[++index]};
-    if (name == "--root") {
-      parsed.root = value;
-    } else if (name == "--manifest") {
-      parsed.manifest = value;
-    } else if (name == "--name-marker") {
-      parsed.name_marker = value;
-    } else if (name == "--content-marker") {
-      parsed.content_marker = value;
-    } else if (name == "--payload-marker") {
-      parsed.payload_marker = value;
-    } else if (name == "--argv-marker") {
-      // Present in argv only: the sensor must not report it (privacy check).
-    } else if (name == "--burst") {
-      std::uint32_t burst = 0;
-      const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), burst);
-      if (error != std::errc{} || end != value.data() + value.size() || burst > kMaxBurst) {
-        std::cerr << "af_lab_workload: --burst is 0 to " << kMaxBurst << "\n";
-        return std::nullopt;
-      }
-      parsed.burst = burst;
-    } else if (name == "--time-opens") {
-      std::uint32_t opens = 0;
-      const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), opens);
-      if (error != std::errc{} || end != value.data() + value.size() || opens == 0 ||
-          opens > kMaxBurst) {
-        std::cerr << "af_lab_workload: --time-opens is 1 to " << kMaxBurst << "\n";
-        return std::nullopt;
-      }
-      parsed.time_opens = opens;
-    } else {
-      std::cerr << "af_lab_workload: unknown option " << name << "\n";
+    if (!set_option(parsed, name, std::string{arguments[++index]})) {
       return std::nullopt;
     }
   }
-  if (!root_ok(parsed.root)) {
-    std::cerr << "af_lab_workload: --root must be an absolute path of at most " << kMaxRootBytes
-              << " bytes without a trailing slash\n";
-    return std::nullopt;
-  }
-  if (!parsed.print_policy && parsed.time_opens == 0 && parsed.manifest.empty()) {
-    std::cerr << "af_lab_workload: --manifest is required\n";
-    return std::nullopt;
-  }
-  if (!marker_ok(parsed.name_marker) || !marker_ok(parsed.content_marker) ||
-      !marker_ok(parsed.payload_marker)) {
-    std::cerr << "af_lab_workload: a marker is 1 to 64 letters, digits, '-' or '_'\n";
+  if (!arguments_valid(parsed)) {
     return std::nullopt;
   }
   return parsed;
