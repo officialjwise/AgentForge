@@ -34,3 +34,4 @@
 ## Docs
 
 - [ ] `docs/planning/current.md`, roadmap, traceability and changelog updated where relevant
+- [ ] `docs/planning/deferred-capabilities.md` reconciled: every limitation, deferred capability or blocked test of this change has a record or a register entry; no entry removed or marked implemented without evidence

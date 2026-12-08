@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-07 (owner decisions on licenses, the Phase 1 plan and branching; hosted CI cause) |
+| Last updated | 2026-12-08 (Phase 1C closeout: live-validated, DC-SEN-023 recorded; Phase 1E scheduled after 1D, DEC-1C-27; temporary public visibility exception, DEC-OPS-06) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Summary view | [ROADMAP.md](../../ROADMAP.md) (phases, gates, subphases, environments) |
 | Prompt index | [prompts/PHASE-INDEX.md](../../prompts/PHASE-INDEX.md) |
@@ -16,7 +16,9 @@ The backbone is linear: 0A, 0B, then Phases 1 to 14 ([ADR-0002](../adr/ADR-0002-
 
 | Rule | Reason |
 |---|---|
-| Phase 2 portable work depends on the 1A fixtures and can overlap with 1B to 1D | The forensic engine is portable and must not wait for the lab |
+| Phase 2 portable work depends on the 1A fixtures and can overlap with 1B to 1E | The forensic engine is portable and must not wait for the lab |
+| 1E (extended file and network telemetry) follows 1D. Neither Phase 2A nor any other phase depends on it; its slice 1E-3 is conditional on architecture acceptance, overhead measurements and a privacy review | Owner decision DEC-1C-27. 1E extends the hook groups of 1C and the collector of 1D; the evidence envelope of 2A keeps the event type registry open, so new sensor event types are additive |
+| The Phase 1 exit-gate criteria do not include 1E | CLAUDE.md section 11 is unchanged. Whether the gate review runs after 1D or after 1E-1 and 1E-2 is an open owner decision ([decisions.md](decisions.md#open-owner-decisions)) |
 | Phase 3 can start after 0B, but its evidence API needs the 2A contracts | Identity is independent; evidence endpoints are not |
 | 4D needs 1D | Sensor mapping for remote backends needs the transport and health work |
 | Phase 5 needs Phase 3 and 4A; Phase 6 needs 4B and 5A; 6E needs 4B | Policy and workspaces come before agent tools |
@@ -50,12 +52,21 @@ Status of each item: [current.md](current.md#2-phase-0b-gate-checklist). From [0
 
 1A portable core with mock source and fixtures; 1B real exec and exit events in `agentforge-lab` through the binding SSH workflow, with attach, event, detach and cleanup evidence for the exact repository commit; 1C file and network metadata in authorized workloads; 1D transport, spool and health. The live gate stays open until real lab evidence exists.
 
+### 2.4 Phase 1E (after 1D; scheduled 2026-12-08, not started)
+
+From [01e-extended-file-network-telemetry.md](../../prompts/01e-extended-file-network-telemetry.md), in short:
+
+1. **1E-1** (FR-SEN-029 to FR-SEN-031): in `agentforge-lab`, a synthetic workload inside the allowlisted cgroup produces accept, UDP connect and connect result metadata with success and failure cases; a control workload outside the cgroup produces none; no payload or datagram byte appears; counters reconcile; the network contract changes only through a new version; every new hook, field or privilege has its own owner approval.
+2. **1E-2**: two ADRs, descriptor tracking and resolved file identity, each with alternatives, privileges, kernel requirements, overhead expectations and a privacy assessment, presented for the owner's decision. No code.
+3. **1E-3** (FR-SEN-032, conditional): nothing is implemented until Daniel confirms that the 1E-2 architecture is accepted, overhead numbers exist and the privacy review is done.
+
 ## 3. Blocked items and waiting decisions
 
 | Item | Affects | Status | What unblocks it |
 |---|---|---|---|
 | Live review of reference sites (Linear, Cursor, sensor and forensics references) | 0A design record | Blocked in cloud (DNS lookups failed) | Local session with normal internet access |
-| Hosted CI (GitHub Actions) | 0B gate, every later gate; every merge (DEC-0B-05) | **Resolved 2026-12-07**: the organization billing block (REC-0B-12) ended with the transfer to `officialjwise/AgentForge` (ADR-0013); PR #3, PR #4 and PR #5 merged after green CI on their exact heads | None |
+| Hosted CI (GitHub Actions) | Every gate and every merge (DEC-0B-05) | **Running under a temporary exception.** 2026-12-07: the organization billing block (REC-0B-12) ended with the transfer to `officialjwise/AgentForge` (ADR-0013). 2026-12-08: Actions refused every job of the private repository for a billing reason on the personal account; Daniel made the repository temporarily public, after which jobs start again (DEC-OPS-06) | Daniel settles the billing and restores private visibility. Nothing is paid or changed on his behalf |
+| Repository visibility | Confidentiality of source, planning records and evidence; licensing and distribution review | **Public temporarily** (owner-approved exception, DEC-OPS-06); no license is granted | Private visibility restored; the review in [repository-visibility-exception.md](../security/repository-visibility-exception.md) section 5 closed |
 | GitHub branch protection on `main` | Merge enforcement (NFR-SEC-001) | Unavailable on the GitHub Free plan; temporary owner exception with procedural enforcement (DEC-OPS-03) | Daniel upgrades to GitHub Pro; then require the CI jobs on `main` |
 | LGPL review before distributing libvips | Any container image, desktop or server bundle that contains `@img/sharp-libvips-*` and goes to anyone outside J-Wise Tech Solutions | Condition of the approval (DEC-0B-14) | An LGPL compliance review of that artifact |
 | Mac sanitizer presets | 0B gate item for `asan` on the Mac | Blocked by a macOS 26.5.1 sanitizer runtime fault (REC-0B-08) | A macOS or Command Line Tools update; the lab and CI cover sanitizers meanwhile |

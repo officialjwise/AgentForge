@@ -4,7 +4,7 @@
 |---|---|
 | Status | Binding for every AgentForge Claude Code session (cloud and local) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.2, 2026-12-07 (repository moved to `officialjwise/AgentForge`, ADR-0013; stacked-branch exception ended; procedural merge enforcement without branch protection, DEC-OPS-03. 1.1: Phase 0B lab facts and DEC-0B-16; 1.0: 2026-12-06) |
+| Revision / date | 1.3, 2026-12-08 (deferred capabilities register: mandatory review at every phase boundary, sections 3.1, 3.3, 9.1 and 9.2. 1.2, 2026-12-07: repository moved to `officialjwise/AgentForge`, ADR-0013; stacked-branch exception ended; procedural merge enforcement without branch protection, DEC-OPS-03. 1.1: Phase 0B lab facts and DEC-0B-16; 1.0: 2026-12-06) |
 | Sources | [CLAUDE.md](../CLAUDE.md) sections 0, 4, 11, 12 and 13; [Master Prompt](../docs/planning/sources/AgentForge_Master_Prompt.md) sections 8, 12 and 13 |
 | Related | [README.md](README.md), [MODEL-STRATEGY.md](MODEL-STRATEGY.md), [PHASE-INDEX.md](PHASE-INDEX.md), [docs/planning/current.md](../docs/planning/current.md), [docs/planning/handoffs/TEMPLATE.md](../docs/planning/handoffs/TEMPLATE.md) |
 
@@ -43,6 +43,7 @@ Complete every item before changing files. Report the results in a short opening
 - [ ] [docs/planning/current.md](../docs/planning/current.md), [docs/planning/implementation-status.md](../docs/planning/implementation-status.md) and [docs/planning/decisions.md](../docs/planning/decisions.md).
 - [ ] The latest handoff in [docs/planning/handoffs/](../docs/planning/handoffs/README.md) (newest date; if several share a date, read all of them) and any handoff it references.
 - [ ] ADRs relevant to the slice in [docs/adr/](../docs/adr/README.md), and the SRS sections and traceability rows the prompt cites.
+- [ ] The deferred capabilities register, [docs/planning/deferred-capabilities.md](../docs/planning/deferred-capabilities.md), all of it. It lists what earlier phases deliberately left out, what is blocked and what is prohibited. It authorizes nothing: an entry is not scope until Daniel schedules it.
 
 ### 3.2 Inspect the actual repository and tooling
 
@@ -72,6 +73,7 @@ Then inspect, as relevant to the slice:
 - [ ] If a prerequisite phase is not **Verified** or merged, stop and report; do not build on unmerged or unverified work unless Daniel explicitly approves a documented exception.
 - [ ] If the working tree has uncommitted changes you did not make, do not touch them. Ask Daniel how to proceed. Never discard, stash-drop, reset or overwrite them.
 - [ ] Record each discrepancy and the chosen reconciliation in `docs/planning/decisions.md` during the session.
+- [ ] **Reconcile the deferred capabilities register with the assignment.** Name in the opening message every register entry the slice touches, depends on or could be mistaken to cover. If the prompt asks for something the register marks prohibited or not approved, stop and ask Daniel. Never implement a deferred entry because it is convenient; never drop one because the slice does not need it.
 
 ### 3.4 Present a concise plan before changing anything
 
@@ -289,6 +291,7 @@ Before the session ends, and in the same PR as the work wherever possible:
 | [docs/planning/decisions.md](../docs/planning/decisions.md) | Decisions made, discrepancies reconciled, open owner decisions |
 | [docs/planning/roadmap.md](../docs/planning/roadmap.md) | Only if sequencing or dependencies changed (with the ADR or decision reference) |
 | [docs/traceability/matrix.md](../docs/traceability/matrix.md) | Concrete requirement IDs implemented or tested, with code and test locations |
+| [docs/planning/deferred-capabilities.md](../docs/planning/deferred-capabilities.md) | **At every phase or subphase boundary, without exception.** Reconcile every limitation found in the slice, every operation a coverage report lists as not observed, every reserved identifier, every `TODO` or `FIXME` that concerns a requirement, every BLOCKED or NOT RUN test and every postponed owner decision with an existing SRS, ADR, decision or traceability record, or add a register entry. Give each an explicit disposition (scheduled, deferred pending review, blocked with reason, rejected with an owner decision, prohibited by policy). Update "last reviewed" and add a row to the reconciliation record. Never delete an entry; never mark one implemented without merged code, or verified without evidence and the owner gate |
 | [CHANGELOG.md](../CHANGELOG.md) | User-visible and engineering changes under the unreleased section |
 | ADRs, SRS, contracts, threat model | Whatever the slice changed, in the same PR |
 
@@ -305,7 +308,7 @@ The handoff records:
 3. Files changed (paths), decisions and ADRs, requirement IDs and traceability updates.
 4. Commands and results by environment, using the evidence table from [section 4.3](#43-evidence-rules), with links to evidence files.
 5. Security, privacy and evidence impact; threat model changes.
-6. Known issues, BLOCKED and NOT RUN items with the exact missing prerequisite and the command to run later.
+6. Known issues, BLOCKED and NOT RUN items with the exact missing prerequisite and the command to run later; and (6A) the deferred capabilities review: entries added, changed or closed in this slice, each with its disposition, and a statement that the register was reconciled (or why it could not be).
 7. Lab cleanup checklist result (Linux work only).
 8. Commit and PR status: PR URLs, actual merge status and merge SHAs, or the exact blocker.
 9. Open owner decisions, each with a recommended option and reason.
@@ -346,10 +349,10 @@ To continue a split session:
 
 | Moment | Do |
 |---|---|
-| Start | Read everything listed in 3.1; inspect Git and tools; reconcile; present plan |
+| Start | Read everything listed in 3.1, the deferred capabilities register included; inspect Git and tools; reconcile; present plan |
 | Before installing or elevating | Ask Daniel; record the approval |
 | Each result | PASS, FAIL, BLOCKED, NOT RUN or NOT APPLICABLE, with environment, command, exit code and SHA |
 | Lab | Bounded SSH from the Mac, non-root builds, one job, owner-approved privileged steps, cleanup checklist |
 | Coolify VPS | Never |
 | Merge | Inspect diff, head SHA, reviews, conflicts and CI for that SHA; squash where permitted; record merge SHA |
-| End | Update planning records, traceability and changelog; write the handoff; give the next instruction; stop |
+| End | Update planning records, traceability and changelog; reconcile the deferred capabilities register; write the handoff; give the next instruction; stop |

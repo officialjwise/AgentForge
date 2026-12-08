@@ -101,13 +101,20 @@ Synthetic complete_run() {
       {"source_counters",
        {{"received", std::to_string(seq)}, {"dropped_at_source", "0"}, {"malformed", "0"}}},
       {"degraded_reasons", json::array()},
-      {"reconciliation", {{"kernel", true}, {"kernel_to_userspace", true}, {"pipeline", true}}},
+      {"hook_groups", {{"file", "off"}, {"network", "off"}}},
+      {"reconciliation",
+       {{"kernel", true},
+        {"file_group", true},
+        {"network_group", true},
+        {"sequence_allocation", true},
+        {"kernel_to_userspace", true},
+        {"pipeline", true}}},
       {"bpf_descriptors_after_stop", 0},
       {"cgroup_allowlist", {std::to_string(kCgroup)}}};
   run.manifest =
       "workload_pid=500\nuid=1000\nworkload_cgroup_id=4242\ntrue_pid=501\ntrue_pid=502\n"
       "exit_child_pid=503\nnested_pid=504\ncontrol_pid=900\ncontrol_cgroup_id=77\ndone=1\n";
-  run.health = json{{"schema_version", "1.1"},
+  run.health = json{{"schema_version", "1.2"},
                     {"source_kind", "live_kernel"},
                     {"state", "running"},
                     {"degraded_reasons", json::array()},
@@ -187,6 +194,27 @@ TEST(LabCheck, ExtraCapabilitiesFail) {
   EXPECT_TRUE(failed_with(check_lab_run(inputs_for(run)), "loader effective capabilities"));
 }
 
+TEST(LabCheck, AProcessOnlyRunMustHaveTheHookGroupsOff) {
+  Synthetic run = complete_run();
+  run.summary["hook_groups"]["file"] = "required";
+  EXPECT_TRUE(failed_with(check_lab_run(inputs_for(run)), "the file and network hook groups"));
+  run = complete_run();
+  run.summary["reconciliation"]["sequence_allocation"] = false;
+  EXPECT_TRUE(failed_with(check_lab_run(inputs_for(run)), "hook group counters"));
+}
+
+TEST(LabCheck, AHealthLineOfAnOlderContractFails) {
+  Synthetic run = complete_run();
+  run.health = json{{"schema_version", "1.1"},
+                    {"source_kind", "live_kernel"},
+                    {"state", "running"},
+                    {"degraded_reasons", json::array()},
+                    {"kernel_counters", {{"seen", "1"}}}}
+                   .dump() +
+               "\n";
+  EXPECT_TRUE(failed_with(check_lab_run(inputs_for(run)), "health lines are contract 1.2"));
+}
+
 TEST(LabCheck, RemainingBpfDescriptorsFail) {
   Synthetic run = complete_run();
   run.summary["bpf_descriptors_after_stop"] = 3;
@@ -200,7 +228,7 @@ TEST(LabCheck, RingBufferLossFailsASmokeRunButIsRequiredInAnOverflowRun) {
   run.summary["source_counters"]["dropped_at_source"] = "5";
   EXPECT_TRUE(failed_with(check_lab_run(inputs_for(run)), "no ring buffer loss"));
 
-  run.health = json{{"schema_version", "1.1"},
+  run.health = json{{"schema_version", "1.2"},
                     {"source_kind", "live_kernel"},
                     {"state", "degraded"},
                     {"degraded_reasons", {"source_loss"}},
@@ -224,7 +252,7 @@ TEST(LabCheck, ARequiredHookFailureMustEmitNothing) {
          {"status", "failed"},
          {"detail", "required test probe; attach failed: No such file or directory (errno 2)"}}}},
       {"bpf_descriptors_after_stop", 0}};
-  run.health = json{{"schema_version", "1.1"},
+  run.health = json{{"schema_version", "1.2"},
                     {"source_kind", "live_kernel"},
                     {"state", "failed"},
                     {"degraded_reasons", json::array()},

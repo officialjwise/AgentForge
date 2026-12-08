@@ -75,7 +75,7 @@ Dependency refinements in words:
 
 | Phase | Depends on | Refinement |
 |---|---|---|
-| 2 | 1 | Needs the 1A event fixtures and contracts; portable forensic work can overlap with 1B to 1D. Live sensor integration in 2C needs 1D. |
+| 2 | 1 | Needs the 1A event fixtures and contracts; portable forensic work can overlap with 1B to 1E. Live sensor integration in 2C needs 1D. Nothing in Phase 2 depends on 1E (DEC-1C-27). |
 | 3 | 2 | 3A (API foundation) can start after 0B; 3B (evidence API) needs the 2A contracts. |
 | 4 | 3 | 4D needs 1D (transport and health) for sensor mapping. |
 | 5 | 3, 4A | Policy and connectors need identity and the BackendAdapter contract. |
@@ -95,7 +95,7 @@ Dependency refinements in words:
 |---|---|---|---|
 | 0A | Public website first | [prompts/00a-public-website-first.md](prompts/00a-public-website-first.md) | **Implemented** |
 | 0B | Engineering foundation | [prompts/00-engineering-foundation.md](prompts/00-engineering-foundation.md) | **Implemented** |
-| 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | 1A **Implemented**; 1B to 1D Planned |
+| 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | 1A and 1B **Implemented**; 1C In progress (live-validated at `d85dfbe`, PR #11); 1D and 1E Planned |
 | 2 | ForgeForensics foundation | [prompts/02-forgeforensics.md](prompts/02-forgeforensics.md) | Planned |
 | 3 | Identity and control plane | [prompts/03-identity-control-plane.md](prompts/03-identity-control-plane.md) | Planned |
 | 4 | ForgeRuntime | [prompts/04-forgeruntime.md](prompts/04-forgeruntime.md) | Planned |
@@ -141,10 +141,11 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 
 | ID | Title | Prompt | Status |
 |---|---|---|---|
-| 1A | Portable sensor core, interfaces, mock source | [prompts/01a-sensor-portable-core.md](prompts/01a-sensor-portable-core.md) | Planned |
-| 1B | Linux eBPF process exec/exit adapter | [prompts/01b-linux-ebpf-process-events.md](prompts/01b-linux-ebpf-process-events.md) | Planned |
-| 1C | Scoped file and network metadata | [prompts/01c-file-network-metadata.md](prompts/01c-file-network-metadata.md) | Planned |
+| 1A | Portable sensor core, interfaces, mock source | [prompts/01a-sensor-portable-core.md](prompts/01a-sensor-portable-core.md) | Verified |
+| 1B | Linux eBPF process exec/exit adapter | [prompts/01b-linux-ebpf-process-events.md](prompts/01b-linux-ebpf-process-events.md) | Implemented (owner-accepted 2026-12-08) |
+| 1C | Scoped file and network metadata | [prompts/01c-file-network-metadata.md](prompts/01c-file-network-metadata.md) | In progress (live lab runs PASS at `d85dfbe`; PR #11) |
 | 1D | Workload attribution, transport, spool, health | [prompts/01d-transport-spool-health.md](prompts/01d-transport-spool-health.md) | Planned |
+| 1E | Extended file and network telemetry (1E-1 accept, UDP connect, connect result; 1E-2 design of descriptor tracking and resolved file identity; 1E-3 read and write metadata, conditional) | [prompts/01e-extended-file-network-telemetry.md](prompts/01e-extended-file-network-telemetry.md) | Planned (after 1D, DEC-1C-27) |
 | 2A | Canonical envelope, hashing, signing, verification | [prompts/02a-evidence-envelope-integrity.md](prompts/02a-evidence-envelope-integrity.md) | Planned |
 | 2B | Append-only ingestion, dev vault, custody | [prompts/02b-ingestion-vault-custody.md](prompts/02b-ingestion-vault-custody.md) | Planned |
 | 2C | Provenance graph, timeline, offline verifier, sensor end to end | [prompts/02c-provenance-timeline-verifier.md](prompts/02c-provenance-timeline-verifier.md) | Planned |
@@ -195,6 +196,7 @@ Subphases within a phase run in the order listed unless the phase overview promp
 | 1A | Yes | Yes | Not needed | No |
 | 1B, 1C | Authoring and portable tests | Yes | Required for live attach, event and detach | No |
 | 1D | Yes | Yes | Required for live transport and restart tests | No |
+| 1E | Authoring, portable tests and the 1E-2 design | Yes | Required for live attach, event and detach (1E-1; 1E-3 if its conditions are lifted) | No |
 | 2A, 2B | Yes | Yes | Not needed | No |
 | 2C | Yes | Yes | Required for live sensor to evidence integration | No |
 | 3 | Yes | Not needed | Not needed | No |

@@ -9,9 +9,10 @@
 
 #include "agentforge/sensor/result.hpp"
 
-/// Checks one Phase 1B lab run (forge_sensor_smoke outputs) against what the synthetic workload
-/// recorded about itself. Portable: it only reads text, so its unit tests run on every platform;
-/// the inputs it judges come from the lab.
+/// Checks one lab run (forge_sensor_smoke outputs) against what the synthetic workload recorded
+/// about itself: the Phase 1B exec/exit runs and the Phase 1C file and network runs. Portable: it
+/// only reads text, so its unit tests run on every platform; the inputs it judges come from the
+/// lab.
 namespace agentforge::sensor::lab {
 
 /// What workload-exec-exit.sh and control-workload.sh write (key=value lines).
@@ -77,6 +78,8 @@ struct LabInputs {
 struct LabCheckResult {
   std::vector<std::string> passed;
   std::vector<std::string> failed;
+  /// Things a reader must know that are neither a pass nor a failure (a step that was not run).
+  std::vector<std::string> notes;
 
   [[nodiscard]] bool ok() const noexcept { return failed.empty() && !passed.empty(); }
 };
@@ -85,5 +88,52 @@ struct LabCheckResult {
 [[nodiscard]] std::string decode_wait_status(std::int32_t raw);
 
 [[nodiscard]] LabCheckResult check_lab_run(const LabInputs& inputs);
+
+// ---- Phase 1C: file and network metadata run (tests/lab/run-file-net.sh). ----
+
+enum class FileNetMode : std::uint8_t {
+  /// Every step of the workload's manifest is observed, nothing is lost, the redaction policy is
+  /// applied and the out-of-scope control workload is not observed.
+  complete,
+  /// Small ring buffer and a paused consumer: loss is counted and reconciled.
+  overflow,
+};
+
+[[nodiscard]] std::optional<FileNetMode> parse_file_net_mode(std::string_view text) noexcept;
+
+/// tests/lab/expectations/file-net.json.
+struct FileNetExpectations {
+  /// Effective capabilities the loader must hold, exactly, in bit order.
+  std::vector<std::string> effective_capabilities;
+  /// Hooks that must be attached.
+  std::vector<std::string> hooks;
+  /// Identifiers the coverage report must list as never observed.
+  std::vector<std::string> not_observed;
+};
+
+[[nodiscard]] Result<FileNetExpectations> parse_file_net_expectations(std::string_view text);
+
+struct FileNetInputs {
+  FileNetMode mode{FileNetMode::complete};
+  std::string events_text;
+  std::string health_text;
+  std::string summary_text;
+  /// The capability report the tool wrote at start.
+  std::string report_text;
+  /// Manifest of af_lab_workload run inside the allowlisted cgroup.
+  std::string manifest_text;
+  /// Manifest of the same workload run outside the allowlist (complete mode).
+  std::optional<std::string> control_manifest_text;
+  /// Output of --raw-capture-out, when a capture was taken.
+  std::optional<std::string> raw_capture_text;
+  FileNetExpectations expectations;
+  /// Marker strings that must not appear in any scanned text or captured record.
+  std::vector<std::string> forbidden_markers;
+  /// (name, text) of every output to scan for markers, the sensor outputs above included. The
+  /// manifests are not scanned: they are written by the workload, not by the sensor.
+  std::vector<std::pair<std::string, std::string>> scanned;
+};
+
+[[nodiscard]] LabCheckResult check_file_net_run(const FileNetInputs& inputs);
 
 }  // namespace agentforge::sensor::lab

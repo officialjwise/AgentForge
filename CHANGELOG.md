@@ -6,6 +6,84 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 1C: ForgeSensor file and network metadata (2026-12-08, live-validated; PR #11)
+
+File open, unlink and rename metadata and outbound TCP connection metadata for allowlisted
+cgroups, with a path redaction policy and a coverage report. Built and tested without privileges
+on macOS and in the lab (GCC 13, Clang 18, ASan and UBSan). The owner approved the hooks, fields
+and privileges on 2026-12-08 (ADR-0015 accepted, DEC-1C-25).
+
+Live validation (owner-operated, `agentforge-lab`, `6.8.0-155-generic` `aarch64`, commit
+`d85dfbe`; `docs/evidence/phase-1c/README.md`)
+
+- Five automated runs PASS: `file-net` twice (87 of 87 checks each: every synthetic file and TCP
+  operation with its metadata and errno, socket-map attribution, zero events from the control
+  workload, no planted marker in any output, all reconciliation identities), `file-net-overflow`
+  (426 records lost, all counted), `file-net-timing` (indicative: 748, 796 and 892 ns per open
+  and close pair without the sensor, out of scope and in scope), and the Phase 1B `smoke`
+  regression (38 of 38). Effective capabilities exactly `cap_perfmon`, `cap_bpf`; clean detach
+  after every run.
+- The owner's three-terminal demonstration PASS: process-to-file and process-to-network
+  correlation, failed operations (`ENOENT`, refused connection), redaction and policy drop, no
+  `Authorization` value or file content in any output, out-of-scope negative test, counted loss,
+  clean detach.
+- **Known limitation, not resolved (DC-SEN-023):** bursts of file calls overrun the default
+  256 KiB ring buffer on the 2 vCPU guest (91 % of records lost in the timing run, 36 900 in the
+  demonstration). Every loss is counted and reconciled: loss accounting works, lossless
+  collection at burst rates does not, and the sustainable rate is not measured. Investigation
+  written into prompts 01d and 01e.
+- Parser regression tests on the 2 × 25 captured live kernel records (`0b745c1`).
+
+Governance and planning (owner decisions of 2026-12-08)
+
+- The deferred capabilities register (`docs/planning/deferred-capabilities.md`, version 0.3, 22
+  entries; version 0.4 adds DC-SEN-023 at the closeout) and its mandatory review at every phase boundary are approved for the whole project
+  (DEC-1C-26).
+- Phase 1E, extended file and network telemetry, is scheduled after Phase 1D (DEC-1C-27): 1E-1
+  TCP accept, UDP connect and connect result metadata; 1E-2 architecture and ADRs for descriptor
+  tracking and resolved file identity; 1E-3 file read and write metadata, conditional. SRS 0.7
+  adds FR-SEN-029 to FR-SEN-032; prompt `prompts/01e-extended-file-network-telemetry.md`. Not
+  started; Phase 2A does not depend on it.
+- The repository is temporarily public by owner decision because GitHub Actions refused jobs of
+  the private repository for a billing reason (DEC-OPS-06,
+  `docs/security/repository-visibility-exception.md`). AgentForge stays proprietary; no license
+  is granted.
+
+Added
+
+- Contracts: file event 1.0, network event 1.0 and redaction policy 1.0; health 1.2
+  (`kernel_groups`, `coverage`, `dropped_by_policy`), capability report 1.1 (`coverage`,
+  `hook_groups`, `redaction_policy_version`) and sensor configuration 1.1 (`collection`, inline
+  `redaction_policy`), all additive. The process event contract stays at 1.1.
+- Wire record types 16 to 18 and 32 to 34 in the ranges version 1 reserved, with parser, fuzz
+  corpus and golden output; `FileNetNormalizer`, address scope classification, errno and open
+  flag names, the path redaction policy (`verbatim`, `prefix_only`, `drop_event`; never a hash)
+  and the coverage report with the list of what is never observed.
+- `native/forge-sensor/ebpf/af_file.bpf.c` (`tp_btf/sys_enter`, `tp_btf/sys_exit`: `openat`,
+  `openat2`, `unlinkat`, `renameat`, `renameat2`, and the legacy calls on x86-64) and
+  `af_net.bpf.c` (`tp_btf/inet_sock_set_state`, attribution through a bounded socket map). Three
+  BPF objects share one ring buffer, cgroup allowlist and counter block; sequence numbers come
+  from one atomic per-CPU counter (`-mcpu=v3`).
+- `LibbpfProcessSource` hook groups (`off`, `optional`, `required`), per-group kernel counters
+  and identities, `file_open_mode` (`all`, `write_intent_only`).
+- Lab: `af_lab_workload` (fixed sequence of file system calls and loopback TCP connections with
+  a manifest), `forge_sensor_lab_check` modes `file-net` and `file-net-overflow`,
+  `run-file-net.sh` (also `file-net-timing`), bounded raw record capture for parser regression
+  fixtures (DEC-1C-06), and `prepare-file-net-demo.sh` for the owner demonstration.
+- ADR-0015 (accepted on 2026-12-08); SRS 0.6 (FR-SEN-024 to FR-SEN-028, NFR-SEN-011, NFR-PRV-003); threat
+  model 0.6 section 10C, 0.8 with the live results; decisions DEC-1C-01 to DEC-1C-29, REC-1C-01
+  to REC-1C-08.
+- `docs/planning/deferred-capabilities.md`: the register of deliberately deferred capabilities
+  (22 entries), read at the start of every phase and reconciled at every phase boundary
+  (CLAUDE.md section 0 item 8, SESSION-PROTOCOL 1.3, handoff template 6A, pull request
+  template).
+
+Changed
+
+- The Phase 1B process object is recompiled with `-mcpu=v3`; its counter block gained fields
+  after the Phase 1B ones, which keep their positions.
+- `forge_sensor_lab_check` requires health contract 1.2 in every mode.
+
 ### Phase 1B: ForgeSensor Linux eBPF process events (2026-12-08)
 
 The first Linux kernel adapter of ForgeSensor: process exec and exit events from BTF tracepoints,

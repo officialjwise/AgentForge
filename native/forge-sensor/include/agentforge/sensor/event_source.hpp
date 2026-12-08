@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "agentforge/sensor/coverage_report.hpp"
 #include "agentforge/sensor/event.hpp"
 #include "agentforge/sensor/ids.hpp"
 #include "agentforge/sensor/result.hpp"
@@ -89,6 +90,106 @@ struct KernelCounters {
   friend bool operator==(const KernelCounters&, const KernelCounters&) = default;
 };
 
+/// Counters of the file programs (Phase 1C), since the source's last start. Only the system
+/// calls the programs decode are counted, never every system call of the host. They reconcile
+/// separately for the two halves of a call:
+///   enter_seen = enter_filtered + stored + store_failed
+///   exit_seen  = exit_filtered + exit_without_enter + skipped_by_mode + emitted +
+///   rb_reserve_failed
+/// A stored call whose exit never comes (the thread died inside the call) or whose entry the
+/// bounded map evicted is not an outcome of its own: an eviction shows as exit_without_enter.
+struct FileKernelCounters {
+  /// Entries into a decoded system call, in and out of scope.
+  std::uint64_t enter_seen{0};
+  /// Out of the cgroup allowlist: not collected by design, not loss.
+  std::uint64_t enter_filtered{0};
+  /// Arguments stored for the exit half.
+  std::uint64_t stored{0};
+  /// In scope, but the arguments could not be stored (the call is then lost at its exit, where
+  /// it counts as exit_without_enter).
+  std::uint64_t store_failed{0};
+  std::uint64_t exit_seen{0};
+  std::uint64_t exit_filtered{0};
+  /// In scope, but no stored arguments: the sensor attached during the call, the entry was
+  /// evicted or could not be stored. The call is not reported.
+  std::uint64_t exit_without_enter{0};
+  /// Opens without write intent, not reported under file_open_mode = write_intent_only.
+  std::uint64_t skipped_by_mode{0};
+  std::uint64_t emitted{0};
+  /// Records lost because the ring buffer was full.
+  std::uint64_t rb_reserve_failed{0};
+  /// Emitted records with a path or flags the program could not read (carried as unknown): a
+  /// subset of emitted.
+  std::uint64_t read_errors{0};
+  /// System calls of in-scope 32-bit (compat) tasks. None is decoded: a nonzero value means file
+  /// activity of such a task went unobserved.
+  std::uint64_t compat_ignored{0};
+
+  [[nodiscard]] bool reconciles() const noexcept {
+    return enter_seen == enter_filtered + stored + store_failed &&
+           exit_seen ==
+               exit_filtered + exit_without_enter + skipped_by_mode + emitted + rb_reserve_failed;
+  }
+
+  friend bool operator==(const FileKernelCounters&, const FileKernelCounters&) = default;
+};
+
+/// Counters of the network program (Phase 1C), since the source's last start. They reconcile as
+///   seen = filtered + unattributed_transitions + intermediate + emitted + rb_reserve_failed
+struct NetworkKernelCounters {
+  /// TCP state transitions of IPv4 and IPv6 sockets, of every process on the host.
+  std::uint64_t seen{0};
+  /// Connects by a process out of the cgroup allowlist: not collected by design.
+  std::uint64_t filtered{0};
+  /// Transitions of a socket that is not in the attribution map: sockets of out-of-scope
+  /// processes, inbound connections, and in-scope sockets whose entry was evicted. They are
+  /// never attributed to the task that happened to be running, and not reported.
+  std::uint64_t unattributed_transitions{0};
+  /// Transitions of a tracked socket to a state that is not reported (for example fin_wait1).
+  std::uint64_t intermediate{0};
+  std::uint64_t emitted{0};
+  std::uint64_t rb_reserve_failed{0};
+  /// In-scope connects whose socket could not be entered in the attribution map: the connect is
+  /// reported, its later transitions will be unattributed. A subset of emitted.
+  std::uint64_t track_failed{0};
+  /// Emitted records with a field the program could not read: a subset of emitted.
+  std::uint64_t read_errors{0};
+
+  [[nodiscard]] bool reconciles() const noexcept {
+    return seen == filtered + unattributed_transitions + intermediate + emitted + rb_reserve_failed;
+  }
+
+  friend bool operator==(const NetworkKernelCounters&, const NetworkKernelCounters&) = default;
+};
+
+/// How full a bounded kernel map is, sampled by walking its keys.
+struct MapOccupancy {
+  std::uint64_t entries{0};
+  std::uint64_t capacity{0};
+
+  friend bool operator==(const MapOccupancy&, const MapOccupancy&) = default;
+};
+
+/// Kernel-side counters of the Phase 1C hook groups, next to KernelCounters (which stays the
+/// process group's). nullopt members: the group is not loaded.
+struct KernelGroupCounters {
+  std::optional<FileKernelCounters> file;
+  std::optional<NetworkKernelCounters> network;
+  /// Kernel sequence numbers handed out by all groups together: every emitted record and every
+  /// failed ring-buffer reservation takes one, so
+  ///   seq_allocated = sum over groups of (emitted + rb_reserve_failed).
+  std::uint64_t seq_allocated{0};
+  /// Hook invocations the kernel skipped because the same program was already running on that
+  /// CPU (a network transition handled in an interrupt of the program itself). Whether a skipped
+  /// invocation was in scope is unknown.
+  std::uint64_t recursion_misses{0};
+  /// Occupancy of the enter-exit pairing map and of the socket attribution map.
+  std::optional<MapOccupancy> file_calls_map;
+  std::optional<MapOccupancy> sockets_map;
+
+  friend bool operator==(const KernelGroupCounters&, const KernelGroupCounters&) = default;
+};
+
 struct SourceStartOptions {
   /// Cgroups a kernel source should restrict collection to (1B enforces it in the kernel); empty
   /// means the source applies no cgroup filter of its own. The pipeline still enforces scope.
@@ -132,6 +233,16 @@ class EventSource {
   [[nodiscard]] virtual std::optional<KernelCounters> kernel_counters() const noexcept {
     return std::nullopt;
   }
+
+  /// Counters of the file and network hook groups (Phase 1C), or nullopt for sources without
+  /// them (the default). Safe from any thread.
+  [[nodiscard]] virtual std::optional<KernelGroupCounters> kernel_group_counters() const noexcept {
+    return std::nullopt;
+  }
+
+  /// What the source observes and does not observe (Phase 1C), or nullopt for sources that do
+  /// not report coverage (the default). Safe from any thread.
+  [[nodiscard]] virtual std::optional<CoverageReport> coverage() const { return std::nullopt; }
 
   /// True when a finite source (a fixture replay) has nothing left to deliver. Live sources never
   /// become exhausted.

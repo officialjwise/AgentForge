@@ -9,11 +9,19 @@ import {
   HEALTH_SCHEMA_MAJOR,
   HEALTH_SCHEMA_MINOR,
   HEALTH_STATES,
+  COVERAGE_STATUSES,
+  FILE_KERNEL_COUNTERS,
+  FILE_OPEN_MODES,
   HEALTH_V1_1_FIELDS,
+  HEALTH_V1_2_FIELDS,
   HEALTH_V1_SCHEMA_FILE,
   HOOK_STATUSES,
+  NETWORK_KERNEL_COUNTERS,
+  NOT_OBSERVED,
+  SENSOR_ARCHITECTURES,
   SOURCE_KINDS,
   WIRE_PARSE_ERROR_CODES,
+  WIRE_PARSE_ERROR_CODES_V1_0,
   type HealthSnapshotV1,
 } from "../src/index";
 
@@ -35,6 +43,18 @@ const fixturePath = join(
   "degraded.synthetic.v1.json",
 );
 const fixture = () => JSON.parse(readFileSync(fixturePath, "utf8")) as HealthSnapshotV1;
+// Phase 1C: a snapshot with the file and network groups and the coverage report, also written by
+// the native code.
+const fileNetFixturePath = join(
+  contractsDir,
+  "fixtures",
+  "sensor",
+  "health",
+  "file-net.synthetic.v1.json",
+);
+const fileNetFixture = () =>
+  JSON.parse(readFileSync(fileNetFixturePath, "utf8")) as HealthSnapshotV1;
+const OPTIONAL_FIELDS: readonly string[] = [...HEALTH_V1_1_FIELDS, ...HEALTH_V1_2_FIELDS];
 const compile = () =>
   new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true }).compile(schema);
 
@@ -74,14 +94,28 @@ describe("sensor health v1 schema", () => {
         "properties",
         "rejected_by_code",
       )["required"],
+    ).toEqual([...WIRE_PARSE_ERROR_CODES_V1_0]);
+    // Codes added later are optional keys, so that older records stay valid.
+    expect(
+      Object.keys(
+        at(
+          schema,
+          "properties",
+          "counters",
+          "properties",
+          "parser",
+          "properties",
+          "rejected_by_code",
+          "properties",
+        ),
+      ),
     ).toEqual([...WIRE_PARSE_ERROR_CODES]);
   });
 
   it("requires every 1.0 field, so that unknown values are explicit nulls", () => {
-    const added: readonly string[] = HEALTH_V1_1_FIELDS;
     expect([...(schema["required"] as string[])].sort()).toEqual(
       Object.keys(schema.properties)
-        .filter((name) => !added.includes(name))
+        .filter((name) => !OPTIONAL_FIELDS.includes(name))
         .sort(),
     );
   });
@@ -89,9 +123,35 @@ describe("sensor health v1 schema", () => {
   it("keeps the 1.1 fields optional, so that 1.0 records stay valid", () => {
     const validate = compile();
     const record = fixture() as unknown as Record<string, unknown>;
-    for (const name of HEALTH_V1_1_FIELDS) delete record[name];
+    for (const name of OPTIONAL_FIELDS) delete record[name];
+    const counters = record["counters"] as {
+      normalizer: Record<string, string>;
+      parser: { rejected_by_code: Record<string, string> };
+    };
+    delete counters.normalizer["dropped_by_policy"];
+    delete counters.parser.rejected_by_code["invalid_field_value"];
     record["schema_version"] = "1.0";
     expect(validate(record), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it("keeps the 1.2 fields optional, so that 1.1 records stay valid", () => {
+    const validate = compile();
+    const record = fixture() as unknown as Record<string, unknown>;
+    for (const name of HEALTH_V1_2_FIELDS) delete record[name];
+    record["schema_version"] = "1.1";
+    expect(validate(record), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it("matches the TypeScript constants of the 1.2 additions", () => {
+    const groups = at(schema, "properties", "kernel_groups", "properties");
+    expect(at(groups, "file")["required"]).toEqual([...FILE_KERNEL_COUNTERS]);
+    expect(at(groups, "network")["required"]).toEqual([...NETWORK_KERNEL_COUNTERS]);
+    const coverage = at(schema, "properties", "coverage", "properties");
+    expect(at(coverage, "architecture")["enum"]).toEqual([...SENSOR_ARCHITECTURES]);
+    expect(at(coverage, "file_open_mode")["enum"]).toEqual([...FILE_OPEN_MODES]);
+    expect(at(coverage, "operations", "items", "properties", "status")["enum"]).toEqual([
+      ...COVERAGE_STATUSES,
+    ]);
   });
 
   it("accepts kernel counters as decimal strings and rejects unknown ones", () => {
@@ -129,7 +189,10 @@ describe("health fixture", () => {
     const n = (value: string) => BigInt(value);
     expect(n(c.source.received)).toBe(n(c.parser.rejected) + n(c.parser.accepted));
     expect(n(c.parser.accepted)).toBe(
-      n(c.normalizer.filtered) + n(c.normalizer.failed) + n(c.normalizer.normalized),
+      n(c.normalizer.filtered) +
+        n(c.normalizer.dropped_by_policy ?? "0") +
+        n(c.normalizer.failed) +
+        n(c.normalizer.normalized),
     );
     expect(n(c.normalizer.normalized)).toBe(
       n(c.sequencer.sequenced) + n(c.sequencer.exhausted_drops),
@@ -166,8 +229,84 @@ describe("health fixture", () => {
     expect(fixture().source_kind).toBe("synthetic_fixture");
   });
 
-  it("is a 1.1 record whose non-kernel source reports kernel_counters as null", () => {
-    expect(fixture().schema_version).toBe("1.1");
+  it("is a 1.2 record whose non-kernel source reports the kernel parts as null", () => {
+    expect(fixture().schema_version).toBe("1.2");
     expect(fixture().kernel_counters).toBeNull();
+    expect(fixture().kernel_groups).toBeNull();
+    expect(fixture().coverage).toBeNull();
+  });
+});
+
+describe("health fixture with file and network groups (1.2)", () => {
+  it("is one line of JSON that validates against the schema", () => {
+    const text = readFileSync(fileNetFixturePath, "utf8");
+    expect(text.endsWith("\n")).toBe(true);
+    expect(text.trimEnd().includes("\n")).toBe(false);
+    const validate = compile();
+    expect(validate(fileNetFixture()), JSON.stringify(validate.errors)).toBe(true);
+    expect(fileNetFixture().source_kind).toBe("synthetic_fixture");
+  });
+
+  it("reconciles the group counters as the schema documents", () => {
+    const record = fileNetFixture();
+    const groups = record.kernel_groups;
+    const n = (value: string) => BigInt(value);
+    if (!groups?.file || !groups.network || !record.kernel_counters) {
+      throw new Error("the fixture must carry both groups");
+    }
+    const f = groups.file;
+    expect(n(f.enter_seen)).toBe(n(f.enter_filtered) + n(f.stored) + n(f.store_failed));
+    expect(n(f.exit_seen)).toBe(
+      n(f.exit_filtered) +
+        n(f.exit_without_enter) +
+        n(f.skipped_by_mode) +
+        n(f.emitted) +
+        n(f.rb_reserve_failed),
+    );
+    const net = groups.network;
+    expect(n(net.seen)).toBe(
+      n(net.filtered) +
+        n(net.unattributed_transitions) +
+        n(net.intermediate) +
+        n(net.emitted) +
+        n(net.rb_reserve_failed),
+    );
+    const k = record.kernel_counters;
+    expect(n(groups.seq_allocated)).toBe(
+      n(k.emitted) +
+        n(k.rb_reserve_failed) +
+        n(f.emitted) +
+        n(f.rb_reserve_failed) +
+        n(net.emitted) +
+        n(net.rb_reserve_failed),
+    );
+  });
+
+  it("lists every operation with a status and everything that is never observed", () => {
+    const coverage = fileNetFixture().coverage;
+    if (!coverage) throw new Error("the fixture must carry coverage");
+    expect(coverage.not_observed).toEqual([...NOT_OBSERVED]);
+    const legacy = coverage.operations.filter((entry) =>
+      ["open", "creat", "unlink", "rename"].includes(entry.via),
+    );
+    expect(legacy.length).toBe(4);
+    // The fixture describes an aarch64 collector, where the legacy calls do not exist.
+    expect(coverage.architecture).toBe("aarch64");
+    for (const entry of legacy) expect(entry.status).toBe("not_applicable");
+  });
+
+  it("rejects unknown group counters, statuses and identifiers", () => {
+    const validate = compile();
+    const extra = fileNetFixture() as unknown as {
+      kernel_groups: { file: Record<string, string> };
+    };
+    extra.kernel_groups.file["extra"] = "1";
+    expect(validate(extra)).toBe(false);
+    const status = fileNetFixture();
+    (status.coverage?.operations[0] as { status: string }).status = "observed";
+    expect(validate(status)).toBe(false);
+    const item = fileNetFixture();
+    item.coverage?.not_observed.push("Not An Identifier");
+    expect(validate(item)).toBe(false);
   });
 });

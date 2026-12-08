@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <variant>
 
 #include "agentforge/sensor/event.hpp"
 #include "agentforge/sensor/result.hpp"
@@ -27,6 +28,9 @@ inline constexpr std::size_t kHeaderBytes = sizeof(af_raw_header);
 inline constexpr std::size_t kMaxRecordBytes = AF_RAW_MAX_RECORD_BYTES;
 inline constexpr std::size_t kExecRecordBytes = sizeof(af_raw_process_exec);
 inline constexpr std::size_t kExitRecordBytes = sizeof(af_raw_process_exit);
+inline constexpr std::size_t kFilePathRecordBytes = sizeof(af_raw_file_path);
+inline constexpr std::size_t kFileRenameRecordBytes = sizeof(af_raw_file_rename);
+inline constexpr std::size_t kTcpStateRecordBytes = sizeof(af_raw_tcp_state);
 inline constexpr std::uint16_t kMagic = AF_RAW_MAGIC;
 inline constexpr std::uint8_t kVersion = AF_RAW_VERSION;
 
@@ -46,9 +50,13 @@ enum class ParseErrorCode : std::uint8_t {
   unterminated_comm,
   filename_length_out_of_range,
   unterminated_filename,
+  /// Phase 1C. A field of a file or network record holds a value the layout does not allow (an
+  /// unknown ABI, address family, TCP state or attribution code, a result that is not 0 or a
+  /// negated errno, a state that contradicts the record type, and similar).
+  invalid_field_value,
 };
 
-inline constexpr std::array<std::string_view, 14> kParseErrorCodeNames{
+inline constexpr std::array<std::string_view, 15> kParseErrorCodeNames{
     "truncated_header",
     "size_too_small",
     "size_too_large",
@@ -62,7 +70,8 @@ inline constexpr std::array<std::string_view, 14> kParseErrorCodeNames{
     "nonzero_padding",
     "unterminated_comm",
     "filename_length_out_of_range",
-    "unterminated_filename"};
+    "unterminated_filename",
+    "invalid_field_value"};
 
 [[nodiscard]] constexpr std::string_view to_string(ParseErrorCode code) noexcept {
   const auto index = static_cast<std::size_t>(code);
@@ -102,9 +111,92 @@ class FixedText {
   std::size_t size_{0};
 };
 
+/// Which family of record types a parsed record belongs to (Phase 1C).
+enum class RecordClass : std::uint8_t { process, file, network };
+
+enum class FileOperation : std::uint8_t { open, unlink, rename };
+inline constexpr std::array<std::string_view, 3> kFileOperationNames{"open", "unlink", "rename"};
+
+enum class NetworkOperation : std::uint8_t { tcp_connect, tcp_established, tcp_close };
+inline constexpr std::array<std::string_view, 3> kNetworkOperationNames{
+    "tcp_connect", "tcp_established", "tcp_close"};
+
+[[nodiscard]] constexpr std::string_view to_string(FileOperation operation) noexcept {
+  const auto index = static_cast<std::size_t>(operation);
+  return index < kFileOperationNames.size() ? kFileOperationNames[index]
+                                            : std::string_view{"unknown"};
+}
+
+[[nodiscard]] constexpr std::string_view to_string(NetworkOperation operation) noexcept {
+  const auto index = static_cast<std::size_t>(operation);
+  return index < kNetworkOperationNames.size() ? kNetworkOperationNames[index]
+                                               : std::string_view{"unknown"};
+}
+
+/// A requested path as a file record carried it: the bytes before the NUL (at most 255), whether
+/// the kernel program cut it, and whether it could not be read at all (then the text is empty and
+/// the path is unknown). The bytes are untrusted and not yet checked as UTF-8.
+struct ParsedPath {
+  FixedText<AF_RAW_PATH_BYTES - 1> text;
+  bool truncated{false};
+  bool read_failed{false};
+
+  friend bool operator==(const ParsedPath&, const ParsedPath&) = default;
+};
+
+/// The type-specific part of a file record (types 16 to 18).
+struct ParsedFile {
+  FileOperation operation{FileOperation::open};
+  /// Directory descriptor the path is relative to; AF_RAW_DIRFD_CWD means the working directory.
+  std::int32_t dirfd{AF_RAW_DIRFD_CWD};
+  /// 0 on success, the negated errno on failure (-4095 to -1).
+  std::int32_t result{0};
+  /// Open flags (ABI in `abi`), unlinkat flags or renameat2 flags, as requested.
+  std::uint64_t flags{0};
+  /// Requested permission bits; 0 unless an open asked for creation.
+  std::uint32_t mode{0};
+  /// AF_RAW_ABI_*: which ABI the numeric open flags follow.
+  std::uint8_t abi{AF_RAW_ABI_LINUX_GENERIC};
+  /// file_open through openat2 only: the open_how structure could not be read.
+  bool how_read_failed{false};
+  ParsedPath path;
+  /// Rename only: the directory descriptor and requested path of the new name.
+  std::int32_t new_dirfd{AF_RAW_DIRFD_CWD};
+  ParsedPath new_path;
+
+  friend bool operator==(const ParsedFile&, const ParsedFile&) = default;
+};
+
+/// The type-specific part of a TCP state record (types 32 to 34).
+struct ParsedNetwork {
+  NetworkOperation operation{NetworkOperation::tcp_connect};
+  /// AF_RAW_FAMILY_IPV4 or AF_RAW_FAMILY_IPV6.
+  std::uint8_t family{AF_RAW_FAMILY_IPV4};
+  /// Network byte order; IPv4 uses the first four bytes.
+  std::array<std::uint8_t, AF_RAW_ADDR_BYTES> src_addr{};
+  std::array<std::uint8_t, AF_RAW_ADDR_BYTES> dst_addr{};
+  /// Host byte order; 0: not assigned.
+  std::uint16_t src_port{0};
+  std::uint16_t dst_port{0};
+  /// AF_RAW_TCP_*.
+  std::uint8_t old_state{AF_RAW_TCP_CLOSE};
+  std::uint8_t new_state{AF_RAW_TCP_SYN_SENT};
+  /// AF_RAW_ATTRIBUTION_*.
+  std::uint8_t attribution{AF_RAW_ATTRIBUTION_PROCESS_CONTEXT};
+  /// 0: unknown.
+  std::uint64_t socket_cookie{0};
+
+  friend bool operator==(const ParsedNetwork&, const ParsedNetwork&) = default;
+};
+
 /// A record that passed every check, in host types. Fields not carried by a record type are zero
 /// (gid and filename for exit records) or nullopt (exit_code for exec records).
+///
+/// File and network records (Phase 1C) set record_class and carry their type-specific part in
+/// `detail`; of the fields below they fill kernel_seq, monotonic_ns, cpu, flags, pid, tid, uid,
+/// start_time_ns, cgroup_id and comm, and leave `type` at its default, which then means nothing.
 struct ParsedEvent {
+  RecordClass record_class{RecordClass::process};
   EventType type{EventType::process_exec};
   std::uint64_t kernel_seq{};
   std::uint64_t monotonic_ns{};
@@ -125,6 +217,8 @@ struct ParsedEvent {
   /// emitted by the 1A normalizer (privacy review pending, see the 1A handoff).
   FixedText<AF_RAW_FILENAME_BYTES - 1> filename;
   bool filename_truncated{false};
+  /// std::monostate for process records.
+  std::variant<std::monostate, ParsedFile, ParsedNetwork> detail;
 
   friend bool operator==(const ParsedEvent&, const ParsedEvent&) = default;
 };

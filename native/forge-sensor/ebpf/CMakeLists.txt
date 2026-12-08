@@ -1,4 +1,4 @@
-# ForgeSensor BPF programs (Phase 1B). Only with AGENTFORGE_ENABLE_EBPF=ON on Linux, after
+# ForgeSensor BPF programs (Phase 1B process object; Phase 1C file and network objects). Only with AGENTFORGE_ENABLE_EBPF=ON on Linux, after
 # cmake/AgentForgeEbpfPrerequisites.cmake found Clang with the BPF target, libbpf, libelf and bpftool.
 #
 # vmlinux.h is generated for the target kernel by an explicit, separately authorized step and is
@@ -48,6 +48,9 @@ set(_agentforge_bpf_flags
     -O2
     -target
     bpf
+    # BPF instruction set v3: the shared sequence allocator (af_next_seq) needs the atomic
+    # fetch-and-add instruction, which v3 has (kernel 5.12 and later).
+    -mcpu=v3
     "-D__TARGET_ARCH_${_agentforge_bpf_arch}"
     -Wall
     -Werror
@@ -87,6 +90,7 @@ function(agentforge_add_bpf_object name source)
             "${object}"
     ${strip}
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${source}" "${CMAKE_CURRENT_SOURCE_DIR}/af_process_abi.h"
+            "${CMAKE_CURRENT_SOURCE_DIR}/af_common.bpf.h"
             "${PROJECT_SOURCE_DIR}/native/forge-sensor/include/agentforge/sensor/wire/raw_event_v1.h"
             "${AGENTFORGE_VMLINUX_H}"
     COMMENT "Compiling BPF object ${name}.bpf.o (${_agentforge_bpf_arch})"
@@ -97,21 +101,34 @@ function(agentforge_add_bpf_object name source)
 endfunction()
 
 agentforge_add_bpf_object(af_process af_process.bpf.c)
+agentforge_add_bpf_object(af_file af_file.bpf.c)
+agentforge_add_bpf_object(af_net af_net.bpf.c)
 agentforge_add_bpf_object(af_attach_probe test/af_attach_probe.bpf.c)
 
-# The skeleton embeds af_process.bpf.o; it is a build output, never committed.
-set(_agentforge_skeleton "${_agentforge_skel_dir}/af_process.skel.h")
-add_custom_command(
-  OUTPUT "${_agentforge_skeleton}"
-  COMMAND "${AGENTFORGE_BPFTOOL}" gen skeleton "${AGENTFORGE_BPF_OBJECT_af_process}" name af_process >
-          "${_agentforge_skeleton}.tmp"
-  COMMAND "${CMAKE_COMMAND}" -E rename "${_agentforge_skeleton}.tmp" "${_agentforge_skeleton}"
-  DEPENDS "${AGENTFORGE_BPF_OBJECT_af_process}"
-  COMMENT "Generating BPF skeleton af_process.skel.h"
-  VERBATIM)
+# agentforge_add_bpf_skeleton(<name>): generates <name>.skel.h, which embeds <name>.bpf.o. A build
+# output, never committed.
+function(agentforge_add_bpf_skeleton name)
+  set(skeleton "${_agentforge_skel_dir}/${name}.skel.h")
+  add_custom_command(
+    OUTPUT "${skeleton}"
+    COMMAND "${AGENTFORGE_BPFTOOL}" gen skeleton "${AGENTFORGE_BPF_OBJECT_${name}}" name ${name} > "${skeleton}.tmp"
+    COMMAND "${CMAKE_COMMAND}" -E rename "${skeleton}.tmp" "${skeleton}"
+    DEPENDS "${AGENTFORGE_BPF_OBJECT_${name}}"
+    COMMENT "Generating BPF skeleton ${name}.skel.h"
+    VERBATIM)
+  set(AGENTFORGE_BPF_SKELETON_${name}
+      "${skeleton}"
+      PARENT_SCOPE)
+endfunction()
 
-add_custom_target(forge_sensor_bpf_objects ALL DEPENDS "${_agentforge_skeleton}"
-                                                       "${AGENTFORGE_BPF_OBJECT_af_attach_probe}")
+agentforge_add_bpf_skeleton(af_process)
+agentforge_add_bpf_skeleton(af_file)
+agentforge_add_bpf_skeleton(af_net)
+
+add_custom_target(
+  forge_sensor_bpf_objects ALL
+  DEPENDS "${AGENTFORGE_BPF_SKELETON_af_process}" "${AGENTFORGE_BPF_SKELETON_af_file}"
+          "${AGENTFORGE_BPF_SKELETON_af_net}" "${AGENTFORGE_BPF_OBJECT_af_attach_probe}")
 
 # Interface target for the loader: the skeleton directory, generated before anything that uses it.
 add_library(agentforge_sensor_bpf_skeleton INTERFACE)

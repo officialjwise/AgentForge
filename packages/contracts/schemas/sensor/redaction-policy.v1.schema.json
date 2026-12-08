@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:sensor:redaction-policy:v1",
+  "title": "AgentForge sensor path redaction policy, contract v1.0 (draft)",
+  "description": "Decides what of a requested path a file event may carry (Phase 1C). Rules are checked in order and the first whose prefix matches decides: verbatim writes the path, prefix_only writes the prefix followed by /<redacted>, drop_event suppresses the whole event (counted as dropped_by_policy). A prefix matches a path equal to it or below it at a component boundary. A relative path, or a path with a .. component, matches no rule, because its target cannot be told from its text. A path no rule matches gets default_action. Paths are never hashed: a hash of a guessable name is not redaction. The policy is fixed for the life of a sensor process and its version is written on every file event.",
+  "$comment": "Immutable once merged: a breaking change is a new file (redaction-policy.v2.schema.json); each released minor is pinned in schemas/sensor/released/. Readers also reject two rules with the same prefix and prefixes with an empty component.",
+  "type": "object",
+  "required": ["schema", "schema_version", "policy_version", "rules", "default_action"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "agentforge.sensor.redaction_policy"
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "policy_version": {
+      "description": "Label written on every file event as redaction_policy_version.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "rules": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["prefix", "action"],
+        "additionalProperties": false,
+        "properties": {
+          "prefix": {
+            "description": "An absolute path without ., .. or empty components and without a trailing slash; / alone matches every absolute path.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^(/|(/[^/\\u0000-\\u001f\\u007f]+)+)$",
+            "not": {
+              "pattern": "(^|/)\\.\\.?(/|$)"
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": ["verbatim", "prefix_only", "drop_event"]
+          }
+        }
+      }
+    },
+    "default_action": {
+      "description": "For a path no rule matches. prefix_only replaces the whole path with <redacted>; drop_event suppresses the event. verbatim is not allowed: nothing is written in full unless a rule names it.",
+      "type": "string",
+      "enum": ["prefix_only", "drop_event"]
+    }
+  }
+}

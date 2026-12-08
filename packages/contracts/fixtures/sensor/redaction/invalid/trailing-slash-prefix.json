@@ -1,0 +1,1 @@
+{"schema":"agentforge.sensor.redaction_policy","schema_version":"1.0","policy_version":"p1","rules":[{"prefix":"/srv/synthetic/","action":"verbatim"}],"default_action":"prefix_only"}

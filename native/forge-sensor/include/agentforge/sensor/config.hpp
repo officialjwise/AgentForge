@@ -11,15 +11,18 @@
 #include <vector>
 
 #include "agentforge/sensor/bounded_queue.hpp"
+#include "agentforge/sensor/coverage_report.hpp"
 #include "agentforge/sensor/ids.hpp"
+#include "agentforge/sensor/redaction.hpp"
 #include "agentforge/sensor/result.hpp"
 #include "agentforge/sensor/workload_resolver.hpp"
 
 /// Sensor configuration (JSON) with strict validation.
 ///
-/// Format "agentforge.sensor.config" 1.0, documented in native/forge-sensor/README.md. Unknown
-/// keys, duplicate keys, wrong types and out-of-range values are errors; a configuration is
-/// trusted only after it validates.
+/// Format "agentforge.sensor.config" 1.0 and 1.1, documented in native/forge-sensor/README.md.
+/// 1.1 (Phase 1C) adds the optional "collection" and "redaction_policy" sections; a document that
+/// declares 1.0 must not contain them. Unknown keys, duplicate keys, wrong types and
+/// out-of-range values are errors; a configuration is trusted only after it validates.
 namespace agentforge::sensor {
 
 inline constexpr std::string_view kConfigSchemaId = "agentforge.sensor.config";
@@ -53,6 +56,16 @@ struct PipelineConfig {
   friend bool operator==(const PipelineConfig&, const PipelineConfig&) = default;
 };
 
+/// 1.1: which optional hook groups to load and how. The defaults are the Phase 1B behavior:
+/// process events only.
+struct CollectionConfig {
+  HookGroupMode file{HookGroupMode::off};
+  HookGroupMode network{HookGroupMode::off};
+  FileOpenMode file_open_mode{FileOpenMode::all};
+
+  friend bool operator==(const CollectionConfig&, const CollectionConfig&) = default;
+};
+
 struct SensorConfig {
   std::string config_version;
   std::string collector_id;
@@ -63,6 +76,11 @@ struct SensorConfig {
   /// nullopt: no cgroup scope restriction beyond the source's own. A list: only these cgroups.
   std::optional<std::vector<CgroupId>> cgroup_allowlist;
   std::vector<WorkloadMapping> workloads;
+  /// 1.1.
+  CollectionConfig collection;
+  /// 1.1: the path redaction policy; nullopt means redact_everything_policy(). An invalid policy
+  /// is a configuration error, so a sensor never starts with one.
+  std::optional<RedactionPolicy> redaction_policy;
 
   friend bool operator==(const SensorConfig&, const SensorConfig&) = default;
 };
@@ -104,5 +122,16 @@ using ConfigResult = Result<SensorConfig, std::vector<ConfigError>>;
 
 /// Reads at most kMaxConfigBytes from `path`, then parse_sensor_config().
 [[nodiscard]] ConfigResult load_sensor_config(const std::filesystem::path& path) noexcept;
+
+using RedactionPolicyResult = Result<RedactionPolicy, std::vector<ConfigError>>;
+
+/// Parses and validates a standalone redaction policy document
+/// (packages/contracts/schemas/sensor/redaction-policy.v1.schema.json) under the same strict
+/// rules as the configuration. Every error found is returned, in path order.
+[[nodiscard]] RedactionPolicyResult parse_redaction_policy(std::string_view text) noexcept;
+
+/// Reads at most kMaxConfigBytes from `path`, then parse_redaction_policy().
+[[nodiscard]] RedactionPolicyResult load_redaction_policy(
+    const std::filesystem::path& path) noexcept;
 
 }  // namespace agentforge::sensor

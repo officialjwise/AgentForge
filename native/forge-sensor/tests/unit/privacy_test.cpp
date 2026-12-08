@@ -1,16 +1,20 @@
 // The sensor never emits the exec filename, argv, or bytes that sit past a text field's NUL:
 // marker strings planted there must not appear in any event or health output (FR-SEN-016).
+// Phase 1C adds the same check for the path fields of file records, and checks that file and
+// network events have no field that could carry contents, payloads or a returned descriptor.
 
 #include <chrono>
 #include <cstring>
 #include <deque>
 #include <sstream>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "agentforge/sensor/health.hpp"
+#include "agentforge/sensor/redaction.hpp"
 #include "agentforge/sensor/wire/raw_event_v1.h"
 #include "sensor_harness.hpp"
 
@@ -111,6 +115,111 @@ TEST(Privacy, PipelineOutputAndHealthStayClean) {
   EXPECT_EQ(std::count(text.begin(), text.end(), '\n'), 3);
   expect_clean(text);
   expect_clean(health.str());
+}
+
+// ---- Phase 1C: file and network records ----
+
+constexpr std::string_view kPathTailMarker = "CONTENT-AFTER-PATH-NUL";
+constexpr std::string_view kNewPathTailMarker = "TOKEN-AFTER-NEW-PATH-NUL";
+
+RedactionPolicy verbatim_work_policy() {
+  RedactionPolicy policy;
+  policy.policy_version = "privacy-test-1";
+  policy.rules = {{"/srv/synthetic/work", RedactionAction::verbatim}};
+  policy.default_action = RedactionAction::prefix_only;
+  return policy;
+}
+
+// A rename record whose path fields hold bytes after the NUL, as a buggy kernel program could
+// leave them there (stale ring buffer memory, or more of the user buffer than the string).
+RawRecord planted_rename() {
+  RawRecord record = mock::encode(test::sample_file_rename());
+  const std::string_view path = "/srv/synthetic/work/alpha.txt";
+  const std::string_view new_path = "/srv/synthetic/work/beta.txt";
+  const std::size_t path_tail = offsetof(af_raw_file_rename, path) + path.size() + 1;
+  std::memcpy(&record.bytes[path_tail], kPathTailMarker.data(), kPathTailMarker.size());
+  const std::size_t new_tail = offsetof(af_raw_file_rename, new_path) + new_path.size() + 1;
+  std::memcpy(&record.bytes[new_tail], kNewPathTailMarker.data(), kNewPathTailMarker.size());
+  const std::size_t comm_tail = offsetof(af_raw_file_rename, comm) + 11;
+  std::memcpy(&record.bytes[comm_tail], kCommTailMarker.data(), kCommTailMarker.size());
+  return record;
+}
+
+void expect_no_tail(const std::string& text) {
+  EXPECT_EQ(text.find(kPathTailMarker), std::string::npos) << text;
+  EXPECT_EQ(text.find(kNewPathTailMarker), std::string::npos) << text;
+  EXPECT_EQ(text.find(kCommTailMarker), std::string::npos) << text;
+  EXPECT_EQ(text.find("CONTENT"), std::string::npos) << text;
+  EXPECT_EQ(text.find("TOKEN"), std::string::npos) << text;
+}
+
+TEST(Privacy, BytesAfterAPathTerminatorAreNeverEmitted) {
+  const RawRecord record = planted_rename();
+  const auto parsed = wire::parse_raw_event(record.view());
+  ASSERT_TRUE(parsed.has_value()) << wire::to_string(parsed.error());
+  const auto& file = std::get<wire::ParsedFile>(parsed.value().detail);
+  // The parsed text ends at the declared length, even though the record holds more bytes.
+  EXPECT_EQ(file.path.text.view(), "/srv/synthetic/work/alpha.txt");
+  EXPECT_EQ(file.new_path.text.view(), "/srv/synthetic/work/beta.txt");
+
+  auto clock = test::fixture_clock();
+  StaticWorkloadResolver resolver(test::fixture_workloads(), std::nullopt);
+  // Even a policy that writes these paths in full writes only the path.
+  FileNetNormalizer normalizer(*clock, resolver, std::nullopt, verbatim_work_policy());
+  const NormalizationContext context{test::kCollector, test::boot(1), 1, SourceKind::mock};
+  const auto normalized = normalizer.normalize(parsed.value(), context);
+  ASSERT_TRUE(normalized.has_value());
+  const std::string json = to_json_line(normalized.value());
+  EXPECT_NE(json.find("/srv/synthetic/work/alpha.txt"), std::string::npos);
+  expect_no_tail(json);
+}
+
+TEST(Privacy, FileAndNetworkPipelineOutputAndHealthStayClean) {
+  std::vector<RawRecord> records{planted_rename(), mock::encode(test::sample_tcp_connect()),
+                                 planted_exec(), planted_rename()};
+  auto clock = test::fixture_clock();
+  RecordSource source(std::move(records));
+  StaticWorkloadResolver resolver(test::fixture_workloads(), std::nullopt);
+  // The default policy: no path is written at all.
+  FileNetNormalizer normalizer(*clock, resolver, std::string{"cfg"}, redact_everything_policy());
+  std::ostringstream events;
+  JsonLinesSink sink(events);
+  std::ostringstream health;
+  LogHealthReporter reporter(health);
+  auto pipeline =
+      SensorPipeline::create(test::default_options(), {source, normalizer, sink, *clock, reporter});
+  ASSERT_TRUE(pipeline.has_value());
+  ASSERT_TRUE(pipeline.value()->start().has_value());
+  ASSERT_TRUE(pipeline.value()->wait_until_idle(std::chrono::milliseconds{10'000}));
+  pipeline.value()->stop();
+  const std::string text = events.str();
+  EXPECT_EQ(std::count(text.begin(), text.end(), '\n'), 4);
+  expect_clean(text);
+  expect_no_tail(text);
+  EXPECT_EQ(text.find("/srv/synthetic"), std::string::npos) << text;
+  EXPECT_EQ(text.find("alpha.txt"), std::string::npos) << text;
+  expect_clean(health.str());
+  expect_no_tail(health.str());
+  EXPECT_EQ(health.str().find("/srv/synthetic"), std::string::npos);
+}
+
+TEST(Privacy, FileAndNetworkEventsHaveNoContentPayloadOrDescriptorField) {
+  auto clock = test::fixture_clock();
+  StaticWorkloadResolver resolver(test::fixture_workloads(), std::nullopt);
+  FileNetNormalizer normalizer(*clock, resolver, std::nullopt, verbatim_work_policy());
+  const NormalizationContext context{test::kCollector, test::boot(1), 1, SourceKind::mock};
+  for (const wire::ParsedEvent& event :
+       {test::sample_file_open(), test::sample_file_unlink(), test::sample_file_rename(),
+        test::sample_tcp_connect(), test::sample_tcp_established(), test::sample_tcp_close()}) {
+    const auto normalized = normalizer.normalize(event, context);
+    ASSERT_TRUE(normalized.has_value());
+    const std::string json = to_json_line(normalized.value());
+    for (const std::string_view key :
+         {"\"content", "\"payload", "\"data\"", "\"argv", "\"args", "\"env", "\"filename",
+          "\"bytes", "\"returned_fd", "\"hash", "\"hostname", "\"url"}) {
+      EXPECT_EQ(json.find(key), std::string::npos) << key << " in " << json;
+    }
+  }
 }
 
 TEST(Privacy, NormalizedEventHasNoFilenameOrArgvField) {

@@ -7,8 +7,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./schemas/sensor/capability-report.v1.schema.json": "./schemas/sensor/capability-report.v1.schema.json",
+    "./schemas/sensor/file-event.v1.schema.json": "./schemas/sensor/file-event.v1.schema.json",
     "./schemas/sensor/health.v1.schema.json": "./schemas/sensor/health.v1.schema.json",
-    "./schemas/sensor/process-event.v1.schema.json": "./schemas/sensor/process-event.v1.schema.json"
+    "./schemas/sensor/network-event.v1.schema.json": "./schemas/sensor/network-event.v1.schema.json",
+    "./schemas/sensor/process-event.v1.schema.json": "./schemas/sensor/process-event.v1.schema.json",
+    "./schemas/sensor/redaction-policy.v1.schema.json": "./schemas/sensor/redaction-policy.v1.schema.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -7,13 +7,17 @@ import {
   CAPABILITY_REPORT_SCHEMA_ID,
   CAPABILITY_REPORT_SCHEMA_MAJOR,
   CAPABILITY_REPORT_SCHEMA_MINOR,
+  CAPABILITY_REPORT_V1_1_FIELDS,
   CAPABILITY_REPORT_V1_SCHEMA_FILE,
+  HEALTH_V1_SCHEMA_FILE,
+  HOOK_GROUP_MODES,
   HOOK_STATUSES,
+  NOT_OBSERVED,
   SOURCE_KINDS,
   type CapabilityReportV1,
 } from "../src/index";
 
-// Capability report contract (Phase 1B). The example below is built in this test to exercise the
+// Capability report contract (Phase 1B; 1.1 in Phase 1C). The example below is built in this test to exercise the
 // schema; it is not an observation of any host.
 
 const contractsDir = fileURLToPath(new URL("..", import.meta.url));
@@ -27,7 +31,7 @@ const compile = () =>
 function example(): CapabilityReportV1 {
   return {
     schema: CAPABILITY_REPORT_SCHEMA_ID,
-    schema_version: "1.0",
+    schema_version: "1.1",
     collector_id: "schema-example-collector",
     generated_by: "forge_sensor_smoke",
     host_confirmed: true,
@@ -56,6 +60,19 @@ function example(): CapabilityReportV1 {
     skeleton_bpftool_version: "7.4.0",
     start: "ok",
     start_error: null,
+    coverage: {
+      architecture: "aarch64",
+      file_open_mode: "all",
+      operations: [
+        { operation: "process_exec", via: "sched_process_exec", status: "attached" },
+        { operation: "file_open", via: "openat", status: "attached" },
+        { operation: "file_open", via: "open", status: "not_applicable" },
+        { operation: "tcp_connect", via: "inet_sock_set_state", status: "not_attempted" },
+      ],
+      not_observed: [...NOT_OBSERVED],
+    },
+    hook_groups: { file: "required", network: "off" },
+    redaction_policy_version: "schema-example-policy-1",
   };
 }
 
@@ -78,10 +95,48 @@ describe("sensor capability report v1 schema", () => {
     expect(hookStatus).toEqual([...HOOK_STATUSES]);
   });
 
-  it("requires every field", () => {
+  it("requires every 1.0 field and keeps the 1.1 fields optional", () => {
+    const added: readonly string[] = CAPABILITY_REPORT_V1_1_FIELDS;
     expect([...(schema["required"] as string[])].sort()).toEqual(
-      Object.keys(schema.properties).sort(),
+      Object.keys(schema.properties)
+        .filter((name) => !added.includes(name))
+        .sort(),
     );
+    const validate = compile();
+    const old = example() as unknown as Record<string, unknown>;
+    for (const name of CAPABILITY_REPORT_V1_1_FIELDS) delete old[name];
+    old["schema_version"] = "1.0";
+    expect(validate(old), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it("describes coverage exactly as the health contract does", () => {
+    const health = JSON.parse(
+      readFileSync(join(contractsDir, HEALTH_V1_SCHEMA_FILE), "utf8"),
+    ) as Schema;
+    const withoutDescription = (value: Record<string, unknown> | undefined) => {
+      const { description: _ignored, ...rest } = value ?? {};
+      return rest;
+    };
+    expect(withoutDescription(schema.properties["coverage"])).toEqual(
+      withoutDescription(health.properties["coverage"]),
+    );
+    const groups = schema.properties["hook_groups"] as Schema;
+    expect(groups.properties["file"]?.["enum"]).toEqual([...HOOK_GROUP_MODES]);
+    expect(groups.properties["network"]?.["enum"]).toEqual([...HOOK_GROUP_MODES]);
+  });
+
+  it("accepts a failed start without coverage and rejects unknown coverage values", () => {
+    const validate = compile();
+    expect(
+      validate({ ...example(), start: "failed", start_error: "load failed", coverage: null }),
+      JSON.stringify(validate.errors),
+    ).toBe(true);
+    expect(validate({ ...example(), redaction_policy_version: null })).toBe(true);
+    const status = example();
+    (status.coverage?.operations[0] as { status: string }).status = "observed";
+    expect(validate(status)).toBe(false);
+    expect(validate({ ...example(), hook_groups: { file: "on", network: "off" } })).toBe(false);
+    expect(validate({ ...example(), hook_groups: { file: "off" } })).toBe(false);
   });
 
   it("accepts a well-formed report and a failed start", () => {

@@ -446,6 +446,43 @@ Two-terminal owner demonstration (`--format pretty`): see [DEVELOPMENT.md](../..
 
 Troubleshooting verifier errors: `forge_sensor_smoke` prints the bounded libbpf log (warnings and the verifier log, at most 16 KiB) when the start fails. A verifier rejection is a start failure (exit 4), never a partial start.
 
+### 11.7 Phase 1C live runs (authorized lab only)
+
+Authorization: the hooks, the metadata fields and the unchanged privileges of [ADR-0015](../adr/ADR-0015-file-and-network-metadata-hooks.md) need Daniel's explicit approval before the first load. As in 1B, Claude Code pushes the exact commit, builds it as the non-root user and hands over each privileged command; Daniel runs it in an interactive terminal and types the sudo password himself. The loader command is the 1B one (`sudo -- setpriv`, CAP_BPF and CAP_PERFMON only, the non-root user) with more options; the only other elevated commands are the read-only `bpftool -j prog|map|link show` listings.
+
+Build: as in section 11.6 (`linux-integration`, one job). It also builds `af_file.bpf.o`, `af_net.bpf.o`, their skeletons and the unprivileged workload helper `af_lab_workload`.
+
+Privileged steps (Daniel, interactive):
+
+```bash
+# File and network run (run it twice: the second run is the repeat)
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-file-net.sh --confirm-host agentforge-lab --mode file-net'
+# Loss accounting: 4 KiB ring buffer, consumer paused 5 s, burst of 400 opens
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-file-net.sh --confirm-host agentforge-lab --mode file-net-overflow'
+# Indicative cost of the file hooks
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-file-net.sh --confirm-host agentforge-lab --mode file-net-timing'
+# Phase 1B regression: the process object is recompiled with -mcpu=v3, so its smoke run is repeated
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-exec-exit-smoke.sh --confirm-host agentforge-lab --mode smoke'
+```
+
+`run-file-net.sh` creates two synthetic directories under `/run/user/<uid>/af-lab-<random>/` (`root` for the workload, `control` for the negative test) and removes them when it ends. It writes the lab redaction policy for `root` with `af_lab_workload --print-policy` (`policy_version` `lab-file-net-1`): `<root>/secret` dropped, `<root>/private` prefix only, the rest of `<root>` verbatim, every other path redacted. The workload wrapper (`workload-file-net.sh`) starts in its own transient cgroup (`systemd-run --user --scope`), records its cgroup and waits at a FIFO gate. The script lists the BPF state, prints the full loader command and runs it with `--file-hooks required --network-hooks required --file-open-mode all --redaction-policy <file>`. When the loader reports ready the gate opens and `af_lab_workload` runs once: a fixed sequence of file system calls under `root` and loopback TCP connections to a listener it opens itself. It writes a manifest of what the sensor must report. The script then runs the same helper outside the allowlisted cgroup against `control` (the negative test), stops the loader with SIGINT, lists the BPF state again and runs `forge_sensor_lab_check`. Outputs and a sanitized `run-summary.txt` go to `~/agentforge-lab-runs/<utc>-<mode>/`.
+
+The workload's steps: create and write a file, read it, open a missing file (`ENOENT`), create an existing file (`EEXIST`), open the root directory, open a file relative to that directory descriptor (redacted: a relative path matches no rule), `openat2`, a 300-byte name (`ENAMETOOLONG`, truncated), a file under `private` (prefix only), a file under `secret` (dropped), a bad path pointer (`EFAULT`, path unavailable), an open from a second thread, `renameat2` with `RENAME_NOREPLACE`, a rename of a missing file, `renameat`, unlink, unlink of a missing file, removal of a directory; then an IPv4 loopback connection with a request and a response, a refused IPv4 connection and an IPv6 loopback connection. Five random markers are planted: in an argument, in an environment variable, in file names that the policy redacts or drops, in file content and in the TCP payload.
+
+| Mode | Loader options | Pass criteria |
+|---|---|---|
+| `file-net` | both groups `required`, `--file-open-mode all`, the lab policy, `--raw-capture-out` (at most 64 records) | Loader exit 0; five hooks attached; effective capabilities exactly `cap_perfmon`, `cap_bpf`; every manifest step reported in order with the right operation, `dirfd`, path after redaction, flags, mode, result and thread; nothing else in clear and nothing under `secret`; `dropped_by_policy` equal to the manifest; every file and network event carries the workload's process key, UID and cgroup, and the workload's exec and exit are present; each connection's events share a socket cookie (connect, established, close; for the refused one connect and close only); no event of the control workload while the kernel's filtered counters rise; zero loss; all six reconciliation identities hold; coverage in the summary equals the capability report and the expectations (`not_applicable` for the legacy calls on aarch64); no marker in any sensor output; the raw capture is bounded, in scope, free of markers and holds file and network records; no `af_` program or map and the link count back to the baseline afterwards |
+| `file-net-overflow` | `--ring-bytes 4096 --pause-consumer-ms 5000`, burst of 400 opens | Reservation failures counted (`rb_reserve_failed` > 0 in a group), sequence gaps no more than the records lost, `dropped_at_source` equal to them, health degraded with `source_loss`, identities hold, clean detach |
+| `file-net-timing` | both groups `required`, `--file-open-mode all` | Loader exit 0, stopped by SIGINT, identities hold, clean detach, and three timings recorded: 20000 open and close calls of one synthetic file without the sensor, with the sensor attached but outside the allowlisted cgroup, and inside it. The times are indicative (2 vCPU guest) and have no threshold |
+
+If the IPv6 loopback step cannot run on the guest, the workload records it as unavailable and the checker prints a `NOT RUN` note for it; the run still needs every other check.
+
+Three-terminal owner demonstration (`--format pretty`, a loopback HTTP server outside the observed cgroup, an out-of-scope negative test): see [DEVELOPMENT.md](../../DEVELOPMENT.md) section 9.9. It is recorded separately from the automated runs.
+
+A missing file or network event is not proof that nothing happened: the coverage report in every capability report lists what these hooks do not observe.
+
+Results of the runs at `d85dfbe` on 2026-12-08 (all PASS), the owner demonstration and the ring-buffer loss they measured (DC-SEN-023): [Phase 1C evidence](../evidence/phase-1c/README.md). Bursts of file calls overrun the default ring buffer on this guest; a run that loses records still passes when every loss is counted and reconciled, which shows loss accounting, not lossless collection.
+
 ### 11.5 Result categories reported separately
 
 | Category | Where it can run | What it proves |

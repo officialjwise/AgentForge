@@ -12,7 +12,7 @@
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Revision / date | 1.0, 2026-12-06 |
 | Parent phase | [Phase 2: ForgeForensics foundation](02-forgeforensics.md) (also read it; it owns the phase exit gate) |
-| Prerequisites | 0B **Verified**; 1A merged (sensor contracts and fixtures); Daniel's instruction to start 2A (it may overlap 1B to 1D) |
+| Prerequisites | 0B **Verified**; 1A merged (sensor contracts and fixtures); Daniel's instruction to start 2A (it may overlap 1B to 1E; it does not depend on 1E, DEC-1C-27) |
 | Estimated sessions | 2 to 3 (session 1: contracts, canonicalizer, hashing, golden vectors, TypeScript cross-check; session 2: Merkle, signing, keys, chains, manifests, checkpoints, verification results; session 3 if needed: benchmarks, fuzzing, ADR finalization) |
 | Environment class | Local macOS; portable Linux CI; the lab is optional for an extra cross-check only |
 | Requirement areas | FR-FOR-001, FR-FOR-002 (library part), FR-FOR-003 (layout), FR-EVD-001 (draft envelope schema and fixture, moved from 0B by REC-0B-01), FR-EVD-002 to FR-EVD-007 (contract), NFR-FOR-001, NFR-SEC-002, NFR-EVD-001, open decision OD-07 |
@@ -280,6 +280,7 @@ pnpm --filter @agentforge/contracts test                  # package and script c
 - [ ] Schemas for envelope, source record, manifest, checkpoint, key record and verification report exist, validate their fixtures, and pass the drift check.
 - [ ] All golden vectors produce identical bytes and hashes on macOS, Linux CI and in the TypeScript cross-check (NFR-FOR-001).
 - [ ] Every negative vector is rejected with its documented error code.
+- [ ] The envelope validates an event's metadata by the per-event-type sensor schema and keeps the event type registry open: a sensor event type or contract version added later (for example by Phase 1E) is an additive change that needs no change to a frozen envelope or to earlier fixtures (DEC-1C-27).
 - [ ] Rotation and revocation scenarios produce the policy outcomes in section 9 (FR-FOR-002 acceptance: rotated-out keys still verify historical evidence; revoked keys fail after their effective time).
 - [ ] Chain scenarios detect insertion, deletion, reordering, duplicates and equivocation with the right reason codes.
 - [ ] Fuzz targets ran for their documented time with no unresolved findings; ASan, UBSan and TSan jobs pass.

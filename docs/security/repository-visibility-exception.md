@@ -1,0 +1,100 @@
+# Temporary public repository visibility: exception record
+
+| Field | Value |
+|---|---|
+| Status | **Open exception.** `officialjwise/AgentForge` is public; the owner intends to restore private visibility |
+| Decision | DEC-OPS-06 in [decisions.md](../planning/decisions.md), owner decision of 2026-12-08 |
+| Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
+| Written | 2026-12-08, Phase 1C local session |
+| Related | [ADR-0013](../adr/ADR-0013-repository-hosting-personal-account.md) (hosting), [ADR-0009](../adr/ADR-0009-proprietary-licensing-and-code-oss-upstream.md) (licensing), [LICENSE](../../LICENSE), [threat model](threat-model.md), [CLAUDE.md](../../CLAUDE.md) section 0 item 6 |
+
+## 1. The decision
+
+GitHub Actions refused every job of the private repository on 2026-12-08 with the message "recent account payments have failed or your spending limit needs to be increased" (runs 48017657553 and 48019888272, no job started). Daniel deliberately made the repository public so that hosted CI can run, and will settle the billing and restore private visibility later. The session changed no billing setting and bought nothing. After the change, the re-run of 48019888272 started its jobs at 08:49 UTC.
+
+What the exception allows while it lasts: pushing implementation branches and commits, publishing project documentation and sanitized validation evidence, updating pull requests, running and re-running GitHub Actions, publishing the normal CI artifacts, and merging after all 13 required jobs pass on the exact final head.
+
+What it does not change:
+
+- **Ownership and licensing.** AgentForge remains proprietary software of J-Wise Tech Solutions. [LICENSE](../../LICENSE) grants no license or right to anyone. Public visibility is not an open-source release and grants no open-source license.
+- **The rules for sessions.** CLAUDE.md section 0 item 6 still forbids a session to create a public repository, publish packages or change visibility. This exception is the owner's own action on this one repository.
+- **What is never committed or published:** credentials, secrets, authentication tokens, private keys, sensitive personal information and unsanitized telemetry.
+
+## 2. What is publicly readable while the exception lasts
+
+| Category | Content |
+|---|---|
+| Source | The whole monorepo at every commit of every branch: the website, the design tokens, the contracts, ForgeSensor (portable core, Linux adapter, the three eBPF programs), scripts and CI workflows |
+| Engineering records | CLAUDE.md, the phase prompts, the SRS, the ADRs, the threat model with its known gaps and residual risks, decisions, handoffs, the deferred capabilities register |
+| Evidence | Phase 0A screenshots; Phase 0B and 1A records; the Phase 1B lab run records (synthetic workloads only: guest hostname, the non-root lab user name in cgroup paths, guest PIDs, kernel version, boot ID) |
+| Lab description | The VM name, the SSH alias, loopback-only port forwarding, the baseline snapshot identifier, toolchain versions. No key, password or reachable address is in the repository |
+| Collaboration | All pull requests with their descriptions and comments; no issue exists |
+| GitHub Actions | The logs of past runs and their artifacts (dependency SBOM, license inventory, runner preflight) |
+| Commit metadata | Author and committer names and e-mail addresses of every commit |
+
+## 3. Exposure review of 2026-12-08
+
+Method: read-only queries with the `gh` command line and local scans. No value of a finding was printed or stored; the scanner ran with full redaction.
+
+| Check | Result |
+|---|---|
+| Secret scan of the full history (gitleaks 8.30.1, every ref, 64 commits, values redacted) | One finding, a false positive: the fixed, made-up bearer token that `native/forge-sensor/tests/lab/prepare-file-net-demo.sh` prints for the owner's privacy demonstration. It is a synthetic marker, not a credential |
+| CI pattern scan on the current head | Passes |
+| Files with sensitive names ever committed (`.env`, keys, certificates, credential files) | Only `apps/website/.env.example`, which holds placeholders |
+| Actions secrets, variables, environments | None exist |
+| Deploy keys, webhooks, GitHub Pages, releases, tags, wiki | None; Pages and wiki are off |
+| Collaborators | The owner only |
+| Forks, stars, watchers | 0, 0, 0 at the time of the check |
+| Traffic, last 14 days (includes the owner and CI) | 7 clones by 2 unique cloners; 29 views by 1 unique visitor |
+| IP addresses in tracked files | Loopback, documentation and reserved ranges only |
+| E-mail addresses in tracked files | Example and test addresses only |
+| Commit metadata | **The owner's personal e-mail address is the author address of 118 commits** and is publicly readable. It cannot be removed without rewriting history, which the repository rules forbid |
+| Workflows | Triggers `pull_request`, `push` to `main` and manual dispatch only (no `pull_request_target`); top-level `permissions: contents: read`; `persist-credentials: false` on every checkout; every third-party action pinned by commit SHA; no secret referenced; GitHub-hosted runners only |
+| Repository Actions settings | Default workflow token permission is **write** and "allow GitHub Actions to approve pull requests" is **on**. The two workflow files override this with read-only permissions, but a new workflow without a `permissions` block would get a write token. Allowed actions: all. Fork pull requests from first-time contributors need approval before workflows run |
+| GitHub secret scanning and push protection | **Disabled** (both are free for public repositories) |
+| Actions artifacts (79) and logs | Dependency lists, license inventory, runner tool versions, build and test output of the public source. No secret found |
+| When the repository became public | The repository reported `visibility: PUBLIC` at about 08:45 UTC on 2026-12-08, after jobs were refused for billing at 08:28 UTC. GitHub's event feed lists one "made public" event by the owner's account dated 2026-12-06 11:48 UTC and showed no event newer than 2026-12-07 at the time of the check; the session could not reconcile that date with the change of 2026-12-08. **For the owner to confirm:** whether the repository was also public for some time on 2026-12-06 |
+
+## 4. Implications
+
+**Confidentiality.** Whatever was public can have been read, cloned, cached, indexed or archived by anyone, and that cannot be undone by returning to private. The "proprietary and confidential" notice still states the legal position, but the content can no longer be assumed to be unknown outside J-Wise Tech Solutions. The threat model's list of known gaps and the lab description are now known to a possible attacker; the practical risk is low while nothing is deployed and the lab is reachable only through the owner's Mac.
+
+**Licensing and distribution (outstanding review; OD-04, OD-06).**
+
+- No license is granted by visibility. Under GitHub's terms of service, however, setting a repository public lets other users view it and fork it on GitHub. A fork made while the repository is public is not removed when the repository becomes private again; it is split off and stays public.
+- The three eBPF programs declare the license string `Dual BSD/GPL`, which the kernel requires for the helpers they use (DEC-1B-02, ADR-0015 decision 13). The owner accepted the string only as provisional and only for internal development and validation. With the source public, the legal review (OD-06) should also answer whether that string, read in public source, could be taken as a license offer for those three files despite the repository's LICENSE.
+- Third-party material in the repository (fonts, media, generated assets, dependency manifests) is now distributed publicly together with its notices in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md). The distribution review should confirm that every such license allows public redistribution in this form, including the explainer film sources and renders.
+- The public drafts of privacy, terms and notices on the website remain drafts (OD-04).
+
+**Process.** Anyone with a GitHub account can now open issues and pull requests from forks. Their content is untrusted data (CLAUDE.md section 0 item 7). No third-party pull request is merged; none is run through CI without the owner's approval of the run.
+
+## 5. Open actions
+
+None of these was done by the session; each is the owner's decision.
+
+| Action | Why | When |
+|---|---|---|
+| Settle the GitHub billing and restore private visibility | Ends the exception | Owner's timing |
+| Set the default workflow token permission to read-only and turn off "allow GitHub Actions to approve pull requests" | Least privilege for any future workflow | While public |
+| Require approval for fork pull request workflows from all outside collaborators | A fork pull request cannot start CI without the owner | While public |
+| Turn on GitHub secret scanning and push protection | Free for public repositories; catches a credential before it is pushed | While public |
+| Use GitHub's no-reply address for commits and turn on "block command line pushes that expose my e-mail" | Stops adding the personal address to new public commits; existing commits stay as they are | Owner's choice |
+| At the moment of returning to private: record forks, stars, watchers and the traffic counts | States what left the repository during the exception | At restore |
+| Include the public interval in the licensing and distribution review | See section 4 | Before any release (OD-04, OD-06) |
+| Confirm the "made public" event dated 2026-12-06 | See section 3, last row | Owner's review |
+
+## 6. Rules for every session while the repository is public
+
+1. Before every push: the local secret scan passes and the diff holds no credential, token, private key, personal data or unsanitized telemetry.
+2. Evidence is committed only when it comes from synthetic workloads in `agentforge-lab` and has been read: no file content, payload, argument, environment value or real credential; lab run records stay limited to the fields already published for Phase 1B.
+3. No private key, password, reachable address or production detail of any host enters the repository. The Hostinger and Coolify exclusion is unchanged.
+4. Pull requests and issues from other accounts are reported to the owner, not acted on.
+5. The exact-head rule is unchanged: a merge needs all 13 CI jobs green on the final head (DEC-OPS-03).
+6. This record is updated when a check is repeated, when an action of section 5 is taken and when private visibility is restored.
+
+## 7. Log
+
+| Date | Event |
+|---|---|
+| 2026-12-08 | Actions refused every job for a billing reason (runs created at 08:14 and 08:28 UTC). The owner made the repository public. Jobs started again at 08:49 UTC. Exposure review of section 3 done; exception recorded as DEC-OPS-06 |
+| 2026-12-08 | Phase 1C closeout published while public, as authorized: sanitized live-run and demonstration evidence (`docs/evidence/phase-1c/`), two raw kernel record captures as test fixtures. Reviewed before commit: synthetic paths under `/run/user/1000/`, loopback addresses, the lab user's uid 1000, cgroup IDs, PIDs, the lab's boot ID and host name (both already in public records); no credential, token value of a real system, personal data beyond what section 2 lists, or unsanitized telemetry. The demonstration's `Authorization` header used a synthetic token that is in the public demonstration script and appears in no sensor output. gitleaks: no leaks |

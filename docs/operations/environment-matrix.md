@@ -69,7 +69,18 @@ Results from branch `feat/forgesensor-ebpf-exec-exit` ([PR #9](https://github.co
 | Windows | Not supported for native code | Not applicable | Not applicable |
 | Existing Coolify VPS | Excluded | Excluded | Excluded |
 
-Not verified on any target: other hooks (file, network: 1C), BPF LSM enforcement, uprobes, long-running and load tests, PID reuse forced in the kernel, CO-RE relocation across different kernels.
+### 3.3 Support matrix after Phase 1C (2026-12-08)
+
+Results from branch `feat/forgesensor-file-network-metadata` ([PR #11](https://github.com/officialjwise/AgentForge/pull/11)); commands, commits, counters and exit codes are in the [Phase 1C evidence record](../evidence/phase-1c/README.md).
+
+| Target | Portable build and unit tests | eBPF build (three objects, skeletons, loader) | Live kernel validation of file and TCP metadata |
+|---|---|---|---|
+| macOS arm64 (owner's Mac) | Supported: `dev` 313 of 313 (`0b745c1`); sanitizers BLOCKED (REC-0B-08) | Unsupported by design | Unsupported |
+| Linux aarch64, Ubuntu 24.04.5, kernel 6.8.0-155-generic (`agentforge-lab`) | Supported: 332 of 332 with GCC 13.3.0, Clang 18.1.3 and ASan and UBSan (`0b745c1`) | Supported (`-mcpu=v3`) | **Validated on this kernel** at `d85dfbe`: `openat`, `openat2`, `unlinkat`, `renameat`, `renameat2`, TCP connect, established and close (IPv4 and IPv6 loopback); the legacy calls `not_applicable`. Delivery capacity under bursts limited (DC-SEN-023) |
+| Linux x86-64 (hosted CI) | Supported (CI jobs green on `d85dfbe`) | Compile-only, including the legacy `open`, `creat`, `unlink`, `rename` paths and compat detection | **BLOCKED:** no authorized x86-64 live environment (OD-05) |
+| 32-bit (compat) system calls | Not applicable | Counted and ignored (`file_compat_ignored`) | **BLOCKED:** the lab CPU runs no AArch32 tasks (DC-SEN-008) |
+
+Not verified on any target: inbound TCP, UDP, connect errno (1E-1), BPF LSM enforcement, uprobes, long-running and load tests, PID reuse forced in the kernel, CO-RE relocation across different kernels.
 
 ## 4. Access relationships
 

@@ -1,8 +1,14 @@
-// forge_sensor_lab_check: judges one Phase 1B lab run from its output files (portable; reads only).
+// forge_sensor_lab_check: judges one lab run from its output files (portable; reads only).
 //
-// usage: forge_sensor_lab_check --mode smoke|overflow|signal|attach-optional|attach-required
-//          --summary <file> --events <file> --health <file> --expect <file>
-//          [--manifest <file>] [--control-manifest <file>] [--scan <file>]... --forbid <marker>...
+// Phase 1B exec/exit runs:
+//   forge_sensor_lab_check --mode smoke|overflow|signal|attach-optional|attach-required
+//     --summary <file> --events <file> --health <file> --expect <file>
+//     [--manifest <file>] [--control-manifest <file>] [--scan <file>]... --forbid <marker>...
+// Phase 1C file and network runs (the manifests are those of af_lab_workload):
+//   forge_sensor_lab_check --mode file-net|file-net-overflow
+//     --summary <file> --events <file> --health <file> --report <file> --expect <file>
+//     --manifest <file> [--control-manifest <file>] [--raw-capture <file>]
+//     [--scan <file>]... --forbid <marker>...
 // Exit 0 when every check passes, 1 when any fails, 2 on a usage or input error.
 
 #include <algorithm>
@@ -43,6 +49,8 @@ struct Arguments {
   std::string expect;
   std::string manifest;
   std::string control_manifest;
+  std::string report;
+  std::string raw_capture;
   std::vector<std::string> scan;
   std::vector<std::string> forbid;
 };
@@ -56,7 +64,9 @@ bool parse_arguments(std::span<char*> arguments, Arguments& out) {
       {"--health", &out.health},
       {"--expect", &out.expect},
       {"--manifest", &out.manifest},
-      {"--control-manifest", &out.control_manifest}};
+      {"--control-manifest", &out.control_manifest},
+      {"--report", &out.report},
+      {"--raw-capture", &out.raw_capture}};
   for (std::size_t index = 1; index < arguments.size(); index += 2) {
     const std::string_view name{arguments[index]};
     if (index + 1 >= arguments.size()) {
@@ -87,7 +97,8 @@ bool parse_arguments(std::span<char*> arguments, Arguments& out) {
 }
 
 /// Reads a file into `into` and records it for the privacy scan.
-bool load(agentforge::sensor::lab::LabInputs& inputs, const std::string& path, std::string& into) {
+template <typename Inputs>
+bool load(Inputs& inputs, const std::string& path, std::string& into) {
   auto text = read_file(path);
   if (!text) {
     std::cerr << "forge_sensor_lab_check: cannot read " << path << "\n";
@@ -96,6 +107,80 @@ bool load(agentforge::sensor::lab::LabInputs& inputs, const std::string& path, s
   into = std::move(*text);
   inputs.scanned.emplace_back(path, into);
   return true;
+}
+
+/// Reads a file that the sensor did not write (a workload manifest): it is not scanned.
+bool load_unscanned(const std::string& path, std::string& into) {
+  auto text = read_file(path);
+  if (!text) {
+    std::cerr << "forge_sensor_lab_check: cannot read " << path << "\n";
+    return false;
+  }
+  into = std::move(*text);
+  return true;
+}
+
+/// Loads the inputs of a Phase 1C file and network run. Returns false (after printing why) on
+/// an input error.
+bool load_file_net_inputs(const Arguments& arguments,
+                          agentforge::sensor::lab::FileNetInputs& inputs) {
+  inputs.forbidden_markers = arguments.forbid;
+  std::string expect_text;
+  if (arguments.report.empty() || arguments.manifest.empty()) {
+    std::cerr << "forge_sensor_lab_check: file-net modes need --report and --manifest\n";
+    return false;
+  }
+  if (!load(inputs, arguments.summary, inputs.summary_text) ||
+      !load(inputs, arguments.events, inputs.events_text) ||
+      !load(inputs, arguments.health, inputs.health_text) ||
+      !load(inputs, arguments.report, inputs.report_text) ||
+      !load_unscanned(arguments.expect, expect_text) ||
+      !load_unscanned(arguments.manifest, inputs.manifest_text)) {
+    return false;
+  }
+  auto expectations = agentforge::sensor::lab::parse_file_net_expectations(expect_text);
+  if (!expectations) {
+    std::cerr << "forge_sensor_lab_check: " << expectations.error().message << "\n";
+    return false;
+  }
+  inputs.expectations = expectations.value();
+  if (!arguments.control_manifest.empty()) {
+    std::string text;
+    if (!load_unscanned(arguments.control_manifest, text)) {
+      return false;
+    }
+    inputs.control_manifest_text = std::move(text);
+  }
+  if (!arguments.raw_capture.empty()) {
+    std::string text;
+    if (!load(inputs, arguments.raw_capture, text)) {
+      return false;
+    }
+    inputs.raw_capture_text = std::move(text);
+  }
+  for (const auto& path : arguments.scan) {
+    std::string text;
+    if (!load(inputs, path, text)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+int report(const agentforge::sensor::lab::LabCheckResult& result, const std::string& mode) {
+  for (const auto& name : result.passed) {
+    std::cout << "PASS " << name << "\n";
+  }
+  for (const auto& name : result.notes) {
+    std::cout << "NOTE " << name << "\n";
+  }
+  for (const auto& name : result.failed) {
+    std::cout << "FAIL " << name << "\n";
+  }
+  std::cout << (result.ok() ? "LAB CHECK PASSED" : "LAB CHECK FAILED") << " ("
+            << result.passed.size() << " passed, " << result.failed.size() << " failed, "
+            << result.notes.size() << " notes, mode " << mode << ")\n";
+  return result.ok() ? 0 : 1;
 }
 
 /// Loads every input named by the arguments. Returns false (after printing why) on an input error.
@@ -149,22 +234,22 @@ bool load_inputs(const Arguments& arguments, agentforge::sensor::lab::LabInputs&
 int main(int argc, char** argv) {
   try {
     Arguments arguments;
-    agentforge::sensor::lab::LabInputs inputs;
-    if (!parse_arguments(std::span<char*>(argv, static_cast<std::size_t>(argc)), arguments) ||
-        !load_inputs(arguments, inputs)) {
+    if (!parse_arguments(std::span<char*>(argv, static_cast<std::size_t>(argc)), arguments)) {
       return 2;
     }
-    const auto result = agentforge::sensor::lab::check_lab_run(inputs);
-    for (const auto& name : result.passed) {
-      std::cout << "PASS " << name << "\n";
+    if (const auto mode = agentforge::sensor::lab::parse_file_net_mode(arguments.mode)) {
+      agentforge::sensor::lab::FileNetInputs inputs;
+      inputs.mode = *mode;
+      if (!load_file_net_inputs(arguments, inputs)) {
+        return 2;
+      }
+      return report(agentforge::sensor::lab::check_file_net_run(inputs), arguments.mode);
     }
-    for (const auto& name : result.failed) {
-      std::cout << "FAIL " << name << "\n";
+    agentforge::sensor::lab::LabInputs inputs;
+    if (!load_inputs(arguments, inputs)) {
+      return 2;
     }
-    std::cout << (result.ok() ? "LAB CHECK PASSED" : "LAB CHECK FAILED") << " ("
-              << result.passed.size() << " passed, " << result.failed.size() << " failed, mode "
-              << arguments.mode << ")\n";
-    return result.ok() ? 0 : 1;
+    return report(agentforge::sensor::lab::check_lab_run(inputs), arguments.mode);
   } catch (const std::exception& error) {
     std::cerr << "forge_sensor_lab_check: " << error.what() << "\n";
     return 2;

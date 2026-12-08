@@ -364,6 +364,41 @@ sudo bpftool map show | grep -c ' name af_'     # expect 0
 
 Exit the shell in terminal 2 (`exit`), which ends the `af-demo` scope. Paste both terminals' output back into the session: Claude Code records your participation as an owner demonstration, separate from the automated run evidence, with the commit SHA and the observed values.
 
+### 9.9 ForgeSensor file and network runs and the three-terminal demonstration (Phase 1C)
+
+The automated live runs (`file-net`, its repeat, `file-net-overflow`, `file-net-timing`, and the Phase 1B `smoke` regression) and their pass criteria are in [docs/operations/linux-validation.md section 11.7](docs/operations/linux-validation.md#117-phase-1c-live-runs-authorized-lab-only). Nothing of 1C is loaded into the lab kernel before the hooks and fields of [ADR-0015](docs/adr/ADR-0015-file-and-network-metadata-hooks.md) are approved.
+
+The **owner demonstration** shows ForgeSensor's own C++ engine printing live kernel file and network events while you run ordinary commands. It needs three SSH terminals on the Mac. Everything runs as your non-root user except the one `sudo setpriv` loader command and the read-only `bpftool` checks, where you type the password yourself.
+
+**Prepare (no privilege, loads nothing):**
+
+```bash
+ssh -t agentforge-lab
+cd ~/src/AgentForge
+bash native/forge-sensor/tests/lab/prepare-file-net-demo.sh --confirm-host agentforge-lab
+```
+
+The script creates `/run/user/<uid>/af-demo` with a synthetic directory (`root`, with `private` and `secret` below it), a page for the loopback HTTP server (`www`) and the redaction policy for that directory (`policy.json`), and prints every command below with the real paths filled in. Follow its output; this section explains what you will see.
+
+| Terminal | Role | What you do there |
+|---|---|---|
+| 2 | The observed workload: a shell in its own transient cgroup (`systemd-run --user --scope --unit=af-demo bash`) | Start it first; it writes its cgroup path to `af-demo/cgroup-path`. Later: file operations and `curl` |
+| 3 | Outside the observed cgroup | Start `python3 -m http.server 18080 --bind 127.0.0.1` in the background (the loopback HTTP server). Later: the negative test |
+| 1 | ForgeSensor | The `sudo -- setpriv ... forge_sensor_smoke --format pretty --file-hooks required --network-hooks required --redaction-policy ...` command; Ctrl-C to stop |
+
+What the lines in terminal 1 mean:
+
+- `EXEC` and `EXIT` as in Phase 1B. `OPEN`, `UNLINK` and `RENAME` lines carry the same `pid`, process start time and cgroup as the `EXEC` line of the command that made the call: that is the **process-to-file correlation**. An operation of the shell itself (a redirection such as `echo hello > file`) carries the shell's PID and has no `EXEC` line, because the shell was started before the sensor.
+- `path="..."` is the path as the process asked for it, after the policy: in clear under `af-demo/root`, cut to `.../root/private/<redacted>` under `private`, absent under `secret` (the event is dropped and counted), and `<redacted>` everywhere else. Every command also opens its libraries; those lines show `path="<redacted>"`. `result=ok` or the errno name (`ENOENT` for the missing file): **failed operations** are reported like successful ones.
+- `TCP_CONNECT`, `TCP_ESTABLISHED` and `TCP_CLOSE` for each `curl`, with the source and destination address and port, `scope=loopback`, the state change, and one `socket=` number per connection. All three carry curl's PID although the later two can run in an interrupt: the process comes from the socket map (`by=socket_map`), which is the **process-to-network correlation**. A connection to the closed port shows `TCP_CONNECT` and `TCP_CLOSE` without `TCP_ESTABLISHED`.
+- The `Authorization` header you pass to `curl`, the URL, the response and the content of the files never appear: the sensor reads no argument, payload or content.
+- Terminal 3 is the **negative test**: its file operations and its `curl` produce no line in terminal 1, and neither does the HTTP server's side of the connections. The kernel only counts them as filtered.
+- `af_lab_workload --time-opens 20000` in terminal 2 makes 20000 opens. If the ring buffer fills while the terminal prints, the lost records are counted in the kernel (`rb_reserve_failed`), the health line turns `degraded:source_loss` and the final reconciliation still holds: **loss accounting**. Zero loss is an equally valid outcome.
+
+**Stop and verify (terminal 1):** press Ctrl-C. The sensor detaches and prints its final health: the kernel counters of the process, file and network groups, `dropped_by_policy`, the reconciliation lines and the BPF descriptors left in the process (0). The script's output gives the `grep` commands that show the token and the redacted names are in no sensor output, and the two `bpftool` commands that show nothing stayed loaded (expect 0 and 0).
+
+Clean up as the script says (stop the HTTP server, leave the scope, `prepare-file-net-demo.sh --clean`). Paste the terminals' output back into the session: Claude Code records it as an owner demonstration, separate from the automated run evidence, with the commit SHA and the observed values.
+
 ## 10. Local-to-Linux workflow
 
 Git is the only synchronization mechanism between the Mac and the lab. The guest holds **no GitHub credential**: the Mac pushes the exact commit over the existing SSH alias into a bare repository in the guest, `~/src/AgentForge.git`. The lab checkout `~/src/AgentForge` fetches from that bare repository (owner decision 3, DEC-0B-04).

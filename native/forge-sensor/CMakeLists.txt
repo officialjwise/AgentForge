@@ -9,16 +9,21 @@ find_package(Threads REQUIRED)
 
 add_library(
   agentforge_sensor STATIC
+  src/address_scope.cpp
   src/clock.cpp
   src/config.cpp
+  src/coverage_report.cpp
   src/event.cpp
   src/event_sink.cpp
+  src/file_net_normalizer.cpp
   src/fixture_loader.cpp
   src/health.cpp
   src/ids.cpp
+  src/kernel_names.cpp
   src/normalized_event.cpp
   src/normalizer.cpp
   src/pipeline.cpp
+  src/redaction.cpp
   src/sequence.cpp
   src/wire_parser.cpp)
 add_library(agentforge::sensor ALIAS agentforge_sensor)
@@ -48,20 +53,27 @@ add_executable(
   forge_sensor_tests
   tests/event_contract_test.cpp
   tests/fixture_loader_test.cpp
+  tests/unit/address_scope_test.cpp
   tests/unit/bounded_queue_test.cpp
   tests/unit/clock_test.cpp
   tests/unit/config_test.cpp
+  tests/unit/coverage_report_test.cpp
+  tests/unit/file_net_normalizer_test.cpp
   tests/unit/health_test.cpp
   tests/unit/ids_test.cpp
   tests/unit/mock_event_source_test.cpp
   tests/unit/normalizer_test.cpp
   tests/unit/pipeline_test.cpp
   tests/unit/privacy_test.cpp
+  tests/unit/redaction_test.cpp
   tests/unit/result_test.cpp
   tests/unit/sequence_test.cpp
   tests/unit/sink_test.cpp
   tests/unit/wire_parser_test.cpp
   tests/unit/lab_check_test.cpp
+  tests/unit/lab_check_file_net_test.cpp
+  tests/unit/lab_tools_test.cpp
+  tests/unit/live_kernel_records_test.cpp
   tests/property/sensor_property_test.cpp
   $<TARGET_OBJECTS:forge_sensor_wire_layout_c>)
 target_include_directories(forge_sensor_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
@@ -114,8 +126,9 @@ endif()
 
 add_subdirectory(fuzz)
 
-# Phase 1B lab checker: portable (it only reads files), so its tests run everywhere.
-add_library(agentforge_sensor_labcheck STATIC tools/lab_check.cpp)
+# Lab checker (Phase 1B, 1C) and the portable parts of the lab harness: they only read text and
+# wrap portable interfaces, so their tests run everywhere.
+add_library(agentforge_sensor_labcheck STATIC tools/lab_check.cpp tools/lab_check_file_net.cpp tools/lab_tools.cpp)
 add_library(agentforge::sensor_labcheck ALIAS agentforge_sensor_labcheck)
 target_include_directories(agentforge_sensor_labcheck PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/tools>")
 target_link_libraries(

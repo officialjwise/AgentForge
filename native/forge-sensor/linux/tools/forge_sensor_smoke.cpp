@@ -1,8 +1,14 @@
-// forge_sensor_smoke: Phase 1B lab harness and owner demonstration tool (Linux only).
+// forge_sensor_smoke: lab harness and owner demonstration tool (Linux only; Phase 1B, 1C).
 //
 // Loads the ForgeSensor process programs through LibbpfProcessSource, runs the 1A pipeline
 // (parser, normalizer with the static cgroup resolver, sequencer, bounded queue, sink) with the
 // Linux clock, and stops on SIGINT, SIGTERM or the duration limit, detaching everything.
+//
+// Phase 1C: --file-hooks and --network-hooks load the file and network programs too (both are
+// off by default, which is the Phase 1B behavior). Every requested path goes through the
+// redaction policy of --redaction-policy; without one every path is written as "<redacted>".
+// --raw-capture-out keeps a bounded number of raw kernel records of a synthetic workload for
+// parser regression tests (DEC-1C-06, DEC-1C-16); see tools/lab_tools.hpp for what is kept.
 //
 // It is meant to run only inside the authorized validation lab, through the narrow privileged
 // command of native/forge-sensor/tests/lab/run-exec-exit-smoke.sh or docs/operations/
@@ -50,6 +56,8 @@
 #include <unistd.h>
 
 #include "agentforge/sensor/clock.hpp"
+#include "agentforge/sensor/config.hpp"
+#include "agentforge/sensor/coverage_report.hpp"
 #include "agentforge/sensor/event_sink.hpp"
 #include "agentforge/sensor/health.hpp"
 #include "agentforge/sensor/health_reporter.hpp"
@@ -58,7 +66,9 @@
 #include "agentforge/sensor/linux/linux_clock.hpp"
 #include "agentforge/sensor/normalizer.hpp"
 #include "agentforge/sensor/pipeline.hpp"
+#include "agentforge/sensor/redaction.hpp"
 #include "agentforge/sensor/workload_resolver.hpp"
+#include "lab_tools.hpp"
 
 #ifndef AGENTFORGE_BPFTOOL_VERSION
 #define AGENTFORGE_BPFTOOL_VERSION "unknown"
@@ -103,6 +113,17 @@ struct Options {
   std::chrono::milliseconds health_interval{1000};
   bool allow_sys_admin{false};
   bool probe_role_given{false};
+  // Phase 1C.
+  HookGroupMode file_group{HookGroupMode::off};
+  HookGroupMode network_group{HookGroupMode::off};
+  FileOpenMode file_open_mode{FileOpenMode::all};
+  std::optional<std::filesystem::path> redaction_policy;
+  std::optional<std::filesystem::path> raw_capture_out;
+  std::size_t raw_capture_max{64};
+
+  [[nodiscard]] bool groups_on() const noexcept {
+    return file_group != HookGroupMode::off || network_group != HookGroupMode::off;
+  }
 };
 
 void usage(std::ostream& out) {
@@ -114,6 +135,9 @@ void usage(std::ostream& out) {
          "         [--lock-file <file>] [--duration-s <1..3600>] [--ring-bytes <n>]\n"
          "         [--pause-consumer-ms <0..60000>] [--health-interval-ms <100..60000>]\n"
          "         [--probe-object <file.bpf.o> (--probe-required | --probe-optional)]\n"
+         "         [--file-hooks off|optional|required] [--network-hooks off|optional|required]\n"
+         "         [--file-open-mode all|write_intent_only] [--redaction-policy <file>]\n"
+         "         [--raw-capture-out <file> [--raw-capture-max <1..256>]]\n"
          "         [--allow-sys-admin]\n"
          "Lab only (agentforge-lab). Needs CAP_BPF and CAP_PERFMON; refuses root and "
          "CAP_SYS_ADMIN.\n";
@@ -178,7 +202,7 @@ enum class Parsed : std::uint8_t { not_mine, ok, error };
 
 Parsed parse_path_option(std::string_view name, ArgumentCursor& cursor, Options& options) {
   using PathMember = std::optional<std::filesystem::path> Options::*;
-  static constexpr std::array<std::pair<std::string_view, PathMember>, 7> kPathOptions{{
+  static constexpr std::array<std::pair<std::string_view, PathMember>, 9> kPathOptions{{
       {"--events-out", &Options::events_out},
       {"--health-out", &Options::health_out},
       {"--report-out", &Options::report_out},
@@ -186,6 +210,8 @@ Parsed parse_path_option(std::string_view name, ArgumentCursor& cursor, Options&
       {"--ready-file", &Options::ready_file},
       {"--lock-file", &Options::lock_file},
       {"--probe-object", &Options::probe_object},
+      {"--redaction-policy", &Options::redaction_policy},
+      {"--raw-capture-out", &Options::raw_capture_out},
   }};
   for (const auto& [option, member] : kPathOptions) {
     if (name == option) {
@@ -207,7 +233,7 @@ struct NumberOption {
   void (*apply)(Options&, std::uint64_t);
 };
 
-constexpr std::array<NumberOption, 5> kNumberOptions{{
+constexpr std::array<NumberOption, 6> kNumberOptions{{
     {"--cgroup-id", 1, UINT64_MAX,
      [](Options& options, std::uint64_t number) { options.cgroups.push_back(CgroupId{number}); }},
     {"--duration-s", 1, 3600,
@@ -225,6 +251,10 @@ constexpr std::array<NumberOption, 5> kNumberOptions{{
     {"--health-interval-ms", 100, 60000,
      [](Options& options, std::uint64_t number) {
        options.health_interval = std::chrono::milliseconds{number};
+     }},
+    {"--raw-capture-max", 1, lab::kRawCaptureLimit,
+     [](Options& options, std::uint64_t number) {
+       options.raw_capture_max = static_cast<std::size_t>(number);
      }},
 }};
 
@@ -268,6 +298,33 @@ Parsed parse_text_option(std::string_view name, ArgumentCursor& cursor, Options&
   return Parsed::ok;
 }
 
+// Phase 1C: which hook groups to load and which opens the file programs report.
+Parsed parse_group_option(std::string_view name, ArgumentCursor& cursor, Options& options) {
+  if (name != "--file-hooks" && name != "--network-hooks" && name != "--file-open-mode") {
+    return Parsed::not_mine;
+  }
+  const auto text = cursor.value(name);
+  if (!text.has_value()) {
+    return Parsed::error;
+  }
+  if (name == "--file-open-mode") {
+    const auto mode = parse_file_open_mode(*text);
+    if (!mode.has_value()) {
+      std::cerr << "forge_sensor_smoke: --file-open-mode is all or write_intent_only\n";
+      return Parsed::error;
+    }
+    options.file_open_mode = *mode;
+    return Parsed::ok;
+  }
+  const auto mode = parse_hook_group_mode(*text);
+  if (!mode.has_value()) {
+    std::cerr << "forge_sensor_smoke: " << name << " is off, optional or required\n";
+    return Parsed::error;
+  }
+  (name == "--file-hooks" ? options.file_group : options.network_group) = *mode;
+  return Parsed::ok;
+}
+
 Parsed parse_flag_option(std::string_view name, Options& options) {
   if (name == "--synthetic-workload") {
     options.synthetic_workload = true;
@@ -305,6 +362,13 @@ bool valid_options(const Options& options) {
                  "--summary-out\n";
     return false;
   }
+  // The capture is for records of an authorized synthetic workload only (DEC-1C-16).
+  if (options.raw_capture_out.has_value() &&
+      (!options.workload_id.has_value() || !options.synthetic_workload)) {
+    std::cerr << "forge_sensor_smoke: --raw-capture-out needs --workload-id and "
+                 "--synthetic-workload\n";
+    return false;
+  }
   return true;
 }
 
@@ -316,6 +380,9 @@ std::optional<Options> parse_options(std::span<char*> arguments) {
     Parsed parsed = parse_flag_option(name, options);
     if (parsed == Parsed::not_mine) {
       parsed = parse_text_option(name, cursor, options);
+    }
+    if (parsed == Parsed::not_mine) {
+      parsed = parse_group_option(name, cursor, options);
     }
     if (parsed == Parsed::not_mine) {
       parsed = parse_number_option(name, cursor, options);
@@ -403,14 +470,6 @@ std::size_t open_bpf_descriptors() {
   return count;
 }
 
-std::string decode_wait_status(std::int32_t raw) {
-  const auto status = static_cast<std::uint32_t>(raw);
-  if ((status & 0x7fU) == 0) {
-    return "exited(" + std::to_string((status >> 8U) & 0xffU) + ")";
-  }
-  return "signaled(" + std::to_string(status & 0x7fU) + ((status & 0x80U) != 0 ? ",core)" : ")");
-}
-
 // Delays the first poll, so that the kernel ring buffer fills (lab overflow runs only).
 class PausedFirstPollSource final : public EventSource {
  public:
@@ -438,6 +497,12 @@ class PausedFirstPollSource final : public EventSource {
   [[nodiscard]] std::optional<KernelCounters> kernel_counters() const noexcept override {
     return inner_.kernel_counters();
   }
+  [[nodiscard]] std::optional<KernelGroupCounters> kernel_group_counters() const noexcept override {
+    return inner_.kernel_group_counters();
+  }
+  [[nodiscard]] std::optional<CoverageReport> coverage() const override {
+    return inner_.coverage();
+  }
 
  private:
   EventSource& inner_;
@@ -451,27 +516,7 @@ class PrettySink final : public EventSink {
  public:
   Result<SinkAck> submit(std::span<const NormalizedEvent> events) override {
     for (const auto& normalized : events) {
-      const ProcessEventV1& event = normalized.event;
-      std::ostringstream line;
-      line << '[' << to_string(event.source_kind) << "] #" << event.sequence << ' '
-           << (event.event_type == EventType::process_exec ? "EXEC" : "EXIT")
-           << " pid=" << event.process.pid;
-      if (event.parent.has_value()) {
-        line << " ppid=" << event.parent->pid;
-      } else {
-        line << " ppid=?";
-      }
-      line << " uid=" << event.process.uid << " comm=" << event.process.comm.value_or("?");
-      if (event.exit_code.has_value()) {
-        line << " status=" << decode_wait_status(*event.exit_code);
-      }
-      line << " cgroup=" << (event.cgroup_id.has_value() ? to_decimal(*event.cgroup_id) : "?")
-           << " start_ns=" << event.process.start_time_ns << " mono_ns=" << event.monotonic_ns
-           << " utc=" << event.observed_time_utc.value_or("unknown");
-      if (normalized.time_uncertainty_ns.has_value()) {
-        line << " (+/-" << (*normalized.time_uncertainty_ns / 1000) << "us)";
-      }
-      std::cout << line.str() << '\n';
+      std::cout << lab::pretty_event_line(normalized) << '\n';
     }
     std::cout.flush();
     return Result<SinkAck>::success(SinkAck{events.size()});
@@ -488,12 +533,13 @@ class PrettyHealthReporter final : public HealthReporter {
   void report(const HealthSnapshot& snapshot) noexcept override {
     try {
       const std::lock_guard lock(mutex_);
-      const bool changed =
-          snapshot.kernel_counters != last_kernel_ || snapshot.state != last_state_;
+      const bool changed = snapshot.kernel_counters != last_kernel_ ||
+                           snapshot.kernel_groups != last_groups_ || snapshot.state != last_state_;
       if (!changed) {
         return;
       }
       last_kernel_ = snapshot.kernel_counters;
+      last_groups_ = snapshot.kernel_groups;
       last_state_ = snapshot.state;
       std::ostringstream line;
       line << "  health: state=" << to_string(snapshot.state);
@@ -506,7 +552,19 @@ class PrettyHealthReporter final : public HealthReporter {
              << " thread_exits_ignored=" << k.thread_exits_ignored << " emitted=" << k.emitted
              << " rb_reserve_failed=" << k.rb_reserve_failed << " read_errors=" << k.read_errors;
       }
+      if (snapshot.kernel_groups.has_value() && snapshot.kernel_groups->file.has_value()) {
+        const auto& f = *snapshot.kernel_groups->file;
+        line << " | file calls=" << f.exit_seen << " filtered=" << f.exit_filtered
+             << " emitted=" << f.emitted << " rb_reserve_failed=" << f.rb_reserve_failed;
+      }
+      if (snapshot.kernel_groups.has_value() && snapshot.kernel_groups->network.has_value()) {
+        const auto& n = *snapshot.kernel_groups->network;
+        line << " | tcp transitions=" << n.seen << " filtered=" << n.filtered
+             << " unattributed=" << n.unattributed_transitions << " emitted=" << n.emitted
+             << " rb_reserve_failed=" << n.rb_reserve_failed;
+      }
       line << " | received=" << snapshot.counters.source.received
+           << " dropped_by_policy=" << snapshot.counters.normalizer.dropped_by_policy
            << " sequenced=" << snapshot.counters.sequenced
            << " sink_accepted=" << snapshot.counters.sink.accepted;
       std::cerr << line.str() << '\n';
@@ -518,6 +576,7 @@ class PrettyHealthReporter final : public HealthReporter {
  private:
   std::mutex mutex_;
   std::optional<KernelCounters> last_kernel_;
+  std::optional<KernelGroupCounters> last_groups_;
   std::optional<HealthState> last_state_;
 };
 
@@ -668,11 +727,40 @@ struct StartView {
   SourceKind source_kind;
   std::vector<HookReport> hooks;
   std::optional<std::string> error;  // empty when the start succeeded
+  // Phase 1C: what the source observes, and the version of the redaction policy in force.
+  std::optional<CoverageReport> coverage;
+  std::string redaction_policy_version;
 };
+
+json coverage_json(const std::optional<CoverageReport>& coverage) {
+  if (!coverage.has_value()) {
+    return nullptr;
+  }
+  json parsed = json::parse(to_json(*coverage), nullptr, false);
+  return parsed.is_discarded() ? json(nullptr) : parsed;
+}
+
+json hook_groups_json(const Options& options) {
+  return {{"file", to_string(options.file_group)}, {"network", to_string(options.network_group)}};
+}
+
+// Null unless the file group is configured: only file events carry a path.
+json policy_version_json(const StartView& view) {
+  return view.options->file_group != HookGroupMode::off ? json(view.redaction_policy_version)
+                                                        : json(nullptr);
+}
+
+json map_types_json(const Options& options) {
+  json types = json::array({"ringbuf", "hash", "percpu_array"});
+  if (options.groups_on()) {
+    types.push_back("lru_hash");
+  }
+  return types;
+}
 
 json capability_report(const StartView& view) {
   return {{"schema", kCapabilityReportSchema},
-          {"schema_version", "1.0"},
+          {"schema_version", "1.1"},
           {"collector_id", view.options->collector_id},
           {"generated_by", "forge_sensor_smoke"},
           {"host_confirmed", true},
@@ -682,14 +770,34 @@ json capability_report(const StartView& view) {
           {"btf_present", ::access("/sys/kernel/btf/vmlinux", R_OK) == 0},
           {"source_kind", to_string(view.source_kind)},
           {"hooks", hooks_json(view.hooks)},
-          {"map_types", json::array({"ringbuf", "hash", "percpu_array"})},
+          {"map_types", map_types_json(*view.options)},
           {"ring_buffer_bytes", view.options->ring_bytes},
           {"cgroup_allowlist_size", view.options->cgroups.size()},
           {"capabilities", capabilities_json(*view.caps)},
           {"libbpf_version", LibbpfProcessSource::libbpf_version()},
           {"skeleton_bpftool_version", AGENTFORGE_BPFTOOL_VERSION},
           {"start", view.error.has_value() ? "failed" : "ok"},
-          {"start_error", view.error.has_value() ? json(*view.error) : json(nullptr)}};
+          {"start_error", view.error.has_value() ? json(*view.error) : json(nullptr)},
+          {"coverage", coverage_json(view.coverage)},
+          {"hook_groups", hook_groups_json(*view.options)},
+          {"redaction_policy_version", policy_version_json(view)}};
+}
+
+void print_coverage(const std::optional<CoverageReport>& coverage) {
+  if (!coverage.has_value()) {
+    return;
+  }
+  std::cerr << "  observed operations (file_open_mode=" << to_string(coverage->file_open_mode)
+            << "):\n";
+  for (const auto& operation : coverage->operations) {
+    std::cerr << "    " << operation.operation << " via " << operation.via << ": "
+              << to_string(operation.status) << "\n";
+  }
+  std::cerr << "  never observed:";
+  for (const auto& name : coverage->not_observed) {
+    std::cerr << ' ' << name;
+  }
+  std::cerr << "\n";
 }
 
 void print_hooks(const std::vector<HookReport>& hooks) {
@@ -715,6 +823,8 @@ int report_start_failure(const StartView& view, const std::string& libbpf_log) {
                  {"result", "start_failed"},
                  {"error", view.error.value_or("")},
                  {"hooks", hooks_json(view.hooks)},
+                 {"hook_groups", hook_groups_json(*view.options)},
+                 {"coverage", coverage_json(view.coverage)},
                  {"bpf_descriptors_after_stop", open_bpf_descriptors()},
                  {"boot_id", view.boot_id.to_string()}};
     static_cast<void>(write_text_file(*view.options->summary_out, summary.dump() + "\n"));
@@ -729,7 +839,7 @@ void print_banner(const StartView& view, const std::string& host) {
               << " s\n";
     return;
   }
-  std::cerr << "ForgeSensor live kernel collection (Phase 1B lab demonstration)\n"
+  std::cerr << "ForgeSensor live kernel collection (lab demonstration)\n"
             << "  host=" << host << " kernel=" << view.kernel->release
             << " arch=" << view.kernel->machine << "\n  boot_id=" << view.boot_id.to_string()
             << "\n  source=" << to_string(view.source_kind)
@@ -740,6 +850,14 @@ void print_banner(const StartView& view, const std::string& host) {
   }
   std::cerr << "\n";
   print_hooks(view.hooks);
+  if (options.groups_on()) {
+    std::cerr << "  hook groups: file=" << to_string(options.file_group)
+              << " network=" << to_string(options.network_group) << "\n";
+    print_coverage(view.coverage);
+  }
+  if (options.file_group != HookGroupMode::off) {
+    std::cerr << "  path redaction policy: " << view.redaction_policy_version << "\n";
+  }
   std::cerr << "  Collecting for at most " << options.duration.count()
             << " s. Press Ctrl-C to stop and detach.\n";
 }
@@ -763,12 +881,20 @@ std::string wait_for_stop(const sigset_t& stop_signals, std::chrono::seconds dur
 struct FinalView {
   HealthSnapshot snapshot;
   std::optional<KernelCounters> kernel_counters;
+  std::optional<KernelGroupCounters> kernel_groups;
   std::uint64_t kernel_seq_gaps{0};
   std::uint64_t undelivered{0};
   std::size_t remaining_bpf_fds{0};
-  bool kernel_reconciles{false};
-  bool delivery_reconciles{false};
-  bool pipeline_reconciles{false};
+  lab::RunReconciliation reconciliation;
+};
+
+// What the raw record capture did, for the summary; nullopt when no capture was asked for.
+struct CaptureView {
+  std::size_t captured{0};
+  std::size_t max_records{0};
+  std::uint64_t not_eligible{0};
+  std::uint64_t over_limit{0};
+  std::uint64_t not_found{0};
 };
 
 FinalView final_view(const SensorPipeline& pipeline, const LibbpfProcessSource& kernel_source) {
@@ -778,19 +904,9 @@ FinalView final_view(const SensorPipeline& pipeline, const LibbpfProcessSource& 
   view.kernel_counters = kernel_source.kernel_counters();
   view.kernel_seq_gaps = kernel_source.kernel_seq_gaps();
   view.undelivered = kernel_source.undelivered_at_stop();
-  const StageCounters& stages = view.snapshot.counters;
-  view.kernel_reconciles = view.kernel_counters.has_value() && view.kernel_counters->reconciles();
-  view.delivery_reconciles = view.kernel_counters.has_value() &&
-                             view.kernel_counters->emitted == stages.source.received +
-                                                                  stages.source.malformed +
-                                                                  view.undelivered;
-  view.pipeline_reconciles =
-      stages.source.received == stages.parser.rejected + stages.parser.accepted &&
-      stages.parser.accepted ==
-          stages.normalizer.filtered + stages.normalizer.failed + stages.normalizer.normalized &&
-      stages.normalizer.normalized == stages.sequenced + stages.sequence_exhausted_drops &&
-      stages.queue.popped == stages.sink.submitted &&
-      stages.sink.submitted == stages.sink.accepted + stages.sink.rejected;
+  view.kernel_groups = kernel_source.kernel_group_counters();
+  view.reconciliation = lab::reconcile_run(view.kernel_counters, view.kernel_groups,
+                                           view.snapshot.counters, view.undelivered);
   return view;
 }
 
@@ -798,6 +914,7 @@ json pipeline_json(const StageCounters& stages) {
   return {{"parser_accepted", to_decimal(stages.parser.accepted)},
           {"parser_rejected", to_decimal(stages.parser.rejected)},
           {"filtered", to_decimal(stages.normalizer.filtered)},
+          {"dropped_by_policy", to_decimal(stages.normalizer.dropped_by_policy)},
           {"normalize_failed", to_decimal(stages.normalizer.failed)},
           {"sequenced", to_decimal(stages.sequenced)},
           {"queue_dropped", to_decimal(stages.queue.dropped_newest + stages.queue.dropped_oldest +
@@ -806,10 +923,42 @@ json pipeline_json(const StageCounters& stages) {
           {"sink_rejected", to_decimal(stages.sink.rejected)}};
 }
 
-json run_summary(const StartView& start, const FinalView& view, const std::string& stop_reason) {
+// A member of the final health record (contract JSON), so that the summary spells the group
+// counters and the coverage exactly as the health contract does. Null when not present.
+json health_member(const HealthSnapshot& snapshot, std::string_view key) {
+  const json health = json::parse(to_json_line(snapshot), nullptr, false);
+  if (!health.is_object()) {
+    return nullptr;
+  }
+  const auto found = health.find(key);
+  return found != health.end() ? *found : json(nullptr);
+}
+
+json capture_json(const std::optional<CaptureView>& capture) {
+  if (!capture.has_value()) {
+    return nullptr;
+  }
+  return {{"captured", capture->captured},
+          {"max_records", capture->max_records},
+          {"not_eligible", to_decimal(capture->not_eligible)},
+          {"over_limit", to_decimal(capture->over_limit)},
+          {"not_found", to_decimal(capture->not_found)}};
+}
+
+json reconciliation_json(const lab::RunReconciliation& reconciliation) {
+  return {{"kernel", reconciliation.process_group},
+          {"file_group", reconciliation.file_group},
+          {"network_group", reconciliation.network_group},
+          {"sequence_allocation", reconciliation.sequence_allocation},
+          {"kernel_to_userspace", reconciliation.kernel_to_userspace},
+          {"pipeline", reconciliation.pipeline}};
+}
+
+json run_summary(const StartView& start, const FinalView& view, const std::string& stop_reason,
+                 const std::optional<CaptureView>& capture) {
   const StageCounters& stages = view.snapshot.counters;
   json summary{{"schema", kSummarySchema},
-               {"schema_version", "1.0"},
+               {"schema_version", "1.1"},
                {"result", view.snapshot.error.has_value() ? "pipeline_failed" : "completed"},
                {"stop_reason", stop_reason},
                {"host_confirmed", true},
@@ -821,7 +970,12 @@ json run_summary(const StartView& start, const FinalView& view, const std::strin
                {"source_kind", to_string(view.snapshot.source_kind)},
                {"effective_capabilities", names_json(start.caps->effective)},
                {"hooks", hooks_json(start.hooks)},
+               {"hook_groups", hook_groups_json(*start.options)},
+               {"file_open_mode", to_string(start.options->file_open_mode)},
+               {"redaction_policy_version", policy_version_json(start)},
+               {"coverage", health_member(view.snapshot, "coverage")},
                {"kernel_counters", kernel_json(view.kernel_counters)},
+               {"kernel_groups", health_member(view.snapshot, "kernel_groups")},
                {"kernel_seq_gaps", to_decimal(view.kernel_seq_gaps)},
                {"undelivered_at_stop", to_decimal(view.undelivered)},
                {"source_counters",
@@ -834,10 +988,8 @@ json run_summary(const StartView& start, const FinalView& view, const std::strin
                                      : json(nullptr)},
                {"final_state", to_string(view.snapshot.state)},
                {"degraded_reasons", json::array()},
-               {"reconciliation",
-                {{"kernel", view.kernel_reconciles},
-                 {"kernel_to_userspace", view.delivery_reconciles},
-                 {"pipeline", view.pipeline_reconciles}}},
+               {"reconciliation", reconciliation_json(view.reconciliation)},
+               {"raw_capture", capture_json(capture)},
                {"bpf_descriptors_after_stop", view.remaining_bpf_fds},
                {"cgroup_allowlist", json::array()}};
   for (const auto reason : view.snapshot.degraded_reasons) {
@@ -860,14 +1012,64 @@ void print_final(const FinalView& view, const std::string& stop_reason) {
               << " emitted=" << kernel.emitted << " rb_reserve_failed=" << kernel.rb_reserve_failed
               << " read_errors=" << kernel.read_errors << "\n";
   }
+  if (view.kernel_groups.has_value() && view.kernel_groups->file.has_value()) {
+    const FileKernelCounters& file = *view.kernel_groups->file;
+    std::cerr << "  kernel file: enter_seen=" << file.enter_seen
+              << " enter_filtered=" << file.enter_filtered << " stored=" << file.stored
+              << " store_failed=" << file.store_failed << " exit_seen=" << file.exit_seen
+              << " exit_filtered=" << file.exit_filtered
+              << " exit_without_enter=" << file.exit_without_enter
+              << " skipped_by_mode=" << file.skipped_by_mode << " emitted=" << file.emitted
+              << " rb_reserve_failed=" << file.rb_reserve_failed
+              << " read_errors=" << file.read_errors << " compat_ignored=" << file.compat_ignored
+              << "\n";
+  }
+  if (view.kernel_groups.has_value() && view.kernel_groups->network.has_value()) {
+    const NetworkKernelCounters& network = *view.kernel_groups->network;
+    std::cerr << "  kernel network: seen=" << network.seen << " filtered=" << network.filtered
+              << " unattributed_transitions=" << network.unattributed_transitions
+              << " intermediate=" << network.intermediate << " emitted=" << network.emitted
+              << " rb_reserve_failed=" << network.rb_reserve_failed
+              << " track_failed=" << network.track_failed << " read_errors=" << network.read_errors
+              << "\n";
+  }
+  if (view.kernel_groups.has_value()) {
+    std::cerr << "  kernel shared: seq_allocated=" << view.kernel_groups->seq_allocated
+              << " recursion_misses=" << view.kernel_groups->recursion_misses << "\n";
+  }
+  const auto verdict = [](bool holds) { return holds ? "ok" : "MISMATCH"; };
+  const lab::RunReconciliation& reconciliation = view.reconciliation;
   std::cerr << "  userspace: received=" << stages.source.received
+            << " filtered=" << stages.normalizer.filtered
+            << " dropped_by_policy=" << stages.normalizer.dropped_by_policy
             << " sequenced=" << stages.sequenced << " sink_accepted=" << stages.sink.accepted
             << " kernel_seq_gaps=" << view.kernel_seq_gaps
             << " undelivered_at_stop=" << view.undelivered
             << " last_sequence=" << view.snapshot.last_sequence.value_or(0) << "\n"
-            << "  reconciliation: kernel=" << (view.kernel_reconciles ? "ok" : "MISMATCH")
-            << " kernel_to_userspace=" << (view.delivery_reconciles ? "ok" : "MISMATCH")
-            << " pipeline=" << (view.pipeline_reconciles ? "ok" : "MISMATCH") << "\n";
+            << "  reconciliation: kernel=" << verdict(reconciliation.process_group)
+            << " file_group=" << verdict(reconciliation.file_group)
+            << " network_group=" << verdict(reconciliation.network_group)
+            << " sequence_allocation=" << verdict(reconciliation.sequence_allocation)
+            << " kernel_to_userspace=" << verdict(reconciliation.kernel_to_userspace)
+            << " pipeline=" << verdict(reconciliation.pipeline) << "\n";
+}
+
+// The redaction policy of --redaction-policy, or the default that redacts every path. An invalid
+// policy is a usage error: the tool never starts with one (DEC-1C-14).
+std::optional<RedactionPolicy> lab_redaction_policy(const Options& options) {
+  if (!options.redaction_policy.has_value()) {
+    return redact_everything_policy();
+  }
+  auto loaded = load_redaction_policy(*options.redaction_policy);
+  if (!loaded.has_value()) {
+    for (const auto& error : loaded.error()) {
+      std::cerr << "forge_sensor_smoke: redaction policy: "
+                << (error.path.empty() ? "document" : error.path) << ": " << to_string(error.code)
+                << ": " << error.message << "\n";
+    }
+    return std::nullopt;
+  }
+  return std::move(loaded).value();
 }
 
 // Loads, collects until a stop signal or the duration limit, detaches and reconciles.
@@ -887,17 +1089,41 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
   }
   StaticWorkloadResolver resolver(mappings, options.cgroups);
   const std::string config_version = "lab-smoke-1";
-  ProcessNormalizer normalizer(clock, resolver, config_version);
+  auto policy = lab_redaction_policy(options);
+  if (!policy.has_value()) {
+    return kExitUsage;
+  }
+  const std::string policy_version = policy->policy_version;
+  // With both groups off the tool is the Phase 1B tool: the process normalizer alone.
+  ProcessNormalizer process_normalizer(clock, resolver, config_version);
+  FileNetNormalizer file_net_normalizer(clock, resolver, config_version, std::move(*policy));
+  Normalizer* normalizer = options.groups_on() ? static_cast<Normalizer*>(&file_net_normalizer)
+                                               : static_cast<Normalizer*>(&process_normalizer);
 
   LibbpfProcessSourceOptions source_options;
   source_options.ring_buffer_bytes = options.ring_bytes;
   source_options.probe_object = options.probe_object;
   source_options.probe_required = options.probe_required;
+  source_options.file_group = options.file_group;
+  source_options.network_group = options.network_group;
+  source_options.file_open_mode = options.file_open_mode;
   LibbpfProcessSource kernel_source(source_options);
   PausedFirstPollSource paused(kernel_source, options.pause_consumer);
-  EventSource& source = options.pause_consumer.count() > 0
-                            ? static_cast<EventSource&>(paused)
-                            : static_cast<EventSource&>(kernel_source);
+  EventSource* source = options.pause_consumer.count() > 0
+                            ? static_cast<EventSource*>(&paused)
+                            : static_cast<EventSource*>(&kernel_source);
+
+  // Bounded raw record capture (lab only): wraps the source and the normalizer.
+  std::optional<lab::RawCapture> capture;
+  std::optional<lab::CapturingSource> capturing_source;
+  std::optional<lab::CapturingNormalizer> capturing_normalizer;
+  if (options.raw_capture_out.has_value()) {
+    capture.emplace(options.raw_capture_max);
+    capturing_source.emplace(*source, *capture);
+    capturing_normalizer.emplace(*normalizer, *capture);
+    source = &*capturing_source;
+    normalizer = &*capturing_normalizer;
+  }
 
   Outputs outputs;
   if (!open_outputs(options, outputs)) {
@@ -911,7 +1137,7 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
   pipeline_options.source_options.cgroup_allowlist = options.cgroups;
   auto pipeline_result = SensorPipeline::create(
       pipeline_options,
-      SensorPipeline::Parts{source, normalizer, *outputs.sink, clock, *outputs.reporter});
+      SensorPipeline::Parts{*source, *normalizer, *outputs.sink, clock, *outputs.reporter});
   if (!pipeline_result.has_value()) {
     std::cerr << "forge_sensor_smoke: " << pipeline_result.error().message << "\n";
     return kExitUsage;
@@ -930,9 +1156,11 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
 
   const KernelIdentity kernel = kernel_identity();
   const auto started = pipeline.start();
-  StartView start{&options,        &caps,         &kernel,
-                  clock.boot_id(), source.kind(), source.capabilities().hooks,
-                  std::nullopt};
+  StartView start{&options,       &caps,
+                  &kernel,        clock.boot_id(),
+                  source->kind(), source->capabilities().hooks,
+                  std::nullopt,   source->coverage(),
+                  policy_version};
   if (!started.has_value()) {
     start.error = started.error().message;
   }
@@ -955,10 +1183,24 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
   pipeline.stop();  // stops the source: ring buffer freed, hooks detached, objects closed
   const FinalView view = final_view(pipeline, kernel_source);
 
-  bool ok = !view.snapshot.error.has_value() && view.remaining_bpf_fds == 0 &&
-            view.kernel_reconciles && view.delivery_reconciles && view.pipeline_reconciles;
+  bool ok =
+      !view.snapshot.error.has_value() && view.remaining_bpf_fds == 0 && view.reconciliation.ok();
+  std::optional<CaptureView> capture_view;
+  if (capture.has_value() && options.raw_capture_out.has_value()) {
+    capture_view = CaptureView{capture->captured(), capture->max_records(), capture->not_eligible(),
+                               capture->over_limit(), capture->not_found()};
+    if (!write_text_file(*options.raw_capture_out, capture->to_json_lines())) {
+      std::cerr << "forge_sensor_smoke: cannot write the raw capture\n";
+      ok = false;
+    }
+    // An eligible record that was not in the delivered batch is a harness error, never ignored.
+    ok = ok && capture->not_found() == 0;
+    std::cerr << "forge_sensor_smoke: raw capture: " << capture->captured() << " of at most "
+              << capture->max_records() << " records kept\n";
+  }
   if (options.summary_out.has_value() &&
-      !write_text_file(*options.summary_out, run_summary(start, view, stop_reason).dump() + "\n")) {
+      !write_text_file(*options.summary_out,
+                       run_summary(start, view, stop_reason, capture_view).dump() + "\n")) {
     std::cerr << "forge_sensor_smoke: cannot write the summary\n";
     ok = false;
   }

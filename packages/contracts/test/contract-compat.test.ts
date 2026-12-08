@@ -27,12 +27,22 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "cdbb61a5e6adc630f04b9f7da9e2490c4f55b0223421c365cfff9f49c93e623b",
   "sensor/released/health.v1.1.schema.json":
     "8efb2a51ab7c0a2bdbe12a12cbc848b545c11403772f1ac20ce888666470366f",
+  "sensor/released/health.v1.2.schema.json":
+    "8f3009d3528efbec468194573e906d2d90bbd19c804baa8bdb1d73216d66caf9",
   "sensor/released/capability-report.v1.0.schema.json":
     "c4b94c8105da68d9622614d78ca78cb22d6169664e4063d97d3a0591d6c8ebeb",
+  "sensor/released/capability-report.v1.1.schema.json":
+    "b4bdec73bd24f6265152b5142646434eefdfaf38952c512bfb0f50d03db5aab1",
   "sensor/released/process-event.v1.0.schema.json":
     "12abdd41f5d4516a3ac05e20e69c12cfa5eb41e1388a83b5d16b8f62a3c94aae",
   "sensor/released/process-event.v1.1.schema.json":
     "1289e47d350dc2c9852f1864bf84400e78569036a1ffb7e1f43ac0ae0e608dda",
+  "sensor/released/file-event.v1.0.schema.json":
+    "341d848bbeba0ddeaa8b3271a51cb6ed7fd5cd338f76866572bfd17c3e2de352",
+  "sensor/released/network-event.v1.0.schema.json":
+    "fdea27fa7704b35b76503219baafe20de3d915b6cbfcde0b811070fa9045ad76",
+  "sensor/released/redaction-policy.v1.0.schema.json":
+    "6ff75a415a95bf7ca3bf78f94044a8288df1a4c9a4c294e6d4e75e23b82912a7",
 };
 
 const schemasDir = fileURLToPath(new URL("../schemas", import.meta.url));
@@ -131,7 +141,14 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
   it("finds the schema files to check", () => {
     expect(
       currentSchemas().map((schema) => `${schema.area}/${schema.contract}.v${schema.major}`),
-    ).toEqual(["sensor/capability-report.v1", "sensor/health.v1", "sensor/process-event.v1"]);
+    ).toEqual([
+      "sensor/capability-report.v1",
+      "sensor/file-event.v1",
+      "sensor/health.v1",
+      "sensor/network-event.v1",
+      "sensor/process-event.v1",
+      "sensor/redaction-policy.v1",
+    ]);
   });
 
   it("pins every released snapshot, and none has changed", () => {
