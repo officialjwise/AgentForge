@@ -1,0 +1,24 @@
+{
+  "schema": "agentforge.sensor.lab_file_net_expectations",
+  "schema_version": "1.0",
+  "effective_capabilities": ["cap_perfmon", "cap_bpf"],
+  "hooks": [
+    "tp_btf/sched_process_exec",
+    "tp_btf/sched_process_exit",
+    "tp_btf/sys_enter",
+    "tp_btf/sys_exit",
+    "tp_btf/inet_sock_set_state"
+  ],
+  "not_observed": [
+    "file_content",
+    "file_read_write_data",
+    "path_resolution",
+    "compat_32bit_syscalls",
+    "tcp_inbound_accept",
+    "tcp_connect_errno",
+    "udp",
+    "packet_payloads",
+    "dns_names",
+    "http_metadata"
+  ]
+}

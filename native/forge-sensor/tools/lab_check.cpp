@@ -18,42 +18,19 @@
 
 #include <nlohmann/json.hpp>
 
+#include "lab_check_internal.hpp"
+
 namespace agentforge::sensor::lab {
 namespace {
 
-using json = nlohmann::json;
-
-template <typename Integer>
-std::optional<Integer> to_integer(std::string_view text) {
-  Integer value{};
-  const char* end = text.data() + text.size();
-  const auto [pointer, error] = std::from_chars(text.data(), end, value);
-  if (text.empty() || error != std::errc{} || pointer != end) {
-    return std::nullopt;
-  }
-  return value;
-}
-
-std::optional<std::uint64_t> decimal_field(const json& object, std::string_view key) {
-  const auto found = object.find(key);
-  if (found == object.end() || !found->is_string()) {
-    return std::nullopt;
-  }
-  return to_integer<std::uint64_t>(found->get<std::string>());
-}
-
-std::vector<std::string_view> lines_of(std::string_view text) {
-  std::vector<std::string_view> lines;
-  while (!text.empty()) {
-    const std::size_t end = text.find('\n');
-    const std::string_view line = text.substr(0, end);
-    if (!line.empty()) {
-      lines.push_back(line);
-    }
-    text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
-  }
-  return lines;
-}
+using detail::allowlist_of;
+using detail::Checker;
+using detail::decimal_field;
+using detail::hook_status;
+using detail::join;
+using detail::json;
+using detail::lines_of;
+using detail::to_integer;
 
 struct ParentRef {
   std::uint32_t pid{0};
@@ -120,39 +97,6 @@ std::optional<Event> parse_event(std::string_view line) {
   }
 }
 
-class Checker {
- public:
-  void expect(bool condition, const std::string& name, const std::string& detail = {}) {
-    if (condition) {
-      result_.passed.push_back(name);
-    } else {
-      result_.failed.push_back(detail.empty() ? name : name + ": " + detail);
-    }
-  }
-  [[nodiscard]] LabCheckResult result() const { return result_; }
-
- private:
-  LabCheckResult result_;
-};
-
-std::string join(const std::vector<std::string>& values) {
-  std::string text;
-  for (const auto& value : values) {
-    text += (text.empty() ? "" : ",") + value;
-  }
-  return text;
-}
-
-bool hook_status(const json& summary, std::string_view name, std::string_view status) {
-  const auto hooks = summary.find("hooks");
-  if (hooks == summary.end() || !hooks->is_array()) {
-    return false;
-  }
-  return std::any_of(hooks->begin(), hooks->end(), [&](const json& hook) {
-    return hook.value("name", "") == name && hook.value("status", "") == status;
-  });
-}
-
 bool probe_hook_failed(const json& summary, std::string_view role) {
   const auto hooks = summary.find("hooks");
   if (hooks == summary.end() || !hooks->is_array()) {
@@ -172,21 +116,6 @@ std::optional<std::int32_t> exited_code(std::int32_t raw) {
   return static_cast<std::int32_t>((status >> 8U) & 0xffU);
 }
 
-void check_privacy(Checker& check, const LabInputs& inputs) {
-  bool clean = true;
-  std::string where;
-  for (const auto& marker : inputs.forbidden_markers) {
-    for (const auto& [name, text] : inputs.scanned) {
-      if (!marker.empty() && text.find(marker) != std::string::npos) {
-        clean = false;
-        where += (where.empty() ? "" : ", ") + name;
-      }
-    }
-  }
-  check.expect(!inputs.forbidden_markers.empty(), "privacy markers were supplied");
-  check.expect(clean, "no argv or environment marker in any output", "found in " + where);
-}
-
 void check_health(Checker& check, const LabInputs& inputs, bool expect_degraded_source_loss,
                   bool expect_failed_state) {
   const auto lines = lines_of(inputs.health_text);
@@ -197,7 +126,7 @@ void check_health(Checker& check, const LabInputs& inputs, bool expect_degraded_
   for (const auto line : lines) {
     try {
       const json snapshot = json::parse(line);
-      all_valid = all_valid && snapshot.value("schema_version", "") == "1.1" &&
+      all_valid = all_valid && snapshot.value("schema_version", "") == "1.2" &&
                   snapshot.value("source_kind", "") == "live_kernel";
       any_kernel_counters = any_kernel_counters || snapshot.at("kernel_counters").is_object();
       any_failed = any_failed || snapshot.value("state", "") == "failed";
@@ -209,7 +138,7 @@ void check_health(Checker& check, const LabInputs& inputs, bool expect_degraded_
       all_valid = false;
     }
   }
-  check.expect(all_valid, "health lines are contract 1.1 and labeled live_kernel");
+  check.expect(all_valid, "health lines are contract 1.2 and labeled live_kernel");
   if (expect_failed_state) {
     check.expect(any_failed, "health reports the failed start");
   } else {
@@ -341,16 +270,6 @@ std::vector<Event> parse_events(std::string_view text, bool& all_parse) {
   return events;
 }
 
-std::set<std::uint64_t> allowlist_of(const json& summary) {
-  std::set<std::uint64_t> allowlist;
-  for (const auto& id : summary.value("cgroup_allowlist", std::vector<std::string>{})) {
-    if (const auto value = to_integer<std::uint64_t>(id)) {
-      allowlist.insert(*value);
-    }
-  }
-  return allowlist;
-}
-
 /// Result, labels, hooks, capabilities and reconciliation of a run that started.
 void check_completed_run(Checker& check, const json& summary, const LabInputs& inputs) {
   check.expect(summary.value("result", "") == "completed", "run completed",
@@ -371,6 +290,13 @@ void check_completed_run(Checker& check, const json& summary, const LabInputs& i
                "kernel to userspace reconciles (emitted = received + malformed + "
                "undelivered_at_stop)");
   check.expect(reconciliation.value("pipeline", false), "pipeline stage counters reconcile");
+  check.expect(reconciliation.value("file_group", false) &&
+                   reconciliation.value("network_group", false) &&
+                   reconciliation.value("sequence_allocation", false),
+               "hook group counters and the shared sequence allocation reconcile");
+  const json groups = summary.value("hook_groups", json::object());
+  check.expect(groups.value("file", "") == "off" && groups.value("network", "") == "off",
+               "the file and network hook groups are off in this process-only run");
 }
 
 /// Labels, sequence, scope and boot of every delivered event.
@@ -666,7 +592,8 @@ LabCheckResult check_lab_run(const LabInputs& inputs) {
   check.expect(descriptors != summary.end() && descriptors->is_number_unsigned() &&
                    descriptors->get<std::uint64_t>() == 0,
                "no BPF descriptor left in the loader after stop");
-  check_privacy(check, inputs);
+  detail::check_markers(check, inputs.forbidden_markers, inputs.scanned,
+                        "no argv or environment marker in any output");
   bool events_parse = true;
   const std::vector<Event> events = parse_events(inputs.events_text, events_parse);
 

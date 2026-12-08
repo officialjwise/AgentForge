@@ -71,6 +71,8 @@ add_executable(
   tests/unit/sink_test.cpp
   tests/unit/wire_parser_test.cpp
   tests/unit/lab_check_test.cpp
+  tests/unit/lab_check_file_net_test.cpp
+  tests/unit/lab_tools_test.cpp
   tests/property/sensor_property_test.cpp
   $<TARGET_OBJECTS:forge_sensor_wire_layout_c>)
 target_include_directories(forge_sensor_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
@@ -123,8 +125,9 @@ endif()
 
 add_subdirectory(fuzz)
 
-# Phase 1B lab checker: portable (it only reads files), so its tests run everywhere.
-add_library(agentforge_sensor_labcheck STATIC tools/lab_check.cpp)
+# Lab checker (Phase 1B, 1C) and the portable parts of the lab harness: they only read text and
+# wrap portable interfaces, so their tests run everywhere.
+add_library(agentforge_sensor_labcheck STATIC tools/lab_check.cpp tools/lab_check_file_net.cpp tools/lab_tools.cpp)
 add_library(agentforge::sensor_labcheck ALIAS agentforge_sensor_labcheck)
 target_include_directories(agentforge_sensor_labcheck PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/tools>")
 target_link_libraries(
