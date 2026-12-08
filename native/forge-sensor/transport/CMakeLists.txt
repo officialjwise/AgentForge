@@ -1,6 +1,6 @@
 # ForgeSensor transport (Phase 1D, ADR-0023): framing, protocol v1 messages, batching, reconnect
-# backoff and receiver-side stream tracking. Portable: no sockets, TLS sessions or OS headers here;
-# OpenSSL is used only for random identifiers in this library.
+# backoff, receiver-side stream tracking and the connection interfaces. Portable: no sockets, TLS
+# sessions or OS headers here; OpenSSL is used only for random identifiers in this library.
 
 find_package(OpenSSL REQUIRED)
 
@@ -8,6 +8,7 @@ add_library(
   agentforge_sensor_transport STATIC
   src/backoff.cpp
   src/batcher.cpp
+  src/connection.cpp
   src/frame.cpp
   src/protocol_v1.cpp
   src/stream_tracker.cpp)
@@ -23,18 +24,28 @@ target_link_libraries(
   PUBLIC agentforge::sensor OpenSSL::SSL OpenSSL::Crypto
   PRIVATE nlohmann_json::nlohmann_json agentforge::warnings agentforge::sanitizers)
 
+# In-memory connections with fault controls, for the sender and receiver session tests.
+add_library(agentforge_sensor_transport_testing STATIC testing/src/memory_connection.cpp)
+add_library(agentforge::sensor_transport_testing ALIAS agentforge_sensor_transport_testing)
+target_include_directories(agentforge_sensor_transport_testing
+                           PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/testing/include>")
+target_link_libraries(
+  agentforge_sensor_transport_testing
+  PUBLIC agentforge::sensor_transport
+  PRIVATE agentforge::warnings agentforge::sanitizers)
+
 add_executable(
   forge_sensor_transport_tests
   tests/backoff_test.cpp
   tests/batcher_test.cpp
   tests/contract_fixtures_test.cpp
   tests/frame_test.cpp
+  tests/memory_connection_test.cpp
   tests/protocol_v1_test.cpp
   tests/stream_tracker_test.cpp)
 target_link_libraries(
   forge_sensor_transport_tests
-  PRIVATE agentforge::sensor_transport
-          agentforge::sensor
+  PRIVATE agentforge::sensor_transport_testing
           nlohmann_json::nlohmann_json
           GTest::gtest_main
           agentforge::warnings
