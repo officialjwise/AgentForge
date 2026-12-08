@@ -49,7 +49,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0020](ADR-0020-compute-profiles-admission-and-execution-authority.md) | Compute profiles, admission and execution authority | Proposed (direction approved by the owner, DEC-PAM-14, DEC-PAM-25, DEC-PAM-26; acceptance pending; all values open) | 2026-12-08 | Phase 9C |
 | [ADR-0021](ADR-0021-sensor-placement-and-coverage-reporting.md) | Sensor placement and coverage reporting on managed workers | Proposed (direction approved by the owner, DEC-PAM-17; acceptance pending; depends on Phase 1D and OD-30) | 2026-12-08 | Phase 9C (after 1D, 2B, 2C) |
 | [ADR-0022](ADR-0022-provider-cost-attribution.md) | Provider cost attribution and reconciliation | Proposed (direction approved by the owner, DEC-PAM-18, DEC-PAM-33; acceptance pending; thresholds and prices open) | 2026-12-08 | Phase 9C, Phase 14C |
-| [ADR-0023](ADR-0023-sensor-transport-protocol-and-spool.md) | ForgeSensor transport protocol, durable encrypted spool and OpenSSL | Proposed (Phase 1D; decisions 1, 2 and 12 await the owner) | 2026-12-08 | Phase 1D |
+| [ADR-0023](ADR-0023-sensor-transport-protocol-and-spool.md) | ForgeSensor transport protocol, durable encrypted spool and OpenSSL | Proposed (Phase 1D; decisions 1, 2 and 12 approved by the owner, DEC-1D-05 to DEC-1D-07) | 2026-12-08 | Phase 1D |
 
 No ADR is Superseded, Deprecated or Rejected yet.
 

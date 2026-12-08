@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (2026-12-08). Decisions 1, 2 and 12 are presented to the owner before the transport, TLS and spool code is written (DEC-1D-01) |
+| Status | Proposed (2026-12-08). The owner approved decisions 1, 2 and 12 on 2026-12-08 before the transport, TLS and spool code was written (DEC-1D-05 to DEC-1D-07). Acceptance of the whole record is reviewed at the Phase 1D boundary with the live results |
 | Date | 2026-12-08 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 1D Claude Code session |
 | Finalize in | Phase 1D, before the components it governs are implemented; the live results are reviewed at the 1D boundary |
@@ -22,8 +22,8 @@ Facts checked on 2026-12-08:
 
 ## Decision
 
-1. **Protocol: a small versioned framed protocol over TLS 1.3 with mutual authentication, implemented with OpenSSL.** Frame: 4-byte big-endian payload length, 1-byte message type, payload; maximum frame 1 MiB, larger frames rejected before allocation. Messages `HELLO`, `HELLO_ACK`, `BATCH`, `ACK`, `HEARTBEAT`, `ERROR`, each a strict JSON object validated against a versioned schema in `packages/contracts/schemas/transport/`. Version negotiation in `HELLO`; an unknown major version is rejected with a typed error. The specification is `packages/contracts/transport/sensor-transport-v1.md`. *(Owner decision requested.)*
-2. **OpenSSL source: the vcpkg port at the pinned baseline (3.5.10) on the Mac, in the lab and in CI**, as a normal manifest dependency, recorded in ADR-0006, `THIRD_PARTY_NOTICES.md` and the `native` map of `scripts/license-policy.json`. One version everywhere; no reliance on the upstream-unsupported 3.0 line. Cost: the lab builds OpenSSL once at `VCPKG_MAX_CONCURRENCY=1` (vcpkg's binary cache keeps it afterwards); each CI cache key changes once. *(Owner decision requested; the prompt names the system package as the alternative.)*
+1. **Protocol: a small versioned framed protocol over TLS 1.3 with mutual authentication, implemented with OpenSSL.** Frame: 4-byte big-endian payload length, 1-byte message type, payload; maximum frame 1 MiB, larger frames rejected before allocation. Messages `HELLO`, `HELLO_ACK`, `BATCH`, `ACK`, `HEARTBEAT`, `ERROR`, each a strict JSON object validated against a versioned schema in `packages/contracts/schemas/transport/`. Version negotiation in `HELLO`; an unknown major version is rejected with a typed error. The specification is `packages/contracts/transport/sensor-transport-v1.md`. *(Approved by the owner, DEC-1D-05.)*
+2. **OpenSSL source: the vcpkg port at the pinned baseline (3.5.10) on the Mac, in the lab and in CI**, as a normal manifest dependency, recorded in ADR-0006, `THIRD_PARTY_NOTICES.md` and the `native` map of `scripts/license-policy.json`. One version everywhere; no reliance on the upstream-unsupported 3.0 line. Cost: the lab builds OpenSSL once at `VCPKG_MAX_CONCURRENCY=1` (vcpkg's binary cache keeps it afterwards); each CI cache key changes once. *(Approved by the owner, DEC-1D-06; the system package was the alternative.)*
 3. **TLS settings.** TLS 1.3 only (`SSL_CTX_set_min_proto_version` and max both `TLS1_3_VERSION`); peer verification always on (`SSL_VERIFY_PEER`, and `SSL_VERIFY_FAIL_IF_NO_PEER_CERT` on the receiver), never disabled, including in tests that expect success. The collector verifies the receiver against a configured CA file and an expected DNS or URI name (`SSL_set1_host` or `X509_VERIFY_PARAM`). The receiver verifies the client chain and maps the certificate's URI SAN `urn:agentforge:collector:<collector_id>` to an enrollment record; `HELLO.collector_id` must equal it. Certificates and keys are PEM files; key files broader than owner read and write (`0600`) stop the process at start. Session resumption tickets are disabled in v1 (simpler identity reasoning; measured later if handshake cost matters).
 4. **Delivery semantics: at least once, never "exactly once".** Dedupe key (`collector_id`, `boot_id`, `stream_epoch`, `sequence`); a batch is identified by a random 128-bit `batch_id` and its sequence range. `ACK.status` is `accepted`, `duplicate` or `rejected`; `ACK.durable` says whether the receiver has made the batch durable. **The collector trims a batch from its spool only after a durable `accepted` or `duplicate` ACK.** A non-durable ACK only advances the sender's in-flight window. `HELLO_ACK` reports the receiver's highest contiguous sequence per stream; the sender resumes after it and resends everything else that is not durably acknowledged, with the original batch identity.
 5. **Retry and failure.** Exponential backoff with full jitter, base 500 ms, factor 2, cap 30 s (configurable), tested with a fake clock. Retries only for transport failures. A `rejected` ACK with a non-retryable reason quarantines the batch (moved, counted, never resent automatically) and raises a health alert.
@@ -33,7 +33,7 @@ Facts checked on 2026-12-08:
 9. **Backpressure and loss.** The pipeline never waits on the network: the consumer writes batches to the spool and a separate sender thread drains it. When the spool budget would be exceeded, the new batch is dropped, a `loss_marker` lifecycle event (stage `spool`, sequence range, reason `spool_budget`) is persisted in place of it (its size is reserved inside the budget), and health becomes `degraded` with `spool_full`. Nothing blocks the kernel. This adds a stage and a reason; it does not change how kernel or queue loss is counted or reported (DEC-1C-31).
 10. **Lifecycle, heartbeats and trailing loss.** `sensor_start`, `sensor_stop`, `hook_status_change`, `config_loaded`, `loss_marker` and `heartbeat` are sequenced stream events. Each heartbeat (interval 1 to 60 s, default 10 s) carries the cumulative loss counters per stage, including the kernel's `rb_reserve_failed`, so trailing kernel loss is visible in the stream without the final summary (DC-SEN-023 acceptance item).
 11. **Integrity layers stay distinct.** TLS protects data in transit between authenticated endpoints; spool AEAD protects data at rest on the collector host against corruption and casual tampering by other users; signed batches and hash chains (Phase 2A and 2C) provide source authenticity and tamper evidence. None substitutes for another, and no document may describe one as another.
-12. **Process model in 1D (DC-SEN-018).** The collector remains one process: the loader holds CAP_BPF and CAP_PERFMON (ADR-0014) and also runs the spool and the TLS client. Splitting a privileged loader from an unprivileged processing and transport process is recorded as the recommended design for the long-running collector, deferred to its own slice (at the latest Phase 13), because it needs an authenticated local channel and a second process lifecycle that 1D does not need to prove delivery. *(Owner decision requested.)*
+12. **Process model in 1D (DC-SEN-018).** The collector remains one process: the loader holds CAP_BPF and CAP_PERFMON (ADR-0014) and also runs the spool and the TLS client. Splitting a privileged loader from an unprivileged processing and transport process is recorded as the recommended design for the long-running collector, deferred to its own slice (at the latest Phase 13), because it needs an authenticated local channel and a second process lifecycle that 1D does not need to prove delivery. *(Approved by the owner, DEC-1D-07; DC-SEN-018 stays open.)*
 13. **Not in 1D.** Batch signatures and hash chains (2A, 2C); the ingestion endpoint, vault and custody (2B); tenant assignment (2B, from the enrollment record, never from a payload); NATS, gRPC or HTTP stacks; KMS or hardware key storage; certificate issuance beyond test fixtures; any receiver other than a loopback test receiver; any system-service installation.
 
 ## Alternatives considered
@@ -68,13 +68,14 @@ Facts checked on 2026-12-08:
 - DC-SEN-018 privilege split; DC-SEN-019 memory hardening of the collector; production key custody (OD-07 family).
 - Session resumption and batch compression only with measurements.
 
-## Owner decisions pending
+## Owner decisions (2026-12-08)
 
-| Item | Recommendation |
-|---|---|
-| Decision 1, protocol | Framed protocol over TLS 1.3 with mutual authentication |
-| Decision 2, OpenSSL source | vcpkg 3.5.10 everywhere |
-| Decision 12, process model | One process in 1D; privilege split as its own later slice |
+| Item | Decision | Record |
+|---|---|---|
+| Decision 1, protocol | Framed protocol over TLS 1.3 with mutual authentication | DEC-1D-05 |
+| Decision 2, OpenSSL source | vcpkg 3.5.10 on the Mac, in the lab and in CI | DEC-1D-06 |
+| Decision 12, process model | One process in 1D; privilege split as its own later slice (DC-SEN-018 open) | DEC-1D-07 |
+| DC-SEN-023 ring sizes for measurement | 256 KiB (default, unchanged), 1 MiB and 4 MiB; measurement only | DEC-1D-08 |
 
 ## References
 
