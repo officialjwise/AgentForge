@@ -118,12 +118,17 @@ run_step() {
     step_met=0
     return 0
   fi
-  jq -c --arg kind "$kind" --arg dir "$run_dir" --arg status "$status" '
-    {kind: $kind, run_dir: $dir, step_exit: ($status | tonumber)} + . +
-    {loss_free: (.file_records_lost_in_kernel == 0 and .queue_dropped == 0 and .sink_rejected == 0)}
-    ' "$step" >>"$rows"
-  step_loss_free="$(jq -r 'if (.file_records_lost_in_kernel == 0 and .queue_dropped == 0 and
-    .sink_rejected == 0) then 1 else 0 end' "$step")"
+  # The counters are 64-bit decimal strings in capacity-step.json: compare them as numbers. A
+  # string compared with the number 0 is never equal, which marked every step lossy at 422ac47.
+  local loss_free_jq='(.file_records_lost_in_kernel | tonumber) == 0 and
+    (.kernel_seq_gaps | tonumber) == 0 and (.queue_dropped | tonumber) == 0 and
+    (.sink_rejected | tonumber) == 0 and
+    (.file_records_delivered | tonumber) == (.file_records_stored | tonumber)'
+  jq -c --arg kind "$kind" --arg dir "$run_dir" --arg status "$status" "
+    {kind: \$kind, run_dir: \$dir, step_exit: (\$status | tonumber)} + . +
+    {loss_free: ($loss_free_jq)}
+    " "$step" >>"$rows"
+  step_loss_free="$(jq -r "if ($loss_free_jq) then 1 else 0 end" "$step")"
   step_met="$(jq -r 'if (.workload_met_requested_rate // true) then 1 else 0 end' "$step")"
 }
 step_loss_free=0

@@ -483,6 +483,23 @@ A missing file or network event is not proof that nothing happened: the coverage
 
 Results of the runs at `d85dfbe` on 2026-12-08 (all PASS), the owner demonstration and the ring-buffer loss they measured (DC-SEN-023): [Phase 1C evidence](../evidence/phase-1c/README.md). Bursts of file calls overrun the default ring buffer on this guest; a run that loses records still passes when every loss is counted and reconciled, which shows loss accounting, not lossless collection.
 
+### 11.8 Phase 1D delivery-capacity sweep (authorized lab only, DC-SEN-023)
+
+Authorization: each sweep is a series of privileged loader runs with the Phase 1C privileges (CAP_BPF and CAP_PERFMON only); Daniel approves the sweep and types the sudo password himself. Measurement only (DEC-1C-31): no default changes. Ring sizes are limited to 256 KiB (the default), 1 MiB and 4 MiB (DEC-1D-08).
+
+```bash
+# Full sweep: json at the three ring sizes, pretty at the default ring; 30 s per paced step
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-capacity.sh --confirm-host agentforge-lab'
+# One step by hand
+ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab/run-file-net.sh --confirm-host agentforge-lab --mode file-net-capacity --rate 5000 --seconds 30 --ring-bytes 262144 --format json'
+```
+
+Each step is one `run-file-net.sh --mode file-net-capacity` run: the workload wrapper starts in its own transient cgroup, the loader attaches with both hook groups required, and `af_lab_workload --rate-opens <r> --seconds <s>` paces open and close pairs of one synthetic file (catch-up schedule; it reports the rate actually achieved and whether it met the request), or `--time-opens <n>` runs one unpaced burst. The harness samples the loader's CPU per thread from `/proc/<pid>/task/*/stat` (no privilege: the loader runs as the lab user) when the gate opens and two seconds after the workload ends, stops the loader and checks detach. `capacity-step.json` records offered opens, achieved rate, records stored, delivered and lost in the kernel (`rb_reserve_failed` of the file group), sequence gaps, queue and sink loss, reconciliation and CPU seconds per thread; from schema 1.1 it also records the loader's peak and current RSS and the guest's `MemAvailable` (from `/proc`, no privilege) at gate open and after the workload, and the detach counts before and after the run. A step is loss-free when kernel loss, sequence gaps, queue drops and sink rejections are all zero and every stored record was delivered; the counters are decimal strings and are compared as numbers (at `422ac47` the comparison was made against the number 0, which marked every step lossy and sent the bisection downward; fixed in the next commit). With `--format pretty` the event lines go to `events.pretty.txt` in the run directory (formatting cost, not terminal cost).
+
+`run-capacity.sh` raises the offered rate (default 1 000, 5 000, 20 000, 100 000 per second) until the first step with loss at any stage or with a rate the workload could not reach, bisects three times between the highest loss-free step and that step, then runs one burst of 20 000 opens. `sweep.json` lists every step. A step passes its checks when the loader stops cleanly, every reconciliation identity holds, the workload reported its count and no marker leaked; loss is the result being measured, not a failure.
+
+Limits of the method: the workload, the sensor and the consumer share the guest's two vCPUs; single runs without CPU isolation are indicative until the DC-SEN-020 benchmark method is in place; only file open records (360 bytes each) are offered.
+
 ### 11.5 Result categories reported separately
 
 | Category | Where it can run | What it proves |

@@ -306,6 +306,13 @@ thread_cpu() {
   done
 }
 
+# Loader memory (VmHWM and VmRSS in KiB, from /proc; no privilege needed) and guest
+# MemAvailable in KiB: "<key> <kib>" per line.
+memory_sample() {
+  awk '/^(VmHWM|VmRSS):/ { sub(":", "", $1); print $1, $2 }' "/proc/$1/status" 2>/dev/null || true
+  awk '/^MemAvailable:/ { print "MemAvailable", $2 }' /proc/meminfo
+}
+
 # 4. Watcher: once the loader reports ready, open the gate, wait for the workload, run the same
 #    workload outside the allowlisted cgroup (negative test), then stop the loader.
 watch_and_drive() {
@@ -318,7 +325,10 @@ watch_and_drive() {
   done
   loader_pid="$(sed -n 's/^pid=//p' "$ready")"
   log "loader attached (pid $loader_pid); opening the gate"
-  [[ "$mode" == "file-net-capacity" ]] && thread_cpu "$loader_pid" >"$run_dir/loader-cpu-start.txt"
+  if [[ "$mode" == "file-net-capacity" ]]; then
+    thread_cpu "$loader_pid" >"$run_dir/loader-cpu-start.txt"
+    memory_sample "$loader_pid" >"$run_dir/loader-mem-start.txt"
+  fi
   printf 'go\n' >"$gate"
   local wait_ticks=300
   [[ "$mode" == "file-net-capacity" ]] && wait_ticks=$(((seconds + 30) * 10))
@@ -330,6 +340,7 @@ watch_and_drive() {
   if [[ "$mode" == "file-net-capacity" ]]; then
     sleep 2 # let the consumer drain what the ring kept
     thread_cpu "$loader_pid" >"$run_dir/loader-cpu-end.txt"
+    memory_sample "$loader_pid" >"$run_dir/loader-mem-end.txt"
   elif [[ "$mode" == "file-net-timing" ]]; then
     log "timing the same calls outside the allowlisted cgroup"
     "$workload_bin" --root "$control_root" --time-opens "$time_opens" >"$timing_out_of_scope" ||
@@ -398,13 +409,20 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   ticks="$(getconf CLK_TCK)"
   jq -n --slurpfile workload "$workload_done" --slurpfile summary "$run_dir/summary.json" \
     --rawfile cpu_start "$run_dir/loader-cpu-start.txt" --rawfile cpu_end "$run_dir/loader-cpu-end.txt" \
+    --rawfile mem_start "$run_dir/loader-mem-start.txt" --rawfile mem_end "$run_dir/loader-mem-end.txt" \
+    --arg detach_ok "$detach_ok" --arg before "$before_progs $before_maps $before_links" \
+    --arg after "$after_progs $after_maps $after_links" \
     --arg ring "$ring_bytes" --arg format "$format" --arg rate "$rate" --arg seconds "$seconds" \
     --arg burst "$burst_opens" --arg ticks "$ticks" --arg commit "$commit" --arg kernel "$(uname -r)" '
     def cpu($text): [$text | split("\n")[] | select(length > 0) | split(" ") |
       {tid: .[0], comm: .[1], ticks: ((.[2] | tonumber) + (.[3] | tonumber))}];
-    ($summary[0]) as $s | ($workload[0]) as $w |
+    def mem($text): [$text | split("\n")[] | select(length > 0) | split(" ") |
+      {(.[0]): (.[1] | tonumber)}] | add // {};
+    def counts($text): $text | split(" ") | map(tonumber) |
+      {af_programs: .[0], af_maps: .[1], links_all: .[2]};
+    ($summary[0]) as $s | ($workload[0]) as $w | mem($mem_start) as $m0 | mem($mem_end) as $m1 |
     (cpu($cpu_start) | map({(.tid): .ticks}) | add // {}) as $a |
-    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.0", commit: $commit,
+    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.1", commit: $commit,
      kernel: $kernel, ring_bytes: ($ring | tonumber), format: $format,
      requested_rate_per_second: ($rate | tonumber), requested_seconds: ($seconds | tonumber),
      burst_opens: ($burst | tonumber),
@@ -417,7 +435,13 @@ if [[ "$mode" == "file-net-capacity" ]]; then
      sink_rejected: $s.pipeline.sink_rejected, received: $s.source_counters.received,
      reconciliation_ok: ([$s.reconciliation[]] | all),
      loader_cpu_seconds_by_thread_during_workload:
-       (cpu($cpu_end) | map({comm, seconds: ((.ticks - ($a[.tid] // 0)) / ($ticks | tonumber))}))}
+       (cpu($cpu_end) | map({comm, seconds: ((.ticks - ($a[.tid] // 0)) / ($ticks | tonumber))})),
+     loader_memory_kib: {peak_rss_after_workload: ($m1.VmHWM // null),
+                         rss_at_gate_open: ($m0.VmRSS // null),
+                         rss_after_workload: ($m1.VmRSS // null)},
+     guest_mem_available_kib: {at_gate_open: ($m0.MemAvailable // null),
+                               after_workload: ($m1.MemAvailable // null)},
+     detach: {ok: ($detach_ok == "1"), before: counts($before), after: counts($after)}}
     ' >"$run_dir/capacity-step.json"
   echo "capacity checks exit $check_exit (clean stop, reconciliation, workload count, no marker)" |
     tee "$run_dir/check.txt"
