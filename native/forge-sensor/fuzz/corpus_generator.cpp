@@ -18,12 +18,14 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <variant>
 #include <vector>
 
 #include "agentforge/sensor/event.hpp"
 #include "agentforge/sensor/event_source.hpp"
 #include "agentforge/sensor/mock/wire_encoder.hpp"
 #include "agentforge/sensor/wire/parser.hpp"
+#include "agentforge/sensor/wire/raw_event_v1.h"
 
 namespace {
 
@@ -67,6 +69,115 @@ sensor::wire::ParsedEvent exit_event() {
   return event;
 }
 
+// ---- Phase 1C records: file metadata and TCP connection state ----
+
+sensor::wire::ParsedEvent file_base() {
+  sensor::wire::ParsedEvent event;
+  event.record_class = sensor::wire::RecordClass::file;
+  event.kernel_seq = 3;
+  event.monotonic_ns = 1'100'000'000;
+  event.cpu = 1;
+  event.pid = 4100;
+  event.tid = 4101;
+  event.uid = 1000;
+  event.start_time_ns = 1'000'000'000;
+  event.cgroup_id = 4242;
+  event.comm = decltype(event.comm)::from("syn-shell").value_or(decltype(event.comm){});
+  return event;
+}
+
+decltype(sensor::wire::ParsedPath::text) path_of(std::string_view text) {
+  using Text = decltype(sensor::wire::ParsedPath::text);
+  return Text::from(text).value_or(Text{});
+}
+
+sensor::wire::ParsedEvent file_open_event() {
+  sensor::wire::ParsedEvent event = file_base();
+  sensor::wire::ParsedFile file;
+  file.operation = sensor::wire::FileOperation::open;
+  file.flags = 01101;  // O_WRONLY | O_CREAT | O_TRUNC
+  file.mode = 0644;
+  file.abi = AF_RAW_ABI_LINUX_ARM;
+  file.path.text = path_of("/srv/synthetic/work/alpha.txt");
+  event.detail = file;
+  return event;
+}
+
+sensor::wire::ParsedEvent file_open_failed_event() {
+  sensor::wire::ParsedEvent event = file_open_event();
+  auto& file = std::get<sensor::wire::ParsedFile>(event.detail);
+  file.flags = 0;
+  file.mode = 0;
+  file.result = -2;  // ENOENT
+  file.path.text = path_of("/srv/synthetic/work/missing.txt");
+  return event;
+}
+
+sensor::wire::ParsedEvent file_unlink_event() {
+  sensor::wire::ParsedEvent event = file_base();
+  sensor::wire::ParsedFile file;
+  file.operation = sensor::wire::FileOperation::unlink;
+  file.dirfd = 7;
+  file.abi = AF_RAW_ABI_LINUX_ARM;
+  file.path.text = path_of("relative-name.txt");
+  event.detail = file;
+  return event;
+}
+
+sensor::wire::ParsedEvent file_rename_event() {
+  sensor::wire::ParsedEvent event = file_base();
+  sensor::wire::ParsedFile file;
+  file.operation = sensor::wire::FileOperation::rename;
+  file.abi = AF_RAW_ABI_LINUX_GENERIC;
+  file.flags = 1;  // RENAME_NOREPLACE
+  file.path.text = path_of("/srv/synthetic/work/alpha.txt");
+  file.new_path.text = path_of("/srv/synthetic/work/beta.txt");
+  event.detail = file;
+  return event;
+}
+
+sensor::wire::ParsedEvent tcp_connect_event() {
+  sensor::wire::ParsedEvent event = file_base();
+  event.record_class = sensor::wire::RecordClass::network;
+  event.kernel_seq = 4;
+  event.tid = 4100;
+  sensor::wire::ParsedNetwork network;
+  network.operation = sensor::wire::NetworkOperation::tcp_connect;
+  network.family = AF_RAW_FAMILY_IPV4;
+  network.src_addr = {127, 0, 0, 1};
+  network.dst_addr = {127, 0, 0, 1};
+  network.dst_port = 18080;
+  network.old_state = AF_RAW_TCP_CLOSE;
+  network.new_state = AF_RAW_TCP_SYN_SENT;
+  network.attribution = AF_RAW_ATTRIBUTION_PROCESS_CONTEXT;
+  network.socket_cookie = 9001;
+  event.detail = network;
+  return event;
+}
+
+sensor::wire::ParsedEvent tcp_event(sensor::wire::NetworkOperation operation,
+                                    std::uint8_t old_state, std::uint8_t new_state) {
+  sensor::wire::ParsedEvent event = tcp_connect_event();
+  auto& network = std::get<sensor::wire::ParsedNetwork>(event.detail);
+  network.operation = operation;
+  network.src_port = 40000;
+  network.old_state = old_state;
+  network.new_state = new_state;
+  network.attribution = AF_RAW_ATTRIBUTION_SOCKET_MAP;
+  return event;
+}
+
+sensor::wire::ParsedEvent tcp_connect_ipv6_event() {
+  sensor::wire::ParsedEvent event = tcp_connect_event();
+  auto& network = std::get<sensor::wire::ParsedNetwork>(event.detail);
+  network.family = AF_RAW_FAMILY_IPV6;
+  network.src_addr = {};
+  network.dst_addr = {};
+  network.src_addr[15] = 1;  // ::1
+  network.dst_addr[15] = 1;
+  return event;
+}
+
 template <typename T>
 std::string with_bytes(std::string bytes, std::size_t offset, T value) {
   std::memcpy(&bytes.at(offset), &value, sizeof(T));
@@ -86,11 +197,61 @@ Corpus generate() {
   corpus["raw_event/exec-bad-magic.bin"] = with_bytes<std::uint16_t>(exec, 0, 0x1234);
   corpus["raw_event/exec-unsupported-version.bin"] = with_bytes<std::uint8_t>(exec, 2, 2);
   corpus["raw_event/exec-size-mismatch.bin"] = with_bytes<std::uint32_t>(exec, 4, 96);
-  corpus["raw_event/exec-reserved-type.bin"] = with_bytes<std::uint8_t>(exec, 3, 16);
+  // Type 35 (tcp_accept) is reserved: no parser version accepts it.
+  corpus["raw_event/exec-reserved-type.bin"] = with_bytes<std::uint8_t>(exec, 3, 35);
   corpus["raw_event/exec-nonzero-padding.bin"] = with_bytes<std::uint32_t>(exec, 52, 1);
   corpus["raw_event/exit-unterminated-comm.bin"] =
       exit.substr(0, 80) + std::string(16, 'A') + exit.substr(96);
   corpus["raw_event/truncated-header.bin"] = exec.substr(0, 16);
+
+  const std::string open = bytes_of(sensor::mock::encode(file_open_event()));
+  const std::string rename = bytes_of(sensor::mock::encode(file_rename_event()));
+  const std::string connect = bytes_of(sensor::mock::encode(tcp_connect_event()));
+  auto open_truncated = file_open_event();
+  auto& truncated_file = std::get<sensor::wire::ParsedFile>(open_truncated.detail);
+  truncated_file.path.text = path_of("/" + std::string(AF_RAW_PATH_BYTES - 2, 'p'));
+  truncated_file.path.truncated = true;
+  auto open_unreadable = file_open_failed_event();
+  auto& unreadable_file = std::get<sensor::wire::ParsedFile>(open_unreadable.detail);
+  unreadable_file.result = -14;  // EFAULT
+  unreadable_file.path.text = {};
+  unreadable_file.path.read_failed = true;
+  auto open_how_unreadable = file_open_failed_event();
+  std::get<sensor::wire::ParsedFile>(open_how_unreadable.detail).how_read_failed = true;
+
+  corpus["raw_event/file-open-valid.bin"] = open;
+  corpus["raw_event/file-open-failed.bin"] =
+      bytes_of(sensor::mock::encode(file_open_failed_event()));
+  corpus["raw_event/file-open-path-truncated.bin"] = bytes_of(sensor::mock::encode(open_truncated));
+  corpus["raw_event/file-open-path-read-failed.bin"] =
+      bytes_of(sensor::mock::encode(open_unreadable));
+  corpus["raw_event/file-open-how-read-failed.bin"] =
+      bytes_of(sensor::mock::encode(open_how_unreadable));
+  corpus["raw_event/file-unlink-valid.bin"] = bytes_of(sensor::mock::encode(file_unlink_event()));
+  corpus["raw_event/file-rename-valid.bin"] = rename;
+  // A positive result would be a returned descriptor, which the layout never carries.
+  corpus["raw_event/file-open-positive-result.bin"] = with_bytes<std::int32_t>(open, 84, 3);
+  corpus["raw_event/file-open-unknown-abi.bin"] = with_bytes<std::uint8_t>(open, 102, 9);
+  corpus["raw_event/file-open-unknown-flag.bin"] = with_bytes<std::uint32_t>(open, 28, 0x80);
+  corpus["raw_event/file-open-path-length-out-of-range.bin"] =
+      with_bytes<std::uint16_t>(open, 100, AF_RAW_PATH_BYTES);
+  corpus["raw_event/file-open-unterminated-path.bin"] =
+      open.substr(0, 104) + std::string(AF_RAW_PATH_BYTES, 'A');
+  corpus["raw_event/file-rename-size-mismatch.bin"] = rename.substr(0, 360);
+
+  corpus["raw_event/tcp-connect-valid.bin"] = connect;
+  corpus["raw_event/tcp-connect-ipv6-valid.bin"] =
+      bytes_of(sensor::mock::encode(tcp_connect_ipv6_event()));
+  corpus["raw_event/tcp-established-valid.bin"] =
+      bytes_of(sensor::mock::encode(tcp_event(sensor::wire::NetworkOperation::tcp_established,
+                                              AF_RAW_TCP_SYN_SENT, AF_RAW_TCP_ESTABLISHED)));
+  corpus["raw_event/tcp-close-valid.bin"] = bytes_of(sensor::mock::encode(tcp_event(
+      sensor::wire::NetworkOperation::tcp_close, AF_RAW_TCP_FIN_WAIT2, AF_RAW_TCP_CLOSE)));
+  corpus["raw_event/tcp-connect-unknown-family.bin"] = with_bytes<std::uint8_t>(connect, 116, 9);
+  corpus["raw_event/tcp-connect-ipv4-nonzero-tail.bin"] = with_bytes<std::uint8_t>(connect, 95, 1);
+  corpus["raw_event/tcp-connect-unknown-state.bin"] = with_bytes<std::uint8_t>(connect, 117, 14);
+  corpus["raw_event/tcp-connect-unknown-attribution.bin"] =
+      with_bytes<std::uint8_t>(connect, 119, 3);
 
   corpus["config/minimal.json"] =
       R"({"schema":"agentforge.sensor.config","schema_version":"1.0","config_version":"fuzz-1",)"
@@ -107,6 +268,24 @@ Corpus generate() {
   corpus["config/production-mock.json"] =
       R"({"schema":"agentforge.sensor.config","schema_version":"1.0","config_version":"fuzz-3",)"
       R"("collector_id":"synthetic-collector-0001","profile":"production","source":{"kind":"mock"}})"
+      "\n";
+  corpus["config/v11-collection-and-policy.json"] =
+      R"({"schema":"agentforge.sensor.config","schema_version":"1.1","config_version":"fuzz-4",)"
+      R"("collector_id":"synthetic-collector-0001","profile":"development","source":{"kind":"mock"},)"
+      R"("collection":{"file":"required","network":"optional","file_open_mode":"write_intent_only"},)"
+      R"("redaction_policy":{"schema":"agentforge.sensor.redaction_policy","schema_version":"1.0",)"
+      R"("policy_version":"fuzz-policy-1","rules":[{"prefix":"/srv/synthetic/work","action":"verbatim"},)"
+      R"({"prefix":"/srv/synthetic","action":"prefix_only"}],"default_action":"prefix_only"}})"
+      "\n";
+  // The same harness also feeds its input to the stand-alone policy reader.
+  corpus["config/redaction-policy.json"] =
+      R"({"schema":"agentforge.sensor.redaction_policy","schema_version":"1.0",)"
+      R"("policy_version":"fuzz-policy-2","rules":[{"prefix":"/srv/synthetic/private","action":"drop_event"},)"
+      R"({"prefix":"/","action":"prefix_only"}],"default_action":"drop_event"})"
+      "\n";
+  corpus["config/redaction-policy-invalid.json"] =
+      R"({"schema":"agentforge.sensor.redaction_policy","schema_version":"1.0","policy_version":"p",)"
+      R"("rules":[{"prefix":"relative/../path/","action":"hash"}],"default_action":"verbatim"})"
       "\n";
   corpus["config/duplicate-key.json"] =
       R"({"schema":"agentforge.sensor.config","schema":"x","queue":{"capacity":-1,"extra":true}})"
@@ -129,6 +308,49 @@ Corpus generate() {
       "\n";
   corpus["fixture/malformed.jsonl"] = "{\"schema\":\n\n[1,2\n";
   return corpus;
+}
+
+// The raw_event seeds the parser must accept; it must reject every other one. This keeps a seed
+// from silently changing sides when the layout or the parser changes.
+const std::set<std::string_view> kAcceptedRawSeeds{
+    "raw_event/exec-valid.bin",
+    "raw_event/exit-valid.bin",
+    "raw_event/exec-filename-truncated.bin",
+    "raw_event/file-open-valid.bin",
+    "raw_event/file-open-failed.bin",
+    "raw_event/file-open-path-truncated.bin",
+    "raw_event/file-open-path-read-failed.bin",
+    "raw_event/file-open-how-read-failed.bin",
+    "raw_event/file-unlink-valid.bin",
+    "raw_event/file-rename-valid.bin",
+    "raw_event/tcp-connect-valid.bin",
+    "raw_event/tcp-connect-ipv6-valid.bin",
+    "raw_event/tcp-established-valid.bin",
+    "raw_event/tcp-close-valid.bin",
+};
+
+int verify_raw_seeds(const Corpus& corpus) {
+  int status = 0;
+  std::size_t accepted = 0;
+  for (const auto& [relative, bytes] : corpus) {
+    if (!relative.starts_with("raw_event/")) {
+      continue;
+    }
+    const auto parsed = sensor::wire::parse_raw_event(
+        std::as_bytes(std::span<const char>(bytes.data(), bytes.size())));
+    const bool expected = kAcceptedRawSeeds.contains(relative);
+    accepted += expected ? 1U : 0U;
+    if (parsed.has_value() != expected) {
+      std::cerr << relative << ": the parser " << (parsed.has_value() ? "accepts" : "rejects")
+                << " this seed, expected the opposite\n";
+      status = 1;
+    }
+  }
+  if (accepted != kAcceptedRawSeeds.size()) {
+    std::cerr << "an accepted seed is listed but not generated\n";
+    status = 1;
+  }
+  return status;
 }
 
 std::string read_file(const std::filesystem::path& path) {
@@ -190,6 +412,9 @@ int run(std::span<char*> arguments) {
   const std::string_view mode = arguments[1];
   const std::filesystem::path root = arguments[2];
   const Corpus corpus = generate();
+  if (verify_raw_seeds(corpus) != 0) {
+    return 1;
+  }
   if (mode == "--write") {
     return write_corpus(root, corpus);
   }

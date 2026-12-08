@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <variant>
 #include <vector>
 
 #include <benchmark/benchmark.h>
@@ -14,7 +16,9 @@
 #include "agentforge/sensor/mock/wire_encoder.hpp"
 #include "agentforge/sensor/normalized_event.hpp"
 #include "agentforge/sensor/normalizer.hpp"
+#include "agentforge/sensor/redaction.hpp"
 #include "agentforge/sensor/wire/parser.hpp"
+#include "agentforge/sensor/wire/raw_event_v1.h"
 #include "agentforge/sensor/workload_resolver.hpp"
 
 namespace {
@@ -39,6 +43,103 @@ sensor::wire::ParsedEvent exec_event() {
                        .value_or(decltype(event.filename){});
   return event;
 }
+
+// Phase 1C records. The paths and addresses are synthetic.
+sensor::wire::ParsedEvent file_open_event() {
+  sensor::wire::ParsedEvent event;
+  event.record_class = sensor::wire::RecordClass::file;
+  event.kernel_seq = 2;
+  event.monotonic_ns = 1'100'000'000;
+  event.pid = 4100;
+  event.tid = 4101;
+  event.uid = 1000;
+  event.start_time_ns = 1'000'000'000;
+  event.cgroup_id = 4242;
+  event.comm = decltype(event.comm)::from("syn-shell").value_or(decltype(event.comm){});
+  sensor::wire::ParsedFile file;
+  file.operation = sensor::wire::FileOperation::open;
+  file.flags = 01101;  // O_WRONLY | O_CREAT | O_TRUNC
+  file.mode = 0644;
+  file.abi = AF_RAW_ABI_LINUX_ARM;
+  using Text = decltype(file.path.text);
+  file.path.text = Text::from("/srv/synthetic/work/alpha.txt").value_or(Text{});
+  event.detail = file;
+  return event;
+}
+
+sensor::wire::ParsedEvent tcp_connect_event() {
+  sensor::wire::ParsedEvent event = file_open_event();
+  event.record_class = sensor::wire::RecordClass::network;
+  event.kernel_seq = 3;
+  sensor::wire::ParsedNetwork network;
+  network.operation = sensor::wire::NetworkOperation::tcp_connect;
+  network.family = AF_RAW_FAMILY_IPV4;
+  network.src_addr = {127, 0, 0, 1};
+  network.dst_addr = {127, 0, 0, 1};
+  network.dst_port = 18080;
+  network.old_state = AF_RAW_TCP_CLOSE;
+  network.new_state = AF_RAW_TCP_SYN_SENT;
+  network.attribution = AF_RAW_ATTRIBUTION_PROCESS_CONTEXT;
+  network.socket_cookie = 9001;
+  event.detail = network;
+  return event;
+}
+
+sensor::RedactionPolicy bench_policy() {
+  sensor::RedactionPolicy policy;
+  policy.policy_version = "bench-policy-1";
+  policy.rules = {{"/srv/synthetic/work/private", sensor::RedactionAction::drop_event},
+                  {"/srv/synthetic/work", sensor::RedactionAction::verbatim},
+                  {"/srv/synthetic", sensor::RedactionAction::prefix_only}};
+  policy.default_action = sensor::RedactionAction::prefix_only;
+  return policy;
+}
+
+void parse_loop(benchmark::State& state, const sensor::RawRecord& record) {
+  for (auto iteration : state) {
+    static_cast<void>(iteration);  // the loop variable carries no data
+    auto parsed = sensor::wire::parse_raw_event(record.view());
+    benchmark::DoNotOptimize(parsed);
+  }
+  state.SetItemsProcessed(static_cast<std::int64_t>(state.iterations()));
+  state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * record.length);
+}
+
+void BM_ParseFileOpen(benchmark::State& state) {
+  parse_loop(state, sensor::mock::encode(file_open_event()));
+}
+BENCHMARK(BM_ParseFileOpen);
+
+void BM_ParseTcpConnect(benchmark::State& state) {
+  parse_loop(state, sensor::mock::encode(tcp_connect_event()));
+}
+BENCHMARK(BM_ParseTcpConnect);
+
+// Parse, redact (three rules, the second matches), normalize and write the JSON line.
+void file_net_to_json(benchmark::State& state, const sensor::wire::ParsedEvent& event) {
+  const sensor::RawRecord record = sensor::mock::encode(event);
+  const sensor::FakeClock clock(sensor::BootId{}, 2'000'000'000,
+                                sensor::UtcTime{1'767'225'602'000'000'000});
+  sensor::StaticWorkloadResolver resolver(
+      {sensor::WorkloadMapping{sensor::CgroupId{4242}, "wl-synthetic-0001", true}}, std::nullopt);
+  sensor::FileNetNormalizer normalizer(clock, resolver, std::string{"bench-1"}, bench_policy());
+  const sensor::NormalizationContext context{"bench-collector", sensor::BootId{}, 1,
+                                             sensor::SourceKind::synthetic_fixture};
+  for (auto iteration : state) {
+    static_cast<void>(iteration);  // the loop variable carries no data
+    auto parsed = sensor::wire::parse_raw_event(record.view());
+    auto normalized = normalizer.normalize(parsed.value(), context);
+    auto json = sensor::to_json_line(normalized.value());
+    benchmark::DoNotOptimize(json);
+  }
+  state.SetItemsProcessed(static_cast<std::int64_t>(state.iterations()));
+}
+
+void BM_FileOpenToJson(benchmark::State& state) { file_net_to_json(state, file_open_event()); }
+BENCHMARK(BM_FileOpenToJson);
+
+void BM_TcpConnectToJson(benchmark::State& state) { file_net_to_json(state, tcp_connect_event()); }
+BENCHMARK(BM_TcpConnectToJson);
 
 void BM_ParseExec(benchmark::State& state) {
   const sensor::RawRecord record = sensor::mock::encode(exec_event());

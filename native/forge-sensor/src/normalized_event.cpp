@@ -1,13 +1,186 @@
 #include "agentforge/sensor/normalized_event.hpp"
 
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
 
+#include "agentforge/sensor/address_scope.hpp"
 #include "agentforge/sensor/event.hpp"
+#include "agentforge/sensor/kernel_names.hpp"
+#include "agentforge/sensor/redaction.hpp"
 #include "json_text.hpp"
 
 namespace agentforge::sensor {
+namespace {
+
+// The identity block the file and network contracts share with the process contract.
+void write_identity(detail::JsonObjectWriter& record, const NormalizedEvent& normalized,
+                    std::string_view schema, std::string_view version, std::uint32_t tid) {
+  const ProcessEventV1& event = normalized.event;
+  record.string("schema", schema);
+  record.string("schema_version", version);
+  record.string("source_kind", to_string(event.source_kind));
+  record.string("collector_id", event.collector_id);
+  record.string("boot_id", event.boot_id.to_string());
+  record.decimal("stream_epoch", event.stream_epoch);
+  record.decimal("sequence", event.sequence);
+  record.decimal("monotonic_ns", event.monotonic_ns);
+  record.optional_string("observed_time_utc", event.observed_time_utc);
+  {
+    detail::JsonObjectWriter process(record.key("process"));
+    process.integer("pid", event.process.pid);
+    process.decimal("start_time_ns", event.process.start_time_ns);
+    process.integer("uid", event.process.uid);
+    process.optional_string("comm", event.process.comm);
+    process.finish();
+  }
+  record.integer("tid", tid);
+  record.optional_decimal("cgroup_id", event.cgroup_id);
+  record.optional_string("synthetic_workload_id", event.synthetic_workload_id);
+  {
+    detail::JsonObjectWriter workload(record.key("workload"));
+    workload.optional_string("id", normalized.workload.workload_id);
+    workload.string("resolution_method", to_string(normalized.workload.method));
+    workload.finish();
+  }
+  record.optional_string("config_version", normalized.config_version);
+  record.optional_decimal("time_uncertainty_ns", normalized.time_uncertainty_ns);
+}
+
+void write_dirfd(detail::JsonObjectWriter& record, std::string_view name, std::int32_t dirfd) {
+  detail::JsonObjectWriter writer(record.key(name));
+  if (dirfd == AF_RAW_DIRFD_CWD) {
+    writer.string("kind", "cwd");
+    writer.null("fd");
+  } else {
+    writer.string("kind", "descriptor");
+    writer.integer("fd", dirfd);
+  }
+  writer.finish();
+}
+
+void write_names(std::string& out, const std::vector<std::string>& names) {
+  out.push_back('[');
+  for (std::size_t index = 0; index < names.size(); ++index) {
+    if (index > 0) {
+      out.push_back(',');
+    }
+    detail::append_json_string(out, names[index]);
+  }
+  out.push_back(']');
+}
+
+std::string file_json_line(const NormalizedEvent& normalized, const FileDetail& file) {
+  std::string out;
+  out.reserve(1024);
+  detail::JsonObjectWriter record(out);
+  write_identity(record, normalized, kFileEventSchemaId, kFileEventSchemaVersion, file.tid);
+  record.string("operation", wire::to_string(file.operation));
+  write_dirfd(record, "dirfd", file.dirfd);
+  record.optional_string("path", file.path.text);
+  record.boolean("path_truncated", file.path.truncated);
+  record.string("path_redaction", to_string(file.path.redaction));
+  record.string("path_resolution", kPathResolutionUnresolved);
+  if (file.new_dirfd.has_value()) {
+    write_dirfd(record, "new_dirfd", *file.new_dirfd);
+  } else {
+    record.null("new_dirfd");
+  }
+  if (file.new_path.has_value()) {
+    record.optional_string("new_path", file.new_path->text);
+    record.boolean("new_path_truncated", file.new_path->truncated);
+    record.string("new_path_redaction", to_string(file.new_path->redaction));
+  } else {
+    record.null("new_path");
+    record.null("new_path_truncated");
+    record.null("new_path_redaction");
+  }
+  if (file.flags.has_value()) {
+    detail::JsonObjectWriter flags(record.key("flags"));
+    flags.decimal("raw", *file.flags);
+    std::vector<std::string> names;
+    switch (file.operation) {
+      case wire::FileOperation::open:
+        flags.string("abi", abi_name(file.abi));
+        names = open_flag_names(*file.flags, file.abi);
+        break;
+      case wire::FileOperation::unlink:
+        flags.null("abi");
+        names = unlink_flag_names(*file.flags);
+        break;
+      case wire::FileOperation::rename:
+        flags.null("abi");
+        names = rename_flag_names(*file.flags);
+        break;
+    }
+    write_names(flags.key("names"), names);
+    flags.finish();
+  } else {
+    record.null("flags");
+  }
+  if (file.mode.has_value()) {
+    record.integer("mode", *file.mode);
+  } else {
+    record.null("mode");
+  }
+  if (file.error_number == 0) {
+    record.string("result", "ok");
+    record.null("errno");
+  } else {
+    record.string("result", errno_name(file.error_number));
+    record.integer("errno", file.error_number);
+  }
+  record.string("redaction_policy_version", file.redaction_policy_version);
+  record.finish();
+  return out;
+}
+
+void optional_port(detail::JsonObjectWriter& record, std::string_view name,
+                   const std::optional<std::uint16_t>& port) {
+  if (port.has_value()) {
+    record.integer(name, *port);
+  } else {
+    record.null(name);
+  }
+}
+
+std::string network_json_line(const NormalizedEvent& normalized, const NetworkDetail& network) {
+  std::string out;
+  out.reserve(896);
+  detail::JsonObjectWriter record(out);
+  write_identity(record, normalized, kNetworkEventSchemaId, kNetworkEventSchemaVersion,
+                 network.tid);
+  record.string("operation", wire::to_string(network.operation));
+  record.string("family", network.family == AF_RAW_FAMILY_IPV6 ? "ipv6" : "ipv4");
+  record.string("protocol", "tcp");
+  // Phase 1C tracks a socket from the connect call of an in-scope process only.
+  record.string("direction", "outbound");
+  record.optional_string("src_addr", network.src_addr);
+  optional_port(record, "src_port", network.src_port);
+  record.optional_string("dst_addr", network.dst_addr);
+  optional_port(record, "dst_port", network.dst_port);
+  record.string("old_state", tcp_state_name(network.old_state));
+  record.string("new_state", tcp_state_name(network.new_state));
+  record.string("addr_scope", to_string(network.addr_scope));
+  record.string("attribution", attribution_name(network.attribution));
+  record.optional_decimal("socket_cookie", network.socket_cookie);
+  record.finish();
+  return out;
+}
+
+}  // namespace
 
 std::string to_json_line(const NormalizedEvent& normalized) {
+  if (const auto* file = std::get_if<FileDetail>(&normalized.detail)) {
+    return file_json_line(normalized, *file);
+  }
+  if (const auto* network = std::get_if<NetworkDetail>(&normalized.detail)) {
+    return network_json_line(normalized, *network);
+  }
   const ProcessEventV1& event = normalized.event;
   std::string out;
   out.reserve(640);

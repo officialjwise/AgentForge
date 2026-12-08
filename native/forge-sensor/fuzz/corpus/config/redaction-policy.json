@@ -1,0 +1,1 @@
+{"schema":"agentforge.sensor.redaction_policy","schema_version":"1.0","policy_version":"fuzz-policy-2","rules":[{"prefix":"/srv/synthetic/private","action":"drop_event"},{"prefix":"/","action":"prefix_only"}],"default_action":"drop_event"}

@@ -42,7 +42,9 @@ ErrorKey key(std::size_t line, std::string_view field, std::string_view code) {
 
 std::vector<std::string> listed_fixture_files() {
   std::vector<std::string> files;
-  for (const auto* group : {"valid", "invalid"}) {
+  // other_contracts: files of the file and network event contracts, which this loader does not
+  // read (tests/unit/file_net_normalizer_test.cpp writes and checks them).
+  for (const auto* group : {"valid", "invalid", "other_contracts"}) {
     for (const auto& entry : test::expectations().at(group)) {
       files.push_back(entry.at("file").get<std::string>());
     }

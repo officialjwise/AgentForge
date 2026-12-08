@@ -9,6 +9,7 @@
 #include "agentforge/sensor/event.hpp"
 #include "agentforge/sensor/ids.hpp"
 #include "agentforge/sensor/normalized_event.hpp"
+#include "agentforge/sensor/redaction.hpp"
 #include "agentforge/sensor/result.hpp"
 #include "agentforge/sensor/wire/parser.hpp"
 #include "agentforge/sensor/workload_resolver.hpp"
@@ -34,8 +35,9 @@ class Normalizer {
   Normalizer(Normalizer&&) = delete;
   Normalizer& operator=(Normalizer&&) = delete;
 
-  /// Errors: ErrorCode::out_of_scope (filtered by the resolver) or ErrorCode::invalid_record
-  /// (the record cannot form a valid contract event, for example PID 0).
+  /// Errors: ErrorCode::out_of_scope (filtered by the resolver), ErrorCode::invalid_record
+  /// (the record cannot form a valid contract event, for example PID 0) or
+  /// ErrorCode::dropped_by_policy (the redaction policy forbids emitting the event).
   [[nodiscard]] virtual Result<NormalizedEvent> normalize(const wire::ParsedEvent& parsed,
                                                           const NormalizationContext& context) = 0;
 
@@ -64,6 +66,43 @@ class ProcessNormalizer final : public Normalizer {
   const Clock& clock_;
   WorkloadResolver& resolver_;
   std::optional<std::string> config_version_;
+};
+
+/// The Phase 1C normalizer: process records exactly as ProcessNormalizer, plus file and network
+/// records.
+///
+/// File records: every requested path goes through the redaction policy here, before the event
+/// exists outside this call; a drop_event decision for the path (or, for a rename, for either
+/// path) returns ErrorCode::dropped_by_policy. mode is set only when the open flags ask for
+/// creation; flags and mode are null when the kernel program could not read them; the result is
+/// carried as the positive errno value, 0 for success.
+/// Network records: addresses are written as text, an all-zero address or a zero port is null
+/// (not assigned), and addr_scope classifies the destination address.
+/// Shared rules are those of ProcessNormalizer (cgroup_id, comm, times, workload identity); file
+/// and network events have no parent and no exit code.
+class FileNetNormalizer final : public Normalizer {
+ public:
+  /// `clock` and `resolver` must outlive the normalizer. `policy` must have passed validate();
+  /// see PathRedactor for what happens when it has not.
+  FileNetNormalizer(const Clock& clock, WorkloadResolver& resolver,
+                    std::optional<std::string> config_version, RedactionPolicy policy);
+
+  [[nodiscard]] Result<NormalizedEvent> normalize(const wire::ParsedEvent& parsed,
+                                                  const NormalizationContext& context) override;
+
+  [[nodiscard]] const std::string& redaction_policy_version() const noexcept {
+    return redactor_.policy_version();
+  }
+
+ private:
+  [[nodiscard]] Result<NormalizedEvent> identity(const wire::ParsedEvent& parsed,
+                                                 const NormalizationContext& context);
+
+  const Clock& clock_;
+  WorkloadResolver& resolver_;
+  std::optional<std::string> config_version_;
+  ProcessNormalizer process_;
+  PathRedactor redactor_;
 };
 
 /// True when `text` is well-formed UTF-8 (no overlong forms, surrogates or values above U+10FFFF).

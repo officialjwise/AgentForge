@@ -138,6 +138,7 @@ class SensorPipeline {
     std::array<std::atomic<std::uint64_t>, wire::kParseErrorCodeNames.size()> rejected_by_code{};
     std::atomic<std::uint64_t> filtered{0};
     std::atomic<std::uint64_t> normalize_failed{0};
+    std::atomic<std::uint64_t> dropped_by_policy{0};
     std::atomic<std::uint64_t> normalized{0};
     std::atomic<std::uint64_t> sequenced{0};
     std::atomic<std::uint64_t> sequence_exhausted_drops{0};

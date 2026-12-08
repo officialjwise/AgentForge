@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string_view>
+#include <variant>
 
 #include "agentforge/sensor/wire/raw_event_v1.h"
 
@@ -40,9 +41,92 @@ af_raw_header header_for(const wire::ParsedEvent& event, std::uint8_t type,
   return header;
 }
 
+template <typename Record>
+void fill_common(Record& record, const wire::ParsedEvent& event) noexcept {
+  record.pid = event.pid;
+  record.tid = event.tid;
+  record.uid = event.uid;
+  record.start_time_ns = event.start_time_ns;
+  record.cgroup_id = event.cgroup_id;
+  copy_text(record.comm, event.comm);
+}
+
+std::uint32_t path_flags(const wire::ParsedPath& path, std::uint32_t truncated_bit,
+                         std::uint32_t read_failed_bit) noexcept {
+  return (path.truncated ? truncated_bit : 0U) | (path.read_failed ? read_failed_bit : 0U);
+}
+
+RawRecord encode_file(const wire::ParsedEvent& event, const wire::ParsedFile& file) noexcept {
+  if (file.operation == wire::FileOperation::rename) {
+    af_raw_file_rename record{};
+    record.header = header_for(event, AF_RAW_TYPE_FILE_RENAME, sizeof(record));
+    record.header.flags =
+        path_flags(file.path, AF_RAW_FLAG_PATH_TRUNCATED, AF_RAW_FLAG_PATH_READ_FAILED) |
+        path_flags(file.new_path, AF_RAW_FLAG_NEW_PATH_TRUNCATED, AF_RAW_FLAG_NEW_PATH_READ_FAILED);
+    fill_common(record, event);
+    record.dirfd = file.dirfd;
+    record.new_dirfd = file.new_dirfd;
+    record.result = file.result;
+    record.flags = static_cast<std::uint32_t>(file.flags);
+    record.path_len = static_cast<std::uint16_t>(file.path.text.size());
+    record.new_path_len = static_cast<std::uint16_t>(file.new_path.text.size());
+    record.abi = file.abi;
+    copy_text(record.path, file.path.text);
+    copy_text(record.new_path, file.new_path.text);
+    return to_raw(record);
+  }
+  const bool is_open = file.operation == wire::FileOperation::open;
+  af_raw_file_path record{};
+  record.header =
+      header_for(event, is_open ? AF_RAW_TYPE_FILE_OPEN : AF_RAW_TYPE_FILE_UNLINK, sizeof(record));
+  record.header.flags =
+      path_flags(file.path, AF_RAW_FLAG_PATH_TRUNCATED, AF_RAW_FLAG_PATH_READ_FAILED) |
+      (file.how_read_failed ? AF_RAW_FLAG_HOW_READ_FAILED : 0U);
+  fill_common(record, event);
+  record.dirfd = file.dirfd;
+  record.result = file.result;
+  record.flags = file.flags;
+  record.mode = file.mode;
+  record.path_len = static_cast<std::uint16_t>(file.path.text.size());
+  record.abi = file.abi;
+  copy_text(record.path, file.path.text);
+  return to_raw(record);
+}
+
+RawRecord encode_network(const wire::ParsedEvent& event,
+                         const wire::ParsedNetwork& network) noexcept {
+  std::uint8_t type = AF_RAW_TYPE_TCP_CONNECT;
+  if (network.operation == wire::NetworkOperation::tcp_established) {
+    type = AF_RAW_TYPE_TCP_ESTABLISHED;
+  } else if (network.operation == wire::NetworkOperation::tcp_close) {
+    type = AF_RAW_TYPE_TCP_CLOSE;
+  }
+  af_raw_tcp_state record{};
+  record.header = header_for(event, type, sizeof(record));
+  fill_common(record, event);
+  std::memcpy(static_cast<std::uint8_t*>(record.src_addr), network.src_addr.data(),
+              network.src_addr.size());
+  std::memcpy(static_cast<std::uint8_t*>(record.dst_addr), network.dst_addr.data(),
+              network.dst_addr.size());
+  record.src_port = network.src_port;
+  record.dst_port = network.dst_port;
+  record.family = network.family;
+  record.old_state = network.old_state;
+  record.new_state = network.new_state;
+  record.attribution = network.attribution;
+  record.socket_cookie = network.socket_cookie;
+  return to_raw(record);
+}
+
 }  // namespace
 
 RawRecord encode(const wire::ParsedEvent& event) noexcept {
+  if (const auto* file = std::get_if<wire::ParsedFile>(&event.detail)) {
+    return encode_file(event, *file);
+  }
+  if (const auto* network = std::get_if<wire::ParsedNetwork>(&event.detail)) {
+    return encode_network(event, *network);
+  }
   if (event.type == EventType::process_exec) {
     af_raw_process_exec record{};
     record.header = header_for(event, AF_RAW_TYPE_PROCESS_EXEC, sizeof(record));

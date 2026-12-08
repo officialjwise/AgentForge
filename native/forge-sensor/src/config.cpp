@@ -34,9 +34,17 @@ namespace {
 
 using Json = nlohmann::json;
 
-constexpr std::array<std::string_view, 10> kTopLevelKeys{
+constexpr std::array<std::string_view, 10> kTopLevelKeysV10{
     "schema", "schema_version", "config_version", "collector_id", "profile",
     "source", "queue",          "pipeline",       "scope",        "workloads"};
+// 1.1 (Phase 1C) adds two optional sections.
+constexpr std::array<std::string_view, 12> kTopLevelKeysV11{
+    "schema", "schema_version", "config_version", "collector_id", "profile",    "source",
+    "queue",  "pipeline",       "scope",          "workloads",    "collection", "redaction_policy"};
+constexpr std::array<std::string_view, 3> kCollectionKeys{"file", "network", "file_open_mode"};
+constexpr std::array<std::string_view, 5> kPolicyKeys{"schema", "schema_version", "policy_version",
+                                                      "rules", "default_action"};
+constexpr std::array<std::string_view, 2> kRuleKeys{"prefix", "action"};
 constexpr std::array<std::string_view, 6> kRequiredTopLevelKeys{
     "schema", "schema_version", "config_version", "collector_id", "profile", "source"};
 constexpr std::array<std::string_view, 1> kSourceKeys{"kind"};
@@ -364,6 +372,150 @@ std::optional<Enum> parse_name(std::string_view text,
   return std::nullopt;
 }
 
+void read_collection(Validator& check, const Json& root, CollectionConfig& collection) {
+  const Json* section = check.object_member(root, "collection", "");
+  if (section == nullptr) {
+    return;
+  }
+  check.check_keys(*section, "collection", kCollectionKeys, {});
+  const auto read_mode = [&](std::string_view name, HookGroupMode& mode) {
+    if (const auto text = check.string_member(*section, name, "collection")) {
+      if (const auto parsed = parse_hook_group_mode(*text)) {
+        mode = *parsed;
+      } else {
+        check.add(join("collection", name), ConfigErrorCode::invalid_value,
+                  "expected off, optional or required");
+      }
+    }
+  };
+  read_mode("file", collection.file);
+  read_mode("network", collection.network);
+  if (const auto text = check.string_member(*section, "file_open_mode", "collection")) {
+    if (const auto mode = parse_file_open_mode(*text)) {
+      collection.file_open_mode = *mode;
+    } else {
+      check.add("collection.file_open_mode", ConfigErrorCode::invalid_value,
+                "expected all or write_intent_only");
+    }
+  }
+}
+
+// A redaction policy object at `prefix` (empty for a standalone document). nullopt, with errors
+// recorded, when it is not a valid policy.
+std::optional<RedactionPolicy> read_policy(Validator& check, const Json& object,
+                                           std::string_view prefix) {
+  if (!object.is_object()) {
+    check.add(std::string(prefix), ConfigErrorCode::invalid_type, "expected an object");
+    return std::nullopt;
+  }
+  check.check_keys(object, prefix, kPolicyKeys, kPolicyKeys);
+  bool valid = true;
+  if (const auto schema = check.string_member(object, "schema", prefix);
+      schema.has_value() && *schema != kRedactionPolicySchemaId) {
+    check.add(join(prefix, "schema"), ConfigErrorCode::invalid_value, "not a redaction policy");
+    valid = false;
+  }
+  if (const auto version = check.string_member(object, "schema_version", prefix);
+      version.has_value() && *version != "1.0") {
+    check.add(join(prefix, "schema_version"), ConfigErrorCode::invalid_value,
+              "this reader supports 1.0 only");
+    valid = false;
+  }
+  RedactionPolicy policy;
+  if (auto version = check.identifier_member(object, "policy_version", prefix)) {
+    policy.policy_version = std::move(*version);
+  } else {
+    valid = false;
+  }
+  if (const auto text = check.string_member(object, "default_action", prefix)) {
+    const auto action = parse_redaction_action(*text);
+    if (action.has_value() && *action != RedactionAction::verbatim) {
+      policy.default_action = *action;
+    } else {
+      check.add(join(prefix, "default_action"), ConfigErrorCode::invalid_value,
+                "expected prefix_only or drop_event");
+      valid = false;
+    }
+  } else {
+    valid = false;
+  }
+  const std::string rules_path = join(prefix, "rules");
+  const auto rules = object.find("rules");
+  if (rules == object.end()) {
+    return std::nullopt;
+  }
+  if (!rules->is_array()) {
+    check.add(rules_path, ConfigErrorCode::invalid_type, "expected an array");
+    return std::nullopt;
+  }
+  if (rules->size() > kMaxRedactionRules) {
+    check.add(rules_path, ConfigErrorCode::out_of_range, "at most 64 rules");
+    return std::nullopt;
+  }
+  std::set<std::string, std::less<>> seen;
+  for (std::size_t index = 0; index < rules->size(); ++index) {
+    const std::string path = index_path(rules_path, index);
+    const Json& entry = (*rules)[index];
+    if (!entry.is_object()) {
+      check.add(path, ConfigErrorCode::invalid_type, "expected an object");
+      valid = false;
+      continue;
+    }
+    check.check_keys(entry, path, kRuleKeys, kRuleKeys);
+    RedactionRule rule;
+    bool rule_valid = entry.contains("prefix") && entry.contains("action");
+    if (auto text = check.string_member(entry, "prefix", path)) {
+      // The shape of one prefix is checked by the policy's own validation, on a policy that
+      // holds only this rule, so that the two can never disagree.
+      RedactionPolicy probe = redact_everything_policy();
+      probe.rules.push_back(RedactionRule{*text, RedactionAction::prefix_only});
+      if (!validate(probe).has_value()) {
+        check.add(path + ".prefix", ConfigErrorCode::invalid_value,
+                  "expected an absolute path of at most 255 bytes without '.', '..' or empty "
+                  "components and without a trailing slash");
+        rule_valid = false;
+      } else if (!seen.insert(*text).second) {
+        check.add(path + ".prefix", ConfigErrorCode::invalid_value, "prefix listed twice");
+        rule_valid = false;
+      } else {
+        rule.prefix = std::move(*text);
+      }
+    } else {
+      rule_valid = false;
+    }
+    if (const auto text = check.string_member(entry, "action", path)) {
+      if (const auto action = parse_redaction_action(*text)) {
+        rule.action = *action;
+      } else {
+        check.add(path + ".action", ConfigErrorCode::invalid_value,
+                  "expected verbatim, prefix_only or drop_event");
+        rule_valid = false;
+      }
+    } else {
+      rule_valid = false;
+    }
+    if (rule_valid) {
+      policy.rules.push_back(std::move(rule));
+    } else {
+      valid = false;
+    }
+  }
+  if (!valid) {
+    return std::nullopt;
+  }
+  if (const auto checked = validate(policy); !checked.has_value()) {
+    check.add(std::string(prefix), ConfigErrorCode::invalid_value, checked.error().message);
+    return std::nullopt;
+  }
+  return policy;
+}
+
+void sort_by_path(std::vector<ConfigError>& errors) {
+  std::stable_sort(
+      errors.begin(), errors.end(),
+      [](const ConfigError& left, const ConfigError& right) { return left.path < right.path; });
+}
+
 ConfigResult validate(const Json& root) {
   std::vector<ConfigError> errors;
   Validator check(errors);
@@ -372,15 +524,25 @@ ConfigResult validate(const Json& root) {
     check.add("", ConfigErrorCode::invalid_type, "configuration must be a JSON object");
     return ConfigResult::failure(std::move(errors));
   }
-  check.check_keys(root, "", kTopLevelKeys, kRequiredTopLevelKeys);
+  // The 1.1 sections are unknown keys in a document that declares 1.0 (or no valid version).
+  bool is_v11 = false;
+  if (const auto found = root.find("schema_version"); found != root.end() && found->is_string()) {
+    is_v11 = found->get_ref<const Json::string_t&>() == "1.1";
+  }
+  if (is_v11) {
+    check.check_keys(root, "", kTopLevelKeysV11, kRequiredTopLevelKeys);
+  } else {
+    check.check_keys(root, "", kTopLevelKeysV10, kRequiredTopLevelKeys);
+  }
   if (const auto schema = check.string_member(root, "schema", ""); schema.has_value()) {
     if (*schema != kConfigSchemaId) {
       check.add("schema", ConfigErrorCode::invalid_value, "not a sensor configuration");
     }
   }
   if (const auto version = check.string_member(root, "schema_version", "");
-      version.has_value() && *version != "1.0") {
-    check.add("schema_version", ConfigErrorCode::invalid_value, "this reader supports 1.0 only");
+      version.has_value() && *version != "1.0" && *version != "1.1") {
+    check.add("schema_version", ConfigErrorCode::invalid_value,
+              "this reader supports 1.0 and 1.1 only");
   }
   if (auto value = check.identifier_member(root, "config_version", "")) {
     config.config_version = std::move(*value);
@@ -413,6 +575,12 @@ ConfigResult validate(const Json& root) {
   read_pipeline(check, root, config.pipeline);
   read_scope(check, root, config);
   read_workloads(check, root, config);
+  if (is_v11) {
+    read_collection(check, root, config.collection);
+    if (const auto found = root.find("redaction_policy"); found != root.end()) {
+      config.redaction_policy = read_policy(check, *found, "redaction_policy");
+    }
+  }
   // FR-SEN-003: synthetic events must never be presented as production collection.
   if (profile_known && source_known && config.profile == Profile::production &&
       config.source == SourceSelection::mock) {
@@ -420,21 +588,84 @@ ConfigResult validate(const Json& root) {
               "the mock source is not allowed in a production configuration");
   }
   if (!errors.empty()) {
-    std::stable_sort(
-        errors.begin(), errors.end(),
-        [](const ConfigError& left, const ConfigError& right) { return left.path < right.path; });
+    sort_by_path(errors);
     return ConfigResult::failure(std::move(errors));
   }
   return ConfigResult::success(std::move(config));
 }
 
-ConfigResult single_error(std::string path, ConfigErrorCode code, std::string message) {
+std::vector<ConfigError> one_error(std::string path, ConfigErrorCode code, std::string message) {
   std::vector<ConfigError> errors;
   errors.push_back(ConfigError{std::move(path), code, std::move(message)});
-  return ConfigResult::failure(std::move(errors));
+  return errors;
+}
+
+ConfigResult single_error(std::string path, ConfigErrorCode code, std::string message) {
+  return ConfigResult::failure(one_error(std::move(path), code, std::move(message)));
+}
+
+RedactionPolicyResult policy_error(std::string path, ConfigErrorCode code, std::string message) {
+  return RedactionPolicyResult::failure(one_error(std::move(path), code, std::move(message)));
 }
 
 }  // namespace
+
+// NOLINTNEXTLINE(bugprone-exception-escape): reporting an error allocates; see fixture_loader.cpp.
+RedactionPolicyResult parse_redaction_policy(std::string_view text) noexcept {
+  try {
+    if (text.size() > kMaxConfigBytes) {
+      return policy_error("", ConfigErrorCode::too_large, "policy exceeds 64 KiB");
+    }
+    detail::DuplicateKeyTracker tracker;
+    const Json::parser_callback_t callback = [&tracker](int /*depth*/, Json::parse_event_t event,
+                                                        Json& parsed) {
+      return tracker.on_event(event, parsed);
+    };
+    const Json root = Json::parse(text.begin(), text.end(), callback, /*allow_exceptions=*/false);
+    if (root.is_discarded()) {
+      return policy_error("", ConfigErrorCode::malformed_json, "not valid UTF-8 JSON");
+    }
+    if (const auto& duplicate = tracker.duplicate()) {
+      return policy_error(*duplicate, ConfigErrorCode::duplicate_key, "duplicate object key");
+    }
+    std::vector<ConfigError> errors;
+    Validator check(errors);
+    auto policy = read_policy(check, root, "");
+    if (!errors.empty() || !policy.has_value()) {
+      if (errors.empty()) {
+        errors = one_error("", ConfigErrorCode::missing_key, "required key is missing");
+      }
+      sort_by_path(errors);
+      return RedactionPolicyResult::failure(std::move(errors));
+    }
+    return RedactionPolicyResult::success(std::move(*policy));
+  } catch (const std::exception& error) {
+    return policy_error("", ConfigErrorCode::internal_error, error.what());
+  } catch (...) {
+    return policy_error("", ConfigErrorCode::internal_error, "unknown exception");
+  }
+}
+
+// NOLINTNEXTLINE(bugprone-exception-escape): as parse_sensor_config.
+RedactionPolicyResult load_redaction_policy(const std::filesystem::path& path) noexcept {
+  try {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+      return policy_error("", ConfigErrorCode::io_error, "cannot open the policy file");
+    }
+    std::string text(kMaxConfigBytes + 1, '\0');
+    input.read(text.data(), static_cast<std::streamsize>(text.size()));
+    if (input.bad()) {
+      return policy_error("", ConfigErrorCode::io_error, "cannot read the policy file");
+    }
+    text.resize(static_cast<std::size_t>(input.gcount()));
+    return parse_redaction_policy(text);
+  } catch (const std::exception& error) {
+    return policy_error("", ConfigErrorCode::internal_error, error.what());
+  } catch (...) {
+    return policy_error("", ConfigErrorCode::internal_error, "unknown exception");
+  }
+}
 
 // NOLINTNEXTLINE(bugprone-exception-escape): reporting an error allocates; see fixture_loader.cpp.
 ConfigResult parse_sensor_config(std::string_view text) noexcept {

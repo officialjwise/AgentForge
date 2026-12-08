@@ -70,5 +70,28 @@ TEST(Allocation, ParsingARecordDoesNotAllocate) {
   EXPECT_EQ(allocations - before, 0U);
 }
 
+TEST(Allocation, ParsingFileAndNetworkRecordsDoesNotAllocate) {
+  // The largest record (a rename with two paths) included: the parsed event lives on the stack.
+  const RawRecord open = mock::encode(test::sample_file_open());
+  const RawRecord unlink = mock::encode(test::sample_file_unlink());
+  const RawRecord rename = mock::encode(test::sample_file_rename());
+  const RawRecord connect = mock::encode(test::sample_tcp_connect());
+  const RawRecord close = mock::encode(test::sample_tcp_close());
+  RawRecord corrupt = connect;
+  corrupt.bytes[offsetof(af_raw_tcp_state, family)] = std::byte{9};
+  const std::size_t before = allocations;
+  for (int round = 0; round < 1000; ++round) {
+    const auto a = wire::parse_raw_event(open.view());
+    const auto b = wire::parse_raw_event(unlink.view());
+    const auto c = wire::parse_raw_event(rename.view());
+    const auto d = wire::parse_raw_event(connect.view());
+    const auto e = wire::parse_raw_event(close.view());
+    const auto f = wire::parse_raw_event(corrupt.view());
+    ASSERT_TRUE(a.has_value() && b.has_value() && c.has_value() && d.has_value() && e.has_value() &&
+                !f.has_value());
+  }
+  EXPECT_EQ(allocations - before, 0U);
+}
+
 }  // namespace
 }  // namespace agentforge::sensor

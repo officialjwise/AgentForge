@@ -12,8 +12,9 @@
 namespace agentforge::sensor::mock {
 
 /// Encodes a parsed-form event as a wire record: parse_raw_event(encode(e)) == e for every event
-/// the parser can produce. The record type follows event.type; header.size is set; flags carry
-/// the filename-truncated bit for exec records.
+/// the parser can produce. The record type follows event.detail when it holds a file or network
+/// part, else event.type; header.size is set; header.flags is derived from the truncation and
+/// read-failure fields (event.flags is not copied).
 [[nodiscard]] RawRecord encode(const wire::ParsedEvent& event) noexcept;
 
 /// Converts a validated contract event (for example from a fixture) to its wire form. The wire

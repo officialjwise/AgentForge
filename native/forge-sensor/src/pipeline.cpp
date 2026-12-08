@@ -267,6 +267,8 @@ void SensorPipeline::handle_record(const RawRecord& record, const NormalizationC
   if (!normalized.has_value()) {
     if (normalized.error().code == ErrorCode::out_of_scope) {
       counters.filtered.fetch_add(1, kRelaxed);
+    } else if (normalized.error().code == ErrorCode::dropped_by_policy) {
+      counters.dropped_by_policy.fetch_add(1, kRelaxed);
     } else {
       counters.normalize_failed.fetch_add(1, kRelaxed);
     }
@@ -433,6 +435,7 @@ HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
     stages.normalizer.normalized = counters.normalized.load(kRelaxed);
     stages.normalizer.filtered = counters.filtered.load(kRelaxed);
     stages.normalizer.failed = counters.normalize_failed.load(kRelaxed);
+    stages.normalizer.dropped_by_policy = counters.dropped_by_policy.load(kRelaxed);
     stages.sequenced = counters.sequenced.load(kRelaxed);
     stages.sequence_exhausted_drops = counters.sequence_exhausted_drops.load(kRelaxed);
     stages.sink.submitted = counters.sink_submitted.load(kRelaxed);
@@ -452,6 +455,8 @@ HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
   snapshot.config_version = options_.config_version;
   snapshot.hooks = parts_.source.capabilities().hooks;
   snapshot.kernel_counters = parts_.source.kernel_counters();
+  snapshot.kernel_groups = parts_.source.kernel_group_counters();
+  snapshot.coverage = parts_.source.coverage();
   snapshot.degraded_reasons = degraded_reasons(snapshot.counters, snapshot.hooks);
   snapshot.state = state == HealthState::running && !snapshot.degraded_reasons.empty()
                        ? HealthState::degraded

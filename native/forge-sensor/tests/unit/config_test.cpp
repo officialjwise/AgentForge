@@ -195,6 +195,113 @@ TEST(Config, LoadReportsMissingFiles) {
   EXPECT_EQ(result.error().front().code, ConfigErrorCode::io_error);
 }
 
+// ---- Config 1.1 (Phase 1C): hook groups and the path redaction policy ----
+
+constexpr std::string_view kMinimalV11 =
+    R"({"schema":"agentforge.sensor.config","schema_version":"1.1","config_version":"cfg-2",)"
+    R"("collector_id":"synthetic-collector-0001","profile":"development","source":{"kind":"mock"}})";
+
+constexpr std::string_view kInlinePolicy =
+    R"("redaction_policy":{"schema":"agentforge.sensor.redaction_policy","schema_version":"1.0",)"
+    R"("policy_version":"synthetic-policy-1","rules":[)"
+    R"({"prefix":"/srv/synthetic/work","action":"verbatim"},)"
+    R"({"prefix":"/srv/synthetic","action":"prefix_only"}],"default_action":"prefix_only"})";
+
+std::string with_v11(std::string_view extra) {
+  std::string text(kMinimalV11);
+  text.pop_back();
+  text += ",";
+  text += extra;
+  text += "}";
+  return text;
+}
+
+TEST(ConfigV11, DefaultsAreThePhase1bBehavior) {
+  // A 1.1 document that names neither section, and a 1.0 document, both collect process events
+  // only and redact every path.
+  for (const std::string_view text : {kMinimal, kMinimalV11}) {
+    const auto result = parse_sensor_config(text);
+    ASSERT_TRUE(result.has_value()) << text;
+    EXPECT_EQ(result.value().collection, CollectionConfig{});
+    EXPECT_EQ(result.value().collection.file, HookGroupMode::off);
+    EXPECT_EQ(result.value().collection.network, HookGroupMode::off);
+    EXPECT_EQ(result.value().collection.file_open_mode, FileOpenMode::all);
+    EXPECT_FALSE(result.value().redaction_policy.has_value());
+  }
+}
+
+TEST(ConfigV11, ReadsCollectionAndPolicy) {
+  std::string extra =
+      R"("collection":{"file":"required","network":"optional","file_open_mode":"write_intent_only"},)";
+  extra += kInlinePolicy;
+  const auto result = parse_sensor_config(with_v11(extra));
+  ASSERT_TRUE(result.has_value());
+  const SensorConfig& config = result.value();
+  EXPECT_EQ(config.collection.file, HookGroupMode::required);
+  EXPECT_EQ(config.collection.network, HookGroupMode::optional);
+  EXPECT_EQ(config.collection.file_open_mode, FileOpenMode::write_intent_only);
+  ASSERT_TRUE(config.redaction_policy.has_value());
+  const RedactionPolicy& policy = config.redaction_policy.value();
+  EXPECT_EQ(policy.policy_version, "synthetic-policy-1");
+  ASSERT_EQ(policy.rules.size(), 2U);
+  EXPECT_EQ(policy.rules[0].prefix, "/srv/synthetic/work");
+  EXPECT_EQ(policy.rules[0].action, RedactionAction::verbatim);
+  EXPECT_EQ(policy.rules[1].action, RedactionAction::prefix_only);
+  EXPECT_EQ(policy.default_action, RedactionAction::prefix_only);
+  EXPECT_TRUE(validate(policy).has_value());
+}
+
+TEST(ConfigV11, SectionsAreUnknownKeysInA10Document) {
+  // A 1.0 reader would reject them, so a document that uses them must say 1.1.
+  auto errors = errors_of(with(R"("collection":{"file":"required"})"));
+  EXPECT_TRUE(has_error(errors, "collection", ConfigErrorCode::unknown_key));
+  errors = errors_of(with(kInlinePolicy));
+  EXPECT_TRUE(has_error(errors, "redaction_policy", ConfigErrorCode::unknown_key));
+}
+
+TEST(ConfigV11, RejectsUnknownModesKeysAndTypes) {
+  auto errors = errors_of(with_v11(R"("collection":{"file":"on"})"));
+  EXPECT_TRUE(has_error(errors, "collection.file", ConfigErrorCode::invalid_value));
+  errors = errors_of(with_v11(R"("collection":{"network":"all"})"));
+  EXPECT_TRUE(has_error(errors, "collection.network", ConfigErrorCode::invalid_value));
+  errors = errors_of(with_v11(R"("collection":{"file_open_mode":"read_only"})"));
+  EXPECT_TRUE(has_error(errors, "collection.file_open_mode", ConfigErrorCode::invalid_value));
+  errors = errors_of(with_v11(R"("collection":{"udp":"required"})"));
+  EXPECT_TRUE(has_error(errors, "collection.udp", ConfigErrorCode::unknown_key));
+  errors = errors_of(with_v11(R"("collection":{"file":true})"));
+  EXPECT_TRUE(has_error(errors, "collection.file", ConfigErrorCode::invalid_type));
+  errors = errors_of(with_v11(R"("collection":"file")"));
+  EXPECT_TRUE(has_error(errors, "collection", ConfigErrorCode::invalid_type));
+}
+
+TEST(ConfigV11, AnInvalidPolicyFailsTheWholeConfig) {
+  // The sensor must not start with a policy it could not read: there is no silent fallback to a
+  // weaker or a different policy.
+  auto errors = errors_of(with_v11(
+      R"("redaction_policy":{"schema":"agentforge.sensor.redaction_policy","schema_version":"1.0",)"
+      R"("policy_version":"p","rules":[],"default_action":"verbatim"})"));
+  EXPECT_TRUE(has_error(errors, "redaction_policy.default_action", ConfigErrorCode::invalid_value));
+  errors = errors_of(with_v11(
+      R"("redaction_policy":{"schema":"agentforge.sensor.redaction_policy","schema_version":"1.0",)"
+      R"("policy_version":"p","rules":[{"prefix":"relative/path","action":"verbatim"}],)"
+      R"("default_action":"prefix_only"})"));
+  EXPECT_FALSE(errors.empty());
+  EXPECT_TRUE(std::all_of(errors.begin(), errors.end(), [](const ConfigError& error) {
+    return error.path.starts_with("redaction_policy");
+  }));
+  errors = errors_of(with_v11(R"("redaction_policy":[])"));
+  EXPECT_TRUE(has_error(errors, "redaction_policy", ConfigErrorCode::invalid_type));
+}
+
+TEST(ConfigV11, UnsupportedVersionsAreRejected) {
+  std::string text(kMinimalV11);
+  const auto at = text.find("\"1.1\"");
+  ASSERT_NE(at, std::string::npos);
+  text.replace(at, 5, "\"1.2\"");
+  const auto errors = errors_of(text);
+  EXPECT_TRUE(has_error(errors, "schema_version", ConfigErrorCode::invalid_value));
+}
+
 TEST(Config, ErrorCodeNames) {
   for (std::size_t index = 0; index < kConfigErrorCodeNames.size(); ++index) {
     EXPECT_EQ(to_string(static_cast<ConfigErrorCode>(index)), kConfigErrorCodeNames[index]);

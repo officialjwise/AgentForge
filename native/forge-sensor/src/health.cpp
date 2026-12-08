@@ -4,6 +4,7 @@
 #include <exception>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -62,6 +63,7 @@ void write_counters(detail::JsonObjectWriter& record, const StageCounters& count
     normalizer.decimal("normalized", counters.normalizer.normalized);
     normalizer.decimal("filtered", counters.normalizer.filtered);
     normalizer.decimal("failed", counters.normalizer.failed);
+    normalizer.decimal("dropped_by_policy", counters.normalizer.dropped_by_policy);
     normalizer.finish();
   }
   {
@@ -81,6 +83,61 @@ void write_counters(detail::JsonObjectWriter& record, const StageCounters& count
     sink.finish();
   }
   stages.finish();
+}
+
+void write_map(detail::JsonObjectWriter& groups, std::string_view name,
+               const std::optional<MapOccupancy>& map) {
+  if (!map.has_value()) {
+    groups.null(name);
+    return;
+  }
+  detail::JsonObjectWriter writer(groups.key(name));
+  writer.decimal("entries", map->entries);
+  writer.decimal("capacity", map->capacity);
+  writer.finish();
+}
+
+void write_kernel_groups(detail::JsonObjectWriter& record, const KernelGroupCounters& kernel) {
+  detail::JsonObjectWriter groups(record.key("kernel_groups"));
+  groups.decimal("seq_allocated", kernel.seq_allocated);
+  groups.decimal("recursion_misses", kernel.recursion_misses);
+  if (kernel.file.has_value()) {
+    const FileKernelCounters& file = *kernel.file;
+    detail::JsonObjectWriter writer(groups.key("file"));
+    writer.decimal("enter_seen", file.enter_seen);
+    writer.decimal("enter_filtered", file.enter_filtered);
+    writer.decimal("stored", file.stored);
+    writer.decimal("store_failed", file.store_failed);
+    writer.decimal("exit_seen", file.exit_seen);
+    writer.decimal("exit_filtered", file.exit_filtered);
+    writer.decimal("exit_without_enter", file.exit_without_enter);
+    writer.decimal("skipped_by_mode", file.skipped_by_mode);
+    writer.decimal("emitted", file.emitted);
+    writer.decimal("rb_reserve_failed", file.rb_reserve_failed);
+    writer.decimal("read_errors", file.read_errors);
+    writer.decimal("compat_ignored", file.compat_ignored);
+    writer.finish();
+  } else {
+    groups.null("file");
+  }
+  if (kernel.network.has_value()) {
+    const NetworkKernelCounters& network = *kernel.network;
+    detail::JsonObjectWriter writer(groups.key("network"));
+    writer.decimal("seen", network.seen);
+    writer.decimal("filtered", network.filtered);
+    writer.decimal("unattributed_transitions", network.unattributed_transitions);
+    writer.decimal("intermediate", network.intermediate);
+    writer.decimal("emitted", network.emitted);
+    writer.decimal("rb_reserve_failed", network.rb_reserve_failed);
+    writer.decimal("track_failed", network.track_failed);
+    writer.decimal("read_errors", network.read_errors);
+    writer.finish();
+  } else {
+    groups.null("network");
+  }
+  write_map(groups, "file_calls_map", kernel.file_calls_map);
+  write_map(groups, "sockets_map", kernel.sockets_map);
+  groups.finish();
 }
 
 }  // namespace
@@ -156,6 +213,16 @@ std::string to_json_line(const HealthSnapshot& snapshot) {
     counters.finish();
   } else {
     record.null("kernel_counters");
+  }
+  if (snapshot.kernel_groups.has_value()) {
+    write_kernel_groups(record, *snapshot.kernel_groups);
+  } else {
+    record.null("kernel_groups");
+  }
+  if (snapshot.coverage.has_value()) {
+    record.key("coverage") += to_json(*snapshot.coverage);
+  } else {
+    record.null("coverage");
   }
   record.finish();
   return out;

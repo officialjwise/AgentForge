@@ -9,16 +9,21 @@ find_package(Threads REQUIRED)
 
 add_library(
   agentforge_sensor STATIC
+  src/address_scope.cpp
   src/clock.cpp
   src/config.cpp
+  src/coverage_report.cpp
   src/event.cpp
   src/event_sink.cpp
+  src/file_net_normalizer.cpp
   src/fixture_loader.cpp
   src/health.cpp
   src/ids.cpp
+  src/kernel_names.cpp
   src/normalized_event.cpp
   src/normalizer.cpp
   src/pipeline.cpp
+  src/redaction.cpp
   src/sequence.cpp
   src/wire_parser.cpp)
 add_library(agentforge::sensor ALIAS agentforge_sensor)
@@ -48,15 +53,19 @@ add_executable(
   forge_sensor_tests
   tests/event_contract_test.cpp
   tests/fixture_loader_test.cpp
+  tests/unit/address_scope_test.cpp
   tests/unit/bounded_queue_test.cpp
   tests/unit/clock_test.cpp
   tests/unit/config_test.cpp
+  tests/unit/coverage_report_test.cpp
+  tests/unit/file_net_normalizer_test.cpp
   tests/unit/health_test.cpp
   tests/unit/ids_test.cpp
   tests/unit/mock_event_source_test.cpp
   tests/unit/normalizer_test.cpp
   tests/unit/pipeline_test.cpp
   tests/unit/privacy_test.cpp
+  tests/unit/redaction_test.cpp
   tests/unit/result_test.cpp
   tests/unit/sequence_test.cpp
   tests/unit/sink_test.cpp

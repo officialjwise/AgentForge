@@ -25,7 +25,10 @@ namespace agentforge::sensor {
 inline constexpr std::string_view kHealthSchemaId = "agentforge.sensor.health";
 inline constexpr std::uint32_t kHealthSchemaMajor = 1;
 /// 1.1 (Phase 1B) adds kernel_counters; a 1.1 writer always sends it, null when not applicable.
-inline constexpr std::uint32_t kHealthSchemaMinor = 1;
+/// 1.2 (Phase 1C) adds kernel_groups and coverage (both null when not applicable),
+/// counters.normalizer.dropped_by_policy and the invalid_field_value key of rejected_by_code; a
+/// 1.2 writer always sends each.
+inline constexpr std::uint32_t kHealthSchemaMinor = 2;
 
 enum class HealthState : std::uint8_t { starting, running, degraded, stopping, stopped, failed };
 
@@ -73,6 +76,9 @@ struct NormalizerCounters {
   /// Out of scope (resolver): not collected by design, not loss.
   std::uint64_t filtered{0};
   std::uint64_t failed{0};
+  /// 1.2: not emitted because the redaction policy says drop_event. Not collected by policy, not
+  /// loss.
+  std::uint64_t dropped_by_policy{0};
 
   friend bool operator==(const NormalizerCounters&, const NormalizerCounters&) = default;
 };
@@ -90,7 +96,8 @@ struct SinkCounters {
 
 /// Counters for one pipeline run (one stream epoch), plus totals that reconcile:
 ///   source.received = parser.rejected + parser.accepted
-///   parser.accepted = normalizer.filtered + normalizer.failed + normalizer.normalized
+///   parser.accepted = normalizer.filtered + normalizer.dropped_by_policy + normalizer.failed
+///                     + normalizer.normalized
 ///   normalizer.normalized = sequenced + sequence_exhausted_drops
 ///   sequenced = queue.pushed + queue.dropped_newest + queue.block_timeouts + queue.rejected_closed
 ///   queue.pushed = queue.popped + queue.dropped_oldest + queue.cleared + queue.depth
@@ -129,6 +136,12 @@ struct HealthSnapshot {
   /// 1.1: the source's kernel-side counters since its last start; nullopt for sources without a
   /// kernel part. Not part of the stage reconciliation above.
   std::optional<KernelCounters> kernel_counters;
+  /// 1.2: kernel-side counters of the file and network hook groups; nullopt for sources without
+  /// them.
+  std::optional<KernelGroupCounters> kernel_groups;
+  /// 1.2: what the source observes and does not observe; nullopt for sources that do not report
+  /// coverage.
+  std::optional<CoverageReport> coverage;
 
   friend bool operator==(const HealthSnapshot&, const HealthSnapshot&) = default;
 };

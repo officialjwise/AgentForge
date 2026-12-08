@@ -62,8 +62,13 @@ TEST(Health, JsonMatchesTheSharedFixture) {
 TEST(Health, JsonIsValidAndListsEveryParseErrorCode) {
   const auto json = nlohmann::json::parse(to_json_line(degraded_snapshot()));
   EXPECT_EQ(json.at("schema"), kHealthSchemaId);
-  EXPECT_EQ(json.at("schema_version"), "1.1");
+  EXPECT_EQ(json.at("schema_version"), "1.2");
   EXPECT_TRUE(json.at("kernel_counters").is_null());
+  EXPECT_TRUE(json.at("kernel_groups").is_null());
+  EXPECT_TRUE(json.at("coverage").is_null());
+  EXPECT_EQ(json.at("counters").at("normalizer").at("dropped_by_policy"), "0");
+  EXPECT_TRUE(
+      json.at("counters").at("parser").at("rejected_by_code").contains("invalid_field_value"));
   const auto& by_code = json.at("counters").at("parser").at("rejected_by_code");
   EXPECT_EQ(by_code.size(), wire::kParseErrorCodeNames.size());
   for (const auto name : wire::kParseErrorCodeNames) {
@@ -92,6 +97,105 @@ TEST(Health, KernelCountersReconcileOnlyWhenEveryInvocationIsAccountedFor) {
   EXPECT_FALSE((KernelCounters{10, 4, 1, 4, 0, 0}).reconciles());
   // read_errors is a subset of emitted, not another outcome.
   EXPECT_TRUE((KernelCounters{5, 0, 0, 5, 0, 5}).reconciles());
+}
+
+// Phase 1C: a running synthetic snapshot with the file and network groups and the coverage report.
+HealthSnapshot file_net_snapshot() {
+  HealthSnapshot snapshot = degraded_snapshot();
+  snapshot.state = HealthState::running;
+  snapshot.degraded_reasons.clear();
+  snapshot.counters = StageCounters{};
+  snapshot.counters.source = SourceCounters{12, 0, 0};
+  snapshot.counters.parser.accepted = 12;
+  snapshot.counters.normalizer = NormalizerCounters{10, 1, 0, 1};
+  snapshot.counters.sequenced = 10;
+  snapshot.counters.queue.capacity = 8;
+  snapshot.counters.queue.high_watermark = 3;
+  snapshot.counters.queue.pushed = 10;
+  snapshot.counters.queue.popped = 10;
+  snapshot.counters.sink = SinkCounters{10, 10, 0, 0, 0};
+  snapshot.last_sequence = 10;
+  snapshot.previous_epoch_last_sequence.reset();
+  snapshot.stream_epoch = 1;
+  snapshot.hooks = {HookReport{"tp_btf/sched_process_exec", HookStatus::attached, "synthetic"},
+                    HookReport{"tp_btf/sched_process_exit", HookStatus::attached, "synthetic"},
+                    HookReport{"tp_btf/sys_enter", HookStatus::attached, "synthetic"},
+                    HookReport{"tp_btf/sys_exit", HookStatus::attached, "synthetic"},
+                    HookReport{"tp_btf/inet_sock_set_state", HookStatus::attached, "synthetic"}};
+  snapshot.kernel_counters = KernelCounters{6, 4, 0, 2, 0, 0};
+  KernelGroupCounters groups;
+  groups.file = FileKernelCounters{20, 13, 7, 0, 20, 13, 0, 1, 6, 0, 1, 0};
+  groups.network = NetworkKernelCounters{30, 2, 21, 3, 4, 0, 0, 0};
+  groups.seq_allocated = 12;
+  groups.recursion_misses = 0;
+  groups.file_calls_map = MapOccupancy{0, 8192};
+  groups.sockets_map = MapOccupancy{1, 8192};
+  snapshot.kernel_groups = groups;
+  CoverageInputs inputs;
+  inputs.architecture = SensorArchitecture::aarch64;
+  inputs.process_group = CoverageStatus::attached;
+  inputs.file_group = CoverageStatus::attached;
+  inputs.network_group = CoverageStatus::attached;
+  snapshot.coverage = compose_coverage(inputs);
+  return snapshot;
+}
+
+TEST(Health, FileNetJsonMatchesTheSharedFixture) {
+  const auto path = test::sensor_fixtures_dir() / "health" / "file-net.synthetic.v1.json";
+  const std::string output = to_json_line(file_net_snapshot()) + "\n";
+  static_cast<void>(test::update_golden(path, output));
+  std::ifstream input(path, std::ios::binary);
+  ASSERT_TRUE(input) << path;
+  const std::string golden{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+  EXPECT_EQ(output, golden);
+}
+
+TEST(Health, KernelGroupsAndCoverageAreWritten) {
+  const HealthSnapshot snapshot = file_net_snapshot();
+  ASSERT_TRUE(snapshot.kernel_groups->file->reconciles());
+  ASSERT_TRUE(snapshot.kernel_groups->network->reconciles());
+  // Every emitted record and every failed reservation of the three groups took one sequence.
+  EXPECT_EQ(snapshot.kernel_groups->seq_allocated, snapshot.kernel_counters->emitted +
+                                                       snapshot.kernel_groups->file->emitted +
+                                                       snapshot.kernel_groups->network->emitted);
+  const auto json = nlohmann::json::parse(to_json_line(snapshot));
+  const auto& groups = json.at("kernel_groups");
+  EXPECT_EQ(groups.at("seq_allocated"), "12");
+  EXPECT_EQ(groups.at("recursion_misses"), "0");
+  EXPECT_EQ(groups.at("file").size(), 12U);
+  EXPECT_EQ(groups.at("file").at("exit_without_enter"), "0");
+  EXPECT_EQ(groups.at("file").at("skipped_by_mode"), "1");
+  EXPECT_EQ(groups.at("network").size(), 8U);
+  EXPECT_EQ(groups.at("network").at("unattributed_transitions"), "21");
+  EXPECT_EQ(groups.at("sockets_map"), (nlohmann::json{{"entries", "1"}, {"capacity", "8192"}}));
+  EXPECT_EQ(json.at("coverage").at("architecture"), "aarch64");
+  EXPECT_EQ(json.at("coverage").at("operations").size(), 14U);
+  EXPECT_EQ(json.at("counters").at("normalizer").at("dropped_by_policy"), "1");
+
+  HealthSnapshot partial = snapshot;
+  partial.kernel_groups->network.reset();
+  partial.kernel_groups->sockets_map.reset();
+  const auto without = nlohmann::json::parse(to_json_line(partial));
+  EXPECT_TRUE(without.at("kernel_groups").at("network").is_null());
+  EXPECT_TRUE(without.at("kernel_groups").at("sockets_map").is_null());
+}
+
+TEST(Health, GroupCountersReconcileOnlyWhenEveryInvocationIsAccountedFor) {
+  FileKernelCounters file{20, 13, 7, 0, 20, 13, 0, 1, 6, 0, 1, 0};
+  EXPECT_TRUE(file.reconciles());
+  file.exit_without_enter = 1;  // an outcome nobody counted on the other side
+  EXPECT_FALSE(file.reconciles());
+  file.emitted = 5;
+  EXPECT_TRUE(file.reconciles());
+  file.store_failed = 1;
+  EXPECT_FALSE(file.reconciles());
+  NetworkKernelCounters network{30, 2, 21, 3, 4, 0, 0, 0};
+  EXPECT_TRUE(network.reconciles());
+  network.rb_reserve_failed = 1;
+  EXPECT_FALSE(network.reconciles());
+  // track_failed and read_errors are subsets of emitted, not further outcomes.
+  network = NetworkKernelCounters{30, 2, 21, 3, 4, 0, 2, 1};
+  EXPECT_TRUE(network.reconciles());
 }
 
 TEST(Health, UnknownValuesAreNull) {

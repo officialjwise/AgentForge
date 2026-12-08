@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -84,6 +85,112 @@ inline wire::ParsedEvent sample_exit() {
   event.gid = 0;
   event.filename = {};
   event.exit_code = 3;
+  return event;
+}
+
+/// A successful create-for-write open of a synthetic path by the process of sample_exec().
+inline wire::ParsedEvent sample_file_open() {
+  wire::ParsedEvent event;
+  event.record_class = wire::RecordClass::file;
+  event.kernel_seq = 8;
+  event.monotonic_ns = 1'100'000'000;
+  event.cpu = 1;
+  event.pid = 4100;
+  event.tid = 4101;
+  event.uid = 1000;
+  event.start_time_ns = 1'000'000'000;
+  event.cgroup_id = 4242;
+  event.comm = *decltype(event.comm)::from("syn-shell");
+  wire::ParsedFile file;
+  file.operation = wire::FileOperation::open;
+  file.dirfd = AF_RAW_DIRFD_CWD;
+  file.result = 0;
+  file.flags = 01101;  // O_WRONLY | O_CREAT | O_TRUNC, the same value in both ABIs
+  file.mode = 0644;
+  file.abi = AF_RAW_ABI_LINUX_ARM;
+  file.path.text = *decltype(file.path.text)::from("/srv/synthetic/work/alpha.txt");
+  event.detail = file;
+  return event;
+}
+
+/// A failed unlink (ENOENT) relative to a directory descriptor.
+inline wire::ParsedEvent sample_file_unlink() {
+  wire::ParsedEvent event = sample_file_open();
+  event.kernel_seq = 9;
+  event.monotonic_ns = 1'200'000'000;
+  wire::ParsedFile file;
+  file.operation = wire::FileOperation::unlink;
+  file.dirfd = 7;
+  file.result = -2;
+  file.abi = AF_RAW_ABI_LINUX_ARM;
+  file.path.text = *decltype(file.path.text)::from("missing.txt");
+  event.detail = file;
+  return event;
+}
+
+inline wire::ParsedEvent sample_file_rename() {
+  wire::ParsedEvent event = sample_file_open();
+  event.kernel_seq = 10;
+  event.monotonic_ns = 1'300'000'000;
+  wire::ParsedFile file;
+  file.operation = wire::FileOperation::rename;
+  file.abi = AF_RAW_ABI_LINUX_ARM;
+  file.flags = 1;  // RENAME_NOREPLACE
+  file.path.text = *decltype(file.path.text)::from("/srv/synthetic/work/alpha.txt");
+  file.new_path.text = *decltype(file.new_path.text)::from("/srv/synthetic/work/beta.txt");
+  event.detail = file;
+  return event;
+}
+
+/// A loopback TCP connect by the process of sample_exec(); the source port is not assigned yet.
+inline wire::ParsedEvent sample_tcp_connect() {
+  wire::ParsedEvent event;
+  event.record_class = wire::RecordClass::network;
+  event.kernel_seq = 11;
+  event.monotonic_ns = 1'400'000'000;
+  event.cpu = 0;
+  event.pid = 4100;
+  event.tid = 4100;
+  event.uid = 1000;
+  event.start_time_ns = 1'000'000'000;
+  event.cgroup_id = 4242;
+  event.comm = *decltype(event.comm)::from("syn-shell");
+  wire::ParsedNetwork network;
+  network.operation = wire::NetworkOperation::tcp_connect;
+  network.family = AF_RAW_FAMILY_IPV4;
+  network.src_addr = {127, 0, 0, 1};
+  network.dst_addr = {127, 0, 0, 1};
+  network.src_port = 0;
+  network.dst_port = 18080;
+  network.old_state = AF_RAW_TCP_CLOSE;
+  network.new_state = AF_RAW_TCP_SYN_SENT;
+  network.attribution = AF_RAW_ATTRIBUTION_PROCESS_CONTEXT;
+  network.socket_cookie = 9001;
+  event.detail = network;
+  return event;
+}
+
+inline wire::ParsedEvent sample_tcp_established() {
+  wire::ParsedEvent event = sample_tcp_connect();
+  event.kernel_seq = 12;
+  event.monotonic_ns = 1'400'100'000;
+  auto& network = std::get<wire::ParsedNetwork>(event.detail);
+  network.operation = wire::NetworkOperation::tcp_established;
+  network.src_port = 40000;
+  network.old_state = AF_RAW_TCP_SYN_SENT;
+  network.new_state = AF_RAW_TCP_ESTABLISHED;
+  network.attribution = AF_RAW_ATTRIBUTION_SOCKET_MAP;
+  return event;
+}
+
+inline wire::ParsedEvent sample_tcp_close() {
+  wire::ParsedEvent event = sample_tcp_established();
+  event.kernel_seq = 13;
+  event.monotonic_ns = 1'500'000'000;
+  auto& network = std::get<wire::ParsedNetwork>(event.detail);
+  network.operation = wire::NetworkOperation::tcp_close;
+  network.old_state = AF_RAW_TCP_FIN_WAIT2;
+  network.new_state = AF_RAW_TCP_CLOSE;
   return event;
 }
 
@@ -165,8 +272,9 @@ inline bool update_golden(const std::filesystem::path& path, const std::string& 
 /// The reconciliation equations of health.hpp, for a pipeline that is stopped or idle.
 inline void expect_reconciled(const StageCounters& counters) {
   EXPECT_EQ(counters.source.received, counters.parser.rejected + counters.parser.accepted);
-  EXPECT_EQ(counters.parser.accepted, counters.normalizer.filtered + counters.normalizer.failed +
-                                          counters.normalizer.normalized);
+  EXPECT_EQ(counters.parser.accepted,
+            counters.normalizer.filtered + counters.normalizer.dropped_by_policy +
+                counters.normalizer.failed + counters.normalizer.normalized);
   EXPECT_EQ(counters.normalizer.normalized, counters.sequenced + counters.sequence_exhausted_drops);
   const auto& queue = counters.queue;
   EXPECT_EQ(counters.sequenced,
