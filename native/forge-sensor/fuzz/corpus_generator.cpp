@@ -4,6 +4,8 @@
 //   forge_sensor_corpus_generator --write <corpus-dir>   (re)write every seed file
 //   forge_sensor_corpus_generator --check <corpus-dir>   exit 1 if any file differs or is extra
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -312,7 +314,7 @@ Corpus generate() {
 
 // The raw_event seeds the parser must accept; it must reject every other one. This keeps a seed
 // from silently changing sides when the layout or the parser changes.
-const std::set<std::string_view> kAcceptedRawSeeds{
+constexpr std::array<std::string_view, 14> kAcceptedRawSeeds{
     "raw_event/exec-valid.bin",
     "raw_event/exit-valid.bin",
     "raw_event/exec-filename-truncated.bin",
@@ -338,7 +340,8 @@ int verify_raw_seeds(const Corpus& corpus) {
     }
     const auto parsed = sensor::wire::parse_raw_event(
         std::as_bytes(std::span<const char>(bytes.data(), bytes.size())));
-    const bool expected = kAcceptedRawSeeds.contains(relative);
+    const bool expected =
+        std::ranges::find(kAcceptedRawSeeds, std::string_view{relative}) != kAcceptedRawSeeds.end();
     accepted += expected ? 1U : 0U;
     if (parsed.has_value() != expected) {
       std::cerr << relative << ": the parser " << (parsed.has_value() ? "accepts" : "rejects")

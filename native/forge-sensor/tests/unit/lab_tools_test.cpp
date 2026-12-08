@@ -465,6 +465,7 @@ TEST(LabToolsRawCapture, WorksInsideThePipelineAndForwardsTheSource) {
   const std::vector<wire::ParsedEvent> inputs{sample_file_open(), outside, redacted,
                                               sample_tcp_connect()};
   std::vector<RawRecord> records;
+  records.reserve(inputs.size());
   for (const auto& event : inputs) {
     records.push_back(mock::encode(event));
   }

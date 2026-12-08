@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -32,7 +33,7 @@ using json = nlohmann::ordered_json;
 std::string in_base(std::uint64_t value, int base) {
   std::array<char, 24> buffer{};
   const auto [end, error] =
-      std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, base);
+      std::to_chars(buffer.data(), std::to_address(buffer.end()), value, base);
   return error == std::errc{} ? std::string{buffer.data(), end} : std::string{"?"};
 }
 
@@ -328,17 +329,21 @@ void RawCapture::consider(const wire::ParsedEvent& parsed, const NormalizedEvent
     ++not_eligible_;
     return;
   }
-  const auto found = std::find_if(batch_.begin(), batch_.end(), [&](const RawRecord& record) {
-    const auto header = header_of(record);
-    return header.has_value() && header->kernel_seq == parsed.kernel_seq &&
-           header->cpu == parsed.cpu;
-  });
-  if (found == batch_.end()) {
+  const RawRecord* found = nullptr;
+  std::optional<af_raw_header> header;
+  for (const RawRecord& record : batch_) {
+    header = header_of(record);
+    if (header.has_value() && header->kernel_seq == parsed.kernel_seq &&
+        header->cpu == parsed.cpu) {
+      found = &record;
+      break;
+    }
+  }
+  if (found == nullptr || !header.has_value()) {
     ++not_found_;
     return;
   }
-  const af_raw_header header = *header_of(*found);
-  const auto index = type_index(header.type);
+  const auto index = type_index(header->type);
   if (!index.has_value()) {
     ++not_eligible_;
     return;
@@ -349,7 +354,7 @@ void RawCapture::consider(const wire::ParsedEvent& parsed, const NormalizedEvent
   }
   const auto view = found->view();
   ++by_type_.at(*index);
-  records_.push_back(Captured{header.type, header.cpu, header.kernel_seq,
+  records_.push_back(Captured{header->type, header->cpu, header->kernel_seq,
                               std::vector<std::byte>(view.begin(), view.end())});
 }
 

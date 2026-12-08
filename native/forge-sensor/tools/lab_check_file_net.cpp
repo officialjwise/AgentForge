@@ -238,12 +238,10 @@ bool flags_match(const json& step, const json& actual) {
     return false;
   }
   const auto names = actual.value("names", std::vector<std::string>{});
-  for (const auto& wanted : step.value("flag_names", std::vector<std::string>{})) {
-    if (std::find(names.begin(), names.end(), wanted) == names.end()) {
-      return false;
-    }
-  }
-  return true;
+  const auto wanted = step.value("flag_names", std::vector<std::string>{});
+  return std::ranges::all_of(wanted, [&names](const std::string& name) {
+    return std::ranges::find(names, name) != names.end();
+  });
 }
 
 bool result_matches(const json& step, const json& record) {
@@ -402,9 +400,34 @@ void check_process_correlation(Checker& check, Run& run) {
   check.expect(between, "the workload's file and network events follow its exec in sequence");
 }
 
-/// Each manifest step that must be reported is found, in order; nothing else is written in
-/// clear; nothing below the dropped directory is written at all.
-void check_file_steps(Checker& check, const Run& run) {
+/// What the manifest's file steps amount to: the events that matched a step, and how many steps
+/// the policy must have dropped or the kernel could not read.
+struct FileStepMatches {
+  std::set<std::uint64_t> matched;
+  std::size_t expected_dropped{0};
+  std::size_t expected_unreadable{0};
+};
+
+std::string file_step_title(const json& step) {
+  std::string title = "file step ";
+  title += step.value("step", "?");
+  title += " (";
+  title += step.value("via", "?");
+  title += ", ";
+  if (const int error = step.value("errno", 0); error == 0) {
+    title += "succeeded";
+  } else {
+    title += "failed with errno ";
+    title += std::to_string(error);
+  }
+  title += ", path ";
+  title += step.value("path_redaction", "?");
+  title += ") is reported";
+  return title;
+}
+
+/// Each manifest step that must be reported is found, in order.
+FileStepMatches match_file_steps(Checker& check, const Run& run) {
   const Manifest& manifest = run.manifest;
   std::vector<const Event*> files;
   for (const auto& event : run.events) {
@@ -412,48 +435,43 @@ void check_file_steps(Checker& check, const Run& run) {
       files.push_back(&event);
     }
   }
-  std::set<std::uint64_t> matched;
+  FileStepMatches result;
   std::size_t cursor = 0;
-  std::size_t expected_dropped = 0;
-  std::size_t expected_unreadable = 0;
   for (const auto& step : manifest.file_ops) {
-    const std::string name = step.value("step", "?");
     if (!step.value("emitted", false)) {
-      ++expected_dropped;
+      ++result.expected_dropped;
       continue;
     }
-    expected_unreadable += step.value("path_redaction", "") == "unavailable" ? 1U : 0U;
-    bool found = false;
-    for (std::size_t index = cursor; index < files.size() && !found; ++index) {
-      if (file_step_matches(step, *files[index], manifest.policy_version)) {
-        matched.insert(files[index]->sequence);
-        cursor = index + 1;
-        found = true;
-      }
+    result.expected_unreadable += step.value("path_redaction", "") == "unavailable" ? 1U : 0U;
+    const auto first = files.begin() + static_cast<std::ptrdiff_t>(cursor);
+    const auto found = std::find_if(first, files.end(), [&](const Event* event) {
+      return file_step_matches(step, *event, manifest.policy_version);
+    });
+    if (found != files.end()) {
+      result.matched.insert((*found)->sequence);
+      cursor = static_cast<std::size_t>(found - files.begin()) + 1;
     }
-    const std::string error = step.value("errno", 0) == 0
-                                  ? std::string{"succeeded"}
-                                  : "failed with errno " + std::to_string(step.value("errno", 0));
-    check.expect(found, "file step " + name + " (" + step.value("via", "?") + ", " + error +
-                            ", path " + step.value("path_redaction", "?") + ") is reported");
+    check.expect(found != files.end(), file_step_title(step));
   }
-  check.expect(!manifest.file_ops.empty() && expected_dropped > 0,
+  check.expect(!manifest.file_ops.empty() && result.expected_dropped > 0,
                "the manifest has file steps, one of them under the dropped directory");
+  return result;
+}
 
+/// Nothing but the matched steps is written in clear; nothing below the dropped directory is
+/// written at all.
+void check_other_paths(Checker& check, const Run& run, const std::set<std::uint64_t>& matched) {
   bool nothing_else_clear = true;
   bool secret_absent = true;
-  const std::string secret = manifest.root + "/secret";
+  const std::string secret = run.manifest.root + "/secret";
   for (const auto& event : run.events) {
     if (!event.is_file()) {
       continue;
     }
     for (const auto* key : {"path", "new_path"}) {
-      const std::string redaction =
-          event.record.value(std::string{key} + "_redaction", json()).is_string()
-              ? event.record[std::string{key} + "_redaction"].get<std::string>()
-              : std::string{};
-      const std::string text = optional_text(event.record, key).value_or("");
+      const json redaction = event.record.value(std::string{key} + "_redaction", json());
       const bool clear = redaction == "verbatim" || redaction == "prefix_only";
+      const std::string text = optional_text(event.record, key).value_or("");
       nothing_else_clear = nothing_else_clear && (!clear || matched.contains(event.sequence));
       secret_absent = secret_absent && !text.starts_with(secret);
     }
@@ -462,6 +480,14 @@ void check_file_steps(Checker& check, const Run& run) {
                "no path is written in clear or by prefix except the manifest's steps: every other "
                "path is <redacted>");
   check.expect(secret_absent, "no event carries a path under the dropped directory");
+}
+
+void check_file_steps(Checker& check, const Run& run) {
+  const Manifest& manifest = run.manifest;
+  const FileStepMatches steps = match_file_steps(check, run);
+  const std::size_t expected_dropped = steps.expected_dropped;
+  const std::size_t expected_unreadable = steps.expected_unreadable;
+  check_other_paths(check, run, steps.matched);
   const json pipeline = run.summary.value("pipeline", json::object());
   const auto dropped = decimal_field(pipeline, "dropped_by_policy");
   check.expect(

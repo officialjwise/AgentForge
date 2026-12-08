@@ -266,8 +266,8 @@ bool valid_tcp_state(std::uint8_t state) noexcept {
 
 // An IPv4 address uses the first four bytes of the field; the other twelve must be zero.
 bool ipv4_tail_is_zero(const std::uint8_t (&address)[AF_RAW_ADDR_BYTES]) noexcept {  // NOLINT
-  return std::all_of(std::begin(address) + 4, std::end(address),
-                     [](std::uint8_t byte) { return byte == 0; });
+  return std::ranges::all_of(std::span<const std::uint8_t, AF_RAW_ADDR_BYTES>(address).subspan(4),
+                             [](std::uint8_t byte) { return byte == 0; });
 }
 
 ParseResult parse_tcp_state(std::span<const std::byte> bytes,

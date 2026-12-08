@@ -400,15 +400,10 @@ void read_collection(Validator& check, const Json& root, CollectionConfig& colle
   }
 }
 
-// A redaction policy object at `prefix` (empty for a standalone document). nullopt, with errors
-// recorded, when it is not a valid policy.
-std::optional<RedactionPolicy> read_policy(Validator& check, const Json& object,
-                                           std::string_view prefix) {
-  if (!object.is_object()) {
-    check.add(std::string(prefix), ConfigErrorCode::invalid_type, "expected an object");
-    return std::nullopt;
-  }
-  check.check_keys(object, prefix, kPolicyKeys, kPolicyKeys);
+// The schema, version and default action of a policy object. False, with errors recorded, when
+// one of them is missing or wrong.
+bool read_policy_header(Validator& check, const Json& object, std::string_view prefix,
+                        RedactionPolicy& policy) {
   bool valid = true;
   if (const auto schema = check.string_member(object, "schema", prefix);
       schema.has_value() && *schema != kRedactionPolicySchemaId) {
@@ -421,81 +416,124 @@ std::optional<RedactionPolicy> read_policy(Validator& check, const Json& object,
               "this reader supports 1.0 only");
     valid = false;
   }
-  RedactionPolicy policy;
   if (auto version = check.identifier_member(object, "policy_version", prefix)) {
     policy.policy_version = std::move(*version);
   } else {
     valid = false;
   }
-  if (const auto text = check.string_member(object, "default_action", prefix)) {
-    const auto action = parse_redaction_action(*text);
-    if (action.has_value() && *action != RedactionAction::verbatim) {
-      policy.default_action = *action;
-    } else {
-      check.add(join(prefix, "default_action"), ConfigErrorCode::invalid_value,
-                "expected prefix_only or drop_event");
-      valid = false;
-    }
-  } else {
-    valid = false;
+  const auto text = check.string_member(object, "default_action", prefix);
+  if (!text.has_value()) {
+    return false;
   }
-  const std::string rules_path = join(prefix, "rules");
+  const auto action = parse_redaction_action(*text);
+  if (!action.has_value() || *action == RedactionAction::verbatim) {
+    check.add(join(prefix, "default_action"), ConfigErrorCode::invalid_value,
+              "expected prefix_only or drop_event");
+    return false;
+  }
+  policy.default_action = *action;
+  return valid;
+}
+
+// The "rules" array of a policy object. nullptr when it is missing (check_keys reports that) or,
+// with an error recorded, when it is not an array of at most kMaxRedactionRules entries.
+const Json* policy_rules(Validator& check, const Json& object, const std::string& rules_path) {
   const auto rules = object.find("rules");
   if (rules == object.end()) {
-    return std::nullopt;
+    return nullptr;
   }
   if (!rules->is_array()) {
     check.add(rules_path, ConfigErrorCode::invalid_type, "expected an array");
-    return std::nullopt;
+    return nullptr;
   }
   if (rules->size() > kMaxRedactionRules) {
     check.add(rules_path, ConfigErrorCode::out_of_range, "at most 64 rules");
+    return nullptr;
+  }
+  return &*rules;
+}
+
+// The prefix of one rule. nullopt, with an error recorded, when it is missing, malformed or
+// listed twice.
+std::optional<std::string> read_rule_prefix(Validator& check, const Json& entry,
+                                            const std::string& path,
+                                            std::set<std::string, std::less<>>& seen) {
+  auto text = check.string_member(entry, "prefix", path);
+  if (!text.has_value()) {
+    return std::nullopt;
+  }
+  // The shape of one prefix is checked by the policy's own validation, on a policy that holds
+  // only this rule, so that the two can never disagree.
+  RedactionPolicy probe = redact_everything_policy();
+  probe.rules.push_back(RedactionRule{*text, RedactionAction::prefix_only});
+  if (!validate(probe).has_value()) {
+    check.add(path + ".prefix", ConfigErrorCode::invalid_value,
+              "expected an absolute path of at most 255 bytes without '.', '..' or empty "
+              "components and without a trailing slash");
+    return std::nullopt;
+  }
+  if (!seen.insert(*text).second) {
+    check.add(path + ".prefix", ConfigErrorCode::invalid_value, "prefix listed twice");
+    return std::nullopt;
+  }
+  return text;
+}
+
+// The action of one rule. nullopt, with an error recorded, when it is missing or unknown.
+std::optional<RedactionAction> read_rule_action(Validator& check, const Json& entry,
+                                                const std::string& path) {
+  const auto text = check.string_member(entry, "action", path);
+  if (!text.has_value()) {
+    return std::nullopt;
+  }
+  const auto action = parse_redaction_action(*text);
+  if (!action.has_value()) {
+    check.add(path + ".action", ConfigErrorCode::invalid_value,
+              "expected verbatim, prefix_only or drop_event");
+  }
+  return action;
+}
+
+// One entry of the "rules" array. nullopt, with errors recorded, when it is not a valid rule.
+std::optional<RedactionRule> read_rule(Validator& check, const Json& entry, const std::string& path,
+                                       std::set<std::string, std::less<>>& seen) {
+  if (!entry.is_object()) {
+    check.add(path, ConfigErrorCode::invalid_type, "expected an object");
+    return std::nullopt;
+  }
+  check.check_keys(entry, path, kRuleKeys, kRuleKeys);
+  auto prefix = read_rule_prefix(check, entry, path, seen);
+  const auto action = read_rule_action(check, entry, path);
+  if (!prefix.has_value() || !action.has_value()) {
+    return std::nullopt;
+  }
+  RedactionRule rule;
+  rule.prefix = std::move(*prefix);
+  rule.action = *action;
+  return rule;
+}
+
+// A redaction policy object at `prefix` (empty for a standalone document). nullopt, with errors
+// recorded, when it is not a valid policy.
+std::optional<RedactionPolicy> read_policy(Validator& check, const Json& object,
+                                           std::string_view prefix) {
+  if (!object.is_object()) {
+    check.add(std::string(prefix), ConfigErrorCode::invalid_type, "expected an object");
+    return std::nullopt;
+  }
+  check.check_keys(object, prefix, kPolicyKeys, kPolicyKeys);
+  RedactionPolicy policy;
+  bool valid = read_policy_header(check, object, prefix, policy);
+  const std::string rules_path = join(prefix, "rules");
+  const Json* const rules = policy_rules(check, object, rules_path);
+  if (rules == nullptr) {
     return std::nullopt;
   }
   std::set<std::string, std::less<>> seen;
   for (std::size_t index = 0; index < rules->size(); ++index) {
-    const std::string path = index_path(rules_path, index);
-    const Json& entry = (*rules)[index];
-    if (!entry.is_object()) {
-      check.add(path, ConfigErrorCode::invalid_type, "expected an object");
-      valid = false;
-      continue;
-    }
-    check.check_keys(entry, path, kRuleKeys, kRuleKeys);
-    RedactionRule rule;
-    bool rule_valid = entry.contains("prefix") && entry.contains("action");
-    if (auto text = check.string_member(entry, "prefix", path)) {
-      // The shape of one prefix is checked by the policy's own validation, on a policy that
-      // holds only this rule, so that the two can never disagree.
-      RedactionPolicy probe = redact_everything_policy();
-      probe.rules.push_back(RedactionRule{*text, RedactionAction::prefix_only});
-      if (!validate(probe).has_value()) {
-        check.add(path + ".prefix", ConfigErrorCode::invalid_value,
-                  "expected an absolute path of at most 255 bytes without '.', '..' or empty "
-                  "components and without a trailing slash");
-        rule_valid = false;
-      } else if (!seen.insert(*text).second) {
-        check.add(path + ".prefix", ConfigErrorCode::invalid_value, "prefix listed twice");
-        rule_valid = false;
-      } else {
-        rule.prefix = std::move(*text);
-      }
-    } else {
-      rule_valid = false;
-    }
-    if (const auto text = check.string_member(entry, "action", path)) {
-      if (const auto action = parse_redaction_action(*text)) {
-        rule.action = *action;
-      } else {
-        check.add(path + ".action", ConfigErrorCode::invalid_value,
-                  "expected verbatim, prefix_only or drop_event");
-        rule_valid = false;
-      }
-    } else {
-      rule_valid = false;
-    }
-    if (rule_valid) {
-      policy.rules.push_back(std::move(rule));
+    auto rule = read_rule(check, (*rules)[index], index_path(rules_path, index), seen);
+    if (rule.has_value()) {
+      policy.rules.push_back(std::move(*rule));
     } else {
       valid = false;
     }
@@ -516,28 +554,18 @@ void sort_by_path(std::vector<ConfigError>& errors) {
       [](const ConfigError& left, const ConfigError& right) { return left.path < right.path; });
 }
 
-ConfigResult validate(const Json& root) {
-  std::vector<ConfigError> errors;
-  Validator check(errors);
-  SensorConfig config;
-  if (!root.is_object()) {
-    check.add("", ConfigErrorCode::invalid_type, "configuration must be a JSON object");
-    return ConfigResult::failure(std::move(errors));
-  }
-  // The 1.1 sections are unknown keys in a document that declares 1.0 (or no valid version).
-  bool is_v11 = false;
-  if (const auto found = root.find("schema_version"); found != root.end() && found->is_string()) {
-    is_v11 = found->get_ref<const Json::string_t&>() == "1.1";
-  }
-  if (is_v11) {
-    check.check_keys(root, "", kTopLevelKeysV11, kRequiredTopLevelKeys);
-  } else {
-    check.check_keys(root, "", kTopLevelKeysV10, kRequiredTopLevelKeys);
-  }
-  if (const auto schema = check.string_member(root, "schema", ""); schema.has_value()) {
-    if (*schema != kConfigSchemaId) {
-      check.add("schema", ConfigErrorCode::invalid_value, "not a sensor configuration");
-    }
+// The 1.1 sections are unknown keys in a document that declares 1.0 (or no valid version).
+bool declares_v11(const Json& root) {
+  const auto found = root.find("schema_version");
+  return found != root.end() && found->is_string() &&
+         found->get_ref<const Json::string_t&>() == "1.1";
+}
+
+// schema, schema_version, config_version and collector_id.
+void read_identity(Validator& check, const Json& root, SensorConfig& config) {
+  if (const auto schema = check.string_member(root, "schema", "");
+      schema.has_value() && *schema != kConfigSchemaId) {
+    check.add("schema", ConfigErrorCode::invalid_value, "not a sensor configuration");
   }
   if (const auto version = check.string_member(root, "schema_version", "");
       version.has_value() && *version != "1.0" && *version != "1.1") {
@@ -550,27 +578,58 @@ ConfigResult validate(const Json& root) {
   if (auto value = check.identifier_member(root, "collector_id", "")) {
     config.collector_id = std::move(*value);
   }
-  bool profile_known = false;
-  if (const auto text = check.string_member(root, "profile", "")) {
-    if (const auto profile = parse_name<Profile>(*text, kProfileNames)) {
-      config.profile = *profile;
-      profile_known = true;
-    } else {
-      check.add("profile", ConfigErrorCode::invalid_value, "expected development or production");
-    }
+}
+
+// True when the document names a known profile.
+bool read_profile(Validator& check, const Json& root, SensorConfig& config) {
+  const auto text = check.string_member(root, "profile", "");
+  if (!text.has_value()) {
+    return false;
   }
-  bool source_known = false;
-  if (const Json* source = check.object_member(root, "source", "")) {
-    check.check_keys(*source, "source", kSourceKeys, kSourceKeys);
-    if (const auto text = check.string_member(*source, "kind", "source")) {
-      if (const auto selection = parse_name<SourceSelection>(*text, kSourceSelectionNames)) {
-        config.source = *selection;
-        source_known = true;
-      } else {
-        check.add("source.kind", ConfigErrorCode::invalid_value, "expected mock or linux_ebpf");
-      }
-    }
+  const auto profile = parse_name<Profile>(*text, kProfileNames);
+  if (!profile.has_value()) {
+    check.add("profile", ConfigErrorCode::invalid_value, "expected development or production");
+    return false;
   }
+  config.profile = *profile;
+  return true;
+}
+
+// True when the document names a known event source.
+bool read_source(Validator& check, const Json& root, SensorConfig& config) {
+  const Json* const source = check.object_member(root, "source", "");
+  if (source == nullptr) {
+    return false;
+  }
+  check.check_keys(*source, "source", kSourceKeys, kSourceKeys);
+  const auto text = check.string_member(*source, "kind", "source");
+  if (!text.has_value()) {
+    return false;
+  }
+  const auto selection = parse_name<SourceSelection>(*text, kSourceSelectionNames);
+  if (!selection.has_value()) {
+    check.add("source.kind", ConfigErrorCode::invalid_value, "expected mock or linux_ebpf");
+    return false;
+  }
+  config.source = *selection;
+  return true;
+}
+
+ConfigResult validate(const Json& root) {
+  std::vector<ConfigError> errors;
+  Validator check(errors);
+  SensorConfig config;
+  if (!root.is_object()) {
+    check.add("", ConfigErrorCode::invalid_type, "configuration must be a JSON object");
+    return ConfigResult::failure(std::move(errors));
+  }
+  const bool is_v11 = declares_v11(root);
+  const std::span<const std::string_view> known =
+      is_v11 ? std::span<const std::string_view>(kTopLevelKeysV11) : kTopLevelKeysV10;
+  check.check_keys(root, "", known, kRequiredTopLevelKeys);
+  read_identity(check, root, config);
+  const bool profile_known = read_profile(check, root, config);
+  const bool source_known = read_source(check, root, config);
   read_queue(check, root, config.queue);
   read_pipeline(check, root, config.pipeline);
   read_scope(check, root, config);

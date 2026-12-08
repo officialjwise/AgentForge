@@ -73,11 +73,15 @@ bool is_at_or_below(std::string_view path, std::string_view prefix) noexcept {
 // Removes an incomplete UTF-8 sequence from the end of a path that was cut at a byte limit.
 std::string_view without_incomplete_tail(std::string_view text) noexcept {
   // A sequence is at most four bytes, so at most three trailing bytes can belong to a cut one.
-  for (std::size_t removed = 0; removed <= 3 && removed <= text.size(); ++removed) {
-    const std::string_view candidate = text.substr(0, text.size() - removed);
+  std::string_view candidate = text;
+  for (std::size_t removed = 0; removed <= 3; ++removed) {
     if (is_valid_utf8(candidate)) {
       return candidate;
     }
+    if (candidate.empty()) {
+      break;
+    }
+    candidate.remove_suffix(1);
   }
   return text;
 }
