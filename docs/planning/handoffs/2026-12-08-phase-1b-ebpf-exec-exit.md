@@ -7,7 +7,7 @@
 | Environment | macOS local (authoring, portable builds), `agentforge-lab` (Linux builds non-root; privileged steps typed by Daniel), hosted CI (x86-64 compile-only) |
 | Branch | `feat/forgesensor-ebpf-exec-exit` |
 | Starting `main` SHA | `4cc5df4` |
-| Ending state | [PR #9](https://github.com/officialjwise/AgentForge/pull/9): merges after every CI job passes on its exact head; merge SHA recorded by the records pull request that follows (section 8) |
+| Ending state | [PR #9](https://github.com/officialjwise/AgentForge/pull/9) merged as `b12f764` (merge commit, 2026-12-08 05:56:36 UTC) after all 13 CI jobs passed on its exact head `9834f6f` (run 47996836077). Stopped at the phase boundary; 1C not started |
 | Model and effort used | `opus`, effort as started by Daniel (the prompt recommends high); Claude Code 2.1.337 |
 
 ## 1. Scope executed and scope not executed
@@ -90,7 +90,7 @@ Evidence files: [docs/evidence/phase-1b/README.md](../../evidence/phase-1b/READM
 
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
-| [#9](https://github.com/officialjwise/AgentForge/pull/9) | Records commit on top of `070ffd5` | Required: all 13 jobs | Merge commit, `--match-head-commit` (DEC-OPS-03 procedure). Not squash: the live evidence is bound to the commits `8e0857a` and `070ffd5`, which a squash would drop from `main`'s history | Recorded by the follow-up records pull request | Open at the time of writing |
+| [#9](https://github.com/officialjwise/AgentForge/pull/9) | `9834f6f` | 13 of 13 success (run 47996836077); earlier heads `8e0857a` (47956437865) and `070ffd5` (47994324968) also 13 of 13 | Merge commit, `--match-head-commit` (DEC-OPS-03 procedure). Not squash: the live evidence is bound to the commits `8e0857a` and `070ffd5`, which a squash would drop from `main`'s history | `b12f764` | Merged 2026-12-08 05:56:36 UTC (`gh pr view 9 --json state,mergeCommit`: `MERGED`) |
 
 ## 9. Open owner decisions
 
