@@ -1,0 +1,19 @@
+mode=file-net-capacity
+result=PASS
+commit=422ac479bdc73ed6d9aff55128be18515de29df2
+uncommitted_paths=0
+utc=20261208T160245Z
+host=agentforge-lab
+architecture=aarch64
+kernel=6.8.0-155-generic
+loader_exit=0 expected=0
+checker_exit=0
+markers_planted_by_workload=1
+detach before: af_programs=0 af_maps=0 links=1
+detach after:  af_programs=0 af_maps=0 links=1
+detach_ok=1
+{"stop_reason":"SIGINT","source_kind":"live_kernel","effective_capabilities":["cap_perfmon","cap_bpf"],"hook_groups":{"file":"required","network":"required"},"file_open_mode":"all","redaction_policy_version":"lab-file-net-1","kernel_counters":{"seen":"109","filtered":"104","thread_exits_ignored":"0","emitted":"5","rb_reserve_failed":"0","read_errors":"0"},"kernel_groups":{"seq_allocated":"20025","recursion_misses":"0","file":{"enter_seen":"22594","enter_filtered":"2574","stored":"20020","store_failed":"0","exit_seen":"22595","exit_filtered":"2574","exit_without_enter":"1","skipped_by_mode":"0","emitted":"11800","rb_reserve_failed":"8220","read_errors":"0","compat_ignored":"0"},"network":{"seen":"0","filtered":"0","unattributed_transitions":"0","intermediate":"0","emitted":"0","rb_reserve_failed":"0","track_failed":"0","read_errors":"0"},"file_calls_map":{"entries":"0","capacity":"8192"},"sockets_map":{"entries":"0","capacity":"8192"}},"kernel_seq_gaps":"8220","undelivered_at_stop":"0","pipeline":{"parser_accepted":"11805","parser_rejected":"0","filtered":"0","dropped_by_policy":"0","normalize_failed":"0","sequenced":"11805","queue_dropped":"4104","sink_accepted":"7701","sink_rejected":"0"},"last_sequence":"11805","final_state":"stopped","degraded_reasons":["source_loss","queue_overflow"],"reconciliation":{"kernel":true,"file_group":true,"network_group":true,"sequence_allocation":true,"kernel_to_userspace":true,"pipeline":true},"raw_capture":null,"bpf_descriptors_after_stop":0}
+events by contract and operation:
+   7699 agentforge.sensor.file_event open
+      1 agentforge.sensor.process_event process_exec
+      1 agentforge.sensor.process_event process_exit

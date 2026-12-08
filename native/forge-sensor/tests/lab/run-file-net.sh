@@ -430,10 +430,16 @@ if [[ "$mode" == "file-net-capacity" ]]; then
      workload_met_requested_rate: ($w.met_requested_rate // null),
      file_records_stored: $s.kernel_groups.file.stored,
      file_records_delivered: $s.kernel_groups.file.emitted,
+     file_records_emitted_by_kernel: $s.kernel_groups.file.emitted,
+     records_numbered_by_kernel: $s.kernel_groups.seq_allocated,
+     records_accepted_by_sink: $s.pipeline.sink_accepted,
      file_records_lost_in_kernel: $s.kernel_groups.file.rb_reserve_failed,
      kernel_seq_gaps: $s.kernel_seq_gaps, queue_dropped: $s.pipeline.queue_dropped,
      sink_rejected: $s.pipeline.sink_rejected, received: $s.source_counters.received,
      reconciliation_ok: ([$s.reconciliation[]] | all),
+     sensor_counters: ($s | {kernel_groups, kernel_counters, source_counters, pipeline,
+                             undelivered_at_stop, kernel_seq_gaps, reconciliation,
+                             degraded_reasons}),
      loader_cpu_seconds_by_thread_during_workload:
        (cpu($cpu_end) | map({comm, seconds: ((.ticks - ($a[.tid] // 0)) / ($ticks | tonumber))})),
      loader_memory_kib: {peak_rss_after_workload: ($m1.VmHWM // null),
@@ -446,8 +452,9 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   echo "capacity checks exit $check_exit (clean stop, reconciliation, workload count, no marker)" |
     tee "$run_dir/check.txt"
   jq -c '{ring_bytes, format, requested_rate_per_second, burst_opens, offered_opens,
-          achieved_rate_per_second, file_records_delivered, file_records_lost_in_kernel,
-          queue_dropped}' "$run_dir/capacity-step.json"
+          achieved_rate_per_second, records_numbered_by_kernel, file_records_emitted_by_kernel,
+          file_records_lost_in_kernel, queue_dropped, records_accepted_by_sink}' \
+    "$run_dir/capacity-step.json"
 elif [[ "$mode" == "file-net-timing" ]]; then
   # No manifest to compare: the run must stop cleanly with every counter identity holding, and
   # the three timings must exist.

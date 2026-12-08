@@ -1,0 +1,1 @@
+capacity checks exit 0 (clean stop, reconciliation, workload count, no marker)

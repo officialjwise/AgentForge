@@ -518,6 +518,7 @@ jobs:
         run: |
           bash scripts/tests/verify-ebpf-env.test.sh
           bash scripts/tests/probe-ebpf-features.test.sh
+          bash native/forge-sensor/tests/lab/capacity-lib.test.sh
 
       # Records what this hosted runner offers. Labeled "CI runner preflight": it is not lab
       # evidence and says nothing about the AgentForge lab or live kernel behavior.

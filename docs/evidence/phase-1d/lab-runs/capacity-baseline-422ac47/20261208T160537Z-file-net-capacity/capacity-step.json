@@ -1,0 +1,36 @@
+{
+  "schema": "agentforge.sensor.lab_capacity_step",
+  "schema_version": "1.0",
+  "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+  "kernel": "6.8.0-155-generic",
+  "ring_bytes": 262144,
+  "format": "pretty",
+  "requested_rate_per_second": 0,
+  "requested_seconds": 0,
+  "burst_opens": 20000,
+  "offered_opens": 20000,
+  "achieved_rate_per_second": null,
+  "workload_met_requested_rate": null,
+  "file_records_stored": "20020",
+  "file_records_delivered": "1815",
+  "file_records_lost_in_kernel": "18205",
+  "kernel_seq_gaps": "18192",
+  "queue_dropped": "0",
+  "sink_rejected": "0",
+  "received": "1817",
+  "reconciliation_ok": true,
+  "loader_cpu_seconds_by_thread_during_workload": [
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 0
+    },
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 0.04
+    },
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 0.01
+    }
+  ]
+}

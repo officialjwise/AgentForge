@@ -9,15 +9,19 @@
 # (CAP_BPF and CAP_PERFMON only, through run-file-net.sh, which prints each privileged command
 # before sudo asks for the password). Measurement only: no default is changed by this script.
 #
-# A step is loss-free when the kernel lost no record (rb_reserve_failed), the queue dropped none
-# and the sink rejected none. A step whose workload could not reach the requested rate is
-# recorded as such and is not counted as evidence for that rate.
+# A step is classified by capacity-classify.jq: loss-free only when every record the kernel
+# numbered was accepted by the sink and every loss counter at every stage is zero (kernel
+# reservation failures of all hook groups, store and tracking failures, source drops, sequence
+# gaps, undelivered records, parser, normalizer, policy, queue and sink). A step whose workload
+# could not reach the requested rate is recorded as such and is not counted as evidence for that
+# rate. A step with a missing or malformed counter is invalid and aborts the search for its ring
+# and format. The search itself is capacity_search in capacity-lib.sh.
 #
 # Output: ~/agentforge-lab-runs/<utc>-capacity-sweep/sweep.json (one row per step, with the
 # step's run directory) and the step directories themselves. Nothing is uploaded anywhere.
 #
 # Exit codes: 0 every step ran and passed its checks (loss is a result, not a failure); 1 a step
-# failed its checks; 2 usage or environment refusal.
+# failed its checks or produced an invalid record; 2 usage or environment refusal.
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -89,10 +93,14 @@ failures=0
 
 log() { printf '[sweep] %s\n' "$*" >&2; }
 
-# Runs one step in this shell (so the failure count survives), appends a row and sets
-# step_loss_free and step_met (0 or 1).
+# shellcheck source=native/forge-sensor/tests/lab/capacity-lib.sh
+. "$here/capacity-lib.sh"
+
+# Runs one step in this shell (so the failure count survives), appends a row with its
+# classification (capacity-classify.jq) and sets capacity_step_class (loss_free, lossy, invalid
+# or failed), capacity_step_met (0 or 1) and capacity_step_achieved.
 run_step() {
-  local ring="$1" format="$2" kind="$3" value="$4" out run_dir step
+  local ring="$1" format="$2" kind="$3" value="$4" out run_dir step classification
   local step_args=(--confirm-host "$confirm_host" --mode file-net-capacity --ring-bytes "$ring"
     --format "$format" "${build_args[@]}")
   if [[ "$kind" == burst ]]; then
@@ -108,35 +116,44 @@ run_step() {
   set -e
   run_dir="$(sed -n 's/^\[harness\] run directory: //p' "$out" | head -n 1)"
   step="$run_dir/capacity-step.json"
+  capacity_step_met=0
+  capacity_step_achieved=null
   if [[ "$status" -ne 0 || ! -s "$step" ]]; then
     failures=$((failures + 1))
+    capacity_step_class=failed
     jq -nc --arg ring "$ring" --arg format "$format" --arg kind "$kind" --arg value "$value" \
       --arg dir "$run_dir" --arg status "$status" \
       '{ring_bytes: ($ring | tonumber), format: $format, kind: $kind, value: ($value | tonumber),
-        run_dir: $dir, step_exit: ($status | tonumber), result: "failed_checks"}' >>"$rows"
-    step_loss_free=0
-    step_met=0
+        run_dir: $dir, step_exit: ($status | tonumber), result: "failed_checks",
+        classification: {class: "failed", reasons: ["the step failed its checks"], counters: null},
+        loss_free: false}' >>"$rows"
     return 0
   fi
-  # The counters are 64-bit decimal strings in capacity-step.json: compare them as numbers. A
-  # string compared with the number 0 is never equal, which marked every step lossy at 422ac47.
-  local loss_free_jq='(.file_records_lost_in_kernel | tonumber) == 0 and
-    (.kernel_seq_gaps | tonumber) == 0 and (.queue_dropped | tonumber) == 0 and
-    (.sink_rejected | tonumber) == 0 and
-    (.file_records_delivered | tonumber) == (.file_records_stored | tonumber)'
-  jq -c --arg kind "$kind" --arg dir "$run_dir" --arg status "$status" "
-    {kind: \$kind, run_dir: \$dir, step_exit: (\$status | tonumber)} + . +
-    {loss_free: ($loss_free_jq)}
-    " "$step" >>"$rows"
-  step_loss_free="$(jq -r "if ($loss_free_jq) then 1 else 0 end" "$step")"
-  step_met="$(jq -r 'if (.workload_met_requested_rate // true) then 1 else 0 end' "$step")"
+  classification="$(capacity_classify "$step")"
+  capacity_step_class="$(jq -r .class <<<"$classification")"
+  capacity_step_met="$(jq -r 'if (.workload_met_requested_rate // true) then 1 else 0 end' "$step")"
+  capacity_step_achieved="$(jq -c '.achieved_rate_per_second // null' "$step")"
+  jq -c --arg kind "$kind" --arg dir "$run_dir" --arg status "$status" \
+    --argjson classification "$classification" '
+    {kind: $kind, run_dir: $dir, step_exit: ($status | tonumber)} + . +
+    {classification: $classification, loss_free: ($classification.class == "loss_free")}
+    ' "$step" >>"$rows"
+  if [[ "$capacity_step_class" == invalid ]]; then
+    failures=$((failures + 1))
+    log "step record invalid: $(jq -c .reasons <<<"$classification")"
+  fi
 }
-step_loss_free=0
-step_met=0
+
+# The paced step of capacity_search.
+capacity_step() { run_step "$1" "$2" rate "$3"; }
 
 IFS=',' read -r -a rate_list <<<"$rates"
 IFS=',' read -r -a ring_list <<<"$rings"
 IFS=',' read -r -a format_list <<<"$formats"
+capacity_rates="${rate_list[*]}"
+capacity_bisect="$bisect"
+searches="$sweep_dir/searches.ndjson"
+: >"$searches"
 log "sweep directory: $sweep_dir"
 log "rates=${rate_list[*]} seconds=$seconds rings=${ring_list[*]} formats=${format_list[*]} bisect=$bisect burst=$burst_opens"
 
@@ -145,49 +162,32 @@ for format in "${format_list[@]}"; do
     if [[ "$format" == pretty && "$pretty_default_only" -eq 1 && "$ring" -ne 262144 ]]; then
       continue
     fi
-    best=0
-    first_loss=0
-    for rate in "${rate_list[@]}"; do
-      run_step "$ring" "$format" rate "$rate"
-      if [[ "$step_loss_free" -eq 1 && "$step_met" -eq 1 ]]; then
-        best="$rate"
-      else
-        first_loss="$rate"
-        break
-      fi
-    done
-    if [[ "$first_loss" -gt 0 ]]; then
-      low="$best"
-      high="$first_loss"
-      for _ in $(seq 1 "$bisect"); do
-        mid=$(((low + high) / 2))
-        [[ "$mid" -gt "$low" && "$mid" -lt "$high" ]] || break
-        run_step "$ring" "$format" rate "$mid"
-        if [[ "$step_loss_free" -eq 1 && "$step_met" -eq 1 ]]; then
-          low="$mid"
-        else
-          high="$mid"
-        fi
-      done
-      best="$low"
-    fi
-    log "ring=$ring format=$format: highest loss-free paced step $best per second (first step with loss or unmet rate: $([[ "$first_loss" -gt 0 ]] && echo "$first_loss" || echo none))"
+    capacity_search "$ring" "$format"
+    capacity_search_json "$ring" "$format" >>"$searches"
+    log "ring=$ring format=$format: search $search_status; highest loss-free paced step $search_best per second requested ($search_best_achieved achieved); lowest lossy or unmet $search_first_bad ($search_first_bad_reason); steps: $search_steps"
     if [[ "$burst_opens" -gt 0 ]]; then
       run_step "$ring" "$format" burst "$burst_opens"
     fi
   done
 done
 
-jq -s --arg stamp "$stamp" --arg host "$(hostname)" --arg kernel "$(uname -r)" --arg arch "$(uname -m)" \
-  --arg seconds "$seconds" '
-  {schema: "agentforge.sensor.lab_capacity_sweep", schema_version: "1.0", started_utc: $stamp,
-   host: $host, kernel: $kernel, architecture: $arch, seconds_per_paced_step: ($seconds | tonumber),
+jq -n --slurpfile steps "$rows" --slurpfile searches "$searches" --arg stamp "$stamp" \
+  --arg host "$(hostname)" --arg kernel "$(uname -r)" --arg arch "$(uname -m)" \
+  --arg seconds "$seconds" --arg commit "$(git -C "$here" rev-parse HEAD 2>/dev/null || echo unknown)" '
+  {schema: "agentforge.sensor.lab_capacity_sweep", schema_version: "1.1", started_utc: $stamp,
+   commit: $commit, host: $host, kernel: $kernel, architecture: $arch,
+   seconds_per_paced_step: ($seconds | tonumber),
    note: "Measurement only. Indicative until it meets the DC-SEN-020 benchmark method. The workload and the sensor share the guest'"'"'s two vCPUs.",
-   steps: .}' "$rows" >"$sweep_dir/sweep.json"
+   searches: $searches, steps: $steps}' >"$sweep_dir/sweep.json"
 log "summary: $sweep_dir/sweep.json"
+jq -r '.searches[] | [.format, .ring_bytes, .status, .highest_loss_free_requested_per_second,
+  .highest_loss_free_achieved_per_second, .lowest_lossy_or_unmet_requested_per_second,
+  .lowest_lossy_or_unmet_reason] | map(tostring) | @tsv' "$sweep_dir/sweep.json" |
+  column -t -N format,ring,search,best_requested,best_achieved,first_bad,reason >&2 || true
 jq -r '.steps[] | [.format, .ring_bytes, .kind, (.requested_rate_per_second // .value // .burst_opens),
-  .offered_opens, .achieved_rate_per_second, .file_records_delivered, .file_records_lost_in_kernel,
-  .queue_dropped, .loss_free] | @tsv' "$sweep_dir/sweep.json" |
-  column -t -N format,ring,kind,requested,offered,achieved,delivered,lost_kernel,queue_dropped,loss_free >&2 || true
-[[ "$failures" -eq 0 ]] || { log "$failures step(s) failed their checks"; exit 1; }
+  .offered_opens, .achieved_rate_per_second, .records_numbered_by_kernel,
+  .file_records_emitted_by_kernel, .file_records_lost_in_kernel, .queue_dropped,
+  .records_accepted_by_sink, .classification.class] | map(tostring) | @tsv' "$sweep_dir/sweep.json" |
+  column -t -N format,ring,kind,requested,offered,achieved,numbered,emitted,lost_kernel,queue_dropped,sink_accepted,class >&2 || true
+[[ "$failures" -eq 0 ]] || { log "$failures step(s) failed their checks or produced an invalid record"; exit 1; }
 exit 0

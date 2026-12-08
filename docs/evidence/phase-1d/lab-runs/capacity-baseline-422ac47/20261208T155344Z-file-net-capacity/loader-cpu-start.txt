@@ -1,0 +1,3 @@
+80182 forge_sensor_sm 7 47
+80197 forge_sensor_sm 0 0
+80198 forge_sensor_sm 0 0

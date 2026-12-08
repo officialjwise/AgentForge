@@ -1,0 +1,341 @@
+#!/usr/bin/env bash
+# Regression tests of the capacity sweep's classification (capacity-classify.jq) and adaptive
+# rate search (capacity-lib.sh). Portable: needs bash (3.2 or later) and jq, nothing privileged,
+# no lab. Run: bash native/forge-sensor/tests/lab/capacity-lib.test.sh
+#
+# Covers the 422ac47 defect (decimal-string counters compared with the number 0, so every step
+# was lossy and the search went downward), nonzero counters at each stage, malformed or missing
+# counters, trailing kernel loss that is not visible as sequence gaps, the stage identities, and
+# the search decisions. Fixtures are synthetic; the two burst shapes reproduce the counters of
+# the 422ac47 baseline sweep (4 MiB JSON burst and 256 KiB pretty burst).
+set -euo pipefail
+
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=native/forge-sensor/tests/lab/capacity-lib.sh
+. "$here/capacity-lib.sh"
+
+command -v jq >/dev/null || {
+  echo "jq not found" >&2
+  exit 2
+}
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/capacity-lib-test.XXXXXX")"
+trap 'rm -rf -- "$work"' EXIT
+passed=0
+failed=0
+
+pass() { passed=$((passed + 1)); }
+fail() {
+  failed=$((failed + 1))
+  printf 'FAIL: %s\n' "$*" >&2
+}
+
+# A lossless 1000 per second step for 30 s (schema 1.1), counters as decimal strings.
+base_json='{
+  "schema": "agentforge.sensor.lab_capacity_step", "schema_version": "1.1",
+  "requested_rate_per_second": 1000, "achieved_rate_per_second": 1000,
+  "workload_met_requested_rate": true,
+  "file_records_stored": "30020", "file_records_delivered": "30020",
+  "file_records_emitted_by_kernel": "30020", "records_numbered_by_kernel": "30025",
+  "records_accepted_by_sink": "30025", "file_records_lost_in_kernel": "0",
+  "kernel_seq_gaps": "0", "queue_dropped": "0", "sink_rejected": "0", "received": "30025",
+  "reconciliation_ok": true,
+  "sensor_counters": {
+    "kernel_groups": {
+      "seq_allocated": "30025", "recursion_misses": "0",
+      "file": {"stored": "30020", "store_failed": "0", "emitted": "30020",
+               "rb_reserve_failed": "0"},
+      "network": {"emitted": "0", "rb_reserve_failed": "0", "track_failed": "0"}
+    },
+    "kernel_counters": {"emitted": "5", "rb_reserve_failed": "0"},
+    "source_counters": {"received": "30025", "dropped_at_source": "0", "malformed": "0"},
+    "pipeline": {"parser_accepted": "30025", "parser_rejected": "0", "filtered": "0",
+                 "dropped_by_policy": "0", "normalize_failed": "0", "sequenced": "30025",
+                 "queue_dropped": "0", "sink_accepted": "30025", "sink_rejected": "0"},
+    "undelivered_at_stop": "0", "kernel_seq_gaps": "0",
+    "reconciliation": {"kernel": true, "file_group": true, "network_group": true,
+                       "sequence_allocation": true, "kernel_to_userspace": true,
+                       "pipeline": true},
+    "degraded_reasons": []
+  }
+}'
+
+# fixture <jq filter applied to the base>: writes a new step file and prints its path. It runs in
+# a command substitution, so the name comes from mktemp, not from a counter.
+fixture() {
+  local file
+  file="$(mktemp "$work/step.XXXXXX")"
+  jq "$1" <<<"$base_json" >"$file"
+  printf '%s\n' "$file"
+}
+
+# expect_class <name> <expected class> <step file> [reason substring]
+expect_class() {
+  local name="$1" want="$2" file="$3" reason="${4:-}" got class
+  got="$(capacity_classify "$file")"
+  class="$(jq -r .class <<<"$got")"
+  if [[ "$class" != "$want" ]]; then
+    fail "$name: class $class, expected $want ($got)"
+    return 0
+  fi
+  if [[ -n "$reason" ]] && ! jq -e --arg r "$reason" '[.reasons[] | contains($r)] | any' \
+    <<<"$got" >/dev/null; then
+    fail "$name: no reason containing '$reason' ($got)"
+    return 0
+  fi
+  pass
+}
+
+sc='.sensor_counters'
+
+# 1. The 422ac47 defect: decimal-string zero counters are loss-free.
+expect_class "decimal-string zeros are loss-free" loss_free "$(fixture .)"
+got="$(capacity_classify "$(fixture .)")"
+if jq -e '.reasons == [] and .counters.queue_dropped == 0 and .counters.sink_accepted == 30025' \
+  <<<"$got" >/dev/null; then pass; else fail "loss-free record has reasons or wrong counters: $got"; fi
+
+# 2. Nonzero counters at each stage, with the identities kept, are lossy with the stage named.
+expect_class "file reservation failures" lossy "$(fixture "$sc.kernel_groups.seq_allocated = \"30030\" |
+  $sc.kernel_groups.file.rb_reserve_failed = \"5\" | $sc.source_counters.dropped_at_source = \"5\" |
+  $sc.kernel_seq_gaps = \"5\"")" "kernel reservation failures (file)"
+expect_class "network reservation failures" lossy "$(fixture "$sc.kernel_groups.seq_allocated = \"30027\" |
+  $sc.kernel_groups.network.rb_reserve_failed = \"2\" | $sc.source_counters.dropped_at_source = \"2\" |
+  $sc.kernel_seq_gaps = \"2\"")" "kernel reservation failures (network)"
+expect_class "process reservation failures" lossy "$(fixture "$sc.kernel_groups.seq_allocated = \"30026\" |
+  $sc.kernel_counters.rb_reserve_failed = \"1\" | $sc.source_counters.dropped_at_source = \"1\" |
+  $sc.kernel_seq_gaps = \"1\"")" "kernel reservation failures (process)"
+expect_class "queue drops" lossy "$(fixture "$sc.pipeline.queue_dropped = \"7\" |
+  $sc.pipeline.sink_accepted = \"30018\"")" "queue drops"
+expect_class "sink rejections" lossy "$(fixture "$sc.pipeline.sink_rejected = \"3\" |
+  $sc.pipeline.sink_accepted = \"30022\"")" "sink rejections"
+expect_class "parser rejections" lossy "$(fixture "$sc.pipeline.parser_accepted = \"30024\" |
+  $sc.pipeline.parser_rejected = \"1\" | $sc.pipeline.sequenced = \"30024\" |
+  $sc.pipeline.sink_accepted = \"30024\"")" "parser rejections"
+expect_class "undelivered at stop" lossy "$(fixture "$sc.kernel_groups.seq_allocated = \"30029\" |
+  $sc.undelivered_at_stop = \"4\" | $sc.source_counters.dropped_at_source = \"4\"")" \
+  "undelivered at stop"
+expect_class "file calls not stored" lossy "$(fixture "$sc.kernel_groups.file.store_failed = \"2\"")" \
+  "file calls not stored"
+expect_class "recursion misses" lossy "$(fixture "$sc.kernel_groups.recursion_misses = \"1\"")" \
+  "recursion misses"
+expect_class "records filtered in the pipeline never reach the sink" lossy \
+  "$(fixture "$sc.pipeline.filtered = \"5\" | $sc.pipeline.sequenced = \"30020\" |
+  $sc.pipeline.sink_accepted = \"30020\"")" "sink accepted != records numbered by the kernel"
+
+# 3. Trailing kernel loss: lost after the last delivered record of its CPU, so not a gap. It
+#    must be lossy from the reservation failures alone.
+f="$(fixture "$sc.kernel_groups.seq_allocated = \"30028\" |
+  $sc.kernel_groups.file.rb_reserve_failed = \"3\" | $sc.source_counters.dropped_at_source = \"3\" |
+  $sc.kernel_seq_gaps = \"0\"")"
+expect_class "trailing kernel loss without gaps" lossy "$f" \
+  "trailing kernel loss not visible as sequence gaps"
+got="$(capacity_classify "$f")"
+if jq -e '.counters.trailing_kernel_loss_not_seen_as_gaps == 3' <<<"$got" >/dev/null; then pass; else
+  fail "trailing loss not counted: $got"
+fi
+
+# 4. The two burst shapes of the 422ac47 baseline.
+f="$(fixture "
+  $sc.kernel_groups.seq_allocated = \"20025\" | $sc.kernel_groups.file.stored = \"20020\" |
+  $sc.kernel_groups.file.emitted = \"11800\" | $sc.kernel_groups.file.rb_reserve_failed = \"8220\" |
+  $sc.source_counters.received = \"11805\" | $sc.source_counters.dropped_at_source = \"8220\" |
+  $sc.kernel_seq_gaps = \"8220\" | $sc.pipeline.parser_accepted = \"11805\" |
+  $sc.pipeline.sequenced = \"11805\" | $sc.pipeline.queue_dropped = \"4104\" |
+  $sc.pipeline.sink_accepted = \"7701\"")"
+expect_class "4 MiB JSON burst: kernel loss and queue drops" lossy "$f" "queue drops"
+got="$(capacity_classify "$f")"
+if jq -e '(.reasons | index("kernel reservation failures (file)")) != null and
+  .counters.file_emitted == 11800 and .counters.sink_accepted == 7701' <<<"$got" >/dev/null; then
+  pass
+else
+  fail "4 MiB burst: kernel emission and sink acceptance not kept apart: $got"
+fi
+f="$(fixture "
+  $sc.kernel_groups.seq_allocated = \"20025\" | $sc.kernel_groups.file.stored = \"20020\" |
+  $sc.kernel_groups.file.emitted = \"1815\" | $sc.kernel_groups.file.rb_reserve_failed = \"18205\" |
+  $sc.kernel_counters.emitted = \"2\" | $sc.kernel_counters.rb_reserve_failed = \"3\" |
+  $sc.source_counters.received = \"1817\" | $sc.source_counters.dropped_at_source = \"18208\" |
+  $sc.kernel_seq_gaps = \"18192\" | $sc.pipeline.parser_accepted = \"1817\" |
+  $sc.pipeline.sequenced = \"1817\" | $sc.pipeline.sink_accepted = \"1817\"")"
+expect_class "256 KiB pretty burst: 16 trailing losses" lossy "$f" "trailing kernel loss"
+got="$(capacity_classify "$f")"
+if jq -e '.counters.trailing_kernel_loss_not_seen_as_gaps == 16 and
+  .counters.kernel_reserve_failed_total == 18208' <<<"$got" >/dev/null; then pass; else
+  fail "pretty burst: trailing loss or reservation total wrong: $got"
+fi
+
+# 5. Malformed or missing counters are invalid, never loss-free.
+for bad in '0' '-1' '"-1"' '"1e3"' '"01"' '""' 'null' '" 0"' '"0x0"' '"1.5"' \
+  '"123456789012345678901"' '"abc"' 'true'; do
+  expect_class "queue_dropped = $bad is invalid" invalid \
+    "$(fixture "$sc.pipeline.queue_dropped = $bad")" "pipeline.queue_dropped"
+done
+expect_class "missing kernel reservation counter" invalid \
+  "$(fixture "del($sc.kernel_groups.file.rb_reserve_failed)")" "file.rb_reserve_failed"
+expect_class "missing process counters" invalid "$(fixture "del($sc.kernel_counters)")" \
+  "kernel_counters.rb_reserve_failed"
+expect_class "missing sensor counters (schema 1.0 record)" invalid "$(fixture "del($sc)")" \
+  "missing or not a decimal string"
+expect_class "reconciliation false" invalid \
+  "$(fixture "$sc.reconciliation.kernel_to_userspace = false")" "reconciliation.kernel_to_userspace"
+expect_class "reconciliation missing" invalid "$(fixture "del($sc.reconciliation)")" \
+  "reconciliation missing"
+expect_class "reconciliation empty" invalid "$(fixture "$sc.reconciliation = {}")" \
+  "reconciliation missing"
+printf 'not json' >"$work/garbage.json"
+expect_class "record not JSON" invalid "$work/garbage.json" "not valid JSON"
+: >"$work/empty.json"
+expect_class "record empty" invalid "$work/empty.json" "not valid JSON"
+expect_class "record absent" invalid "$work/absent.json" "not valid JSON"
+
+# 6. Broken stage identities are invalid, even when every loss counter is zero.
+expect_class "numbered != received + dropped" invalid \
+  "$(fixture "$sc.kernel_groups.seq_allocated = \"30030\"")" "kernel numbered"
+expect_class "dropped != reservation failures + undelivered" invalid \
+  "$(fixture "$sc.kernel_groups.seq_allocated = \"30027\" | $sc.source_counters.dropped_at_source = \"2\" |
+  $sc.kernel_seq_gaps = \"2\"")" "dropped at source != kernel reservation failures"
+expect_class "gaps exceed drops" invalid "$(fixture "$sc.kernel_seq_gaps = \"1\"")" \
+  "sequence gaps exceed"
+expect_class "sequenced != sink + queue + rejected" invalid \
+  "$(fixture "$sc.pipeline.sink_accepted = \"30024\"")" "sequenced != sink accepted"
+
+# 7. The adaptive search, with simulated steps. outcome_* decide each simulated step.
+outcome_loss_from=0   # rates at or above this are lossy (0: never)
+outcome_unmet_from=0  # rates at or above this miss the requested rate (0: never)
+outcome_invalid_at=0  # this rate gives an invalid record (0: never)
+outcome_failed_at=0   # this rate fails its checks (0: never)
+outcome_shortfall=0   # met steps achieve this much less than requested (within 5 %)
+capacity_step() {
+  local rate="$3"
+  capacity_step_met=1
+  capacity_step_achieved=$((rate - outcome_shortfall))
+  if [[ "$outcome_unmet_from" -gt 0 && "$rate" -ge "$outcome_unmet_from" ]]; then
+    capacity_step_met=0
+    capacity_step_achieved=$((outcome_unmet_from - 1))
+  fi
+  if [[ "$rate" -eq "$outcome_failed_at" ]]; then
+    capacity_step_class=failed
+  elif [[ "$rate" -eq "$outcome_invalid_at" ]]; then
+    capacity_step_class=invalid
+  elif [[ "$outcome_loss_from" -gt 0 && "$rate" -ge "$outcome_loss_from" ]]; then
+    capacity_step_class=lossy
+  else
+    capacity_step_class=loss_free
+  fi
+}
+
+# expect_search <name> <status> <best> <first bad> <reason> <steps> [best achieved]
+expect_search() {
+  local name="$1"
+  capacity_search 262144 json
+  local got="status=$search_status best=$search_best first_bad=$search_first_bad reason=$search_first_bad_reason steps=[$search_steps]"
+  local want="status=$2 best=$3 first_bad=$4 reason=$5 steps=[$6]"
+  if [[ "$got" != "$want" ]]; then
+    fail "$name: got $got, expected $want"
+    return 0
+  fi
+  if [[ -n "${7:-}" && "$search_best_achieved" != "$7" ]]; then
+    fail "$name: best achieved $search_best_achieved, expected $7"
+    return 0
+  fi
+  pass
+}
+reset_outcomes() {
+  outcome_shortfall=0
+  outcome_loss_from=0
+  outcome_unmet_from=0
+  outcome_invalid_at=0
+  outcome_failed_at=0
+}
+
+capacity_rates="1000 5000 20000 100000"
+capacity_bisect=3
+
+reset_outcomes
+outcome_loss_from=7000
+expect_search "rises until loss, then bisects upward from the best rate" bounded 6875 8750 lossy \
+  "1000 5000 20000 12500 8750 6875" 6875
+
+reset_outcomes
+expect_search "no loss at any rate: no bisection" no_loss_up_to_highest_rate 100000 0 "" \
+  "1000 5000 20000 100000" 100000
+
+reset_outcomes
+outcome_loss_from=600
+expect_search "loss at the lowest rate: bisects below it" bounded 500 625 lossy "1000 500 750 625"
+
+reset_outcomes
+outcome_unmet_from=15000
+expect_search "unmet rate stops the rise like loss" bounded 14375 16250 unmet_rate \
+  "1000 5000 20000 12500 16250 14375" 14375
+
+reset_outcomes
+outcome_loss_from=15000
+outcome_unmet_from=15000
+expect_search "lossy and unmet" bounded 14375 16250 lossy_and_unmet \
+  "1000 5000 20000 12500 16250 14375" 14375
+
+# The achieved rate reported is the best step's own measurement, not its request.
+reset_outcomes
+outcome_unmet_from=13000
+outcome_shortfall=3
+expect_search "achieved rate of the best step" bounded 12500 14375 unmet_rate \
+  "1000 5000 20000 12500 16250 14375" 12497
+reset_outcomes
+outcome_invalid_at=5000
+expect_search "invalid record aborts the search" aborted 1000 0 "" "1000 5000"
+if [[ "$search_abort_rate" == 5000 && "$search_abort_class" == invalid ]]; then pass; else
+  fail "abort: rate $search_abort_rate class $search_abort_class"
+fi
+
+reset_outcomes
+outcome_failed_at=1000
+expect_search "failed first step aborts with no best rate" aborted 0 0 "" "1000"
+
+reset_outcomes
+outcome_loss_from=7000
+outcome_invalid_at=12500
+expect_search "invalid record during bisection aborts it" aborted 5000 20000 lossy "1000 5000 20000 12500"
+
+reset_outcomes
+outcome_loss_from=7000
+capacity_bisect=0
+expect_search "bisect 0: no bisection" bounded 5000 20000 lossy "1000 5000 20000"
+capacity_bisect=3
+
+# The search JSON carries achieved and requested rates.
+reset_outcomes
+outcome_unmet_from=15000
+capacity_search 1048576 pretty
+if capacity_search_json 1048576 pretty | jq -e '.ring_bytes == 1048576 and .format == "pretty" and
+  .status == "bounded" and .highest_loss_free_requested_per_second == 14375 and
+  .highest_loss_free_achieved_per_second == 14375 and
+  .lowest_lossy_or_unmet_reason == "unmet_rate" and .aborted_at_requested_per_second == null and
+  .requested_rates_in_order == [1000, 5000, 20000, 12500, 16250, 14375]' >/dev/null; then
+  pass
+else
+  fail "search JSON: $(capacity_search_json 1048576 pretty)"
+fi
+
+# 8. End to end: the search over real classifications of decimal-string records. At 422ac47
+#    this went downward (1000, 500, 250, 125); it must now rise.
+capacity_step() {
+  local rate="$3" file="$work/e2e-$3.json"
+  if [[ "$rate" -ge 20000 ]]; then
+    jq "$sc.kernel_groups.seq_allocated = \"30030\" | $sc.kernel_groups.file.rb_reserve_failed = \"5\" |
+      $sc.source_counters.dropped_at_source = \"5\" | $sc.kernel_seq_gaps = \"5\"" \
+      <<<"$base_json" >"$file"
+  else
+    jq . <<<"$base_json" >"$file"
+  fi
+  capacity_step_class="$(capacity_classify "$file" | jq -r .class)"
+  capacity_step_met=1
+  capacity_step_achieved="$rate"
+}
+capacity_rates="1000 5000 20000 100000"
+capacity_bisect=1
+expect_search "decimal-string records: the search rises" bounded 12500 20000 lossy \
+  "1000 5000 20000 12500"
+
+printf 'capacity-lib tests: %d passed, %d failed\n' "$passed" "$failed"
+[[ "$failed" -eq 0 ]]
