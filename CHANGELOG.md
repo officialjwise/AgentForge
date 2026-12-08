@@ -10,8 +10,24 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 File open, unlink and rename metadata and outbound TCP connection metadata for allowlisted
 cgroups, with a path redaction policy and a coverage report. Built and tested without privileges
-on macOS and in the lab (GCC 13, Clang 18, ASan and UBSan). Live kernel results are recorded
-here only after the owner has approved the hooks (ADR-0015) and run them.
+on macOS and in the lab (GCC 13, Clang 18, ASan and UBSan). The owner approved the hooks, fields
+and privileges on 2026-12-08 (ADR-0015 accepted, DEC-1C-25). Live kernel results are recorded
+here only after the owner has run them.
+
+Governance and planning (owner decisions of 2026-12-08)
+
+- The deferred capabilities register (`docs/planning/deferred-capabilities.md`, version 0.3, 22
+  entries) and its mandatory review at every phase boundary are approved for the whole project
+  (DEC-1C-26).
+- Phase 1E, extended file and network telemetry, is scheduled after Phase 1D (DEC-1C-27): 1E-1
+  TCP accept, UDP connect and connect result metadata; 1E-2 architecture and ADRs for descriptor
+  tracking and resolved file identity; 1E-3 file read and write metadata, conditional. SRS 0.7
+  adds FR-SEN-029 to FR-SEN-032; prompt `prompts/01e-extended-file-network-telemetry.md`. Not
+  started; Phase 2A does not depend on it.
+- The repository is temporarily public by owner decision because GitHub Actions refused jobs of
+  the private repository for a billing reason (DEC-OPS-06,
+  `docs/security/repository-visibility-exception.md`). AgentForge stays proprietary; no license
+  is granted.
 
 Added
 

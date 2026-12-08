@@ -1,8 +1,8 @@
 # AgentForge — Deferred Capabilities Register
 
 **Owner:** J-Wise Tech Solutions  
-**Document status:** Draft. Version 0.1 was written by the owner; version 0.2 reconciles it with the repository. Priorities, review targets and the Phase 1E proposal are proposals until Daniel approves them  
-**Version:** 0.2  
+**Document status:** Accepted. Daniel approved version 0.2 with all 22 entries, and the governance around it, on 2026-12-08 (DEC-1C-26). Version 0.3 records that approval and the scheduling of Phase 1E (DEC-1C-27). Priorities and review targets of entries outside Phase 1E stay proposals until an owner decision schedules them  
+**Version:** 0.3  
 **Date:** 2026-12-08  
 **Path:** `docs/planning/deferred-capabilities.md`
 
@@ -10,17 +10,19 @@
 
 This register prevents deliberately deferred capabilities, coverage gaps and unresolved engineering obligations from disappearing between implementation phases or agent sessions. It supplements the authoritative master prompt, SRS, phase index, ADRs, decisions, traceability matrix and phase handoffs. It does not authorize implementation, expand an active phase, amend an accepted ADR, or supersede any privacy or licensing restriction.
 
+**Scope (owner decision, DEC-1C-26).** The register and its phase-boundary review apply to the whole AgentForge project, not only ForgeSensor. Entries so far come from the sensor phases and carry the prefix `DC-SEN`. A deferred capability, coverage gap, blocked test or postponed decision of any other module is recorded here in the same form under its own area prefix (`DC-<AREA>-NNN`, with the area codes of the SRS, for example `DC-EVD` for evidence or `DC-RUN` for the runtime), in a subsection of section 3 added when the first such entry exists.
+
 The entries are grounded in repository records: [decisions.md](decisions.md) (DEC-1C-05, DEC-1C-09 to DEC-1C-23, REC-1C-01 to REC-1C-07), [ADR-0014](../adr/ADR-0014-sensor-privilege-model-and-process-hooks.md), [ADR-0015](../adr/ADR-0015-file-and-network-metadata-hooks.md), the [threat model](../security/threat-model.md) sections 10B and 10C, and the sensor's own list of what it does not observe (`kNotObserved` in `native/forge-sensor/include/agentforge/sensor/coverage_report.hpp`, which every capability report carries). Where an equivalent record exists, this register links to it and does not copy it. Priorities, future phase placement and acceptance criteria below are proposals, not approved commitments. No Phase 1C live-validation result is asserted here.
 
 ## 2. Baseline and proposed scheduling
 
 Phase 1B is implemented, merged and owner-accepted. Phase 1C is in progress and targets selected file open/unlink/rename and TCP connect/established/close metadata. DEC-1C-10 retains raw wire version 1 and reserves types 35 (`tcp_accept`) and 36 (`udp_connect`); the parser rejects these reserved types until a compatible extension is approved. DEC-1C-12 identifies file paths as requested, not resolved. DEC-1C-11 does not retain the returned file descriptor of an open operation. DEC-1C-13 and DEC-1C-14 define redaction and policy-drop accounting. DEC-1C-17 keeps new collection groups off by default. DEC-1C-21 records that inbound accept, UDP, the errno of a failed connect and 32-bit system calls are not implemented in 1C.
 
-Keep Phase 1C within its approved scope. A proposed Phase 1E (Extended File and Network Telemetry) after Phase 1D and before Phase 2A is described in section 8 for Daniel's review. This placement requires owner approval and reconciliation with SRS, roadmap and integrity-contract dependencies; no additional phase is authorized by this register. If a feature is genuinely needed by Phase 2A, record its dependency and resolve scheduling before freezing the relevant evidence contracts. Separate optional coverage from release-critical prerequisites.
+Keep Phase 1C within its approved scope. Phase 1E (Extended File and Network Telemetry) is scheduled after Phase 1D by owner decision (DEC-1C-27); section 8 describes it and [prompts/01e-extended-file-network-telemetry.md](../../prompts/01e-extended-file-network-telemetry.md) is its phase prompt. Scheduling is not a start: 1E begins only on Daniel's authorization, and its slice 1E-3 stays conditional. Phase 2A does not depend on 1E. Every entry outside 1E remains unscheduled. If a feature is genuinely needed by Phase 2A, record its dependency and resolve scheduling before freezing the relevant evidence contracts. Separate optional coverage from release-critical prerequisites.
 
 ## 3. Deferred capability register
 
-All `DC-SEN-*` identifiers are provisional tracking keys, not SRS requirement IDs. No entry has an SRS requirement of its own yet: FR-SEN-010 ("selected file metadata and network connection metadata") is the umbrella requirement, and new requirement IDs are added only through an approved SRS revision. Existing repository IDs take precedence where an equivalent record already exists.
+All `DC-SEN-*` identifiers are tracking keys, not SRS requirement IDs. FR-SEN-010 ("selected file metadata and network connection metadata") is the umbrella requirement. SRS-AF-001 version 0.7 gives the entries scheduled in Phase 1E their own requirements: FR-SEN-029 (DC-SEN-001), FR-SEN-030 (DC-SEN-002), FR-SEN-031 (DC-SEN-006) and the conditional FR-SEN-032 (DC-SEN-003, DC-SEN-004). The 1E-2 design entries (DC-SEN-005, DC-SEN-007) produce ADRs, not requirements. No other entry has a requirement of its own; new requirement IDs are added only through an approved SRS revision. Existing repository IDs take precedence where an equivalent record already exists.
 
 ### 3.1 Entries
 
@@ -57,19 +59,19 @@ Every entry: no implementation, no pull request, no test, no evidence. An entry 
 
 | ID | Priority (proposed) | Review target (proposed) | Responsible role | Disposition | Approval | Last reviewed |
 |---|---|---|---|---|---|---|
-| DC-SEN-001 | High | 1E | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
-| DC-SEN-002 | High | 1E | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
-| DC-SEN-003 | High | 1E, after the DC-SEN-005 design gate | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
-| DC-SEN-004 | High | 1E, after the DC-SEN-005 design gate | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
-| DC-SEN-005 | High | 1E design gate (ADR) | Architecture; native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
-| DC-SEN-006 | High | 1E | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
-| DC-SEN-007 | High | 1E design review (ADR, privilege and privacy decision) | Architecture; security | Deferred pending review | Not approved | 2026-12-08 |
+| DC-SEN-001 | High | 1E-1 | Native and eBPF engineering | Scheduled (Phase 1E slice 1E-1); not started | Approved for 1E-1 (DEC-1C-27); new hooks, fields or privileges still need their own approval | 2026-12-08 |
+| DC-SEN-002 | High | 1E-1 | Native and eBPF engineering | Scheduled (Phase 1E slice 1E-1); not started | Approved for 1E-1 (DEC-1C-27); new hooks, fields or privileges still need their own approval | 2026-12-08 |
+| DC-SEN-003 | High | 1E-3, conditional: after the 1E-2 architecture is accepted, overhead is measured (DC-SEN-020) and a privacy review is done | Native and eBPF engineering | Conditional (Phase 1E slice 1E-3); not scheduled for implementation | Not approved for implementation (DEC-1C-27) | 2026-12-08 |
+| DC-SEN-004 | High | 1E-3, conditional: after the 1E-2 architecture is accepted, overhead is measured (DC-SEN-020) and a privacy review is done | Native and eBPF engineering | Conditional (Phase 1E slice 1E-3); not scheduled for implementation | Not approved for implementation (DEC-1C-27) | 2026-12-08 |
+| DC-SEN-005 | High | 1E-2 (architecture and ADR, no code) | Architecture; native and eBPF engineering | Scheduled for design (Phase 1E slice 1E-2); not started | Design approved (DEC-1C-27); implementation not approved | 2026-12-08 |
+| DC-SEN-006 | High | 1E-1 | Native and eBPF engineering | Scheduled (Phase 1E slice 1E-1); not started | Approved for 1E-1 (DEC-1C-27); new hooks, fields or privileges still need their own approval | 2026-12-08 |
+| DC-SEN-007 | High | 1E-2 (architecture and ADR, privilege and privacy decision; no code) | Architecture; security | Scheduled for design (Phase 1E slice 1E-2); not started | Design approved (DEC-1C-27); implementation not approved | 2026-12-08 |
 | DC-SEN-008 | Medium | Platform coverage review, with OD-05 | Native and eBPF engineering | Blocked: no approved environment that runs 32-bit tasks | Not approved | 2026-12-08 |
 | DC-SEN-009 | Medium | Future network coverage review | Architecture; security and privacy | Deferred pending review | Not approved | 2026-12-08 |
 | DC-SEN-010 | Review required | Separate design and owner gate | Architecture; security and privacy | Deferred pending review | Not approved | 2026-12-08 |
 | DC-SEN-011 | Review required | Future owner decision | Product owner | Deferred pending review (excluded through 1C by DEC-1C-05) | Not approved | 2026-12-08 |
-| DC-SEN-012 | Medium | 1E design review | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
-| DC-SEN-013 | Medium | With DC-SEN-003 and DC-SEN-004 | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
+| DC-SEN-012 | Medium | 1E-2 design review (named inclusion or exclusion) | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
+| DC-SEN-013 | Medium | 1E-2 design review, then with DC-SEN-003 and DC-SEN-004 | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
 | DC-SEN-014 | Low | Future network coverage review | Native and eBPF engineering | Deferred pending review | Not approved | 2026-12-08 |
 | DC-SEN-015 | Low | Phase 8 (ForgeShield) scoping | Security | Deferred pending review | Not approved | 2026-12-08 |
 | DC-SEN-016 | Medium | Before any non-lab deployment; at the latest the Phase 1 gate review | Security and privacy | Deferred pending review | Not approved | 2026-12-08 |
@@ -102,7 +104,8 @@ Every entry: no implementation, no pull request, no test, no evidence. An entry 
 | OD-05: Linux target floor and approved x86-64 live environment | Open/blocked; compile-only evidence is not live validation. The x86-64 legacy calls (`open`, `creat`, `unlink`, `rename`) and compat detection of Phase 1C are compile-only. No new host, purchase or privilege authorization implied. |
 | OD-06: eBPF licensing and libelf review | Open legal gate; retain existing distribution restrictions. The two Phase 1C objects declare the same provisional `Dual BSD/GPL`. |
 | DEC-1C-06/16/23: raw kernel record fixtures | Approved bounded lab-only feature within 1C, not a deferred feature. Open within 1C until done: review the captured records of a live run and commit them as parser regression fixtures. |
-| ADR-0015 owner decisions pending | Hooks, fields, read-at-return, `-mcpu=v3` and the unchanged privileges need Daniel's approval before the first load in the lab. |
+| ADR-0015 owner decisions | Approved on 2026-12-08 (DEC-1C-25) for controlled live validation in the lab, with conditions: non-root CAP_BPF and CAP_PERFMON only; a requested path is never presented as a resolved identity; socket attribution, isolation, redaction, bounded maps and loss accounting preserved; OD-06 open. |
+| Temporary public repository visibility (DEC-OPS-06) | Owner-approved exception; restore private visibility after the billing is settled. The licensing and distribution review of what was public is outstanding (OD-04, OD-06). Tracked in [repository-visibility-exception.md](../security/repository-visibility-exception.md). |
 | FR-SEN-011, FR-SEN-012 (workload attribution beyond the cgroup ID, transport, spool) | Scheduled requirements of Phase 1D and 4D; not deferred. |
 | File contents, file read/write data buffers, packet payloads and TLS content (coverage keys `file_content`, `packet_payloads`, `tls_content`) | Prohibited under current privacy scope; not a future implementation commitment. |
 
@@ -118,21 +121,21 @@ At the start of each phase, read this register alongside the phase prompt and ha
 
 For each entry maintain: stable ID; origin/decision; description; reason deferred; priority; dependency; assigned phase or review trigger; responsible engineering role; approval status; implementation PR/commit; tests and evidence; last-reviewed date. Never mark implemented until code exists; never mark verified until the required evidence and owner gate exist. Closed items remain in the register with references to their closure. Avoid duplicate sources of truth by linking to authoritative records instead of copying them.
 
-This review is binding through: [CLAUDE.md](../../CLAUDE.md) section 0 ("How Claude Code must work", item 8); [prompts/SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md) sections 3.1, 3.3, 9.1 and 9.2; the handoff [template](handoffs/TEMPLATE.md), section 6A; and the pull request template. Scheduling changes go into `prompts/PHASE-INDEX.md`, the roadmap, the SRS and the traceability matrix only after Daniel approves them. Completed Phase 1B evidence is not reopened or modified.
+This review is binding through: [CLAUDE.md](../../CLAUDE.md) section 0 ("How Claude Code must work", item 8); [prompts/SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md) sections 3.1, 3.3, 9.1 and 9.2; the handoff [template](handoffs/TEMPLATE.md), section 6A; and the pull request template. Scheduling changes go into `prompts/PHASE-INDEX.md`, the roadmap, the SRS and the traceability matrix only after Daniel approves them. Daniel approved this governance for the whole project on 2026-12-08 (DEC-1C-26). Completed Phase 1B evidence is not reopened or modified.
 
-## 8. Proposed Phase 1E: Extended File and Network Telemetry (not scheduled)
+## 8. Phase 1E: Extended File and Network Telemetry (scheduled after Phase 1D)
 
-This section is a proposal for Daniel's decision. Nothing here is in the phase index, the roadmap or the SRS, and no prompt file exists for it.
+Daniel approved the addition of Phase 1E on 2026-12-08 (DEC-1C-27). It is in the phase index, the roadmaps, the SRS (version 0.7) and the traceability matrix, and its phase prompt is [prompts/01e-extended-file-network-telemetry.md](../../prompts/01e-extended-file-network-telemetry.md). It does not start without Daniel's authorization, and never during Phase 1C or 1D.
 
 **Purpose.** Close the highest-priority gaps of Phase 1C for the same allowlisted workloads, with the same privacy rules: who accepted a connection, where UDP sockets were pointed, how a connect call ended, and what was read from and written to which file (as operations and counts, never data).
 
-**Proposed split.** The entries differ a lot in risk, so one phase with one gate would hold the easy part hostage to the hard part.
+**Slices.** The entries differ a lot in risk, so each slice has its own owner gate.
 
 | Slice | Entries | What it needs | Risk |
 |---|---|---|---|
 | 1E-1: socket system calls | DC-SEN-001, DC-SEN-002, DC-SEN-006 | The two syscall hooks Phase 1C already attaches (`tp_btf/sys_enter`, `tp_btf/sys_exit`), decoding `connect`, `accept` and `accept4`; reading a socket address from the caller's memory (an address, not data); wire types 35 and 36, already reserved; a new minor version of the network event contract or a second contract (an enum addition to a released contract is a breaking change, DEC-1C-09). No new hook, no new privilege expected; to be confirmed in the lab | Low to medium |
 | 1E-2: design gates | DC-SEN-005, DC-SEN-007 (and DC-SEN-012, DC-SEN-013 as named exclusions or inclusions) | Two ADRs before any code. Descriptor identity: which table to keep, where (kernel map or userspace), how close, dup, fork, exec and descriptor passing are followed, and what "unknown" means. Resolved identity: which mechanism (candidates to verify on the lab kernel: a BTF-typed function hook on the kernel's open path that can read the file's device and inode, or BPF LSM, which needs a boot parameter change), what new privilege or kernel configuration it needs, and the privacy assessment of a resolved path | High (design), needs owner decisions on hooks, privileges and fields |
-| 1E-3: read and write metadata | DC-SEN-003, DC-SEN-004 | The approved designs of 1E-2; an overhead budget from DC-SEN-020 before enabling hooks on the most frequent system calls of a host; probably aggregation per descriptor rather than one event per call | High (volume and correctness) |
+| 1E-3: read and write metadata (**conditional**) | DC-SEN-003, DC-SEN-004 | The approved designs of 1E-2; an overhead budget from DC-SEN-020 before enabling hooks on the most frequent system calls of a host; probably aggregation per descriptor rather than one event per call | High (volume and correctness) |
 
 **Dependencies.**
 
@@ -144,20 +147,19 @@ This section is a proposal for Daniel's decision. Nothing here is in the phase i
 
 **Roadmap implications.**
 
-- Phase 2A does not depend on 1E. Per prompt 02a the evidence envelope validates an event's metadata by the per-event-type sensor schema, and 2A needs only the 1A fixtures. New sensor event types or contract versions are additive as long as 2A keeps the event type registry open, which should be stated as a 2A acceptance criterion if 1E is approved. So "before Phase 2A" is a preference, not a necessity; 2A's portable work may overlap 1E, as it may overlap 1B to 1D today.
-- The Phase 1 exit gate (CLAUDE.md section 11) does not require any 1E entry. If 1E is placed inside Phase 1, the gate moves behind it; if it is a follow-on slice, the Phase 1 gate can close after 1D with these entries listed as known coverage limits.
+- Phase 2A does not depend on 1E. Per prompt 02a the evidence envelope validates an event's metadata by the per-event-type sensor schema, and 2A needs only the 1A fixtures. New sensor event types or contract versions are additive as long as 2A keeps the event type registry open, which prompt 02a now states as an acceptance criterion. So "before Phase 2A" is a preference, not a necessity; 2A's portable work may overlap 1E, as it may overlap 1B to 1D today.
+- The Phase 1 exit gate (CLAUDE.md section 11) does not require any 1E entry, and its criteria are unchanged. Whether the gate review runs after 1D (with these entries listed as known coverage limits) or after 1E-1 and 1E-2 is an open owner decision, to be taken when 1D closes ([decisions.md](decisions.md#open-owner-decisions)).
 - Phase 2C (sensor end to end) and Phase 8 (investigation) gain evidence value from 1E-1 and 1E-3, but can be built and tested without them.
 - Estimated effort, as an order of magnitude only: 1E-1 one to two sessions including lab runs; 1E-2 one session for the two ADRs and lab feasibility checks; 1E-3 two to three sessions. Each slice has owner-typed privileged lab steps.
 
-**Recommendation.** Approve 1E-1 and 1E-2 as one subphase "1E" after 1D, and decide 1E-3 only after the 1E-2 ADRs and the DC-SEN-020 numbers exist. Do not make 2A wait for any of it. DC-SEN-008 to DC-SEN-011 and DC-SEN-014 to DC-SEN-017 stay outside 1E with their own review targets.
-
-**If approved,** the scheduling session adds: an SRS revision with requirement IDs for the approved entries, a prompt file `prompts/01e-...md`, rows in `prompts/PHASE-INDEX.md`, [roadmap.md](roadmap.md) and the traceability matrix, and the approval reference in section 3.2 here.
+**Owner decision (DEC-1C-27).** 1E-1 and 1E-2 are scheduled as subphase 1E after 1D. 1E-3 is conditional: it is implemented only after the 1E-2 architecture is accepted, overhead numbers exist (DC-SEN-020) and a privacy review is done, each confirmed by Daniel. Phase 2A does not depend on 1E-3 or on any other part of 1E. DC-SEN-008 to DC-SEN-011 and DC-SEN-014 to DC-SEN-022 stay outside 1E with their own review targets.
 
 ## 9. Reconciliation record
 
 | Date | Session | What was checked | Result |
 |---|---|---|---|
 | 2026-12-08 | Phase 1C (local Mac session) | Version 0.1 against SRS-AF-001 0.6, prompts 01, 01c and 02a, `prompts/PHASE-INDEX.md`, the roadmap, ADR-0014, ADR-0015, decisions DEC-1B and DEC-1C, the threat model, the traceability matrix, the sensor's `kNotObserved` list and the lab expectations | All eleven entries of 0.1 confirmed against a repository record. Differences: (1) the sensor reports 18 not-observed identifiers, the lab expectations file listed 10; the expectations file now lists all 18, and each identifier maps to an entry in section 3 or to the prohibited row in section 5; (2) eleven further gaps had a record but no entry (DC-SEN-012 to DC-SEN-022); (3) the draft's source `Pasted markdown(10).md` is not in the repository, so origins now cite repository records; (4) no SRS requirement, phase index row or roadmap row exists for any entry, by design until approval; (5) no `TODO` or `FIXME` exists in `native/forge-sensor` sources. Phase 1C live results are not yet available; the register is reviewed again at the 1C closeout |
+| 2026-12-08 | Phase 1C (local Mac session), after the owner decisions | The owner's decisions of 2026-12-08 against every entry, the SRS, the phase index, the roadmaps and the traceability matrix | All 22 entries kept. DC-SEN-001, DC-SEN-002 and DC-SEN-006 scheduled in 1E-1; DC-SEN-005 and DC-SEN-007 scheduled for design in 1E-2; DC-SEN-003 and DC-SEN-004 conditional in 1E-3; the other 15 unchanged. No entry is implemented or verified. The Phase 1C closeout review is recorded in a further row when the live runs are in |
 
 ## 10. Revision history
 
@@ -165,3 +167,4 @@ This section is a proposal for Daniel's decision. Nothing here is in the phase i
 |---|---|---|
 | 0.1 | 2026-12-08 | Initial proposed register based on Phase 1C transcript and owner request to preserve deferred capabilities. Pending reconciliation and approval. |
 | 0.2 | 2026-12-08 | Reconciled with the repository by the Phase 1C session: origins and coverage keys per entry, a status table, DC-SEN-012 to DC-SEN-022 added, related obligations extended, the Phase 1E proposal (section 8, not scheduled), the reconciliation record, and the references that make the phase-boundary review binding. Priorities, review targets and Phase 1E remain proposals. |
+| 0.3 | 2026-12-08 | Owner approval of version 0.2 and of the governance, project-wide (DEC-1C-26). Phase 1E scheduled after 1D (DEC-1C-27): statuses of DC-SEN-001 to DC-SEN-007, DC-SEN-012 and DC-SEN-013, section 2 and section 8 updated; requirement IDs FR-SEN-029 to FR-SEN-032 linked. ADR-0015 approval and the temporary public visibility exception added to section 5. No entry removed. |

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.6 (Phase 1C ForgeSensor file and network metadata; 0.5 added the Phase 1B eBPF process events) |
+| Version | 0.7 (temporary public repository visibility, section 10D; 0.6 added the Phase 1C ForgeSensor file and network metadata; 0.5 the Phase 1B eBPF process events) |
 | Status | Draft; owner review pending; reviewed at every phase gate and fully in Phase 13 |
 | Date | 2026-12-08 (version 0.1: 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -596,6 +596,20 @@ This section covers branch `feat/forgesensor-file-network-metadata`: the restric
 - A connect that fails before the socket enters SYN_SENT, and the errno of any failed connect, are not observed.
 - LRU eviction in the two maps is visible only through its effects (`file_exit_without_enter`, `net_unattributed`).
 - x86-64 (legacy calls, compat detection) is compile-only; 32-bit calls cannot be exercised on the lab's CPU.
+
+## 10D. Temporary public repository visibility (2026-12-08)
+
+The development repository is public for a limited time by owner decision (DEC-OPS-06). The full record, the exposure review and the open actions are in [repository-visibility-exception.md](repository-visibility-exception.md); this section states what it changes in the threat model.
+
+| Threat | Effect of public visibility | Mitigation or status |
+|---|---|---|
+| Information disclosure: source, designs, planning records and this threat model's known gaps are readable by anyone | Cannot be undone for what was public; an attacker can study the sensor's coverage limits and the lab description | Nothing is deployed; the lab is reachable only through the owner's Mac; no key, password or reachable address is in the repository. Restore private visibility |
+| Information disclosure: a credential or personal data pushed by mistake is public at once | Higher impact than in a private repository | Local secret scan before every push and the CI secret scan; GitHub secret scanning and push protection are available but off (owner decision). The owner's e-mail address in commit metadata is already public |
+| Tampering and elevation through pull requests from forks | Possible only while public | Workflows use `pull_request` (not `pull_request_target`), read-only tokens, no secrets, GitHub-hosted runners; first-time contributors need approval; no third-party pull request is merged. The repository's default workflow token permission is write: a risk for any new workflow without a `permissions` block (owner decision) |
+| Spoofing and prompt injection through public issues, comments and pull requests | Anyone can now write text into the repository's collaboration surfaces | Treated as untrusted data, never as instructions (CLAUDE.md section 0 item 7); reported to the owner |
+| Licensing: public source read as a license offer; forks that outlive the exception | Legal exposure, not a technical one | LICENSE grants nothing; the review is outstanding (OD-04, OD-06) |
+
+Residual risk accepted by the owner for the duration of the exception: disclosure of everything listed in section 2 of the exception record.
 
 ## 11. Maintenance
 

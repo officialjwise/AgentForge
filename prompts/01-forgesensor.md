@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| ID | 1 (phase overview; subphases 1A, 1B, 1C, 1D) |
+| ID | 1 (phase overview; subphases 1A, 1B, 1C, 1D, 1E) |
 | Title | ForgeSensor: native runtime acquisition, workload identity, bounded buffering, loss and health reporting |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
@@ -14,7 +14,7 @@
 | Parent | Build order in [CLAUDE.md](../CLAUDE.md) section 11; index in [PHASE-INDEX.md](PHASE-INDEX.md) |
 | Prerequisites | Phase 0B **Verified** (native build, presets, vcpkg, `packages/contracts` sensor event v1 draft, `scripts/verify-ebpf-env.sh`, CI) and Daniel's approval of the Phase 1 plan recorded in `docs/planning/decisions.md` |
 | Subphase files | [01a-sensor-portable-core.md](01a-sensor-portable-core.md), [01b-linux-ebpf-process-events.md](01b-linux-ebpf-process-events.md), [01c-file-network-metadata.md](01c-file-network-metadata.md), [01d-transport-spool-health.md](01d-transport-spool-health.md) |
-| Estimated sessions | 1A: 2; 1B: 2 to 3; 1C: 2; 1D: 2 to 3; gate review: 1 (total 9 to 11) |
+| Estimated sessions | 1A: 2; 1B: 2 to 3; 1C: 2; 1D: 2 to 3; gate review: 1 (total 9 to 11). 1E, added on 2026-12-08 (DEC-1C-27): 1E-1 1 to 2, 1E-2 1, 1E-3 (conditional) 2 to 3 |
 | Environment class | Local macOS (portable core, mocks, unit, fuzz and benchmark harnesses); Linux compile-only CI; authorized isolated Linux lab `agentforge-lab` for Linux builds, BPF load, attach and detach, live synthetic workloads and lab benchmarks |
 | Requirement areas | FR-SEN-\*, NFR-SEN-\*, FR-EVD-\* (sensor-facing fields), NFR-SEC-\*, NFR-PRV-\* |
 
@@ -42,11 +42,13 @@ flowchart LR
   B --> D["1D Attribution, transport, spool, health"]
   C --> D
   D --> G{"Phase 1 exit gate"}
+  D --> E["1E Extended file and network telemetry"]
+  C --> E
   A -.->|"fixtures and contracts"| F2A["2A Evidence integrity (may overlap)"]
   D -.->|"transport contract"| F2B["2B Ingestion"]
 ```
 
-Order: 1A first. 1B after 1A. 1C after 1B. 1D after 1B; its portable parts (spool, transport client, health) may start after 1A in a separate branch, but its lab validation needs 1B and, for full coverage, 1C. The gate review runs after all four merge. Phase 2A may start after 1A with Daniel's instruction, because it needs only 1A fixtures.
+Order: 1A first. 1B after 1A. 1C after 1B. 1D after 1B; its portable parts (spool, transport client, health) may start after 1A in a separate branch, but its lab validation needs 1B and, for full coverage, 1C. The gate review runs after all four merge. 1E (extended file and network telemetry, [01e](01e-extended-file-network-telemetry.md)) follows 1D by owner decision (DEC-1C-27); the exit-gate criteria below are unchanged and name no 1E capability, 1E-3 is conditional, and whether the gate review runs before or after 1E-1 and 1E-2 is an owner decision taken when 1D closes. Phase 2A may start after 1A with Daniel's instruction, because it needs only 1A fixtures.
 
 Inspect, do not assume, before any Phase 1 session:
 
@@ -73,6 +75,7 @@ Consistent with [MODEL-STRATEGY.md](MODEL-STRATEGY.md) (facts verified 2026-12-0
 | 1B | `opus` | `high` | Kernel interfaces, verifier, ARM64/x86-64 differences, privileges | `opusplan` once the hook design is settled | Verifier rejections, CO-RE failures, unexplained ring-buffer loss: `opus` `xhigh` |
 | 1C | `opus` | `high` | Kernel hooks plus privacy and scope enforcement | `sonnet` `high` for userspace normalizer and redaction tests | Scope leak or redaction gap: `opus` `xhigh` |
 | 1D | `opus` | `high` | Durable delivery, mTLS identity, loss accounting | `opusplan` | Spool or dedupe races: `opus` `xhigh`; identity design dispute: `fable` `high` |
+| 1E | `opus` | `high` | Socket system call hooks, a new contract version; architecture of descriptor and file identity | `sonnet` `high` for userspace tests | 1E-2 architecture and privacy assessment: `fable` `high` |
 | Gate review | `opus` | `high` | Cross-subphase verification of live evidence and benchmarks | `sonnet` `high` for evidence collation | Live results contradict design assumptions: `fable` `high` |
 
 Start with `claude --model opus --effort high`; confirm with `/model` and `/effort status`. `opus` needs Claude Code v2.1.280 or later (`claude update`). This is the model that builds AgentForge, not a runtime provider choice (Phase 6A).
@@ -186,7 +189,7 @@ Runtime shape on Linux: a privileged loader portion (load, attach, map updates) 
 
 ## 9. Phase-wide requirements
 
-Functional areas (FR-SEN-\*): event abstractions and mock source (1A); exec/exit acquisition with identity fields (1B); scoped file and network metadata (1C); workload attribution, transport, spool and health (1D). Subphase files list the individual requirements; sessions assign concrete IDs in the SRS and traceability matrix.
+Functional areas (FR-SEN-\*): event abstractions and mock source (1A); exec/exit acquisition with identity fields (1B); scoped file and network metadata (1C); workload attribution, transport, spool and health (1D); inbound accept, UDP connect and connect result metadata, and conditionally file read and write metadata (1E). Subphase files list the individual requirements; sessions assign concrete IDs in the SRS and traceability matrix.
 
 Phase-level nonfunctional requirements (NFR-SEN-\*, NFR-SEC-\*, NFR-PRV-\*), each verifiable:
 
@@ -228,6 +231,7 @@ Sensor output becomes evidence in Phase 2. Phase 1 must make loss and uncertaint
 3. 1C: file and TCP metadata programs, scope and redaction, coverage report, lab tests with in-scope and out-of-scope workloads.
 4. 1D: workload resolver, spool, transport, enrollment, heartbeats, metrics, restart and disconnect tests, lab benchmarks.
 5. Gate review session: rerun the consolidated lab suite and CI on the merged head, verify evidence, set statuses.
+6. 1E (after 1D, only on Daniel's authorization): 1E-1 socket system calls; 1E-2 architecture and ADRs for descriptor tracking and resolved file identity; 1E-3 read and write metadata only if its conditions are lifted.
 
 ## 14. Phase-wide failure handling, performance and recovery
 

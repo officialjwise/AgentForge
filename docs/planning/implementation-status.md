@@ -71,7 +71,7 @@ Every row below is **Planned** except ForgeSensor, whose portable core started i
 
 | Module | Planned phase | Prompt |
 |---|---|---|
-| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata, transport and spool Planned | 1A to 1D | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
+| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata In progress (1C, ADR-0015 accepted, live lab runs pending); transport and spool Planned (1D); extended file and network telemetry Planned (1E, after 1D, DEC-1C-27; 1E-3 conditional) | 1A to 1E | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
 | ForgeForensics (envelope, integrity, vault, custody, provenance, verifier) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
 | API foundation, persistence, ForgeIdentity, evidence API | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
 | ForgeRuntime and ForgeTerminal | 4A to 4D | [04-forgeruntime.md](../../prompts/04-forgeruntime.md) |

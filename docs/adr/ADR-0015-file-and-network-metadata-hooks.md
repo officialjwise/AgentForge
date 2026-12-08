@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (2026-12-08, DEC-1C-25): the owner approved all ten decisions for implementation and controlled live validation in `agentforge-lab`. The license string of the BPF objects stays provisional (OD-06) |
 | Date | 2026-12-08 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 1C Claude Code session |
-| Finalize in | Phase 1C owner gate review. The hooks, the metadata fields and the privilege statement need the owner's explicit approval before anything is loaded into the lab kernel |
+| Finalize in | Accepted before the first load in the lab kernel. The Phase 1C owner gate review covers the live results, not these decisions |
 | Related | [ADR-0014](ADR-0014-sensor-privilege-model-and-process-hooks.md) (privilege model, process hooks, loss accounting); [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md) (evidence semantics); [ADR-0008](ADR-0008-native-linux-target-and-validation-lab.md) (kernel support); [ADR-0009](ADR-0009-proprietary-licensing-and-code-oss-upstream.md) section 3 (eBPF license); [prompt 01c](../../prompts/01c-file-network-metadata.md); [decisions.md](../planning/decisions.md) DEC-1C-05, DEC-1C-06 and DEC-1C-09 to DEC-1C-17 |
 
 ## Context
@@ -73,21 +73,30 @@ The constraints that shaped the choice:
 ## Follow-ups
 
 - Measure the overhead of the syscall hooks under a bounded workload and record the method and numbers.
-- Inbound connections and UDP, each as its own owner decision.
-- BPF LSM as an optional, separately approved source of resolved file identity.
+- Inbound connections, UDP connect and the connect result: scheduled as Phase 1E slice 1E-1 (DEC-1C-27); every new hook, field or privilege there needs its own owner approval.
+- Resolved file identity and descriptor identity: design and ADRs in Phase 1E slice 1E-2. BPF LSM is one candidate mechanism and stays unapproved.
 - OD-06: the license string and the libelf review, before any distribution.
 
-## Owner decisions pending
+## Owner decisions (2026-12-08)
 
-| Decision | Proposal |
+Daniel approved all ten decisions on 2026-12-08 (DEC-1C-25 in [decisions.md](../planning/decisions.md)) for implementation and controlled live validation in `agentforge-lab` only.
+
+| Decision | Outcome |
 |---|---|
-| Hooks `tp_btf/sys_enter`, `tp_btf/sys_exit`, `tp_btf/inet_sock_set_state` in the lab kernel | Approve for the lab runs and the owner demonstration |
-| File and network metadata fields as listed in decisions 2, 4 and 12 | Approve; no content, no payload, no descriptor |
-| Path read at return (decision 3) | Approve with the documented limit |
-| Privileges unchanged (CAP_BPF, CAP_PERFMON) | Confirm |
-| `-mcpu=v3`, which recompiles the Phase 1B process object | Approve; the Phase 1B smoke run is repeated live with the new object |
-| New BPF objects declare `Dual BSD/GPL` (provisional) | Confirm; OD-06 stays open |
-| Inbound accept and UDP not implemented in 1C | Confirm |
+| Hooks `tp_btf/sys_enter`, `tp_btf/sys_exit`, `tp_btf/inet_sock_set_state` in the lab kernel | Approved |
+| File and network metadata fields as listed in decisions 2, 4 and 12, including the socket cookie and the thread ID | Approved; no content, no payload, no descriptor |
+| Path read at return (decision 3) | Approved with the documented limit |
+| Privileges unchanged (CAP_BPF, CAP_PERFMON, non-root) | Confirmed; no CAP_SYS_ADMIN and no further privilege is authorized |
+| `-mcpu=v3`, which recompiles the Phase 1B process object | Approved; the Phase 1B smoke run is repeated live with the new object |
+| New BPF objects declare `Dual BSD/GPL` (provisional) | Accepted for internal development and validation; OD-06 stays open |
+| Inbound accept, UDP and the connect result not implemented in 1C | Confirmed; scheduled as Phase 1E slice 1E-1 (DEC-1C-27) |
+
+Conditions attached to the approval, each already a rule of this ADR and restated here so that it cannot be relaxed without a new owner decision:
+
+1. **Requested path, not resolved identity.** A path in a file event is what the process passed to the system call, read when the call returns. It is never presented as the file the kernel resolved: no event, report, timeline or user interface may call it an authoritative filesystem identity (decision 3; FR-SEN-024; the contract field is documented as the requested path).
+2. **Socket attribution.** A TCP transition that happens outside the connecting process's context is attributed through the bounded socket map keyed by the socket cookie, or it is not emitted (`net_unattributed`). It is never attributed to the task that happens to be running (decision 5; FR-SEN-025).
+3. **Unchanged protections.** Workload isolation by the in-kernel cgroup allowlist, redaction before any output, bounded maps and reconciled loss accounting stay in force (decisions 8 to 11; FR-SEN-026, NFR-SEN-011, NFR-PRV-003).
+4. **Verifier rejection.** If the kernel verifier rejects a program, the diagnostic output is preserved and the program is corrected; privileges are not broadened to make it load.
 
 ## References
 

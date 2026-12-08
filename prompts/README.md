@@ -103,6 +103,7 @@ For a new contributor or a session preparing a phase:
 | 1B | [01b-linux-ebpf-process-events.md](01b-linux-ebpf-process-events.md) | Linux eBPF process exec/exit adapter |
 | 1C | [01c-file-network-metadata.md](01c-file-network-metadata.md) | Scoped file and network metadata |
 | 1D | [01d-transport-spool-health.md](01d-transport-spool-health.md) | Workload attribution, transport, spool, health |
+| 1E | [01e-extended-file-network-telemetry.md](01e-extended-file-network-telemetry.md) | Extended file and network telemetry (1E-3 conditional) |
 | 2 | [02-forgeforensics.md](02-forgeforensics.md) | ForgeForensics foundation (overview and gate) |
 | 2A | [02a-evidence-envelope-integrity.md](02a-evidence-envelope-integrity.md) | Canonical envelope, hashing, signing, verification |
 | 2B | [02b-ingestion-vault-custody.md](02b-ingestion-vault-custody.md) | Append-only ingestion, dev vault, custody |
