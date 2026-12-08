@@ -54,16 +54,16 @@ Everything in this table merged into `main` through [PR #5](https://github.com/o
 
 ## 1C. Delivered in Phase 1B
 
-Everything in this table is on branch `feat/forgesensor-ebpf-exec-exit`, [PR #9](https://github.com/officialjwise/AgentForge/pull/9). It is **In progress** until PR #9 merges after all CI jobs pass on its exact head; the rows then become Implemented. The live results hold for `agentforge-lab` only (Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`). Commands, commits, counters and exit codes: [Phase 1B evidence](../evidence/phase-1b/README.md).
+Everything in this table merged into `main` through [PR #9](https://github.com/officialjwise/AgentForge/pull/9) (merge commit `b12f764`, 2026-12-08) after all 13 CI jobs passed on its exact head `9834f6f` (run 47996836077), so it is **Implemented**. It becomes Verified after Daniel's 1B gate review. The live results hold for `agentforge-lab` only (Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`). Commands, commits, counters and exit codes: [Phase 1B evidence](../evidence/phase-1b/README.md).
 
 | Item | Location | Status | Verification | Notes |
 |---|---|---|---|---|
-| BPF programs on `tp_btf/sched_process_exec` and `tp_btf/sched_process_exit` (CO-RE, ring buffer, cgroup allowlist, per-CPU counters and `kernel_seq`) and the test-only attach probe | `native/forge-sensor/ebpf/` | In progress (Phase 1B, lab-verified) | Six automated lab runs at `8e0857a` PASS; owner demonstration at `070ffd5` PASS; CI x86-64 compile-only PASS | The kernel never reads the exec filename, argv or environment (DEC-1B-06). Provisional `Dual BSD/GPL` (DEC-1B-02, OD-06) |
-| `LibbpfProcessSource` (fail closed on required hooks, hook reports, kernel and delivery loss accounting, RAII detach), `LinuxClock`, capability reading | `native/forge-sensor/linux/` | In progress (Phase 1B, lab-verified) | 193 of 193 tests in the lab (GCC 13, Clang 18, ASan and UBSan) and in CI x86-64; live runs | Loader needs exactly CAP_BPF and CAP_PERFMON (ADR-0014) |
-| Lab tool `forge_sensor_smoke`, checker `forge_sensor_lab_check`, harness, workloads and expectations, feature probe | `native/forge-sensor/linux/tools/`, `native/forge-sensor/tools/`, `native/forge-sensor/tests/lab/`, `scripts/lab/` | In progress (Phase 1B) | Harness PASS in all six modes; probe exit 0 at `070ffd5`; probe classification tests 10 of 10 | Every script refuses another host and root and prints each `sudo` command first |
-| Contracts: capability report 1.0, health 1.1 (`kernel_counters`) | `packages/contracts` | In progress (Phase 1B) | 97 of 97 contract tests on the Mac | Released snapshots pinned by hash |
-| CI job `native-ebpf-compile` (x86-64, compile-only, non-privileged) | `.github/workflows/ci.yml` | In progress (Phase 1B) | Passed on `8e0857a` (run 47956437865, 13 of 13 jobs) | Replaces the 0B integration compile job (DEC-1B-12) |
-| ADR-0014, threat model 0.5 section 10B, notices, operations and development guides, evidence | `docs/`, root | In progress (Phase 1B) | This folder | ADR-0014 Proposed |
+| BPF programs on `tp_btf/sched_process_exec` and `tp_btf/sched_process_exit` (CO-RE, ring buffer, cgroup allowlist, per-CPU counters and `kernel_seq`) and the test-only attach probe | `native/forge-sensor/ebpf/` | Implemented (Phase 1B, lab-verified) | Six automated lab runs at `8e0857a` PASS; owner demonstration at `070ffd5` PASS; CI x86-64 compile-only PASS | The kernel never reads the exec filename, argv or environment (DEC-1B-06). Provisional `Dual BSD/GPL` (DEC-1B-02, OD-06) |
+| `LibbpfProcessSource` (fail closed on required hooks, hook reports, kernel and delivery loss accounting, RAII detach), `LinuxClock`, capability reading | `native/forge-sensor/linux/` | Implemented (Phase 1B, lab-verified) | 193 of 193 tests in the lab (GCC 13, Clang 18, ASan and UBSan) and in CI x86-64; live runs | Loader needs exactly CAP_BPF and CAP_PERFMON (ADR-0014) |
+| Lab tool `forge_sensor_smoke`, checker `forge_sensor_lab_check`, harness, workloads and expectations, feature probe | `native/forge-sensor/linux/tools/`, `native/forge-sensor/tools/`, `native/forge-sensor/tests/lab/`, `scripts/lab/` | Implemented (Phase 1B) | Harness PASS in all six modes; probe exit 0 at `070ffd5`; probe classification tests 10 of 10 | Every script refuses another host and root and prints each `sudo` command first |
+| Contracts: capability report 1.0, health 1.1 (`kernel_counters`) | `packages/contracts` | Implemented (Phase 1B) | 97 of 97 contract tests on the Mac | Released snapshots pinned by hash |
+| CI job `native-ebpf-compile` (x86-64, compile-only, non-privileged) | `.github/workflows/ci.yml` | Implemented (Phase 1B) | Passed on `8e0857a` (run 47956437865, 13 of 13 jobs) | Replaces the 0B integration compile job (DEC-1B-12) |
+| ADR-0014, threat model 0.5 section 10B, notices, operations and development guides, evidence | `docs/`, root | Implemented (Phase 1B) | This folder | ADR-0014 Proposed |
 
 ## 2. Product modules
 
@@ -71,7 +71,7 @@ Every row below is **Planned** except ForgeSensor, whose portable core started i
 
 | Module | Planned phase | Prompt |
 |---|---|---|
-| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter In progress (1B, lab-verified); file and network metadata, transport and spool Planned | 1A to 1D | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
+| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata, transport and spool Planned | 1A to 1D | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
 | ForgeForensics (envelope, integrity, vault, custody, provenance, verifier) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
 | API foundation, persistence, ForgeIdentity, evidence API | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
 | ForgeRuntime and ForgeTerminal | 4A to 4D | [04-forgeruntime.md](../../prompts/04-forgeruntime.md) |
