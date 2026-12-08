@@ -29,6 +29,10 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "8efb2a51ab7c0a2bdbe12a12cbc848b545c11403772f1ac20ce888666470366f",
   "sensor/released/health.v1.2.schema.json":
     "8f3009d3528efbec468194573e906d2d90bbd19c804baa8bdb1d73216d66caf9",
+  "sensor/released/health.v1.3.schema.json":
+    "035ce70d241b6dd0c0790420f9905ac41843b8b3debab9d3bad4b243457cea08",
+  "sensor/released/lifecycle-event.v1.0.schema.json":
+    "bd996210a515c0e143974d4a1bc656032653c8a820cfcc6c620a20dde8791a9b",
   "sensor/released/capability-report.v1.0.schema.json":
     "c4b94c8105da68d9622614d78ca78cb22d6169664e4063d97d3a0591d6c8ebeb",
   "sensor/released/capability-report.v1.1.schema.json":
@@ -153,6 +157,7 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
       "sensor/capability-report.v1",
       "sensor/file-event.v1",
       "sensor/health.v1",
+      "sensor/lifecycle-event.v1",
       "sensor/network-event.v1",
       "sensor/process-event.v1",
       "sensor/redaction-policy.v1",

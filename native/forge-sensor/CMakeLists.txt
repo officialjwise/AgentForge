@@ -6,6 +6,8 @@
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 find_package(Threads REQUIRED)
+# Phase 1D: SHA-256 of the sensor binary (sha256_file) through OpenSSL EVP.
+find_package(OpenSSL REQUIRED)
 
 add_library(
   agentforge_sensor STATIC
@@ -13,6 +15,7 @@ add_library(
   src/clock.cpp
   src/config.cpp
   src/coverage_report.cpp
+  src/digest.cpp
   src/event.cpp
   src/event_sink.cpp
   src/file_net_normalizer.cpp
@@ -20,6 +23,7 @@ add_library(
   src/health.cpp
   src/ids.cpp
   src/kernel_names.cpp
+  src/lifecycle.cpp
   src/normalized_event.cpp
   src/normalizer.cpp
   src/pipeline.cpp
@@ -34,6 +38,7 @@ target_link_libraries(
   agentforge_sensor
   PUBLIC Threads::Threads
   PRIVATE nlohmann_json::nlohmann_json agentforge::warnings agentforge::sanitizers)
+target_link_libraries(agentforge_sensor PRIVATE OpenSSL::Crypto)
 
 # Test double: the mock source, its fault plan and the wire encoder. Never linked into a collector.
 add_library(agentforge_sensor_mock STATIC mock/src/mock_event_source.cpp mock/src/wire_encoder.cpp)
@@ -62,6 +67,7 @@ add_executable(
   tests/unit/file_net_normalizer_test.cpp
   tests/unit/health_test.cpp
   tests/unit/ids_test.cpp
+  tests/unit/lifecycle_test.cpp
   tests/unit/mock_event_source_test.cpp
   tests/unit/normalizer_test.cpp
   tests/unit/pipeline_test.cpp

@@ -1,0 +1,424 @@
+// Phase 1D: lifecycle events and heartbeats, health 1.3 (DEC-1C-04 starting report, per-stage
+// loss, delivery provider, profile) and the binary digest.
+#include "agentforge/sensor/lifecycle.hpp"
+
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <thread>
+#include <variant>
+#include <vector>
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include "agentforge/sensor/digest.hpp"
+#include "agentforge/sensor/normalized_event.hpp"
+#include "agentforge/sensor/pipeline.hpp"
+#include "sensor_harness.hpp"
+
+namespace agentforge::sensor {
+namespace {
+
+using std::chrono::milliseconds;
+constexpr milliseconds kIdleTimeout{10'000};
+
+PipelineOptions lifecycle_options() {
+  PipelineOptions options = test::default_options();
+  options.lifecycle_events = true;
+  options.heartbeat_interval = std::chrono::seconds{1};
+  options.build =
+      SensorBuildInfo{"sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                      "6.8.0-synthetic", "aarch64"};
+  return options;
+}
+
+std::vector<LifecycleType> lifecycle_types(const std::vector<NormalizedEvent>& events) {
+  std::vector<LifecycleType> types;
+  for (const auto& event : events) {
+    if (const auto* lifecycle = std::get_if<LifecycleDetail>(&event.detail)) {
+      types.push_back(lifecycle->type);
+    }
+  }
+  return types;
+}
+
+// A source that never runs dry and never delivers a record: the producer keeps polling, so
+// heartbeats come from the clock alone.
+class IdleSource final : public EventSource {
+ public:
+  Result<void> start(const SourceStartOptions& /*options*/) override {
+    started_ = true;
+    return Result<void>::success();
+  }
+  Result<std::size_t> poll(std::span<RawRecord> /*out*/, milliseconds timeout) override {
+    std::this_thread::sleep_for(std::min(timeout, milliseconds{5}));
+    return Result<std::size_t>::success(0);
+  }
+  void stop() noexcept override { started_ = false; }
+  [[nodiscard]] SourceKind kind() const noexcept override { return SourceKind::mock; }
+  [[nodiscard]] SourceCapabilities capabilities() const override {
+    return SourceCapabilities{
+        {HookReport{"idle.hook", started_ ? status_.load() : HookStatus::not_attempted, "test"}}};
+  }
+  [[nodiscard]] SourceCounters counters() const noexcept override { return SourceCounters{}; }
+  void set_status(HookStatus status) noexcept { status_ = status; }
+
+ private:
+  std::atomic<HookStatus> status_{HookStatus::attached};
+  std::atomic<bool> started_{false};
+};
+
+// A delivery provider with fixed values (the spool and transport are separate components).
+class FixedDelivery final : public DeliveryMetricsProvider {
+ public:
+  [[nodiscard]] std::optional<SpoolUsage> spool_usage() const override {
+    return SpoolUsage{100, 1000, 2, 30};
+  }
+  [[nodiscard]] std::optional<DeliveryMetrics> delivery_metrics() const override {
+    DeliveryMetrics metrics;
+    metrics.batches_sent = 3;
+    metrics.batches_acked = 2;
+    return metrics;
+  }
+  [[nodiscard]] std::optional<std::uint64_t> spool_loss() const override { return 4; }
+  [[nodiscard]] std::optional<std::uint64_t> transport_loss() const override { return 0; }
+  [[nodiscard]] std::vector<std::string> degraded_reasons() const override {
+    return {"spool_full", "Not A Name", "spool_full"};
+  }
+};
+
+TEST(StartingHealth, IsNotDegradedBeforeTheHooksAreAttempted) {
+  // DEC-1C-04: the mock's hook is not_attempted until start(); the starting report must not
+  // read as hook_unavailable, and says so with attach_attempted false.
+  auto rig = test::make_rig();
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  rig->pipeline->stop();
+  const auto reports = rig->reporter.snapshots();
+  ASSERT_GE(reports.size(), 2U);
+  const HealthSnapshot& starting = reports.front();
+  EXPECT_EQ(starting.state, HealthState::starting);
+  EXPECT_FALSE(starting.attach_attempted);
+  ASSERT_EQ(starting.hooks.size(), 1U);
+  EXPECT_EQ(starting.hooks.front().status, HookStatus::not_attempted);
+  EXPECT_TRUE(starting.degraded_reasons.empty());
+  EXPECT_FALSE(nlohmann::json::parse(to_json_line(starting)).at("attach_attempted").get<bool>());
+  for (std::size_t index = 1; index < reports.size(); ++index) {
+    EXPECT_TRUE(reports[index].attach_attempted) << index;
+  }
+}
+
+TEST(StartingHealth, AFailedStartStillReportsHookUnavailable) {
+  mock::FaultPlan plan;
+  plan.fail_start = true;
+  auto rig = test::make_rig(plan);
+  ASSERT_NE(rig, nullptr);
+  EXPECT_FALSE(rig->pipeline->start().has_value());
+  const auto reports = rig->reporter.snapshots();
+  ASSERT_GE(reports.size(), 2U);
+  EXPECT_TRUE(reports.back().attach_attempted);
+  EXPECT_EQ(reports.back().degraded_reasons,
+            std::vector<DegradedReason>{DegradedReason::hook_unavailable});
+}
+
+TEST(Lifecycle, OffByDefault) {
+  auto rig = test::make_rig();
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  rig->pipeline->stop();
+  EXPECT_TRUE(lifecycle_types(rig->memory().events()).empty());
+  EXPECT_EQ(rig->pipeline->snapshot().counters.lifecycle_generated, 0U);
+}
+
+TEST(Lifecycle, RecordsAreSequencedInTheSameStream) {
+  mock::FaultPlan plan;
+  plan.malformed_at = {2};
+  plan.drop_at = {5};
+  auto rig = test::make_rig(plan, lifecycle_options());
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  rig->pipeline->stop();
+  const auto events = rig->memory().events();
+  for (std::size_t index = 0; index < events.size(); ++index) {
+    EXPECT_EQ(events[index].event.sequence, index + 1);
+  }
+  // Start and configuration first; at the end the counted losses (one record dropped at the
+  // source, one malformed), then sensor_stop.
+  EXPECT_EQ(lifecycle_types(events),
+            (std::vector<LifecycleType>{LifecycleType::sensor_start, LifecycleType::config_loaded,
+                                        LifecycleType::loss_marker, LifecycleType::loss_marker,
+                                        LifecycleType::sensor_stop}));
+  const auto& start = std::get<LifecycleDetail>(events.front().detail);
+  ASSERT_TRUE(start.hooks.has_value());
+  EXPECT_EQ(start.hooks->front().status, HookStatus::attached);
+  EXPECT_EQ(start.build->kernel_release, "6.8.0-synthetic");
+  const auto& staging = std::get<LifecycleDetail>(events[events.size() - 3].detail);
+  EXPECT_EQ(staging.loss_marker->stage, LossStage::staging);
+  EXPECT_EQ(staging.loss_marker->count, 1U);
+  EXPECT_EQ(staging.loss_marker->reason, "source_dropped");
+  const auto& pipeline = std::get<LifecycleDetail>(events[events.size() - 2].detail);
+  EXPECT_EQ(pipeline.loss_marker->stage, LossStage::pipeline);
+  EXPECT_EQ(pipeline.loss_marker->count, 1U);
+  const auto& stop = std::get<LifecycleDetail>(events.back().detail);
+  EXPECT_EQ(stop.type, LifecycleType::sensor_stop);
+  EXPECT_EQ(stop.loss->staging, 1U);
+  EXPECT_EQ(stop.loss->pipeline, 1U);
+  EXPECT_FALSE(stop.loss->kernel.has_value());  // the mock has no kernel part
+
+  const auto snapshot = rig->pipeline->snapshot();
+  EXPECT_EQ(snapshot.counters.lifecycle_generated, 5U);
+  test::expect_reconciled(snapshot.counters);
+
+  for (const auto& event : events) {
+    if (!std::holds_alternative<LifecycleDetail>(event.detail)) {
+      continue;
+    }
+    const auto json = nlohmann::json::parse(to_json_line(event));
+    EXPECT_EQ(json.at("schema"), kLifecycleEventSchemaId);
+    EXPECT_EQ(json.at("schema_version"), "1.0");
+    EXPECT_EQ(json.at("collector_id"), test::kCollector);
+    EXPECT_EQ(json.at("config_version"), "test-config-1");
+    EXPECT_FALSE(json.contains("process"));
+    EXPECT_FALSE(json.contains("workload"));
+  }
+}
+
+TEST(Lifecycle, HeartbeatsAndHookChangesFollowTheClock) {
+  IdleSource source;
+  auto clock = test::fixture_clock();
+  StaticWorkloadResolver resolver({}, std::nullopt);
+  ProcessNormalizer normalizer(*clock, resolver, std::string{"test-config-1"});
+  InMemorySink sink;
+  RecordingHealthReporter reporter;
+  auto created = SensorPipeline::create(
+      lifecycle_options(), SensorPipeline::Parts{source, normalizer, sink, *clock, reporter});
+  ASSERT_TRUE(created.has_value());
+  auto pipeline = std::move(created).value();
+  ASSERT_TRUE(pipeline->start().has_value());
+  std::this_thread::sleep_for(milliseconds{1'200});
+  source.set_status(HookStatus::failed);
+  std::this_thread::sleep_for(milliseconds{1'100});
+  pipeline->stop();
+  const auto types = lifecycle_types(sink.events());
+  ASSERT_GE(types.size(), 5U);
+  EXPECT_EQ(types.front(), LifecycleType::sensor_start);
+  EXPECT_EQ(types.back(), LifecycleType::sensor_stop);
+  EXPECT_GE(std::count(types.begin(), types.end(), LifecycleType::heartbeat), 1);
+  // attached -> failed while running; failed -> not_attempted when stop() stops the source
+  // before the producer writes sensor_stop.
+  std::vector<HookStatusChange> changes;
+  for (const auto& event : sink.events()) {
+    const auto* lifecycle = std::get_if<LifecycleDetail>(&event.detail);
+    if (lifecycle != nullptr && lifecycle->type == LifecycleType::hook_status_change) {
+      changes.push_back(*lifecycle->hook_change);
+    }
+  }
+  EXPECT_EQ(changes,
+            (std::vector<HookStatusChange>{
+                HookStatusChange{"idle.hook", HookStatus::attached, HookStatus::failed},
+                HookStatusChange{"idle.hook", HookStatus::failed, HookStatus::not_attempted}}));
+}
+
+TEST(Lifecycle, CreateValidatesTheHeartbeatInterval) {
+  for (const auto interval : {milliseconds{999}, milliseconds{60'001}}) {
+    PipelineOptions options = lifecycle_options();
+    options.heartbeat_interval = interval;
+    EXPECT_EQ(test::make_rig({}, options), nullptr) << interval.count();
+  }
+}
+
+TEST(Lifecycle, CreateValidatesTheBuildInfo) {
+  const std::array<SensorBuildInfo, 4> invalid{
+      SensorBuildInfo{"sha256:ABC", std::nullopt, std::nullopt},
+      SensorBuildInfo{std::nullopt, "6.8.0 generic", std::nullopt},
+      SensorBuildInfo{std::nullopt, std::nullopt, ""},
+      SensorBuildInfo{std::nullopt, std::nullopt, std::string(129, 'a')},
+  };
+  for (const auto& build : invalid) {
+    PipelineOptions options = lifecycle_options();
+    options.build = build;
+    EXPECT_EQ(test::make_rig({}, options), nullptr);
+  }
+  EXPECT_TRUE(is_valid_build_info(SensorBuildInfo{}));
+  EXPECT_TRUE(is_build_token("6.8.0-155-generic"));
+  EXPECT_TRUE(is_build_token("x86_64"));
+}
+
+// One record of every lifecycle type, byte for byte the shared contract fixture
+// packages/contracts/fixtures/sensor/lifecycle/lifecycle-events.synthetic.v1.jsonl.
+std::string lifecycle_golden_lines() {
+  const SensorBuildInfo build{
+      "sha256:0000000000000000000000000000000000000000000000000000000000000000", "6.8.0-synthetic",
+      "aarch64"};
+  const LossByStage loss{std::nullopt, 0, 2, std::nullopt, std::nullopt};
+  std::vector<LifecycleDetail> details(6);
+  details[0].type = LifecycleType::sensor_start;
+  details[0].build = build;
+  details[0].hooks = std::vector<HookReport>{
+      HookReport{"mock.fixture_replay", HookStatus::attached, "synthetic fixture replay"}};
+  details[1].type = LifecycleType::config_loaded;
+  details[1].build = build;
+  details[2].type = LifecycleType::hook_status_change;
+  details[2].hook_change =
+      HookStatusChange{"mock.fixture_replay", HookStatus::attached, HookStatus::failed};
+  details[3].type = LifecycleType::loss_marker;
+  details[3].loss_marker =
+      LossMarker{LossStage::pipeline, std::nullopt, std::nullopt, 2, "pipeline_loss"};
+  details[4].type = LifecycleType::heartbeat;
+  details[4].loss = loss;
+  details[4].uptime_ns = 10'000'000'000;
+  details[5].type = LifecycleType::sensor_stop;
+  details[5].loss = loss;
+  details[5].uptime_ns = 12'500'000'000;
+  std::string lines;
+  std::uint64_t sequence = 1;
+  for (const auto& detail : details) {
+    NormalizedEvent event;
+    event.event.source_kind = SourceKind::synthetic_fixture;
+    event.event.collector_id = std::string{test::kCollector};
+    event.event.boot_id = test::boot(1);
+    event.event.stream_epoch = 1;
+    event.event.sequence = sequence;
+    event.event.monotonic_ns = 1'000'000'000 + (sequence * 1'000);
+    event.event.observed_time_utc = "2026-01-01T00:00:0" + std::to_string(sequence) + "Z";
+    event.config_version = "test-config-1";
+    event.detail = detail;
+    lines += to_json_line(event) + "\n";
+    ++sequence;
+  }
+  return lines;
+}
+
+TEST(Lifecycle, GoldenFixtureMatchesTheSharedContractFixture) {
+  const auto path =
+      test::sensor_fixtures_dir() / "lifecycle" / "lifecycle-events.synthetic.v1.jsonl";
+  const std::string output = lifecycle_golden_lines();
+  static_cast<void>(test::update_golden(path, output));
+  std::ifstream input(path, std::ios::binary);
+  ASSERT_TRUE(input) << path;
+  const std::string golden{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+  EXPECT_EQ(output, golden);
+}
+
+TEST(Lifecycle, JsonOfEveryTypeHasEveryMember) {
+  NormalizedEvent event;
+  event.event.collector_id = std::string{test::kCollector};
+  event.event.boot_id = test::boot(1);
+  event.event.stream_epoch = 1;
+  event.event.sequence = 7;
+  event.event.monotonic_ns = 42;
+  LifecycleDetail marker;
+  marker.type = LifecycleType::loss_marker;
+  marker.loss_marker = LossMarker{LossStage::kernel, 3, 5, std::nullopt, "ring_buffer_full"};
+  event.detail = marker;
+  const auto json = nlohmann::json::parse(to_json_line(event));
+  for (const char* member :
+       {"schema", "schema_version", "lifecycle_type", "source_kind", "collector_id", "boot_id",
+        "stream_epoch", "sequence", "monotonic_ns", "observed_time_utc", "config_version", "build",
+        "hooks", "hook_change", "loss_marker", "loss", "uptime_ns"}) {
+    EXPECT_TRUE(json.contains(member)) << member;
+  }
+  EXPECT_EQ(json.size(), 17U);
+  EXPECT_EQ(json.at("loss_marker").at("from_sequence"), "3");
+  EXPECT_TRUE(json.at("loss_marker").at("count").is_null());
+  EXPECT_TRUE(json.at("build").is_null());
+}
+
+TEST(LifecycleNames, MatchTheirEnums) {
+  for (std::size_t index = 0; index < kLifecycleTypeNames.size(); ++index) {
+    EXPECT_EQ(to_string(static_cast<LifecycleType>(index)), kLifecycleTypeNames[index]);
+  }
+  for (std::size_t index = 0; index < kLossStageNames.size(); ++index) {
+    EXPECT_EQ(to_string(static_cast<LossStage>(index)), kLossStageNames[index]);
+  }
+  EXPECT_TRUE(is_reason_name("ring_buffer_full"));
+  EXPECT_FALSE(is_reason_name(""));
+  EXPECT_FALSE(is_reason_name("1abc"));
+  EXPECT_FALSE(is_reason_name("Spool"));
+  EXPECT_FALSE(is_reason_name(std::string(65, 'a')));
+}
+
+TEST(HealthV13, DeliveryProviderFillsSpoolDeliveryAndReasons) {
+  FixedDelivery delivery;
+  auto rig = test::make_rig();
+  ASSERT_NE(rig, nullptr);
+  // Rebuild the pipeline over the same parts with the provider.
+  auto created = SensorPipeline::create(
+      test::default_options(), SensorPipeline::Parts{*rig->source, *rig->normalizer, *rig->sink,
+                                                     *rig->clock, rig->reporter, &delivery});
+  ASSERT_TRUE(created.has_value());
+  auto pipeline = std::move(created).value();
+  ASSERT_TRUE(pipeline->start().has_value());
+  ASSERT_TRUE(pipeline->wait_until_idle(kIdleTimeout));
+  const auto running = pipeline->snapshot();
+  EXPECT_EQ(running.state, HealthState::degraded);
+  EXPECT_TRUE(running.degraded_reasons.empty());
+  EXPECT_EQ(running.extended_degraded_reasons, std::vector<std::string>{"spool_full"});
+  ASSERT_TRUE(running.spool.has_value());
+  EXPECT_EQ(running.spool->bytes_limit, 1000U);
+  EXPECT_EQ(running.delivery->batches_sent, 3U);
+  EXPECT_EQ(running.loss.spool, 4U);
+  EXPECT_EQ(running.loss.transport, 0U);
+  pipeline->stop();
+}
+
+TEST(HealthV13, ProfileCountsEveryBatchAndRecord) {
+  auto rig = test::make_rig();
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  rig->pipeline->stop();
+  const auto snapshot = rig->pipeline->snapshot();
+  ASSERT_TRUE(snapshot.profile.has_value());
+  EXPECT_EQ(snapshot.profile->producer_records, snapshot.counters.source.received);
+  EXPECT_GE(snapshot.profile->producer_batches, 1U);
+  EXPECT_EQ(snapshot.profile->consumer_events, snapshot.counters.sink.submitted);
+  EXPECT_GE(snapshot.profile->consumer_batches, 1U);
+  EXPECT_FALSE(snapshot.spool.has_value());
+  EXPECT_FALSE(snapshot.delivery.has_value());
+  EXPECT_EQ(snapshot.loss, (LossByStage{std::nullopt, 0, 0, std::nullopt, std::nullopt}));
+}
+
+TEST(Digest, Sha256OfKnownInputs) {
+  // FIPS 180-2 test vector "abc".
+  EXPECT_EQ(sha256_bytes("abc").value(),
+            "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  EXPECT_EQ(sha256_bytes("").value(),
+            "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+}
+
+TEST(Digest, FileDigestMatchesTheBytesAndFailsClosed) {
+  const auto path = std::filesystem::temp_directory_path() /
+                    ("af-digest-test-" +
+                     std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::string content(200'000, 'x');  // more than one read chunk
+  {
+    std::ofstream file(path, std::ios::binary);
+    file << content;
+  }
+  const auto digest = sha256_file(path);
+  std::filesystem::remove(path);
+  ASSERT_TRUE(digest.has_value());
+  EXPECT_EQ(digest.value(), sha256_bytes(content).value());
+  EXPECT_TRUE(is_sha256_digest(digest.value()));
+  const auto missing = sha256_file(path);
+  ASSERT_FALSE(missing.has_value());
+  EXPECT_EQ(missing.error().code, ErrorCode::io_error);
+  EXPECT_FALSE(is_sha256_digest("sha256:ABC"));
+  EXPECT_FALSE(is_sha256_digest("md5:" + std::string(64, '0')));
+}
+
+}  // namespace
+}  // namespace agentforge::sensor

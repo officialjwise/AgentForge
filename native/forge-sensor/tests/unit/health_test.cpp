@@ -48,6 +48,26 @@ HealthSnapshot degraded_snapshot() {
   snapshot.previous_epoch_last_sequence = 14;
   snapshot.config_version = "test-config-1";
   snapshot.uptime_ns = 1'500'000'000;
+  // 1.3 (Phase 1D): per-stage loss from the counters above, the build, a delivery provider's
+  // view and per-batch timings, all fixed.
+  snapshot.loss = loss_by_stage(snapshot);
+  snapshot.loss.spool = 0;
+  snapshot.loss.transport = 0;
+  snapshot.spool = SpoolUsage{4096, 1'048'576, 3, 250};
+  DeliveryMetrics delivery;
+  delivery.batches_sent = 5;
+  delivery.batches_acked = 4;
+  delivery.retries = 2;
+  delivery.reconnects = 1;
+  delivery.oldest_unacked_age_ms = 1200;
+  delivery.ack_latency = LatencySummary{60'000, 4, 12, 30, 30};
+  delivery.end_to_end_latency = LatencySummary{60'000, 0, std::nullopt, std::nullopt, std::nullopt};
+  snapshot.delivery = delivery;
+  snapshot.extended_degraded_reasons = {"receiver_unreachable"};
+  snapshot.build =
+      SensorBuildInfo{"sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                      "6.8.0-synthetic", "aarch64"};
+  snapshot.profile = PipelineProfile{3, 16, 1'000'000, 40'000, 90'000, 5'000, 7'000, 2, 12, 60'000};
   return snapshot;
 }
 
@@ -62,7 +82,7 @@ TEST(Health, JsonMatchesTheSharedFixture) {
 TEST(Health, JsonIsValidAndListsEveryParseErrorCode) {
   const auto json = nlohmann::json::parse(to_json_line(degraded_snapshot()));
   EXPECT_EQ(json.at("schema"), kHealthSchemaId);
-  EXPECT_EQ(json.at("schema_version"), "1.2");
+  EXPECT_EQ(json.at("schema_version"), "1.3");
   EXPECT_TRUE(json.at("kernel_counters").is_null());
   EXPECT_TRUE(json.at("kernel_groups").is_null());
   EXPECT_TRUE(json.at("coverage").is_null());
@@ -75,6 +95,49 @@ TEST(Health, JsonIsValidAndListsEveryParseErrorCode) {
     EXPECT_TRUE(by_code.contains(name)) << name;
   }
   EXPECT_TRUE(json.at("error").is_null());
+}
+
+TEST(Health, V13MembersAreWritten) {
+  const auto json = nlohmann::json::parse(to_json_line(degraded_snapshot()));
+  EXPECT_EQ(json.at("attach_attempted"), true);
+  // pipeline = parser.rejected (1) + queue.dropped_newest (2); no kernel part.
+  EXPECT_EQ(json.at("loss"), (nlohmann::json{{"kernel", nullptr},
+                                             {"staging", "0"},
+                                             {"pipeline", "3"},
+                                             {"spool", "0"},
+                                             {"transport", "0"}}));
+  EXPECT_EQ(json.at("spool").at("bytes_limit"), "1048576");
+  EXPECT_EQ(json.at("delivery").at("ack_latency").at("p95_ms"), "30");
+  EXPECT_TRUE(json.at("delivery").at("end_to_end_latency").at("p50_ms").is_null());
+  EXPECT_EQ(json.at("extended_degraded_reasons"), nlohmann::json::array({"receiver_unreachable"}));
+  EXPECT_EQ(json.at("kernel_release"), "6.8.0-synthetic");
+  EXPECT_EQ(json.at("profile").at("clock"), "steady");
+  EXPECT_EQ(json.at("profile").at("producer").at("normalize_ns"), "90000");
+  EXPECT_EQ(json.at("counters").at("lifecycle").at("generated"), "0");
+
+  HealthSnapshot bare;
+  const auto empty = nlohmann::json::parse(to_json_line(bare));
+  EXPECT_TRUE(empty.at("spool").is_null());
+  EXPECT_TRUE(empty.at("delivery").is_null());
+  EXPECT_TRUE(empty.at("profile").is_null());
+  EXPECT_TRUE(empty.at("binary_digest").is_null());
+  EXPECT_EQ(empty.at("extended_degraded_reasons"), nlohmann::json::array());
+}
+
+TEST(Health, KernelLossSumsTheRingBufferFailuresOfEveryGroup) {
+  HealthSnapshot snapshot;
+  snapshot.kernel_counters = KernelCounters{10, 4, 0, 4, 2, 0};
+  KernelGroupCounters groups;
+  groups.file = FileKernelCounters{};
+  groups.file->rb_reserve_failed = 3;
+  snapshot.kernel_groups = groups;
+  snapshot.counters.source.dropped_at_source = 7;
+  const LossByStage loss = loss_by_stage(snapshot);
+  EXPECT_EQ(loss.kernel, 5U);
+  EXPECT_EQ(loss.staging, 7U);
+  EXPECT_EQ(loss.pipeline, 0U);
+  EXPECT_FALSE(loss.spool.has_value());
+  EXPECT_FALSE(loss_by_stage(HealthSnapshot{}).kernel.has_value());
 }
 
 TEST(Health, KernelCountersAreWrittenAsDecimalStrings) {
@@ -137,6 +200,11 @@ HealthSnapshot file_net_snapshot() {
   inputs.file_group = CoverageStatus::attached;
   inputs.network_group = CoverageStatus::attached;
   snapshot.coverage = compose_coverage(inputs);
+  // No spool or transport in this run.
+  snapshot.spool.reset();
+  snapshot.delivery.reset();
+  snapshot.extended_degraded_reasons.clear();
+  snapshot.loss = loss_by_stage(snapshot);
   return snapshot;
 }
 

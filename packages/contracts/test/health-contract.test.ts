@@ -14,6 +14,7 @@ import {
   FILE_OPEN_MODES,
   HEALTH_V1_1_FIELDS,
   HEALTH_V1_2_FIELDS,
+  HEALTH_V1_3_FIELDS,
   HEALTH_V1_SCHEMA_FILE,
   HOOK_STATUSES,
   NETWORK_KERNEL_COUNTERS,
@@ -54,7 +55,11 @@ const fileNetFixturePath = join(
 );
 const fileNetFixture = () =>
   JSON.parse(readFileSync(fileNetFixturePath, "utf8")) as HealthSnapshotV1;
-const OPTIONAL_FIELDS: readonly string[] = [...HEALTH_V1_1_FIELDS, ...HEALTH_V1_2_FIELDS];
+const OPTIONAL_FIELDS: readonly string[] = [
+  ...HEALTH_V1_1_FIELDS,
+  ...HEALTH_V1_2_FIELDS,
+  ...HEALTH_V1_3_FIELDS,
+];
 const compile = () =>
   new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true }).compile(schema);
 
@@ -124,10 +129,11 @@ describe("sensor health v1 schema", () => {
     const validate = compile();
     const record = fixture() as unknown as Record<string, unknown>;
     for (const name of OPTIONAL_FIELDS) delete record[name];
-    const counters = record["counters"] as {
+    const counters = record["counters"] as Record<string, unknown> & {
       normalizer: Record<string, string>;
       parser: { rejected_by_code: Record<string, string> };
     };
+    delete counters["lifecycle"];
     delete counters.normalizer["dropped_by_policy"];
     delete counters.parser.rejected_by_code["invalid_field_value"];
     record["schema_version"] = "1.0";
@@ -137,8 +143,18 @@ describe("sensor health v1 schema", () => {
   it("keeps the 1.2 fields optional, so that 1.1 records stay valid", () => {
     const validate = compile();
     const record = fixture() as unknown as Record<string, unknown>;
-    for (const name of HEALTH_V1_2_FIELDS) delete record[name];
+    for (const name of [...HEALTH_V1_2_FIELDS, ...HEALTH_V1_3_FIELDS]) delete record[name];
+    delete (record["counters"] as Record<string, unknown>)["lifecycle"];
     record["schema_version"] = "1.1";
+    expect(validate(record), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it("keeps the 1.3 fields optional, so that 1.2 records stay valid", () => {
+    const validate = compile();
+    const record = fixture() as unknown as Record<string, unknown>;
+    for (const name of HEALTH_V1_3_FIELDS) delete record[name];
+    delete (record["counters"] as Record<string, unknown>)["lifecycle"];
+    record["schema_version"] = "1.2";
     expect(validate(record), JSON.stringify(validate.errors)).toBe(true);
   });
 
@@ -194,7 +210,8 @@ describe("health fixture", () => {
         n(c.normalizer.failed) +
         n(c.normalizer.normalized),
     );
-    expect(n(c.normalizer.normalized)).toBe(
+    // From 1.3, lifecycle records join the stream after the normalizer.
+    expect(n(c.normalizer.normalized) + n(c.lifecycle?.generated ?? "0")).toBe(
       n(c.sequencer.sequenced) + n(c.sequencer.exhausted_drops),
     );
     expect(n(c.sequencer.sequenced)).toBe(
@@ -229,8 +246,8 @@ describe("health fixture", () => {
     expect(fixture().source_kind).toBe("synthetic_fixture");
   });
 
-  it("is a 1.2 record whose non-kernel source reports the kernel parts as null", () => {
-    expect(fixture().schema_version).toBe("1.2");
+  it("is a 1.3 record whose non-kernel source reports the kernel parts as null", () => {
+    expect(fixture().schema_version).toBe("1.3");
     expect(fixture().kernel_counters).toBeNull();
     expect(fixture().kernel_groups).toBeNull();
     expect(fixture().coverage).toBeNull();
@@ -308,5 +325,98 @@ describe("health fixture with file and network groups (1.2)", () => {
     const item = fileNetFixture();
     item.coverage?.not_observed.push("Not An Identifier");
     expect(validate(item)).toBe(false);
+  });
+});
+
+describe("health 1.3 additions", () => {
+  const n = (value: string) => BigInt(value);
+
+  it("reports per-stage loss that agrees with the counters", () => {
+    for (const record of [fixture(), fileNetFixture()]) {
+      const c = record.counters;
+      const loss = record.loss;
+      if (!loss) throw new Error("a 1.3 record carries loss");
+      expect(n(loss.staging)).toBe(n(c.source.dropped_at_source));
+      expect(n(loss.pipeline)).toBe(
+        n(c.parser.rejected) +
+          n(c.normalizer.failed) +
+          n(c.sequencer.exhausted_drops) +
+          n(c.queue.dropped_newest) +
+          n(c.queue.dropped_oldest) +
+          n(c.queue.block_timeouts) +
+          n(c.queue.rejected_closed) +
+          n(c.queue.cleared) +
+          n(c.sink.rejected),
+      );
+      const kernelParts = [
+        record.kernel_counters?.rb_reserve_failed,
+        record.kernel_groups?.file?.rb_reserve_failed,
+        record.kernel_groups?.network?.rb_reserve_failed,
+      ].filter((value): value is string => value !== undefined);
+      if (kernelParts.length === 0) {
+        expect(loss.kernel).toBeNull();
+      } else {
+        expect(loss.kernel).toBe(String(kernelParts.reduce((sum, v) => sum + n(v), 0n)));
+      }
+    }
+  });
+
+  it("carries the delivery provider's spool and delivery metrics, or null without one", () => {
+    const record = fixture();
+    expect(record.spool?.bytes_limit).toBe("1048576");
+    expect(record.delivery?.ack_latency.samples).toBe("4");
+    expect(record.delivery?.end_to_end_latency.p99_ms).toBeNull();
+    expect(record.extended_degraded_reasons).toEqual(["receiver_unreachable"]);
+    const plain = fileNetFixture();
+    expect(plain.spool).toBeNull();
+    expect(plain.delivery).toBeNull();
+    expect(plain.loss?.spool).toBeNull();
+    expect(plain.loss?.transport).toBeNull();
+  });
+
+  it("accepts a starting record whose hooks are not attempted yet (DEC-1C-04)", () => {
+    const validate = compile();
+    const starting = {
+      ...fixture(),
+      state: "starting",
+      degraded_reasons: [],
+      attach_attempted: false,
+      hooks: [{ name: "mock.fixture_replay", status: "not_attempted", detail: "" }],
+    };
+    expect(validate(starting), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it("rejects malformed digests, build tokens, reasons and profiles", () => {
+    const validate = compile();
+    const bad: Record<string, unknown>[] = [
+      { binary_digest: "sha256:ABC" },
+      { binary_digest: "0".repeat(64) },
+      { kernel_release: "6.8.0 generic" },
+      { architecture: "" },
+      { extended_degraded_reasons: ["Spool Full"] },
+      { extended_degraded_reasons: ["spool_full", "spool_full"] },
+      { attach_attempted: "yes" },
+      { profile: { ...fixture().profile, clock: "system" } },
+      { loss: { ...fixture().loss, extra: "1" } },
+      { spool: { ...fixture().spool, records: 3 } },
+    ];
+    for (const change of bad) {
+      expect(validate({ ...fixture(), ...change }), JSON.stringify(change)).toBe(false);
+    }
+    expect(validate({ ...fixture(), binary_digest: null, profile: null })).toBe(true);
+  });
+
+  it("documents the profile clock and every stage", () => {
+    const profile = at(schema, "properties", "profile", "properties");
+    expect(at(profile, "clock")["const"]).toBe("steady");
+    expect(at(profile, "producer")["required"]).toEqual([
+      "batches",
+      "records",
+      "poll_wait_ns",
+      "parse_ns",
+      "normalize_ns",
+      "sequence_ns",
+      "queue_push_ns",
+    ]);
   });
 });
