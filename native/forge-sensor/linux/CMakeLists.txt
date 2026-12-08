@@ -22,12 +22,18 @@ gtest_discover_tests(
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS linux TIMEOUT 120)
 
+# Synthetic workload of the Phase 1C lab run and owner demonstration: exact file system calls in
+# one synthetic directory and loopback TCP connections. It needs no libbpf and no privilege.
+add_executable(af_lab_workload tools/af_lab_workload.cpp)
+target_link_libraries(af_lab_workload PRIVATE nlohmann_json::nlohmann_json Threads::Threads agentforge::warnings
+                                              agentforge::sanitizers)
+
 if(NOT AGENTFORGE_ENABLE_EBPF)
   return()
 endif()
 
-add_library(agentforge_sensor_ebpf STATIC src/libbpf_process_source.cpp src/libbpf_log.cpp
-                                          src/process_skeleton.cpp)
+add_library(agentforge_sensor_ebpf STATIC src/libbpf_process_source.cpp src/libbpf_log.cpp src/process_skeleton.cpp
+                                          src/group_skeletons.cpp)
 add_library(agentforge::sensor_ebpf ALIAS agentforge_sensor_ebpf)
 target_include_directories(agentforge_sensor_ebpf PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_include_directories(agentforge_sensor_ebpf SYSTEM PUBLIC ${AGENTFORGE_LIBBPF_INCLUDE_DIRS})
@@ -37,7 +43,7 @@ target_link_libraries(
   PRIVATE agentforge::sensor_bpf_skeleton agentforge::warnings agentforge::sanitizers)
 
 add_executable(forge_sensor_smoke tools/forge_sensor_smoke.cpp)
-target_link_libraries(forge_sensor_smoke PRIVATE agentforge::sensor_ebpf nlohmann_json::nlohmann_json
+target_link_libraries(forge_sensor_smoke PRIVATE agentforge::sensor_ebpf agentforge::sensor_labcheck nlohmann_json::nlohmann_json
                                                  agentforge::warnings agentforge::sanitizers)
 target_compile_definitions(forge_sensor_smoke PRIVATE AGENTFORGE_BPFTOOL_VERSION="${AGENTFORGE_BPFTOOL_VERSION}")
 

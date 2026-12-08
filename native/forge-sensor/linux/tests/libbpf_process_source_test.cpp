@@ -1,6 +1,7 @@
 // Non-privileged tests of LibbpfProcessSource. They run as a normal user (CI runner, lab build
 // user) and never load anything into the kernel successfully: the privileged behavior is tested
-// only in the lab, with the owner's authorization, by tests/lab/run-exec-exit-smoke.sh.
+// only in the lab, with the owner's authorization, by tests/lab/run-exec-exit-smoke.sh and
+// tests/lab/run-file-net.sh.
 
 #include "agentforge/sensor/linux/libbpf_process_source.hpp"
 
@@ -56,6 +57,74 @@ TEST(LibbpfProcessSource, IsLabeledLiveKernelAndReportsBothHooksBeforeStart) {
   EXPECT_FALSE(source.kernel_counters().has_value());
   EXPECT_FALSE(source.running());
   EXPECT_FALSE(LibbpfProcessSource::libbpf_version().empty());
+}
+
+TEST(LibbpfProcessSource, GroupsAreOffByDefaultAndListedWhenConfigured) {
+  // Default options: exactly the Phase 1B hooks.
+  EXPECT_EQ(LibbpfProcessSource{}.capabilities().hooks.size(), 2U);
+
+  LibbpfProcessSourceOptions options;
+  options.file_group = HookGroupMode::required;
+  options.network_group = HookGroupMode::optional;
+  const LibbpfProcessSource source(options);
+  const auto hooks = source.capabilities().hooks;
+  ASSERT_EQ(hooks.size(), 5U);
+  EXPECT_EQ(hooks[2].name, LibbpfProcessSource::kFileExitHook);
+  EXPECT_EQ(hooks[3].name, LibbpfProcessSource::kFileEnterHook);
+  EXPECT_EQ(hooks[4].name, LibbpfProcessSource::kNetworkStateHook);
+  EXPECT_EQ(hooks[2].detail, "required");
+  EXPECT_EQ(hooks[4].detail, "optional");
+  for (const auto& hook : hooks) {
+    EXPECT_EQ(hook.status, HookStatus::not_attempted) << hook.name;
+  }
+  EXPECT_FALSE(source.kernel_group_counters().has_value());
+}
+
+TEST(LibbpfProcessSource, CoverageBeforeStartClaimsNothing) {
+  LibbpfProcessSourceOptions options;
+  options.file_group = HookGroupMode::required;
+  options.network_group = HookGroupMode::required;
+  options.file_open_mode = FileOpenMode::write_intent_only;
+  const LibbpfProcessSource source(options);
+  const auto coverage = source.coverage();
+  ASSERT_TRUE(coverage.has_value());
+  EXPECT_EQ(coverage->architecture, build_architecture());
+  EXPECT_EQ(coverage->file_open_mode, FileOpenMode::write_intent_only);
+  EXPECT_FALSE(coverage->operations.empty());
+  for (const auto& operation : coverage->operations) {
+    EXPECT_TRUE(operation.status == CoverageStatus::not_attempted ||
+                operation.status == CoverageStatus::not_applicable)
+        << operation.operation << " via " << operation.via;
+  }
+  EXPECT_EQ(coverage->not_observed.size(), kNotObserved.size());
+}
+
+TEST(LibbpfProcessSource, WithoutPrivilegesARequiredGroupAlsoFailsClosed) {
+  if (holds_bpf_privileges()) {
+    GTEST_SKIP() << "runs only without CAP_BPF and CAP_SYS_ADMIN (normal user)";
+  }
+  const std::size_t descriptors_before = open_bpf_descriptors();
+  LibbpfProcessSourceOptions options;
+  options.file_group = HookGroupMode::required;
+  options.network_group = HookGroupMode::optional;
+  LibbpfProcessSource source(options);
+  const auto started = source.start(scoped(1));
+  ASSERT_FALSE(started.has_value());
+  EXPECT_EQ(started.error().code, ErrorCode::start_failed);
+  const auto hooks = source.capabilities().hooks;
+  ASSERT_EQ(hooks.size(), 5U);
+  for (const auto& hook : hooks) {
+    EXPECT_EQ(hook.status, HookStatus::failed) << hook.name << ": " << hook.detail;
+  }
+  // Nothing is reported as observed after a failed start.
+  const auto coverage = source.coverage();
+  ASSERT_TRUE(coverage.has_value());
+  for (const auto& operation : coverage->operations) {
+    EXPECT_NE(operation.status, CoverageStatus::attached) << operation.operation;
+  }
+  EXPECT_FALSE(source.kernel_counters().has_value());
+  EXPECT_FALSE(source.kernel_group_counters().has_value());
+  EXPECT_EQ(open_bpf_descriptors(), descriptors_before);
 }
 
 TEST(LibbpfProcessSource, RefusesAnEmptyAllowlist) {

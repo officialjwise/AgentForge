@@ -11,6 +11,10 @@
  * (ADR-0014). They attach through the BPF syscall alone, so the loader needs no tracefs access and
  * runs with CAP_BPF and CAP_PERFMON only.
  *
+ * Maps and the sequence allocator are in af_common.bpf.h, shared with the Phase 1C file and
+ * network objects. With only this object loaded the numbering is what Phase 1B had: each CPU
+ * numbers its in-scope records from 1.
+ *
  * Scope: only tasks whose cgroup v2 ID is in af_cgroups produce records. Everything else only
  * increments af_counters. No argv, environment, file content or payload is read; the exec
  * filename field of the wire layout is left empty (DEC-1A-03, DEC-1B-06).
@@ -24,49 +28,9 @@
 #include "agentforge/sensor/wire/raw_event_v1.h"
 #include "af_process_abi.h"
 
+#include "af_common.bpf.h"
+
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
-
-/* Records to userspace. The loader sets the size before loading. */
-struct {
-  __uint(type, BPF_MAP_TYPE_RINGBUF);
-  __uint(max_entries, AF_PROCESS_DEFAULT_RING_BYTES);
-} af_events SEC(".maps");
-
-/* Allowlisted cgroup v2 IDs (exact match). Filled by the loader after load and before attach. */
-struct {
-  __uint(type, BPF_MAP_TYPE_HASH);
-  __uint(max_entries, AF_PROCESS_MAX_CGROUPS);
-  __type(key, __u64);
-  __type(value, __u8);
-} af_cgroups SEC(".maps");
-
-struct {
-  __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
-  __uint(max_entries, 1);
-  __type(key, __u32);
-  __type(value, struct af_kernel_counters);
-} af_counters SEC(".maps");
-
-static __always_inline struct af_kernel_counters *af_counters_this_cpu(void) {
-  __u32 zero = 0;
-  return bpf_map_lookup_elem(&af_counters, &zero);
-}
-
-static __always_inline int af_in_scope(__u64 cgroup_id) {
-  return bpf_map_lookup_elem(&af_cgroups, &cgroup_id) != NULL;
-}
-
-static __always_inline void af_fill_header(struct af_raw_header *header, __u8 type, __u32 size,
-                                           __u64 kernel_seq) {
-  header->magic = AF_RAW_MAGIC;
-  header->version = AF_RAW_VERSION;
-  header->type = type;
-  header->size = size;
-  header->kernel_seq = kernel_seq;
-  header->monotonic_ns = bpf_ktime_get_ns(); /* CLOCK_MONOTONIC */
-  header->cpu = bpf_get_smp_processor_id();
-  header->flags = 0;
-}
 
 /* Process start (task_struct.start_time: CLOCK_MONOTONIC at fork) and the parent's identity.
  * Returns non-zero when a read failed; bpf_probe_read_kernel() zeroes the destination then. */
@@ -101,7 +65,7 @@ int BPF_PROG(af_proc_exec, struct task_struct *task, pid_t old_pid, struct linux
     return 0;
   }
 
-  kernel_seq = counters->emitted + counters->rb_reserve_failed + 1;
+  kernel_seq = af_next_seq(counters);
   record = bpf_ringbuf_reserve(&af_events, sizeof(*record), 0);
   if (record == NULL) {
     counters->rb_reserve_failed++;
@@ -156,7 +120,7 @@ int BPF_PROG(af_proc_exit, struct task_struct *task) {
     return 0;
   }
 
-  kernel_seq = counters->emitted + counters->rb_reserve_failed + 1;
+  kernel_seq = af_next_seq(counters);
   record = bpf_ringbuf_reserve(&af_events, sizeof(*record), 0);
   if (record == NULL) {
     counters->rb_reserve_failed++;
