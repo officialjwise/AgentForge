@@ -53,8 +53,44 @@ constexpr std::array<std::string_view, 3> kQueueKeys{"capacity", "overflow_polic
 constexpr std::array<std::string_view, 6> kPipelineKeys{
     "poll_batch",        "poll_timeout_ms",    "sink_batch",
     "drain_deadline_ms", "health_interval_ms", "initial_stream_epoch"};
+// 1.2 (Phase 1D) adds two optional pipeline keys.
+constexpr std::array<std::string_view, 8> kPipelineKeysV12{
+    "poll_batch",         "poll_timeout_ms",      "sink_batch",       "drain_deadline_ms",
+    "health_interval_ms", "initial_stream_epoch", "lifecycle_events", "heartbeat_interval_ms"};
 constexpr std::array<std::string_view, 1> kScopeKeys{"cgroup_allowlist"};
 constexpr std::array<std::string_view, 3> kWorkloadKeys{"cgroup_id", "workload_id", "synthetic"};
+// 1.2: the workload registry (contract workload-registry.v1); cgroup_id becomes optional when
+// cgroup_path is given.
+constexpr std::array<std::string_view, 7> kWorkloadKeysV12{
+    "cgroup_id",   "workload_id",  "synthetic", "workload_class",
+    "cgroup_path", "workspace_id", "run_id"};
+constexpr std::array<std::string_view, 2> kWorkloadRequiredKeysV12{"workload_id", "synthetic"};
+constexpr std::size_t kMaxCgroupPathBytes = 1024;
+
+// A cgroup v2 path relative to the cgroup root: "/" followed by segments, no empty, "." or ".."
+// segment, no control character, at most 1024 bytes. The root "/" itself is not a workload.
+bool is_cgroup_path(std::string_view path) {
+  if (path.size() < 2 || path.size() > kMaxCgroupPathBytes || path.front() != '/' ||
+      path.back() == '/') {
+    return false;
+  }
+  if (std::any_of(path.begin(), path.end(), [](char character) {
+        const auto byte = static_cast<unsigned char>(character);
+        return byte < 0x20U || byte == 0x7FU;
+      })) {
+    return false;
+  }
+  std::size_t start = 1;
+  while (start <= path.size()) {
+    const std::size_t end = std::min(path.find('/', start), path.size());
+    const std::string_view segment = path.substr(start, end - start);
+    if (segment.empty() || segment == "." || segment == "..") {
+      return false;
+    }
+    start = end + 1;
+  }
+  return true;
+}
 
 bool is_identifier(std::string_view text) noexcept {
   return !text.empty() && text.size() <= 128 &&
@@ -220,12 +256,28 @@ void read_queue(Validator& check, const Json& root, QueueConfig& queue) {
   }
 }
 
-void read_pipeline(Validator& check, const Json& root, PipelineConfig& pipeline) {
+void read_pipeline(Validator& check, const Json& root, PipelineConfig& pipeline, int minor) {
   const Json* section = check.object_member(root, "pipeline", "");
   if (section == nullptr) {
     return;
   }
-  check.check_keys(*section, "pipeline", kPipelineKeys, {});
+  check.check_keys(*section, "pipeline",
+                   minor >= 2 ? std::span<const std::string_view>(kPipelineKeysV12)
+                              : std::span<const std::string_view>(kPipelineKeys),
+                   {});
+  if (minor >= 2) {
+    if (const auto found = section->find("lifecycle_events"); found != section->end()) {
+      if (found->is_boolean()) {
+        pipeline.lifecycle_events = found->get<bool>();
+      } else {
+        check.add("pipeline.lifecycle_events", ConfigErrorCode::invalid_type, "expected a boolean");
+      }
+    }
+    if (const auto value =
+            check.integer_member(*section, "heartbeat_interval_ms", "pipeline", 1'000, 60'000)) {
+      pipeline.heartbeat_interval = std::chrono::milliseconds{static_cast<std::int64_t>(*value)};
+    }
+  }
   if (const auto value = check.integer_member(*section, "poll_batch", "pipeline", 1, 1024)) {
     pipeline.poll_batch = static_cast<std::size_t>(*value);
   }
@@ -293,18 +345,74 @@ void read_scope(Validator& check, const Json& root, SensorConfig& config) {
   config.cgroup_allowlist = std::move(allowlist);
 }
 
+// The 1.2 registry keys of one entry; false when one of them is invalid.
+bool read_registry_keys(Validator& check, const Json& entry, const std::string& path,
+                        std::set<std::string>& seen_paths, WorkloadMapping& mapping) {
+  bool valid = true;
+  if (!entry.contains("cgroup_id") && !entry.contains("cgroup_path")) {
+    check.add(join(path, "cgroup_id"), ConfigErrorCode::missing_key,
+              "an entry needs cgroup_id or cgroup_path");
+    valid = false;
+  }
+  if (const auto text = check.string_member(entry, "workload_class", path)) {
+    if (auto parsed = parse_workload_class(*text)) {
+      mapping.workload_class = parsed;
+    } else {
+      check.add(join(path, "workload_class"), ConfigErrorCode::invalid_value,
+                "expected build_test, deployed or synthetic_test");
+      valid = false;
+    }
+  } else if (entry.contains("workload_class")) {
+    valid = false;
+  }
+  if (auto text = check.string_member(entry, "cgroup_path", path)) {
+    if (!is_cgroup_path(*text)) {
+      check.add(join(path, "cgroup_path"), ConfigErrorCode::invalid_value,
+                "expected an absolute cgroup path without empty, '.' or '..' segments");
+      valid = false;
+    } else if (!seen_paths.insert(*text).second) {
+      check.add(join(path, "cgroup_path"), ConfigErrorCode::invalid_value,
+                "cgroup path mapped twice");
+      valid = false;
+    } else {
+      mapping.cgroup_path = std::move(*text);
+    }
+  } else if (entry.contains("cgroup_path")) {
+    valid = false;
+  }
+  for (const auto& [name, target] :
+       {std::pair<std::string_view, std::optional<std::string>*>{"workspace_id",
+                                                                 &mapping.workspace_id},
+        std::pair<std::string_view, std::optional<std::string>*>{"run_id", &mapping.run_id}}) {
+    if (auto value = check.identifier_member(entry, name, path)) {
+      *target = std::move(*value);
+    } else if (entry.contains(name)) {
+      valid = false;
+    }
+  }
+  return valid;
+}
+
 // One workloads[] entry; nullopt (with errors recorded) when it is not a valid mapping.
 std::optional<WorkloadMapping> read_workload(Validator& check, const Json& entry,
-                                             const std::string& path,
-                                             std::set<std::uint64_t>& seen) {
+                                             const std::string& path, int minor,
+                                             std::set<std::uint64_t>& seen,
+                                             std::set<std::string>& seen_paths) {
   if (!entry.is_object()) {
     check.add(path, ConfigErrorCode::invalid_type, "expected an object");
     return std::nullopt;
   }
-  check.check_keys(entry, path, kWorkloadKeys, kWorkloadKeys);
   WorkloadMapping mapping;
-  bool valid =
-      entry.contains("cgroup_id") && entry.contains("workload_id") && entry.contains("synthetic");
+  bool valid = true;
+  if (minor >= 2) {
+    check.check_keys(entry, path, kWorkloadKeysV12, kWorkloadRequiredKeysV12);
+    valid = entry.contains("workload_id") && entry.contains("synthetic") &&
+            read_registry_keys(check, entry, path, seen_paths, mapping);
+  } else {
+    check.check_keys(entry, path, kWorkloadKeys, kWorkloadKeys);
+    valid =
+        entry.contains("cgroup_id") && entry.contains("workload_id") && entry.contains("synthetic");
+  }
   if (const auto cgroup = entry.find("cgroup_id"); cgroup != entry.end()) {
     const std::string cgroup_path = path + ".cgroup_id";
     const auto value = check.decimal_value(*cgroup, cgroup_path);
@@ -333,13 +441,20 @@ std::optional<WorkloadMapping> read_workload(Validator& check, const Json& entry
       valid = false;
     }
   }
+  // A synthetic workload is a synthetic_test workload, and only a synthetic one is.
+  if (valid && mapping.workload_class.has_value() &&
+      mapping.synthetic != (*mapping.workload_class == WorkloadClass::synthetic_test)) {
+    check.add(path + ".workload_class", ConfigErrorCode::invalid_value,
+              "synthetic_test if and only if synthetic is true");
+    valid = false;
+  }
   if (!valid) {
     return std::nullopt;
   }
   return mapping;
 }
 
-void read_workloads(Validator& check, const Json& root, SensorConfig& config) {
+void read_workloads(Validator& check, const Json& root, SensorConfig& config, int minor) {
   const auto found = root.find("workloads");
   if (found == root.end()) {
     return;
@@ -353,9 +468,10 @@ void read_workloads(Validator& check, const Json& root, SensorConfig& config) {
     return;
   }
   std::set<std::uint64_t> seen;
+  std::set<std::string> seen_paths;
   for (std::size_t index = 0; index < found->size(); ++index) {
-    if (auto mapping =
-            read_workload(check, (*found)[index], index_path("workloads", index), seen)) {
+    if (auto mapping = read_workload(check, (*found)[index], index_path("workloads", index), minor,
+                                     seen, seen_paths)) {
       config.workloads.push_back(std::move(*mapping));
     }
   }
@@ -554,11 +670,18 @@ void sort_by_path(std::vector<ConfigError>& errors) {
       [](const ConfigError& left, const ConfigError& right) { return left.path < right.path; });
 }
 
-// The 1.1 sections are unknown keys in a document that declares 1.0 (or no valid version).
-bool declares_v11(const Json& root) {
+// The declared minor version: 1.1 and 1.2 sections are unknown keys in a document that declares
+// an older minor (or no valid version), which reads as 0.
+int config_minor(const Json& root) {
   const auto found = root.find("schema_version");
-  return found != root.end() && found->is_string() &&
-         found->get_ref<const Json::string_t&>() == "1.1";
+  if (found == root.end() || !found->is_string()) {
+    return 0;
+  }
+  const auto& text = found->get_ref<const Json::string_t&>();
+  if (text == "1.2") {
+    return 2;
+  }
+  return text == "1.1" ? 1 : 0;
 }
 
 // schema, schema_version, config_version and collector_id.
@@ -568,9 +691,9 @@ void read_identity(Validator& check, const Json& root, SensorConfig& config) {
     check.add("schema", ConfigErrorCode::invalid_value, "not a sensor configuration");
   }
   if (const auto version = check.string_member(root, "schema_version", "");
-      version.has_value() && *version != "1.0" && *version != "1.1") {
+      version.has_value() && *version != "1.0" && *version != "1.1" && *version != "1.2") {
     check.add("schema_version", ConfigErrorCode::invalid_value,
-              "this reader supports 1.0 and 1.1 only");
+              "this reader supports 1.0 to 1.2 only");
   }
   if (auto value = check.identifier_member(root, "config_version", "")) {
     config.config_version = std::move(*value);
@@ -623,7 +746,8 @@ ConfigResult validate(const Json& root) {
     check.add("", ConfigErrorCode::invalid_type, "configuration must be a JSON object");
     return ConfigResult::failure(std::move(errors));
   }
-  const bool is_v11 = declares_v11(root);
+  const int minor = config_minor(root);
+  const bool is_v11 = minor >= 1;
   const std::span<const std::string_view> known =
       is_v11 ? std::span<const std::string_view>(kTopLevelKeysV11) : kTopLevelKeysV10;
   check.check_keys(root, "", known, kRequiredTopLevelKeys);
@@ -631,9 +755,9 @@ ConfigResult validate(const Json& root) {
   const bool profile_known = read_profile(check, root, config);
   const bool source_known = read_source(check, root, config);
   read_queue(check, root, config.queue);
-  read_pipeline(check, root, config.pipeline);
+  read_pipeline(check, root, config.pipeline, minor);
   read_scope(check, root, config);
-  read_workloads(check, root, config);
+  read_workloads(check, root, config, minor);
   if (is_v11) {
     read_collection(check, root, config.collection);
     if (const auto found = root.find("redaction_policy"); found != root.end()) {

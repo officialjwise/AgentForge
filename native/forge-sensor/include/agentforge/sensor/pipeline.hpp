@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -16,10 +17,12 @@
 #include "agentforge/sensor/bounded_queue.hpp"
 #include "agentforge/sensor/clock.hpp"
 #include "agentforge/sensor/config.hpp"
+#include "agentforge/sensor/delivery_metrics.hpp"
 #include "agentforge/sensor/event_sink.hpp"
 #include "agentforge/sensor/event_source.hpp"
 #include "agentforge/sensor/health.hpp"
 #include "agentforge/sensor/health_reporter.hpp"
+#include "agentforge/sensor/lifecycle.hpp"
 #include "agentforge/sensor/normalized_event.hpp"
 #include "agentforge/sensor/normalizer.hpp"
 #include "agentforge/sensor/result.hpp"
@@ -38,6 +41,16 @@ struct PipelineOptions {
   std::chrono::milliseconds drain_deadline{2000};
   std::chrono::milliseconds health_interval{1000};
   SourceStartOptions source_options;
+  /// Phase 1D: lifecycle events and heartbeats in the event stream (configuration 1.2
+  /// pipeline.lifecycle_events). Off by default: a pipeline without them emits exactly the
+  /// Phase 1C stream.
+  bool lifecycle_events{false};
+  /// Phase 1D: heartbeat period, 1 to 60 seconds (pipeline.heartbeat_interval_ms).
+  std::chrono::milliseconds heartbeat_interval{10'000};
+  /// Phase 1D: binary digest, kernel release and architecture, written in sensor_start,
+  /// config_loaded and health. Supplied by the caller (on Linux sha256_file("/proc/self/exe")
+  /// and uname); unknown members stay nullopt.
+  SensorBuildInfo build;
 
   /// Options from a validated configuration.
   [[nodiscard]] static PipelineOptions from_config(const SensorConfig& config);
@@ -46,9 +59,13 @@ struct PipelineOptions {
 /// Composes source, parser, normalizer, sequencer, bounded queue and sink.
 ///
 /// Threads: a producer polls the source, parses, normalizes (the resolver filters scope), assigns
-/// sequence numbers and pushes into the queue; a consumer pops batches and submits them to the
-/// sink. Sequence numbers are assigned before the queue, so an event the queue discards leaves a
-/// visible gap; filtered and malformed records never consume a number.
+/// sequence numbers and pushes into the queue, one stage over the whole polled batch at a time
+/// (so that each stage is timed once per batch, health `profile`); a consumer pops batches and
+/// submits them to the sink. With lifecycle events on, the producer also writes sensor_start and
+/// config_loaded when it starts, a heartbeat (with hook_status_change and loss_marker records for
+/// what changed since the previous one) every heartbeat_interval, and sensor_stop when it ends,
+/// all sequenced in the same stream. Sequence numbers are assigned before the queue, so an event
+/// the queue discards leaves a visible gap; filtered and malformed records never consume a number.
 ///
 /// Every component is owned by the caller and must outlive the pipeline. start() and stop() are
 /// called from one controlling thread; snapshot() is safe from any thread.
@@ -66,6 +83,8 @@ class SensorPipeline {
     EventSink& sink;
     const Clock& clock;
     HealthReporter& reporter;
+    /// Phase 1D: spool and transport metrics for health and heartbeats; null without them.
+    const DeliveryMetricsProvider* delivery{nullptr};
   };
   // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
 
@@ -104,9 +123,28 @@ class SensorPipeline {
  private:
   enum class RunState : std::uint8_t { idle, running, stopped, failed };
 
+  // Per-batch staging of the producer, allocated once per run (poll_batch entries).
+  struct Staging {
+    std::vector<std::optional<wire::ParsedEvent>> parsed;
+    std::vector<std::optional<NormalizedEvent>> normalized;
+  };
+  // What the producer reported in its last lifecycle records.
+  struct LifecycleState {
+    std::vector<HookReport> hooks;
+    LossByStage loss;
+  };
+
   void produce();
   void consume();
-  void handle_record(const RawRecord& record, const NormalizationContext& context);
+  void process_batch(std::span<const RawRecord> records, Staging& staging,
+                     const NormalizationContext& context);
+  void sequence_and_push(NormalizedEvent event);
+  void emit_lifecycle(LifecycleDetail detail, const NormalizationContext& context);
+  void emit_start(const NormalizationContext& context, LifecycleState& state);
+  void emit_changes(const HealthSnapshot& snapshot, const NormalizationContext& context,
+                    LifecycleState& state);
+  void emit_heartbeat(LifecycleType type, const NormalizationContext& context,
+                      LifecycleState& state);
   [[nodiscard]] HealthSnapshot build_snapshot(HealthState state) const;
   void report(HealthState state) noexcept;
   [[nodiscard]] HealthState current_health_state() const;
@@ -125,6 +163,8 @@ class SensorPipeline {
   std::optional<std::uint64_t> previous_epoch_last_sequence_;
   std::optional<Error> failure_;
   std::uint64_t run_started_monotonic_ns_{0};
+  // DEC-1C-04: false while the starting report is written, before the source attaches hooks.
+  bool attach_attempted_{false};
   bool producer_done_{false};
   std::optional<std::chrono::steady_clock::time_point> drain_deadline_;
   // Last sequence number of the current stream (0: none yet); written by the producer.
@@ -148,6 +188,18 @@ class SensorPipeline {
     std::atomic<std::uint64_t> sink_failed_submissions{0};
     std::atomic<std::uint64_t> sink_failed_flushes{0};
     std::atomic<std::uint64_t> source_poll_errors{0};
+    std::atomic<std::uint64_t> lifecycle_generated{0};
+    // Per-batch stage timings (steady_clock nanoseconds), health `profile`.
+    std::atomic<std::uint64_t> producer_batches{0};
+    std::atomic<std::uint64_t> producer_records{0};
+    std::atomic<std::uint64_t> poll_wait_ns{0};
+    std::atomic<std::uint64_t> parse_ns{0};
+    std::atomic<std::uint64_t> normalize_ns{0};
+    std::atomic<std::uint64_t> sequence_ns{0};
+    std::atomic<std::uint64_t> queue_push_ns{0};
+    std::atomic<std::uint64_t> consumer_batches{0};
+    std::atomic<std::uint64_t> consumer_events{0};
+    std::atomic<std::uint64_t> sink_submit_ns{0};
   };
   std::unique_ptr<AtomicCounters> counters_;
   QueueCounters queue_baseline_;

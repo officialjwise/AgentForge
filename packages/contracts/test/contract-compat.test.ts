@@ -29,6 +29,10 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "8efb2a51ab7c0a2bdbe12a12cbc848b545c11403772f1ac20ce888666470366f",
   "sensor/released/health.v1.2.schema.json":
     "8f3009d3528efbec468194573e906d2d90bbd19c804baa8bdb1d73216d66caf9",
+  "sensor/released/health.v1.3.schema.json":
+    "035ce70d241b6dd0c0790420f9905ac41843b8b3debab9d3bad4b243457cea08",
+  "sensor/released/lifecycle-event.v1.0.schema.json":
+    "bd996210a515c0e143974d4a1bc656032653c8a820cfcc6c620a20dde8791a9b",
   "sensor/released/capability-report.v1.0.schema.json":
     "c4b94c8105da68d9622614d78ca78cb22d6169664e4063d97d3a0591d6c8ebeb",
   "sensor/released/capability-report.v1.1.schema.json":
@@ -37,12 +41,20 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "12abdd41f5d4516a3ac05e20e69c12cfa5eb41e1388a83b5d16b8f62a3c94aae",
   "sensor/released/process-event.v1.1.schema.json":
     "1289e47d350dc2c9852f1864bf84400e78569036a1ffb7e1f43ac0ae0e608dda",
+  "sensor/released/process-event.v1.2.schema.json":
+    "74ee20865a442210d4c0f4ac208a794b883657ae3b8b9a423dac26111053f6ec",
   "sensor/released/file-event.v1.0.schema.json":
     "341d848bbeba0ddeaa8b3271a51cb6ed7fd5cd338f76866572bfd17c3e2de352",
+  "sensor/released/file-event.v1.1.schema.json":
+    "dbfb9d558feb2a8d1b7f798a21bb34a519262f76f20d5d6b9d44b18b7cd7be15",
   "sensor/released/network-event.v1.0.schema.json":
     "fdea27fa7704b35b76503219baafe20de3d915b6cbfcde0b811070fa9045ad76",
+  "sensor/released/network-event.v1.1.schema.json":
+    "64714b224805cb62815c0b1ccee247ed4b7ef91af51985eca21d72f31708acda",
   "sensor/released/redaction-policy.v1.0.schema.json":
     "6ff75a415a95bf7ca3bf78f94044a8288df1a4c9a4c294e6d4e75e23b82912a7",
+  "sensor/released/workload-registry.v1.0.schema.json":
+    "8f812b2dccd338f50ea5532277eff440f27d6c6fd5a58a06e13fbfdddd5d0fba",
   "transport/released/ack.v1.0.schema.json":
     "f74227d32c0bfc2085f2db54eb874f191ce0aaf9195f2d9c8b7ff24f5d41f764",
   "transport/released/batch.v1.0.schema.json":
@@ -157,9 +169,11 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
       "sensor/capability-report.v1",
       "sensor/file-event.v1",
       "sensor/health.v1",
+      "sensor/lifecycle-event.v1",
       "sensor/network-event.v1",
       "sensor/process-event.v1",
       "sensor/redaction-policy.v1",
+      "sensor/workload-registry.v1",
       "transport/ack.v1",
       "transport/batch.v1",
       "transport/error.v1",

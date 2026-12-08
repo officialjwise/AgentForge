@@ -45,8 +45,10 @@ export const TRANSPORT_V1_SCHEMA_FILES: Readonly<Record<TransportMessageKind, st
   error: "schemas/transport/error.v1.schema.json",
 };
 
-export const LOSS_STAGES = ["staging", "pipeline", "spool"] as const;
-export type LossStage = (typeof LOSS_STAGES)[number];
+/** Stages that can leave a hole in a batch's sequence range (after numbering). Distinct from the
+ * lifecycle loss stages in sensor/lifecycle-event, which also count kernel and transport loss. */
+export const BATCH_LOSS_STAGES = ["staging", "pipeline", "spool"] as const;
+export type BatchLossStage = (typeof BATCH_LOSS_STAGES)[number];
 
 export const ACK_STATUSES = ["accepted", "duplicate", "rejected"] as const;
 export type AckStatus = (typeof ACK_STATUSES)[number];
@@ -114,10 +116,10 @@ export interface HelloAckV1 {
   highest_contiguous_sequence: DecimalU64 | null;
 }
 
-export interface LossMarkerV1 {
+export interface BatchLossMarkerV1 {
   from_sequence: DecimalU64;
   to_sequence: DecimalU64;
-  stage: LossStage;
+  stage: BatchLossStage;
   reason: string;
 }
 
@@ -138,7 +140,7 @@ export interface BatchV1 {
   count: number;
   created_monotonic_ns: DecimalU64;
   events: BatchEventV1[];
-  loss_markers: LossMarkerV1[];
+  loss_markers: BatchLossMarkerV1[];
 }
 
 export interface AckV1 {

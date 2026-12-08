@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "agentforge/sensor/pipeline.hpp"
+#include "test_support.hpp"
 
 namespace agentforge::sensor {
 namespace {
@@ -297,9 +298,130 @@ TEST(ConfigV11, UnsupportedVersionsAreRejected) {
   std::string text(kMinimalV11);
   const auto at = text.find("\"1.1\"");
   ASSERT_NE(at, std::string::npos);
-  text.replace(at, 5, "\"1.2\"");
+  text.replace(at, 5, "\"1.3\"");
   const auto errors = errors_of(text);
   EXPECT_TRUE(has_error(errors, "schema_version", ConfigErrorCode::invalid_value));
+}
+
+// Configuration 1.2 (Phase 1D): workload registry keys and lifecycle events.
+std::string v12_with(std::string_view extra) {
+  std::string text(kMinimalV11);
+  const auto at = text.find("\"1.1\"");
+  text.replace(at, 5, "\"1.2\"");
+  text.pop_back();
+  text += ",";
+  text += extra;
+  text += "}";
+  return text;
+}
+
+TEST(ConfigV12, RegistryEntriesAndLifecycle) {
+  const auto result = parse_sensor_config(v12_with(
+      R"("pipeline":{"lifecycle_events":true,"heartbeat_interval_ms":5000},)"
+      R"("workloads":[{"cgroup_id":"4242","workload_id":"wl-synthetic-0001","synthetic":true,)"
+      R"("workload_class":"synthetic_test","workspace_id":"ws-1","run_id":"run-1"},)"
+      R"({"cgroup_path":"/af.slice/build-7.scope","workload_id":"wl-build-7","synthetic":false,)"
+      R"("workload_class":"build_test"}])"));
+  ASSERT_TRUE(result.has_value());
+  const SensorConfig& config = result.value();
+  EXPECT_TRUE(config.pipeline.lifecycle_events);
+  EXPECT_EQ(config.pipeline.heartbeat_interval, std::chrono::milliseconds{5000});
+  ASSERT_EQ(config.workloads.size(), 2U);
+  const WorkloadMapping& first = config.workloads.front();
+  EXPECT_EQ(first.cgroup, CgroupId{4242});
+  EXPECT_EQ(first.workload_class, WorkloadClass::synthetic_test);
+  EXPECT_EQ(first.workspace_id, "ws-1");
+  EXPECT_EQ(first.run_id, "run-1");
+  const WorkloadMapping& second = config.workloads.back();
+  EXPECT_EQ(second.cgroup, CgroupId{0});
+  EXPECT_EQ(second.cgroup_path, "/af.slice/build-7.scope");
+  EXPECT_EQ(second.workload_class, WorkloadClass::build_test);
+}
+
+TEST(ConfigV12, DefaultsKeepLifecycleOff) {
+  const auto result = parse_sensor_config(v12_with(R"("pipeline":{"poll_batch":8})"));
+  ASSERT_TRUE(result.has_value());
+  EXPECT_FALSE(result.value().pipeline.lifecycle_events);
+  EXPECT_EQ(result.value().pipeline.heartbeat_interval, std::chrono::milliseconds{10'000});
+}
+
+TEST(ConfigV12, InvalidRegistryEntries) {
+  struct Case {
+    std::string_view extra;
+    std::string_view path;
+    ConfigErrorCode code;
+  };
+  for (const auto& item : std::vector<Case>{
+           {R"("workloads":[{"workload_id":"a","synthetic":false}])", "workloads[0].cgroup_id",
+            ConfigErrorCode::missing_key},
+           {R"("workloads":[{"cgroup_path":"relative","workload_id":"a","synthetic":false}])",
+            "workloads[0].cgroup_path", ConfigErrorCode::invalid_value},
+           {R"("workloads":[{"cgroup_path":"/a/../b","workload_id":"a","synthetic":false}])",
+            "workloads[0].cgroup_path", ConfigErrorCode::invalid_value},
+           {R"("workloads":[{"cgroup_path":"/a/","workload_id":"a","synthetic":false}])",
+            "workloads[0].cgroup_path", ConfigErrorCode::invalid_value},
+           {R"("workloads":[{"cgroup_path":"/a","workload_id":"a","synthetic":false},)"
+            R"({"cgroup_path":"/a","workload_id":"b","synthetic":false}])",
+            "workloads[1].cgroup_path", ConfigErrorCode::invalid_value},
+           {R"("workloads":[{"cgroup_id":"1","workload_id":"a","synthetic":false,)"
+            R"("workload_class":"prod"}])",
+            "workloads[0].workload_class", ConfigErrorCode::invalid_value},
+           {R"("workloads":[{"cgroup_id":"1","workload_id":"a","synthetic":true,)"
+            R"("workload_class":"deployed"}])",
+            "workloads[0].workload_class", ConfigErrorCode::invalid_value},
+           {R"("workloads":[{"cgroup_id":"1","workload_id":"a","synthetic":false,)"
+            R"("workload_class":"synthetic_test"}])",
+            "workloads[0].workload_class", ConfigErrorCode::invalid_value},
+           {R"("workloads":[{"cgroup_id":"1","workload_id":"a","synthetic":false,"run_id":"a b"}])",
+            "workloads[0].run_id", ConfigErrorCode::invalid_value},
+           {R"("pipeline":{"heartbeat_interval_ms":999})", "pipeline.heartbeat_interval_ms",
+            ConfigErrorCode::out_of_range},
+           {R"("pipeline":{"heartbeat_interval_ms":60001})", "pipeline.heartbeat_interval_ms",
+            ConfigErrorCode::out_of_range},
+           {R"("pipeline":{"lifecycle_events":1})", "pipeline.lifecycle_events",
+            ConfigErrorCode::invalid_type},
+       }) {
+    const auto errors = errors_of(v12_with(item.extra));
+    EXPECT_TRUE(has_error(errors, item.path, item.code)) << item.extra;
+  }
+}
+
+TEST(ConfigV12, NewKeysAreUnknownInOlderMinors) {
+  const auto in_v11 = errors_of(with_v11(
+      R"("workloads":[{"cgroup_id":"1","workload_id":"a","synthetic":false,"run_id":"r"}])"));
+  EXPECT_TRUE(has_error(in_v11, "workloads[0].run_id", ConfigErrorCode::unknown_key));
+  const auto in_v10 = errors_of(with(R"("pipeline":{"lifecycle_events":true})"));
+  EXPECT_TRUE(has_error(in_v10, "pipeline.lifecycle_events", ConfigErrorCode::unknown_key));
+}
+
+// The workload-registry.v1 fixtures, read as the workloads array of a configuration 1.2: the
+// TypeScript contract test reads the same files.
+TEST(ConfigV12, AcceptsTheRegistryFixture) {
+  const auto registry = test::read_json(test::sensor_fixtures_dir() / "workload-registry" /
+                                        "registry.synthetic.v1.json");
+  const auto result =
+      parse_sensor_config(v12_with(R"("workloads":)" + registry.at("workloads").dump()));
+  ASSERT_TRUE(result.has_value());
+  const auto& workloads = result.value().workloads;
+  ASSERT_EQ(workloads.size(), 4U);
+  EXPECT_EQ(workloads[0].workload_class, WorkloadClass::synthetic_test);
+  EXPECT_EQ(workloads[1].cgroup, CgroupId{0});
+  EXPECT_EQ(workloads[1].cgroup_path, "/agentforge.slice/build-synthetic-7.scope");
+  EXPECT_EQ(workloads[2].workload_class, WorkloadClass::deployed);
+  EXPECT_FALSE(workloads[3].workload_class.has_value());
+}
+
+TEST(ConfigV12, RejectsEveryInvalidRegistryFixture) {
+  std::size_t count = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(test::sensor_fixtures_dir() /
+                                                               "workload-registry" / "invalid")) {
+    const auto registry = test::read_json(entry.path());
+    EXPECT_FALSE(parse_sensor_config(v12_with(R"("workloads":)" + registry.at("workloads").dump()))
+                     .has_value())
+        << entry.path().filename();
+    ++count;
+  }
+  EXPECT_GE(count, 12U);
 }
 
 TEST(Config, ErrorCodeNames) {

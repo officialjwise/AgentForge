@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   ACK_REASONS,
   ACK_STATUSES,
-  LOSS_STAGES,
+  BATCH_LOSS_STAGES,
   MAX_FRAME_LENGTH,
   MAX_LOSS_MARKERS_PER_BATCH,
   MESSAGE_TYPE_BYTES,
@@ -104,7 +104,7 @@ describe("transport schemas v1", () => {
       items: { properties: Record<string, Record<string, unknown>> };
     };
     expect(markers.maxItems).toBe(MAX_LOSS_MARKERS_PER_BATCH);
-    expect(markers.items.properties["stage"]?.["enum"]).toEqual([...LOSS_STAGES]);
+    expect(markers.items.properties["stage"]?.["enum"]).toEqual([...BATCH_LOSS_STAGES]);
     const ack = schemaOf("ack").properties;
     expect(ack["status"]?.["enum"]).toEqual([...ACK_STATUSES]);
     expect(ack["reason"]?.["enum"]).toEqual([...ACK_REASONS, null]);

@@ -331,8 +331,12 @@ void check_delivered(Checker& check, const Run& run, bool events_parse) {
   bool same_boot = boot.size() == 36 && boot != "00000000-0000-0000-0000-000000000000";
   for (std::size_t index = 0; index < run.events.size(); ++index) {
     const Event& event = run.events[index];
-    const bool known = (event.is_process() && event.schema_version == "1.1") ||
-                       ((event.is_file() || event.is_network()) && event.schema_version == "1.0");
+    // Phase 1C runs wrote process 1.1, file and network 1.0; Phase 1D adds the workload
+    // attribution minors (process 1.2, file and network 1.1).
+    const bool process_known = event.schema_version == "1.1" || event.schema_version == "1.2";
+    const bool file_net_known = event.schema_version == "1.0" || event.schema_version == "1.1";
+    const bool known = (event.is_process() && process_known) ||
+                       ((event.is_file() || event.is_network()) && file_net_known);
     labels =
         labels && known && event.source_kind == "live_kernel" && event.collector_id == collector;
     contiguous = contiguous && event.sequence == index + 1;
@@ -341,7 +345,7 @@ void check_delivered(Checker& check, const Run& run, bool events_parse) {
   }
   check.expect(labels,
                "every event is a live_kernel record of this collector in a known contract "
-               "(process 1.1, file 1.0, network 1.0)");
+               "(process 1.1 or 1.2, file and network 1.0 or 1.1)");
   check.expect(contiguous, "one sequence numbers process, file and network events 1..n");
   check.expect(scoped, "every event is in an allowlisted cgroup");
   check.expect(same_boot, "every event carries the run's non-zero boot ID");
@@ -690,7 +694,9 @@ void check_health(Checker& check, const FileNetInputs& inputs, bool expect_sourc
   for (const auto line : lines) {
     try {
       const json snapshot = json::parse(line);
-      all_valid = all_valid && snapshot.value("schema_version", "") == "1.2" &&
+      // Health 1.2 (Phase 1C runs) or 1.3 (Phase 1D additions).
+      const std::string version = snapshot.value("schema_version", "");
+      all_valid = all_valid && (version == "1.2" || version == "1.3") &&
                   snapshot.value("source_kind", "") == "live_kernel";
       const json groups = snapshot.value("kernel_groups", json());
       any_groups = any_groups || (groups.is_object() && groups.value("file", json()).is_object() &&
@@ -704,7 +710,7 @@ void check_health(Checker& check, const FileNetInputs& inputs, bool expect_sourc
       all_valid = false;
     }
   }
-  check.expect(all_valid, "health lines are contract 1.2 and labeled live_kernel");
+  check.expect(all_valid, "health lines are contract 1.2 or 1.3 and labeled live_kernel");
   check.expect(any_groups, "health carries the file and network group counters");
   check.expect(last_state == "stopped", "the last health record is stopped", last_state);
   if (expect_source_loss) {

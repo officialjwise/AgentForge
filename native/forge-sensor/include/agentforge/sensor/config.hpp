@@ -19,7 +19,10 @@
 
 /// Sensor configuration (JSON) with strict validation.
 ///
-/// Format "agentforge.sensor.config" 1.0 and 1.1, documented in native/forge-sensor/README.md.
+/// Format "agentforge.sensor.config" 1.0 to 1.2, documented in native/forge-sensor/README.md.
+/// 1.2 (Phase 1D) adds the optional pipeline keys "lifecycle_events" and "heartbeat_interval_ms"
+/// and the optional workload registry keys "workload_class", "cgroup_path", "workspace_id" and
+/// "run_id" (contract workload-registry.v1); in 1.2 an entry needs "cgroup_id" or "cgroup_path".
 /// 1.1 (Phase 1C) adds the optional "collection" and "redaction_policy" sections; a document that
 /// declares 1.0 must not contain them. Unknown keys, duplicate keys, wrong types and
 /// out-of-range values are errors; a configuration is trusted only after it validates.
@@ -52,6 +55,10 @@ struct PipelineConfig {
   std::chrono::milliseconds drain_deadline{2000};
   std::chrono::milliseconds health_interval{1000};
   std::uint64_t initial_stream_epoch{1};
+  /// 1.2 (Phase 1D): lifecycle events and heartbeats in the event stream. Off unless enabled.
+  bool lifecycle_events{false};
+  /// 1.2: heartbeat interval, 1 to 60 s.
+  std::chrono::milliseconds heartbeat_interval{10'000};
 
   friend bool operator==(const PipelineConfig&, const PipelineConfig&) = default;
 };

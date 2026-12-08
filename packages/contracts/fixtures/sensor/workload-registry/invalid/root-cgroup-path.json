@@ -1,0 +1,11 @@
+{
+  "schema": "agentforge.sensor.workload_registry",
+  "schema_version": "1.0",
+  "workloads": [
+    {
+      "cgroup_path": "/",
+      "workload_id": "wl-a",
+      "synthetic": false
+    }
+  ]
+}

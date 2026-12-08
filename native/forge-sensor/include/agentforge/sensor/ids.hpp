@@ -69,12 +69,56 @@ inline constexpr std::array<std::string_view, 2> kResolutionMethodNames{"static_
 
 [[nodiscard]] std::string_view to_string(ResolutionMethod method) noexcept;
 
+/// Phase 1D: how an attribution was made. Contract spelling in kAttributionMethodNames. The 1.1
+/// field ResolutionMethod is unchanged: static_cgroup_map corresponds to configured_cgroup, and
+/// none to every other method.
+enum class AttributionMethod : std::uint8_t {
+  /// The cgroup is listed in the configured workload registry (by ID or exact path).
+  configured_cgroup,
+  /// A container ID was recognized in the cgroup path; never a basis for authorization.
+  cgroup_path_pattern,
+  /// The cgroup path was read from the process's /proc entry, not resolved from the cgroup ID.
+  proc_lookup,
+  /// Nothing applied.
+  unknown,
+};
+
+inline constexpr std::array<std::string_view, 4> kAttributionMethodNames{
+    "configured_cgroup", "cgroup_path_pattern", "proc_lookup", "unknown"};
+
+enum class Confidence : std::uint8_t { high, medium, low, none };
+
+inline constexpr std::array<std::string_view, 4> kConfidenceNames{"high", "medium", "low", "none"};
+
+/// What kind of workload a registry entry describes.
+enum class WorkloadClass : std::uint8_t { build_test, deployed, synthetic_test };
+
+inline constexpr std::array<std::string_view, 3> kWorkloadClassNames{"build_test", "deployed",
+                                                                     "synthetic_test"};
+
+[[nodiscard]] std::string_view to_string(AttributionMethod method) noexcept;
+[[nodiscard]] std::string_view to_string(Confidence confidence) noexcept;
+[[nodiscard]] std::string_view to_string(WorkloadClass workload_class) noexcept;
+[[nodiscard]] std::optional<WorkloadClass> parse_workload_class(std::string_view text) noexcept;
+
 /// The workload an event is attributed to. workload_id nullopt means unknown, never "none".
 struct WorkloadIdentity {
   std::optional<std::string> workload_id;
   ResolutionMethod method{ResolutionMethod::none};
   /// True only for workloads that configuration declares as synthetic test workloads.
   bool synthetic{false};
+  /// Phase 1D attribution details. Each optional is nullopt when unknown.
+  AttributionMethod attribution{AttributionMethod::unknown};
+  Confidence confidence{Confidence::none};
+  // The empty initializers keep existing {id, method, synthetic} aggregate initializations free
+  // of -Wmissing-field-initializers (members with an initializer are exempt).
+  // NOLINTBEGIN(readability-redundant-member-init)
+  std::optional<WorkloadClass> workload_class{};
+  std::optional<std::string> workspace_id{};
+  std::optional<std::string> run_id{};
+  /// Recognized in the cgroup path (cgroup_path_pattern). Never used for authorization.
+  std::optional<std::string> container_id{};
+  // NOLINTEND(readability-redundant-member-init)
 
   [[nodiscard]] static WorkloadIdentity unknown() { return WorkloadIdentity{}; }
 

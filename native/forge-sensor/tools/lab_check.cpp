@@ -126,7 +126,9 @@ void check_health(Checker& check, const LabInputs& inputs, bool expect_degraded_
   for (const auto line : lines) {
     try {
       const json snapshot = json::parse(line);
-      all_valid = all_valid && snapshot.value("schema_version", "") == "1.2" &&
+      // Health 1.2 (Phase 1C runs) or 1.3 (Phase 1D additions).
+      const std::string version = snapshot.value("schema_version", "");
+      all_valid = all_valid && (version == "1.2" || version == "1.3") &&
                   snapshot.value("source_kind", "") == "live_kernel";
       any_kernel_counters = any_kernel_counters || snapshot.at("kernel_counters").is_object();
       any_failed = any_failed || snapshot.value("state", "") == "failed";
@@ -138,7 +140,7 @@ void check_health(Checker& check, const LabInputs& inputs, bool expect_degraded_
       all_valid = false;
     }
   }
-  check.expect(all_valid, "health lines are contract 1.2 and labeled live_kernel");
+  check.expect(all_valid, "health lines are contract 1.2 or 1.3 and labeled live_kernel");
   if (expect_failed_state) {
     check.expect(any_failed, "health reports the failed start");
   } else {
@@ -312,13 +314,15 @@ void check_delivered(Checker& check, const json& summary, const std::vector<Even
   bool same_boot = boot.size() == 36 && boot != "00000000-0000-0000-0000-000000000000";
   for (std::size_t index = 0; index < events.size(); ++index) {
     const Event& event = events[index];
-    labels = labels && event.source_kind == "live_kernel" && event.schema_version == "1.1" &&
-             event.collector_id == collector;
+    // Process contract 1.1 (Phase 1B and 1C runs) or 1.2 (Phase 1D workload attribution).
+    const bool known = event.schema_version == "1.1" || event.schema_version == "1.2";
+    labels =
+        labels && event.source_kind == "live_kernel" && known && event.collector_id == collector;
     contiguous = contiguous && event.sequence == index + 1;
     scoped = scoped && event.cgroup_id.has_value() && allowlist.contains(*event.cgroup_id);
     same_boot = same_boot && event.boot_id == boot;
   }
-  check.expect(labels, "every event is a contract 1.1 live_kernel record of this collector");
+  check.expect(labels, "every event is a contract 1.1 or 1.2 live_kernel record of this collector");
   check.expect(contiguous, "sequence numbers run 1..n without gaps");
   check.expect(scoped, "every event is in an allowlisted cgroup");
   check.expect(same_boot, "every event carries the run's non-zero boot ID");

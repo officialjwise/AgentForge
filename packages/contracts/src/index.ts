@@ -6,3 +6,5 @@ export * from "./sensor/file-event";
 export * from "./sensor/network-event";
 export * from "./sensor/redaction-policy";
 export * from "./transport/sensor-transport";
+export * from "./sensor/workload-registry";
+export * from "./sensor/lifecycle-event";
