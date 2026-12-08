@@ -140,6 +140,8 @@ add_subdirectory(spool)
 add_subdirectory(tls)
 # Sender (Phase 1D): drains the spool to the receiver; links transport and spool.
 add_subdirectory(sender)
+# Development test receiver (Phase 1D, ADR-0023 decision 13): loopback only, never a service.
+add_subdirectory(receiver)
 
 add_subdirectory(fuzz)
 
