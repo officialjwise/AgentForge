@@ -7,7 +7,7 @@
 | Environment | macOS local (Daniel's Mac, VS Code with Claude Code). No lab, cloud or production system was used; hosted CI runs only on the pull request |
 | Branch | `docs/platform-admin-managed-cloud-amendment` |
 | Starting `main` SHA | `a192f02` |
-| Ending state | The owner approved the amendment and its publication on 2026-12-08 (DEC-PAM-37 to DEC-PAM-44). The branch is published as one commit through a pull request that merges only after all 13 CI jobs pass on its exact head. The pull request number, CI run and merge SHA are recorded in the addendum at the end of this file once they exist |
+| Ending state | The owner approved the amendment and its publication on 2026-12-08 (DEC-PAM-37 to DEC-PAM-44). The branch is published as one commit through a pull request that merges only after all 13 CI jobs pass on its exact head. The pull request number, CI run and merge SHA are in the addendum at the end of this file: [PR #14](https://github.com/officialjwise/AgentForge/pull/14) merged as `aa60b71` |
 | Model and effort used | Claude Fable 5.2, effort as started by Daniel; Claude Code in VS Code (the local CLI reports 2.1.337) |
 
 ## 1. Scope executed and scope not executed
@@ -126,3 +126,45 @@ Claude Fable 5.2 in Claude Code (VS Code), at the effort Daniel started the sess
 ## 12. Next-session instruction
 
 > Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, docs/planning/deferred-capabilities.md, the latest handoffs, prompts/01-forgesensor.md and prompts/01d-transport-spool-health.md completely. Execute only 1D, use agentforge-lab only through the binding SSH workflow and ask me before every privileged step, merge eligible in-scope PRs under the delivery policy, report results and stop at the phase boundary.
+
+## Addendum (2026-12-08, after the merge)
+
+[PR #14](https://github.com/officialjwise/AgentForge/pull/14) merged as `aa60b71` (merge commit, 2026-12-08 14:59:56 UTC; `gh pr view 14 --json state,mergeCommit`: `MERGED`; parents `a192f02` and `f4bfb2d`) with `gh pr merge 14 --merge --match-head-commit f4bfb2d80397b1d7b645c6f48024787bcd62f74e`, after all 13 CI jobs passed on that exact head (run 48085085245; 13 of 13 success, mergeable, state `CLEAN`). The branch was pushed once, with `git push -u origin docs/platform-admin-managed-cloud-amendment`; nothing was force-pushed and `main` was not pushed to directly. The records pull request `docs/platform-admin-amendment-closeout` sets the pull request and merge SHA in this file, the handoff index, the changelog, the current state, the implementation status and the planning roadmap. It changes no requirement, status, ADR or register entry. Section 8's pull request, head, CI and merge references are answered here.
+
+### Publication checks before the push (DEC-PAM-42)
+
+All were run on the final commit `f4bfb2d` before it was pushed. This is documentation and publication validation; it verifies no implementation.
+
+| Check | Result |
+|---|---|
+| Commits to publish | PASS. One commit, `f4bfb2d`, on `a192f02`; 53 files, all Markdown (14 added, 39 modified) |
+| Cumulative diff against `main` | PASS. Inspected; the 53 files of the approved publication set and no other path |
+| Ancestry | PASS. No commit of the internal proposal branch and no pre-publication working commit is an ancestor of `f4bfb2d`; the merge base with the proposal branch is `a192f02` |
+| Internal proposal documents | PASS. No path under `docs/planning/proposals` in the published range or tree |
+| Sensitive-content scan of the added lines (3,167) | PASS. No currency amount, provider instance type, credit programme, cost or margin figure, custody detail, personal contact detail, non-reserved address, provisional duration value, internal document name or credential pattern |
+| Verbatim overlap with the internal documents | PASS. No line of 90 characters or more is shared with any of the eleven internal documents |
+| Secret scan | PASS. The CI secret pattern scan and `gitleaks` on `main..HEAD`: one commit scanned, no finding |
+| Licensing and visibility | PASS. `LICENSE`, `THIRD_PARTY_NOTICES.md`, `SECURITY.md`, the workflows and the visibility-exception record are unchanged; the repository visibility and settings were not changed |
+| Documentation validation | PASS. 2,754 relative links and anchors, none broken; 383 requirements in the SRS and in the matrix; ADR statuses agree between files and index; decision and register references resolve; dependency graphs acyclic |
+| `pnpm format:check` | PASS under Node v22.23.5 (exit 0). It ignores Markdown by design, so it shows only that nothing else changed. The shell's default Node v22.17.0 is refused by the `engines` field |
+| Mermaid rendering | NOT RUN (no renderer; DEC-PAM-43) |
+
+### Hosted CI on the exact head `f4bfb2d` (run 48085085245)
+
+| Job | Result |
+|---|---|
+| License inventory | PASS |
+| Native Linux (clang-18) | PASS |
+| Native Linux (gcc-13) | PASS |
+| Native benchmarks (build and smoke run) | PASS |
+| Native eBPF compile (x86-64, compile-only) | PASS |
+| Native format (clang-format 18) | PASS |
+| Native fuzz smoke (libFuzzer, 60 s per harness) | PASS |
+| Native lint (clang-tidy 18) | PASS |
+| Native sanitizers (asan) | PASS |
+| Native sanitizers (tsan) | PASS |
+| Secret scan | PASS |
+| Verify-eBPF-env script | PASS |
+| Website and tokens | PASS |
+
+The amendment changed only Markdown, so these results show that the documentation change broke no existing check. They are not evidence for any requirement added by the amendment; all 82 stay Planned.

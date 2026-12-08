@@ -6,9 +6,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
-### Requirements amendment: platform administration and managed cloud execution (2026-12-08)
+### Requirements amendment: platform administration and managed cloud execution (2026-12-08; PR #14, merge `aa60b71`)
 
-On branch `docs/platform-admin-managed-cloud-amendment`. Documentation only: nothing is
+From branch `docs/platform-admin-managed-cloud-amendment`. Documentation only: nothing is
 implemented, provisioned or purchased, and every new requirement is Planned. Daniel approved the
 direction for planning and requirements on 2026-12-08 (DEC-PAM-01 to DEC-PAM-36) and gave his final
 approval of the amended records the same day (DEC-PAM-37 to DEC-PAM-44).
