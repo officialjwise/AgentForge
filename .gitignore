@@ -5,6 +5,8 @@ node_modules/
 # Build output
 .next/
 out/
+# The Phase 1C owner demonstration's output folder is checksummed evidence (SHA256SUMS), not build output.
+!docs/evidence/phase-1c/owner-demo-*/out/
 dist/
 build/
 *.tsbuildinfo
@@ -61,6 +63,9 @@ __pycache__/
 *.log
 # Loader output of the Phase 1B lab runs is part of the checksummed evidence record (SHA256SUMS).
 !docs/evidence/phase-1b/lab-runs/*/loader.log
+# The same holds for the Phase 1C lab runs and the owner demonstration's HTTP server log.
+!docs/evidence/phase-1c/lab-runs/*/loader.log
+!docs/evidence/phase-1c/owner-demo-*/out/http.log
 npm-debug.log*
 pnpm-debug.log*
 

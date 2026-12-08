@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-08 (Phase 1B: Linux eBPF process exec and exit, lab-verified; [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
+| Last updated | 2026-12-08 (Phase 1C: file and TCP metadata live-validated at `d85dfbe`, [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
 | Status vocabulary | Planned, In progress, Implemented, Verified, Blocked ([SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records)) |
 | Related | [current.md](current.md), [roadmap.md](roadmap.md), [traceability matrix](../traceability/matrix.md) |
 
@@ -71,7 +71,7 @@ Every row below is **Planned** except ForgeSensor, whose portable core started i
 
 | Module | Planned phase | Prompt |
 |---|---|---|
-| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata In progress (1C, ADR-0015 accepted, live lab runs pending); transport and spool Planned (1D); extended file and network telemetry Planned (1E, after 1D, DEC-1C-27; 1E-3 conditional) | 1A to 1E | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
+| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata In progress (1C, PR #11; live lab runs and owner demonstration PASS at `d85dfbe`; delivery capacity under bursts open, DC-SEN-023); transport and spool Planned (1D); extended file and network telemetry Planned (1E, after 1D, DEC-1C-27; 1E-3 conditional) | 1A to 1E | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
 | ForgeForensics (envelope, integrity, vault, custody, provenance, verifier) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
 | API foundation, persistence, ForgeIdentity, evidence API | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
 | ForgeRuntime and ForgeTerminal | 4A to 4D | [04-forgeruntime.md](../../prompts/04-forgeruntime.md) |

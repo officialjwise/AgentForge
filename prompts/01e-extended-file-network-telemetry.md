@@ -217,6 +217,8 @@ New event types add observed facts with explicit limits: an accept says a proces
 
 Failed user-memory reads, map insert failures, ring buffer reservation failures and unattributed events are counted, never silent. A required group that cannot load or attach fails the start closed; an optional one degrades visibly (FR-SEN-028). Entry and exit halves of a system call are paired per thread with a bounded map and a counter for exits without an entry. Overhead of the added decoding on the system call path is measured in the lab timing mode before and after, on in-scope and out-of-scope tasks, and reported as indicative unless the method of DC-SEN-020 is in place.
 
+Delivery capacity (DC-SEN-023). Phase 1C showed that bursts of file calls overrun the default ring buffer on the lab (91 % of in-scope records lost at about one million opens per second; every loss counted and reconciled). 1E-1 adds records on calls that are less frequent than `openat`, but accept storms are possible: measure delivered and lost records for the new types at stated rates and say what the highest lossless rate was. **Before 1E-3 is proposed**, the delivery capacity of the sensor must be known (DC-SEN-023 investigated in 1D, with its result in the register), because read and write calls are the most frequent system calls of a host: 1E-3's design must state its expected record rate against the measured capacity, and any aggregation or sampling is an owner decision, never a silent default.
+
 ## 15. Test plan
 
 - Portable: parser accept and reject cases for every new record, normalizer mapping, contract validation of every fixture in C++ and TypeScript, coverage report per architecture, reconciliation of the new counters, checker tests with synthetic run outputs.
@@ -263,13 +265,13 @@ All 13 CI jobs stay required on the exact head of every merge. Update in the sam
 
 - [ ] Two ADRs with alternatives, privileges, kernel requirements, overhead expectations, failure modes and a privacy assessment; Daniel's decision on each recorded. No code.
 
-1E-3 (only if started): its own criteria, approved with its plan, including FR-SEN-032's acceptance text.
+1E-3 (only if started): its own criteria, approved with its plan, including FR-SEN-032's acceptance text, and a stated record rate within the delivery capacity measured under DC-SEN-023.
 
 Definition of done: all items of the slices that were authorized are PASS, or BLOCKED with Daniel's acceptance; no unresolved critical finding; handoff written; session stopped at the slice boundary.
 
 ## 19. Review, rollback and known limitations
 
-Each slice is one or more reviewable pull requests, revertible by a normal revert; contracts are versioned, so a revert never rewrites a released schema. Limitations to carry forward honestly: aarch64 lab and one kernel only for live results; x86-64 compile-only; unconnected UDP, unix, raw and packet sockets, 32-bit system calls, payloads and names stay unobserved; a requested path is still not a resolved identity until an approved design says otherwise.
+Each slice is one or more reviewable pull requests, revertible by a normal revert; contracts are versioned, so a revert never rewrites a released schema. Limitations to carry forward honestly: aarch64 lab and one kernel only for live results; x86-64 compile-only; unconnected UDP, unix, raw and packet sockets, 32-bit system calls, payloads and names stay unobserved; a requested path is still not a resolved identity until an approved design says otherwise; lossless delivery is only claimed up to the rate actually measured (DC-SEN-023).
 
 ## 20. Git delivery
 

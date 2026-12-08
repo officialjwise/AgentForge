@@ -1,0 +1,42 @@
+PASS summary schema
+PASS no BPF descriptor left in the loader after stop
+PASS privacy markers were supplied
+PASS no argv, environment, file name, file content or payload marker in any output
+PASS the workload's manifest is complete: every call behaved as its sequence expects
+PASS run completed
+PASS source is live_kernel
+PASS hook tp_btf/sched_process_exec attached
+PASS hook tp_btf/sched_process_exit attached
+PASS hook tp_btf/sys_enter attached
+PASS hook tp_btf/sys_exit attached
+PASS hook tp_btf/inet_sock_set_state attached
+PASS loader effective capabilities are exactly the documented set
+PASS the file and network hook groups were required (fail closed)
+PASS the run used the lab redaction policy
+PASS process group counters reconcile
+PASS file group counters reconcile (enter and exit halves)
+PASS network group counters reconcile (seen = filtered + unattributed + intermediate + emitted + rb_reserve_failed)
+PASS shared sequence allocation reconciles (seq_allocated = emitted + rb_reserve_failed over all groups)
+PASS kernel to userspace reconciles (emitted = received + malformed + undelivered_at_stop)
+PASS pipeline stage counters reconcile, policy drops included
+PASS summary carries the counters of every hook group
+PASS events parse and at least one was observed
+PASS every event is a live_kernel record of this collector in a known contract (process 1.1, file 1.0, network 1.0)
+PASS one sequence numbers process, file and network events 1..n
+PASS every event is in an allowlisted cgroup
+PASS every event carries the run's non-zero boot ID
+PASS the allowlist is exactly the workload's cgroup
+PASS capability report is contract 1.1 and reports a successful start
+PASS the capability report and the final health state the same coverage
+PASS coverage names the host architecture
+PASS coverage lists every observed operation as attached
+PASS coverage states the legacy path calls as not_applicable on this architecture
+PASS coverage lists what is never observed (file_content,file_read_write_data,file_descriptor_operations,mmap,io_uring,splice_sendfile_copy_file_range,path_resolution,other_path_syscalls,compat_32bit_syscalls,tcp_inbound_accept,tcp_connect_errno,udp,unix_sockets,raw_and_packet_sockets,packet_payloads,tls_content,dns_names,http_metadata)
+PASS the overflow run lost records at the ring buffer (counted)
+PASS kernel_seq gaps never exceed the counted loss (reservation failures plus records left in the ring buffer)
+PASS dropped_at_source = rb_reserve_failed of all groups + undelivered_at_stop
+PASS health lines are contract 1.2 and labeled live_kernel
+PASS health carries the file and network group counters
+PASS the last health record is stopped
+PASS health shows degraded with source_loss during the overflow
+LAB CHECK PASSED (41 passed, 0 failed, 0 notes, mode file-net-overflow)

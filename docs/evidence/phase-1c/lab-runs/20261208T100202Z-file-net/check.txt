@@ -1,0 +1,89 @@
+PASS summary schema
+PASS no BPF descriptor left in the loader after stop
+PASS privacy markers were supplied
+PASS no argv, environment, file name, file content or payload marker in any output
+PASS the workload's manifest is complete: every call behaved as its sequence expects
+PASS run completed
+PASS source is live_kernel
+PASS hook tp_btf/sched_process_exec attached
+PASS hook tp_btf/sched_process_exit attached
+PASS hook tp_btf/sys_enter attached
+PASS hook tp_btf/sys_exit attached
+PASS hook tp_btf/inet_sock_set_state attached
+PASS loader effective capabilities are exactly the documented set
+PASS the file and network hook groups were required (fail closed)
+PASS the run used the lab redaction policy
+PASS process group counters reconcile
+PASS file group counters reconcile (enter and exit halves)
+PASS network group counters reconcile (seen = filtered + unattributed + intermediate + emitted + rb_reserve_failed)
+PASS shared sequence allocation reconciles (seq_allocated = emitted + rb_reserve_failed over all groups)
+PASS kernel to userspace reconciles (emitted = received + malformed + undelivered_at_stop)
+PASS pipeline stage counters reconcile, policy drops included
+PASS summary carries the counters of every hook group
+PASS events parse and at least one was observed
+PASS every event is a live_kernel record of this collector in a known contract (process 1.1, file 1.0, network 1.0)
+PASS one sequence numbers process, file and network events 1..n
+PASS every event is in an allowlisted cgroup
+PASS every event carries the run's non-zero boot ID
+PASS the allowlist is exactly the workload's cgroup
+PASS capability report is contract 1.1 and reports a successful start
+PASS the capability report and the final health state the same coverage
+PASS coverage names the host architecture
+PASS coverage lists every observed operation as attached
+PASS coverage states the legacy path calls as not_applicable on this architecture
+PASS coverage lists what is never observed (file_content,file_read_write_data,file_descriptor_operations,mmap,io_uring,splice_sendfile_copy_file_range,path_resolution,other_path_syscalls,compat_32bit_syscalls,tcp_inbound_accept,tcp_connect_errno,udp,unix_sockets,raw_and_packet_sockets,packet_payloads,tls_content,dns_names,http_metadata)
+PASS no ring buffer loss
+PASS nothing left undelivered at stop
+PASS no record was rejected by the parser or failed to normalize
+PASS every emitted record became an event or was dropped by policy
+PASS no 32-bit system call was ignored and no map insert failed
+PASS the workload's exec is observed with its command name and parent
+PASS the workload's exit is observed with status 0 and the same process key
+PASS the workload process has file and network events
+PASS process-to-file and process-to-network correlation: every file and network event of the workload carries the process key (PID, start time, boot), UID and cgroup of its exec event
+PASS the workload's file and network events follow its exec in sequence
+PASS file step create (openat, succeeded, path verbatim) is reported
+PASS file step read (openat, succeeded, path verbatim) is reported
+PASS file step missing (openat, failed with errno 2, path verbatim) is reported
+PASS file step exists (openat, failed with errno 17, path verbatim) is reported
+PASS file step root_dir (openat, succeeded, path verbatim) is reported
+PASS file step relative (openat, succeeded, path redacted) is reported
+PASS file step openat2 (openat2, succeeded, path verbatim) is reported
+PASS file step long_name (openat, failed with errno 36, path verbatim) is reported
+PASS file step private (openat, succeeded, path prefix_only) is reported
+PASS file step bad_pointer (openat, failed with errno 14, path unavailable) is reported
+PASS file step thread (openat, succeeded, path verbatim) is reported
+PASS file step rename_noreplace (renameat2, succeeded, path verbatim) is reported
+PASS file step rename_missing (renameat2, failed with errno 2, path verbatim) is reported
+PASS file step renameat (renameat, succeeded, path verbatim) is reported
+PASS file step unlink (unlinkat, succeeded, path verbatim) is reported
+PASS file step unlink_missing (unlinkat, failed with errno 2, path verbatim) is reported
+PASS file step remove_dir (unlinkat, succeeded, path verbatim) is reported
+PASS the manifest has file steps, one of them under the dropped directory
+PASS no path is written in clear or by prefix except the manifest's steps: every other path is <redacted>
+PASS no event carries a path under the dropped directory
+PASS dropped_by_policy counts exactly the steps under the dropped directory
+PASS the unreadable path is counted as a kernel read error and reported without a path
+PASS every network event carries the kernel's socket identifier
+PASS the manifest has TCP steps
+PASS TCP step ipv4_exchange: connect, established and close are reported for one socket and attributed to the workload
+PASS TCP step ipv4_refused: a refused connect is reported as connect then close, without established
+PASS TCP step ipv6_exchange: connect, established and close are reported for one socket and attributed to the workload
+PASS the workload has no network event outside the manifest's connections
+PASS the out-of-scope control workload ran
+PASS the control workload ran in another cgroup than the allowlisted one
+PASS negative test: no process, file or network event of the out-of-scope workload
+PASS negative test: the control workload's directory appears in no sensor output
+PASS out-of-scope activity was counted as filtered in the kernel by every hook group
+PASS health lines are contract 1.2 and labeled live_kernel
+PASS health carries the file and network group counters
+PASS the last health record is stopped
+PASS the raw capture parses
+PASS the capture is bounded and holds as many records as the summary states
+PASS every captured record passes the parser
+PASS every captured record is of the synthetic workload's cgroup
+PASS captured file records carry only paths the policy writes in full, and no exec filename
+PASS no marker bytes in any captured record
+PASS the capture holds file and network records
+NOTE recursion_misses=0 exit_without_enter=1 (counted visibility gaps; see the summary)
+LAB CHECK PASSED (87 passed, 0 failed, 1 notes, mode file-net)

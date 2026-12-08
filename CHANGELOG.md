@@ -6,18 +6,38 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
-### Phase 1C: ForgeSensor file and network metadata (2026-12-08, in progress)
+### Phase 1C: ForgeSensor file and network metadata (2026-12-08, live-validated; PR #11)
 
 File open, unlink and rename metadata and outbound TCP connection metadata for allowlisted
 cgroups, with a path redaction policy and a coverage report. Built and tested without privileges
 on macOS and in the lab (GCC 13, Clang 18, ASan and UBSan). The owner approved the hooks, fields
-and privileges on 2026-12-08 (ADR-0015 accepted, DEC-1C-25). Live kernel results are recorded
-here only after the owner has run them.
+and privileges on 2026-12-08 (ADR-0015 accepted, DEC-1C-25).
+
+Live validation (owner-operated, `agentforge-lab`, `6.8.0-155-generic` `aarch64`, commit
+`d85dfbe`; `docs/evidence/phase-1c/README.md`)
+
+- Five automated runs PASS: `file-net` twice (87 of 87 checks each: every synthetic file and TCP
+  operation with its metadata and errno, socket-map attribution, zero events from the control
+  workload, no planted marker in any output, all reconciliation identities), `file-net-overflow`
+  (426 records lost, all counted), `file-net-timing` (indicative: 748, 796 and 892 ns per open
+  and close pair without the sensor, out of scope and in scope), and the Phase 1B `smoke`
+  regression (38 of 38). Effective capabilities exactly `cap_perfmon`, `cap_bpf`; clean detach
+  after every run.
+- The owner's three-terminal demonstration PASS: process-to-file and process-to-network
+  correlation, failed operations (`ENOENT`, refused connection), redaction and policy drop, no
+  `Authorization` value or file content in any output, out-of-scope negative test, counted loss,
+  clean detach.
+- **Known limitation, not resolved (DC-SEN-023):** bursts of file calls overrun the default
+  256 KiB ring buffer on the 2 vCPU guest (91 % of records lost in the timing run, 36 900 in the
+  demonstration). Every loss is counted and reconciled: loss accounting works, lossless
+  collection at burst rates does not, and the sustainable rate is not measured. Investigation
+  written into prompts 01d and 01e.
+- Parser regression tests on the 2 × 25 captured live kernel records (`0b745c1`).
 
 Governance and planning (owner decisions of 2026-12-08)
 
 - The deferred capabilities register (`docs/planning/deferred-capabilities.md`, version 0.3, 22
-  entries) and its mandatory review at every phase boundary are approved for the whole project
+  entries; version 0.4 adds DC-SEN-023 at the closeout) and its mandatory review at every phase boundary are approved for the whole project
   (DEC-1C-26).
 - Phase 1E, extended file and network telemetry, is scheduled after Phase 1D (DEC-1C-27): 1E-1
   TCP accept, UDP connect and connect result metadata; 1E-2 architecture and ADRs for descriptor
@@ -50,8 +70,9 @@ Added
   a manifest), `forge_sensor_lab_check` modes `file-net` and `file-net-overflow`,
   `run-file-net.sh` (also `file-net-timing`), bounded raw record capture for parser regression
   fixtures (DEC-1C-06), and `prepare-file-net-demo.sh` for the owner demonstration.
-- ADR-0015 (proposed); SRS 0.6 (FR-SEN-024 to FR-SEN-028, NFR-SEN-011, NFR-PRV-003); threat
-  model 0.6 section 10C; decisions DEC-1C-01 to DEC-1C-24, REC-1C-01 to REC-1C-07.
+- ADR-0015 (accepted on 2026-12-08); SRS 0.6 (FR-SEN-024 to FR-SEN-028, NFR-SEN-011, NFR-PRV-003); threat
+  model 0.6 section 10C, 0.8 with the live results; decisions DEC-1C-01 to DEC-1C-29, REC-1C-01
+  to REC-1C-08.
 - `docs/planning/deferred-capabilities.md`: the register of deliberately deferred capabilities
   (22 entries), read at the start of every phase and reconciled at every phase boundary
   (CLAUDE.md section 0 item 8, SESSION-PROTOCOL 1.3, handoff template 6A, pull request

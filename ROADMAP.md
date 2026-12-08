@@ -95,7 +95,7 @@ Dependency refinements in words:
 |---|---|---|---|
 | 0A | Public website first | [prompts/00a-public-website-first.md](prompts/00a-public-website-first.md) | **Implemented** |
 | 0B | Engineering foundation | [prompts/00-engineering-foundation.md](prompts/00-engineering-foundation.md) | **Implemented** |
-| 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | 1A and 1B **Implemented**; 1C In progress; 1D and 1E Planned |
+| 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | 1A and 1B **Implemented**; 1C In progress (live-validated at `d85dfbe`, PR #11); 1D and 1E Planned |
 | 2 | ForgeForensics foundation | [prompts/02-forgeforensics.md](prompts/02-forgeforensics.md) | Planned |
 | 3 | Identity and control plane | [prompts/03-identity-control-plane.md](prompts/03-identity-control-plane.md) | Planned |
 | 4 | ForgeRuntime | [prompts/04-forgeruntime.md](prompts/04-forgeruntime.md) | Planned |
@@ -143,7 +143,7 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 |---|---|---|---|
 | 1A | Portable sensor core, interfaces, mock source | [prompts/01a-sensor-portable-core.md](prompts/01a-sensor-portable-core.md) | Verified |
 | 1B | Linux eBPF process exec/exit adapter | [prompts/01b-linux-ebpf-process-events.md](prompts/01b-linux-ebpf-process-events.md) | Implemented (owner-accepted 2026-12-08) |
-| 1C | Scoped file and network metadata | [prompts/01c-file-network-metadata.md](prompts/01c-file-network-metadata.md) | In progress |
+| 1C | Scoped file and network metadata | [prompts/01c-file-network-metadata.md](prompts/01c-file-network-metadata.md) | In progress (live lab runs PASS at `d85dfbe`; PR #11) |
 | 1D | Workload attribution, transport, spool, health | [prompts/01d-transport-spool-health.md](prompts/01d-transport-spool-health.md) | Planned |
 | 1E | Extended file and network telemetry (1E-1 accept, UDP connect, connect result; 1E-2 design of descriptor tracking and resolved file identity; 1E-3 read and write metadata, conditional) | [prompts/01e-extended-file-network-telemetry.md](prompts/01e-extended-file-network-telemetry.md) | Planned (after 1D, DEC-1C-27) |
 | 2A | Canonical envelope, hashing, signing, verification | [prompts/02a-evidence-envelope-integrity.md](prompts/02a-evidence-envelope-integrity.md) | Planned |

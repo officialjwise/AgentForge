@@ -481,6 +481,8 @@ Three-terminal owner demonstration (`--format pretty`, a loopback HTTP server ou
 
 A missing file or network event is not proof that nothing happened: the coverage report in every capability report lists what these hooks do not observe.
 
+Results of the runs at `d85dfbe` on 2026-12-08 (all PASS), the owner demonstration and the ring-buffer loss they measured (DC-SEN-023): [Phase 1C evidence](../evidence/phase-1c/README.md). Bursts of file calls overrun the default ring buffer on this guest; a run that loses records still passes when every loss is counted and reconciled, which shows loss accounting, not lossless collection.
+
 ### 11.5 Result categories reported separately
 
 | Category | Where it can run | What it proves |
