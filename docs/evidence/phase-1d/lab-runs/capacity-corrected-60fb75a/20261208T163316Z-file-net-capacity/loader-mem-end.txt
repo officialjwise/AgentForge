@@ -1,0 +1,3 @@
+VmHWM 22288
+VmRSS 10704
+MemAvailable 1708204

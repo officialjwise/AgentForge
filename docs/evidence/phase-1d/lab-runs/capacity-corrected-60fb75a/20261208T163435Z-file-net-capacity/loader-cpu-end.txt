@@ -1,0 +1,3 @@
+101923 forge_sensor_sm 5 18
+101925 forge_sensor_sm 1861 912
+101926 forge_sensor_sm 1766 156

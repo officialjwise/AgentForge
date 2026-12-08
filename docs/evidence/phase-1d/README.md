@@ -2,7 +2,7 @@
 
 This file records what was actually run for Phase 1D, where it ran and what it returned. Every number is copied from real command output or from the saved run artifacts. Result categories are kept apart as [linux-validation.md section 11.5](../../operations/linux-validation.md#115-result-categories-reported-separately) requires (portable and mock tests; Linux compile-only; live lab runs; owner demonstration), with the labels PASS, FAIL, BLOCKED, NOT RUN and NOT APPLICABLE. Live results hold for one kernel and architecture only: Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`. Nothing here claims x86-64 live support.
 
-Sections are added as Phase 1D work is run. This revision records the first capacity sweep only.
+Sections are added as Phase 1D work is run. This revision records the baseline capacity sweep (section 1) and the corrected capacity sweep with its analysis (section 2).
 
 ## 1. Baseline delivery-capacity sweep at `422ac47` (defective adaptive search)
 
@@ -81,3 +81,173 @@ Memory, from a read-only external monitor sampling `/proc/<pid>/status` once per
 ### 1.7 What this does not show
 
 The highest lossless sustained rate at any ring size or format; behavior above 1 000 opens per second; repeatability (one run per step); behavior with CPU isolation; x86-64; network or exec load; the effect of the Phase 1D transport and spool on delivery capacity (the post-integration rerun of DC-SEN-023).
+
+## 2. Corrected delivery-capacity sweep at `60fb75a`
+
+**Status: all 27 steps ran and passed their checks. Independent validation agrees with the harness on every step, and every loss was counted at its stage: no silent loss. The sweep is not an operating capacity.** It was one run per step, of an **unoptimized Debug build**, on a host that was building and testing other work and was on battery. Its loss-free rates are indicative only, and the comparison between ring sizes is not established. DC-SEN-023 stays open (DEC-1C-31, DEC-1D-10).
+
+"Loss-free" in this section means **100 % capture** of the step: every record the kernel numbered was accepted by the sink, and every loss counter at every stage was zero. There is no loss threshold. The 95 % figure in the workload generator, `met_requested_rate`, was never a capture criterion. It was the generator's own check of whether it offered the requested load, and it is replaced by an exact pacing check (section 2.5).
+
+### 2.1 What ran
+
+| Item | Value |
+|---|---|
+| Authorization | Daniel, 2026-12-08, DEC-1D-10: corrected privileged sweep at `60fb75ad69f71c920d98cf41b1d8c6edaf8db72f`. Same 30 s duration, ring sizes, bursts and output formats. Defaults, collection policies and loss handling unchanged |
+| Operator | Daniel, in his own interactive terminal; he typed every `sudo` password. Claude Code used only non-root BatchMode SSH, to read results |
+| Command given | `ssh -t agentforge-lab 'cd ~/src/AgentForge \|\| exit 2; if [ "$(git rev-parse HEAD)" != 60fb75ad69f71c920d98cf41b1d8c6edaf8db72f ] \|\| [ -n "$(git status --porcelain)" ]; then echo "REFUSED: checkout is not a clean 60fb75a"; exit 2; fi; echo "checkout verified: $(git rev-parse HEAD)"; bash native/forge-sensor/tests/lab/run-capacity.sh --confirm-host agentforge-lab 2>&1 \| tee ~/agentforge-lab-runs/corrected-sweep-60fb75a-terminal.log; echo "sweep exit ${PIPESTATUS[0]}" \| tee -a ~/agentforge-lab-runs/corrected-sweep-60fb75a-terminal.log'` |
+| Terminal log and sweep exit code | **Not captured.** `~/agentforge-lab-runs/corrected-sweep-60fb75a-terminal.log` does not exist, so the sweep script's own exit code is unknown. All 27 steps have `step_exit` 0 and none is invalid, and on that path the script exits 0 |
+| Commit | `60fb75a` in every step record; `uncommitted_paths=0` in all 27 run summaries |
+| Binaries | Both sweeps ran the same two binaries. The loader `forge_sensor_smoke` (sha256 `2fc725cc285e45fd48b30a583f616f4aee5d2f45e02050a7db2aca923f1f2f40`) was linked at `0b745c1`. The workload `af_lab_workload` (sha256 `38be8239c57c087166895bdff95f5f4460627077cb8e67f428fe0e329f61ecc5`) was linked at `422ac47`. Every source both are built from is identical at `60fb75a` (`git diff`: only `af_lab_workload.cpp`, `README.md` and the OpenSSL entry in `vcpkg.json` changed after `0b745c1`, and nothing outside `tests/lab` after `422ac47`). Copies with these digests are kept in the lab at `~/agentforge-lab-runs/sweep-binaries-0b745c1-422ac47/` |
+| Build type | `linux-integration` preset, which inherits `dev`: `CMAKE_BUILD_TYPE` Debug, GCC 13.3.0, compile flags `-g` only. That means **no optimization (`-O0`) and assertions enabled**. The same build was used for the baseline sweep and the Phase 1C live runs. Neither sweep recorded its build type (section 2.4) |
+| Target | `agentforge-lab`: Ubuntu 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic`, 2 vCPUs, 1.9 GiB; boot ID `6fc6b3af-3c09-4380-9c21-e23bb5bc9dec` in all 27 steps |
+| Privileges | The loader ran as uid 1000 with exactly `cap_perfmon` and `cap_bpf` in all 27 steps |
+| Time | Sweep directory `20261208T162914Z-capacity-sweep` (guest clock). The guest clock ran **about 270 s behind real time** until NTP stepped it at 16:47:40 (section 2.6). In real UTC, the first step's gate opened at about 16:33:51 and the last step ran at 16:50:17 |
+| Exit codes and cleanup | All 27 steps: `result=PASS`, `loader_exit=0`, `checker_exit=0`, `step_exit` 0. Detach counts before and after were `af_programs=0 af_maps=0 links=1`, with `detach_ok=1` and `bpf_descriptors_after_stop` 0. Every step stopped on `SIGINT` with `final_state` stopped, and all six reconciliation identities held |
+| Host (Mac) | On battery: the power log mentions AC last at 14:15:59 and battery from 16:18:12 on, and the Mac was still discharging at 18:13. macOS Low Power Mode is set on for battery power (`pmset`: Battery Power `lowpowermode 1`, AC Power `0`), so the sweep most likely ran in Low Power Mode; the power log does not record the mode itself. Builds, tests and clang-tidy ran on the Mac during every step (section 2.6) |
+| Guest resources | `MemAvailable` was at least 1 651 MiB after every step (step records) and never below 1 670 116 KiB (1 631 MiB) in the external 5 s monitor. Disk free fell from 22.1 GB to 18.7 GB, for 3.35 GB of event output. Loader peak RSS was 22 080 to 22 292 KiB; RSS after the workload was 9 108 to 17 572 KiB and grows with the ring size |
+
+### 2.2 Validation
+
+Claude Code collected all 516 original files over non-root SSH, from the sweep directory and the 27 step directories. The 489 files other than the 27 event outputs were copied here and checked against `sha256sum` run in the lab (`SHA256SUMS.all-original-files`). The event outputs total 3 354 144 517 bytes of synthetic file-open records and are not committed; their digests are in the same manifest, and the originals remain unchanged in `~/agentforge-lab-runs/` on `agentforge-lab`.
+
+`independent-classification.ndjson` reclassifies each original `capacity-step.json` with `capacity-classify.jq` and checks the step record against the loader's own `summary.json`: the stage counters, records numbered, records accepted, file records emitted and queue drops. Results: **the classification agrees with the harness's recorded classification in 27 of 27 steps**, and every step record matches its loader summary in 27 of 27. In every step, every record the kernel numbered was either accepted by the sink or counted at exactly one loss stage. Kernel ring reservation failures of every hook group equal the records dropped at source, the userspace identities hold, and parser, normalizer, policy and sink losses are 0. Trailing kernel loss, which sequence gaps cannot see, occurred in two steps, 25 and 39 records; the reservation counters counted it.
+
+Every step also shows `exit_without_enter` 1 in the kernel file group: one file call that was already in progress when the hooks attached. That call was never in the observation window, so it is not a lost record.
+
+### 2.3 Per-step results
+
+Steps are listed in run order. "Achieved" is the generator's exact rate (opens divided by elapsed time; the generator's own integer is truncated). "Backlog" is `max_backlog_opens`: the furthest the generator's catch-up schedule fell behind, which measures how long the workload itself was descheduled. "Numbered" counts records the kernel numbered; it is 48 more than the opens because of the harness's own process and file operations in the cgroup. "Emitted" counts file records the kernel wrote into the ring. "Lost in kernel" counts ring reservation failures across all hook groups. "Queue" counts records the userspace queue dropped, and "Sink" counts records the sink accepted. CPU is in seconds over the measurement window of about 32 s: the consumer (sink) thread, then the producer (ring, parse, normalize, sequence) thread. The main thread used at most 0.19 s.
+
+| Format | Ring | Step | Achieved /s | Backlog | Numbered | Emitted | Lost in kernel | Seq gaps | Queue | Sink | CPU consumer + producer | Class |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| json | 256 KiB | 1 000 /s | 1 000.0 | 372 | 30 048 | 30 043 | 0 | 0 | 0 | 30 048 | 7.49 + 5.00 | loss-free |
+| json | 256 KiB | 5 000 /s | 4 999.7 | 1 394 | 150 040 | 137 694 | 12 341 | 12 316 + 25 trailing | 35 065 | 102 634 | 24.34 + 12.93 | lossy |
+| json | 256 KiB | 3 000 /s | 3 000.0 | 1 217 | 90 048 | 83 260 | 6 783 | 6 783 | 0 | 83 265 | 18.33 + 9.78 | lossy |
+| json | 256 KiB | 2 000 /s | 2 000.0 | 427 | 60 048 | 60 043 | 0 | 0 | 0 | 60 048 | 9.96 + 6.48 | loss-free |
+| json | 256 KiB | 2 500 /s | 2 499.8 | 408 | 75 046 | 75 041 | 0 | 0 | 0 | 75 046 | 11.42 + 5.94 | loss-free |
+| json | 256 KiB | burst 20 000 | in 295 ms | | 20 048 | 2 546 | 17 497 | 17 497 | 0 | 2 551 | 0.59 + 0.26 | lossy |
+| json | 1 MiB | 1 000 /s | 1 000.0 | 100 | 30 048 | 30 043 | 0 | 0 | 0 | 30 048 | 5.62 + 3.73 | loss-free |
+| json | 1 MiB | 5 000 /s | 4 999.9 | 370 | 150 047 | 150 042 | 0 | 0 | 0 | 150 047 | 19.02 + 7.58 | loss-free |
+| json | 1 MiB | 20 000 /s | 19 999.8 | 407 | 600 044 | 592 436 | 7 603 | 7 603 | 347 746 | 244 695 | 27.73 + 19.22 | lossy |
+| json | 1 MiB | 12 500 /s | 12 499.9 | 920 | 375 045 | 374 884 | 156 | 156 | 75 260 | 299 629 | 29.05 + 12.98 | lossy |
+| json | 1 MiB | 8 750 /s | 8 749.9 | 385 | 262 547 | 262 542 | 0 | 0 | 0 | 262 547 | 26.40 + 10.29 | loss-free |
+| json | 1 MiB | 10 625 /s | 10 624.8 | 648 | 318 794 | 318 789 | 0 | 0 | **84 177** | 234 617 | 27.89 + 14.40 | lossy |
+| json | 1 MiB | burst 20 000 | in 82 ms | | 20 048 | 3 307 | 16 737 | 16 737 | 0 | 3 311 | 0.48 + 0.22 | lossy |
+| json | 4 MiB | 1 000 /s | 1 000.0 | 107 | 30 048 | 30 043 | 0 | 0 | 0 | 30 048 | 7.22 + 4.63 | loss-free |
+| json | 4 MiB | 5 000 /s | 4 999.9 | 92 | 150 047 | 150 042 | 0 | 0 | 0 | 150 047 | 18.20 + 7.83 | loss-free |
+| json | 4 MiB | 20 000 /s | 19 999.7 | 722 | 600 042 | 600 037 | 0 | 0 | **356 435** | **243 607** | 28.65 + 20.56 | lossy |
+| json | 4 MiB | 12 500 /s | 12 497.4 | 861 | 374 991 | 374 986 | 0 | 0 | 136 185 | 238 806 | 27.53 + 14.83 | lossy |
+| json | 4 MiB | 8 750 /s | 8 749.8 | 597 | 262 546 | 262 541 | 0 | 0 | 30 201 | 232 345 | 27.71 + 12.37 | lossy |
+| json | 4 MiB | 6 875 /s | 6 874.9 | 366 | 206 298 | 206 293 | 0 | 0 | 0 | 206 298 | 21.68 + 9.12 | loss-free |
+| json | 4 MiB | burst 20 000 | in 67 ms | | 20 048 | 13 577 | 6 469 | 6 430 + 39 trailing | 5 326 | 8 253 | 0.77 + 0.41 | lossy |
+| pretty | 256 KiB | 1 000 /s | 1 000.0 | 18 | 30 048 | 30 043 | 0 | 0 | 0 | 30 048 | 2.33 + 2.60 | loss-free |
+| pretty | 256 KiB | 5 000 /s | 5 000.0 | 81 | 150 047 | 150 042 | 0 | 0 | 0 | 150 047 | 7.30 + 7.79 | loss-free |
+| pretty | 256 KiB | 20 000 /s | 19 999.7 | 884 | 600 041 | 575 571 | 24 465 | 24 465 | 0 | 575 576 | 21.98 + 20.83 | lossy |
+| pretty | 256 KiB | 12 500 /s | 12 499.9 | 590 | 375 046 | 369 846 | 5 195 | 5 195 | 0 | 369 851 | 15.00 + 14.25 | lossy |
+| pretty | 256 KiB | 8 750 /s | 8 748.9 | 1 114 | 262 529 | 256 288 | 6 236 | 6 236 | 0 | 256 293 | 12.09 + 12.80 | lossy |
+| pretty | 256 KiB | 6 875 /s | 6 874.8 | 1 237 | 206 294 | 197 861 | 8 428 | 8 428 | 0 | 197 866 | 10.77 + 11.08 | lossy |
+| pretty | 256 KiB | burst 20 000 | in 43 ms | | 20 048 | 1 740 | 18 303 | 18 303 | 0 | 1 745 | 0.05 + 0.05 | lossy |
+
+The searches (`searches.ndjson`) reported these highest loss-free requested rates, with the lowest lossy rate above each:
+
+| Format, ring | Highest loss-free (achieved) | Lowest lossy |
+|---|---|---|
+| json, 256 KiB | 2 500 (2 499.8) | 3 000 |
+| json, 1 MiB | 8 750 (8 749.9) | 10 625 |
+| json, 4 MiB | 6 875 (6 874.9) | 8 750 |
+| pretty, 256 KiB | 5 000 (5 000.0) | 6 875 |
+
+Each figure comes from one 30 s step. Above the bound, loss did not grow monotonically with rate: json at 1 MiB lost at 10 625 per second but not at 8 750, and pretty lost 8 428 records at 6 875 per second but 5 195 at 12 500. Run-to-run variation is larger than the gaps between these figures (section 2.4).
+
+### 2.4 Analysis
+
+The data below are from single runs. They show where each loss occurred and what the threads were doing; they do not establish causes. Every statement of cause is labeled as a hypothesis.
+
+**1. 4 MiB json at 20 000 per second.** The kernel numbered 600 042 records and none failed ring reservation. The producer passed all 600 042 to the queue, using 20.56 s of CPU, about 34 µs per record. The sink accepted 243 607, about 8 100 per second, while the consumer used 28.65 s of CPU in a window of about 32 s, so it was saturated. The bounded queue (4 096 records, `drop_newest`) dropped the other **356 435**: 600 042 = 243 607 + 356 435 + 0 rejected. The loss happened entirely in userspace, after the ring, and was counted at that stage (`degraded_reasons` `queue_overflow`). At this rate the sustained throughput of the consumer was the limit. The 4 MiB ring absorbed every producer stall, so no record was lost in the kernel; the 1 MiB ring at the same rate lost 7 603.
+
+**2. 1 MiB json at 10 625 per second.** No kernel loss; the producer delivered all 318 794 records. The consumer accepted 234 617, about 7 800 per second, using 27.89 s of CPU, and the queue dropped **84 177**. That is again consumer throughput. The consumer's measured rate was not stable: at 12 500 per second, run 1.5 minutes earlier, the same configuration accepted 299 629 (about 10 000 per second), and at 8 750 per second it accepted all 262 547. Consumer CPU per accepted record ranged from 97 to 119 µs in the json steps at 1 MiB and 4 MiB from 8 750 per second up, and was 237 µs in the 256 KiB 5 000 per second step.
+
+**3. Why 1 MiB showed a higher loss-free rate than 4 MiB.** This is **not established**, and the ring size is not shown to be the cause.
+
+- In both 8 750 per second steps the kernel lost nothing, so the ring size did not decide the outcome. The difference is entirely queue drops: 0 at 1 MiB and 30 201 at 4 MiB.
+- The consumer needed 100.6 µs of CPU per record at 1 MiB and 119.3 µs at 4 MiB for the same work. Its throughput was within about 10 % of the offered rate in both steps, and the measured per-record cost varied by more than that across steps.
+- Host activity overlapped both steps, with different builds (section 2.6).
+
+One mechanism could make a larger ring produce queue drops that a smaller ring would not; it is a **hypothesis**. After a producer stall, the producer drains the ring backlog into the queue faster than the consumer empties it: about 34 µs per record against about 100 µs. A 1 MiB ring holds about 2 849 records, fewer than the queue's 4 096, so a backlog it can hold cannot overflow the queue. A 4 MiB ring holds about 11 397, so after a long enough stall it can. This mechanism is consistent with the bursts below. These data cannot separate it from plain variation in consumer speed. Telling them apart needs repeated, interleaved runs on a quiet host and the queue's high-water mark per stall.
+
+**4. Host, scheduling, polling, queue, normalization, serialization, output.**
+
+- *Build type (measured).* The loader was built at `-O0`. The same microbenchmarks were run unprivileged at `8f9ac00` (identical serialization and normalization sources) in Debug (`-O0 -g`) and Release (`-O3 -DNDEBUG`). Medians of 5 repetitions, Debug against Release:
+  - In the lab VM (GCC 13.3, otherwise idle guest, Mac on battery): JSON serialization of one file-open event (`BM_FileOpenToJson`) took **56.0 µs against 6.3 µs**, 8.9 times slower; parse and normalize took 8.5 µs against 0.73 µs, 11.6 times slower.
+  - On the Mac (3 repetitions; Low Power Mode, load average about 9): 52.1 µs against 9.4 µs, and 14.3 µs against 0.6 µs.
+
+  In the sweep the consumer spent about 74 µs of user CPU per accepted record (for example 19.49 s for 262 547 at 1 MiB, 8 750 per second), and unoptimized serialization alone accounts for about 56 µs of that. The measured ceilings are therefore those of an unoptimized build. An optimized build is expected to raise the consumer-bound rate, but by how much must be measured, not projected.
+- *Serialization and output destination (measured).* Each json event is about 1 065 bytes; each pretty line is about 304 bytes. Both formats write to a file in the run directory on the guest's ext4 virtual disk. Per accepted record, the json consumer used about 74 µs of user CPU and 27 to 31 µs of system CPU, and the pretty consumer 38 to 55 µs in total. Pretty steps had no queue drops at any rate, while json steps from 5 000 per second up at 256 KiB and from 10 625 per second up at 1 MiB and 4 MiB did. The system CPU is the `write` path into the page cache. The sweep cannot split it from virtual-disk effects; a comparison with a discard sink would.
+- *Scheduling (measured).* The generator's backlog shows the workload itself was descheduled for up to 279 ms: 1 394 opens behind at 5 000 per second. That happened in the guest's two vCPUs, which the generator, the producer and the consumer share, under host load. A 256 KiB ring holds about 712 records, which is 35 ms at 20 000 per second and 104 ms at 6 875 per second. Producer stalls longer than that lose records in the kernel even when both threads have spare CPU on average. In the pretty steps both threads used only about 21 s of the 32 s window at 20 000 per second, yet the kernel lost 24 465 records.
+- *Host builds (measured overlap, effect not isolated).* Every step overlapped builds, tests or clang-tidy on the Mac (section 2.6). At 5 000 per second the consumer needed 237 µs per accepted record in the first section (256 KiB json, during the most concurrent work), against 127 and 121 µs in the 1 MiB and 4 MiB sections; its work per record does not depend on the ring size. At 1 000 per second, with the same binaries, worker CPU differed between the two sweeps by a factor of 0.74 to 3.3 depending on ring and format: 12.5 s against 3.8 s for 256 KiB json, 4.9 s against 6.6 s for pretty. Guest CPU accounting on a VirtualBox ARM64 guest probably includes time the host did not run the vCPU (a **hypothesis**), so the CPU figures are upper bounds on the work done.
+- *Polling and queue (not measured separately).* The producer polls the ring with a 50 ms timeout and the consumer waits at most 20 ms for the queue. At low rates the per-record cost includes a wakeup per record or small batch: 150 to 250 µs at 1 000 per second against about 100 µs when saturated. The sweep records no queue contention data.
+
+**5. Burst absorption against sustained throughput.**
+
+- *Bursts.* Each burst offered 20 000 opens in 43 to 295 ms, which is 68 000 to 462 000 per second. Only what the ring holds, plus what the producer drains during the burst, reaches userspace: 1 745 records at 256 KiB pretty, 2 551 at 256 KiB json, 3 311 at 1 MiB and 13 579 at 4 MiB. At 4 MiB the 13 579 records exceeded what the consumer could drain, and the queue dropped 5 326 of them: 20 048 = 8 253 sink + 5 326 queue + 6 469 kernel. The burst outcomes are close to the baseline sweep: 7 701 against 8 253 at the sink for 4 MiB json, and 1 817 against 1 745 for 256 KiB pretty. They are more repeatable than the paced CPU figures.
+- *Sustained throughput.* In the paced json steps the binding limit was the consumer: about 8 000 to 10 000 records per second in this environment and build. Below it, losses came from stalls longer than the buffer: kernel loss at 256 KiB from 3 000 per second, while 1 MiB lost nothing in the kernel up to 10 625 per second. The pretty format did not reach a throughput limit at 256 KiB; every pretty loss was a kernel buffering loss.
+- *Per-stage accounting.* The ring sets burst absorption. The consumer, serialization and output set sustained throughput. The queue sits between them and adds one more place where records are dropped, with its own counter. Every loss above is attributed to exactly one of these stages.
+
+### 2.5 Second harness defect: inert pacing check
+
+`run-file-net.sh` at `60fb75a` recorded the generator's `met_requested_rate` as `($w.met_requested_rate // null)`. In jq, `//` replaces `false` as well as `null`, so the record held `null`. `run-capacity.sh` then read it with `// true`, so every paced step counted as met. The search therefore gated on loss alone. The generator's flag was in any case false on 16 of the 23 paced steps, only because the 30 s deadline cut the last few opens: at most 57 of 375 000, 152 ppm.
+
+The fix (`b5f7725`, linux-validation.md section 11.8.2) copies the generator's counts unchanged and decides pacing from the exact counts with an explicit tolerance, 1 000 ppm by default. It adds regression tests, which fail against both forms of the defect. `pacing-post-hoc.ndjson` applies the fixed decision to the original records: all 23 paced steps meet 1 000 ppm, so **the search decisions of this sweep are unchanged** by the defect. The 1 000 ppm default needs Daniel's approval before the next sweep (section 2.8).
+
+### 2.6 Host activity and the guest clock
+
+The Mac went into idle sleep from 16:19:02 to 16:22:50 UTC (`pmset -g log`, "Using Batt") with the VM running. VirtualBox paused it (`HostSuspend` and `HostResume` in `VBox.log`), and the guest's clock did not advance while it was paused. The guest journal records `systemd-resolved: Clock change detected` at 16:47:40. The external monitor shows a jump of 275 s between two consecutive 5 s samples, and the pretty 5 000 per second step spans 299.7 s of wall clock for a workload that measured 30.0 s of monotonic time. Guest timestamps before the step are therefore about 269.7 s behind real time. The step directory names and the monitor log use guest time; the table below uses real UTC. The sweep began 11 minutes after the wake, so no step ran across the pause.
+
+| Real UTC | Steps | Concurrent work on the Mac (from the session's tool logs) |
+|---|---|---|
+| 16:33:50 to 16:37:40 | json 256 KiB, all six steps | Attribution workstream: format, configure, build and ctest (16:33:12 to 16:37:34). Spool workstream: clang-tidy (16:30:44 to 16:39:36); clang-tidy of the benchmark (16:34:00 to 16:35:00); clang-format, a bench build and clang-tidy (16:35:09 to 16:36:49); configure and build (16:37:02 to 16:37:58) |
+| 16:37:47 to 16:42:10 | json 1 MiB, all seven steps | Attribution: build, ctest and clang-tidy (16:37:44 to 16:44:09). Spool: clang-tidy (to 16:39:36); clang-format and a build (16:41:36 to 16:41:58); clang-tidy of its tests (from 16:42:03) |
+| 16:42:14 to 16:46:37 | json 4 MiB, all seven steps | Attribution: build, ctest and clang-tidy (to 16:44:09, then 16:44:50 to 16:48:35). Spool: clang-tidy of its tests (16:42:03 to 16:47:35) |
+| 16:46:42 to 16:50:17 | pretty 256 KiB, all seven steps | Attribution: build, ctest and clang-tidy (to 16:48:35). Spool: clang-tidy of its tests (to 16:47:35); build and ctest (16:48:59 to 16:50:05). Claude Code: contract tests for about 5 s at 16:49:47, during the 6 875 per second step |
+
+The baseline sweep (15:53:44 to 16:05:37, guest clock in step with the monitor) overlapped the same kinds of work: transport, attribution and spool builds, tests and clang-tidy runs of up to 202 s. Neither sweep had a quiet host.
+
+### 2.7 Microbenchmark and power details
+
+The lab checks of `8f9ac00` (section 3, to follow) began with the microbenchmarks; the raw JSON is in the lab run directory for that commit. Release used the `bench` preset (`-O3 -DNDEBUG`, GCC 13.3) and Debug the same preset with `CMAKE_BUILD_TYPE=Debug` (`-g`). Lab: guest load average below 1.1, Mac on battery (Low Power Mode setting on). The Mac's own runs used Homebrew LLVM 18 with the same two build types, in Low Power Mode at load average 8.6 to 10.2. These are portable microbenchmarks of one function each, not sensor performance claims.
+
+### 2.8 Limitations, and what a validated capacity needs
+
+The sweep does not show:
+
+- an operating capacity at any ring size or format;
+- the capacity of an optimized build;
+- repeatability (one run per step);
+- behavior on a quiet host, on AC power, or with CPU isolation;
+- the effect of ring size on consumer-bound loss;
+- network or exec load, or x86-64;
+- the effect of the Phase 1D transport and spool.
+
+Proposed method for the post-integration capacity test (DC-SEN-023), **for Daniel's approval; nothing below has been run or changed:**
+
+1. **An optimized lab build**, recorded with its build type and binary digests in every step. The harness should refuse a stale or unrecorded build.
+2. **A quiet host on AC power**: no builds, tests or workstreams on the Mac during the run, sleep prevented for its duration, and Mac load and power state sampled. Guest `/proc/stat` steal, PSI and vmstat are sampled per step.
+3. **Three or more repetitions** in interleaved order (ring × format × rate), so time-dependent effects spread across configurations.
+4. A **discard-sink control** next to the file sinks, to separate serialization from the write path.
+5. The queue's **high-water mark** and per-stage timings recorded, so a bound can be attributed to the ring, the producer, the queue or the consumer.
+6. The pacing tolerance of section 2.5 (1 000 ppm) and the **acceptance criterion: 100 % capture**, meaning zero loss at every stage, over the whole test, at the stated sustained rate and burst size.
+
+The aim is the one Daniel set: 100 % capture within a substantial, validated operating capacity, with zero silent losses. Whether a separate optimization phase is needed is decided after the post-integration tests (no Phase 1F yet). No ring, queue, collection or loss default changes without those measurements and Daniel's approval.
+
+### 2.9 Files
+
+`lab-runs/capacity-corrected-60fb75a/` contains:
+
+- the sweep directory (`sweep.json`, `rows.ndjson`, `searches.ndjson` and 27 step logs);
+- the 27 step run directories as the harness wrote them, without the event outputs;
+- `disk-memory-monitor-external.log`, a read-only 5 s monitor of guest `MemAvailable`, disk free and loader count, in guest time;
+- `independent-classification.ndjson` (section 2.2) and `pacing-post-hoc.ndjson` (section 2.5);
+- `SHA256SUMS`, covering every file in the directory;
+- `SHA256SUMS.all-original-files`, covering all 516 original files including the event outputs, checked against the lab.
+
+Archiving the event outputs in approved private storage is Daniel's decision.

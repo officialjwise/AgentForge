@@ -1,0 +1,4754 @@
+{
+  "schema": "agentforge.sensor.lab_capacity_sweep",
+  "schema_version": "1.1",
+  "started_utc": "20261208T162914Z",
+  "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+  "host": "agentforge-lab",
+  "kernel": "6.8.0-155-generic",
+  "architecture": "aarch64",
+  "seconds_per_paced_step": 30,
+  "note": "Measurement only. Indicative until it meets the DC-SEN-020 benchmark method. The workload and the sensor share the guest's two vCPUs.",
+  "searches": [
+    {
+      "ring_bytes": 262144,
+      "format": "json",
+      "status": "bounded",
+      "highest_loss_free_requested_per_second": 2500,
+      "highest_loss_free_achieved_per_second": 2499,
+      "lowest_lossy_or_unmet_requested_per_second": 3000,
+      "lowest_lossy_or_unmet_reason": "lossy",
+      "aborted_at_requested_per_second": null,
+      "aborted_step_class": null,
+      "requested_rates_in_order": [
+        1000,
+        5000,
+        3000,
+        2000,
+        2500
+      ]
+    },
+    {
+      "ring_bytes": 1048576,
+      "format": "json",
+      "status": "bounded",
+      "highest_loss_free_requested_per_second": 8750,
+      "highest_loss_free_achieved_per_second": 8749,
+      "lowest_lossy_or_unmet_requested_per_second": 10625,
+      "lowest_lossy_or_unmet_reason": "lossy",
+      "aborted_at_requested_per_second": null,
+      "aborted_step_class": null,
+      "requested_rates_in_order": [
+        1000,
+        5000,
+        20000,
+        12500,
+        8750,
+        10625
+      ]
+    },
+    {
+      "ring_bytes": 4194304,
+      "format": "json",
+      "status": "bounded",
+      "highest_loss_free_requested_per_second": 6875,
+      "highest_loss_free_achieved_per_second": 6874,
+      "lowest_lossy_or_unmet_requested_per_second": 8750,
+      "lowest_lossy_or_unmet_reason": "lossy",
+      "aborted_at_requested_per_second": null,
+      "aborted_step_class": null,
+      "requested_rates_in_order": [
+        1000,
+        5000,
+        20000,
+        12500,
+        8750,
+        6875
+      ]
+    },
+    {
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "status": "bounded",
+      "highest_loss_free_requested_per_second": 5000,
+      "highest_loss_free_achieved_per_second": 4999,
+      "lowest_lossy_or_unmet_requested_per_second": 6875,
+      "lowest_lossy_or_unmet_reason": "lossy",
+      "aborted_at_requested_per_second": null,
+      "aborted_step_class": null,
+      "requested_rates_in_order": [
+        1000,
+        5000,
+        20000,
+        12500,
+        8750,
+        6875
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T162914Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 1000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 30000,
+      "achieved_rate_per_second": 1000,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "30043",
+      "file_records_delivered": "30043",
+      "file_records_emitted_by_kernel": "30043",
+      "records_numbered_by_kernel": "30048",
+      "records_accepted_by_sink": "30048",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "30048",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "30048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "43172",
+            "enter_filtered": "13129",
+            "stored": "30043",
+            "store_failed": "0",
+            "exit_seen": "43173",
+            "exit_filtered": "13129",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "30043",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "687",
+          "filtered": "682",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "30048",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "30048",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "30048",
+          "queue_dropped": "0",
+          "sink_accepted": "30048",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 7.49
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 5
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22080,
+        "rss_at_gate_open": 8972,
+        "rss_after_workload": 9244
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1693488,
+        "after_workload": 1710296
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 30048,
+          "recursion_misses": 0,
+          "file_stored": 30043,
+          "file_store_failed": 0,
+          "file_emitted": 30043,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 30048,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 30048,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 30048,
+          "queue_dropped": 0,
+          "sink_accepted": 30048,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163003Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 5000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 149992,
+      "achieved_rate_per_second": 4999,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "150035",
+      "file_records_delivered": "137694",
+      "file_records_emitted_by_kernel": "137694",
+      "records_numbered_by_kernel": "150040",
+      "records_accepted_by_sink": "102634",
+      "file_records_lost_in_kernel": "12341",
+      "kernel_seq_gaps": "12316",
+      "queue_dropped": "35065",
+      "sink_rejected": "0",
+      "received": "137699",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "150040",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "161082",
+            "enter_filtered": "11047",
+            "stored": "150035",
+            "store_failed": "0",
+            "exit_seen": "161083",
+            "exit_filtered": "11047",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "137694",
+            "rb_reserve_failed": "12341",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "575",
+          "filtered": "570",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "137699",
+          "dropped_at_source": "12341",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "137699",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "137699",
+          "queue_dropped": "35065",
+          "sink_accepted": "102634",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "12316",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss",
+          "queue_overflow"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.19
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 24.34
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 12.93
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22288,
+        "rss_at_gate_open": 8972,
+        "rss_after_workload": 9896
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1700328,
+        "after_workload": 1706864
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "trailing kernel loss not visible as sequence gaps",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "queue drops",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 150040,
+          "recursion_misses": 0,
+          "file_stored": 150035,
+          "file_store_failed": 0,
+          "file_emitted": 137694,
+          "file_reserve_failed": 12341,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 137699,
+          "dropped_at_source": 12341,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 12316,
+          "parser_accepted": 137699,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 137699,
+          "queue_dropped": 35065,
+          "sink_accepted": 102634,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 12341,
+          "trailing_kernel_loss_not_seen_as_gaps": 25
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163055Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 3000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 90000,
+      "achieved_rate_per_second": 2999,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "90043",
+      "file_records_delivered": "83260",
+      "file_records_emitted_by_kernel": "83260",
+      "records_numbered_by_kernel": "90048",
+      "records_accepted_by_sink": "83265",
+      "file_records_lost_in_kernel": "6783",
+      "kernel_seq_gaps": "6783",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "83265",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "90048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "101975",
+            "enter_filtered": "11932",
+            "stored": "90043",
+            "store_failed": "0",
+            "exit_seen": "101976",
+            "exit_filtered": "11932",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "83260",
+            "rb_reserve_failed": "6783",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "603",
+          "filtered": "598",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "83265",
+          "dropped_at_source": "6783",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "83265",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "83265",
+          "queue_dropped": "0",
+          "sink_accepted": "83265",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "6783",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.13
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 18.33
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 9.78
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22092,
+        "rss_at_gate_open": 8968,
+        "rss_after_workload": 9820
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1683436,
+        "after_workload": 1707728
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 90048,
+          "recursion_misses": 0,
+          "file_stored": 90043,
+          "file_store_failed": 0,
+          "file_emitted": 83260,
+          "file_reserve_failed": 6783,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 83265,
+          "dropped_at_source": 6783,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 6783,
+          "parser_accepted": 83265,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 83265,
+          "queue_dropped": 0,
+          "sink_accepted": 83265,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 6783,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163143Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 2000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 60000,
+      "achieved_rate_per_second": 1999,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "60043",
+      "file_records_delivered": "60043",
+      "file_records_emitted_by_kernel": "60043",
+      "records_numbered_by_kernel": "60048",
+      "records_accepted_by_sink": "60048",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "60048",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "60048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "73498",
+            "enter_filtered": "13455",
+            "stored": "60043",
+            "store_failed": "0",
+            "exit_seen": "73499",
+            "exit_filtered": "13455",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "60043",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "699",
+          "filtered": "694",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "60048",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "60048",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "60048",
+          "queue_dropped": "0",
+          "sink_accepted": "60048",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.02
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 9.96
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 6.48
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22288,
+        "rss_at_gate_open": 8964,
+        "rss_after_workload": 9312
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1693888,
+        "after_workload": 1709896
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 60048,
+          "recursion_misses": 0,
+          "file_stored": 60043,
+          "file_store_failed": 0,
+          "file_emitted": 60043,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 60048,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 60048,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 60048,
+          "queue_dropped": 0,
+          "sink_accepted": 60048,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163222Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 2500,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 74998,
+      "achieved_rate_per_second": 2499,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "75041",
+      "file_records_delivered": "75041",
+      "file_records_emitted_by_kernel": "75041",
+      "records_numbered_by_kernel": "75046",
+      "records_accepted_by_sink": "75046",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "75046",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "75046",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "87937",
+            "enter_filtered": "12896",
+            "stored": "75041",
+            "store_failed": "0",
+            "exit_seen": "87938",
+            "exit_filtered": "12896",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "75041",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "691",
+          "filtered": "686",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "75046",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "75046",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "75046",
+          "queue_dropped": "0",
+          "sink_accepted": "75046",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 11.42
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 5.94
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22220,
+        "rss_at_gate_open": 8972,
+        "rss_after_workload": 9232
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1692556,
+        "after_workload": 1709280
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 75046,
+          "recursion_misses": 0,
+          "file_stored": 75041,
+          "file_store_failed": 0,
+          "file_emitted": 75041,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 75046,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 75046,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 75046,
+          "queue_dropped": 0,
+          "sink_accepted": 75046,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "burst",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163306Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 0,
+      "requested_seconds": 0,
+      "burst_opens": 20000,
+      "offered_opens": 20000,
+      "achieved_rate_per_second": null,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "20043",
+      "file_records_delivered": "2546",
+      "file_records_emitted_by_kernel": "2546",
+      "records_numbered_by_kernel": "20048",
+      "records_accepted_by_sink": "2551",
+      "file_records_lost_in_kernel": "17497",
+      "kernel_seq_gaps": "17497",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "2551",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "20048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "20523",
+            "enter_filtered": "480",
+            "stored": "20043",
+            "store_failed": "0",
+            "exit_seen": "20524",
+            "exit_filtered": "480",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "2546",
+            "rb_reserve_failed": "17497",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "41",
+          "filtered": "36",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "2551",
+          "dropped_at_source": "17497",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "2551",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "2551",
+          "queue_dropped": "0",
+          "sink_accepted": "2551",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "17497",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.59
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.26
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22288,
+        "rss_at_gate_open": 8972,
+        "rss_after_workload": 9408
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1703984,
+        "after_workload": 1704176
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 20048,
+          "recursion_misses": 0,
+          "file_stored": 20043,
+          "file_store_failed": 0,
+          "file_emitted": 2546,
+          "file_reserve_failed": 17497,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 2551,
+          "dropped_at_source": 17497,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 17497,
+          "parser_accepted": 2551,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 2551,
+          "queue_dropped": 0,
+          "sink_accepted": 2551,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 17497,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163316Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 1000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 30000,
+      "achieved_rate_per_second": 1000,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "30043",
+      "file_records_delivered": "30043",
+      "file_records_emitted_by_kernel": "30043",
+      "records_numbered_by_kernel": "30048",
+      "records_accepted_by_sink": "30048",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "30048",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "30048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "43961",
+            "enter_filtered": "13918",
+            "stored": "30043",
+            "store_failed": "0",
+            "exit_seen": "43962",
+            "exit_filtered": "13918",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "30043",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "731",
+          "filtered": "726",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "30048",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "30048",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "30048",
+          "queue_dropped": "0",
+          "sink_accepted": "30048",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 5.62
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 3.73
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22288,
+        "rss_at_gate_open": 10508,
+        "rss_after_workload": 10704
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1702196,
+        "after_workload": 1708204
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 30048,
+          "recursion_misses": 0,
+          "file_stored": 30043,
+          "file_store_failed": 0,
+          "file_emitted": 30043,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 30048,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 30048,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 30048,
+          "queue_dropped": 0,
+          "sink_accepted": 30048,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163353Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 5000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 149999,
+      "achieved_rate_per_second": 4999,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "150042",
+      "file_records_delivered": "150042",
+      "file_records_emitted_by_kernel": "150042",
+      "records_numbered_by_kernel": "150047",
+      "records_accepted_by_sink": "150047",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "150047",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "150047",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "163981",
+            "enter_filtered": "13939",
+            "stored": "150042",
+            "store_failed": "0",
+            "exit_seen": "163982",
+            "exit_filtered": "13939",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "150042",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "731",
+          "filtered": "726",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "150047",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "150047",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "150047",
+          "queue_dropped": "0",
+          "sink_accepted": "150047",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 19.02
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 7.58
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22288,
+        "rss_at_gate_open": 10508,
+        "rss_after_workload": 10948
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1694476,
+        "after_workload": 1708116
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 150047,
+          "recursion_misses": 0,
+          "file_stored": 150042,
+          "file_store_failed": 0,
+          "file_emitted": 150042,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 150047,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 150047,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 150047,
+          "queue_dropped": 0,
+          "sink_accepted": 150047,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163435Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 20000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 599996,
+      "achieved_rate_per_second": 19999,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "600039",
+      "file_records_delivered": "592436",
+      "file_records_emitted_by_kernel": "592436",
+      "records_numbered_by_kernel": "600044",
+      "records_accepted_by_sink": "244695",
+      "file_records_lost_in_kernel": "7603",
+      "kernel_seq_gaps": "7603",
+      "queue_dropped": "347746",
+      "sink_rejected": "0",
+      "received": "592441",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "600044",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "613741",
+            "enter_filtered": "13702",
+            "stored": "600039",
+            "store_failed": "0",
+            "exit_seen": "613742",
+            "exit_filtered": "13702",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "592436",
+            "rb_reserve_failed": "7603",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "718",
+          "filtered": "713",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "592441",
+          "dropped_at_source": "7603",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "592441",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "592441",
+          "queue_dropped": "347746",
+          "sink_accepted": "244695",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "7603",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss",
+          "queue_overflow"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 27.73
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 19.22
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22280,
+        "rss_at_gate_open": 10500,
+        "rss_after_workload": 11420
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1694268,
+        "after_workload": 1704128
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "queue drops",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 600044,
+          "recursion_misses": 0,
+          "file_stored": 600039,
+          "file_store_failed": 0,
+          "file_emitted": 592436,
+          "file_reserve_failed": 7603,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 592441,
+          "dropped_at_source": 7603,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 7603,
+          "parser_accepted": 592441,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 592441,
+          "queue_dropped": 347746,
+          "sink_accepted": 244695,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 7603,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163519Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 12500,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 374997,
+      "achieved_rate_per_second": 12499,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "375040",
+      "file_records_delivered": "374884",
+      "file_records_emitted_by_kernel": "374884",
+      "records_numbered_by_kernel": "375045",
+      "records_accepted_by_sink": "299629",
+      "file_records_lost_in_kernel": "156",
+      "kernel_seq_gaps": "156",
+      "queue_dropped": "75260",
+      "sink_rejected": "0",
+      "received": "374889",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "375045",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "388135",
+            "enter_filtered": "13095",
+            "stored": "375040",
+            "store_failed": "0",
+            "exit_seen": "388136",
+            "exit_filtered": "13095",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "374884",
+            "rb_reserve_failed": "156",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "707",
+          "filtered": "702",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "374889",
+          "dropped_at_source": "156",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "374889",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "374889",
+          "queue_dropped": "75260",
+          "sink_accepted": "299629",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "156",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss",
+          "queue_overflow"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 29.05
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 12.98
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22280,
+        "rss_at_gate_open": 10508,
+        "rss_after_workload": 11428
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1700092,
+        "after_workload": 1706552
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "queue drops",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 375045,
+          "recursion_misses": 0,
+          "file_stored": 375040,
+          "file_store_failed": 0,
+          "file_emitted": 374884,
+          "file_reserve_failed": 156,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 374889,
+          "dropped_at_source": 156,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 156,
+          "parser_accepted": 374889,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 374889,
+          "queue_dropped": 75260,
+          "sink_accepted": 299629,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 156,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163607Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 8750,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 262499,
+      "achieved_rate_per_second": 8749,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "262542",
+      "file_records_delivered": "262542",
+      "file_records_emitted_by_kernel": "262542",
+      "records_numbered_by_kernel": "262547",
+      "records_accepted_by_sink": "262547",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "262547",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "262547",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "276435",
+            "enter_filtered": "13893",
+            "stored": "262542",
+            "store_failed": "0",
+            "exit_seen": "276436",
+            "exit_filtered": "13893",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "262542",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "733",
+          "filtered": "728",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "262547",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "262547",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "262547",
+          "queue_dropped": "0",
+          "sink_accepted": "262547",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 26.4
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 10.29
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22284,
+        "rss_at_gate_open": 10496,
+        "rss_after_workload": 11316
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1680612,
+        "after_workload": 1707672
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 262547,
+          "recursion_misses": 0,
+          "file_stored": 262542,
+          "file_store_failed": 0,
+          "file_emitted": 262542,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 262547,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 262547,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 262547,
+          "queue_dropped": 0,
+          "sink_accepted": 262547,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163652Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 10625,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 318746,
+      "achieved_rate_per_second": 10624,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "318789",
+      "file_records_delivered": "318789",
+      "file_records_emitted_by_kernel": "318789",
+      "records_numbered_by_kernel": "318794",
+      "records_accepted_by_sink": "234617",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "84177",
+      "sink_rejected": "0",
+      "received": "318794",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "318794",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "332251",
+            "enter_filtered": "13462",
+            "stored": "318789",
+            "store_failed": "0",
+            "exit_seen": "332252",
+            "exit_filtered": "13462",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "318789",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "705",
+          "filtered": "700",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "318794",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "318794",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "318794",
+          "queue_dropped": "84177",
+          "sink_accepted": "234617",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "queue_overflow"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 27.89
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 14.4
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22284,
+        "rss_at_gate_open": 10504,
+        "rss_after_workload": 11428
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1700912,
+        "after_workload": 1707140
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "queue drops",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 318794,
+          "recursion_misses": 0,
+          "file_stored": 318789,
+          "file_store_failed": 0,
+          "file_emitted": 318789,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 318794,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 318794,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 318794,
+          "queue_dropped": 84177,
+          "sink_accepted": 234617,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "burst",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163739Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 0,
+      "requested_seconds": 0,
+      "burst_opens": 20000,
+      "offered_opens": 20000,
+      "achieved_rate_per_second": null,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "20043",
+      "file_records_delivered": "3307",
+      "file_records_emitted_by_kernel": "3307",
+      "records_numbered_by_kernel": "20048",
+      "records_accepted_by_sink": "3311",
+      "file_records_lost_in_kernel": "16736",
+      "kernel_seq_gaps": "16737",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "3311",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "20048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "21167",
+            "enter_filtered": "1124",
+            "stored": "20043",
+            "store_failed": "0",
+            "exit_seen": "21168",
+            "exit_filtered": "1124",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "3307",
+            "rb_reserve_failed": "16736",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "55",
+          "filtered": "50",
+          "thread_exits_ignored": "0",
+          "emitted": "4",
+          "rb_reserve_failed": "1",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "3311",
+          "dropped_at_source": "16737",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "3311",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "3311",
+          "queue_dropped": "0",
+          "sink_accepted": "3311",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "16737",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.48
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.22
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22228,
+        "rss_at_gate_open": 10504,
+        "rss_after_workload": 11000
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1682960,
+        "after_workload": 1691300
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "kernel reservation failures (process)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 20048,
+          "recursion_misses": 0,
+          "file_stored": 20043,
+          "file_store_failed": 0,
+          "file_emitted": 3307,
+          "file_reserve_failed": 16736,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 1,
+          "received": 3311,
+          "dropped_at_source": 16737,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 16737,
+          "parser_accepted": 3311,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 3311,
+          "queue_dropped": 0,
+          "sink_accepted": 3311,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 16737,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163745Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 1000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 30000,
+      "achieved_rate_per_second": 1000,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "30043",
+      "file_records_delivered": "30043",
+      "file_records_emitted_by_kernel": "30043",
+      "records_numbered_by_kernel": "30048",
+      "records_accepted_by_sink": "30048",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "30048",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "30048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "42869",
+            "enter_filtered": "12826",
+            "stored": "30043",
+            "store_failed": "0",
+            "exit_seen": "42870",
+            "exit_filtered": "12826",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "30043",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "690",
+          "filtered": "685",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "30048",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "30048",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "30048",
+          "queue_dropped": "0",
+          "sink_accepted": "30048",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.04
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 7.22
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 4.63
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22276,
+        "rss_at_gate_open": 16648,
+        "rss_after_workload": 16888
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1686852,
+        "after_workload": 1704652
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 30048,
+          "recursion_misses": 0,
+          "file_stored": 30043,
+          "file_store_failed": 0,
+          "file_emitted": 30043,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 30048,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 30048,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 30048,
+          "queue_dropped": 0,
+          "sink_accepted": 30048,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163821Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 5000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 149999,
+      "achieved_rate_per_second": 4999,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "150042",
+      "file_records_delivered": "150042",
+      "file_records_emitted_by_kernel": "150042",
+      "records_numbered_by_kernel": "150047",
+      "records_accepted_by_sink": "150047",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "150047",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "150047",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "163361",
+            "enter_filtered": "13319",
+            "stored": "150042",
+            "store_failed": "0",
+            "exit_seen": "163362",
+            "exit_filtered": "13319",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "150042",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "719",
+          "filtered": "714",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "150047",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "150047",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "150047",
+          "queue_dropped": "0",
+          "sink_accepted": "150047",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 18.2
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 7.83
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22284,
+        "rss_at_gate_open": 16640,
+        "rss_after_workload": 16912
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1685996,
+        "after_workload": 1702016
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 150047,
+          "recursion_misses": 0,
+          "file_stored": 150042,
+          "file_store_failed": 0,
+          "file_emitted": 150042,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 150047,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 150047,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 150047,
+          "queue_dropped": 0,
+          "sink_accepted": 150047,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163903Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 20000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 599994,
+      "achieved_rate_per_second": 19999,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "600037",
+      "file_records_delivered": "600037",
+      "file_records_emitted_by_kernel": "600037",
+      "records_numbered_by_kernel": "600042",
+      "records_accepted_by_sink": "243607",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "356435",
+      "sink_rejected": "0",
+      "received": "600042",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "600042",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "613722",
+            "enter_filtered": "13685",
+            "stored": "600037",
+            "store_failed": "0",
+            "exit_seen": "613723",
+            "exit_filtered": "13685",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "600037",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "716",
+          "filtered": "711",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "600042",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "600042",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "600042",
+          "queue_dropped": "356435",
+          "sink_accepted": "243607",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "queue_overflow"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 28.65
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 20.56
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22224,
+        "rss_at_gate_open": 16644,
+        "rss_after_workload": 17564
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1678852,
+        "after_workload": 1703992
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "queue drops",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 600042,
+          "recursion_misses": 0,
+          "file_stored": 600037,
+          "file_store_failed": 0,
+          "file_emitted": 600037,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 600042,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 600042,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 600042,
+          "queue_dropped": 356435,
+          "sink_accepted": 243607,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T163950Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 12500,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 374943,
+      "achieved_rate_per_second": 12497,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "374986",
+      "file_records_delivered": "374986",
+      "file_records_emitted_by_kernel": "374986",
+      "records_numbered_by_kernel": "374991",
+      "records_accepted_by_sink": "238806",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "136185",
+      "sink_rejected": "0",
+      "received": "374991",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "374991",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "387967",
+            "enter_filtered": "12981",
+            "stored": "374986",
+            "store_failed": "0",
+            "exit_seen": "387968",
+            "exit_filtered": "12981",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "374986",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "702",
+          "filtered": "697",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "374991",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "374991",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "374991",
+          "queue_dropped": "136185",
+          "sink_accepted": "238806",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "queue_overflow"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 27.53
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 14.83
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22288,
+        "rss_at_gate_open": 16652,
+        "rss_after_workload": 17572
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1698272,
+        "after_workload": 1703660
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "queue drops",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 374991,
+          "recursion_misses": 0,
+          "file_stored": 374986,
+          "file_store_failed": 0,
+          "file_emitted": 374986,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 374991,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 374991,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 374991,
+          "queue_dropped": 136185,
+          "sink_accepted": 238806,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T164038Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 8750,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 262498,
+      "achieved_rate_per_second": 8749,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "262541",
+      "file_records_delivered": "262541",
+      "file_records_emitted_by_kernel": "262541",
+      "records_numbered_by_kernel": "262546",
+      "records_accepted_by_sink": "232345",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "30201",
+      "sink_rejected": "0",
+      "received": "262546",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "262546",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "276054",
+            "enter_filtered": "13513",
+            "stored": "262541",
+            "store_failed": "0",
+            "exit_seen": "276055",
+            "exit_filtered": "13513",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "262541",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "703",
+          "filtered": "698",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "262546",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "262546",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "262546",
+          "queue_dropped": "30201",
+          "sink_accepted": "232345",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "queue_overflow"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 27.71
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 12.37
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22292,
+        "rss_at_gate_open": 16652,
+        "rss_after_workload": 17572
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1698640,
+        "after_workload": 1704268
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "queue drops",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 262546,
+          "recursion_misses": 0,
+          "file_stored": 262541,
+          "file_store_failed": 0,
+          "file_emitted": 262541,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 262546,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 262546,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 262546,
+          "queue_dropped": 30201,
+          "sink_accepted": 232345,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T164123Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 6875,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 206250,
+      "achieved_rate_per_second": 6874,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "206293",
+      "file_records_delivered": "206293",
+      "file_records_emitted_by_kernel": "206293",
+      "records_numbered_by_kernel": "206298",
+      "records_accepted_by_sink": "206298",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "206298",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "206298",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "220132",
+            "enter_filtered": "13839",
+            "stored": "206293",
+            "store_failed": "0",
+            "exit_seen": "220133",
+            "exit_filtered": "13839",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "206293",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "725",
+          "filtered": "720",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "206298",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "206298",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "206298",
+          "queue_dropped": "0",
+          "sink_accepted": "206298",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 21.68
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 9.12
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22288,
+        "rss_at_gate_open": 16652,
+        "rss_after_workload": 17404
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1681808,
+        "after_workload": 1703416
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 206298,
+          "recursion_misses": 0,
+          "file_stored": 206293,
+          "file_store_failed": 0,
+          "file_emitted": 206293,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 206298,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 206298,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 206298,
+          "queue_dropped": 0,
+          "sink_accepted": 206298,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "burst",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T164207Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 0,
+      "requested_seconds": 0,
+      "burst_opens": 20000,
+      "offered_opens": 20000,
+      "achieved_rate_per_second": null,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "20043",
+      "file_records_delivered": "13577",
+      "file_records_emitted_by_kernel": "13577",
+      "records_numbered_by_kernel": "20048",
+      "records_accepted_by_sink": "8253",
+      "file_records_lost_in_kernel": "6466",
+      "kernel_seq_gaps": "6430",
+      "queue_dropped": "5326",
+      "sink_rejected": "0",
+      "received": "13579",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "20048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "20463",
+            "enter_filtered": "420",
+            "stored": "20043",
+            "store_failed": "0",
+            "exit_seen": "20464",
+            "exit_filtered": "420",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "13577",
+            "rb_reserve_failed": "6466",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "38",
+          "filtered": "33",
+          "thread_exits_ignored": "0",
+          "emitted": "2",
+          "rb_reserve_failed": "3",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "13579",
+          "dropped_at_source": "6469",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "13579",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "13579",
+          "queue_dropped": "5326",
+          "sink_accepted": "8253",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "6430",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss",
+          "queue_overflow"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.77
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.41
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22280,
+        "rss_at_gate_open": 16652,
+        "rss_after_workload": 17572
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1693456,
+        "after_workload": 1692288
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "kernel reservation failures (process)",
+          "dropped at source",
+          "trailing kernel loss not visible as sequence gaps",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "queue drops",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 20048,
+          "recursion_misses": 0,
+          "file_stored": 20043,
+          "file_store_failed": 0,
+          "file_emitted": 13577,
+          "file_reserve_failed": 6466,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 3,
+          "received": 13579,
+          "dropped_at_source": 6469,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 6430,
+          "parser_accepted": 13579,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 13579,
+          "queue_dropped": 5326,
+          "sink_accepted": 8253,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 6469,
+          "trailing_kernel_loss_not_seen_as_gaps": 39
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T164212Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 1000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 30000,
+      "achieved_rate_per_second": 1000,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "30043",
+      "file_records_delivered": "30043",
+      "file_records_emitted_by_kernel": "30043",
+      "records_numbered_by_kernel": "30048",
+      "records_accepted_by_sink": "30048",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "30048",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "30048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "43455",
+            "enter_filtered": "13412",
+            "stored": "30043",
+            "store_failed": "0",
+            "exit_seen": "43456",
+            "exit_filtered": "13412",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "30043",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "729",
+          "filtered": "724",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "30048",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "30048",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "30048",
+          "queue_dropped": "0",
+          "sink_accepted": "30048",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 2.33
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 2.6
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22264,
+        "rss_at_gate_open": 8992,
+        "rss_after_workload": 9168
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1700656,
+        "after_workload": 1700992
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 30048,
+          "recursion_misses": 0,
+          "file_stored": 30043,
+          "file_store_failed": 0,
+          "file_emitted": 30043,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 30048,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 30048,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 30048,
+          "queue_dropped": 0,
+          "sink_accepted": 30048,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T164247Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 5000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 149999,
+      "achieved_rate_per_second": 4999,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "150042",
+      "file_records_delivered": "150042",
+      "file_records_emitted_by_kernel": "150042",
+      "records_numbered_by_kernel": "150047",
+      "records_accepted_by_sink": "150047",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "150047",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "150047",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "163407",
+            "enter_filtered": "13365",
+            "stored": "150042",
+            "store_failed": "0",
+            "exit_seen": "163408",
+            "exit_filtered": "13365",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "150042",
+            "rb_reserve_failed": "0",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "727",
+          "filtered": "722",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "150047",
+          "dropped_at_source": "0",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "150047",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "150047",
+          "queue_dropped": "0",
+          "sink_accepted": "150047",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "0",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": []
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 7.3
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 7.79
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22276,
+        "rss_at_gate_open": 8996,
+        "rss_after_workload": 9208
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1702024,
+        "after_workload": 1708124
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "loss_free",
+        "reasons": [],
+        "counters": {
+          "seq_allocated": 150047,
+          "recursion_misses": 0,
+          "file_stored": 150042,
+          "file_store_failed": 0,
+          "file_emitted": 150042,
+          "file_reserve_failed": 0,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 150047,
+          "dropped_at_source": 0,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 0,
+          "parser_accepted": 150047,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 150047,
+          "queue_dropped": 0,
+          "sink_accepted": 150047,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 0,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": true
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T164752Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 20000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 599993,
+      "achieved_rate_per_second": 19999,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "600036",
+      "file_records_delivered": "575571",
+      "file_records_emitted_by_kernel": "575571",
+      "records_numbered_by_kernel": "600041",
+      "records_accepted_by_sink": "575576",
+      "file_records_lost_in_kernel": "24465",
+      "kernel_seq_gaps": "24465",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "575576",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "600041",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "613077",
+            "enter_filtered": "13041",
+            "stored": "600036",
+            "store_failed": "0",
+            "exit_seen": "613078",
+            "exit_filtered": "13041",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "575571",
+            "rb_reserve_failed": "24465",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "709",
+          "filtered": "704",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "575576",
+          "dropped_at_source": "24465",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "575576",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "575576",
+          "queue_dropped": "0",
+          "sink_accepted": "575576",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "24465",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 21.98
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 20.83
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22168,
+        "rss_at_gate_open": 8996,
+        "rss_after_workload": 9484
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1702448,
+        "after_workload": 1703776
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 600041,
+          "recursion_misses": 0,
+          "file_stored": 600036,
+          "file_store_failed": 0,
+          "file_emitted": 575571,
+          "file_reserve_failed": 24465,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 575576,
+          "dropped_at_source": 24465,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 24465,
+          "parser_accepted": 575576,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 575576,
+          "queue_dropped": 0,
+          "sink_accepted": 575576,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 24465,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T164828Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 12500,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 374998,
+      "achieved_rate_per_second": 12499,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "375041",
+      "file_records_delivered": "369846",
+      "file_records_emitted_by_kernel": "369846",
+      "records_numbered_by_kernel": "375046",
+      "records_accepted_by_sink": "369851",
+      "file_records_lost_in_kernel": "5195",
+      "kernel_seq_gaps": "5195",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "369851",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "375046",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "388317",
+            "enter_filtered": "13276",
+            "stored": "375041",
+            "store_failed": "0",
+            "exit_seen": "388318",
+            "exit_filtered": "13276",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "369846",
+            "rb_reserve_failed": "5195",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "722",
+          "filtered": "717",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "369851",
+          "dropped_at_source": "5195",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "369851",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "369851",
+          "queue_dropped": "0",
+          "sink_accepted": "369851",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "5195",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 15
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 14.25
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22276,
+        "rss_at_gate_open": 8996,
+        "rss_after_workload": 9384
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1687164,
+        "after_workload": 1707492
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 375046,
+          "recursion_misses": 0,
+          "file_stored": 375041,
+          "file_store_failed": 0,
+          "file_emitted": 369846,
+          "file_reserve_failed": 5195,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 369851,
+          "dropped_at_source": 5195,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 5195,
+          "parser_accepted": 369851,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 369851,
+          "queue_dropped": 0,
+          "sink_accepted": 369851,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 5195,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T164903Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 8750,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 262481,
+      "achieved_rate_per_second": 8748,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "262524",
+      "file_records_delivered": "256288",
+      "file_records_emitted_by_kernel": "256288",
+      "records_numbered_by_kernel": "262529",
+      "records_accepted_by_sink": "256293",
+      "file_records_lost_in_kernel": "6236",
+      "kernel_seq_gaps": "6236",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "256293",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "262529",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "275481",
+            "enter_filtered": "12957",
+            "stored": "262524",
+            "store_failed": "0",
+            "exit_seen": "275482",
+            "exit_filtered": "12957",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "256288",
+            "rb_reserve_failed": "6236",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "701",
+          "filtered": "696",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "256293",
+          "dropped_at_source": "6236",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "256293",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "256293",
+          "queue_dropped": "0",
+          "sink_accepted": "256293",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "6236",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 12.09
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 12.8
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22212,
+        "rss_at_gate_open": 8996,
+        "rss_after_workload": 9352
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1680556,
+        "after_workload": 1707956
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 262529,
+          "recursion_misses": 0,
+          "file_stored": 262524,
+          "file_store_failed": 0,
+          "file_emitted": 256288,
+          "file_reserve_failed": 6236,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 256293,
+          "dropped_at_source": 6236,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 6236,
+          "parser_accepted": 256293,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 256293,
+          "queue_dropped": 0,
+          "sink_accepted": 256293,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 6236,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T164940Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 6875,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 206246,
+      "achieved_rate_per_second": 6874,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "206289",
+      "file_records_delivered": "197861",
+      "file_records_emitted_by_kernel": "197861",
+      "records_numbered_by_kernel": "206294",
+      "records_accepted_by_sink": "197866",
+      "file_records_lost_in_kernel": "8428",
+      "kernel_seq_gaps": "8428",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "197866",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "206294",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "219931",
+            "enter_filtered": "13642",
+            "stored": "206289",
+            "store_failed": "0",
+            "exit_seen": "219932",
+            "exit_filtered": "13642",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "197861",
+            "rb_reserve_failed": "8428",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "710",
+          "filtered": "705",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "197866",
+          "dropped_at_source": "8428",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "197866",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "197866",
+          "queue_dropped": "0",
+          "sink_accepted": "197866",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "8428",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.02
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 10.77
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 11.08
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22200,
+        "rss_at_gate_open": 8996,
+        "rss_after_workload": 9396
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1709536,
+        "after_workload": 1706876
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 206294,
+          "recursion_misses": 0,
+          "file_stored": 206289,
+          "file_store_failed": 0,
+          "file_emitted": 197861,
+          "file_reserve_failed": 8428,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 197866,
+          "dropped_at_source": 8428,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 8428,
+          "parser_accepted": 197866,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 197866,
+          "queue_dropped": 0,
+          "sink_accepted": 197866,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 8428,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    },
+    {
+      "kind": "burst",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T165016Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.1",
+      "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 0,
+      "requested_seconds": 0,
+      "burst_opens": 20000,
+      "offered_opens": 20000,
+      "achieved_rate_per_second": null,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "20043",
+      "file_records_delivered": "1740",
+      "file_records_emitted_by_kernel": "1740",
+      "records_numbered_by_kernel": "20048",
+      "records_accepted_by_sink": "1745",
+      "file_records_lost_in_kernel": "18303",
+      "kernel_seq_gaps": "18303",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "1745",
+      "reconciliation_ok": true,
+      "sensor_counters": {
+        "kernel_groups": {
+          "seq_allocated": "20048",
+          "recursion_misses": "0",
+          "file": {
+            "enter_seen": "21159",
+            "enter_filtered": "1116",
+            "stored": "20043",
+            "store_failed": "0",
+            "exit_seen": "21160",
+            "exit_filtered": "1116",
+            "exit_without_enter": "1",
+            "skipped_by_mode": "0",
+            "emitted": "1740",
+            "rb_reserve_failed": "18303",
+            "read_errors": "0",
+            "compat_ignored": "0"
+          },
+          "network": {
+            "seen": "0",
+            "filtered": "0",
+            "unattributed_transitions": "0",
+            "intermediate": "0",
+            "emitted": "0",
+            "rb_reserve_failed": "0",
+            "track_failed": "0",
+            "read_errors": "0"
+          },
+          "file_calls_map": {
+            "entries": "0",
+            "capacity": "8192"
+          },
+          "sockets_map": {
+            "entries": "0",
+            "capacity": "8192"
+          }
+        },
+        "kernel_counters": {
+          "seen": "55",
+          "filtered": "50",
+          "thread_exits_ignored": "0",
+          "emitted": "5",
+          "rb_reserve_failed": "0",
+          "read_errors": "0"
+        },
+        "source_counters": {
+          "received": "1745",
+          "dropped_at_source": "18303",
+          "malformed": "0"
+        },
+        "pipeline": {
+          "parser_accepted": "1745",
+          "parser_rejected": "0",
+          "filtered": "0",
+          "dropped_by_policy": "0",
+          "normalize_failed": "0",
+          "sequenced": "1745",
+          "queue_dropped": "0",
+          "sink_accepted": "1745",
+          "sink_rejected": "0"
+        },
+        "undelivered_at_stop": "0",
+        "kernel_seq_gaps": "18303",
+        "reconciliation": {
+          "kernel": true,
+          "file_group": true,
+          "network_group": true,
+          "sequence_allocation": true,
+          "kernel_to_userspace": true,
+          "pipeline": true
+        },
+        "degraded_reasons": [
+          "source_loss"
+        ]
+      },
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.05
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.05
+        }
+      ],
+      "loader_memory_kib": {
+        "peak_rss_after_workload": 22276,
+        "rss_at_gate_open": 8996,
+        "rss_after_workload": 9108
+      },
+      "guest_mem_available_kib": {
+        "at_gate_open": 1692976,
+        "after_workload": 1694004
+      },
+      "detach": {
+        "ok": true,
+        "before": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        },
+        "after": {
+          "af_programs": 0,
+          "af_maps": 0,
+          "links_all": 1
+        }
+      },
+      "classification": {
+        "class": "lossy",
+        "reasons": [
+          "kernel reservation failures (file)",
+          "dropped at source",
+          "kernel sequence gaps",
+          "file records emitted != stored",
+          "sink accepted != records numbered by the kernel"
+        ],
+        "counters": {
+          "seq_allocated": 20048,
+          "recursion_misses": 0,
+          "file_stored": 20043,
+          "file_store_failed": 0,
+          "file_emitted": 1740,
+          "file_reserve_failed": 18303,
+          "network_reserve_failed": 0,
+          "network_track_failed": 0,
+          "process_reserve_failed": 0,
+          "received": 1745,
+          "dropped_at_source": 18303,
+          "malformed": 0,
+          "undelivered_at_stop": 0,
+          "kernel_seq_gaps": 18303,
+          "parser_accepted": 1745,
+          "parser_rejected": 0,
+          "dropped_by_policy": 0,
+          "normalize_failed": 0,
+          "sequenced": 1745,
+          "queue_dropped": 0,
+          "sink_accepted": 1745,
+          "sink_rejected": 0,
+          "kernel_reserve_failed_total": 18303,
+          "trailing_kernel_loss_not_seen_as_gaps": 0
+        }
+      },
+      "loss_free": false
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+107633 forge_sensor_sm 4 11
+107634 forge_sensor_sm 162 71
+107635 forge_sensor_sm 179 81

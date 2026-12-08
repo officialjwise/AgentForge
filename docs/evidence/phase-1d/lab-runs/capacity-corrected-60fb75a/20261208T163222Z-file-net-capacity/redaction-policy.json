@@ -1,0 +1,20 @@
+{
+  "schema": "agentforge.sensor.redaction_policy",
+  "schema_version": "1.0",
+  "policy_version": "lab-file-net-1",
+  "rules": [
+    {
+      "prefix": "/run/user/1000/af-lab-d40c56f5/root/secret",
+      "action": "drop_event"
+    },
+    {
+      "prefix": "/run/user/1000/af-lab-d40c56f5/root/private",
+      "action": "prefix_only"
+    },
+    {
+      "prefix": "/run/user/1000/af-lab-d40c56f5/root",
+      "action": "verbatim"
+    }
+  ],
+  "default_action": "prefix_only"
+}
