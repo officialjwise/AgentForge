@@ -25,7 +25,8 @@ add_library(
   src/pipeline.cpp
   src/redaction.cpp
   src/sequence.cpp
-  src/wire_parser.cpp)
+  src/wire_parser.cpp
+  src/workload_resolver.cpp)
 add_library(agentforge::sensor ALIAS agentforge_sensor)
 target_include_directories(agentforge_sensor PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_compile_features(agentforge_sensor PUBLIC cxx_std_20)
@@ -70,6 +71,7 @@ add_executable(
   tests/unit/sequence_test.cpp
   tests/unit/sink_test.cpp
   tests/unit/wire_parser_test.cpp
+  tests/unit/workload_resolver_test.cpp
   tests/unit/lab_check_test.cpp
   tests/unit/lab_check_file_net_test.cpp
   tests/unit/lab_tools_test.cpp

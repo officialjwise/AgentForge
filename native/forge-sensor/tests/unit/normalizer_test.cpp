@@ -33,7 +33,7 @@ TEST(Normalizer, MapsEveryExecField) {
   ASSERT_TRUE(result.has_value()) << result.error().message;
   const NormalizedEvent& normalized = result.value();
   const ProcessEventV1& event = normalized.event;
-  EXPECT_EQ(event.schema_minor, 1U);
+  EXPECT_EQ(event.schema_minor, 2U);
   EXPECT_EQ(event.event_type, EventType::process_exec);
   EXPECT_EQ(event.source_kind, SourceKind::synthetic_fixture);
   EXPECT_EQ(event.collector_id, test::kCollector);
@@ -52,8 +52,11 @@ TEST(Normalizer, MapsEveryExecField) {
   EXPECT_EQ(event.cgroup_id, 4242U);
   EXPECT_FALSE(event.exit_code.has_value());
   EXPECT_EQ(event.synthetic_workload_id, "wl-synthetic-0001");
-  EXPECT_EQ(normalized.workload,
-            (WorkloadIdentity{"wl-synthetic-0001", ResolutionMethod::static_cgroup_map, true}));
+  WorkloadIdentity expected{"wl-synthetic-0001", ResolutionMethod::static_cgroup_map, true};
+  expected.attribution = AttributionMethod::configured_cgroup;
+  expected.confidence = Confidence::high;
+  expected.workload_class = WorkloadClass::synthetic_test;
+  EXPECT_EQ(normalized.workload, expected);
   EXPECT_EQ(normalized.config_version, "cfg-7");
   EXPECT_FALSE(normalized.time_uncertainty_ns.has_value());
 }
@@ -203,14 +206,16 @@ TEST(NormalizedEventJson, KeyOrderAndNulls) {
   ASSERT_TRUE(result.has_value());
   result.value().event.sequence = 9;
   EXPECT_EQ(to_json_line(result.value()),
-            R"({"schema":"agentforge.sensor.process_event","schema_version":"1.1",)"
+            R"({"schema":"agentforge.sensor.process_event","schema_version":"1.2",)"
             R"("event_type":"process_exit","source_kind":"synthetic_fixture",)"
             R"("collector_id":"synthetic-collector-0001",)"
             R"("boot_id":"00000000-0000-4000-8000-000000000001","stream_epoch":"3",)"
             R"("sequence":"9","monotonic_ns":"1900000000","observed_time_utc":null,)"
             R"("process":{"pid":4100,"start_time_ns":"1000000000","uid":1000,"comm":"syn-shell"},)"
             R"("parent":null,"cgroup_id":null,"exit_code":3,"synthetic_workload_id":null,)"
-            R"("workload":{"id":null,"resolution_method":"none"},"config_version":"cfg-7",)"
+            R"("workload":{"id":null,"resolution_method":"none","attribution_method":"unknown",)"
+            R"("confidence":"none","workload_class":null,"workspace_id":null,"run_id":null,)"
+            R"("container_id":null},"config_version":"cfg-7",)"
             R"("time_uncertainty_ns":null})");
 }
 

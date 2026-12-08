@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:sensor:network-event:v1",
   "title": "AgentForge sensor network event, contract v1.0 (draft)",
-  "description": "One TCP connection state transition of a socket that an in-scope process connected, as ForgeSensor observed it at the kernel's socket state change (Phase 1C). It is metadata only: addresses, ports, states and the owning process; no packet data, no payload, no TLS content, no DNS or HTTP data. Inbound connections, UDP and other socket types are not observed (see the coverage report); a missing network event is not proof that no traffic happened. Every field is present; null means unknown or not applicable, never a guess.",
+  "description": "One TCP connection state transition of a socket that an in-scope process connected, as ForgeSensor observed it at the kernel's socket state change (Phase 1C). It is metadata only: addresses, ports, states and the owning process; no packet data, no payload, no TLS content, no DNS or HTTP data. Inbound connections, UDP and other socket types are not observed (see the coverage report); a missing network event is not proof that no traffic happened. Every field is present; null means unknown or not applicable, never a guess. Phase 1D added optional workload attribution details (1.1).",
   "$comment": "Immutable once merged: a breaking change is a new file (network-event.v2.schema.json); each released minor is pinned in schemas/sensor/released/. 64-bit values are canonical decimal strings. The identity block (schema to time_uncertainty_ns) is that of the file event contract.",
   "type": "object",
   "required": [
@@ -321,6 +321,36 @@
           "description": "static_cgroup_map: looked up in the sensor configuration's cgroup-to-workload map. none: no method applied, so id is null.",
           "type": "string",
           "enum": ["static_cgroup_map", "none"]
+        },
+        "attribution_method": {
+          "description": "1.1: how the attribution was made. configured_cgroup: the cgroup ID or cgroup path is in the sensor's workload registry (confidence high). cgroup_path_pattern: a container ID was recognized in the cgroup path (confidence medium; no workload ID). proc_lookup: the cgroup path was read from /proc for the process, which may have moved since the event (confidence low). unknown: no method applied (confidence none). Absent in earlier records. Attribution is never used for authorization.",
+          "type": "string",
+          "enum": ["configured_cgroup", "cgroup_path_pattern", "proc_lookup", "unknown"]
+        },
+        "confidence": {
+          "description": "1.1: confidence in the attribution: high, medium, low or none (see attribution_method). Absent in earlier records.",
+          "type": "string",
+          "enum": ["high", "medium", "low", "none"]
+        },
+        "workload_class": {
+          "description": "1.1: class the workload registry declares: build_test (build and test workloads), deployed (deployed workloads) or synthetic_test (synthetic test workloads only). null when unknown or not declared. Absent in earlier records.",
+          "type": ["string", "null"],
+          "enum": ["build_test", "deployed", "synthetic_test", null]
+        },
+        "workspace_id": {
+          "description": "1.1: workspace the registry associates with the workload, or null when unknown. Absent in earlier records.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._-]{1,128}$"
+        },
+        "run_id": {
+          "description": "1.1: run the registry associates with the workload, or null when unknown. Absent in earlier records.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._-]{1,128}$"
+        },
+        "container_id": {
+          "description": "1.1: container ID (64 lowercase hexadecimal digits) recognized in the cgroup path of a common container runtime layout, or null when none was recognized. A hint for later mapping, never authorization. Absent in earlier records.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
         }
       },
       "allOf": [

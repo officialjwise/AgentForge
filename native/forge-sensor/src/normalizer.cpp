@@ -64,7 +64,9 @@ StaticWorkloadResolver::StaticWorkloadResolver(
     const std::vector<WorkloadMapping>& mappings,
     std::optional<std::vector<CgroupId>> cgroup_allowlist) {
   for (const auto& mapping : mappings) {
-    mappings_.emplace(mapping.cgroup, mapping);
+    if (mapping.cgroup.value != 0) {
+      mappings_.emplace(mapping.cgroup, mapping);
+    }
   }
   if (cgroup_allowlist.has_value()) {
     allowlist_.emplace(cgroup_allowlist->begin(), cgroup_allowlist->end());
@@ -83,8 +85,7 @@ Result<WorkloadIdentity> StaticWorkloadResolver::resolve(const ProcessKey& /*pro
   if (found == mappings_.end()) {
     return Result<WorkloadIdentity>::success(WorkloadIdentity::unknown());
   }
-  return Result<WorkloadIdentity>::success(WorkloadIdentity{
-      found->second.workload_id, ResolutionMethod::static_cgroup_map, found->second.synthetic});
+  return Result<WorkloadIdentity>::success(configured_identity(found->second));
 }
 
 ProcessNormalizer::ProcessNormalizer(const Clock& clock, WorkloadResolver& resolver,
@@ -108,7 +109,7 @@ Result<NormalizedEvent> ProcessNormalizer::normalize(const wire::ParsedEvent& pa
 
   NormalizedEvent normalized;
   ProcessEventV1& event = normalized.event;
-  event.schema_minor = 1;
+  event.schema_minor = 2;
   event.event_type = parsed.type;
   event.source_kind = context.source_kind;
   event.collector_id = std::string(context.collector_id);

@@ -215,6 +215,36 @@ TEST(LabCheck, AHealthLineOfAnOlderContractFails) {
   EXPECT_TRUE(failed_with(check_lab_run(inputs_for(run)), "health lines are contract 1.2"));
 }
 
+TEST(LabCheck, Phase1dMinorsPass) {
+  // Process contract 1.2 and health 1.3 (Phase 1D) are accepted next to the 1.1 and 1.2 runs.
+  Synthetic run = complete_run();
+  for (auto& record : run.events) {
+    record["schema_version"] = "1.2";
+    record["workload"] = {{"id", nullptr},
+                          {"resolution_method", "none"},
+                          {"attribution_method", "unknown"},
+                          {"confidence", "none"}};
+  }
+  run.health = json{{"schema_version", "1.3"},
+                    {"source_kind", "live_kernel"},
+                    {"state", "running"},
+                    {"degraded_reasons", json::array()},
+                    {"kernel_counters", {{"seen", "1"}}}}
+                   .dump() +
+               "\n";
+  const auto result = check_lab_run(inputs_for(run));
+  EXPECT_TRUE(result.ok());
+  for (const auto& failure : result.failed) {
+    ADD_FAILURE() << failure;
+  }
+}
+
+TEST(LabCheck, AnUnknownProcessMinorFails) {
+  Synthetic run = complete_run();
+  run.events.front()["schema_version"] = "1.3";
+  EXPECT_TRUE(failed_with(check_lab_run(inputs_for(run)), "every event is a contract 1.1 or 1.2"));
+}
+
 TEST(LabCheck, RemainingBpfDescriptorsFail) {
   Synthetic run = complete_run();
   run.summary["bpf_descriptors_after_stop"] = 3;

@@ -1,0 +1,10 @@
+{
+  "schema": "agentforge.sensor.workload_registry",
+  "schema_version": "1.0",
+  "workloads": [
+    {
+      "workload_id": "wl-a",
+      "synthetic": false
+    }
+  ]
+}

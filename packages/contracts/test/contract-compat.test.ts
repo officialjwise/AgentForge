@@ -37,12 +37,20 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "12abdd41f5d4516a3ac05e20e69c12cfa5eb41e1388a83b5d16b8f62a3c94aae",
   "sensor/released/process-event.v1.1.schema.json":
     "1289e47d350dc2c9852f1864bf84400e78569036a1ffb7e1f43ac0ae0e608dda",
+  "sensor/released/process-event.v1.2.schema.json":
+    "74ee20865a442210d4c0f4ac208a794b883657ae3b8b9a423dac26111053f6ec",
   "sensor/released/file-event.v1.0.schema.json":
     "341d848bbeba0ddeaa8b3271a51cb6ed7fd5cd338f76866572bfd17c3e2de352",
+  "sensor/released/file-event.v1.1.schema.json":
+    "dbfb9d558feb2a8d1b7f798a21bb34a519262f76f20d5d6b9d44b18b7cd7be15",
   "sensor/released/network-event.v1.0.schema.json":
     "fdea27fa7704b35b76503219baafe20de3d915b6cbfcde0b811070fa9045ad76",
+  "sensor/released/network-event.v1.1.schema.json":
+    "64714b224805cb62815c0b1ccee247ed4b7ef91af51985eca21d72f31708acda",
   "sensor/released/redaction-policy.v1.0.schema.json":
     "6ff75a415a95bf7ca3bf78f94044a8288df1a4c9a4c294e6d4e75e23b82912a7",
+  "sensor/released/workload-registry.v1.0.schema.json":
+    "8f812b2dccd338f50ea5532277eff440f27d6c6fd5a58a06e13fbfdddd5d0fba",
 };
 
 const schemasDir = fileURLToPath(new URL("../schemas", import.meta.url));
@@ -148,6 +156,7 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
       "sensor/network-event.v1",
       "sensor/process-event.v1",
       "sensor/redaction-policy.v1",
+      "sensor/workload-registry.v1",
     ]);
   });
 

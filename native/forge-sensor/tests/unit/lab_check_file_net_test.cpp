@@ -645,6 +645,35 @@ TEST(LabCheckFileNet, HealthMustBeContract12WithGroupCounters) {
   EXPECT_TRUE(failed_with(check_file_net_run(inputs_for(run)), "health carries the file"));
 }
 
+TEST(LabCheckFileNet, Phase1dMinorsPass) {
+  // Process 1.2, file and network 1.1 and health 1.3 (Phase 1D) are accepted, as are the
+  // Phase 1C minors.
+  Synthetic run = complete_run();
+  for (auto& record : run.events) {
+    const bool process = record.value("schema", "") == "agentforge.sensor.process_event";
+    record["schema_version"] = process ? "1.2" : "1.1";
+  }
+  std::string health;
+  for (const std::string state : {"running", "stopped"}) {
+    json line = health_line(state);
+    line["schema_version"] = "1.3";
+    health += line.dump() + "\n";
+  }
+  run.health = health;
+  expect_ok(check_file_net_run(inputs_for(run)));
+}
+
+TEST(LabCheckFileNet, AnUnknownFileMinorFails) {
+  Synthetic run = complete_run();
+  for (auto& record : run.events) {
+    if (record.value("schema", "") == "agentforge.sensor.file_event") {
+      record["schema_version"] = "1.2";
+      break;
+    }
+  }
+  EXPECT_TRUE(failed_with(check_file_net_run(inputs_for(run)), "every event is a live_kernel"));
+}
+
 TEST(LabCheckFileNet, AnIncompleteManifestFailsAndASkippedIpv6StepIsNoted) {
   Synthetic run = complete_run();
   run.manifest["done"] = false;

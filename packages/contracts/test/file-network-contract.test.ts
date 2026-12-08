@@ -98,7 +98,7 @@ describe("file event schema v1", () => {
     expect(fileSchema.properties["source_kind"]?.["enum"]).toEqual([...SOURCE_KINDS]);
     expect(Object.keys(fileSchema.properties)).toEqual([...FILE_EVENT_FIELDS]);
     expect(fileSchema.required).toEqual([...FILE_EVENT_FIELDS]);
-    expect(FILE_EVENT_SCHEMA_MINOR).toBe(0);
+    expect(FILE_EVENT_SCHEMA_MINOR).toBe(1);
   });
 
   it("has no field for file contents, arguments, a resolved path or a returned descriptor", () => {
@@ -232,7 +232,7 @@ describe("network event schema v1", () => {
       ...NETWORK_EVENT_OWN_FIELDS,
     ]);
     expect(networkSchema.required).toEqual(Object.keys(networkSchema.properties));
-    expect(NETWORK_EVENT_SCHEMA_MINOR).toBe(0);
+    expect(NETWORK_EVENT_SCHEMA_MINOR).toBe(1);
   });
 
   it("has no field for payloads, byte counts or host names", () => {

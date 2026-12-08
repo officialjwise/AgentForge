@@ -17,8 +17,8 @@ namespace agentforge::sensor {
 inline constexpr std::string_view kFileEventSchemaId = "agentforge.sensor.file_event";
 inline constexpr std::string_view kNetworkEventSchemaId = "agentforge.sensor.network_event";
 /// Version both Phase 1C contracts are written at.
-inline constexpr std::string_view kFileEventSchemaVersion = "1.0";
-inline constexpr std::string_view kNetworkEventSchemaVersion = "1.0";
+inline constexpr std::string_view kFileEventSchemaVersion = "1.1";
+inline constexpr std::string_view kNetworkEventSchemaVersion = "1.1";
 /// The only path semantics Phase 1C records: the text a system call was given, not resolved
 /// against a directory descriptor, symbolic links or the mount table.
 inline constexpr std::string_view kPathResolutionUnresolved = "unresolved_requested";
@@ -97,7 +97,7 @@ struct NetworkDetail {
 /// parent and exit_code mean nothing and are not written.
 /// std::nullopt always means unknown and is written as an explicit null.
 struct NormalizedEvent {
-  /// The 1.0 fields. event.schema_minor is 1 for every normalized event.
+  /// The 1.0 fields. event.schema_minor is 2 for every normalized process event.
   ProcessEventV1 event;
   /// 1.1: the workload the event is attributed to, and how.
   WorkloadIdentity workload;
