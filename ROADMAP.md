@@ -101,7 +101,7 @@ Dependency refinements in words:
 | 14 | 3, 9, 11, 12, 13 | 14A can start after 11A. |
 | 9C (extension) | Phase 4 gate, 3C, 6B, 9A, 9B; 1D, 2B, 2C for sensor and evidence; 6C, 6E for workspaces and previews; 10A for dashboards | Slice 9C-1 needs no cloud. 9C does not block the Phase 9 gate, Phase 10 or any later backbone phase; it emits metrics that 10A accepts, so there is no cycle. A simulator cannot verify tenant isolation. Managed execution joins the Phase 13 pilot only if the 9C gate is verified. |
 | 11C | 11A, 3C | The console shows only what the 3C API and the existing operator interfaces provide. Phase 13 hardens and verifies the administration plane; it does not build it. |
-| DF-1 (milestone) | Phase 6 gate | Controlled internal use in an ordinary tenant with no bypass; placement, credentials and budget are owner decisions (OD-31). |
+| DF-1 (optional milestone) | Phase 6 gate | Controlled internal use in an ordinary tenant with no bypass; optional and blocks no phase, pilot or release (DEC-1D-03); credentials and budget are owner decisions (OD-31). |
 
 ## 3. Phases, prompts and status
 
@@ -179,7 +179,7 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 6D | ForgeTest | [prompts/06d-forgetest-runner.md](prompts/06d-forgetest-runner.md) | Planned |
 | 6E | ForgeBrowser headless slice and web tools | [prompts/06e-forgebrowser-web-tools.md](prompts/06e-forgebrowser-web-tools.md) | Planned |
 | 6F | CLI alpha and end-to-end issue to PR | [prompts/06f-cli-alpha-end-to-end.md](prompts/06f-cli-alpha-end-to-end.md) | Planned |
-| DF-1 | Milestone: controlled internal dogfooding, after the Phase 6 gate | [prompts/06-forgecore-ai-agents.md](prompts/06-forgecore-ai-agents.md) | Planned (OD-31) |
+| DF-1 | Optional milestone: controlled internal dogfooding, after the Phase 6 gate (DEC-1D-03) | [prompts/06-forgecore-ai-agents.md](prompts/06-forgecore-ai-agents.md) | Planned (OD-31) |
 | 7A | ForgeArtifacts: versioned artifacts and approvals | [prompts/07a-forgeartifacts.md](prompts/07a-forgeartifacts.md) | Planned |
 | 7B | Specialized agents with separate permissions | [prompts/07b-specialized-agents.md](prompts/07b-specialized-agents.md) | Planned |
 | 7C | Safe previews, wireframes, responsive validation | [prompts/07c-design-preview-validation.md](prompts/07c-design-preview-validation.md) | Planned |
@@ -203,7 +203,7 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 14D | Signed downloads, release channels, updates | [prompts/14d-download-release-distribution.md](prompts/14d-download-release-distribution.md) | Planned |
 | 14E | End-to-end commercial launch readiness | [prompts/14e-commercial-launch-readiness.md](prompts/14e-commercial-launch-readiness.md) | Planned |
 
-Subphases within a phase run in the order listed unless the phase overview prompt states otherwise. 9C is an extension with its own gate and DF-1 is a milestone; neither is part of a backbone phase gate ([prompts/PHASE-INDEX.md](prompts/PHASE-INDEX.md) section 6.1).
+Subphases within a phase run in the order listed unless the phase overview prompt states otherwise. 9C is an extension with its own gate and DF-1 is an optional milestone (DEC-1D-03); neither is part of a backbone phase gate ([prompts/PHASE-INDEX.md](prompts/PHASE-INDEX.md) section 6.1).
 
 ## 6. Environment needs by phase
 

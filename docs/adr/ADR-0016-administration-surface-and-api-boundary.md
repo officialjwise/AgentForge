@@ -34,7 +34,7 @@ Accepted by the owner on 2026-12-08 (DEC-PAM-38). Each numbered decision is with
 | Decision | Owner decision |
 |---|---|
 | 1, 2 | DEC-PAM-02 (separate application, origin, staff realm, sessions, token audience, restricted exposure, independent release; no reliance on an IP allowlist alone) |
-| 3, 4, 7 | DEC-PAM-03 (one codebase, two independently deployable entry points with distinct process identities, database roles, token audiences, network policies and secret access; the existing NestJS, Fastify, TypeScript, PostgreSQL and OpenAPI stack) |
+| 3, 4, 7 | DEC-PAM-03 (one codebase, two independently deployable entry points with distinct process identities, database roles, token audiences, network policies and secret access; the existing NestJS, Fastify, TypeScript, PostgreSQL and OpenAPI stack). The owner confirmed on 2026-12-08 that decision 7 (a separate OpenAPI document and client) is within DEC-PAM-03 and adds no decision of its own (DEC-1D-02) |
 | 5, 6 | DEC-PAM-03 and DEC-PAM-08 (database privileges and typed operator ports as the means of no standing access) |
 | 8, 9 | DEC-PAM-09 and DEC-PAM-10 (API first in 3C, console in 11C, Phase 13 M9 as hardening and verification) |
 
