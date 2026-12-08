@@ -6,7 +6,7 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
-### Phase 1C: ForgeSensor file and network metadata (2026-12-08, live-validated; PR #11)
+### Phase 1C: ForgeSensor file and network metadata (2026-12-08, live-validated; PR #11, merge `eb0289d`)
 
 File open, unlink and rename metadata and outbound TCP connection metadata for allowlisted
 cgroups, with a path redaction policy and a coverage report. Built and tested without privileges
