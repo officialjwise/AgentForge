@@ -1,0 +1,10 @@
+PASS summary schema
+PASS no BPF descriptor left in the loader after stop
+PASS privacy markers were supplied
+PASS no argv or environment marker in any output
+PASS a required hook failure fails the start closed
+PASS the failed required hook is reported
+PASS no event at all after a failed start (no synthetic substitution)
+PASS health lines are contract 1.1 and labeled live_kernel
+PASS health reports the failed start
+LAB CHECK PASSED (9 passed, 0 failed, mode attach-required)

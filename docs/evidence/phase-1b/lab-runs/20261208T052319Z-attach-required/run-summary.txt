@@ -1,0 +1,15 @@
+mode=attach-required
+result=PASS
+commit=8e0857acef6a781cd7f10458af64acf6425ae1eb
+uncommitted_paths=0
+utc=20261208T052319Z
+host=agentforge-lab
+architecture=aarch64
+kernel=6.8.0-155-generic
+workload_runs=5
+loader_exit=4 expected=4
+checker_exit=0
+detach before: af_programs=0 af_maps=0 links=1
+detach after:  af_programs=0 af_maps=0 links=1
+detach_ok=1
+{"stop_reason":null,"source_kind":null,"effective_capabilities":null,"kernel_counters":null,"kernel_seq_gaps":null,"undelivered_at_stop":null,"last_sequence":null,"final_state":null,"degraded_reasons":null,"reconciliation":null,"bpf_descriptors_after_stop":0}

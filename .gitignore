@@ -59,6 +59,8 @@ __pycache__/
 
 # Logs
 *.log
+# Loader output of the Phase 1B lab runs is part of the checksummed evidence record (SHA256SUMS).
+!docs/evidence/phase-1b/lab-runs/*/loader.log
 npm-debug.log*
 pnpm-debug.log*
 

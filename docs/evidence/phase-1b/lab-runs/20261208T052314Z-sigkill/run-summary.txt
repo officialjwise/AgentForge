@@ -1,0 +1,14 @@
+mode=sigkill
+result=PASS
+commit=8e0857acef6a781cd7f10458af64acf6425ae1eb
+uncommitted_paths=0
+utc=20261208T052314Z
+host=agentforge-lab
+architecture=aarch64
+kernel=6.8.0-155-generic
+workload_runs=5
+loader_exit=137 expected=137
+checker_exit=0
+detach before: af_programs=0 af_maps=0 links=1
+detach after:  af_programs=0 af_maps=0 links=1
+detach_ok=1

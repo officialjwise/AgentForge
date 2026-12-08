@@ -442,6 +442,8 @@ ssh -t agentforge-lab 'cd ~/src/AgentForge && bash native/forge-sensor/tests/lab
 
 Two-terminal owner demonstration (`--format pretty`): see [DEVELOPMENT.md](../../DEVELOPMENT.md) section 9.8. It is recorded separately from the automated runs.
 
+**Results recorded (2026-12-08).** All six modes PASS at commit `8e0857a` on `6.8.0-155-generic` `aarch64` (loader exits 0, 0, 0, 137, 0 and 4 as expected; detach check clean after each), and the owner demonstration at `070ffd5` PASS. Counters, run directories and checksums: [Phase 1B evidence](../evidence/phase-1b/README.md) sections 6 and 7. The first line of every start's health stream is `starting` with `hook_unavailable` (hooks `not_attempted` before attachment); the UTC bound printed with each event follows the kernel's `adjtimex` maximum error and grows between time-daemon polls (evidence section 7).
+
 Troubleshooting verifier errors: `forge_sensor_smoke` prints the bounded libbpf log (warnings and the verifier log, at most 16 KiB) when the start fails. A verifier rejection is a start failure (exit 4), never a partial start.
 
 ### 11.5 Result categories reported separately

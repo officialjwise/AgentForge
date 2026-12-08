@@ -351,7 +351,7 @@ sudo -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
   --workload-id owner-demo --format pretty --duration-s 600
 ```
 
-The header shows the host, kernel, architecture, boot ID, `source=live_kernel`, the effective capabilities (`cap_perfmon,cap_bpf`), the cgroup allowlist and both hooks `attached`.
+The first lines are the loader's identity (`uid=1000 euid=1000 effective capabilities: cap_perfmon,cap_bpf`) and two health lines: `state=starting degraded:hook_unavailable`, because the hooks are `not_attempted` until they attach (Phase 1A health rule; see `native/forge-sensor/README.md`), then `state=running` with no degraded reason. The header follows: host, kernel, architecture, boot ID, `source=live_kernel`, the effective capabilities, the cgroup allowlist and both hooks `attached`. The `(+/-...us)` after each UTC time is the UTC mapping bound from the kernel's `adjtimex` maximum error; on the lab guest it is tens to hundreds of milliseconds and grows by about 0.5 ms per second between clock corrections. Order events by sequence and `mono_ns`, not by UTC.
 
 **Terminal 2:** run ordinary commands, for example `ls /`, `id`, `date`, `sleep 2`, `sh -c 'exit 7'`, `bash -c 'true; false'`, `/bin/true`. Each external command produces an `EXEC` line and an `EXIT` line in terminal 1 with `[live_kernel]`, a sequence number (`#n`, contiguous), the PID, the parent PID (your shell), UID, command name, the cgroup ID, the process start time and `mono_ns`, a UTC time with its uncertainty, and for exits the decoded status (`exited(7)` for `sh -c 'exit 7'`). Shell builtins (`echo`, `cd`) start no process and show nothing. Commands in terminal 1 or any other shell are outside the allowlist and never appear; the kernel only counts them as filtered.
 

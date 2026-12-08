@@ -1,0 +1,1 @@
+sigkill mode: no summary by design; verified by exit status, detach check and marker scan

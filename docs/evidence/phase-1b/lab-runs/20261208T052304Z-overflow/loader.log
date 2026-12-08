@@ -1,0 +1,6 @@
+forge_sensor_smoke: uid=1000 euid=1000 effective capabilities: cap_perfmon,cap_bpf
+forge_sensor_smoke: attached; collecting for at most 20 s
+forge_sensor_smoke: stopped (SIGINT); hooks detached; BPF descriptors left in this process: 0
+  kernel: seen=159 filtered=32 thread_exits_ignored=0 emitted=19 rb_reserve_failed=108 read_errors=0
+  userspace: received=19 sequenced=19 sink_accepted=19 kernel_seq_gaps=3 undelivered_at_stop=0 last_sequence=19
+  reconciliation: kernel=ok kernel_to_userspace=ok pipeline=ok

@@ -24,12 +24,17 @@ Added
   `tools/forge_sensor_lab_check` checks a lab run against its expectations.
 - Lab scripts: `scripts/lab/probe-ebpf-features.sh` and `native/forge-sensor/tests/lab/`
   (workload, control workload, expectations, harness with smoke, overflow, signal, kill and
-  attach-failure modes). Each refuses another host, root and a non-terminal, and prints every
-  `sudo` command before running it.
+  attach-failure modes). Both refuse another host and root, and print every `sudo` command
+  before running it; the harness also refuses a non-interactive terminal. The probe reports
+  tracing helpers as `not_probeable` with a labeled `raw_tracepoint` proxy, and `--from-file`
+  classifies a saved probe output without sudo (REC-1B-07; tests in
+  `scripts/tests/probe-ebpf-features.test.sh`).
 - Contracts: capability report 1.0 (pinned snapshot); health 1.1 with optional `kernel_counters`.
 - ADR-0014 (privilege model: `CAP_BPF` and `CAP_PERFMON` through `sudo setpriv`, BTF
   tracepoints); threat model 0.5 section 10B; the ADR-0007 sequence addendum accepted
-  (DEC-1B-01); decisions DEC-1B-01 to DEC-1B-12.
+  (DEC-1B-01); decisions DEC-1B-01 to DEC-1B-13, REC-1B-01 to REC-1B-07.
+- Evidence: `docs/evidence/phase-1b/` (run records with checksums, owner demonstration
+  transcript).
 - CI job `native-ebpf-compile` (x86-64, non-privileged): generates `vmlinux.h` from the runner
   kernel, builds the BPF objects and the loader with Clang 18 and `-Werror`, runs the non-live
   tests and clang-tidy on the Linux layer.
@@ -42,6 +47,19 @@ Changed
 - `native-lint` lints the Linux layer through `native-ebpf-compile`; ShellCheck covers the lab
   scripts.
 - Phase index: 0B and 1A Verified (owner-accepted, DEC-1B-05).
+- Support matrix (`environment-matrix.md` 3.2, ADR-0008): Linux `aarch64` kernel
+  `6.8.0-155-generic` validated for the process hooks; x86-64 compile-only, live BLOCKED.
+
+Verified (2026-12-08, `agentforge-lab`, Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`)
+
+- Six automated live runs at `8e0857a`, privileged steps typed by the owner: smoke, overflow,
+  SIGTERM, SIGKILL, optional and required attach failure all PASS; counters reconcile; no
+  `af_` program, map or link left after any run.
+- Owner-operated two-terminal demonstration at `070ffd5`: 18 live events for 9 processes, zero
+  loss and gaps, clean detach (DEC-1B-13).
+- Builds: lab GCC 13, Clang 18 and ASan/UBSan 193 of 193; CI x86-64 compile-only 193 of 193;
+  Mac portable 177 of 177.
+- Not verified: x86-64 live (BLOCKED, OD-05).
 
 ### Website back-port: Film V2 (2026-12-07)
 
