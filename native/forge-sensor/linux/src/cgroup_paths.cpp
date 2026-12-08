@@ -28,6 +28,46 @@ std::optional<std::uint64_t> inode_of(const std::filesystem::path& path) noexcep
   return static_cast<std::uint64_t>(info.st_ino);
 }
 
+struct PendingDirectory {
+  std::filesystem::path path;
+  std::string relative;
+  std::size_t depth;
+};
+
+// Appends the subdirectories of `parent` to `stack`. Symbolic links, other file types and paths
+// longer than the index bound are skipped; an unreadable directory adds nothing. Stops once the
+// stack holds more than `max_entries`, because the visit bound ends the walk before those are
+// reached.
+void push_children(const PendingDirectory& parent, std::size_t max_entries,
+                   std::vector<PendingDirectory>& stack) {
+  std::error_code error;
+  std::filesystem::directory_iterator entries(parent.path, error);
+  if (error) {
+    return;
+  }
+  for (const auto end = std::filesystem::directory_iterator{}; entries != end;
+       entries.increment(error)) {
+    if (error) {
+      return;
+    }
+    const auto& entry = *entries;
+    std::error_code status_error;
+    if (entry.is_symlink(status_error) || !entry.is_directory(status_error)) {
+      continue;
+    }
+    std::string relative = parent.relative == "/" ? std::string{} : parent.relative;
+    relative += '/';
+    relative += entry.path().filename().string();
+    if (relative.size() > kMaxIndexedPathBytes) {
+      continue;
+    }
+    stack.push_back(PendingDirectory{entry.path(), std::move(relative), parent.depth + 1});
+    if (stack.size() > max_entries) {
+      return;
+    }
+  }
+}
+
 }  // namespace
 
 SysfsCgroupDirectory::SysfsCgroupDirectory(SysfsCgroupDirectoryOptions options)
@@ -54,16 +94,11 @@ std::optional<std::string> SysfsCgroupDirectory::path_of(CgroupId cgroup) {
 void SysfsCgroupDirectory::walk() {
   ++walks_;
   index_.clear();
-  struct Pending {
-    std::filesystem::path path;
-    std::string relative;
-    std::size_t depth;
-  };
-  std::vector<Pending> stack;
-  stack.push_back(Pending{options_.root, "/", 0});
+  std::vector<PendingDirectory> stack;
+  stack.push_back(PendingDirectory{options_.root, "/", 0});
   std::size_t visited = 0;
   while (!stack.empty()) {
-    Pending current = std::move(stack.back());
+    PendingDirectory current = std::move(stack.back());
     stack.pop_back();
     if (visited >= options_.max_entries) {
       ++truncated_walks_;
@@ -73,34 +108,8 @@ void SysfsCgroupDirectory::walk() {
     if (const auto inode = inode_of(current.path)) {
       index_.insert_or_assign(*inode, current.relative);
     }
-    if (current.depth >= options_.max_depth) {
-      continue;
-    }
-    std::error_code error;
-    std::filesystem::directory_iterator entries(current.path, error);
-    if (error) {
-      continue;
-    }
-    for (const auto end = std::filesystem::directory_iterator{}; entries != end;
-         entries.increment(error)) {
-      if (error) {
-        break;
-      }
-      const auto& entry = *entries;
-      std::error_code status_error;
-      if (entry.is_symlink(status_error) || !entry.is_directory(status_error)) {
-        continue;
-      }
-      std::string relative = current.relative == "/" ? std::string{} : current.relative;
-      relative += '/';
-      relative += entry.path().filename().string();
-      if (relative.size() > kMaxIndexedPathBytes) {
-        continue;
-      }
-      stack.push_back(Pending{entry.path(), std::move(relative), current.depth + 1});
-      if (stack.size() > options_.max_entries) {
-        break;  // the visit bound ends the walk before these are reached
-      }
+    if (current.depth < options_.max_depth) {
+      push_children(current, options_.max_entries, stack);
     }
   }
 }
