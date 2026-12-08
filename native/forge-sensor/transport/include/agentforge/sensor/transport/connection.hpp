@@ -4,7 +4,8 @@
 // authenticated at both ends. In production it is a TLS 1.3 connection with mutual authentication
 // over TCP (agentforge::sensor::tls); in tests, the in-memory pair of transport/testing/.
 //
-// Every call is bounded by its timeout and never blocks longer. Errors are typed; their messages
+// Every call is bounded: by its own timeout, and accept() also by the handshake bound of the
+// implementation (see accept()). Errors are typed; their messages
 // are diagnostics for logs, not a contract, and never contain payload bytes or key material. The
 // protocol layer (frames, messages, sessions) is written against these interfaces only, so the
 // sender and receiver sessions are tested without sockets and the TLS layer without sessions.
@@ -111,8 +112,10 @@ class Listener {
   Listener& operator=(Listener&&) = delete;
 
   /// Waits at most `timeout` for one connection and completes its handshake. Returns nullptr when
-  /// the timeout passed with no connection waiting. A peer that fails the handshake is reported
-  /// as an error (`tls` or `identity`); the listener stays usable.
+  /// the timeout passed with no connection waiting. The handshake of a connection that arrived is
+  /// bounded separately by the implementation (the TLS listener's handshake_timeout), so one call
+  /// can take up to `timeout` plus that bound. A peer that fails the handshake is reported as an
+  /// error (`tls` or `identity`); the listener stays usable.
   [[nodiscard]] virtual Result<std::unique_ptr<Connection>, ConnectionError> accept(
       std::chrono::milliseconds timeout) = 0;
 

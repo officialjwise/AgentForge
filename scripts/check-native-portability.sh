@@ -8,6 +8,7 @@
 # native/forge-sensor/spool/posix/ (Phase 1D): the spool's file-system adapter needs open(2) flags,
 # fsync(2), rename(2) and directory fsync for crash safety, which no standard C++ header offers. It
 # is one source behind the SpoolFileSystem interface; the spool logic and its tests stay portable.
+# So is native/forge-sensor/tls/ (Phase 1D): TLS over TCP needs POSIX sockets and poll(2).
 #
 #   scripts/check-native-portability.sh [repository-root]
 #
@@ -30,6 +31,8 @@ while IFS= read -r -d '' file; do
     native/forge-sensor/ebpf/* | native/forge-sensor/linux/*) continue ;;
     # POSIX file-system adapter of the spool (see the header comment); POSIX, not Linux-only.
     native/forge-sensor/spool/posix/*) continue ;;
+    # TLS connections over POSIX sockets (see the header comment); POSIX, not Linux-only.
+    native/forge-sensor/tls/*) continue ;;
   esac
   if matches="$(grep -nE "${pattern}" "${root}/${file}")"; then
     while IFS= read -r line; do
