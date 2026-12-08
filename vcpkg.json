@@ -5,17 +5,11 @@
   "description": "Native dependencies of AgentForge. GoogleTest for tests and nlohmann-json for fixture and configuration parsing (Phase 0B); Google Benchmark behind the 'benchmarks' feature (Phase 1A, enabled by AGENTFORGE_BUILD_BENCHMARKS); OpenSSL for the sensor transport (TLS 1.3) and spool encryption (Phase 1D, ADR-0023). Later-phase dependencies are added by the phase that needs them.",
   "supports": "!windows",
   "builtin-baseline": "20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31",
-  "dependencies": [
-    "gtest",
-    "nlohmann-json",
-    "openssl"
-  ],
+  "dependencies": ["gtest", "nlohmann-json", "openssl"],
   "features": {
     "benchmarks": {
       "description": "Google Benchmark microbenchmarks (AGENTFORGE_BUILD_BENCHMARKS=ON)",
-      "dependencies": [
-        "benchmark"
-      ]
+      "dependencies": ["benchmark"]
     }
   }
 }
