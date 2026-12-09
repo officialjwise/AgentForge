@@ -124,11 +124,26 @@ inline void check_markers(Checker& check, const std::vector<std::string>& marker
 /// 1.1 write every member).
 [[nodiscard]] bool workload_is_configured(const json& workload, std::string_view workload_id);
 
+/// What a Phase 1D delivery run's stream may report as lost.
+enum class LossExpectation : std::uint8_t {
+  /// No loss at any stage: no loss_marker record, zero loss in every heartbeat and in sensor_stop,
+  /// and no loss marker for the stream in the export report.
+  none,
+  /// Loss is expected and checked elsewhere (the overflow runs): not checked here.
+  any,
+  /// The spool dropped records (a spool-full run): every loss marker and loss_marker record is the
+  /// spool's, the markers cover exactly the loader's spool loss, heartbeats and sensor_stop report
+  /// zero loss at every other stage, and sensor_stop reports the loader's spool loss. Needs the
+  /// export report.
+  spool,
+};
+
 /// Phase 1D delivery runs (lab_check_delivery.cpp): checks the lifecycle records the test receiver
-/// stored for the run's stream, and that they and the data events (`data_sequences`) together
-/// number 1..n, n being the loader's last sequence. With `expect_no_loss`, no record may report a
-/// loss at any stage.
+/// stored for the run's stream, and that they, the data events (`data_sequences`) and, with the
+/// export report, the sequences its loss markers cover together number 1..n, n being the loader's
+/// last sequence; then checks what the stream reports as lost against `loss`.
 void check_lifecycle_stream(Checker& check, const json& summary, std::string_view lifecycle_text,
-                            std::vector<std::uint64_t> data_sequences, bool expect_no_loss);
+                            const std::optional<std::string>& export_report_text,
+                            std::vector<std::uint64_t> data_sequences, LossExpectation loss);
 
 }  // namespace agentforge::sensor::lab::detail

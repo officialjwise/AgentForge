@@ -358,8 +358,10 @@ void check_delivered(Checker& check, const Run& run, bool events_parse,
                "(process 1.1 or 1.2, file and network 1.0 or 1.1)");
   if (inputs.lifecycle_text.has_value()) {
     check.expect(increasing, "events are stored in increasing sequence order");
-    detail::check_lifecycle_stream(check, run.summary, *inputs.lifecycle_text, std::move(sequences),
-                                   inputs.mode != FileNetMode::overflow);
+    detail::check_lifecycle_stream(
+        check, run.summary, *inputs.lifecycle_text, inputs.export_report_text, std::move(sequences),
+        inputs.mode == FileNetMode::overflow ? detail::LossExpectation::any
+                                             : detail::LossExpectation::none);
   } else {
     check.expect(contiguous, "one sequence numbers process, file and network events 1..n");
   }

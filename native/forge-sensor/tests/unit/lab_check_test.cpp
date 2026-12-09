@@ -4,7 +4,9 @@
 #include "lab_check.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -485,6 +487,224 @@ TEST(LabCheckDelivery, ADetachedProcessHookAtStartFails) {
   delivery.lifecycle[0]["hooks"][1]["status"] = "failed";
   EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)),
                           "sensor_start reports both process hooks attached"));
+}
+
+// ---- Phase 1D spool-full runs: the export report's loss markers and the expected spool loss. ----
+
+constexpr std::uint64_t kSpoolLost = 4;
+
+json marker(std::uint64_t from, std::uint64_t to, const std::string& stage = "spool",
+            const std::string& epoch = "3") {
+  return json{{"boot_id", kBoot},
+              {"stream_epoch", epoch},
+              {"from_sequence", std::to_string(from)},
+              {"to_sequence", std::to_string(to)},
+              {"stage", stage},
+              {"reason", stage == "spool" ? "spool_budget" : "pipeline_loss"}};
+}
+
+// The export report's loss markers (forge-sensor-receiver-export --report-out).
+json export_report(const std::vector<json>& listed, bool truncated = false) {
+  return json{
+      {"format", "agentforge.sensor.receiver_export"},
+      {"loss_markers", {{"count", listed.size()}, {"listed", listed}, {"truncated", truncated}}}};
+}
+
+json loss_marker_record(std::uint64_t seq, std::uint64_t count,
+                        const std::string& stage = "spool") {
+  json record = lifecycle(seq, "loss_marker");
+  record["loss_marker"] = {{"stage", stage},
+                           {"from_sequence", nullptr},
+                           {"to_sequence", nullptr},
+                           {"count", std::to_string(count)},
+                           {"reason", stage + "_loss"}};
+  return record;
+}
+
+json with_spool_loss(json record, std::uint64_t lost) {
+  record["loss"]["spool"] = std::to_string(lost);
+  return record;
+}
+
+struct SpoolFullRun {
+  DeliveryRun delivery;
+  json report;
+};
+
+// A run as the lab's --spool-full stores it: every workload event delivered; then, while the
+// receiver was down, the spool dropped four records (heartbeats and the loss_marker records before
+// them); once it had room again, a loss_marker record, a heartbeat and sensor_stop report the loss.
+SpoolFullRun spool_full_run() {
+  SpoolFullRun run;
+  run.delivery = delivery_run();
+  std::vector<json>& records = run.delivery.lifecycle;
+  records.pop_back();  // sensor_stop comes after the loss
+  std::uint64_t seq = records.size() + run.delivery.run.events.size();
+  const std::uint64_t from = seq + 1;
+  seq += kSpoolLost;
+  run.report = export_report({marker(from, seq)});
+  records.push_back(loss_marker_record(++seq, kSpoolLost));
+  records.push_back(with_spool_loss(lifecycle(++seq, "heartbeat"), kSpoolLost));
+  records.push_back(with_spool_loss(lifecycle(++seq, "sensor_stop"), kSpoolLost));
+  json& summary = run.delivery.run.summary;
+  summary["last_sequence"] = std::to_string(seq);
+  summary["delivery"]["stream"]["last_sequence"] = seq;
+  summary["delivery"]["spool_loss"] = kSpoolLost;
+  return run;
+}
+
+LabInputs spool_full_inputs(const SpoolFullRun& run) {
+  LabInputs inputs = delivery_inputs(run.delivery);
+  inputs.export_report_text = run.report.dump();
+  inputs.expect_spool_loss = true;
+  return inputs;
+}
+
+bool passed(const LabCheckResult& result, const std::string& name) {
+  return std::find(result.passed.begin(), result.passed.end(), name) != result.passed.end();
+}
+
+TEST(LabCheckSpoolFull, ASpoolFullRunPassesWithTheExportReport) {
+  const auto result = check_lab_run(spool_full_inputs(spool_full_run()));
+  EXPECT_TRUE(result.ok());
+  for (const auto& failure : result.failed) {
+    ADD_FAILURE() << failure;
+  }
+  EXPECT_TRUE(passed(result,
+                     "data events, lifecycle records and loss-marked sequences together number "
+                     "1..n without gaps or repeats"));
+  EXPECT_TRUE(
+      passed(result, "the export report lists every loss marker of the stream, well formed"));
+  EXPECT_TRUE(passed(result, "the stream's loss markers are the spool's"));
+  EXPECT_TRUE(passed(
+      result, "the spool's markers cover exactly the records the loader reports lost there"));
+  EXPECT_TRUE(passed(result, "sensor_stop reports the loader's spool loss"));
+}
+
+TEST(LabCheckSpoolFull, WithoutTheExportReportTheLossIsAGapAndFails) {
+  const SpoolFullRun run = spool_full_run();
+  LabInputs inputs = spool_full_inputs(run);
+  inputs.export_report_text.reset();
+  auto result = check_lab_run(inputs);
+  EXPECT_TRUE(failed_with(result, "data events and lifecycle records together number 1..n"));
+  EXPECT_TRUE(failed_with(result, "the spool's loss is checked against the export report"));
+  // Nor does the run pass as a run without loss.
+  inputs.expect_spool_loss = false;
+  result = check_lab_run(inputs);
+  EXPECT_TRUE(failed_with(result, "no loss marker in the stream"));
+  EXPECT_TRUE(failed_with(result, "every heartbeat and the sensor_stop report zero loss"));
+  inputs.export_report_text = run.report.dump();
+  EXPECT_TRUE(
+      failed_with(check_lab_run(inputs), "the export report lists no loss marker for the stream"));
+}
+
+TEST(LabCheckSpoolFull, ALossAtAnotherStageFails) {
+  SpoolFullRun run = spool_full_run();
+  run.report["loss_markers"]["listed"][0]["stage"] = "pipeline";
+  auto result = check_lab_run(spool_full_inputs(run));
+  EXPECT_TRUE(failed_with(result, "the stream's loss markers are the spool's"));
+  EXPECT_TRUE(failed_with(result, "the spool's markers cover exactly"));
+
+  run = spool_full_run();
+  const std::size_t marker_index = run.delivery.lifecycle.size() - 3;
+  run.delivery.lifecycle[marker_index]["loss_marker"]["stage"] = "pipeline";
+  EXPECT_TRUE(failed_with(check_lab_run(spool_full_inputs(run)),
+                          "the stream reports the loss in loss_marker records, every one of the "
+                          "spool stage"));
+
+  run = spool_full_run();
+  run.delivery.lifecycle[run.delivery.lifecycle.size() - 2]["loss"]["transport"] = "1";
+  EXPECT_TRUE(failed_with(check_lab_run(spool_full_inputs(run)),
+                          "every heartbeat and the sensor_stop report zero loss at every stage but "
+                          "the spool"));
+}
+
+TEST(LabCheckSpoolFull, TheSpoolLossMustBeMarkedAndReportedExactly) {
+  SpoolFullRun run = spool_full_run();
+  run.delivery.run.summary["delivery"]["spool_loss"] = kSpoolLost + 1;
+  auto result = check_lab_run(spool_full_inputs(run));
+  EXPECT_TRUE(failed_with(result, "the spool's markers cover exactly"));
+  EXPECT_TRUE(failed_with(result, "sensor_stop reports the loader's spool loss"));
+
+  run = spool_full_run();
+  run.delivery.lifecycle.back()["loss"]["spool"] = "3";
+  EXPECT_TRUE(failed_with(check_lab_run(spool_full_inputs(run)),
+                          "sensor_stop reports the loader's spool loss"));
+
+  // The loss reported only in heartbeats, never in a loss_marker record.
+  run = spool_full_run();
+  json& reported = run.delivery.lifecycle[run.delivery.lifecycle.size() - 3];
+  reported = with_spool_loss(
+      lifecycle(std::stoull(reported["sequence"].get<std::string>()), "heartbeat"), kSpoolLost);
+  EXPECT_TRUE(failed_with(check_lab_run(spool_full_inputs(run)),
+                          "the stream reports the loss in loss_marker records"));
+
+  // A spool-full run in which nothing was lost.
+  DeliveryRun delivery = delivery_run();
+  delivery.run.summary["delivery"]["spool_loss"] = 0;
+  LabInputs inputs = delivery_inputs(delivery);
+  inputs.export_report_text = export_report({}).dump();
+  inputs.expect_spool_loss = true;
+  result = check_lab_run(inputs);
+  EXPECT_TRUE(failed_with(result, "the stream's loss markers are the spool's"));
+  EXPECT_TRUE(failed_with(result, "sensor_stop reports the loader's spool loss"));
+}
+
+TEST(LabCheckSpoolFull, TheExportReportMustListEveryMarkerWellFormed) {
+  SpoolFullRun run = spool_full_run();
+  run.report["loss_markers"]["truncated"] = true;
+  EXPECT_TRUE(failed_with(check_lab_run(spool_full_inputs(run)),
+                          "the export report lists every loss marker of the stream, well formed"));
+
+  run = spool_full_run();
+  json& listed = run.report["loss_markers"]["listed"][0];
+  listed["to_sequence"] =
+      std::to_string(std::stoull(listed["from_sequence"].get<std::string>()) - 1);
+  auto result = check_lab_run(spool_full_inputs(run));
+  EXPECT_TRUE(failed_with(result, "the export report lists every loss marker"));
+  EXPECT_TRUE(failed_with(result, "data events, lifecycle records and loss-marked sequences"));
+
+  run = spool_full_run();
+  run.report = json{{"loss_markers", "not an object"}};
+  EXPECT_TRUE(failed_with(check_lab_run(spool_full_inputs(run)),
+                          "the export report lists every loss marker"));
+  LabInputs inputs = spool_full_inputs(spool_full_run());
+  inputs.export_report_text = "{not json";
+  EXPECT_TRUE(failed_with(check_lab_run(inputs), "the export report lists every loss marker"));
+}
+
+TEST(LabCheckSpoolFull, MarkersOfAnotherStreamAreIgnoredAndHugeMarkersFailClosed) {
+  // A marker of another stream epoch neither fills the gap nor counts as this stream's loss.
+  SpoolFullRun run = spool_full_run();
+  run.report["loss_markers"]["listed"][0]["stream_epoch"] = "2";
+  auto result = check_lab_run(spool_full_inputs(run));
+  EXPECT_TRUE(failed_with(result, "data events, lifecycle records and loss-marked sequences"));
+  EXPECT_TRUE(failed_with(result, "the stream's loss markers are the spool's"));
+
+  // More marked sequences than the check expands: it fails closed without expanding them.
+  run = spool_full_run();
+  run.report["loss_markers"]["listed"].push_back(
+      marker(1'000'000, 1'000'000 + (std::uint64_t{1} << 22)));
+  EXPECT_TRUE(failed_with(check_lab_run(spool_full_inputs(run)),
+                          "the export report lists every loss marker of the stream, well formed"));
+  // A marker at the top of the sequence space ends (no wrap-around).
+  run = spool_full_run();
+  constexpr std::uint64_t kTop = std::numeric_limits<std::uint64_t>::max();
+  run.report["loss_markers"]["listed"].push_back(marker(kTop - 2, kTop));
+  EXPECT_TRUE(failed_with(check_lab_run(spool_full_inputs(run)),
+                          "data events, lifecycle records and loss-marked sequences"));
+}
+
+TEST(LabCheckSpoolFull, ANoLossRunPassesWithTheExportReport) {
+  // The report lists a marker of another stream only: this stream has none.
+  LabInputs inputs = delivery_inputs(delivery_run());
+  inputs.export_report_text = export_report({marker(100, 120, "spool", "2")}).dump();
+  const auto result = check_lab_run(inputs);
+  EXPECT_TRUE(result.ok());
+  for (const auto& failure : result.failed) {
+    ADD_FAILURE() << failure;
+  }
+  EXPECT_TRUE(passed(result, "the export report lists no loss marker for the stream"));
 }
 
 TEST(LabCheck, ManifestParsingIsStrict) {

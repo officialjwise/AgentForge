@@ -306,6 +306,15 @@ void check_completed_run(Checker& check, const json& summary, const LabInputs& i
                "the file and network hook groups are off in this process-only run");
 }
 
+/// What a delivery run's stream may report as lost: the overflow run's loss is checked elsewhere;
+/// a spool-full run expects the spool's loss only; every other run expects none.
+detail::LossExpectation loss_expectation(const LabInputs& inputs) {
+  if (inputs.mode == LabMode::overflow) {
+    return detail::LossExpectation::any;
+  }
+  return inputs.expect_spool_loss ? detail::LossExpectation::spool : detail::LossExpectation::none;
+}
+
 /// Labels, sequence, scope, boot and workload of every delivered event. In a Phase 1D delivery run
 /// the lifecycle records share the sequence, so the numbering is checked over both.
 void check_delivered(Checker& check, const json& summary, const std::vector<Event>& events,
@@ -339,8 +348,9 @@ void check_delivered(Checker& check, const json& summary, const std::vector<Even
   check.expect(labels, "every event is a contract 1.1 or 1.2 live_kernel record of this collector");
   if (inputs.lifecycle_text.has_value()) {
     check.expect(increasing, "events are stored in increasing sequence order");
-    detail::check_lifecycle_stream(check, summary, *inputs.lifecycle_text, std::move(sequences),
-                                   inputs.mode != LabMode::overflow);
+    detail::check_lifecycle_stream(check, summary, *inputs.lifecycle_text,
+                                   inputs.export_report_text, std::move(sequences),
+                                   loss_expectation(inputs));
   } else {
     check.expect(contiguous, "sequence numbers run 1..n without gaps");
   }

@@ -787,6 +787,104 @@ TEST(LabCheckFileNet, MarkerBytesInACapturedRecordFail) {
   EXPECT_TRUE(failed_with(result, "no marker bytes in any captured record"));
 }
 
+// ---- Phase 1D delivery runs: lifecycle records and the export report's loss markers. ----
+
+json lifecycle(std::uint64_t seq, const std::string& type) {
+  const bool beat = type == "heartbeat" || type == "sensor_stop";
+  const json zero = {
+      {"kernel", "0"}, {"staging", "0"}, {"pipeline", "0"}, {"spool", "0"}, {"transport", "0"}};
+  const json hooks = {{{"name", "tp_btf/sched_process_exec"}, {"status", "attached"}},
+                      {{"name", "tp_btf/sched_process_exit"}, {"status", "attached"}}};
+  return json{{"schema", "agentforge.sensor.lifecycle_event"},
+              {"schema_version", "1.0"},
+              {"lifecycle_type", type},
+              {"source_kind", "live_kernel"},
+              {"collector_id", "lab"},
+              {"boot_id", kBoot},
+              {"stream_epoch", "1"},
+              {"sequence", std::to_string(seq)},
+              {"monotonic_ns", std::to_string(kStart + seq * 10)},
+              {"config_version", "lab-delivery-1"},
+              {"hooks", type == "sensor_start" ? hooks : json(nullptr)},
+              {"loss_marker", nullptr},
+              {"loss", beat ? zero : json(nullptr)},
+              {"uptime_ns", beat ? json(std::to_string(seq * 1000)) : json(nullptr)}};
+}
+
+struct DeliveryRun {
+  Synthetic run;
+  std::string lifecycle;
+};
+
+// The complete run as a delivery run stores it: sensor_start and config_loaded, the events, a
+// heartbeat and sensor_stop, numbered together in stream epoch 1.
+DeliveryRun delivery_run() {
+  DeliveryRun delivery;
+  delivery.run = complete_run();
+  std::uint64_t seq = 0;
+  std::vector<json> records{lifecycle(++seq, "sensor_start"), lifecycle(++seq, "config_loaded")};
+  for (auto& event : delivery.run.events) {
+    event["sequence"] = std::to_string(++seq);
+  }
+  records.push_back(lifecycle(++seq, "heartbeat"));
+  records.push_back(lifecycle(++seq, "sensor_stop"));
+  for (const auto& record : records) {
+    delivery.lifecycle += record.dump() + "\n";
+  }
+  delivery.run.summary["last_sequence"] = std::to_string(seq);
+  delivery.run.summary["delivery"] = {
+      {"stream", {{"boot_id", kBoot}, {"stream_epoch", 1}, {"last_sequence", seq}}}};
+  return delivery;
+}
+
+FileNetInputs delivery_inputs(const DeliveryRun& delivery, FileNetMode mode,
+                              const std::vector<json>& markers) {
+  FileNetInputs inputs = inputs_for(delivery.run, mode);
+  inputs.lifecycle_text = delivery.lifecycle;
+  inputs.export_report_text =
+      json{{"loss_markers", {{"count", markers.size()}, {"listed", markers}, {"truncated", false}}}}
+          .dump();
+  return inputs;
+}
+
+json marker(std::uint64_t from, std::uint64_t to, const std::string& stage) {
+  return json{{"boot_id", kBoot},
+              {"stream_epoch", "1"},
+              {"from_sequence", std::to_string(from)},
+              {"to_sequence", std::to_string(to)},
+              {"stage", stage},
+              {"reason", stage + "_loss"}};
+}
+
+TEST(LabCheckFileNet, ADeliveryRunPassesWithTheExportReportAndAMarkerFailsIt) {
+  const DeliveryRun delivery = delivery_run();
+  expect_ok(check_file_net_run(delivery_inputs(delivery, FileNetMode::complete, {})));
+  // A complete run expects no loss: a marker of its stream fails it.
+  const auto result =
+      check_file_net_run(delivery_inputs(delivery, FileNetMode::complete, {marker(3, 3, "spool")}));
+  EXPECT_TRUE(failed_with(result, "the export report lists no loss marker for the stream"));
+}
+
+TEST(LabCheckFileNet, AnOverflowDeliveryRunCountsItsMarkedSequencesInTheNumbering) {
+  // The pipeline dropped the third event (marked, pipeline stage); the kernel lost records too.
+  DeliveryRun delivery = delivery_run();
+  const std::uint64_t dropped = std::stoull(delivery.run.events[2]["sequence"].get<std::string>());
+  delivery.run.events.erase(delivery.run.events.begin() + 2);
+  delivery.run.summary["kernel_groups"]["file"]["rb_reserve_failed"] = "4";
+  delivery.run.summary["kernel_seq_gaps"] = "3";
+  delivery.run.summary["source_counters"]["dropped_at_source"] = "4";
+  delivery.run.health =
+      health_line("degraded", {"source_loss"}).dump() + "\n" + health_line("stopped").dump() + "\n";
+  const std::string numbering = "data events, lifecycle records and loss-marked sequences";
+  const auto with_marker = check_file_net_run(
+      delivery_inputs(delivery, FileNetMode::overflow, {marker(dropped, dropped, "pipeline")}));
+  EXPECT_FALSE(failed_with(with_marker, numbering));
+  EXPECT_TRUE(std::any_of(with_marker.passed.begin(), with_marker.passed.end(),
+                          [&](const std::string& name) { return name.starts_with(numbering); }));
+  EXPECT_TRUE(failed_with(check_file_net_run(delivery_inputs(delivery, FileNetMode::overflow, {})),
+                          numbering));
+}
+
 TEST(LabCheckFileNet, ModesAndExpectationsParseStrictly) {
   EXPECT_EQ(parse_file_net_mode("file-net"), FileNetMode::complete);
   EXPECT_EQ(parse_file_net_mode("file-net-overflow"), FileNetMode::overflow);

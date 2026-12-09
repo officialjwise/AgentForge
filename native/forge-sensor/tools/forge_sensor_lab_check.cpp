@@ -15,6 +15,11 @@
 //                         and the numbering is checked over data events and lifecycle records
 //   [--workload-id <id>]  every event must name this workload, from the configured cgroup with
 //                         high confidence
+//   [--export-report <file>]  with --lifecycle: the export's report (--report-out); the sequences
+//                         the stream's loss markers cover count in the numbering, and the markers
+//                         are checked against the expected loss
+//   [--expect-loss spool] smoke mode, with --lifecycle and --export-report: a spool-full run; the
+//                         spool's loss, and no other, must be reported and marked exactly
 // Exit 0 when every check passes, 1 when any fails, 2 on a usage or input error.
 
 #include <algorithm>
@@ -59,6 +64,8 @@ struct Arguments {
   std::string raw_capture;
   std::string lifecycle;
   std::string workload_id;
+  std::string export_report;
+  std::string expect_loss;
   std::vector<std::string> scan;
   std::vector<std::string> forbid;
 };
@@ -76,7 +83,9 @@ bool parse_arguments(std::span<char*> arguments, Arguments& out) {
       {"--report", &out.report},
       {"--raw-capture", &out.raw_capture},
       {"--lifecycle", &out.lifecycle},
-      {"--workload-id", &out.workload_id}};
+      {"--workload-id", &out.workload_id},
+      {"--export-report", &out.export_report},
+      {"--expect-loss", &out.expect_loss}};
   for (std::size_t index = 1; index < arguments.size(); index += 2) {
     const std::string_view name{arguments[index]};
     if (index + 1 >= arguments.size()) {
@@ -101,6 +110,16 @@ bool parse_arguments(std::span<char*> arguments, Arguments& out) {
       out.expect.empty()) {
     std::cerr << "forge_sensor_lab_check: --mode, --summary, --events, --health and --expect are "
                  "required\n";
+    return false;
+  }
+  if (!out.export_report.empty() && out.lifecycle.empty()) {
+    std::cerr << "forge_sensor_lab_check: --export-report needs --lifecycle\n";
+    return false;
+  }
+  if (!out.expect_loss.empty() && (out.expect_loss != "spool" || out.mode != "smoke" ||
+                                   out.lifecycle.empty() || out.export_report.empty())) {
+    std::cerr << "forge_sensor_lab_check: --expect-loss takes spool, in smoke mode, with "
+                 "--lifecycle and --export-report\n";
     return false;
   }
   return true;
@@ -131,7 +150,7 @@ bool load_unscanned(const std::string& path, std::string& into) {
 }
 
 /// Loads the Phase 1D options shared by both kinds of run: the lifecycle records of a delivery run
-/// (scanned like every sensor output) and the expected workload ID.
+/// and the export's report (scanned like every sensor output) and the expected workload ID.
 template <typename Inputs>
 bool load_delivery_inputs(const Arguments& arguments, Inputs& inputs) {
   if (!arguments.lifecycle.empty()) {
@@ -140,6 +159,13 @@ bool load_delivery_inputs(const Arguments& arguments, Inputs& inputs) {
       return false;
     }
     inputs.lifecycle_text = std::move(text);
+  }
+  if (!arguments.export_report.empty()) {
+    std::string text;
+    if (!load(inputs, arguments.export_report, text)) {
+      return false;
+    }
+    inputs.export_report_text = std::move(text);
   }
   if (!arguments.workload_id.empty()) {
     inputs.workload_id = arguments.workload_id;
@@ -253,6 +279,7 @@ bool load_inputs(const Arguments& arguments, agentforge::sensor::lab::LabInputs&
       return false;
     }
   }
+  inputs.expect_spool_loss = arguments.expect_loss == "spool";
   return load_delivery_inputs(arguments, inputs);
 }
 
