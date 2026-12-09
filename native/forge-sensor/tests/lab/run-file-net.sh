@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Phase 1C live lab run: ForgeSensor file and network metadata against a known synthetic
 # workload (af_lab_workload: file system calls in one synthetic directory and loopback TCP
-# connections it opens itself).
+# connections it opens itself). With --delivery (file-net mode only), the Phase 1D end-to-end run:
+# the loader sends its events and lifecycle records through the encrypted spool and the sender
+# over TLS 1.3 to a test receiver this script starts, and the events the checker judges are what
+# the receiver stored (see run-exec-exit-smoke.sh and delivery-lib.sh).
 #
 # Runs on agentforge-lab only, as the non-root lab user, in an interactive terminal
 # (ssh -t agentforge-lab ...). It does all setup without privileges and elevates exactly two
@@ -35,7 +38,9 @@
 # five random markers (argv, environment, file name, file content, TCP payload) are planted by
 # the workload and must appear in no sensor output.
 #
-# Outputs go to ~/agentforge-lab-runs/<utc>-<mode>/ (outside the repository). The synthetic
+# Outputs go to ~/agentforge-lab-runs/<utc>-<mode>[-delivery]/ (outside the repository). With
+# --delivery the development PKI, the spool and the receiver's log are removed after the export;
+# the exported files, summaries and reports stay. The synthetic
 # directories live under /run/user/<uid>/ and are removed when the script ends. Nothing is
 # uploaded anywhere.
 #
@@ -49,7 +54,7 @@ repo="$(cd -- "$here/../../../.." && pwd)"
 usage() {
   cat >&2 <<USAGE
 usage: $0 --confirm-host <hostname>
-          [--mode file-net|file-net-overflow|file-net-timing|file-net-capacity]
+          [--mode file-net|file-net-overflow|file-net-timing|file-net-capacity] [--delivery]
           [--duration <5..600 seconds>] [--expect <expectations.json>] [--build-dir <dir>]
           capacity mode: (--rate <1..1000000> --seconds <1..60> | --burst-opens <1..100000>)
           [--ring-bytes 262144|1048576|4194304] [--format json|pretty]
@@ -66,6 +71,7 @@ seconds=0
 burst_opens=0
 ring_bytes=262144
 format=json
+delivery=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --confirm-host | --mode | --duration | --expect | --build-dir | --rate | --seconds | \
@@ -85,6 +91,7 @@ while [[ $# -gt 0 ]]; do
       esac
       shift 2
       ;;
+    --delivery) delivery=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage; exit 2 ;;
   esac
@@ -104,6 +111,7 @@ case "$mode" in
   file-net | file-net-overflow | file-net-timing | file-net-capacity) ;;
   *) usage; exit 2 ;;
 esac
+[[ $delivery -eq 0 || "$mode" == file-net ]] || refuse "--delivery runs the file-net mode only"
 if [[ "$mode" == "file-net-capacity" ]]; then
   [[ "$rate" =~ ^[0-9]{1,7}$ && "$seconds" =~ ^[0-9]{1,2}$ && "$burst_opens" =~ ^[0-9]{1,6}$ ]] ||
     refuse "--rate, --seconds and --burst-opens are numbers"
@@ -136,7 +144,12 @@ fi
 smoke_bin="$build_dir/native/forge-sensor/linux/forge_sensor_smoke"
 check_bin="$build_dir/native/forge-sensor/forge_sensor_lab_check"
 workload_bin="$build_dir/native/forge-sensor/linux/af_lab_workload"
-for file in "$smoke_bin" "$check_bin" "$workload_bin"; do
+receiver_bin="$build_dir/native/forge-sensor/receiver/forge-sensor-test-receiver"
+export_bin="$build_dir/native/forge-sensor/receiver/forge-sensor-receiver-export"
+pki_bin="$build_dir/native/forge-sensor/tls/forge-dev-pki"
+required_bins=("$smoke_bin" "$check_bin" "$workload_bin")
+[[ $delivery -eq 1 ]] && required_bins+=("$receiver_bin" "$export_bin" "$pki_bin")
+for file in "${required_bins[@]}"; do
   [[ -x "$file" ]] || refuse "missing $file; build the linux-integration preset first"
 done
 command -v systemd-run >/dev/null || refuse "systemd-run not found"
@@ -152,7 +165,9 @@ runtime_dir="/run/user/$(id -u)"
 random_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-run_dir="$HOME/agentforge-lab-runs/$stamp-$mode"
+variant=""
+[[ $delivery -eq 1 ]] && variant="-delivery"
+run_dir="$HOME/agentforge-lab-runs/$stamp-$mode$variant"
 mkdir -p -- "$HOME/agentforge-lab-runs"
 mkdir -m 0700 -- "$run_dir"
 # Synthetic directories: one for the allowlisted workload, one for the out-of-scope control.
@@ -176,12 +191,15 @@ policy="$run_dir/redaction-policy.json"
 ready="$run_dir/loader.ready"
 finished="$run_dir/loader.finished"
 loader_log="$run_dir/loader.log"
+workload_id="lab-$mode"
+collector_id="lab-forge-sensor"
 mkfifo -m 0600 -- "$gate"
 
 log() { printf '[harness] %s\n' "$*"; }
 
 workload_pid=""
 watcher_pid=""
+delivery_dir=""
 cleanup() {
   # Release a workload still waiting at the gate, stop the watcher, remove the FIFO and the
   # synthetic directories. Outputs stay.
@@ -196,12 +214,16 @@ cleanup() {
   case "$synthetic_dir" in
     "$runtime_dir"/af-lab-*) rm -rf -- "$synthetic_dir" ;;
   esac
+  # Delivery: never leave a receiver running or a development key behind.
+  if [[ -n "$delivery_dir" && -d "$delivery_dir/pki" ]]; then
+    delivery_remove_keys >/dev/null 2>&1 || true
+  fi
 }
 trap cleanup EXIT
 
 commit="$(git -C "$repo" rev-parse HEAD 2>/dev/null || echo unknown)"
 dirty="$(git -C "$repo" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
-log "mode=$mode commit=$commit uncommitted_paths=$dirty host=$(hostname) arch=$(uname -m) kernel=$(uname -r)"
+log "mode=$mode delivery=$delivery commit=$commit uncommitted_paths=$dirty host=$(hostname) arch=$(uname -m) kernel=$(uname -r)"
 log "run directory: $run_dir"
 log "synthetic root: $root (control: $control_root)"
 
@@ -270,18 +292,36 @@ echo "  sudo -- $bpftool_bin -j link show"
 read -r before_progs before_maps before_links < <(bpf_state)
 log "before: af_ programs=$before_progs af_ maps=$before_maps links (all)=$before_links"
 
+# 2b. Delivery: development PKI, test receiver and the collector's configuration 1.3 (no privilege).
+if [[ $delivery -eq 1 ]]; then
+  # shellcheck source=native/forge-sensor/tests/lab/delivery-lib.sh
+  . "$here/delivery-lib.sh"
+  delivery_init "$run_dir/delivery" "$collector_id" "$pki_bin" "$receiver_bin" "$export_bin" ||
+    { echo "run-file-net: the delivery setup failed" >&2; exit 1; }
+  delivery_start_receiver r1 127.0.0.1:0 ||
+    { echo "run-file-net: the test receiver did not start" >&2; exit 1; }
+  delivery_write_config linux_ebpf "$delivery_receiver_port" "lab-delivery-$mode"
+  log "delivery: test receiver (pid $delivery_receiver_pid) on 127.0.0.1:$delivery_receiver_port; PKI, spool and log in $delivery_dir"
+fi
+
 # 3. Loader command. Both hook groups are required: a failure to load or attach fails the start.
 loader_args=(
   "$smoke_bin" --confirm-host "$(hostname)" --cgroup-path "$cgroup_path"
-  --workload-id "lab-$mode" --synthetic-workload --format "$format"
+  --workload-id "$workload_id" --synthetic-workload --format "$format"
   --file-hooks required --network-hooks required --file-open-mode all
   --redaction-policy "$policy"
   --health-out "$run_dir/health.ndjson"
   --summary-out "$run_dir/summary.json" --report-out "$run_dir/capability-report.json"
   --ready-file "$ready" --duration-s "$duration"
 )
-# json: events to a file; pretty: event lines on the loader's standard output (redirected below).
-[[ "$format" == json ]] && loader_args+=(--events-out "$run_dir/events.ndjson")
+# json: events to a file; pretty: event lines on the loader's standard output (redirected below);
+# delivery: events to the spool and the receiver (exported to events.ndjson after the run).
+if [[ $delivery -eq 1 ]]; then
+  loader_args+=(--collector-id "$collector_id" --delivery-config "$delivery_dir/collector.json"
+    --drain-timeout-s 30)
+elif [[ "$format" == json ]]; then
+  loader_args+=(--events-out "$run_dir/events.ndjson")
+fi
 case "$mode" in
   file-net) loader_args+=(--raw-capture-out "$run_dir/raw-capture.ndjson" --raw-capture-max 64) ;;
   file-net-overflow) loader_args+=(--ring-bytes 4096 --pause-consumer-ms 5000) ;;
@@ -390,6 +430,15 @@ if [[ "$after_progs" -eq 0 && "$after_maps" -eq 0 && "$after_links" -eq "$before
   detach_ok=1
 fi
 
+# 5b. Delivery: stop the receiver, export what its log holds, remove the keys and the stores.
+delivery_exit=0
+if [[ $delivery -eq 1 ]]; then
+  delivery_finish "$run_dir/events.ndjson" "$run_dir/lifecycle.ndjson"
+  [[ -s "$delivery_dir/export-report.json" ]] &&
+    cp -- "$delivery_dir/export-report.json" "$run_dir/export-report.json"
+  log "delivery: receiver stopped cleanly=$delivery_receiver_clean, exported=$delivery_export_ok, keys removed=$delivery_keys_removed, stores removed=$delivery_stores_removed"
+fi
+
 # 6. Verify. The manifests are the workload's own record and are not scanned for markers; every
 #    sensor output is.
 marker_planted=1
@@ -490,6 +539,13 @@ else
   if [[ "$mode" == "file-net" ]]; then
     check_args+=(--control-manifest "$control_manifest" --raw-capture "$run_dir/raw-capture.ndjson")
   fi
+  if [[ $delivery -eq 1 ]]; then
+    check_args+=(--lifecycle "$run_dir/lifecycle.ndjson" --workload-id "$workload_id"
+      --export-report "$run_dir/export-report.json")
+    for file in "$delivery_dir"/r*.out "$delivery_dir"/r*.err "$delivery_dir"/r*-summary.json; do
+      [[ -e "$file" ]] && check_args+=(--scan "$file")
+    done
+  fi
   set +e
   "$check_bin" "${check_args[@]}" | tee "$run_dir/check.txt"
   check_exit=${PIPESTATUS[0]}
@@ -503,10 +559,24 @@ else
   fi
 fi
 
+# 6b. Delivery reconciliation: the collector's account against what the receiver's log holds.
+if [[ $delivery -eq 1 ]]; then
+  delivery_report="$run_dir/delivery-check.txt"
+  facts="$(delivery_facts "$run_dir/summary.json" 2>/dev/null || echo '{}')"
+  delivery_report_run "$facts" "$run_dir/lifecycle.ndjson" 1 r1 >"$delivery_report" || true
+  if grep -q '^FAIL' "$delivery_report" || ! grep -q '^PASS' "$delivery_report"; then
+    delivery_exit=1
+  fi
+  echo
+  cat -- "$delivery_report"
+fi
+
 result="PASS"
-[[ "$loader_exit" -eq 0 && "$detach_ok" -eq 1 && "$check_exit" -eq 0 && "$marker_planted" -eq 1 ]] || result="FAIL"
+[[ "$loader_exit" -eq 0 && "$detach_ok" -eq 1 && "$check_exit" -eq 0 && "$marker_planted" -eq 1 &&
+  "$delivery_exit" -eq 0 ]] || result="FAIL"
 {
   echo "mode=$mode"
+  echo "delivery=$delivery"
   echo "result=$result"
   echo "commit=$commit"
   echo "uncommitted_paths=$dirty"
@@ -516,6 +586,7 @@ result="PASS"
   echo "kernel=$(uname -r)"
   echo "loader_exit=$loader_exit expected=0"
   echo "checker_exit=$check_exit"
+  [[ $delivery -eq 1 ]] && echo "delivery_checks_exit=$delivery_exit"
   echo "markers_planted_by_workload=$marker_planted"
   echo "detach before: af_programs=$before_progs af_maps=$before_maps links=$before_links"
   echo "detach after:  af_programs=$after_progs af_maps=$after_maps links=$after_links"
@@ -524,7 +595,12 @@ result="PASS"
     jq -c '{stop_reason, source_kind, effective_capabilities, hook_groups, file_open_mode,
             redaction_policy_version, kernel_counters, kernel_groups, kernel_seq_gaps,
             undelivered_at_stop, pipeline, last_sequence, final_state, degraded_reasons,
-            reconciliation, raw_capture, bpf_descriptors_after_stop}' "$run_dir/summary.json"
+            reconciliation, raw_capture, bpf_descriptors_after_stop, delivery}' "$run_dir/summary.json"
+  fi
+  if [[ -s "$run_dir/export-report.json" ]]; then
+    jq -c '{receiver_log: {batches, records: {events: .records.events, lifecycle: .records.lifecycle},
+            loss_markers: {count: .loss_markers.count, sequences: .loss_markers.sequences}, streams}}' \
+      "$run_dir/export-report.json"
   fi
   if [[ "$mode" == "file-net-timing" ]]; then
     echo "time of $time_opens open and close calls of one synthetic file (indicative, 2 vCPU guest):"
@@ -543,5 +619,5 @@ echo "guest memory and disk after the run:"
 free -h
 df -h /
 echo
-echo "RESULT: $result ($mode). Outputs: $run_dir"
+echo "RESULT: $result ($mode$variant). Outputs: $run_dir"
 [[ "$result" == "PASS" ]]

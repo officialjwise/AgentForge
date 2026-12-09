@@ -58,3 +58,14 @@ add_test(
     "$<TARGET_FILE:forge_dev_pki>"
     "${PROJECT_SOURCE_DIR}/packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl")
 set_tests_properties(forge_sensor_collector_crash_test PROPERTIES LABELS portable TIMEOUT 300)
+
+# The lab harness's delivery steps (tests/lab/delivery-lib.sh) with the mock collector standing in
+# for the privileged loader: reconciliation, receiver outage, restart and cleanup (needs bash, jq).
+add_test(
+  NAME forge_sensor_lab_delivery_lib_test
+  COMMAND
+    bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/delivery-lib.test.sh"
+    "$<TARGET_FILE:forge_sensor_mock_collector>" "$<TARGET_FILE:forge_sensor_test_receiver>"
+    "$<TARGET_FILE:forge_sensor_receiver_export>" "$<TARGET_FILE:forge_dev_pki>"
+    "${PROJECT_SOURCE_DIR}/packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl")
+set_tests_properties(forge_sensor_lab_delivery_lib_test PROPERTIES LABELS portable TIMEOUT 300)
