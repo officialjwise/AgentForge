@@ -5,7 +5,11 @@
 // synthetic_fixture): nothing this tool sends is live evidence.
 //
 //   forge-sensor-mock-collector --config FILE --fixture FILE [--repeat N] [--boot-id UUID]
-//       [--drain-timeout-ms N] [--summary FILE] [--ready-file FILE]
+//       [--hold-ms N] [--drain-timeout-ms N] [--summary FILE] [--ready-file FILE]
+//
+// --hold-ms keeps the source open after the replay: the pipeline keeps running (lifecycle
+// heartbeats continue) and emits sensor_stop only when the hold has passed, so that a test can
+// bring a receiver back while the collector still runs.
 //
 // Exit codes: 0 the spool drained to the receiver; 3 records remain in the spool when the drain
 // timeout passed (not lost: the next run sends them); 2 usage; 4 setup failed (configuration, TLS
@@ -13,6 +17,8 @@
 // at once, which is what the crash tests need (records not yet in the spool are then lost, and the
 // stream ends without sensor_stop).
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -20,11 +26,14 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -33,6 +42,7 @@
 #include "agentforge/sensor/clock.hpp"
 #include "agentforge/sensor/collector/delivery_runtime.hpp"
 #include "agentforge/sensor/config.hpp"
+#include "agentforge/sensor/event_source.hpp"
 #include "agentforge/sensor/health.hpp"
 #include "agentforge/sensor/health_reporter.hpp"
 #include "agentforge/sensor/ids.hpp"
@@ -40,6 +50,7 @@
 #include "agentforge/sensor/mock/mock_event_source.hpp"
 #include "agentforge/sensor/normalizer.hpp"
 #include "agentforge/sensor/pipeline.hpp"
+#include "agentforge/sensor/result.hpp"
 #include "agentforge/sensor/sender/sender.hpp"
 #include "agentforge/sensor/spool/file_system.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
@@ -59,9 +70,66 @@ constexpr int kExitSetup = 4;
 constexpr int kExitRun = 5;
 constexpr std::uint64_t kMaxRepeat = 10'000'000;
 constexpr std::uint64_t kMaxDrainMs = 600'000;
+constexpr std::uint64_t kMaxHoldMs = 600'000;
 constexpr std::chrono::hours kIdleTimeout{24};
 constexpr std::string_view kDefaultBootId = "a5a5a5a5-0000-4000-8000-00000000d001";
 constexpr std::string_view kSummaryFormat = "agentforge.sensor.mock_collector_summary";
+
+// Forwards to the mock source and keeps it open for `hold` after its replay ends: exhausted() stays
+// false and poll() returns no record (after waiting up to its timeout, at most 50 ms), so the
+// pipeline's producer keeps running and emitting heartbeats. A zero hold changes nothing.
+class HeldSource final : public sensor::EventSource {
+ public:
+  HeldSource(sensor::EventSource& inner, std::chrono::milliseconds hold)
+      : inner_(inner), hold_(hold) {}
+
+  sensor::Result<void> start(const sensor::SourceStartOptions& options) override {
+    return inner_.start(options);
+  }
+  sensor::Result<std::size_t> poll(std::span<sensor::RawRecord> out,
+                                   std::chrono::milliseconds timeout) override {
+    if (!inner_.exhausted()) {
+      return inner_.poll(out, timeout);
+    }
+    std::this_thread::sleep_for(std::min(timeout, std::chrono::milliseconds{50}));
+    return sensor::Result<std::size_t>::success(0);
+  }
+  void stop() noexcept override { inner_.stop(); }
+  [[nodiscard]] sensor::SourceKind kind() const noexcept override { return inner_.kind(); }
+  [[nodiscard]] sensor::SourceCapabilities capabilities() const override {
+    return inner_.capabilities();
+  }
+  [[nodiscard]] sensor::SourceCounters counters() const noexcept override {
+    return inner_.counters();
+  }
+  [[nodiscard]] std::optional<sensor::KernelCounters> kernel_counters() const noexcept override {
+    return inner_.kernel_counters();
+  }
+  [[nodiscard]] std::optional<sensor::KernelGroupCounters> kernel_group_counters()
+      const noexcept override {
+    return inner_.kernel_group_counters();
+  }
+  [[nodiscard]] std::optional<sensor::CoverageReport> coverage() const override {
+    return inner_.coverage();
+  }
+  [[nodiscard]] bool exhausted() const noexcept override {
+    if (!inner_.exhausted()) {
+      return false;
+    }
+    const std::int64_t now = std::chrono::steady_clock::now().time_since_epoch().count();
+    std::int64_t since = kNotYet;
+    // The first call after the replay ended starts the hold.
+    exhausted_at_.compare_exchange_strong(since, now);
+    since = exhausted_at_.load();
+    return std::chrono::steady_clock::duration{now - since} >= hold_;
+  }
+
+ private:
+  static constexpr std::int64_t kNotYet = std::numeric_limits<std::int64_t>::min();
+  sensor::EventSource& inner_;
+  std::chrono::milliseconds hold_;
+  mutable std::atomic<std::int64_t> exhausted_at_{kNotYet};
+};
 
 struct Options {
   std::string config;
@@ -70,12 +138,14 @@ struct Options {
   std::string ready_file;
   std::uint64_t repeat{1};
   std::string boot_id{kDefaultBootId};
+  std::chrono::milliseconds hold{0};
   std::chrono::milliseconds drain_timeout{10'000};
 };
 
 void usage(std::ostream& out) {
   out << "usage: forge-sensor-mock-collector --config FILE --fixture FILE [--repeat N]\n"
-         "           [--boot-id UUID] [--drain-timeout-ms N] [--summary FILE] [--ready-file FILE]\n"
+         "           [--boot-id UUID] [--hold-ms N] [--drain-timeout-ms N] [--summary FILE]\n"
+         "           [--ready-file FILE]\n"
          "  --config FILE          configuration 1.3: source \"mock\", spool and delivery "
          "sections\n"
          "  --fixture FILE         synthetic fixture of process events to replay\n"
@@ -83,6 +153,8 @@ void usage(std::ostream& out) {
          "  --boot-id UUID         boot ID of the synthetic stream (default "
       << kDefaultBootId
       << ")\n"
+         "  --hold-ms N            keep the pipeline running N ms after the replay, 0 to 600000\n"
+         "                         (default 0)\n"
          "  --drain-timeout-ms N   wait for the spool to drain, 0 to 600000 (default 10000)\n"
          "  --summary FILE         write the JSON summary here at the end (0600)\n"
          "  --ready-file FILE      created once the pipeline runs\n"
@@ -107,6 +179,51 @@ std::optional<std::uint64_t> parse_number(std::string_view text, std::uint64_t m
   return value;
 }
 
+/// Parses a millisecond option of 0 to `max`. Prints why and returns nullopt when it is invalid.
+std::optional<std::chrono::milliseconds> parse_milliseconds(std::string_view name,
+                                                            std::string_view value,
+                                                            std::uint64_t max) {
+  const auto number = parse_number(value, max);
+  if (!number) {
+    std::cerr << "forge-sensor-mock-collector: " << name << " is 0 to " << max << "\n";
+    return std::nullopt;
+  }
+  return std::chrono::milliseconds{*number};
+}
+
+/// Applies one "--name value" option. Returns false (after printing why) on a usage error.
+bool apply_option(Options& options, std::string_view name, std::string_view value) {
+  if (name == "--config") {
+    options.config = value;
+  } else if (name == "--fixture") {
+    options.fixture = value;
+  } else if (name == "--summary") {
+    options.summary = value;
+  } else if (name == "--ready-file") {
+    options.ready_file = value;
+  } else if (name == "--boot-id") {
+    options.boot_id = value;
+  } else if (name == "--repeat") {
+    const auto repeat = parse_number(value, kMaxRepeat);
+    if (!repeat || *repeat == 0) {
+      std::cerr << "forge-sensor-mock-collector: --repeat is 1 to " << kMaxRepeat << "\n";
+      return false;
+    }
+    options.repeat = *repeat;
+  } else if (name == "--drain-timeout-ms" || name == "--hold-ms") {
+    const bool drain = name == "--drain-timeout-ms";
+    const auto milliseconds = parse_milliseconds(name, value, drain ? kMaxDrainMs : kMaxHoldMs);
+    if (!milliseconds) {
+      return false;
+    }
+    (drain ? options.drain_timeout : options.hold) = *milliseconds;
+  } else {
+    std::cerr << "forge-sensor-mock-collector: unknown option " << name << "\n";
+    return false;
+  }
+  return true;
+}
+
 std::optional<Options> parse_arguments(const std::vector<std::string_view>& arguments) {
   Options options;
   for (std::size_t index = 0; index < arguments.size(); ++index) {
@@ -119,34 +236,7 @@ std::optional<Options> parse_arguments(const std::vector<std::string_view>& argu
       std::cerr << "forge-sensor-mock-collector: " << name << " needs a value\n";
       return std::nullopt;
     }
-    const std::string_view value = arguments[++index];
-    if (name == "--config") {
-      options.config = value;
-    } else if (name == "--fixture") {
-      options.fixture = value;
-    } else if (name == "--summary") {
-      options.summary = value;
-    } else if (name == "--ready-file") {
-      options.ready_file = value;
-    } else if (name == "--boot-id") {
-      options.boot_id = value;
-    } else if (name == "--repeat") {
-      const auto repeat = parse_number(value, kMaxRepeat);
-      if (!repeat || *repeat == 0) {
-        std::cerr << "forge-sensor-mock-collector: --repeat is 1 to " << kMaxRepeat << "\n";
-        return std::nullopt;
-      }
-      options.repeat = *repeat;
-    } else if (name == "--drain-timeout-ms") {
-      const auto drain = parse_number(value, kMaxDrainMs);
-      if (!drain) {
-        std::cerr << "forge-sensor-mock-collector: --drain-timeout-ms is 0 to " << kMaxDrainMs
-                  << "\n";
-        return std::nullopt;
-      }
-      options.drain_timeout = std::chrono::milliseconds{*drain};
-    } else {
-      std::cerr << "forge-sensor-mock-collector: unknown option " << name << "\n";
+    if (!apply_option(options, name, arguments[++index])) {
       return std::nullopt;
     }
   }
@@ -269,12 +359,13 @@ int run(const Options& options) {
               << " errors)\n";
     return kExitSetup;
   }
+  HeldSource held(*source.value(), options.hold);
   sensor::StaticWorkloadResolver resolver({}, std::nullopt);
   sensor::ProcessNormalizer normalizer(clock, resolver, config.config_version);
   sensor::RecordingHealthReporter reporter;
   auto pipeline = sensor::SensorPipeline::create(
       std::move(pipeline_options).value(),
-      sensor::SensorPipeline::Parts{*source.value(), normalizer, runtime.sink(), clock, reporter,
+      sensor::SensorPipeline::Parts{held, normalizer, runtime.sink(), clock, reporter,
                                     &runtime.health()});
   if (!pipeline.has_value()) {
     std::cerr << "forge-sensor-mock-collector: " << pipeline.error().message << "\n";
