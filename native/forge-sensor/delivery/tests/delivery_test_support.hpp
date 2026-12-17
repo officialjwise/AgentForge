@@ -93,6 +93,13 @@ inline BootId test_boot(std::uint8_t last) {
 
 /// A process exec event of stream (kTestCollector, boot, epoch) with the given sequence number.
 /// `padding` lengthens its config_version, to make the event large.
+/// The stream nonce of every sink in these tests (DC-SEN-034).
+inline transport::RandomId test_nonce() {
+  transport::RandomId nonce;
+  nonce.bytes.fill(0x5e);
+  return nonce;
+}
+
 inline NormalizedEvent test_event(std::uint64_t sequence, std::uint64_t epoch = 1,
                                   BootId boot = test_boot(1), std::size_t padding = 0) {
   NormalizedEvent event;
@@ -280,7 +287,8 @@ struct SinkRig {
     if (spool == nullptr) {
       return;
     }
-    auto created = SpoolSink::create(SpoolSinkOptions{options}, *spool, clock, ids, &signal);
+    auto created =
+        SpoolSink::create(SpoolSinkOptions{options, test_nonce()}, *spool, clock, ids, &signal);
     if (!created) {
       ADD_FAILURE() << created.error().message;
       return;

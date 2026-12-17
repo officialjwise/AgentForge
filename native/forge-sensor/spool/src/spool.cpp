@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -27,6 +28,7 @@ namespace {
 constexpr std::string_view kKeyFile{"spool.key"};
 constexpr std::string_view kCounterFile{"next-segment-id"};
 constexpr std::string_view kCommitFile{"commit"};
+constexpr std::string_view kLedgerFile{"loss-ledger"};
 constexpr std::string_view kQuarantineDirectory{"quarantine"};
 constexpr std::string_view kSegmentPrefix{"segment-"};
 constexpr std::string_view kSegmentSuffix{".afs"};
@@ -37,6 +39,13 @@ constexpr std::array<std::uint8_t, 8> kCounterMagic{'A', 'F', 'S', 'P', 'C', 'T'
 constexpr std::array<std::uint8_t, 8> kCommitMagic{'A', 'F', 'S', 'P', 'C', 'M', 'T', 0};
 constexpr std::string_view kCounterLabel{"agentforge.sensor.spool.counter.v1"};
 constexpr std::string_view kCommitLabel{"agentforge.sensor.spool.commit.v1"};
+// P-1 loss ledger: header (magic, version, key ID, entry count), then fixed-size entries.
+constexpr std::array<std::uint8_t, 8> kLedgerMagic{'A', 'F', 'S', 'P', 'L', 'D', 'G', 0};
+constexpr std::string_view kLedgerLabel{"agentforge.sensor.spool.loss-ledger.v1"};
+constexpr std::size_t kLedgerHeaderBytes = 8 + 2 + 2 + kKeyIdBytes + 4;
+constexpr std::size_t kLedgerEntryBytes = 16 + 8 + kStreamNonceBytes + 8 + 8 + 4 + 4 + 8;
+constexpr std::size_t kMaxLedgerEntries = 256;
+constexpr std::chrono::seconds kLedgerInterval{1};
 constexpr std::uint8_t kCommitSettled = 1;
 constexpr std::uint8_t kCommitQuarantined = 2;
 constexpr std::size_t kCommitExtraBytes = 13;
@@ -706,10 +715,18 @@ Result<void> Spool::recover() {
   if (auto loaded = load_commit_state(); !loaded) {
     return loaded;
   }
+  if (auto loaded = load_ledger(); !loaded) {
+    return loaded;
+  }
   if (auto counted = persist_counter(next_segment_id_); !counted) {
     return counted;
   }
-  return trim();
+  if (auto trimmed = trim(); !trimmed) {
+    return trimmed;
+  }
+  // P-1: loss an earlier run could not mark is written out as soon as there is room.
+  static_cast<void>(replay_ledger());
+  return Result<void>::success();
 }
 
 Result<void> Spool::trim() {
@@ -948,28 +965,222 @@ RecordMeta Spool::stream_of(const DropEpisode& episode) {
 Result<std::uint32_t> Spool::close_episode() {
   DropEpisode& episode = episode_;
   std::uint32_t written = 0;
+  std::optional<Error> failure;
+  bool ledger_changed = false;
   if (episode.open && episode.pending_batches > 0) {
     // The marker slot kept free for this purpose always fits unless the budget shrank.
     if (fits(marker_slot_bytes(), 0)) {
       auto marker = write_marker(stream_of(episode), episode.first_sequence, episode.last_sequence,
                                  episode.pending_batches, episode.pending_events,
                                  episode.created_monotonic_ns);
-      if (!marker) {
+      if (marker) {
+        written = 1;
+      } else {
+        failure = marker.error();
+      }
+    }
+    if (written == 0) {
+      {
         const std::lock_guard lock(state_mutex_);
         ++usage_.loss_markers_unwritten;
-        episode.pending_batches = 0;
-        episode.pending_events = 0;
-        return Result<std::uint32_t>::failure(marker.error());
       }
-      written = 1;
-    } else {
-      const std::lock_guard lock(state_mutex_);
-      ++usage_.loss_markers_unwritten;
+      // P-1: the range no marker recorded is kept in the ledger, so it survives a restart.
+      ledger_changed = record_unmarked(episode);
     }
   }
   episode.pending_batches = 0;
   episode.pending_events = 0;
+  // The file may still hold the episode's range as pending: rewrite it without (the marker now
+  // records it) or with it as a closed entry.
+  if (ledger_changed || ledger_holds_pending_ || ledger_dirty_) {
+    persist_ledger(false);
+  }
+  if (failure) {
+    return Result<std::uint32_t>::failure(*failure);
+  }
   return Result<std::uint32_t>::success(written);
+}
+
+Result<void> Spool::load_ledger() {
+  const std::string path = path_of(std::string(kLedgerFile));
+  auto status = file_system_.status(path);
+  if (!status) {
+    return Result<void>::failure(status.error());
+  }
+  if (!status.value().exists) {
+    return Result<void>::success();
+  }
+  auto bytes =
+      file_system_.read_file(path, kLedgerHeaderBytes + kMaxLedgerEntries * kLedgerEntryBytes + 32);
+  if (!bytes) {
+    return Result<void>::failure(bytes.error());
+  }
+  // An invalid ledger is kept in quarantine/ (within its bound) and replaced by the next write.
+  const auto reset = [&] {
+    usage_.loss_ledger_reset = true;
+    quarantine_copy(std::string(kLedgerFile) + "-" + std::to_string(next_segment_id_),
+                    bytes.value());
+    return Result<void>::success();
+  };
+  const auto content = checked_content(kLedgerLabel, bytes.value());
+  if (!content) {
+    return reset();
+  }
+  ByteReader reader(*content);
+  const auto magic = reader.array<kLedgerMagic.size()>();
+  const auto major = reader.u16();
+  static_cast<void>(reader.u16());
+  const auto key_id = reader.array<kKeyIdBytes>();
+  const auto count = reader.u32();
+  if (!reader.ok() || magic != kLedgerMagic) {
+    return reset();
+  }
+  if (major > kStateFileMajor) {
+    return Result<void>::failure(
+        Error{ErrorCode::not_supported, "the loss ledger was written by a newer major format"});
+  }
+  if (major != kStateFileMajor || key_id != key_id_ || count > kMaxLedgerEntries ||
+      reader.remaining() != std::uint64_t{count} * kLedgerEntryBytes) {
+    return reset();
+  }
+  std::vector<LedgerEntry> entries;
+  entries.reserve(count);
+  for (std::uint32_t index = 0; index < count; ++index) {
+    LedgerEntry entry;
+    entry.boot_id = BootId(reader.array<BootId::kByteLength>());
+    entry.stream_epoch = reader.u64();
+    entry.stream_nonce = reader.array<kStreamNonceBytes>();
+    entry.first_sequence = reader.u64();
+    entry.last_sequence = reader.u64();
+    entry.batches = reader.u32();
+    entry.events = reader.u32();
+    entry.created_monotonic_ns = reader.u64();
+    if (!reader.ok() || entry.first_sequence == 0 || entry.first_sequence > entry.last_sequence ||
+        entry.batches == 0) {
+      return reset();
+    }
+    entries.push_back(entry);
+  }
+  ledger_ = std::move(entries);
+  note_ledger_size();
+  return Result<void>::success();
+}
+
+void Spool::persist_ledger(bool with_pending) {
+  std::vector<const LedgerEntry*> entries;
+  entries.reserve(ledger_.size() + 1);
+  for (const auto& entry : ledger_) {
+    entries.push_back(&entry);
+  }
+  LedgerEntry pending;
+  const bool include_pending = with_pending && episode_.open && episode_.pending_batches > 0 &&
+                               entries.size() < kMaxLedgerEntries;
+  if (include_pending) {
+    pending.boot_id = episode_.boot_id;
+    pending.stream_epoch = episode_.stream_epoch;
+    pending.stream_nonce = episode_.stream_nonce;
+    pending.first_sequence = episode_.first_sequence;
+    pending.last_sequence = episode_.last_sequence;
+    pending.batches = episode_.pending_batches;
+    pending.events = episode_.pending_events;
+    pending.created_monotonic_ns = episode_.created_monotonic_ns;
+    entries.push_back(&pending);
+  }
+  ByteWriter out;
+  out.raw(kLedgerMagic);
+  out.u16(kStateFileMajor);
+  out.u16(kStateFileMinor);
+  out.raw(key_id_);
+  out.u32(static_cast<std::uint32_t>(entries.size()));
+  for (const LedgerEntry* entry : entries) {
+    out.raw(entry->boot_id.bytes());
+    out.u64(entry->stream_epoch);
+    out.raw(entry->stream_nonce);
+    out.u64(entry->first_sequence);
+    out.u64(entry->last_sequence);
+    out.u32(entry->batches);
+    out.u32(entry->events);
+    out.u64(entry->created_monotonic_ns);
+  }
+  last_ledger_write_ = std::chrono::steady_clock::now();
+  const auto bytes = with_checksum(kLedgerLabel, std::move(out).take());
+  if (!bytes || !write_atomically(std::string(kLedgerFile), *bytes)) {
+    ledger_dirty_ = true;
+    const std::lock_guard lock(state_mutex_);
+    ++usage_.loss_ledger_write_failures;
+    return;
+  }
+  ledger_dirty_ = false;
+  ledger_holds_pending_ = include_pending;
+}
+
+bool Spool::record_unmarked(const DropEpisode& episode) {
+  // Contiguous ranges of one stream merge; anything else is a new entry, so no entry ever claims a
+  // sequence that was stored.
+  if (!ledger_.empty()) {
+    LedgerEntry& last = ledger_.back();
+    if (last.boot_id == episode.boot_id && last.stream_epoch == episode.stream_epoch &&
+        last.stream_nonce == episode.stream_nonce &&
+        last.last_sequence != std::numeric_limits<std::uint64_t>::max() &&
+        last.last_sequence + 1 == episode.first_sequence) {
+      constexpr std::uint32_t kMaxCount = std::numeric_limits<std::uint32_t>::max();
+      last.last_sequence = episode.last_sequence;
+      last.batches = static_cast<std::uint32_t>(std::min<std::uint64_t>(
+          kMaxCount, std::uint64_t{last.batches} + episode.pending_batches));
+      last.events = static_cast<std::uint32_t>(
+          std::min<std::uint64_t>(kMaxCount, std::uint64_t{last.events} + episode.pending_events));
+      return true;
+    }
+  }
+  if (ledger_.size() >= kMaxLedgerEntries) {
+    const std::lock_guard lock(state_mutex_);
+    ++usage_.loss_ledger_overflow;
+    return false;
+  }
+  LedgerEntry entry;
+  entry.boot_id = episode.boot_id;
+  entry.stream_epoch = episode.stream_epoch;
+  entry.stream_nonce = episode.stream_nonce;
+  entry.first_sequence = episode.first_sequence;
+  entry.last_sequence = episode.last_sequence;
+  entry.batches = episode.pending_batches;
+  entry.events = episode.pending_events;
+  entry.created_monotonic_ns = episode.created_monotonic_ns;
+  ledger_.push_back(entry);
+  note_ledger_size();
+  return true;
+}
+
+std::uint32_t Spool::replay_ledger() {
+  std::uint32_t written = 0;
+  const std::uint64_t slot = marker_slot_bytes();
+  while (!ledger_.empty() && fits(slot, 2 * slot)) {
+    const LedgerEntry& entry = ledger_.front();
+    RecordMeta stream;
+    stream.boot_id = entry.boot_id;
+    stream.stream_epoch = entry.stream_epoch;
+    stream.stream_nonce = entry.stream_nonce;
+    if (!write_marker(stream, entry.first_sequence, entry.last_sequence, entry.batches,
+                      entry.events, entry.created_monotonic_ns)) {
+      break;  // kept; tried again on the next append or flush
+    }
+    ledger_.erase(ledger_.begin());
+    ++written;
+    const std::lock_guard lock(state_mutex_);
+    ++usage_.loss_ledger_markers_written;
+  }
+  if (written > 0) {
+    note_ledger_size();
+    // A crash before this write replays the marker again; the receiver counts the second copy as
+    // a duplicate of the range it already holds.
+    persist_ledger(ledger_holds_pending_);
+  }
+  return written;
+}
+
+void Spool::note_ledger_size() {
+  const std::lock_guard lock(state_mutex_);
+  usage_.loss_ledger_entries = ledger_.size();
 }
 
 Result<AppendResult> Spool::append(const BatchInput& batch) {
@@ -990,6 +1201,10 @@ Result<AppendResult> Spool::append(const BatchInput& batch) {
     }
   }
   AppendResult result;
+  if (ledger_dirty_) {
+    persist_ledger(ledger_holds_pending_);
+  }
+  result.markers_written += replay_ledger();
   // A drop episode belongs to one stream; a batch of another stream ends it. A marker that cannot
   // be written is counted in loss_markers_unwritten and does not stop the batch.
   if (episode_.open &&
@@ -1071,6 +1286,12 @@ Result<AppendResult> Spool::drop(const BatchInput& batch) {
   episode_.pending_events = static_cast<std::uint32_t>(std::min<std::uint64_t>(
       kMaxCount, std::uint64_t{episode_.pending_events} + batch.event_count));
   episode_.last_sequence = batch.last_sequence;
+  // P-1: the unmarked range is written to the ledger at most once per interval, so a crash loses
+  // only the drops since the last write (still visible at the receiver as a gap).
+  const auto now = std::chrono::steady_clock::now();
+  if (!last_ledger_write_ || now - *last_ledger_write_ >= kLedgerInterval) {
+    persist_ledger(true);
+  }
   return Result<AppendResult>::success(result);
 }
 
@@ -1202,6 +1423,10 @@ Result<void> Spool::flush() {
   auto closed = close_episode();
   if (!closed) {
     return Result<void>::failure(closed.error());
+  }
+  static_cast<void>(replay_ledger());
+  if (ledger_dirty_) {
+    persist_ledger(false);
   }
   return sync_active();
 }

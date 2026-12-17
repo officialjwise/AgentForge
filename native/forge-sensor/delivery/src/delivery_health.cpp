@@ -68,7 +68,12 @@ std::vector<std::string> DeliveryHealth::degraded_reasons() const {
               counters.events_failed + counters.events_too_large >
           0,
       kSpoolLossReason);
-  add(usage.loss_markers_unwritten + counters.losses_unrecorded > 0, kSpoolLossUnrecordedReason);
+  // A marker that could not be written is still recorded while its range is in the loss ledger.
+  add(usage.loss_ledger_overflow + usage.loss_ledger_write_failures + counters.losses_unrecorded >
+              0 ||
+          usage.loss_ledger_reset,
+      kSpoolLossUnrecordedReason);
+  add(usage.loss_ledger_entries > 0, kSpoolLossLedgerReason);
   add(usage.unauthenticated_records > 0, kSpoolUnauthenticatedReason);
   add(usage.quarantined_segments > 0, kSpoolQuarantinedReason);
   add(usage.torn_records > 0, kSpoolTornReason);

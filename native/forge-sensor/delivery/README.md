@@ -36,7 +36,7 @@ The pipeline numbers events before its bounded queue, so an event the queue drop
 - a loss marker with stage `spool`: `event_too_large` for an event no batch can hold, or `spool_write_failed` for a batch the spool could not write after one retry. The sink then stores a replacement batch without events, which keeps the batch's pipeline markers;
 - a loss-marker record the spool writes when it drops batches because its budget is full.
 
-Stage `spool` loss is counted, never silent. It is reported in health `loss.spool` (dropped, failed and oversized events) and in the extended degraded reasons. A loss the sink could not record at all (the replacement write failed too, or a batch was lost inside the batcher) is counted in `losses_unrecorded` and reported as `spool_loss_unrecorded`.
+Stage `spool` loss is counted, never silent. It is reported in health `loss.spool` (dropped, failed and oversized events) and in the extended degraded reasons. A loss the sink could not record at all (the replacement write failed too, or a batch was lost inside the batcher) is counted in `losses_unrecorded` and reported as `spool_loss_unrecorded`. A spool loss marker that cannot be written for lack of space keeps its range in the spool's loss ledger (P-1, `spool/FORMAT.md`), reported as `spool_loss_ledger` until the marker is written; `spool_loss_unrecorded` also covers a ledger that was full, invalid at open or could not be written.
 
 A stream change, from a restart or a new boot ID, closes the open batch, and the new stream starts at sequence 1. `poll()` closes a batch that has reached `batch_max_delay`; the pipeline's consumer calls it on every iteration. `flush()` closes the open batch and flushes the spool. The sink never calls `Spool::flush()` periodically, because a drop episode keeps its closing marker until it ends.
 
@@ -54,7 +54,7 @@ The store fails closed when the record is corrupt, unreadable, not private, or m
 
 - spool usage: bytes used, the budget, pending records and the age of the oldest record (null when that age is in the future or comes from another boot);
 - the transport's metrics and loss from the board, which reads `transport_not_started` until the sender publishes;
-- degraded reasons, in this order: `spool_full`, `spool_write_failed`, `spool_loss`, `spool_loss_unrecorded`, `spool_records_unauthenticated`, `spool_segments_quarantined`, `spool_records_torn`, `spool_record_index_gap`, `spool_commit_state_reset`, then the transport's reasons.
+- degraded reasons, in this order: `spool_full`, `spool_write_failed`, `spool_loss`, `spool_loss_unrecorded`, `spool_loss_ledger`, `spool_records_unauthenticated`, `spool_segments_quarantined`, `spool_records_torn`, `spool_record_index_gap`, `spool_commit_state_reset`, then the transport's reasons.
 
 The pipeline subtracts the provider's cumulative counts at run start, so health counts loss since the stream started (health 1.3 `loss_by_stage`).
 

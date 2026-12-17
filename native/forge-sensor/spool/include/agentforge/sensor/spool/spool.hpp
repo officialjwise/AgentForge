@@ -147,8 +147,20 @@ struct SpoolUsage {
   std::uint64_t dropped_events{0};
   std::uint64_t loss_markers_written{0};
   /// Loss markers that could not be written (no space or an I/O error); the loss is still counted
-  /// in dropped_batches and dropped_events.
+  /// in dropped_batches and dropped_events, and its range goes to the loss ledger (P-1).
   std::uint64_t loss_markers_unwritten{0};
+  /// P-1: loss ranges held in the loss ledger, waiting for space to be written as markers.
+  std::uint64_t loss_ledger_entries{0};
+  /// Markers written from the loss ledger once space returned (also in loss_markers_written).
+  std::uint64_t loss_ledger_markers_written{0};
+  /// Unmarked loss ranges the ledger could not hold because it was full; their loss is counted
+  /// only in dropped_batches and dropped_events and shows at the receiver as a sequence gap.
+  std::uint64_t loss_ledger_overflow{0};
+  /// Failed writes of the ledger file; the ledger in memory is kept and written again later.
+  std::uint64_t loss_ledger_write_failures{0};
+  /// True when the ledger file was invalid at open (checksum, key or layout): the ranges it held
+  /// are not described, and show at the receiver only as sequence gaps.
+  bool loss_ledger_reset{false};
   /// True when the commit state was missing or invalid at open, so every record was unsettled.
   bool commit_state_reset{false};
   bool encryption{true};
@@ -226,6 +238,17 @@ class Spool {
     std::array<std::uint8_t, kStreamNonceBytes> stream_nonce{};
     std::uint64_t created_monotonic_ns{0};
   };
+  /// A loss range no marker recorded yet (P-1), kept in the loss ledger file.
+  struct LedgerEntry {
+    BootId boot_id;
+    std::uint64_t stream_epoch{0};
+    std::array<std::uint8_t, kStreamNonceBytes> stream_nonce{};
+    std::uint64_t first_sequence{0};
+    std::uint64_t last_sequence{0};
+    std::uint32_t batches{0};
+    std::uint32_t events{0};
+    std::uint64_t created_monotonic_ns{0};
+  };
   class ActiveSegment;
 
   [[nodiscard]] Result<void> recover();
@@ -253,6 +276,15 @@ class Spool {
   /// The episode's stream as the metadata write_marker() takes.
   [[nodiscard]] static RecordMeta stream_of(const DropEpisode& episode);
   [[nodiscard]] Result<std::uint32_t> close_episode();
+  [[nodiscard]] Result<void> load_ledger();
+  /// Writes the ledger file: the closed entries, and the open episode's unmarked range when
+  /// with_pending is set. A failure is counted and retried later, never returned.
+  void persist_ledger(bool with_pending);
+  /// Moves the open episode's unmarked range into the ledger; false when the ledger is full.
+  bool record_unmarked(const DropEpisode& episode);
+  /// Writes ledger entries as markers while the two reserved marker slots stay free.
+  std::uint32_t replay_ledger();
+  void note_ledger_size();
   [[nodiscard]] Result<void> sync_active();
   void abandon_active();
   [[nodiscard]] std::uint64_t marker_slot_bytes() const noexcept;
@@ -273,6 +305,12 @@ class Spool {
   std::uint32_t next_segment_id_{1};
   DropEpisode episode_;
   std::chrono::steady_clock::time_point last_sync_;
+  // Loss ledger (writer side): closed entries, whether the file also holds the open episode's
+  // range, whether the file is behind memory, and when it was last written.
+  std::vector<LedgerEntry> ledger_;
+  bool ledger_holds_pending_{false};
+  bool ledger_dirty_{false};
+  std::optional<std::chrono::steady_clock::time_point> last_ledger_write_;
 
   // Reader side (acknowledge, quarantine, trim, commit state).
   std::mutex commit_mutex_;

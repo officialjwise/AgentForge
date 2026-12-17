@@ -390,6 +390,167 @@ TEST(Spool, StreamChangeClosesTheDropEpisode) {
   expect_matches(records[1], next);
 }
 
+namespace {
+
+// Fills the spool of run 1 until it drops, closes it, and returns the bytes it then uses. A later
+// run opened with that budget has no room for any marker.
+std::uint64_t fill_until_full(MemoryFileSystem& fs, std::uint32_t& number) {
+  auto options = small_options();
+  options.budget_bytes = 2048;
+  auto spool = open_spool(fs, options);
+  EXPECT_TRUE(spool);
+  while (spool->append(make_batch(++number).input()).value().outcome == AppendOutcome::stored) {
+    EXPECT_LT(number, 100U);
+  }
+  EXPECT_TRUE(spool->close());
+  return spool->usage().used_bytes;
+}
+
+void acknowledge_all(Spool& spool) {
+  for (const auto& record : read_all(spool)) {
+    ASSERT_TRUE(spool.acknowledge(record.meta.id, true));
+  }
+}
+
+}  // namespace
+
+// P-1 (S-5): a run whose drops find no room for any marker keeps their exact range in the loss
+// ledger, across a restart, until acknowledgments free space; then a marker describes it.
+TEST(Spool, TheLossLedgerDescribesUnmarkedLossAfterARestart) {
+  MemoryFileSystem fs;
+  std::uint32_t number = 0;
+  auto options = small_options();
+  options.budget_bytes = fill_until_full(fs, number);
+
+  std::vector<TestBatch> lost;
+  {
+    auto spool = open_spool(fs, options);
+    ASSERT_TRUE(spool);
+    for (int index = 0; index < 3; ++index) {
+      lost.push_back(make_batch(++number, 32, 2));
+      auto dropped = spool->append(lost.back().input());
+      ASSERT_TRUE(dropped);
+      EXPECT_EQ(dropped.value().outcome, AppendOutcome::dropped);
+      EXPECT_EQ(dropped.value().markers_written, 0U);
+    }
+    ASSERT_TRUE(spool->close());
+    const auto usage = spool->usage();
+    EXPECT_EQ(usage.dropped_batches, 3U);
+    EXPECT_EQ(usage.loss_ledger_entries, 1U) << "the three contiguous drops are one entry";
+    EXPECT_EQ(usage.loss_ledger_write_failures, 0U);
+  }
+
+  auto spool = open_spool(fs, options);
+  ASSERT_TRUE(spool);
+  EXPECT_EQ(spool->usage().loss_ledger_entries, 1U) << "the ledger survives the restart";
+  EXPECT_FALSE(spool->usage().loss_ledger_reset);
+  acknowledge_all(*spool);
+  const auto next = make_batch(++number, 32, 3);
+  auto stored = spool->append(next.input());
+  ASSERT_TRUE(stored);
+  EXPECT_EQ(stored.value().outcome, AppendOutcome::stored);
+  EXPECT_EQ(stored.value().markers_written, 1U);
+  const auto usage = spool->usage();
+  EXPECT_EQ(usage.loss_ledger_entries, 0U);
+  EXPECT_EQ(usage.loss_ledger_markers_written, 1U);
+
+  const auto records = read_all(*spool);
+  ASSERT_EQ(records.size(), 2U);
+  const auto& marker = records[0].meta;
+  EXPECT_EQ(marker.kind, RecordKind::loss_marker);
+  EXPECT_EQ(marker.stream_epoch, 2U);
+  EXPECT_EQ(marker.first_sequence, lost.front().first);
+  EXPECT_EQ(marker.last_sequence, lost.back().last);
+  EXPECT_EQ(marker.dropped_batches, 3U);
+  EXPECT_EQ(marker.event_count, 30U);
+  EXPECT_EQ(marker.created_monotonic_ns, lost.front().created);
+  expect_matches(records[1], next);
+  ASSERT_TRUE(spool->close());
+  // The emptied ledger was written: a further restart replays nothing.
+  auto again = open_spool(fs, options);
+  ASSERT_TRUE(again);
+  EXPECT_EQ(again->usage().loss_ledger_entries, 0U);
+}
+
+// P-1: the open episode's unmarked range is written to the ledger at most once a second. After a
+// crash the ledger still describes the drops up to its last write; later drops of that second
+// remain a gap at the receiver.
+TEST(Spool, AfterACrashTheLedgerHoldsTheRangeOfItsLastWrite) {
+  MemoryFileSystem fs;
+  std::uint32_t number = 0;
+  auto options = small_options();
+  options.budget_bytes = fill_until_full(fs, number);
+  const auto first = make_batch(++number, 32, 2);
+  {
+    auto spool = open_spool(fs, options);
+    ASSERT_TRUE(spool);
+    ASSERT_TRUE(spool->append(first.input()));
+    ASSERT_TRUE(spool->append(make_batch(++number, 32, 2).input()));
+    EXPECT_EQ(spool->usage().dropped_batches, 2U);
+  }
+  fs.crash();
+  auto spool = open_spool(fs, options);
+  ASSERT_TRUE(spool);
+  EXPECT_EQ(spool->usage().loss_ledger_entries, 1U);
+  acknowledge_all(*spool);
+  ASSERT_TRUE(spool->flush());
+  const auto records = read_all(*spool);
+  ASSERT_EQ(records.size(), 1U);
+  EXPECT_EQ(records[0].meta.kind, RecordKind::loss_marker);
+  EXPECT_EQ(records[0].meta.first_sequence, first.first);
+  EXPECT_EQ(records[0].meta.last_sequence, first.last);
+  EXPECT_EQ(records[0].meta.dropped_batches, 1U);
+}
+
+// P-1: an invalid ledger is not trusted. It is copied to quarantine/ and reported, and the spool
+// opens.
+TEST(Spool, AnInvalidLossLedgerIsReportedAndKept) {
+  MemoryFileSystem fs;
+  { ASSERT_TRUE(open_spool(fs, small_options())); }
+  const Bytes garbage(100, 0x6b);
+  {
+    auto file = fs.create_file(std::string(kDirectory) + "/loss-ledger", CreateMode::exclusive);
+    ASSERT_TRUE(file);
+    ASSERT_TRUE(file.value()->append(garbage));
+    ASSERT_TRUE(file.value()->sync());
+    ASSERT_TRUE(file.value()->close());
+    ASSERT_TRUE(fs.sync_directory(kDirectory));
+  }
+  auto spool = open_spool(fs, small_options());
+  ASSERT_TRUE(spool);
+  EXPECT_TRUE(spool->usage().loss_ledger_reset);
+  EXPECT_EQ(spool->usage().loss_ledger_entries, 0U);
+  const auto copies = fs.list(std::string(kDirectory) + "/quarantine");
+  ASSERT_TRUE(copies);
+  ASSERT_EQ(copies.value().size(), 1U);
+  EXPECT_EQ(copies.value()[0].rfind("loss-ledger-", 0), 0U);
+  EXPECT_EQ(fs.contents(std::string(kDirectory) + "/quarantine/" + copies.value()[0]), garbage);
+}
+
+// P-1: the ledger is bounded. Ranges beyond 256 entries are counted as overflow and stay visible
+// only as gaps.
+TEST(Spool, TheLossLedgerIsBounded) {
+  MemoryFileSystem fs;
+  std::uint32_t number = 0;
+  auto options = small_options();
+  options.budget_bytes = fill_until_full(fs, number);
+  auto spool = open_spool(fs, options);
+  ASSERT_TRUE(spool);
+  constexpr std::uint64_t kEpisodes = 300;
+  for (std::uint64_t episode = 0; episode < kEpisodes; ++episode) {
+    // Every batch of another stream epoch closes the previous episode without a marker.
+    ASSERT_TRUE(spool->append(make_batch(++number, 32, 2 + episode).input()));
+  }
+  ASSERT_TRUE(spool->close());
+  const auto usage = spool->usage();
+  EXPECT_EQ(usage.dropped_batches, kEpisodes);
+  EXPECT_EQ(usage.loss_ledger_entries, 256U);
+  EXPECT_EQ(usage.loss_ledger_overflow, kEpisodes - 256U);
+  const auto ledger = fs.contents(std::string(kDirectory) + "/loss-ledger");
+  ASSERT_TRUE(ledger);
+  EXPECT_LE(ledger->size(), 20U * 1024U);
+}
+
 // A batch appended again after a failed fsync, whose first copy reached the disk after all, is an
 // authentic duplicate at recovery: counted as such, never as an integrity failure, sent once.
 TEST(Spool, RecoveryCountsAnAuthenticSecondCopyAsADuplicate) {

@@ -1,6 +1,7 @@
 #include "agentforge/sensor/delivery/delivery_health.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -126,8 +127,8 @@ TEST(DeliveryHealth, UnauthenticatedRecordsFoundAtRecoveryAreReported) {
   ASSERT_NE(spool, nullptr);
   EXPECT_EQ(spool->usage().unauthenticated_records, 1U);
   test::CountingIds ids;
-  auto sink =
-      SpoolSink::create(SpoolSinkOptions{test::batching()}, *spool, rig.clock, ids, nullptr);
+  auto sink = SpoolSink::create(SpoolSinkOptions{test::batching(), test::test_nonce()}, *spool,
+                                rig.clock, ids, nullptr);
   ASSERT_TRUE(sink.has_value());
   const DeliveryHealth health(*spool, *sink.value(), rig.clock, nullptr);
   EXPECT_TRUE(has(health.degraded_reasons(), kSpoolUnauthenticatedReason));
@@ -148,11 +149,61 @@ TEST(DeliveryHealth, ATornRecordFoundAtRecoveryIsReported) {
   ASSERT_NE(spool, nullptr);
   EXPECT_EQ(spool->usage().torn_records, 1U);
   test::CountingIds ids;
-  auto sink =
-      SpoolSink::create(SpoolSinkOptions{test::batching()}, *spool, rig.clock, ids, nullptr);
+  auto sink = SpoolSink::create(SpoolSinkOptions{test::batching(), test::test_nonce()}, *spool,
+                                rig.clock, ids, nullptr);
   ASSERT_TRUE(sink.has_value());
   const DeliveryHealth health(*spool, *sink.value(), rig.clock, nullptr);
   EXPECT_TRUE(has(health.degraded_reasons(), kSpoolTornReason));
+}
+
+// P-1: a drop whose marker finds no room is held in the loss ledger. Health reports it as
+// spool_loss_ledger, not as unrecorded loss.
+TEST(DeliveryHealth, LossHeldInTheLedgerIsReportedAsSuch) {
+  test::MemoryFileSystem file_system;
+  auto options = test::test_spool_options(2048);
+  options.segment_bytes = 1024;
+  options.max_payload_bytes = 256;
+  const std::array<std::uint8_t, 32> payload{};
+  std::uint8_t number = 0;
+  const auto batch = [&](std::uint64_t epoch) {
+    spool::BatchInput input;
+    input.batch_id.bytes.fill(++number);
+    input.boot_id = test::test_boot(1);
+    input.stream_epoch = epoch;
+    input.first_sequence = std::uint64_t{number} * 10;
+    input.last_sequence = input.first_sequence + 9;
+    input.event_count = 10;
+    input.payload = payload;
+    return input;
+  };
+  std::uint64_t used = 0;
+  {
+    auto spool = test::open_test_spool(file_system, options);
+    ASSERT_NE(spool, nullptr);
+    while (spool->append(batch(1)).value().outcome == spool::AppendOutcome::stored) {
+      ASSERT_LT(number, 100U);
+    }
+    ASSERT_TRUE(spool->close().has_value());
+    used = spool->usage().used_bytes;
+  }
+  // Reopened with no room for anything more, not even a marker.
+  options.budget_bytes = used;
+  auto spool = test::open_test_spool(file_system, options);
+  ASSERT_NE(spool, nullptr);
+  auto appended = spool->append(batch(2));
+  ASSERT_TRUE(appended.has_value());
+  EXPECT_EQ(appended.value().outcome, spool::AppendOutcome::dropped);
+  ASSERT_TRUE(spool->flush().has_value());
+  EXPECT_EQ(spool->usage().loss_ledger_entries, 1U);
+  const FakeClock clock{test_boot(1), kNow, std::nullopt};
+  test::CountingIds ids;
+  auto sink = SpoolSink::create(SpoolSinkOptions{test::batching(), test::test_nonce()}, *spool,
+                                clock, ids, nullptr);
+  ASSERT_TRUE(sink.has_value());
+  const DeliveryHealth health(*spool, *sink.value(), clock, nullptr);
+  EXPECT_TRUE(has(health.degraded_reasons(), kSpoolLossLedgerReason));
+  EXPECT_TRUE(has(health.degraded_reasons(), kSpoolLossReason));
+  EXPECT_FALSE(has(health.degraded_reasons(), kSpoolLossUnrecordedReason));
 }
 
 }  // namespace

@@ -44,13 +44,15 @@ TEST(SpoolSink, CreateValidatesTheBatchOptions) {
   test::CountingIds ids;
   for (const auto& options : {batching(0), batching(100'001), batching(10, 4095),
                               batching(10, 1U << 20U), batching(10, 4096, milliseconds{0})}) {
-    const auto created = SpoolSink::create(SpoolSinkOptions{options}, *spool, clock, ids, nullptr);
+    const auto created = SpoolSink::create(SpoolSinkOptions{options, test::test_nonce()}, *spool,
+                                           clock, ids, nullptr);
     ASSERT_FALSE(created.has_value());
     EXPECT_EQ(created.error().code, ErrorCode::invalid_argument);
   }
-  EXPECT_TRUE(SpoolSink::create(SpoolSinkOptions{batching(1, 4096, milliseconds{1})}, *spool, clock,
-                                ids, nullptr)
-                  .has_value());
+  EXPECT_TRUE(
+      SpoolSink::create(SpoolSinkOptions{batching(1, 4096, milliseconds{1}), test::test_nonce()},
+                        *spool, clock, ids, nullptr)
+          .has_value());
 }
 
 TEST(SpoolSink, StoresEventsAsBatchesOfTheirJsonLines) {
@@ -384,7 +386,8 @@ TEST(SpoolSink, ABatchLostInsideTheBatcherIsCountedAsUnrecordedLoss) {
   Rig rig(batching(1, 4096));
   ASSERT_NE(rig.sink, nullptr);
   // Event 5 alone fills a batch exactly: the batch overhead, its JSON and a separator.
-  const transport::StreamIdentity identity{std::string(test::kTestCollector), test_boot(1), 1};
+  const transport::StreamIdentity identity{std::string(test::kTestCollector), test_boot(1), 1,
+                                           test::test_nonce()};
   const std::size_t overhead = transport::batch_overhead_bytes(identity);
   const std::size_t plain = to_json_line(test_event(5)).size();
   ASSERT_LT(overhead + plain + 1, 4096U);

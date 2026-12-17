@@ -1,6 +1,6 @@
-# ForgeSensor spool on-disk format, version 1.0
+# ForgeSensor spool on-disk format: segments 2.0, state files 1.0
 
-Status: Phase 1D implementation (ADR-0023 decisions 6 to 9 and 11). Code: `src/format.cpp` and `src/spool.cpp`.
+Status: Phase 1D implementation (ADR-0023 decisions 6 to 9 and 11; DC-SEN-034 stream nonce; spool proposals P-1 loss ledger and P-2 quarantine bound, approved by Daniel on 2026-12-17). Code: `src/format.cpp` and `src/spool.cpp`.
 
 All multi-byte integers are big-endian. Every length is checked against a bound before anything is allocated.
 
@@ -13,11 +13,12 @@ The directory is created with mode `0700`. At open, the spool refuses it if it i
 | `spool.key`                | 32 raw key bytes from `RAND_priv_bytes`, mode `0600`; refused if broader or owned by another user |
 | `next-segment-id`          | Segment ID counter (below)                                                                     |
 | `commit`                   | Commit state (below)                                                                           |
+| `loss-ledger`              | Loss ledger (below, P-1): loss ranges no marker has recorded yet                               |
 | `segment-NNNNNNNNNN.afs`   | A segment; the ten decimal digits are its segment ID (1 to 4294967295)                         |
-| `quarantine/`              | Mode `0700`: whole unreadable segments, and bounded copies of unauthenticated records          |
+| `quarantine/`              | Mode `0700`: whole unreadable segments, copies of unauthenticated records and of an invalid loss ledger, all bounded together |
 | `*.tmp`                    | Left by an atomic write that a crash interrupted; removed at open                              |
 
-Every small file (key, counter, commit state) is written atomically: write `<name>.tmp`, fsync, close, rename over `<name>`, then fsync the directory. A new directory entry is made durable by an fsync of its parent.
+Every small file (key, counter, commit state, loss ledger) is written atomically: write `<name>.tmp`, fsync, close, rename over `<name>`, then fsync the directory. A new directory entry is made durable by an fsync of its parent.
 
 ## Segment ID counter (`next-segment-id`)
 
@@ -40,7 +41,7 @@ A segment starts with a header and then holds records. Records are only appended
 | Offset | Bytes | Field                                                                    |
 | ------ | ----- | ------------------------------------------------------------------------ |
 | 0      | 8     | Magic `AFSPOOL\0`                                                        |
-| 8      | 2     | Major version (1). A newer major makes open fail with `not_supported`     |
+| 8      | 2     | Major version (2). Any other major makes open fail with `not_supported`   |
 | 10     | 2     | Minor version (0)                                                        |
 | 12     | 2     | Flags: bit 0 set means encrypted; every other bit must be 0              |
 | 14     | 2     | Reserved, 0                                                              |
@@ -57,7 +58,7 @@ A segment starts with a header and then holds records. Records are only appended
 | ------- | ------------------------------------------------------------------------- |
 | 4       | Length of everything after this field (index + sealed body + trailer)     |
 | 8       | Record index: 0, 1, 2 … within the segment                                |
-| 80 + p  | Body: AES-256-GCM ciphertext (encrypted) or plaintext (test mode)         |
+| 96 + p  | Body: AES-256-GCM ciphertext (encrypted) or plaintext (test mode)         |
 | 16 / 32 | Trailer: GCM tag (encrypted) or SHA-256 checksum (test mode)              |
 
 **Encrypted (the default).** AES-256-GCM through OpenSSL EVP.
@@ -73,7 +74,7 @@ Two rules keep a key and nonce pair from repeating:
 
 **Unencrypted test mode** (`SpoolOptions::encryption = false`, reported as `SpoolUsage::encryption == false`). The trailer is SHA-256(`"agentforge.sensor.spool.record-checksum.v1"`, a zero byte, the header bytes, the index, the body). A checksum detects damage but gives no authenticity. An encrypted spool quarantines a whole unencrypted segment without reading it, and the reverse also holds, so a forged checksummed segment is never read by a production spool.
 
-### Body (80 bytes plus the payload)
+### Body (96 bytes plus the payload)
 
 | Bytes | Field                                                                            |
 | ----- | -------------------------------------------------------------------------------- |
@@ -83,6 +84,7 @@ Two rules keep a key and nonce pair from repeating:
 | 16    | Record ID: the batch ID, or a random ID (`RAND_bytes`) for a loss marker         |
 | 16    | Boot ID                                                                          |
 | 8     | Stream epoch                                                                     |
+| 16    | Stream nonce: 128 random bits the collector draws once per run (DC-SEN-034); the record's stream is (collector ID, boot ID, epoch, nonce) |
 | 8     | First sequence                                                                   |
 | 8     | Last sequence (first ≤ last)                                                     |
 | 4     | Event count (events in the batch, or events lost)                                |
@@ -117,6 +119,7 @@ At open the spool checks the directory and key permissions, loads the counter an
 | Header cut short (smaller than the largest possible header) | Removed. It never held a record, because the header is fsynced before any record is written. | `torn_records` |
 | Bad magic, bad flags, ID unlike its name, encryption unlike the spool's, or unreadable | Whole segment moved to `quarantine/` | `quarantined_segments` |
 | Newer major version | Open fails (`not_supported`); the file is left as it is | — |
+| Earlier major version (segment format 1.0, which has no stream nonce) | Open fails (`not_supported`); the file is left as it is. It is delivered with the build that wrote it, or the state directory is moved aside | — |
 | Another collector ID | Open fails (`invalid_state`) | — |
 | Incomplete final frame (torn write) | Ignored; scanning of this segment stops | `torn_records` |
 | Impossible length prefix | The rest of the segment is not trusted; a bounded copy goes to `quarantine/` | `unauthenticated_records` |
@@ -141,11 +144,29 @@ A failed write or fsync abandons the active segment, and the next append starts 
 - The first drop of an episode writes an opening loss marker at once into one free slot (reason `spool_budget`, the batch's sequence range, 1 dropped batch).
 - Later consecutive drops of the same stream accumulate in memory. They are written as one closing marker into the last free slot before the next stored batch, on `flush`/`close`, or when the stream (boot ID or epoch) changes.
 - If the opening marker cannot be written, the batch joins the episode's pending range instead, so the closing marker covers it.
-- A crash during an episode loses only the closing marker; the sequence gap remains visible to the receiver.
-- A marker that cannot be written because there is no space or because of an I/O error is counted in `loss_markers_unwritten`. Dropped batches and events are always counted.
-- The two reserved slots serve one episode at a time. An episode closed by `flush`, `close` or a stream change can use the last slot, and then the next episode cannot write its opening marker until acknowledgments free space. That happens, for example, after a restart while the spool is still full. Its loss is then only in the counters and, at the receiver, a sequence gap or an unterminated stream. This is a known limit; see `docs/security/reviews/forgesensor-spool-1d.md`.
+- A marker that cannot be written because there is no space or because of an I/O error is counted in `loss_markers_unwritten`, and its range goes to the loss ledger (below). Dropped batches and events are always counted.
+- The two reserved slots serve one episode at a time. An episode closed by `flush`, `close` or a stream change can use the last slot, and then the next episode cannot write its opening marker until acknowledgments free space. That happens, for example, after a restart while the spool is still full. The loss ledger keeps such ranges until a marker can be written (S-5, resolved by P-1).
 
-**Outside the budget.** `budget_bytes` covers segment files only. Also on disk are the key (32 bytes), the counter, the commit state (at most 96 bytes plus 13 bytes per out-of-order acknowledgment, up to 1,000,000 of them, about 13 MB, briefly twice that while it is replaced), `quarantine/` (record copies and whole quarantined segments together bounded by `max_quarantine_bytes`), temporary files and file-system overhead.
+## Loss ledger (`loss-ledger`, P-1)
+
+The ledger holds loss ranges that no marker has recorded yet, so their exact description survives a restart while the spool is full.
+
+| Bytes   | Field                                                                                 |
+| ------- | ------------------------------------------------------------------------------------- |
+| 8       | Magic `AFSPLDG\0`                                                                     |
+| 2, 2    | Major (1), minor (0)                                                                  |
+| 16      | Key ID                                                                                |
+| 4       | Entry count (at most 256)                                                             |
+| 72 each | Boot ID (16), stream epoch (8), stream nonce (16), first sequence (8), last sequence (8), dropped batches (4), events (4), created time of the first lost batch, monotonic nanoseconds (8) |
+| 32      | SHA-256 of `"agentforge.sensor.spool.loss-ledger.v1"`, a zero byte, and the bytes above |
+
+- *Entries.* When a closing marker cannot be written, the episode's range becomes an entry. A range that continues the last entry's range in the same stream extends it; anything else is a new entry, so no entry ever covers a sequence that was stored. The ledger holds at most 256 entries (about 18.5 KiB); a range beyond that is counted in `loss_ledger_overflow` and is visible at the receiver only as a gap.
+- *The open episode.* Its unmarked range is also written to the ledger, at most once a second while batches are dropped. A crash loses only the drops since the last write, which remain a gap at the receiver.
+- *Replay.* At open, before each stored batch and on `flush`, entries are written as ordinary loss markers, oldest first, while the two reserved marker slots stay free. The ledger is then rewritten. A crash between the marker and the rewrite writes the marker again at the next replay; the receiver counts the second copy as a duplicate of a range it already holds.
+- *Failure.* A failed write is counted in `loss_ledger_write_failures` and retried on the next append or flush; the entries stay in memory. A ledger that fails its checksum, has another key ID or an invalid entry is not trusted (`loss_ledger_reset`): a copy goes to `quarantine/` within its bound, and the next write replaces it. A newer major version fails the open.
+- *Authenticity.* Like the commit state, the ledger is checksummed and bound to the key ID, not authenticated. Someone who can write the state directory can already remove segments; the ledger adds no new capability (threat model D-04).
+
+**Outside the budget.** `budget_bytes` covers segment files only. Also on disk are the key (32 bytes), the counter, the loss ledger (at most about 18.5 KiB), the commit state (at most 96 bytes plus 13 bytes per out-of-order acknowledgment, up to 1,000,000 of them, about 13 MB, briefly twice that while it is replaced), `quarantine/` (record copies and whole quarantined segments together bounded by `max_quarantine_bytes`), temporary files and file-system overhead.
 
 ## Concurrency
 
@@ -158,4 +179,4 @@ The spool supports one writer thread (`append`, `flush`) and one reader thread (
 
 ## Versioning
 
-A reader accepts major version 1 with any minor version. A minor version may only add meaning to fields that version 1.0 requires to be zero, or add new files. Any other change needs a new major version, which version 1 readers refuse.
+Segments and the small state files are versioned separately. A reader accepts segment major version 2, and state-file major version 1, with any minor version. A minor version may only add meaning to fields that its .0 version requires to be zero, or add new files. Any other change needs a new major version, which earlier readers refuse. Segment format 1.0 (before the stream nonce, DC-SEN-034) was used only by pre-release builds of this branch and is refused, not converted: its records cannot name their stream.

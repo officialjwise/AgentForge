@@ -20,8 +20,11 @@ namespace agentforge::sensor::delivery {
 ///   spool_full                    current: the latest batch was dropped for the spool budget
 ///   spool_write_failed            current: the latest batch could not be written
 ///   spool_loss                    events were lost at the spool (dropped, failed, too large)
-///   spool_loss_unrecorded         a loss has no durable record: a spool loss marker could not be
-///                                 written, or a range was left without a batch or marker
+///   spool_loss_unrecorded         a loss has no durable record: the spool's loss ledger was full,
+///                                 invalid at open or could not be written, or a range was left
+///                                 without a batch or marker
+///   spool_loss_ledger             current: loss no marker could record yet is held in the spool's
+///                                 loss ledger, and is written as a marker once space returns (P-1)
 ///   spool_records_unauthenticated records failed authentication at recovery
 ///   spool_segments_quarantined    whole segments had unreadable headers at recovery
 ///   spool_records_torn            records were cut short by a crash
@@ -33,6 +36,7 @@ inline constexpr std::string_view kSpoolFullReason = "spool_full";
 inline constexpr std::string_view kSpoolWriteFailedDegraded = "spool_write_failed";
 inline constexpr std::string_view kSpoolLossReason = "spool_loss";
 inline constexpr std::string_view kSpoolLossUnrecordedReason = "spool_loss_unrecorded";
+inline constexpr std::string_view kSpoolLossLedgerReason = "spool_loss_ledger";
 inline constexpr std::string_view kSpoolUnauthenticatedReason = "spool_records_unauthenticated";
 inline constexpr std::string_view kSpoolQuarantinedReason = "spool_segments_quarantined";
 inline constexpr std::string_view kSpoolTornReason = "spool_records_torn";
