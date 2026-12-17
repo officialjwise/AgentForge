@@ -17,6 +17,113 @@
 namespace agentforge::sensor {
 namespace {
 
+// The workload block of every event contract: the 1.1 fields (id, resolution_method) and the
+// Phase 1D attribution details (process 1.2, file and network 1.1). Every member is written;
+// null means unknown.
+void write_workload(detail::JsonObjectWriter& record, const WorkloadIdentity& workload) {
+  detail::JsonObjectWriter writer(record.key("workload"));
+  writer.optional_string("id", workload.workload_id);
+  writer.string("resolution_method", to_string(workload.method));
+  writer.string("attribution_method", to_string(workload.attribution));
+  writer.string("confidence", to_string(workload.confidence));
+  if (workload.workload_class.has_value()) {
+    writer.string("workload_class", to_string(*workload.workload_class));
+  } else {
+    writer.null("workload_class");
+  }
+  writer.optional_string("workspace_id", workload.workspace_id);
+  writer.optional_string("run_id", workload.run_id);
+  writer.optional_string("container_id", workload.container_id);
+  writer.finish();
+}
+
+void write_loss(detail::JsonObjectWriter& record, const LossByStage& loss) {
+  detail::JsonObjectWriter writer(record.key("loss"));
+  writer.optional_decimal("kernel", loss.kernel);
+  writer.decimal("staging", loss.staging);
+  writer.decimal("pipeline", loss.pipeline);
+  writer.optional_decimal("spool", loss.spool);
+  writer.optional_decimal("transport", loss.transport);
+  writer.finish();
+}
+
+// Lifecycle event contract 1.0: the stream identity, then one member per type-specific part
+// (null when it does not apply to the type).
+std::string lifecycle_json_line(const NormalizedEvent& normalized,
+                                const LifecycleDetail& lifecycle) {
+  const ProcessEventV1& event = normalized.event;
+  std::string out;
+  out.reserve(512);
+  detail::JsonObjectWriter record(out);
+  record.string("schema", kLifecycleEventSchemaId);
+  record.string("schema_version", kLifecycleEventSchemaVersion);
+  record.string("lifecycle_type", to_string(lifecycle.type));
+  record.string("source_kind", to_string(event.source_kind));
+  record.string("collector_id", event.collector_id);
+  record.string("boot_id", event.boot_id.to_string());
+  record.decimal("stream_epoch", event.stream_epoch);
+  record.decimal("sequence", event.sequence);
+  record.decimal("monotonic_ns", event.monotonic_ns);
+  record.optional_string("observed_time_utc", event.observed_time_utc);
+  record.optional_string("config_version", normalized.config_version);
+  if (lifecycle.build.has_value()) {
+    detail::JsonObjectWriter build(record.key("build"));
+    build.optional_string("binary_digest", lifecycle.build->binary_digest);
+    build.optional_string("kernel_release", lifecycle.build->kernel_release);
+    build.optional_string("architecture", lifecycle.build->architecture);
+    build.finish();
+  } else {
+    record.null("build");
+  }
+  if (lifecycle.hooks.has_value()) {
+    std::string& hooks = record.key("hooks");
+    hooks.push_back('[');
+    for (std::size_t index = 0; index < lifecycle.hooks->size(); ++index) {
+      if (index > 0) {
+        hooks.push_back(',');
+      }
+      const HookReport& report = (*lifecycle.hooks)[index];
+      detail::JsonObjectWriter hook(hooks);
+      hook.string("name", report.name);
+      hook.string("status", to_string(report.status));
+      hook.string("detail", report.detail);
+      hook.finish();
+    }
+    hooks.push_back(']');
+  } else {
+    record.null("hooks");
+  }
+  if (lifecycle.hook_change.has_value()) {
+    detail::JsonObjectWriter change(record.key("hook_change"));
+    change.string("hook", lifecycle.hook_change->hook);
+    change.string("previous_status", to_string(lifecycle.hook_change->previous));
+    change.string("status", to_string(lifecycle.hook_change->status));
+    change.finish();
+  } else {
+    record.null("hook_change");
+  }
+  if (lifecycle.loss_marker.has_value()) {
+    const LossMarker& marker = *lifecycle.loss_marker;
+    detail::JsonObjectWriter writer(record.key("loss_marker"));
+    writer.string("stage", to_string(marker.stage));
+    writer.optional_decimal("from_sequence", marker.from_sequence);
+    writer.optional_decimal("to_sequence", marker.to_sequence);
+    writer.optional_decimal("count", marker.count);
+    writer.string("reason", marker.reason);
+    writer.finish();
+  } else {
+    record.null("loss_marker");
+  }
+  if (lifecycle.loss.has_value()) {
+    write_loss(record, *lifecycle.loss);
+  } else {
+    record.null("loss");
+  }
+  record.optional_decimal("uptime_ns", lifecycle.uptime_ns);
+  record.finish();
+  return out;
+}
+
 // The identity block the file and network contracts share with the process contract.
 void write_identity(detail::JsonObjectWriter& record, const NormalizedEvent& normalized,
                     std::string_view schema, std::string_view version, std::uint32_t tid) {
@@ -41,12 +148,7 @@ void write_identity(detail::JsonObjectWriter& record, const NormalizedEvent& nor
   record.integer("tid", tid);
   record.optional_decimal("cgroup_id", event.cgroup_id);
   record.optional_string("synthetic_workload_id", event.synthetic_workload_id);
-  {
-    detail::JsonObjectWriter workload(record.key("workload"));
-    workload.optional_string("id", normalized.workload.workload_id);
-    workload.string("resolution_method", to_string(normalized.workload.method));
-    workload.finish();
-  }
+  write_workload(record, normalized.workload);
   record.optional_string("config_version", normalized.config_version);
   record.optional_decimal("time_uncertainty_ns", normalized.time_uncertainty_ns);
 }
@@ -181,6 +283,9 @@ std::string to_json_line(const NormalizedEvent& normalized) {
   if (const auto* network = std::get_if<NetworkDetail>(&normalized.detail)) {
     return network_json_line(normalized, *network);
   }
+  if (const auto* lifecycle = std::get_if<LifecycleDetail>(&normalized.detail)) {
+    return lifecycle_json_line(normalized, *lifecycle);
+  }
   const ProcessEventV1& event = normalized.event;
   std::string out;
   out.reserve(640);
@@ -219,12 +324,7 @@ std::string to_json_line(const NormalizedEvent& normalized) {
     record.null("exit_code");
   }
   record.optional_string("synthetic_workload_id", event.synthetic_workload_id);
-  {
-    detail::JsonObjectWriter workload(record.key("workload"));
-    workload.optional_string("id", normalized.workload.workload_id);
-    workload.string("resolution_method", to_string(normalized.workload.method));
-    workload.finish();
-  }
+  write_workload(record, normalized.workload);
   record.optional_string("config_version", normalized.config_version);
   record.optional_decimal("time_uncertainty_ns", normalized.time_uncertainty_ns);
   record.finish();

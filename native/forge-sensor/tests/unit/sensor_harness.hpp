@@ -275,7 +275,9 @@ inline void expect_reconciled(const StageCounters& counters) {
   EXPECT_EQ(counters.parser.accepted,
             counters.normalizer.filtered + counters.normalizer.dropped_by_policy +
                 counters.normalizer.failed + counters.normalizer.normalized);
-  EXPECT_EQ(counters.normalizer.normalized, counters.sequenced + counters.sequence_exhausted_drops);
+  // Lifecycle records (1.3) are sequenced like events; lifecycle_generated is 0 without them.
+  EXPECT_EQ(counters.normalizer.normalized + counters.lifecycle_generated,
+            counters.sequenced + counters.sequence_exhausted_drops);
   const auto& queue = counters.queue;
   EXPECT_EQ(counters.sequenced,
             queue.pushed + queue.dropped_newest + queue.block_timeouts + queue.rejected_closed);

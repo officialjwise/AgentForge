@@ -15,6 +15,10 @@ import {
   PROCESS_EVENT_V1_SCHEMA_FILE,
   RESOLUTION_METHODS,
   SOURCE_KINDS,
+  ATTRIBUTION_CONFIDENCES,
+  ATTRIBUTION_METHODS,
+  WORKLOAD_ATTRIBUTION_FIELDS,
+  WORKLOAD_CLASSES,
   type FixtureErrorCode,
 } from "../src/index";
 import {
@@ -56,7 +60,10 @@ const schema = JSON.parse(
   readFileSync(join(contractsDir, PROCESS_EVENT_V1_SCHEMA_FILE), "utf8"),
 ) as {
   properties: Record<string, Record<string, unknown>>;
-  $defs: Record<string, { properties: Record<string, Record<string, unknown>> }>;
+  $defs: Record<
+    string,
+    { properties: Record<string, Record<string, unknown>>; required?: string[] }
+  >;
   required: string[];
 };
 const expectations = JSON.parse(
@@ -123,6 +130,16 @@ describe("process-event v1 schema", () => {
     expect(schema.$defs["workload"]?.properties["resolution_method"]?.["enum"]).toEqual([
       ...RESOLUTION_METHODS,
     ]);
+    const workload = schema.$defs["workload"]?.properties ?? {};
+    expect(Object.keys(workload)).toEqual([
+      "id",
+      "resolution_method",
+      ...WORKLOAD_ATTRIBUTION_FIELDS,
+    ]);
+    expect(workload["attribution_method"]?.["enum"]).toEqual([...ATTRIBUTION_METHODS]);
+    expect(workload["confidence"]?.["enum"]).toEqual([...ATTRIBUTION_CONFIDENCES]);
+    expect(workload["workload_class"]?.["enum"]).toEqual([...WORKLOAD_CLASSES, null]);
+    expect(schema.$defs["workload"]?.required).toEqual(["id", "resolution_method"]);
   });
 
   it("accepts the 1.1 fields in a 1.1 record (the reader rejects them in 1.0 records)", () => {
@@ -139,6 +156,35 @@ describe("process-event v1 schema", () => {
     expect(validate({ ...v1_1, schema_version: "1.1" }), JSON.stringify(validate.errors)).toBe(
       true,
     );
+    // Phase 1D (1.2): the attribution details are optional members of the workload block.
+    const v1_2 = {
+      ...v1_1,
+      schema_version: "1.2",
+      workload: {
+        id: "wl-synthetic-0001",
+        resolution_method: "static_cgroup_map",
+        attribution_method: "configured_cgroup",
+        confidence: "high",
+        workload_class: "synthetic_test",
+        workspace_id: "ws-synthetic-1",
+        run_id: null,
+        container_id: null,
+      },
+    };
+    expect(validate(v1_2), JSON.stringify(validate.errors)).toBe(true);
+    for (const [name, value] of [
+      ["attribution_method", "guessed"],
+      ["confidence", "certain"],
+      ["workload_class", "production"],
+      ["workspace_id", "has space"],
+      ["container_id", "ABCDEF"],
+      ["container_id", "0".repeat(63)],
+      ["unknown_member", 1],
+    ] as const) {
+      expect(validate({ ...v1_2, workload: { ...v1_2.workload, [name]: value } }), name).toBe(
+        false,
+      );
+    }
     // resolution_method none means the workload is unknown: its id must be null.
     expect(
       validate({
@@ -207,7 +253,7 @@ describe("valid fixtures", () => {
       expect(validate(JSON.parse(line)), JSON.stringify(validate.errors)).toBe(true);
   });
 
-  it("validates the native golden stream (1.1 records) directly against the schema", () => {
+  it("validates the native golden stream (1.2 records) directly against the schema", () => {
     const validate = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true }).compile(
       schema,
     );
@@ -215,8 +261,14 @@ describe("valid fixtures", () => {
     expect(lines).toHaveLength(14);
     for (const line of lines) {
       const record = JSON.parse(line) as Record<string, unknown>;
-      expect(record["schema_version"]).toBe("1.1");
+      expect(record["schema_version"]).toBe(`1.${PROCESS_EVENT_SCHEMA_MINOR}`);
       expect(validate(record), JSON.stringify(validate.errors)).toBe(true);
+      const workload = record["workload"] as Record<string, unknown>;
+      expect(Object.keys(workload)).toEqual([
+        "id",
+        "resolution_method",
+        ...WORKLOAD_ATTRIBUTION_FIELDS,
+      ]);
     }
   });
 

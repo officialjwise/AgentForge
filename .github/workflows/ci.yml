@@ -349,17 +349,21 @@ jobs:
       - name: Replay the corpus and fuzz each harness for 60 seconds
         run: |
           setarch "$(uname -m)" -R ctest --preset fuzz
-          for harness in raw_event_parser config_loader fixture_loader; do
+          for harness in raw_event_parser config_loader fixture_loader frame_decoder \
+            protocol_message spool_segment; do
             case "$harness" in
-              raw_event_parser) corpus=raw_event ;;
-              config_loader) corpus=config ;;
-              fixture_loader) corpus=fixture ;;
+              raw_event_parser) corpus=corpus/raw_event ;;
+              config_loader) corpus=corpus/config ;;
+              fixture_loader) corpus=corpus/fixture ;;
+              frame_decoder) corpus=corpus/frame ;;
+              protocol_message) corpus=corpus/protocol_message ;;
+              spool_segment) corpus=corpus-spool/segment ;;
             esac
             scratch="$RUNNER_TEMP/fuzz-$harness"
             mkdir -p "$scratch"
             setarch "$(uname -m)" -R "build/fuzz/native/forge-sensor/fuzz/fuzz_$harness" \
               -max_total_time=60 -rss_limit_mb=1024 -timeout=10 -print_final_stats=1 \
-              "$scratch" "native/forge-sensor/fuzz/corpus/$corpus"
+              "$scratch" "native/forge-sensor/fuzz/$corpus"
           done
 
   native-bench-build:
@@ -394,7 +398,9 @@ jobs:
       # Shared hosted runners give noisy timings: this only proves the benchmarks build and run.
       # Recorded numbers come from documented machines (docs/evidence/phase-1a/README.md).
       - name: Smoke run (minimal time, numbers not recorded)
-        run: build/bench/native/forge-sensor/bench/forge_sensor_bench --benchmark_min_time=0.01s
+        run: |
+          build/bench/native/forge-sensor/bench/forge_sensor_bench --benchmark_min_time=0.01s
+          build/bench/native/forge-sensor/bench/forge_sensor_spool_bench --benchmark_min_time=0.01s
 
   # Phase 1B: compiles the BPF programs (CO-RE, against this runner's kernel BTF), generates the
   # skeleton, builds the libbpf source and lab harness, runs the non-privileged tests and
@@ -518,6 +524,7 @@ jobs:
         run: |
           bash scripts/tests/verify-ebpf-env.test.sh
           bash scripts/tests/probe-ebpf-features.test.sh
+          bash native/forge-sensor/tests/lab/capacity-lib.test.sh
 
       # Records what this hosted runner offers. Labeled "CI runner preflight": it is not lab
       # evidence and says nothing about the AgentForge lab or live kernel behavior.

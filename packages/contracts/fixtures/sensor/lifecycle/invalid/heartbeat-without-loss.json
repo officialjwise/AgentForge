@@ -1,0 +1,19 @@
+{
+  "schema": "agentforge.sensor.lifecycle_event",
+  "schema_version": "1.0",
+  "lifecycle_type": "heartbeat",
+  "source_kind": "synthetic_fixture",
+  "collector_id": "synthetic-collector-0001",
+  "boot_id": "00000000-0000-4000-8000-000000000001",
+  "stream_epoch": "1",
+  "sequence": "5",
+  "monotonic_ns": "1000005000",
+  "observed_time_utc": "2026-01-01T00:00:05Z",
+  "config_version": "test-config-1",
+  "build": null,
+  "hooks": null,
+  "hook_change": null,
+  "loss_marker": null,
+  "loss": null,
+  "uptime_ns": "10000000000"
+}

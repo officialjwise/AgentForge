@@ -1,5 +1,6 @@
 /**
- * Sensor network event contract v1.0 (draft, Phase 1C).
+ * Sensor network event contract v1.1 (draft, Phase 1C; optional workload attribution details in
+ * Phase 1D).
  *
  * Mirrors `schemas/sensor/network-event.v1.schema.json`, which is the source of truth. The native
  * mirror is `NetworkDetail` in
@@ -16,7 +17,7 @@ import type { DecimalU64 } from "./process-event";
 
 export const NETWORK_EVENT_SCHEMA_ID = "agentforge.sensor.network_event";
 export const NETWORK_EVENT_SCHEMA_MAJOR = 1;
-export const NETWORK_EVENT_SCHEMA_MINOR = 0;
+export const NETWORK_EVENT_SCHEMA_MINOR = 1;
 export const NETWORK_EVENT_V1_SCHEMA_FILE = "schemas/sensor/network-event.v1.schema.json";
 
 /** Operations a Phase 1C collector emits. */

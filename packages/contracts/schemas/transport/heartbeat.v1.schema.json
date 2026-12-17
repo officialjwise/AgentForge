@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:transport:heartbeat:v1",
+  "title": "AgentForge sensor transport HEARTBEAT (either direction), protocol v1.0 (draft)",
+  "description": "Liveness signal. Each side sends one at least every heartbeat_interval_ms while the session is idle; a side that hears nothing for three intervals closes the session with ERROR heartbeat_timeout.",
+  "$comment": "Immutable once merged: a breaking change is a new major file (<message>.v2.schema.json); each released minor is pinned in schemas/transport/released/. The full protocol, including the rules a schema cannot express, is packages/contracts/transport/sensor-transport-v1.md.",
+  "type": "object",
+  "required": ["message", "monotonic_ns"],
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "description": "Repeats the frame type (0x05); a payload under another type byte is rejected.",
+      "const": "heartbeat"
+    },
+    "monotonic_ns": {
+      "description": "Sender's monotonic clock; for diagnostics only, never compared across hosts. Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    }
+  }
+}

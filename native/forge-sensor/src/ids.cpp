@@ -64,6 +64,32 @@ std::string_view to_string(ResolutionMethod method) noexcept {
                                                : std::string_view{"none"};
 }
 
+std::string_view to_string(AttributionMethod method) noexcept {
+  const auto index = static_cast<std::size_t>(method);
+  return index < kAttributionMethodNames.size() ? kAttributionMethodNames[index]
+                                                : std::string_view{"unknown"};
+}
+
+std::string_view to_string(Confidence confidence) noexcept {
+  const auto index = static_cast<std::size_t>(confidence);
+  return index < kConfidenceNames.size() ? kConfidenceNames[index] : std::string_view{"none"};
+}
+
+std::string_view to_string(WorkloadClass workload_class) noexcept {
+  const auto index = static_cast<std::size_t>(workload_class);
+  return index < kWorkloadClassNames.size() ? kWorkloadClassNames[index]
+                                            : std::string_view{"unknown"};
+}
+
+std::optional<WorkloadClass> parse_workload_class(std::string_view text) noexcept {
+  for (std::size_t index = 0; index < kWorkloadClassNames.size(); ++index) {
+    if (kWorkloadClassNames[index] == text) {
+      return static_cast<WorkloadClass>(index);
+    }
+  }
+  return std::nullopt;
+}
+
 std::optional<BootId> BootId::parse(std::string_view text) noexcept {
   if (text.size() != kTextLength) {
     return std::nullopt;

@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -51,11 +52,54 @@ SourceCounters since(const SourceCounters& now, const SourceCounters& base) noex
                         now.malformed - base.malformed};
 }
 
+// A delivery provider's cumulative count minus its value when the run started; nullopt when the
+// provider has no such stage. A provider must not count down; if one does, this reports 0.
+std::optional<std::uint64_t> increase_since(std::optional<std::uint64_t> now,
+                                            std::optional<std::uint64_t> base) noexcept {
+  if (!now.has_value()) {
+    return std::nullopt;
+  }
+  const std::uint64_t start = base.value_or(0);
+  return *now >= start ? *now - start : 0;
+}
+
+std::uint64_t nanoseconds_between(std::chrono::steady_clock::time_point from,
+                                  std::chrono::steady_clock::time_point to) noexcept {
+  const auto count = std::chrono::duration_cast<std::chrono::nanoseconds>(to - from).count();
+  return count > 0 ? static_cast<std::uint64_t>(count) : 0;
+}
+
+std::uint64_t elapsed_ns(std::chrono::steady_clock::time_point from) noexcept {
+  return nanoseconds_between(from, std::chrono::steady_clock::now());
+}
+
+// The reason a loss_marker names for a stage.
+std::string_view loss_reason(LossStage stage) noexcept {
+  switch (stage) {
+    case LossStage::kernel:
+      return "ring_buffer_full";
+    case LossStage::staging:
+      return "source_dropped";
+    case LossStage::pipeline:
+      return "pipeline_loss";
+    case LossStage::spool:
+      return "spool_loss";
+    case LossStage::transport:
+      return "transport_loss";
+  }
+  return "unknown";
+}
+
+// DEC-1C-04: before the source was asked to attach (the report written while starting), a hook
+// that is not_attempted is expected, not unavailable.
 std::vector<DegradedReason> degraded_reasons(const StageCounters& counters,
-                                             const std::vector<HookReport>& hooks) {
+                                             const std::vector<HookReport>& hooks,
+                                             bool attach_attempted) {
   std::vector<DegradedReason> reasons;
-  if (std::any_of(hooks.begin(), hooks.end(),
-                  [](const HookReport& hook) { return hook.status != HookStatus::attached; })) {
+  if (std::any_of(hooks.begin(), hooks.end(), [attach_attempted](const HookReport& hook) {
+        return hook.status != HookStatus::attached &&
+               (attach_attempted || hook.status != HookStatus::not_attempted);
+      })) {
     reasons.push_back(DegradedReason::hook_unavailable);
   }
   if (counters.source.dropped_at_source > 0) {
@@ -98,6 +142,8 @@ PipelineOptions PipelineOptions::from_config(const SensorConfig& config) {
   options.sink_batch = config.pipeline.sink_batch;
   options.drain_deadline = config.pipeline.drain_deadline;
   options.health_interval = config.pipeline.health_interval;
+  options.lifecycle_events = config.pipeline.lifecycle_events;
+  options.heartbeat_interval = config.pipeline.heartbeat_interval;
   if (config.cgroup_allowlist.has_value()) {
     options.source_options.cgroup_allowlist = *config.cgroup_allowlist;
   }
@@ -121,6 +167,15 @@ Result<std::unique_ptr<SensorPipeline>> SensorPipeline::create(PipelineOptions o
     return fail<Created>(ErrorCode::invalid_argument,
                          "timeouts and intervals must be positive (drain deadline >= 0)");
   }
+  if (options.heartbeat_interval < std::chrono::seconds{1} ||
+      options.heartbeat_interval > std::chrono::seconds{60}) {
+    return fail<Created>(ErrorCode::invalid_argument, "heartbeat_interval must be 1 to 60 seconds");
+  }
+  if (!is_valid_build_info(options.build)) {
+    return fail<Created>(ErrorCode::invalid_argument,
+                         "build: binary_digest must be sha256:<64 hex>; kernel_release and "
+                         "architecture must be 1 to 128 of [A-Za-z0-9._+~-]");
+  }
   if (options.initial_stream_epoch == 0) {
     return fail<Created>(ErrorCode::invalid_argument, "stream epochs start at 1");
   }
@@ -143,20 +198,43 @@ SensorPipeline::SensorPipeline(ConstructionKey /*key*/, PipelineOptions options,
 SensorPipeline::~SensorPipeline() { stop(); }
 
 Result<void> SensorPipeline::start() {
+  std::uint64_t epoch = options_.initial_stream_epoch;
   {
     const std::lock_guard lock(mutex_);
     if (run_state_ == RunState::running) {
       return Result<void>::failure(Error{ErrorCode::invalid_state, "pipeline already running"});
     }
-    std::uint64_t epoch = options_.initial_stream_epoch;
     if (run_state_ != RunState::idle) {
       if (stream_.stream_epoch == std::numeric_limits<std::uint64_t>::max()) {
         return Result<void>::failure(
             Error{ErrorCode::sequence_exhausted, "stream epochs exhausted"});
       }
       epoch = stream_.stream_epoch + 1;
+    }
+  }
+  // S-8: the epoch is durable before anything is emitted under it. Nothing changes on a failure,
+  // so a retry uses the same epoch (nothing was emitted under it). Only this thread changes the
+  // stream while no run is active, so the state read above still holds below.
+  if (options_.reserve_stream_epoch) {
+    if (auto reserved = options_.reserve_stream_epoch(epoch); !reserved.has_value()) {
+      Error error{reserved.error().code, "stream epoch " + std::to_string(epoch) +
+                                             " could not be reserved: " + reserved.error().message};
+      {
+        const std::lock_guard lock(mutex_);
+        health_state_ = HealthState::failed;
+        failure_ = error;
+      }
+      report(HealthState::failed);
+      return Result<void>::failure(std::move(error));
+    }
+  }
+  const DeliveryLoss delivery_baseline = delivery_loss();
+  {
+    const std::lock_guard lock(mutex_);
+    if (run_state_ != RunState::idle) {
       previous_epoch_last_sequence_ = sequencer_.has_value() ? sequencer_->last() : std::nullopt;
     }
+    delivery_baseline_ = delivery_baseline;
     stream_ = StreamKey{options_.collector_id, parts_.clock.boot_id(), epoch};
     sequencer_.emplace(stream_);
     last_sequence_.store(0, kRelaxed);
@@ -167,10 +245,18 @@ Result<void> SensorPipeline::start() {
     failure_.reset();
     producer_done_ = false;
     drain_deadline_.reset();
+    sealed_ = false;
+    stop_drain_timed_out_ = false;
+    seal_requested_.store(false);
     run_started_monotonic_ns_ = parts_.clock.monotonic_ns();
     health_state_ = HealthState::starting;
+    attach_attempted_ = false;
   }
   report(HealthState::starting);
+  {
+    const std::lock_guard lock(mutex_);
+    attach_attempted_ = true;
+  }
 
   auto started = parts_.source.start(options_.source_options);
   if (!started.has_value()) {
@@ -209,6 +295,9 @@ Result<void> SensorPipeline::start() {
 
 void SensorPipeline::produce() {
   std::vector<RawRecord> batch(options_.poll_batch);
+  Staging staging;
+  staging.parsed.resize(options_.poll_batch);
+  staging.normalized.resize(options_.poll_batch);
   NormalizationContext context;
   {
     const std::lock_guard lock(mutex_);
@@ -218,11 +307,18 @@ void SensorPipeline::produce() {
   context.collector_id = options_.collector_id;
   context.source_kind = parts_.source.kind();
 
+  LifecycleState lifecycle;
+  auto next_heartbeat = std::chrono::steady_clock::now() + options_.heartbeat_interval;
+  if (options_.lifecycle_events) {
+    emit_start(context, lifecycle);
+  }
   while (!stop_producer_.load()) {
     if (parts_.source.exhausted()) {
       break;
     }
+    const auto poll_started = std::chrono::steady_clock::now();
     auto polled = parts_.source.poll(batch, options_.poll_timeout);
+    counters_->poll_wait_ns.fetch_add(elapsed_ns(poll_started), kRelaxed);
     if (!polled.has_value()) {
       counters_->source_poll_errors.fetch_add(1, kRelaxed);
       std::this_thread::sleep_for(std::min(options_.poll_timeout, std::chrono::milliseconds{10}));
@@ -230,22 +326,25 @@ void SensorPipeline::produce() {
     }
     // A reboot (new boot ID) ends the stream: the next stream gets the next epoch.
     if (const BootId boot = parts_.clock.boot_id(); boot != context.boot_id) {
-      const std::lock_guard lock(mutex_);
-      if (stream_.stream_epoch == std::numeric_limits<std::uint64_t>::max()) {
-        failure_ = Error{ErrorCode::sequence_exhausted, "stream epochs exhausted"};
-        break;  // epochs never wrap; the producer stops and health reports the error
+      if (!begin_boot_stream(boot, context)) {
+        break;  // the producer stops and health reports the error
       }
-      previous_epoch_last_sequence_ = sequencer_.has_value() ? sequencer_->last() : std::nullopt;
-      stream_ = StreamKey{options_.collector_id, boot, stream_.stream_epoch + 1};
-      sequencer_.emplace(stream_);
-      last_sequence_.store(0, kRelaxed);
-      context.boot_id = boot;
-      context.stream_epoch = stream_.stream_epoch;
     }
     const std::size_t count = std::min(polled.value(), batch.size());
-    for (std::size_t index = 0; index < count; ++index) {
-      handle_record(batch[index], context);
+    if (count > 0) {
+      process_batch(std::span<const RawRecord>(batch.data(), count), staging, context);
     }
+    if (options_.lifecycle_events && std::chrono::steady_clock::now() >= next_heartbeat) {
+      emit_heartbeat(LifecycleType::heartbeat, context, lifecycle);
+      next_heartbeat = std::chrono::steady_clock::now() + options_.heartbeat_interval;
+    }
+  }
+  // DC-SEN-036: the stop record's loss counts every event issued before it, so the queue is drained
+  // and the sink sealed first, within the drain deadline. If that does not finish in time, the run
+  // writes no stop record rather than one whose loss is incomplete: the stream then ends as after
+  // a crash, and health reports stop_drain_timeout.
+  if (options_.lifecycle_events && seal_before_stop()) {
+    emit_heartbeat(LifecycleType::sensor_stop, context, lifecycle);
   }
   {
     const std::lock_guard lock(mutex_);
@@ -254,29 +353,157 @@ void SensorPipeline::produce() {
   idle_changed_.notify_all();
 }
 
-void SensorPipeline::handle_record(const RawRecord& record, const NormalizationContext& context) {
-  auto& counters = *counters_;
-  const auto parsed = wire::parse_raw_event(record.view());
-  if (!parsed.has_value()) {
-    counters.parser_rejected.fetch_add(1, kRelaxed);
-    counters.rejected_by_code[static_cast<std::size_t>(parsed.error())].fetch_add(1, kRelaxed);
+bool SensorPipeline::seal_before_stop() {
+  std::unique_lock lock(mutex_);
+  const auto deadline = std::chrono::steady_clock::now() + options_.drain_deadline;
+  drain_deadline_ = deadline;
+  seal_requested_.store(true);
+  if (idle_changed_.wait_until(lock, deadline, [this] { return sealed_; })) {
+    return true;
+  }
+  stop_drain_timed_out_ = true;
+  return false;
+}
+
+void SensorPipeline::seal_if_requested(bool& sealed) {
+  // The producer requests the seal after its last push, so an empty queue then means every event
+  // issued before the stop record reached the sink.
+  if (sealed || !seal_requested_.load() || queue_->size() != 0) {
     return;
   }
-  counters.parser_accepted.fetch_add(1, kRelaxed);
-  auto normalized = parts_.normalizer.normalize(parsed.value(), context);
-  if (!normalized.has_value()) {
-    if (normalized.error().code == ErrorCode::out_of_scope) {
-      counters.filtered.fetch_add(1, kRelaxed);
-    } else if (normalized.error().code == ErrorCode::dropped_by_policy) {
-      counters.dropped_by_policy.fetch_add(1, kRelaxed);
-    } else {
-      counters.normalize_failed.fetch_add(1, kRelaxed);
+  std::optional<std::chrono::steady_clock::time_point> deadline;
+  {
+    const std::lock_guard lock(mutex_);
+    deadline = drain_deadline_;
+  }
+  if (!parts_.sink.seal(deadline.value_or(std::chrono::steady_clock::now())).has_value()) {
+    counters_->sink_failed_flushes.fetch_add(1, kRelaxed);
+  }
+  sealed = true;
+  {
+    const std::lock_guard lock(mutex_);
+    sealed_ = true;
+  }
+  idle_changed_.notify_all();
+}
+
+bool SensorPipeline::begin_boot_stream(const BootId& boot, NormalizationContext& context) {
+  std::uint64_t epoch = 0;
+  {
+    const std::lock_guard lock(mutex_);
+    if (stream_.stream_epoch == std::numeric_limits<std::uint64_t>::max()) {
+      failure_ = Error{ErrorCode::sequence_exhausted, "stream epochs exhausted"};
+      return false;  // epochs never wrap
     }
-    return;
+    epoch = stream_.stream_epoch + 1;
   }
-  counters.normalized.fetch_add(1, kRelaxed);
-  // The producer is the only user of the sequencer while running; start() and stop() touch it
-  // only when the producer is not running.
+  // S-8, as in start(). The producer is the only writer of the stream while it runs.
+  if (options_.reserve_stream_epoch) {
+    if (auto reserved = options_.reserve_stream_epoch(epoch); !reserved.has_value()) {
+      const std::lock_guard lock(mutex_);
+      failure_ =
+          Error{reserved.error().code, "stream epoch " + std::to_string(epoch) +
+                                           " could not be reserved: " + reserved.error().message};
+      return false;
+    }
+  }
+  const std::lock_guard lock(mutex_);
+  previous_epoch_last_sequence_ = sequencer_.has_value() ? sequencer_->last() : std::nullopt;
+  stream_ = StreamKey{options_.collector_id, boot, epoch};
+  sequencer_.emplace(stream_);
+  last_sequence_.store(0, kRelaxed);
+  context.boot_id = boot;
+  context.stream_epoch = epoch;
+  return true;
+}
+
+SensorPipeline::DeliveryLoss SensorPipeline::delivery_loss() const {
+  if (parts_.delivery == nullptr) {
+    return {};
+  }
+  return DeliveryLoss{parts_.delivery->spool_loss(), parts_.delivery->transport_loss()};
+}
+
+// Each stage runs over the whole batch before the next starts, so that the stage is timed once
+// per batch (health `profile`, DC-SEN-023). Records keep their order: a record's sequence number
+// is assigned in polling order and the queue receives the records in that order.
+void SensorPipeline::process_batch(std::span<const RawRecord> records, Staging& staging,
+                                   const NormalizationContext& context) {
+  auto& counters = *counters_;
+  auto mark = std::chrono::steady_clock::now();
+  const auto lap = [&mark](std::atomic<std::uint64_t>& total) {
+    const auto now = std::chrono::steady_clock::now();
+    total.fetch_add(nanoseconds_between(mark, now), kRelaxed);
+    mark = now;
+  };
+  for (std::size_t index = 0; index < records.size(); ++index) {
+    auto parsed = wire::parse_raw_event(records[index].view());
+    if (!parsed.has_value()) {
+      counters.parser_rejected.fetch_add(1, kRelaxed);
+      counters.rejected_by_code[static_cast<std::size_t>(parsed.error())].fetch_add(1, kRelaxed);
+      staging.parsed[index].reset();
+      continue;
+    }
+    counters.parser_accepted.fetch_add(1, kRelaxed);
+    staging.parsed[index] = parsed.value();
+  }
+  lap(counters.parse_ns);
+  for (std::size_t index = 0; index < records.size(); ++index) {
+    staging.normalized[index].reset();
+    const std::optional<wire::ParsedEvent>& parsed = staging.parsed[index];
+    if (!parsed.has_value()) {
+      continue;
+    }
+    auto normalized = parts_.normalizer.normalize(*parsed, context);
+    if (!normalized.has_value()) {
+      if (normalized.error().code == ErrorCode::out_of_scope) {
+        counters.filtered.fetch_add(1, kRelaxed);
+      } else if (normalized.error().code == ErrorCode::dropped_by_policy) {
+        counters.dropped_by_policy.fetch_add(1, kRelaxed);
+      } else {
+        counters.normalize_failed.fetch_add(1, kRelaxed);
+      }
+      continue;
+    }
+    counters.normalized.fetch_add(1, kRelaxed);
+    staging.normalized[index] = std::move(normalized).value();
+  }
+  lap(counters.normalize_ns);
+  for (std::size_t index = 0; index < records.size(); ++index) {
+    auto& event = staging.normalized[index];
+    if (!event.has_value()) {
+      continue;
+    }
+    // The producer is the only user of the sequencer while running; start() and stop() touch it
+    // only when the producer is not running.
+    const auto sequence = sequencer_.has_value() ? sequencer_->next()
+                                                 : fail<std::uint64_t>(ErrorCode::invalid_state,
+                                                                       "no stream sequencer");
+    if (!sequence.has_value()) {
+      counters.sequence_exhausted_drops.fetch_add(1, kRelaxed);
+      event.reset();
+      continue;
+    }
+    event->event.sequence = sequence.value();
+    counters.sequenced.fetch_add(1, kRelaxed);
+    last_sequence_.store(sequence.value(), kRelaxed);
+  }
+  lap(counters.sequence_ns);
+  for (std::size_t index = 0; index < records.size(); ++index) {
+    auto& event = staging.normalized[index];
+    if (event.has_value()) {
+      // The queue counts every outcome (stored, dropped, timed out, closed).
+      static_cast<void>(queue_->push(std::move(*event)));
+      event.reset();
+    }
+  }
+  lap(counters.queue_push_ns);
+  counters.producer_batches.fetch_add(1, kRelaxed);
+  counters.producer_records.fetch_add(records.size(), kRelaxed);
+}
+
+void SensorPipeline::sequence_and_push(NormalizedEvent event) {
+  auto& counters = *counters_;
   const auto sequence = sequencer_.has_value()
                             ? sequencer_->next()
                             : fail<std::uint64_t>(ErrorCode::invalid_state, "no stream sequencer");
@@ -284,16 +511,93 @@ void SensorPipeline::handle_record(const RawRecord& record, const NormalizationC
     counters.sequence_exhausted_drops.fetch_add(1, kRelaxed);
     return;
   }
-  NormalizedEvent event = std::move(normalized).value();
   event.event.sequence = sequence.value();
   counters.sequenced.fetch_add(1, kRelaxed);
   last_sequence_.store(sequence.value(), kRelaxed);
-  // The queue counts every outcome (stored, dropped, timed out, closed).
   static_cast<void>(queue_->push(std::move(event)));
+}
+
+void SensorPipeline::emit_lifecycle(LifecycleDetail detail, const NormalizationContext& context) {
+  NormalizedEvent event;
+  event.event.source_kind = context.source_kind;
+  event.event.collector_id = std::string(context.collector_id);
+  event.event.boot_id = context.boot_id;
+  event.event.stream_epoch = context.stream_epoch;
+  event.event.monotonic_ns = parts_.clock.monotonic_ns();
+  if (const auto utc = parts_.clock.utc_now()) {
+    event.event.observed_time_utc = format_rfc3339_utc(*utc);
+  }
+  event.config_version = options_.config_version;
+  event.detail = std::move(detail);
+  counters_->lifecycle_generated.fetch_add(1, kRelaxed);
+  sequence_and_push(std::move(event));
+}
+
+void SensorPipeline::emit_start(const NormalizationContext& context, LifecycleState& state) {
+  state.hooks = parts_.source.capabilities().hooks;
+  LifecycleDetail start;
+  start.type = LifecycleType::sensor_start;
+  start.build = options_.build;
+  start.hooks = state.hooks;
+  emit_lifecycle(std::move(start), context);
+  LifecycleDetail loaded;
+  loaded.type = LifecycleType::config_loaded;
+  loaded.build = options_.build;
+  emit_lifecycle(std::move(loaded), context);
+}
+
+// hook_status_change for every hook whose status changed and loss_marker for every stage whose
+// cumulative loss grew since the previous heartbeat.
+void SensorPipeline::emit_changes(const HealthSnapshot& snapshot,
+                                  const NormalizationContext& context, LifecycleState& state) {
+  for (const HookReport& hook : snapshot.hooks) {
+    const auto previous =
+        std::find_if(state.hooks.begin(), state.hooks.end(),
+                     [&hook](const HookReport& known) { return known.name == hook.name; });
+    const HookStatus before =
+        previous == state.hooks.end() ? HookStatus::not_attempted : previous->status;
+    if (previous != state.hooks.end() && before == hook.status) {
+      continue;
+    }
+    if (previous == state.hooks.end() && hook.status == HookStatus::not_attempted) {
+      continue;
+    }
+    LifecycleDetail change;
+    change.type = LifecycleType::hook_status_change;
+    change.hook_change = HookStatusChange{hook.name, before, hook.status};
+    emit_lifecycle(std::move(change), context);
+  }
+  state.hooks = snapshot.hooks;
+  for (std::size_t index = 0; index < kLossStageNames.size(); ++index) {
+    const auto stage = static_cast<LossStage>(index);
+    const std::uint64_t now = snapshot.loss.at(stage).value_or(0);
+    const std::uint64_t before = state.loss.at(stage).value_or(0);
+    if (now <= before) {
+      continue;
+    }
+    LifecycleDetail marker;
+    marker.type = LifecycleType::loss_marker;
+    marker.loss_marker = LossMarker{stage, std::nullopt, std::nullopt, now - before,
+                                    std::string(loss_reason(stage))};
+    emit_lifecycle(std::move(marker), context);
+  }
+  state.loss = snapshot.loss;
+}
+
+void SensorPipeline::emit_heartbeat(LifecycleType type, const NormalizationContext& context,
+                                    LifecycleState& state) {
+  const HealthSnapshot snapshot = build_snapshot(HealthState::running);
+  emit_changes(snapshot, context, state);
+  LifecycleDetail beat;
+  beat.type = type;
+  beat.loss = snapshot.loss;
+  beat.uptime_ns = snapshot.uptime_ns;
+  emit_lifecycle(std::move(beat), context);
 }
 
 void SensorPipeline::consume() {
   std::vector<NormalizedEvent> batch(options_.sink_batch);
+  bool sealed = false;
   auto next_health = std::chrono::steady_clock::now() + options_.health_interval;
   const auto wait = std::min(kConsumerWait, options_.health_interval);
   while (true) {
@@ -301,7 +605,11 @@ void SensorPipeline::consume() {
     if (count > 0) {
       auto& counters = *counters_;
       const std::span<const NormalizedEvent> events(batch.data(), count);
+      const auto submit_started = std::chrono::steady_clock::now();
       const auto ack = parts_.sink.submit(events);
+      counters.sink_submit_ns.fetch_add(elapsed_ns(submit_started), kRelaxed);
+      counters.consumer_batches.fetch_add(1, kRelaxed);
+      counters.consumer_events.fetch_add(count, kRelaxed);
       if (ack.has_value()) {
         const std::size_t accepted = std::min(ack.value().accepted, count);
         counters.sink_accepted.fetch_add(accepted, kRelaxed);
@@ -320,6 +628,9 @@ void SensorPipeline::consume() {
       }
       idle_changed_.notify_all();
     }
+    // Phase 1D: time-based sink work (a batch that reached its age limit), events or not.
+    static_cast<void>(parts_.sink.poll(std::chrono::steady_clock::now() + wait));
+    seal_if_requested(sealed);
     if (stop_consumer_.load()) {
       if (queue_->size() == 0) {
         break;
@@ -357,7 +668,11 @@ void SensorPipeline::stop() noexcept {
     }
     {
       const std::lock_guard lock(mutex_);
-      drain_deadline_ = std::chrono::steady_clock::now() + options_.drain_deadline;
+      // DC-SEN-036: after a sealed stop the final records get a drain deadline of their own; a
+      // producer whose drain timed out keeps its deadline, so stopping stays bounded by one.
+      if (!stop_drain_timed_out_ || !drain_deadline_.has_value()) {
+        drain_deadline_ = std::chrono::steady_clock::now() + options_.drain_deadline;
+      }
     }
     queue_->close();
     if (consumer_.joinable()) {
@@ -367,9 +682,19 @@ void SensorPipeline::stop() noexcept {
     // Whatever is still queued missed the drain deadline: counted as cleared (undrained).
     static_cast<void>(queue_->clear());
     std::optional<std::chrono::steady_clock::time_point> deadline;
+    StreamKey stream;
+    std::optional<std::uint64_t> last_issued;
     {
       const std::lock_guard lock(mutex_);
       deadline = drain_deadline_;
+      stream = stream_;
+      last_issued = sequencer_.has_value() ? sequencer_->last() : std::nullopt;
+    }
+    // Phase 1D: the sink learns where the stream ended, so that a sink that accounts for every
+    // number can cover the numbers after the last event it received. Its failure is its own to
+    // report, as with poll().
+    if (last_issued.has_value()) {
+      static_cast<void>(parts_.sink.end_stream(stream, *last_issued));
     }
     const auto flushed = parts_.sink.flush(deadline.value_or(std::chrono::steady_clock::now()));
     if (!flushed.has_value()) {
@@ -415,8 +740,12 @@ HealthSnapshot SensorPipeline::snapshot() const { return build_snapshot(current_
 
 HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
   HealthSnapshot snapshot;
+  bool attach_attempted = true;
+  DeliveryLoss delivery_baseline;
   {
     const std::lock_guard lock(mutex_);
+    attach_attempted = attach_attempted_;
+    delivery_baseline = delivery_baseline_;
     snapshot.collector_id =
         stream_.collector_id.empty() ? options_.collector_id : stream_.collector_id;
     snapshot.boot_id = stream_.boot_id;
@@ -444,6 +773,19 @@ HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
     stages.sink.failed_submissions = counters.sink_failed_submissions.load(kRelaxed);
     stages.sink.failed_flushes = counters.sink_failed_flushes.load(kRelaxed);
     stages.source_poll_errors = counters.source_poll_errors.load(kRelaxed);
+    stages.lifecycle_generated = counters.lifecycle_generated.load(kRelaxed);
+    PipelineProfile profile;
+    profile.producer_batches = counters.producer_batches.load(kRelaxed);
+    profile.producer_records = counters.producer_records.load(kRelaxed);
+    profile.poll_wait_ns = counters.poll_wait_ns.load(kRelaxed);
+    profile.parse_ns = counters.parse_ns.load(kRelaxed);
+    profile.normalize_ns = counters.normalize_ns.load(kRelaxed);
+    profile.sequence_ns = counters.sequence_ns.load(kRelaxed);
+    profile.queue_push_ns = counters.queue_push_ns.load(kRelaxed);
+    profile.consumer_batches = counters.consumer_batches.load(kRelaxed);
+    profile.consumer_events = counters.consumer_events.load(kRelaxed);
+    profile.sink_submit_ns = counters.sink_submit_ns.load(kRelaxed);
+    snapshot.profile = profile;
     stages.queue = since(queue_->counters(), queue_baseline_);
     stages.source = since(parts_.source.counters(), source_baseline_);
   }
@@ -457,10 +799,37 @@ HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
   snapshot.kernel_counters = parts_.source.kernel_counters();
   snapshot.kernel_groups = parts_.source.kernel_group_counters();
   snapshot.coverage = parts_.source.coverage();
-  snapshot.degraded_reasons = degraded_reasons(snapshot.counters, snapshot.hooks);
-  snapshot.state = state == HealthState::running && !snapshot.degraded_reasons.empty()
-                       ? HealthState::degraded
-                       : state;
+  snapshot.attach_attempted = attach_attempted;
+  snapshot.build = options_.build;
+  snapshot.loss = loss_by_stage(snapshot);
+  {
+    const std::lock_guard lock(mutex_);
+    if (stop_drain_timed_out_) {
+      snapshot.extended_degraded_reasons.emplace_back(kStopDrainTimeoutReason);
+    }
+  }
+  if (parts_.delivery != nullptr) {
+    snapshot.spool = parts_.delivery->spool_usage();
+    snapshot.delivery = parts_.delivery->delivery_metrics();
+    // The provider counts since it was created; health counts since this run started.
+    snapshot.loss.spool = increase_since(parts_.delivery->spool_loss(), delivery_baseline.spool);
+    snapshot.loss.transport =
+        increase_since(parts_.delivery->transport_loss(), delivery_baseline.transport);
+    for (auto& reason : parts_.delivery->degraded_reasons()) {
+      // Only well-formed names, each once, so that the record stays valid whatever the provider
+      // returns.
+      if (is_reason_name(reason) && std::find(snapshot.extended_degraded_reasons.begin(),
+                                              snapshot.extended_degraded_reasons.end(),
+                                              reason) == snapshot.extended_degraded_reasons.end()) {
+        snapshot.extended_degraded_reasons.push_back(std::move(reason));
+      }
+    }
+  }
+  snapshot.degraded_reasons =
+      degraded_reasons(snapshot.counters, snapshot.hooks, snapshot.attach_attempted);
+  const bool degraded =
+      !snapshot.degraded_reasons.empty() || !snapshot.extended_degraded_reasons.empty();
+  snapshot.state = state == HealthState::running && degraded ? HealthState::degraded : state;
   return snapshot;
 }
 

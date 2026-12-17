@@ -1,0 +1,137 @@
+{
+  "schema": "agentforge.sensor.lab_capacity_step",
+  "schema_version": "1.1",
+  "commit": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f",
+  "kernel": "6.8.0-155-generic",
+  "ring_bytes": 1048576,
+  "format": "json",
+  "requested_rate_per_second": 20000,
+  "requested_seconds": 30,
+  "burst_opens": 0,
+  "offered_opens": 599996,
+  "achieved_rate_per_second": 19999,
+  "workload_met_requested_rate": null,
+  "file_records_stored": "600039",
+  "file_records_delivered": "592436",
+  "file_records_emitted_by_kernel": "592436",
+  "records_numbered_by_kernel": "600044",
+  "records_accepted_by_sink": "244695",
+  "file_records_lost_in_kernel": "7603",
+  "kernel_seq_gaps": "7603",
+  "queue_dropped": "347746",
+  "sink_rejected": "0",
+  "received": "592441",
+  "reconciliation_ok": true,
+  "sensor_counters": {
+    "kernel_groups": {
+      "seq_allocated": "600044",
+      "recursion_misses": "0",
+      "file": {
+        "enter_seen": "613741",
+        "enter_filtered": "13702",
+        "stored": "600039",
+        "store_failed": "0",
+        "exit_seen": "613742",
+        "exit_filtered": "13702",
+        "exit_without_enter": "1",
+        "skipped_by_mode": "0",
+        "emitted": "592436",
+        "rb_reserve_failed": "7603",
+        "read_errors": "0",
+        "compat_ignored": "0"
+      },
+      "network": {
+        "seen": "0",
+        "filtered": "0",
+        "unattributed_transitions": "0",
+        "intermediate": "0",
+        "emitted": "0",
+        "rb_reserve_failed": "0",
+        "track_failed": "0",
+        "read_errors": "0"
+      },
+      "file_calls_map": {
+        "entries": "0",
+        "capacity": "8192"
+      },
+      "sockets_map": {
+        "entries": "0",
+        "capacity": "8192"
+      }
+    },
+    "kernel_counters": {
+      "seen": "718",
+      "filtered": "713",
+      "thread_exits_ignored": "0",
+      "emitted": "5",
+      "rb_reserve_failed": "0",
+      "read_errors": "0"
+    },
+    "source_counters": {
+      "received": "592441",
+      "dropped_at_source": "7603",
+      "malformed": "0"
+    },
+    "pipeline": {
+      "parser_accepted": "592441",
+      "parser_rejected": "0",
+      "filtered": "0",
+      "dropped_by_policy": "0",
+      "normalize_failed": "0",
+      "sequenced": "592441",
+      "queue_dropped": "347746",
+      "sink_accepted": "244695",
+      "sink_rejected": "0"
+    },
+    "undelivered_at_stop": "0",
+    "kernel_seq_gaps": "7603",
+    "reconciliation": {
+      "kernel": true,
+      "file_group": true,
+      "network_group": true,
+      "sequence_allocation": true,
+      "kernel_to_userspace": true,
+      "pipeline": true
+    },
+    "degraded_reasons": [
+      "source_loss",
+      "queue_overflow"
+    ]
+  },
+  "loader_cpu_seconds_by_thread_during_workload": [
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 0
+    },
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 27.73
+    },
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 19.22
+    }
+  ],
+  "loader_memory_kib": {
+    "peak_rss_after_workload": 22280,
+    "rss_at_gate_open": 10500,
+    "rss_after_workload": 11420
+  },
+  "guest_mem_available_kib": {
+    "at_gate_open": 1694268,
+    "after_workload": 1704128
+  },
+  "detach": {
+    "ok": true,
+    "before": {
+      "af_programs": 0,
+      "af_maps": 0,
+      "links_all": 1
+    },
+    "after": {
+      "af_programs": 0,
+      "af_maps": 0,
+      "links_all": 1
+    }
+  }
+}

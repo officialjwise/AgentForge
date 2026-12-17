@@ -1,6 +1,6 @@
 # forge-sensor
 
-ForgeSensor is AgentForge's native runtime acquisition module. Its design is in [CLAUDE.md](../../CLAUDE.md), section 8, [ADR-0007](../../docs/adr/ADR-0007-evidence-semantics-and-integrity.md) (including the sequence-semantics addendum) and [ADR-0008](../../docs/adr/ADR-0008-native-linux-target-and-validation-lab.md). This directory holds the **portable core delivered in Phase 1A** and, since **Phase 1B**, the **Linux eBPF process source**: BPF programs for process execution and exit, a libbpf loader and the lab harness ([prompts/01b-linux-ebpf-process-events.md](../../prompts/01b-linux-ebpf-process-events.md), [ADR-0014](../../docs/adr/ADR-0014-sensor-privilege-model-and-process-hooks.md)). **Phase 1C** adds file and network metadata: two optional hook groups, the path redaction policy and the coverage report ([prompts/01c-file-network-metadata.md](../../prompts/01c-file-network-metadata.md), [ADR-0015](../../docs/adr/ADR-0015-file-and-network-metadata-hooks.md)).
+ForgeSensor is AgentForge's native runtime acquisition module. Its design is in [CLAUDE.md](../../CLAUDE.md), section 8, [ADR-0007](../../docs/adr/ADR-0007-evidence-semantics-and-integrity.md) (including the sequence-semantics addendum) and [ADR-0008](../../docs/adr/ADR-0008-native-linux-target-and-validation-lab.md). This directory holds the **portable core delivered in Phase 1A** and, since **Phase 1B**, the **Linux eBPF process source**: BPF programs for process execution and exit, a libbpf loader and the lab harness ([prompts/01b-linux-ebpf-process-events.md](../../prompts/01b-linux-ebpf-process-events.md), [ADR-0014](../../docs/adr/ADR-0014-sensor-privilege-model-and-process-hooks.md)). **Phase 1C** adds file and network metadata: two optional hook groups, the path redaction policy and the coverage report ([prompts/01c-file-network-metadata.md](../../prompts/01c-file-network-metadata.md), [ADR-0015](../../docs/adr/ADR-0015-file-and-network-metadata-hooks.md)). **Phase 1D** (in progress) adds workload attribution, lifecycle events and the delivery path: an encrypted durable spool, transport protocol v1 over TLS 1.3 with mutual authentication, the sender, a loopback development receiver and the collector composition ([prompts/01d-transport-spool-health.md](../../prompts/01d-transport-spool-health.md), [ADR-0023](../../docs/adr/ADR-0023-sensor-transport-protocol-and-spool.md)).
 
 The source label comes from `EventSource::kind()`, never from the record, so a normalizer cannot relabel a source. The mock is `synthetic_fixture`; only `LibbpfProcessSource` reports `live_kernel`, and only after its hooks attached. A failed start produces no event and nothing is substituted. A passing portable test says nothing about live kernel behavior; live results come only from the authorized lab ([evidence](../../docs/evidence/phase-1b/README.md)).
 
@@ -25,7 +25,9 @@ The source label comes from `EventSource::kind()`, never from the record, so a n
 | Coverage report (`coverage_report.hpp`) in the capability report and health | Implemented (Phase 1C) | FR-SEN-027 |
 | BPF programs `ebpf/af_file.bpf.c` (`tp_btf/sys_enter`, `tp_btf/sys_exit`) and `ebpf/af_net.bpf.c` (`tp_btf/inet_sock_set_state`), loaded by `LibbpfProcessSource` as hook groups `off`, `optional` or `required` | Verified within the lab scope (Phase 1C, owner acceptance DEC-1C-30; PR #11, merge `eb0289d`); live lab runs and owner demonstration PASS at `d85dfbe` on `6.8.0-155-generic` `aarch64` ([evidence](../../docs/evidence/phase-1c/README.md)); bursts of file calls overrun the default ring buffer, every loss counted (DC-SEN-023) | FR-SEN-010, FR-SEN-024, FR-SEN-025, FR-SEN-028, NFR-SEN-011 |
 | Lab workload `af_lab_workload`, checker modes `file-net`, `file-net-overflow`, raw record capture | Implemented (Phase 1C; lab only) | NFR-PRV-003, DEC-1C-06 |
-| Transport, spool, workload attribution beyond cgroup ID | Planned (Phase 1D) | |
+| Workload registry and `CgroupWorkloadResolver`; lifecycle events and heartbeats; health 1.3; binary digest | In progress (Phase 1D, PR #17): portable and CI tests | FR-SEN-011, FR-SEN-012 |
+| Transport protocol v1 (`transport/`), encrypted durable spool (`spool/`), TLS 1.3 with mutual authentication and `forge-dev-pki` (`tls/`), sender (`sender/`), development receiver (`receiver/`) and the export of its log (`forge-sensor-receiver-export`), delivery output (`delivery/`), collector composition (`collector/`) | In progress (Phase 1D, PR #17): portable, CI and loopback tests; no live run with delivery yet ([ADR-0023](../../docs/adr/ADR-0023-sensor-transport-protocol-and-spool.md)) | FR-SEN-012 |
+| Lab harness delivery runs (`tests/lab/run-exec-exit-smoke.sh --delivery`, `tests/lab/run-file-net.sh --delivery`, `tests/lab/delivery-lib.sh`) and the checker's delivery checks | In progress (Phase 1D, PR #17): the delivery steps tested with the mock collector (`delivery-lib.test.sh`); not run in the lab yet | FR-SEN-012 |
 
 ## Interfaces and threading model
 
@@ -51,6 +53,7 @@ EventSource --poll--> RawRecord --parse--> ParsedEvent --normalize--> Normalized
 - **Streams.** A stream is `(collector_id, boot_id, stream_epoch)`. Numbers start at 1, increase by one and never wrap; the 2^64 - 1 limit fails the stream with `sequence_exhausted`. A restart uses the next epoch and reports the previous epoch's last number. A boot ID change also starts a new epoch.
 - **Overflow policies.** `drop_newest`, `drop_oldest` and `block_with_timeout`. Every discard is counted and turns health `degraded` with reason `queue_overflow`.
 - **Shutdown.** `stop()` stops the source, then drains the queue until `drain_deadline`. Events still queued at the deadline are counted as `undrained_at_shutdown`.
+- **Stop record (DC-SEN-036).** With lifecycle events on, the producer first has the consumer submit every queued event and seal the sink (`EventSink::seal`), within `drain_deadline`, and only then writes `sensor_stop`, so that its loss counts every event before it. The delivery output's sink then stores the final records (`loss_marker`, `hook_status_change`, `sensor_stop`) from a 16 KiB spool reserve that ordinary batches never use, so they are stored even when the spool is full. If the drain misses its deadline, the run writes no `sensor_stop` (rather than one whose loss is incomplete), the stream ends as after a crash, and health reports `stop_drain_timeout`. Stopping takes at most two drain deadlines plus the sink's own calls; a sink call blocked in the kernel (for example an fsync on a failing device) is not interrupted.
 - **Threads.** `std::thread` with atomic stop flags. `std::jthread` is not used because the LLVM 18 libc++ that clang-tidy uses on the Mac lacks it without `-fexperimental-library` (DEC-1A-11).
 
 ## Wire layout and parser
@@ -82,7 +85,7 @@ Never observed, and listed as such in every coverage report (`not_observed`, 18 
 
 ## Configuration
 
-`config.hpp` parses a strict JSON document (`schema` `agentforge.sensor.config`, version `1.0` or `1.1`, at most 64 KiB; 1.1 adds `collection` and `redaction_policy`, see the Phase 1C section above). Unknown keys, duplicate keys, wrong types and out-of-range values are errors, reported with a JSON path and a stable `ConfigErrorCode`. A `production` profile refuses the mock source. `PipelineOptions::from_config` turns a configuration into pipeline options. Example:
+`config.hpp` parses a strict JSON document (`schema` `agentforge.sensor.config`, version `1.0` to `1.3`, at most 64 KiB). 1.1 adds `collection` and `redaction_policy` (see the Phase 1C section above); 1.2 adds `pipeline.lifecycle_events`, `pipeline.heartbeat_interval_ms` and the workload registry keys (`workload_class`, `cgroup_path`, `workspace_id`, `run_id`); 1.3 adds the delivery output (below). A key from a newer minor is an unknown key in a document that declares an older one. Unknown keys, duplicate keys, wrong types and out-of-range values are errors, reported with a JSON path and a stable `ConfigErrorCode`. A `production` profile refuses the mock source. `PipelineOptions::from_config` turns a configuration into pipeline options. Example:
 
 ```json
 {
@@ -96,6 +99,51 @@ Never observed, and listed as such in every coverage report (`not_observed`, 18 
   "pipeline": { "poll_batch": 64, "poll_timeout_ms": 50, "sink_batch": 256, "drain_deadline_ms": 2000, "health_interval_ms": 1000, "initial_stream_epoch": "1" },
   "scope": { "cgroup_allowlist": ["4242"] },
   "workloads": [{ "cgroup_id": "4242", "workload_id": "wl-synthetic-0001", "synthetic": true }]
+}
+```
+
+### Delivery output (configuration 1.3, Phase 1D)
+
+The delivery output is opt-in: it exists only when a 1.3 document has both a `spool` and a `delivery` section (one without the other is an error). Without them nothing changes: the JSON-lines output stays the default, and the ring buffer, queue, collection and loss settings are the same with or without delivery. The [`delivery/`](delivery/README.md) library assembles it. The defaults below are proposals; their resource costs, failure semantics and open points are set out for the owner in the [configuration 1.3 review](../../docs/operations/collector-config-1.3-review.md).
+
+| Key | Default | Range and rules |
+| --- | --- | --- |
+| `spool.directory` | required | Absolute path of the collector state directory (spool segments, spool key, commit state, stream epoch record); no empty, `.` or `..` segment, at most 4096 bytes. Created with mode 0700 when missing. |
+| `spool.budget_bytes` | 67108864 (64 MiB) | 32768 to 2^40; at least `segment_bytes` + 24576 (two loss-marker slots and the 16 KiB terminal reserve of the final records, DC-SEN-036). |
+| `spool.segment_bytes` | 4194304 (4 MiB) | 8192 to 64 MiB; at least `max_payload_bytes` + 4096. |
+| `spool.max_payload_bytes` | 1048576 (1 MiB) | 4096 to 16 MiB; at least `delivery.batch_max_bytes`. |
+| `spool.sync_mode` | `every_batch` | `every_batch` (fsync before an append returns) or `interval`. The production profile requires `every_batch`. |
+| `spool.sync_interval_ms` | 1000 | 1 to 60000; only with `sync_mode` `interval`. |
+| `spool.max_quarantine_bytes` | 1048576 (1 MiB) | 0 to 1 GiB. Bounds record copies and whole quarantined segments; a damaged segment that does not fit fails the open (P-2). See the configuration 1.3 review. |
+| `delivery.host`, `delivery.server_name` | required | Host name or IP address literal: 1 to 253 characters of `[A-Za-z0-9.:-]`, not starting or ending with `.` or `-`. |
+| `delivery.port` | required | 1 to 65535. |
+| `delivery.ca_file`, `delivery.cert_file`, `delivery.key_file` | required | Absolute paths, as for `spool.directory`. |
+| `delivery.batch_max_events` | 1000 | 1 to 100000. |
+| `delivery.batch_max_bytes` | 524288 (512 KiB) | 4096 to 1048575; at most `spool.max_payload_bytes`. |
+| `delivery.batch_max_delay_ms` | 200 | 1 to 60000: the age at which an open batch is closed. |
+| `delivery.in_flight_window` | 16 | 1 to 1024. |
+| `delivery.backoff_base_ms`, `delivery.backoff_cap_ms` | 500, 30000 | 1 ms to 24 h each; base at most cap. |
+| `delivery.backoff_factor` | 2 | 1 to 10. |
+| `delivery.connect_timeout_ms`, `delivery.handshake_timeout_ms` | 5000, 5000 | 100 to 300000. |
+| `delivery.heartbeat_interval_ms` | 10000 | 1000 to 60000. |
+
+```json
+{
+  "schema": "agentforge.sensor.config",
+  "schema_version": "1.3",
+  "config_version": "dev-2",
+  "collector_id": "synthetic-collector-0001",
+  "profile": "development",
+  "source": { "kind": "mock" },
+  "spool": { "directory": "/var/lib/agentforge/sensor" },
+  "delivery": {
+    "host": "receiver.synthetic.test",
+    "port": 7443,
+    "server_name": "receiver.synthetic.test",
+    "ca_file": "/etc/agentforge/sensor/ca.pem",
+    "cert_file": "/etc/agentforge/sensor/collector.pem",
+    "key_file": "/etc/agentforge/sensor/collector.key"
+  }
 }
 ```
 
@@ -119,6 +167,19 @@ include/agentforge/sensor/   public headers (interfaces above, ids, error, resul
   wire/                      raw_event_v1.h (C layout) and parser.hpp
 src/                         implementations (nlohmann-json is a private dependency)
 mock/                        agentforge::sensor_mock: MockEventSource, FaultPlan, wire encoder (tests and benchmarks only)
+transport/                   agentforge::sensor_transport: framing, protocol v1 codec, batcher, backoff, stream tracker;
+  testing/                   in-memory connections (MemoryNetwork) for tests
+spool/                       agentforge::sensor_spool: the encrypted durable spool (segments, commit state, quarantine)
+tls/                         agentforge::sensor_tls: TLS 1.3 connector and listener with mutual authentication;
+                             forge-dev-pki; see tls/README.md
+sender/                      agentforge::sensor_sender: drains the spool to the receiver; see sender/README.md
+receiver/                    agentforge::sensor_receiver and forge-sensor-test-receiver (loopback development
+                             receiver, not an ingestion endpoint); see receiver/README.md
+delivery/                    agentforge::sensor_delivery: the opt-in delivery output (SpoolSink, stream epoch store,
+                             delivery health), configuration 1.3; see delivery/README.md
+collector/                   agentforge::sensor_collector: the one-process composition (DeliveryRuntime),
+                             forge-sensor-mock-collector and the process-level crash test; see collector/README.md
+loopback/                    end-to-end tests of spool, sender, TLS, receiver and collector over 127.0.0.1
 tests/                       GoogleTest: 0B contract and loader tests, tests/unit (one file per component), tests/property
 fuzz/                        libFuzzer harnesses, corpus replay driver, corpus generator, generated seed corpus
 bench/                       Google Benchmark microbenchmarks (optional)
@@ -150,7 +211,7 @@ Prerequisites, presets and the lab workflow are in [DEVELOPMENT.md](../../DEVELO
 
 ```bash
 export VCPKG_ROOT="$HOME/vcpkg"
-cmake --preset dev && cmake --build --preset dev && ctest --preset dev    # 308 tests, label "portable"
+cmake --preset dev && cmake --build --preset dev && ctest --preset dev    # 793 tests on the Mac at c303dc5, label "portable"
 
 # Benchmarks: Release build with the optional 'benchmarks' vcpkg feature (Google Benchmark)
 cmake --preset bench && cmake --build --preset bench
@@ -162,7 +223,7 @@ setarch "$(uname -m)" -R ./build/fuzz/native/forge-sensor/fuzz/fuzz_raw_event_pa
   "$(mktemp -d)" native/forge-sensor/fuzz/corpus/raw_event
 ```
 
-- Harnesses: `fuzz_raw_event_parser` (corpus `raw_event`), `fuzz_config_loader` (`config`) and `fuzz_fixture_loader` (`fixture`). Give libFuzzer a scratch directory first so new inputs never land in the checked-in corpus.
+- Harnesses: `fuzz_raw_event_parser` (corpus `raw_event`), `fuzz_config_loader` (`config`), `fuzz_fixture_loader` (`fixture`) and, since Phase 1D, `fuzz_frame_decoder` (`frame`), `fuzz_protocol_message` (`protocol_message`) and `fuzz_spool_segment` (`corpus-spool/segment`, generated by `forge_sensor_spool_corpus_generator`). Give libFuzzer a scratch directory first so new inputs never land in the checked-in corpus.
 - Every harness also builds on every platform as `forge_sensor_replay_<name>`, which ctest runs over the corpus (`FuzzCorpusReplay.*`).
 - The corpus is generated: `forge_sensor_corpus_generator --write native/forge-sensor/fuzz/corpus`. The `FuzzCorpus.MatchesGenerator` test fails when the files differ from the generator.
 - Golden files are regenerated with `AGENTFORGE_UPDATE_GOLDEN=1 ctest --preset dev -R 'GoldenStream|SharedFixture'`. Review the diff: a golden change is a contract change.

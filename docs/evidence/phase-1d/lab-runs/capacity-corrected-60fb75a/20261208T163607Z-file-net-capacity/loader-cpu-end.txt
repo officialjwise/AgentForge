@@ -1,0 +1,3 @@
+102999 forge_sensor_sm 5 21
+103001 forge_sensor_sm 1949 691
+103002 forge_sensor_sm 888 141

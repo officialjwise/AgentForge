@@ -479,7 +479,8 @@ TEST(FileNetNormalizer, FileJsonHasEveryContractField) {
   }
   EXPECT_EQ(json.size(), 31U);
   EXPECT_EQ(json.at("schema"), "agentforge.sensor.file_event");
-  EXPECT_EQ(json.at("schema_version"), "1.0");
+  EXPECT_EQ(json.at("schema_version"), "1.1");
+  EXPECT_EQ(json.at("workload").size(), 8U);  // the 1.1 attribution members are always written
   EXPECT_EQ(json.at("path_resolution"), "unresolved_requested");
   EXPECT_EQ(json.at("flags").at("names"), nlohmann::json::array({"RENAME_NOREPLACE"}));
   EXPECT_TRUE(json.at("flags").at("abi").is_null());

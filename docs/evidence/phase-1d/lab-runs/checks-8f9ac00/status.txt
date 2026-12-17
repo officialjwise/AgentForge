@@ -1,0 +1,27 @@
+bench-release-configure rc=0 start=18:14:09 end=18:14:12
+bench-release-build rc=0 start=18:14:12 end=18:15:46
+bench-release-run rc=0 start=18:15:46 end=18:15:57
+bench-debug-configure rc=0 start=18:15:57 end=18:16:00
+bench-debug-build rc=0 start=18:16:00 end=18:17:06
+bench-debug-run rc=0 start=18:17:06 end=18:17:16
+spool-bench-smoke rc=0 start=18:17:16 end=18:17:20
+li-configure rc=0 start=18:17:20 end=18:17:21
+li-build rc=0 start=18:17:21 end=18:23:01
+li-ctest rc=0 start=18:23:01 end=18:23:18
+asan-configure rc=0 start=18:23:18 end=18:31:43
+asan-build rc=0 start=18:31:43 end=18:40:14
+asan-ctest rc=0 start=18:40:14 end=18:40:54
+tsan-configure rc=0 start=18:40:54 end=18:40:56
+tsan-build rc=0 start=18:40:56 end=18:45:41
+tsan-ctest rc=0 start=18:45:41 end=18:46:22
+fuzz-configure rc=0 start=18:46:22 end=18:46:24
+fuzz-build rc=0 start=18:46:24 end=18:56:54
+fuzz-ctest rc=0 start=18:56:54 end=18:57:56
+fuzz-raw_event_parser rc=0 start=18:57:56 end=18:58:57
+fuzz-config_loader rc=0 start=18:58:57 end=18:59:59
+fuzz-fixture_loader rc=0 start=18:59:59 end=19:01:01
+fuzz-frame_decoder rc=0 start=19:01:01 end=19:02:03
+fuzz-protocol_message rc=0 start=19:02:03 end=19:03:04
+fuzz-spool_segment rc=0 start=19:03:04 end=19:04:06
+checkout unchanged
+ALL DONE 2026-12-08T19:04:06Z

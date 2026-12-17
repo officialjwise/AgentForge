@@ -94,7 +94,9 @@
     "benchmark": "Apache-2.0",
     "gtest": "BSD-3-Clause",
     "nlohmann-json": "MIT",
+    "openssl": "Apache-2.0",
     "vcpkg-cmake": "MIT",
-    "vcpkg-cmake-config": "MIT"
+    "vcpkg-cmake-config": "MIT",
+    "vcpkg-cmake-get-vars": "MIT"
   }
 }

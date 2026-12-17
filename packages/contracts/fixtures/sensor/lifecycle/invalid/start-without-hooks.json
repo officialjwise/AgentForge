@@ -1,0 +1,23 @@
+{
+  "schema": "agentforge.sensor.lifecycle_event",
+  "schema_version": "1.0",
+  "lifecycle_type": "sensor_start",
+  "source_kind": "synthetic_fixture",
+  "collector_id": "synthetic-collector-0001",
+  "boot_id": "00000000-0000-4000-8000-000000000001",
+  "stream_epoch": "1",
+  "sequence": "1",
+  "monotonic_ns": "1000001000",
+  "observed_time_utc": "2026-01-01T00:00:01Z",
+  "config_version": "test-config-1",
+  "build": {
+    "binary_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "kernel_release": "6.8.0-synthetic",
+    "architecture": "aarch64"
+  },
+  "hooks": null,
+  "hook_change": null,
+  "loss_marker": null,
+  "loss": null,
+  "uptime_ns": null
+}

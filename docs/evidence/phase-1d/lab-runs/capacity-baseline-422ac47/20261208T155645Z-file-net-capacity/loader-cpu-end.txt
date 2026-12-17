@@ -1,0 +1,3 @@
+83685 forge_sensor_sm 9 38
+83699 forge_sensor_sm 302 159
+83700 forge_sensor_sm 204 85

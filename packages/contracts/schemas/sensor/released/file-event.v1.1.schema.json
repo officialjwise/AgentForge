@@ -1,0 +1,506 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:sensor:file-event:v1",
+  "title": "AgentForge sensor file event, contract v1.0 (draft)",
+  "description": "One file system call of an in-scope process, as ForgeSensor observed it at the system-call boundary (Phase 1C): open, unlink or rename, with the requested path after redaction, the directory descriptor, flags, mode and the result. It is metadata only: no file content, no read or write data. Only the listed system calls are observed (see the coverage report); a missing file event is not proof that no file access happened. Every field is present; null means unknown or not applicable, never a guess. Phase 1D added optional workload attribution details (1.1).",
+  "$comment": "Immutable once merged: a breaking change is a new file (file-event.v2.schema.json); each released minor is pinned in schemas/sensor/released/. 64-bit values are canonical decimal strings. The identity block (schema to time_uncertainty_ns) is that of the process event contract 1.1 plus tid, without parent and exit_code.",
+  "type": "object",
+  "required": [
+    "schema",
+    "schema_version",
+    "source_kind",
+    "collector_id",
+    "boot_id",
+    "stream_epoch",
+    "sequence",
+    "monotonic_ns",
+    "observed_time_utc",
+    "process",
+    "tid",
+    "cgroup_id",
+    "synthetic_workload_id",
+    "workload",
+    "config_version",
+    "time_uncertainty_ns",
+    "operation",
+    "dirfd",
+    "path",
+    "path_truncated",
+    "path_redaction",
+    "path_resolution",
+    "new_dirfd",
+    "new_path",
+    "new_path_truncated",
+    "new_path_redaction",
+    "flags",
+    "mode",
+    "result",
+    "errno",
+    "redaction_policy_version"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "description": "Contract identifier.",
+      "const": "agentforge.sensor.file_event"
+    },
+    "schema_version": {
+      "description": "Major.minor. Additive optional fields bump the minor version; any removal or change of meaning bumps the major version.",
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "source_kind": {
+      "description": "Where the record came from. Only a real kernel adapter may emit live_kernel; fixtures must use synthetic_fixture.",
+      "type": "string",
+      "enum": ["synthetic_fixture", "mock", "live_kernel"]
+    },
+    "collector_id": {
+      "description": "Enrolled collector identity (synthetic in fixtures).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "boot_id": {
+      "description": "Kernel boot identifier in canonical lowercase UUID text form.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "stream_epoch": {
+      "description": "Increments when a collector restarts its stream.",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "sequence": {
+      "description": "Monotonic within (collector_id, boot_id, stream_epoch). Process, file and network events of one stream share one sequence, so a gap means loss whatever the event kind.",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "monotonic_ns": {
+      "description": "Kernel monotonic clock at the event, in nanoseconds. Not UTC and not comparable across boots.",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "observed_time_utc": {
+      "description": "RFC 3339 UTC time with Z and at most nanosecond precision, or null when unknown. Leap-second notation (second 60) is not accepted.",
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "process": {
+      "description": "The process that made the system call. (pid, start_time_ns, boot_id) is the process key of the process event contract.",
+      "$ref": "#/$defs/process"
+    },
+    "tid": {
+      "description": "Thread that made the system call (for network events: the thread that called connect).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "cgroup_id": {
+      "description": "Kernel cgroup ID as a decimal string, or null when unknown.",
+      "type": ["string", "null"],
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "synthetic_workload_id": {
+      "description": "Known synthetic workload tag used by tests and lab runs, or null.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "workload": {
+      "description": "The workload the event is attributed to and how that was determined.",
+      "$ref": "#/$defs/workload"
+    },
+    "config_version": {
+      "description": "Version label of the sensor configuration in force, or null when unknown.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "time_uncertainty_ns": {
+      "description": "Bound in nanoseconds on the error of observed_time_utc (the monotonic-to-UTC mapping), or null when unknown. An unknown bound is null, never zero.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "operation": {
+      "description": "open: openat, openat2 (and open, creat on x86-64). unlink: unlinkat (and unlink on x86-64); with AT_REMOVEDIR it removes a directory. rename: renameat, renameat2 (and rename on x86-64).",
+      "type": "string",
+      "enum": ["open", "unlink", "rename"]
+    },
+    "dirfd": {
+      "$ref": "#/$defs/dirfd"
+    },
+    "path": {
+      "description": "The path the system call was given, after redaction: complete (verbatim), a policy prefix followed by /<redacted> (prefix_only), <redacted> (redacted), or null (unavailable). It is the requested text, not the file the kernel acted on: it is not resolved against dirfd, symbolic links or mounts, and the process can change it while the call runs. A path is metadata and can still be sensitive.",
+      "type": ["string", "null"],
+      "maxLength": 266
+    },
+    "path_truncated": {
+      "description": "True when the requested path was longer than 255 bytes and the kernel program kept its first 255.",
+      "type": "boolean"
+    },
+    "path_redaction": {
+      "description": "What the redaction policy did to path. unavailable: the kernel program could not read the path, or it is not valid UTF-8; path is null.",
+      "type": "string",
+      "enum": ["verbatim", "prefix_only", "redacted", "unavailable"]
+    },
+    "path_resolution": {
+      "description": "How far the path was resolved. Phase 1C never resolves paths.",
+      "const": "unresolved_requested"
+    },
+    "new_dirfd": {
+      "description": "Rename only: where the new path starts; null for other operations.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/dirfd"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "new_path": {
+      "description": "Rename only: the requested new path, under the same rules as path; null for other operations and when unavailable.",
+      "type": ["string", "null"],
+      "maxLength": 266
+    },
+    "new_path_truncated": {
+      "description": "Rename only; null for other operations.",
+      "type": ["boolean", "null"]
+    },
+    "new_path_redaction": {
+      "description": "Rename only; null for other operations.",
+      "type": ["string", "null"],
+      "enum": ["verbatim", "prefix_only", "redacted", "unavailable", null]
+    },
+    "flags": {
+      "description": "The flags the call requested, or null when the kernel program could not read them (openat2 passes them in user memory). raw is the numeric value; names lists the bits this contract names, in a fixed order, and may omit bits. abi tells which Linux ABI the open flag values follow (O_DIRECT, O_LARGEFILE, O_DIRECTORY and O_NOFOLLOW differ on arm and arm64); it is null for unlink and rename flags, which are the same everywhere.",
+      "type": ["object", "null"],
+      "required": ["raw", "abi", "names"],
+      "additionalProperties": false,
+      "properties": {
+        "raw": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "abi": {
+          "type": ["string", "null"],
+          "enum": ["linux_generic", "linux_arm", null]
+        },
+        "names": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z_]{1,32}$"
+          }
+        }
+      }
+    },
+    "mode": {
+      "description": "Requested permission bits (0 to 07777, written in decimal) of an open that asks for creation (O_CREAT or O_TMPFILE); null otherwise. The process's umask is not applied.",
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 4095
+    },
+    "result": {
+      "description": "ok, or the name of the Linux errno the call returned (errno_<number> for a value this contract does not name). The descriptor number a successful open returned is not recorded.",
+      "type": "string",
+      "pattern": "^(ok|E[A-Z0-9]{1,31}|errno_[1-9][0-9]{0,3})$"
+    },
+    "errno": {
+      "description": "The Linux errno value of a failed call (1 to 4095); null when result is ok.",
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 4095
+    },
+    "redaction_policy_version": {
+      "description": "Version of the redaction policy applied to path and new_path.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["operation"],
+        "properties": {
+          "operation": {
+            "const": "rename"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "new_dirfd": {
+            "type": "object"
+          },
+          "new_path_truncated": {
+            "type": "boolean"
+          },
+          "new_path_redaction": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "new_dirfd": {
+            "type": "null"
+          },
+          "new_path": {
+            "type": "null"
+          },
+          "new_path_truncated": {
+            "type": "null"
+          },
+          "new_path_redaction": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["operation"],
+        "properties": {
+          "operation": {
+            "const": "unlink"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "mode": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["result"],
+        "properties": {
+          "result": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "errno": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "errno": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["path_redaction"],
+        "properties": {
+          "path_redaction": {
+            "const": "unavailable"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "path": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["new_path_redaction"],
+        "properties": {
+          "new_path_redaction": {
+            "enum": ["verbatim", "prefix_only", "redacted"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "new_path": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "new_path": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "decimal_u64": {
+      "description": "Unsigned 64-bit integer as a canonical decimal string (no sign, no leading zeros). Readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "process": {
+      "description": "The observed process. (pid, start_time_ns, boot_id) is the process key that survives PID reuse.",
+      "type": "object",
+      "required": ["pid", "start_time_ns", "uid", "comm"],
+      "additionalProperties": false,
+      "properties": {
+        "pid": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "start_time_ns": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "uid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "comm": {
+          "description": "Kernel task name: at most 16 bytes of UTF-8, or null when unknown or not representable as UTF-8. Never argv or environment.",
+          "type": ["string", "null"],
+          "maxLength": 16
+        }
+      }
+    },
+    "workload": {
+      "description": "Workload attribution. id null means unknown, never 'no workload'.",
+      "type": "object",
+      "required": ["id", "resolution_method"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._-]{1,128}$"
+        },
+        "resolution_method": {
+          "description": "static_cgroup_map: looked up in the sensor configuration's cgroup-to-workload map. none: no method applied, so id is null.",
+          "type": "string",
+          "enum": ["static_cgroup_map", "none"]
+        },
+        "attribution_method": {
+          "description": "1.1: how the attribution was made. configured_cgroup: the cgroup ID or cgroup path is in the sensor's workload registry (confidence high). cgroup_path_pattern: a container ID was recognized in the cgroup path (confidence medium; no workload ID). proc_lookup: the cgroup path was read from /proc for the process, which may have moved since the event (confidence low). unknown: no method applied (confidence none). Absent in earlier records. Attribution is never used for authorization.",
+          "type": "string",
+          "enum": ["configured_cgroup", "cgroup_path_pattern", "proc_lookup", "unknown"]
+        },
+        "confidence": {
+          "description": "1.1: confidence in the attribution: high, medium, low or none (see attribution_method). Absent in earlier records.",
+          "type": "string",
+          "enum": ["high", "medium", "low", "none"]
+        },
+        "workload_class": {
+          "description": "1.1: class the workload registry declares: build_test (build and test workloads), deployed (deployed workloads) or synthetic_test (synthetic test workloads only). null when unknown or not declared. Absent in earlier records.",
+          "type": ["string", "null"],
+          "enum": ["build_test", "deployed", "synthetic_test", null]
+        },
+        "workspace_id": {
+          "description": "1.1: workspace the registry associates with the workload, or null when unknown. Absent in earlier records.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._-]{1,128}$"
+        },
+        "run_id": {
+          "description": "1.1: run the registry associates with the workload, or null when unknown. Absent in earlier records.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._-]{1,128}$"
+        },
+        "container_id": {
+          "description": "1.1: container ID (64 lowercase hexadecimal digits) recognized in the cgroup path of a common container runtime layout, or null when none was recognized. A hint for later mapping, never authorization. Absent in earlier records.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "resolution_method": {
+                "const": "none"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dirfd": {
+      "description": "Where a relative path starts: the working directory (AT_FDCWD; fd is null) or a directory descriptor of the process (fd is its number as requested, which may be invalid). The descriptor is not resolved to a directory.",
+      "type": "object",
+      "required": ["kind", "fd"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["cwd", "descriptor"]
+        },
+        "fd": {
+          "type": ["integer", "null"],
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "cwd"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fd": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "descriptor"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fd": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

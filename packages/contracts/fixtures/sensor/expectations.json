@@ -1,5 +1,5 @@
 {
-  "$comment": "Cross-language contract for the Phase 0B sensor fixtures. The C++ fixture loader (native/forge-sensor/tests) and the TypeScript reader (packages/contracts/test) must both produce exactly these results. Errors are compared as sets of (line, field, code); 'field' is a dotted path and is empty when the error is not field-specific. Error codes are stable identifiers and are listed in error_codes. other_contracts lists the .jsonl files of the other sensor contracts (Phase 1C file and network events, written byte for byte by the native normalizer); the process fixture reader does not load them, and each has its own contract test.",
+  "$comment": "Cross-language contract for the Phase 0B sensor fixtures. The C++ fixture loader (native/forge-sensor/tests) and the TypeScript reader (packages/contracts/test) must both produce exactly these results. Errors are compared as sets of (line, field, code); 'field' is a dotted path and is empty when the error is not field-specific. Error codes are stable identifiers and are listed in error_codes. other_contracts lists the .jsonl files of the other sensor contracts (Phase 1C file and network events, written byte for byte by the native normalizer; Phase 1D lifecycle events, written by the native lifecycle writer); the process fixture reader does not load them, and each has its own contract test.",
   "error_codes": [
     "io_error",
     "line_too_long",
@@ -33,6 +33,11 @@
       "file": "file-net/network-events.synthetic.v1.jsonl",
       "schema": "agentforge.sensor.network_event",
       "record_count": 7
+    },
+    {
+      "file": "lifecycle/lifecycle-events.synthetic.v1.jsonl",
+      "schema": "agentforge.sensor.lifecycle_event",
+      "record_count": 6
     }
   ],
   "valid": [

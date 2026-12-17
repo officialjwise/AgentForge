@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:sensor:health:v1",
-  "title": "AgentForge sensor health snapshot, contract v1.2 (draft)",
-  "description": "State and per-stage counters of one ForgeSensor pipeline, reported at start, on an interval, on stop and on failure. Defined in Phase 1A. Counters cover the current run (start to stop) and only grow within it; a null value means unknown. Health reports describe the collector, never the monitored workload, and carry no event payloads. Version 1.1 (Phase 1B) adds kernel_counters: optional in the schema so that 1.0 records stay valid; a 1.1 writer always sends it, null for sources without a kernel part. Version 1.2 (Phase 1C) adds kernel_groups and coverage (null when not applicable), counters.normalizer.dropped_by_policy and the invalid_field_value key of rejected_by_code; all optional in the schema so that 1.0 and 1.1 records stay valid, and always sent by a 1.2 writer.",
-  "$comment": "Immutable once merged: a breaking change is a new file (health.v2.schema.json); each released minor is pinned in schemas/sensor/released/. 64-bit counters are canonical decimal strings. Counters reconcile as documented in native/forge-sensor/include/agentforge/sensor/health.hpp: source.received = parser.rejected + parser.accepted; parser.accepted = normalizer.filtered + normalizer.failed + normalizer.normalized (from 1.2: + normalizer.dropped_by_policy); normalizer.normalized = sequencer.sequenced + sequencer.exhausted_drops; sequencer.sequenced = queue.pushed + queue.dropped_newest + queue.block_timeouts + queue.rejected_closed; queue.pushed = queue.popped + queue.dropped_oldest + queue.cleared + queue.depth; and, once idle or stopped, queue.popped = sink.submitted = sink.accepted + sink.rejected.",
+  "title": "AgentForge sensor health snapshot, contract v1.3 (draft)",
+  "description": "State and per-stage counters of one ForgeSensor pipeline, reported at start, on an interval, on stop and on failure. Defined in Phase 1A. Counters cover the current run (start to stop) and only grow within it; a null value means unknown. Health reports describe the collector, never the monitored workload, and carry no event payloads. Version 1.1 (Phase 1B) adds kernel_counters: optional in the schema so that 1.0 records stay valid; a 1.1 writer always sends it, null for sources without a kernel part. Version 1.2 (Phase 1C) adds kernel_groups and coverage (null when not applicable), counters.normalizer.dropped_by_policy and the invalid_field_value key of rejected_by_code; all optional in the schema so that 1.0 and 1.1 records stay valid, and always sent by a 1.2 writer. Version 1.3 (Phase 1D) adds attach_attempted, loss (per stage), spool and delivery (null without a transport), extended_degraded_reasons, binary_digest, kernel_release, architecture, profile and counters.lifecycle; all optional in the schema so that older records stay valid, and always sent by a 1.3 writer. A starting record with attach_attempted false lists hooks that are not attempted yet without reading as degraded (DEC-1C-04).",
+  "$comment": "Immutable once merged: a breaking change is a new file (health.v2.schema.json); each released minor is pinned in schemas/sensor/released/. 64-bit counters are canonical decimal strings. Counters reconcile as documented in native/forge-sensor/include/agentforge/sensor/health.hpp: source.received = parser.rejected + parser.accepted; parser.accepted = normalizer.filtered + normalizer.failed + normalizer.normalized (from 1.2: + normalizer.dropped_by_policy); normalizer.normalized (from 1.3: + counters.lifecycle.generated) = sequencer.sequenced + sequencer.exhausted_drops; sequencer.sequenced = queue.pushed + queue.dropped_newest + queue.block_timeouts + queue.rejected_closed; queue.pushed = queue.popped + queue.dropped_oldest + queue.cleared + queue.depth; and, once idle or stopped, queue.popped = sink.submitted = sink.accepted + sink.rejected.",
   "type": "object",
   "required": [
     "schema",
@@ -301,6 +301,17 @@
               "$ref": "#/$defs/decimal_u64"
             }
           }
+        },
+        "lifecycle": {
+          "description": "1.3: lifecycle records (lifecycle-event v1) the pipeline generated and passed to the sequencer. They join the stream after the normalizer, so the reconciliation reads normalizer.normalized + lifecycle.generated = sequencer.sequenced + sequencer.exhausted_drops; generated is 0 when lifecycle events are off.",
+          "type": "object",
+          "required": ["generated"],
+          "additionalProperties": false,
+          "properties": {
+            "generated": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
         }
       }
     },
@@ -581,6 +592,255 @@
           }
         }
       }
+    },
+    "attach_attempted": {
+      "description": "1.3: false only in the starting record, before the source tried to attach any hook. Hooks then report not_attempted and do not make the record degraded (DEC-1C-04).",
+      "type": "boolean"
+    },
+    "loss": {
+      "description": "1.3: per-stage loss (see $defs.loss_by_stage).",
+      "$ref": "#/$defs/loss_by_stage"
+    },
+    "spool": {
+      "description": "1.3: usage of the bounded local spool, or null when the sensor has no spool.",
+      "type": ["object", "null"],
+      "required": ["bytes_used", "bytes_limit", "records", "oldest_record_age_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "bytes_used": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "bytes_limit": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "records": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "oldest_record_age_ms": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "delivery": {
+      "description": "1.3: delivery to the receiver since the sensor started, or null when the sensor has no transport. A batch is acknowledged when the receiver confirmed it durably stored.",
+      "type": ["object", "null"],
+      "required": [
+        "batches_sent",
+        "batches_acked",
+        "retries",
+        "reconnects",
+        "oldest_unacked_age_ms",
+        "ack_latency",
+        "end_to_end_latency"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "batches_sent": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "batches_acked": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "retries": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "reconnects": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "oldest_unacked_age_ms": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ack_latency": {
+          "description": "Latency over a sliding window; the percentiles are null when the window holds no sample.",
+          "type": "object",
+          "required": ["window_ms", "samples", "p50_ms", "p95_ms", "p99_ms"],
+          "additionalProperties": false,
+          "properties": {
+            "window_ms": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "samples": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "p50_ms": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "p95_ms": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "p99_ms": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "end_to_end_latency": {
+          "description": "Latency over a sliding window; the percentiles are null when the window holds no sample.",
+          "type": "object",
+          "required": ["window_ms", "samples", "p50_ms", "p95_ms", "p99_ms"],
+          "additionalProperties": false,
+          "properties": {
+            "window_ms": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "samples": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "p50_ms": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "p95_ms": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "p99_ms": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "extended_degraded_reasons": {
+      "description": "1.3: degraded reasons of the delivery layer (spool and transport), an open set of snake_case names such as spool_full or receiver_unreachable. A reader that does not know a name treats it as degraded. The state is degraded when degraded_reasons or extended_degraded_reasons is not empty.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      }
+    },
+    "binary_digest": {
+      "description": "1.3: SHA-256 of the sensor binary as sha256:<64 lowercase hex>, or null when unknown.",
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "kernel_release": {
+      "description": "1.3: kernel release (uname -r), or null when unknown or not applicable.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._+~-]{1,128}$"
+    },
+    "architecture": {
+      "description": "1.3: machine architecture of the running sensor (uname -m), or null when unknown. Distinct from coverage.architecture, the system-call table the kernel programs were built for.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._+~-]{1,128}$"
+    },
+    "profile": {
+      "description": "1.3: cumulative time per pipeline stage, measured once per batch with the steady (monotonic) clock, or null when not measured (DC-SEN-023). Includes the cost of measuring; a diagnostic, not a benchmark.",
+      "type": ["object", "null"],
+      "required": ["clock", "producer", "consumer"],
+      "additionalProperties": false,
+      "properties": {
+        "clock": {
+          "const": "steady"
+        },
+        "producer": {
+          "type": "object",
+          "required": [
+            "batches",
+            "records",
+            "poll_wait_ns",
+            "parse_ns",
+            "normalize_ns",
+            "sequence_ns",
+            "queue_push_ns"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "batches": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "records": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "poll_wait_ns": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "parse_ns": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "normalize_ns": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "sequence_ns": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "queue_push_ns": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        },
+        "consumer": {
+          "type": "object",
+          "required": ["batches", "events", "sink_submit_ns"],
+          "additionalProperties": false,
+          "properties": {
+            "batches": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "events": {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            "sink_submit_ns": {
+              "$ref": "#/$defs/decimal_u64"
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -588,6 +848,50 @@
       "description": "Unsigned 64-bit integer as a canonical decimal string (no sign, no leading zeros). Readers also reject values above 18446744073709551615.",
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "loss_by_stage": {
+      "description": "Cumulative loss per stage since the sensor started this stream. kernel = rb_reserve_failed of the process group plus the file and network groups; staging = records the source lost between the kernel and the pipeline (counters.source.dropped_at_source); pipeline = parser.rejected + normalizer.failed + sequencer.exhausted_drops + queue.dropped_newest + queue.dropped_oldest + queue.block_timeouts + queue.rejected_closed + queue.cleared + sink.rejected; spool and transport are reported by the delivery layer. null: the stage does not exist in this sensor (no kernel part, no spool, no transport). Filtered and policy-dropped events are not collected by design and are not loss. A zero is a count of the losses the sensor detected, not proof that nothing was lost.",
+      "type": "object",
+      "required": ["kernel", "staging", "pipeline", "spool", "transport"],
+      "additionalProperties": false,
+      "properties": {
+        "kernel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "staging": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "pipeline": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "spool": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "transport": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     }
   }
 }

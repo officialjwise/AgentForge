@@ -1,5 +1,6 @@
 /**
- * Sensor health snapshot contract v1.2 (draft; 1.0 Phase 1A, 1.1 Phase 1B, 1.2 Phase 1C).
+ * Sensor health snapshot contract v1.3 (draft; 1.0 Phase 1A, 1.1 Phase 1B, 1.2 Phase 1C,
+ * 1.3 Phase 1D).
  *
  * Mirrors `schemas/sensor/health.v1.schema.json`, which is the source of truth. The native mirror
  * is `native/forge-sensor/include/agentforge/sensor/health.hpp`; tests in both languages check
@@ -7,19 +8,33 @@
  */
 
 import type { CoverageReportV1 } from "./coverage";
+import type { LossByStageV1 } from "./lifecycle-event";
 import type { DecimalU64, SourceKind } from "./process-event";
 
 export const HEALTH_SCHEMA_ID = "agentforge.sensor.health";
 export const HEALTH_SCHEMA_MAJOR = 1;
 /**
  * 1.1 (Phase 1B) adds `kernel_counters`. 1.2 (Phase 1C) adds `kernel_groups`, `coverage`,
- * `counters.normalizer.dropped_by_policy` and the `invalid_field_value` rejection code.
+ * `counters.normalizer.dropped_by_policy` and the `invalid_field_value` rejection code. 1.3
+ * (Phase 1D) adds the `HEALTH_V1_3_FIELDS` and `counters.lifecycle`.
  */
-export const HEALTH_SCHEMA_MINOR = 2;
+export const HEALTH_SCHEMA_MINOR = 3;
 /** Fields added in 1.1: optional in the schema, always sent (possibly `null`) by 1.1 writers. */
 export const HEALTH_V1_1_FIELDS = ["kernel_counters"] as const;
 /** Top-level fields added in 1.2: optional in the schema, always sent by 1.2 writers. */
 export const HEALTH_V1_2_FIELDS = ["kernel_groups", "coverage"] as const;
+/** Top-level fields added in 1.3: optional in the schema, always sent by 1.3 writers. */
+export const HEALTH_V1_3_FIELDS = [
+  "attach_attempted",
+  "loss",
+  "spool",
+  "delivery",
+  "extended_degraded_reasons",
+  "binary_digest",
+  "kernel_release",
+  "architecture",
+  "profile",
+] as const;
 export const HEALTH_V1_SCHEMA_FILE = "schemas/sensor/health.v1.schema.json";
 
 export const HEALTH_STATES = [
@@ -122,6 +137,11 @@ export interface HealthCountersV1 {
     failed_submissions: DecimalU64;
     failed_flushes: DecimalU64;
   };
+  /**
+   * 1.3: lifecycle records the pipeline generated and sequenced. From 1.3,
+   * `normalizer.normalized + lifecycle.generated = sequencer.sequenced + sequencer.exhausted_drops`.
+   */
+  lifecycle?: { generated: DecimalU64 };
 }
 
 /**
@@ -189,6 +209,49 @@ export interface KernelGroupCountersV1 {
   sockets_map: MapOccupancyV1 | null;
 }
 
+/** Usage of the bounded local spool (1.3). */
+export interface SpoolUsageV1 {
+  bytes_used: DecimalU64;
+  bytes_limit: DecimalU64;
+  records: DecimalU64;
+  oldest_record_age_ms: DecimalU64 | null;
+}
+
+/** Latency over a sliding window; percentiles are `null` without samples (1.3). */
+export interface LatencySummaryV1 {
+  window_ms: DecimalU64;
+  samples: DecimalU64;
+  p50_ms: DecimalU64 | null;
+  p95_ms: DecimalU64 | null;
+  p99_ms: DecimalU64 | null;
+}
+
+/** Delivery to the receiver since the sensor started (1.3). */
+export interface DeliveryMetricsV1 {
+  batches_sent: DecimalU64;
+  batches_acked: DecimalU64;
+  retries: DecimalU64;
+  reconnects: DecimalU64;
+  oldest_unacked_age_ms: DecimalU64 | null;
+  ack_latency: LatencySummaryV1;
+  end_to_end_latency: LatencySummaryV1;
+}
+
+/** Cumulative time per pipeline stage, steady clock, measured once per batch (1.3, DC-SEN-023). */
+export interface PipelineProfileV1 {
+  clock: "steady";
+  producer: {
+    batches: DecimalU64;
+    records: DecimalU64;
+    poll_wait_ns: DecimalU64;
+    parse_ns: DecimalU64;
+    normalize_ns: DecimalU64;
+    sequence_ns: DecimalU64;
+    queue_push_ns: DecimalU64;
+  };
+  consumer: { batches: DecimalU64; events: DecimalU64; sink_submit_ns: DecimalU64 };
+}
+
 /** Every 1.0 field is present; `null` means unknown. */
 export interface HealthSnapshotV1 {
   schema: typeof HEALTH_SCHEMA_ID;
@@ -212,4 +275,20 @@ export interface HealthSnapshotV1 {
   kernel_groups?: KernelGroupCountersV1 | null;
   /** 1.2; `null` for sources that do not report coverage. */
   coverage?: CoverageReportV1 | null;
+  /** 1.3: false only in the starting record, before any hook was attempted (DEC-1C-04). */
+  attach_attempted?: boolean;
+  /** 1.3: cumulative loss per stage. */
+  loss?: LossByStageV1;
+  /** 1.3; `null` without a spool. */
+  spool?: SpoolUsageV1 | null;
+  /** 1.3; `null` without a transport. */
+  delivery?: DeliveryMetricsV1 | null;
+  /** 1.3: open set of snake_case reasons of the delivery layer. */
+  extended_degraded_reasons?: string[];
+  /** 1.3: `sha256:<64 lowercase hex>` of the sensor binary. */
+  binary_digest?: string | null;
+  kernel_release?: string | null;
+  architecture?: string | null;
+  /** 1.3; `null` when not measured. */
+  profile?: PipelineProfileV1 | null;
 }

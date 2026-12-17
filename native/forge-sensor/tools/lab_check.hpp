@@ -73,6 +73,23 @@ struct LabInputs {
   std::vector<std::string> forbidden_markers;
   /// (name, text) of every output to scan for markers, the files above included.
   std::vector<std::pair<std::string, std::string>> scanned;
+  /// Phase 1D delivery runs: the lifecycle records of the run's stream as the test receiver stored
+  /// them (forge-sensor-receiver-export --lifecycle-out); events_text is then what the receiver
+  /// stored as well. With them, the data events and these records together must number 1..n and
+  /// the records themselves are checked (detail::check_lifecycle_stream).
+  std::optional<std::string> lifecycle_text;
+  /// Phase 1D: when set, every event must carry this workload ID, attributed from the configured
+  /// cgroup with high confidence as a synthetic test workload.
+  std::optional<std::string> workload_id;
+  /// Phase 1D delivery runs: the export report (forge-sensor-receiver-export --report-out). With
+  /// it, the sequences that the stream's loss markers cover count in the numbering, the report must
+  /// list every marker (not truncated), and the markers are checked against the expected loss.
+  std::optional<std::string> export_report_text;
+  /// Phase 1D spool-full run (smoke mode, with lifecycle_text and export_report_text): the spool
+  /// dropped records, and that loss, and no other, must be reported and marked exactly: every loss
+  /// marker and loss_marker record is the spool's, the markers cover exactly the loader's spool
+  /// loss, and sensor_stop reports it. Without it, a run other than overflow expects no loss.
+  bool expect_spool_loss{false};
 };
 
 struct LabCheckResult {
@@ -132,6 +149,12 @@ struct FileNetInputs {
   /// (name, text) of every output to scan for markers, the sensor outputs above included. The
   /// manifests are not scanned: they are written by the workload, not by the sensor.
   std::vector<std::pair<std::string, std::string>> scanned;
+  /// Phase 1D delivery runs: as LabInputs::lifecycle_text.
+  std::optional<std::string> lifecycle_text;
+  /// Phase 1D: as LabInputs::workload_id.
+  std::optional<std::string> workload_id;
+  /// Phase 1D delivery runs: as LabInputs::export_report_text.
+  std::optional<std::string> export_report_text;
 };
 
 [[nodiscard]] LabCheckResult check_file_net_run(const FileNetInputs& inputs);
