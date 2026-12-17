@@ -15,6 +15,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "agentforge/sensor/transport/protocol_v1.hpp"
 #include "connection_io.hpp"
 
 namespace agentforge::sensor::receiver {
@@ -118,6 +119,14 @@ Result<std::unique_ptr<Receiver>> Receiver::create(ReceiverOptions options, Enro
   using Created = Result<std::unique_ptr<Receiver>>;
   if (auto valid = validate(options); !valid) {
     return Created::failure(std::move(valid).error());
+  }
+  // Draw from OpenSSL's generator once, before any session thread exists. Its first use registers
+  // algorithm names in a shared table; sessions that make that first use at the same moment were
+  // reported by ThreadSanitizer, which cannot see OpenSSL's own synchronization. A generator that
+  // does not work also fails the start here rather than every HELLO.
+  if (auto warm = transport::RandomId::generate(); !warm) {
+    return Created::failure(
+        Error{ErrorCode::start_failed, "the random number generator is unavailable"});
   }
   auto store = BatchStore::open(options.store, file_system);
   if (!store) {
