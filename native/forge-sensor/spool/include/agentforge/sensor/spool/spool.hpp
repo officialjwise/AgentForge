@@ -55,7 +55,9 @@ struct SpoolOptions {
   std::chrono::milliseconds sync_interval{1000};
   /// False only in tests: records carry a SHA-256 checksum instead of AES-256-GCM.
   bool encryption{true};
-  /// Upper bound of the copies of unauthenticated records kept in quarantine/.
+  /// Upper bound of quarantine/: copies of unauthenticated records and whole quarantined segments,
+  /// what earlier runs kept included. A record copy beyond it is skipped (counted); a segment
+  /// beyond it makes open fail with capacity_exceeded and stays in place (P-2).
   std::uint64_t max_quarantine_bytes{std::uint64_t{1024} * 1024};
 };
 

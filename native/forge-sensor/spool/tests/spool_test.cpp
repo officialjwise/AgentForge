@@ -472,6 +472,61 @@ TEST(Spool, QuarantineNeverReplacesAnEarlierQuarantinedSegment) {
   EXPECT_EQ(fs.contents(quarantined + ".1"), other);
 }
 
+// P-2: whole quarantined segments count against max_quarantine_bytes, what earlier runs kept
+// included. Past the bound the open fails closed, the segment stays where it is and nothing in
+// quarantine/ is deleted.
+TEST(Spool, RefusesToQuarantineASegmentBeyondTheBoundAndKeepsIt) {
+  MemoryFileSystem fs;
+  auto options = small_options();
+  {
+    auto spool = open_spool(fs, options);
+    ASSERT_TRUE(spool);
+    ASSERT_TRUE(spool->append(make_batch(1).input()));
+    ASSERT_TRUE(spool->close());
+  }
+  auto damaged = fs.contents(segment_path(1));
+  ASSERT_TRUE(damaged);
+  (*damaged)[0] ^= 0xFFU;
+  fs.overwrite(segment_path(1), *damaged);
+
+  options.max_quarantine_bytes = damaged->size() - 1;
+  auto refused = Spool::open(options, fs);
+  ASSERT_FALSE(refused);
+  EXPECT_EQ(refused.error().code, ErrorCode::capacity_exceeded);
+  EXPECT_NE(refused.error().message.find("max_quarantine_bytes"), std::string::npos)
+      << refused.error().message;
+  EXPECT_EQ(fs.contents(segment_path(1)), damaged) << "the segment is left in place";
+  const auto listed = fs.list(std::string(kDirectory) + "/quarantine");
+  EXPECT_TRUE(!listed || listed.value().empty()) << "nothing was moved into quarantine/";
+
+  // Exactly at the bound it is quarantined.
+  options.max_quarantine_bytes = damaged->size();
+  {
+    auto spool = open_spool(fs, options);
+    ASSERT_TRUE(spool);
+    EXPECT_EQ(spool->usage().quarantined_segments, 1U);
+    EXPECT_EQ(spool->usage().quarantine_bytes, damaged->size());
+    ASSERT_TRUE(spool->close());
+  }
+  const std::string quarantined = std::string(kDirectory) + "/quarantine/segment-0000000001.afs";
+  EXPECT_EQ(fs.contents(quarantined), damaged);
+
+  // A second damaged segment no longer fits beside the first, which is kept.
+  {
+    auto file = fs.create_file(segment_path(2), CreateMode::exclusive);
+    ASSERT_TRUE(file);
+    ASSERT_TRUE(file.value()->append(Bytes(64, 0x42)));
+    ASSERT_TRUE(file.value()->sync());
+    ASSERT_TRUE(file.value()->close());
+    ASSERT_TRUE(fs.sync_directory(kDirectory));
+  }
+  refused = Spool::open(options, fs);
+  ASSERT_FALSE(refused);
+  EXPECT_EQ(refused.error().code, ErrorCode::capacity_exceeded);
+  EXPECT_EQ(fs.contents(quarantined), damaged);
+  EXPECT_TRUE(fs.contents(segment_path(2)).has_value());
+}
+
 // Every single-bit change of a segment file: nothing altered is ever returned, every original
 // record is returned at most once, and a missing one is accounted for.
 class SpoolTamper : public ::testing::TestWithParam<bool> {};

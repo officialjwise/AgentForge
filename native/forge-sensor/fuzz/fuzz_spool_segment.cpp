@@ -80,7 +80,8 @@ void check_recovery(std::span<const std::uint8_t> bytes) {
   {
     auto opened = spool::Spool::open(options, fs);
     if (!opened) {
-      return;  // a newer major format or another collector's segment: refused, not read
+      return;  // a newer or earlier major format, another collector's segment, or a damaged
+               // segment larger than max_quarantine_bytes: refused, not read
     }
     auto& instance = *opened.value();
     spool::SpoolCursor cursor;

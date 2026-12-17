@@ -367,6 +367,20 @@ void Spool::quarantine_copy(const std::string& name, std::span<const std::uint8_
 }
 
 Result<void> Spool::quarantine_segment(const std::string& name, std::uint64_t size) {
+  // P-2: whole segments count against the same bound as record copies. Past it the open fails
+  // closed and the segment stays where it is: quarantined evidence is never deleted, and
+  // quarantine/ never grows without limit.
+  if (size > options_.max_quarantine_bytes ||
+      usage_.quarantine_bytes > options_.max_quarantine_bytes - size) {
+    return Result<void>::failure(Error{
+        ErrorCode::capacity_exceeded,
+        "segment '" + name + "' (" + std::to_string(size) +
+            " bytes) cannot be quarantined: quarantine/ already holds " +
+            std::to_string(usage_.quarantine_bytes) + " bytes and max_quarantine_bytes is " +
+            std::to_string(options_.max_quarantine_bytes) +
+            "; preserve quarantine/ and the segment as evidence, then move them aside or raise "
+            "spool.max_quarantine_bytes"});
+  }
   const std::string directory = path_of(std::string(kQuarantineDirectory));
   if (auto made = file_system_.create_private_directory(directory); !made) {
     return made;

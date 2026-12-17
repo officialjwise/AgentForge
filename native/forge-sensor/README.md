@@ -113,7 +113,7 @@ The delivery output is opt-in: it exists only when a 1.3 document has both a `sp
 | `spool.max_payload_bytes` | 1048576 (1 MiB) | 4096 to 16 MiB; at least `delivery.batch_max_bytes`. |
 | `spool.sync_mode` | `every_batch` | `every_batch` (fsync before an append returns) or `interval`. The production profile requires `every_batch`. |
 | `spool.sync_interval_ms` | 1000 | 1 to 60000; only with `sync_mode` `interval`. |
-| `spool.max_quarantine_bytes` | 1048576 (1 MiB) | 0 to 1 GiB. |
+| `spool.max_quarantine_bytes` | 1048576 (1 MiB) | 0 to 1 GiB. Bounds record copies and whole quarantined segments; a damaged segment that does not fit fails the open (P-2). See the configuration 1.3 review. |
 | `delivery.host`, `delivery.server_name` | required | Host name or IP address literal: 1 to 253 characters of `[A-Za-z0-9.:-]`, not starting or ending with `.` or `-`. |
 | `delivery.port` | required | 1 to 65535. |
 | `delivery.ca_file`, `delivery.cert_file`, `delivery.key_file` | required | Absolute paths, as for `spool.directory`. |
