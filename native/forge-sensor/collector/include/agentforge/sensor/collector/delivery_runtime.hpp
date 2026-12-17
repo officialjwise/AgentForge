@@ -115,6 +115,7 @@ class LiveStreamSink final : public EventSink {
 
   [[nodiscard]] Result<SinkAck> submit(std::span<const NormalizedEvent> events) override;
   [[nodiscard]] Result<void> poll(Deadline deadline) override;
+  [[nodiscard]] Result<void> seal(Deadline deadline) override;
   [[nodiscard]] Result<void> end_stream(const StreamKey& stream,
                                         std::uint64_t last_sequence) override;
   [[nodiscard]] Result<void> flush(Deadline deadline) override;

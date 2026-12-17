@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -30,6 +31,10 @@
 #include "agentforge/sensor/sequence.hpp"
 
 namespace agentforge::sensor {
+
+/// DC-SEN-036: extended degraded reason (health 1.3) when the drain before the stop record missed
+/// the drain deadline, so the run wrote no sensor_stop.
+inline constexpr std::string_view kStopDrainTimeoutReason = "stop_drain_timeout";
 
 struct PipelineOptions {
   std::string collector_id;
@@ -71,8 +76,13 @@ struct PipelineOptions {
 /// submits them to the sink. With lifecycle events on, the producer also writes sensor_start and
 /// config_loaded when it starts, a heartbeat (with hook_status_change and loss_marker records for
 /// what changed since the previous one) every heartbeat_interval, and sensor_stop when it ends,
-/// all sequenced in the same stream. Sequence numbers are assigned before the queue, so an event
-/// the queue discards leaves a visible gap; filtered and malformed records never consume a number.
+/// all sequenced in the same stream. Before sensor_stop (DC-SEN-036) the producer has the consumer
+/// submit every queued event and seal the sink (EventSink::seal), within drain_deadline, so that
+/// the stop record's loss is final for every event before it; if that misses the deadline, the run
+/// writes no stop record and health reports stop_drain_timeout. Stopping takes at most two drain
+/// deadlines (before and after the stop record) plus the sink's own calls. Sequence numbers are
+/// assigned before the queue, so an event the queue discards leaves a visible gap; filtered and
+/// malformed records never consume a number.
 ///
 /// Every component is owned by the caller and must outlive the pipeline. start() and stop() are
 /// called from one controlling thread; snapshot() is safe from any thread.
@@ -161,6 +171,11 @@ class SensorPipeline {
                     LifecycleState& state);
   void emit_heartbeat(LifecycleType type, const NormalizationContext& context,
                       LifecycleState& state);
+  // DC-SEN-036 (producer thread): asks the consumer to submit every queued event and seal the sink,
+  // and waits for it until the drain deadline. False when the deadline passed first.
+  [[nodiscard]] bool seal_before_stop();
+  // DC-SEN-036 (consumer thread): seals the sink once the producer asked and the queue is empty.
+  void seal_if_requested(bool& sealed);
   [[nodiscard]] HealthSnapshot build_snapshot(HealthState state) const;
   void report(HealthState state) noexcept;
   [[nodiscard]] HealthState current_health_state() const;
@@ -183,6 +198,11 @@ class SensorPipeline {
   bool attach_attempted_{false};
   bool producer_done_{false};
   std::optional<std::chrono::steady_clock::time_point> drain_deadline_;
+  // DC-SEN-036: the consumer sealed the sink for the stop record; the producer's drain before the
+  // stop record missed its deadline, so the run wrote no stop record.
+  bool sealed_{false};
+  bool stop_drain_timed_out_{false};
+  std::atomic<bool> seal_requested_{false};
   // Last sequence number of the current stream (0: none yet); written by the producer.
   std::atomic<std::uint64_t> last_sequence_{0};
 

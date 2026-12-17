@@ -19,6 +19,7 @@ spool::SpoolOptions spool_options(const SpoolConfig& config, std::string collect
   options.sync_interval = config.sync_interval;
   options.encryption = true;
   options.max_quarantine_bytes = config.max_quarantine_bytes;
+  options.terminal_reserve_bytes = kTerminalReserveBytes;
   return options;
 }
 

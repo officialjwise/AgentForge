@@ -158,8 +158,10 @@ Result<void> validate(const SpoolOptions& options) {
     return bad("segment_bytes must hold a header and the largest record, at most 64 MiB");
   }
   const std::uint64_t slot = header + record_frame_bytes(0, options.encryption);
-  if (options.budget_bytes < options.segment_bytes + 2 * slot) {
-    return bad("budget_bytes must hold a full segment and two loss-marker slots");
+  if (options.terminal_reserve_bytes > options.budget_bytes ||
+      options.budget_bytes - options.terminal_reserve_bytes < options.segment_bytes + 2 * slot) {
+    return bad(
+        "budget_bytes must hold a full segment, two loss-marker slots and the terminal reserve");
   }
   if (options.sync_interval.count() <= 0) {
     return bad("sync_interval must be positive");
@@ -1154,7 +1156,7 @@ bool Spool::record_unmarked(const DropEpisode& episode) {
 std::uint32_t Spool::replay_ledger() {
   std::uint32_t written = 0;
   const std::uint64_t slot = marker_slot_bytes();
-  while (!ledger_.empty() && fits(slot, 2 * slot)) {
+  while (!ledger_.empty() && fits(slot, 2 * slot + options_.terminal_reserve_bytes)) {
     const LedgerEntry& entry = ledger_.front();
     RecordMeta stream;
     stream.boot_id = entry.boot_id;
@@ -1219,7 +1221,9 @@ Result<AppendResult> Spool::append(const BatchInput& batch) {
   const std::uint64_t needed = record_frame_bytes(batch.payload.size(), options_.encryption) +
                                kSegmentHeaderFixedBytes + options_.collector_id.size();
   const std::uint64_t closing = episode_.open && episode_.pending_batches > 0 ? slot : 0;
-  if (fits(closing + needed, 2 * slot)) {
+  // DC-SEN-036: only the collector's final records may use the terminal reserve.
+  const std::uint64_t reserve = batch.terminal ? 0 : options_.terminal_reserve_bytes;
+  if (fits(closing + needed, 2 * slot + reserve)) {
     if (episode_.open) {
       auto closed = close_episode();
       episode_.open = false;
@@ -1238,6 +1242,10 @@ Result<AppendResult> Spool::append(const BatchInput& batch) {
     if (auto written = write_record(meta, batch.payload); !written) {
       return propagate<AppendResult>(written.error());
     }
+    if (batch.terminal) {
+      const std::lock_guard lock(state_mutex_);
+      ++usage_.terminal_batches_stored;
+    }
     result.outcome = AppendOutcome::stored;
     return Result<AppendResult>::success(result);
   }
@@ -1254,10 +1262,14 @@ Result<AppendResult> Spool::drop(const BatchInput& batch) {
     const std::lock_guard lock(state_mutex_);
     ++usage_.dropped_batches;
     usage_.dropped_events += batch.event_count;
+    if (batch.terminal) {
+      ++usage_.terminal_batches_dropped;
+    }
   }
   AppendResult result;
   result.outcome = AppendOutcome::dropped;
   const std::uint64_t slot = marker_slot_bytes();
+  const std::uint64_t reserve = batch.terminal ? 0 : options_.terminal_reserve_bytes;
   if (!episode_.open) {
     episode_ = DropEpisode{};
     episode_.open = true;
@@ -1266,7 +1278,7 @@ Result<AppendResult> Spool::drop(const BatchInput& batch) {
     episode_.stream_nonce = batch.stream_nonce;
     // The opening marker is persisted at once and uses one of the two slots kept free; the other
     // stays free for the closing marker.
-    if (fits(slot, slot) &&
+    if (fits(slot, slot + reserve) &&
         write_marker(stream_of(episode_), batch.first_sequence, batch.last_sequence, 1,
                      batch.event_count, batch.created_monotonic_ns)) {
       ++result.markers_written;
@@ -1453,6 +1465,7 @@ Result<void> Spool::close() {
 SpoolUsage Spool::usage() const {
   const std::lock_guard lock(state_mutex_);
   SpoolUsage usage = usage_;
+  usage.terminal_reserve_bytes = options_.terminal_reserve_bytes;
   usage.segments = static_cast<std::uint32_t>(segments_.size());
   for (const auto& entry : entries_) {
     if (entry.state != EntryState::pending) {

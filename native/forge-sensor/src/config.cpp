@@ -71,11 +71,12 @@ constexpr std::array<std::string_view, 6> kDeliveryRequiredKeys{
 // Paths of the 1.3 sections (state directory, certificate and key files): at most PATH_MAX.
 constexpr std::size_t kMaxConfigPathBytes = 4096;
 // Smallest margins the spool needs between its bounds: a segment holds a header (at most 206
-// bytes) and the largest record (payload plus 108 bytes); the budget holds a segment and two
-// loss-marker slots (at most 314 bytes each). Rounded up, so that a configuration that passes
-// here never fails the spool's own check.
+// bytes) and the largest record (payload plus 124 bytes); the budget holds a segment, two
+// loss-marker slots (at most 330 bytes each), rounded up to 8192, and the terminal reserve of
+// the run's final records (16384, DC-SEN-036; delivery::kTerminalReserveBytes). Rounded up, so
+// that a configuration that passes here never fails the spool's own check.
 constexpr std::uint64_t kSegmentMarginBytes = 4096;
-constexpr std::uint64_t kBudgetMarginBytes = 8192;
+constexpr std::uint64_t kBudgetMarginBytes = 8192 + 16384;
 constexpr std::uint64_t kMaxSpoolSegmentBytes = std::uint64_t{64} * 1024 * 1024;
 constexpr std::uint64_t kMaxSpoolPayloadBytes = std::uint64_t{16} * 1024 * 1024;
 constexpr std::uint64_t kMaxSpoolBudgetBytes = std::uint64_t{1} << 40U;
@@ -700,7 +701,8 @@ std::optional<SpoolConfig> read_spool(Validator& check, const Json& root) {
   }
   if (spool.budget_bytes < spool.segment_bytes + kBudgetMarginBytes) {
     check.add("spool.budget_bytes", ConfigErrorCode::invalid_value,
-              "must be at least segment_bytes + 8192 (a segment and two loss-marker slots)");
+              "must be at least segment_bytes + 24576 (a segment, two loss-marker slots and the "
+              "terminal reserve)");
     return std::nullopt;
   }
   return spool;

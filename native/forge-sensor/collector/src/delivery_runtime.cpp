@@ -175,6 +175,8 @@ Result<void> LiveStreamSink::end_stream(const StreamKey& stream, std::uint64_t l
 
 Result<void> LiveStreamSink::flush(Deadline deadline) { return inner_.flush(deadline); }
 
+Result<void> LiveStreamSink::seal(Deadline deadline) { return inner_.seal(deadline); }
+
 // --- DeliveryRuntime ---
 
 Result<std::unique_ptr<DeliveryRuntime>> DeliveryRuntime::open(const SensorConfig& config,

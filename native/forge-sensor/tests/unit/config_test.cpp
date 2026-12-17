@@ -671,14 +671,17 @@ TEST(ConfigV13, RejectsInvalidNamesAndPaths) {
 }
 
 TEST(ConfigV13, BoundsMustNest) {
-  // A segment holds the largest record, the budget holds a segment and two loss-marker slots,
-  // and a batch fits the spool's largest payload.
+  // A segment holds the largest record, the budget holds a segment, two loss-marker slots and the
+  // terminal reserve (segment + 24576, DC-SEN-036), and a batch fits the spool's largest payload.
   auto errors = errors_of(v13_output(R"("segment_bytes":65536,"max_payload_bytes":65536)"));
   EXPECT_TRUE(has_error(errors, "spool.segment_bytes", ConfigErrorCode::invalid_value));
   errors = errors_of(
       v13_output(R"("budget_bytes":65536,"segment_bytes":65536,"max_payload_bytes":4096)"));
   EXPECT_TRUE(has_error(errors, "spool.budget_bytes", ConfigErrorCode::invalid_value));
-  EXPECT_TRUE(parse_sensor_config(v13_output(R"("budget_bytes":73728,"segment_bytes":65536,)"
+  errors = errors_of(
+      v13_output(R"("budget_bytes":90111,"segment_bytes":65536,"max_payload_bytes":4096)"));
+  EXPECT_TRUE(has_error(errors, "spool.budget_bytes", ConfigErrorCode::invalid_value));
+  EXPECT_TRUE(parse_sensor_config(v13_output(R"("budget_bytes":90112,"segment_bytes":65536,)"
                                              R"("max_payload_bytes":61440)",
                                              R"("batch_max_bytes":61440)"))
                   .has_value());

@@ -4,6 +4,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <thread>
@@ -12,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include "agentforge/sensor/delivery/delivery_config.hpp"
 #include "agentforge/sensor/delivery/delivery_health.hpp"
 #include "agentforge/sensor/delivery/spool_signal.hpp"
 #include "delivery_test_support.hpp"
@@ -440,5 +443,112 @@ TEST(SpoolSink, CountersCanBeReadWhileTheSinkWorks) {
   EXPECT_TRUE(covers_exactly_once(rig.coverage().at(StreamId{test_boot(1), 1}), next - 1));
 }
 
+// DC-SEN-036: the largest set of final records a run writes after its stop drain (every hook
+// changed, every stage's loss grown, identifiers and names at their maximum lengths, the smallest
+// batches) is stored from the terminal reserve into a spool that is otherwise full. The measured
+// size is printed (12,272 bytes on 2026-12-17, 75% of kTerminalReserveBytes); a change of the
+// formats that outgrows the reserve fails here.
+TEST(SpoolSink, TheLargestFinalRecordsFitTheTerminalReserve) {
+  constexpr std::uint64_t kMax = std::numeric_limits<std::uint64_t>::max();
+  const std::string collector(128, 'c');
+  spool::SpoolOptions options = test::test_spool_options(0, true);
+  options.collector_id = collector;
+  options.segment_bytes = std::uint64_t{16} * 1024;
+  options.max_payload_bytes = 8192;
+  options.terminal_reserve_bytes = kTerminalReserveBytes;
+  options.budget_bytes = options.segment_bytes + 8192 + kTerminalReserveBytes;
+  test::MemoryFileSystem file_system;
+  auto spool = test::open_test_spool(file_system, options);
+  ASSERT_NE(spool, nullptr);
+  FakeClock clock{test_boot(1), kNow, std::nullopt};
+  test::CountingIds ids;
+  auto created = SpoolSink::create(SpoolSinkOptions{batching(1000, 4096), test::test_nonce()},
+                                   *spool, clock, ids, nullptr);
+  ASSERT_TRUE(created.has_value());
+  SpoolSink& sink = *created.value();
+
+  std::uint64_t sequence = 0;
+  const auto stamped = [&](NormalizedEvent event) {
+    event.event.collector_id = collector;
+    event.event.boot_id = test_boot(1);
+    event.event.stream_epoch = kMax;
+    event.event.sequence = ++sequence;
+    event.event.monotonic_ns = kMax;
+    event.event.observed_time_utc = "2026-12-17T23:59:59.999999999Z";
+    event.config_version = std::string(128, 'v');
+    return event;
+  };
+  // Fill the spool with ordinary batches until it drops.
+  while (sink.counters().batches_dropped == 0) {
+    ASSERT_LT(sequence, 10'000U);
+    std::vector<NormalizedEvent> events;
+    for (int index = 0; index < 8; ++index) {
+      events.push_back(stamped(test_event(1, 1, test_boot(1), 200)));
+    }
+    ASSERT_EQ(sink.submit(events).value().accepted, events.size());
+  }
+  ASSERT_TRUE(sink.seal(std::chrono::steady_clock::now()).has_value());
+  const std::uint64_t before = spool->usage().used_bytes;
+
+  std::vector<NormalizedEvent> last;
+  for (int hook = 0; hook < 5; ++hook) {
+    LifecycleDetail change;
+    change.type = LifecycleType::hook_status_change;
+    change.hook_change = HookStatusChange{std::string(64, static_cast<char>('a' + hook)),
+                                          HookStatus::not_attempted, HookStatus::attached};
+    NormalizedEvent event;
+    event.detail = change;
+    last.push_back(stamped(std::move(event)));
+  }
+  for (std::size_t stage = 0; stage < kLossStageNames.size(); ++stage) {
+    LifecycleDetail marker;
+    marker.type = LifecycleType::loss_marker;
+    marker.loss_marker =
+        LossMarker{static_cast<LossStage>(stage), kMax, kMax, kMax, std::string(64, 'r')};
+    NormalizedEvent event;
+    event.detail = marker;
+    last.push_back(stamped(std::move(event)));
+  }
+  LifecycleDetail stop;
+  stop.type = LifecycleType::sensor_stop;
+  stop.loss = LossByStage{kMax, kMax, kMax, kMax, kMax};
+  stop.uptime_ns = kMax;
+  NormalizedEvent stop_event;
+  stop_event.detail = stop;
+  last.push_back(stamped(std::move(stop_event)));
+  ASSERT_EQ(sink.submit(last).value().accepted, last.size());
+  ASSERT_TRUE(sink.end_stream(StreamKey{collector, test_boot(1), kMax}, sequence).has_value());
+  ASSERT_TRUE(sink.flush(std::chrono::steady_clock::now()).has_value());
+
+  const auto usage = spool->usage();
+  const std::uint64_t final_bytes = usage.used_bytes - before;
+  std::cout << "final records: " << last.size() << " records, " << usage.terminal_batches_stored
+            << " terminal batches, " << final_bytes << " spool bytes (reserve "
+            << kTerminalReserveBytes << ")\n";
+  EXPECT_GE(usage.terminal_batches_stored, 1U);
+  EXPECT_EQ(usage.terminal_batches_dropped, 0U);
+  EXPECT_LE(final_bytes, kTerminalReserveBytes);
+  EXPECT_LE(usage.used_bytes, usage.budget_bytes);
+}
+
+// DC-SEN-036: until the sink is sealed, an ordinary batch never takes the terminal reserve.
+TEST(SpoolSink, OrdinaryBatchesLeaveTheTerminalReserveFree) {
+  spool::SpoolOptions options = test::test_spool_options(0, true);
+  options.segment_bytes = std::uint64_t{16} * 1024;
+  options.max_payload_bytes = 8192;
+  options.terminal_reserve_bytes = kTerminalReserveBytes;
+  options.budget_bytes = options.segment_bytes + 8192 + kTerminalReserveBytes;
+  Rig rig(batching(4, 4096), options);
+  ASSERT_NE(rig.sink, nullptr);
+  std::uint64_t next = 1;
+  while (rig.sink->counters().batches_dropped == 0) {
+    ASSERT_LT(next, 10'000U);
+    EXPECT_EQ(rig.submit(test_events(next, next + 3)), 4U);
+    next += 4;
+  }
+  const auto usage = rig.spool->usage();
+  EXPECT_EQ(usage.terminal_batches_stored, 0U);
+  EXPECT_GE(usage.budget_bytes - usage.used_bytes, kTerminalReserveBytes);
+}
 }  // namespace
 }  // namespace agentforge::sensor::delivery

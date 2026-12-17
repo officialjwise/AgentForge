@@ -59,6 +59,7 @@ class DelayingSink final : public EventSink {
     return inner_->submit(events);
   }
   Result<void> flush(Deadline deadline) override { return inner_->flush(deadline); }
+  Result<void> seal(Deadline deadline) override { return inner_->seal(deadline); }
   Result<void> poll(Deadline deadline) override { return inner_->poll(deadline); }
   Result<void> end_stream(const StreamKey& stream, std::uint64_t last_sequence) override {
     return inner_->end_stream(stream, last_sequence);
@@ -352,7 +353,7 @@ TEST(DeliveryPipeline, SpoolLossShowsInHealthAndEveryNumberStaysCovered) {
   CollectorSetup setup;
   setup.plan.repeat = 20;
   setup.batch_events = 1;
-  setup.budget_bytes = std::uint64_t{16} * 1024;
+  setup.budget_bytes = std::uint64_t{32} * 1024;  // the smallest the configuration accepts
   setup.segment_bytes = std::uint64_t{8} * 1024;
   setup.max_payload_bytes = 4096;
   Collector collector{setup};

@@ -52,6 +52,13 @@ class EventSink {
     return Result<void>::success();
   }
 
+  /// Phase 1D (DC-SEN-036): the producer stopped and every event issued before the stop record
+  /// reached the sink. The sink stores everything it holds by `deadline`, so that the loss of
+  /// those events is final when the pipeline takes the stop record's snapshot; what it receives
+  /// after this call is the run's final records. The pipeline's consumer calls it once per run,
+  /// only with lifecycle events on. The default is flush().
+  [[nodiscard]] virtual Result<void> seal(Deadline deadline) { return flush(deadline); }
+
  protected:
   EventSink() = default;
 };

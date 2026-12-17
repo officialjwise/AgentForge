@@ -53,6 +53,7 @@ EventSource --poll--> RawRecord --parse--> ParsedEvent --normalize--> Normalized
 - **Streams.** A stream is `(collector_id, boot_id, stream_epoch)`. Numbers start at 1, increase by one and never wrap; the 2^64 - 1 limit fails the stream with `sequence_exhausted`. A restart uses the next epoch and reports the previous epoch's last number. A boot ID change also starts a new epoch.
 - **Overflow policies.** `drop_newest`, `drop_oldest` and `block_with_timeout`. Every discard is counted and turns health `degraded` with reason `queue_overflow`.
 - **Shutdown.** `stop()` stops the source, then drains the queue until `drain_deadline`. Events still queued at the deadline are counted as `undrained_at_shutdown`.
+- **Stop record (DC-SEN-036).** With lifecycle events on, the producer first has the consumer submit every queued event and seal the sink (`EventSink::seal`), within `drain_deadline`, and only then writes `sensor_stop`, so that its loss counts every event before it. The delivery output's sink then stores the final records (`loss_marker`, `hook_status_change`, `sensor_stop`) from a 16 KiB spool reserve that ordinary batches never use, so they are stored even when the spool is full. If the drain misses its deadline, the run writes no `sensor_stop` (rather than one whose loss is incomplete), the stream ends as after a crash, and health reports `stop_drain_timeout`. Stopping takes at most two drain deadlines plus the sink's own calls; a sink call blocked in the kernel (for example an fsync on a failing device) is not interrupted.
 - **Threads.** `std::thread` with atomic stop flags. `std::jthread` is not used because the LLVM 18 libc++ that clang-tidy uses on the Mac lacks it without `-fexperimental-library` (DEC-1A-11).
 
 ## Wire layout and parser
@@ -108,7 +109,7 @@ The delivery output is opt-in: it exists only when a 1.3 document has both a `sp
 | Key | Default | Range and rules |
 | --- | --- | --- |
 | `spool.directory` | required | Absolute path of the collector state directory (spool segments, spool key, commit state, stream epoch record); no empty, `.` or `..` segment, at most 4096 bytes. Created with mode 0700 when missing. |
-| `spool.budget_bytes` | 67108864 (64 MiB) | 16384 to 2^40; at least `segment_bytes` + 8192. |
+| `spool.budget_bytes` | 67108864 (64 MiB) | 32768 to 2^40; at least `segment_bytes` + 24576 (two loss-marker slots and the 16 KiB terminal reserve of the final records, DC-SEN-036). |
 | `spool.segment_bytes` | 4194304 (4 MiB) | 8192 to 64 MiB; at least `max_payload_bytes` + 4096. |
 | `spool.max_payload_bytes` | 1048576 (1 MiB) | 4096 to 16 MiB; at least `delivery.batch_max_bytes`. |
 | `spool.sync_mode` | `every_batch` | `every_batch` (fsync before an append returns) or `interval`. The production profile requires `every_batch`. |

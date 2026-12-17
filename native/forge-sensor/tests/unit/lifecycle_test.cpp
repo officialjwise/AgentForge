@@ -2,6 +2,7 @@
 // loss, delivery provider, profile) and the binary digest.
 #include "agentforge/sensor/lifecycle.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -10,6 +11,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -483,6 +485,140 @@ TEST(Digest, FileDigestMatchesTheBytesAndFailsClosed) {
   EXPECT_EQ(missing.error().code, ErrorCode::io_error);
   EXPECT_FALSE(is_sha256_digest("sha256:ABC"));
   EXPECT_FALSE(is_sha256_digest("md5:" + std::string(64, '0')));
+}
+
+// DC-SEN-036: a sink that loses every event before seal() at the spool, as a full spool would,
+// after a delay per submission that builds a backlog in the queue. It keeps the events it
+// receives after seal(): the run's final records.
+class FullSpoolSink final : public EventSink, public DeliveryMetricsProvider {
+ public:
+  explicit FullSpoolSink(milliseconds delay) : delay_(delay) {}
+  Result<SinkAck> submit(std::span<const NormalizedEvent> events) override {
+    std::this_thread::sleep_for(delay_);
+    const std::lock_guard lock(mutex_);
+    for (const NormalizedEvent& event : events) {
+      if (sealed_) {
+        final_records_.push_back(event);
+      } else {
+        ++lost_;
+      }
+    }
+    return Result<SinkAck>::success(SinkAck{events.size()});
+  }
+  Result<void> flush(Deadline /*deadline*/) override { return Result<void>::success(); }
+  Result<void> seal(Deadline /*deadline*/) override {
+    const std::lock_guard lock(mutex_);
+    ++seals_;
+    sealed_ = true;
+    return Result<void>::success();
+  }
+  [[nodiscard]] std::optional<SpoolUsage> spool_usage() const override { return std::nullopt; }
+  [[nodiscard]] std::optional<DeliveryMetrics> delivery_metrics() const override {
+    return std::nullopt;
+  }
+  [[nodiscard]] std::optional<std::uint64_t> spool_loss() const override {
+    const std::lock_guard lock(mutex_);
+    return lost_;
+  }
+  [[nodiscard]] std::optional<std::uint64_t> transport_loss() const override { return 0U; }
+  [[nodiscard]] std::vector<std::string> degraded_reasons() const override { return {}; }
+
+  [[nodiscard]] std::uint64_t lost() const {
+    const std::lock_guard lock(mutex_);
+    return lost_;
+  }
+  [[nodiscard]] int seals() const {
+    const std::lock_guard lock(mutex_);
+    return seals_;
+  }
+  [[nodiscard]] std::vector<NormalizedEvent> final_records() const {
+    const std::lock_guard lock(mutex_);
+    return final_records_;
+  }
+
+ private:
+  milliseconds delay_;
+  mutable std::mutex mutex_;
+  bool sealed_{false};
+  int seals_{0};
+  std::uint64_t lost_{0};
+  std::vector<NormalizedEvent> final_records_;
+};
+
+std::unique_ptr<SensorPipeline> pipeline_over(test::PipelineRig& rig, FullSpoolSink& sink,
+                                              PipelineOptions options) {
+  auto created = SensorPipeline::create(
+      std::move(options),
+      SensorPipeline::Parts{*rig.source, *rig.normalizer, sink, *rig.clock, rig.reporter, &sink});
+  return created.has_value() ? std::move(created).value() : nullptr;
+}
+
+// DC-SEN-036: the queue is drained and the sink sealed before sensor_stop, so the stop record's
+// spool loss counts every event before it, the backlog included. Only the final records follow
+// the seal.
+TEST(StopRecord, CountsTheLossOfEveryEventBeforeIt) {
+  mock::FaultPlan plan;
+  plan.repeat = 20;
+  auto rig = test::make_rig(plan, lifecycle_options());
+  ASSERT_NE(rig, nullptr);
+  FullSpoolSink sink(milliseconds{2});
+  PipelineOptions options = lifecycle_options();
+  options.sink_batch = 4;
+  options.drain_deadline = milliseconds{30'000};
+  auto pipeline = pipeline_over(*rig, sink, options);
+  ASSERT_NE(pipeline, nullptr);
+  ASSERT_TRUE(pipeline->start().has_value());
+  ASSERT_TRUE(pipeline->wait_until_idle(milliseconds{60'000}));
+  pipeline->stop();
+
+  EXPECT_EQ(sink.seals(), 1);
+  const auto final_records = sink.final_records();
+  ASSERT_FALSE(final_records.empty());
+  EXPECT_EQ(lifecycle_types(final_records).size(), final_records.size())
+      << "only lifecycle records follow the seal";
+  const auto& stop = std::get<LifecycleDetail>(final_records.back().detail);
+  ASSERT_EQ(stop.type, LifecycleType::sensor_stop);
+  ASSERT_TRUE(stop.loss.has_value());
+  // Every event before the final records, sensor_start and config_loaded included, was lost.
+  EXPECT_EQ(stop.loss->spool, sink.lost());
+  EXPECT_EQ(sink.lost(), final_records.front().event.sequence - 1);
+  const auto snapshot = pipeline->snapshot();
+  EXPECT_TRUE(std::find(snapshot.extended_degraded_reasons.begin(),
+                        snapshot.extended_degraded_reasons.end(),
+                        kStopDrainTimeoutReason) == snapshot.extended_degraded_reasons.end());
+  test::expect_reconciled(snapshot.counters);
+}
+
+// DC-SEN-036: when the drain before the stop record misses its deadline, the run writes no stop
+// record (rather than one whose loss is incomplete), health says so, and stopping stays bounded.
+TEST(StopRecord, IsNotWrittenWhenTheDrainMissesItsDeadline) {
+  mock::FaultPlan plan;
+  plan.repeat = 20;
+  auto rig = test::make_rig(plan, lifecycle_options());
+  ASSERT_NE(rig, nullptr);
+  FullSpoolSink sink(milliseconds{50});
+  PipelineOptions options = lifecycle_options();
+  options.sink_batch = 1;
+  options.drain_deadline = milliseconds{100};
+  auto pipeline = pipeline_over(*rig, sink, options);
+  ASSERT_NE(pipeline, nullptr);
+  ASSERT_TRUE(pipeline->start().has_value());
+  std::this_thread::sleep_for(milliseconds{500});
+  const auto stopping = std::chrono::steady_clock::now();
+  pipeline->stop();
+  const auto took = std::chrono::steady_clock::now() - stopping;
+  EXPECT_LT(took, std::chrono::seconds{3}) << "stopping is bounded by the drain deadline";
+
+  EXPECT_EQ(sink.seals(), 0);
+  EXPECT_TRUE(sink.final_records().empty());
+  const auto snapshot = pipeline->snapshot();
+  EXPECT_TRUE(std::find(snapshot.extended_degraded_reasons.begin(),
+                        snapshot.extended_degraded_reasons.end(),
+                        kStopDrainTimeoutReason) != snapshot.extended_degraded_reasons.end());
+  EXPECT_GT(snapshot.counters.queue.cleared, 0U) << "the backlog is counted as undrained";
+  EXPECT_TRUE(std::find(snapshot.degraded_reasons.begin(), snapshot.degraded_reasons.end(),
+                        DegradedReason::undrained_at_shutdown) != snapshot.degraded_reasons.end());
+  test::expect_reconciled(snapshot.counters);
 }
 
 }  // namespace

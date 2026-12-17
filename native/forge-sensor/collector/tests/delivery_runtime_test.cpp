@@ -235,6 +235,10 @@ class LoggingSink final : public EventSink {
     log_.emplace_back("flush");
     return Result<void>::success();
   }
+  Result<void> seal(Deadline /*deadline*/) override {
+    log_.emplace_back("seal");
+    return Result<void>::success();
+  }
 
  private:
   std::vector<std::string>& log_;

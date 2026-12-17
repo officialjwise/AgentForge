@@ -59,6 +59,10 @@ struct SpoolOptions {
   /// what earlier runs kept included. A record copy beyond it is skipped (counted); a segment
   /// beyond it makes open fail with capacity_exceeded and stays in place (P-2).
   std::uint64_t max_quarantine_bytes{std::uint64_t{1024} * 1024};
+  /// DC-SEN-036: room kept free for the collector's final records (BatchInput::terminal), beyond
+  /// the two loss-marker slots. Ordinary batches, markers that open an episode and loss-ledger
+  /// replays leave it free; only terminal batches use it. 0 keeps no such room.
+  std::uint64_t terminal_reserve_bytes{0};
 };
 
 /// A batch handed to the spool. The payload is opaque to the spool.
@@ -73,6 +77,9 @@ struct BatchInput {
   std::uint32_t event_count{0};
   std::uint64_t created_monotonic_ns{0};
   std::span<const std::uint8_t> payload;
+  /// DC-SEN-036: one of the collector's final records (after the stop drain), which may use the
+  /// terminal reserve.
+  bool terminal{false};
 };
 
 /// Position of a record: segment ID, then record index. Positions only grow.
@@ -161,6 +168,10 @@ struct SpoolUsage {
   /// True when the ledger file was invalid at open (checksum, key or layout): the ranges it held
   /// are not described, and show at the receiver only as sequence gaps.
   bool loss_ledger_reset{false};
+  /// DC-SEN-036: the configured terminal reserve, and the terminal batches stored and dropped.
+  std::uint64_t terminal_reserve_bytes{0};
+  std::uint64_t terminal_batches_stored{0};
+  std::uint64_t terminal_batches_dropped{0};
   /// True when the commit state was missing or invalid at open, so every record was unsettled.
   bool commit_state_reset{false};
   bool encryption{true};

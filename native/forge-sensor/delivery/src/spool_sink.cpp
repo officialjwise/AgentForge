@@ -38,8 +38,9 @@ std::uint64_t covered_through(const transport::Batcher& batcher) noexcept {
   return batcher.first_uncovered_sequence() - 1;
 }
 
-spool::BatchInput input_of(const EncodedBatch& encoded) {
+spool::BatchInput input_of(const EncodedBatch& encoded, bool terminal) {
   spool::BatchInput input;
+  input.terminal = terminal;
   input.batch_id.bytes = encoded.batch.batch_id.bytes;
   input.boot_id = encoded.batch.stream.boot_id;
   input.stream_epoch = encoded.batch.stream.stream_epoch;
@@ -233,6 +234,13 @@ Result<void> SpoolSink::flush(Deadline /*deadline*/) {
   return flushed;
 }
 
+Result<void> SpoolSink::seal(Deadline deadline) {
+  auto flushed = flush(deadline);
+  const std::lock_guard lock(work_mutex_);
+  sealed_ = true;
+  return flushed;
+}
+
 SpoolSinkCounters SpoolSink::counters() const {
   const std::lock_guard lock(counters_mutex_);
   return counters_;
@@ -350,7 +358,7 @@ void SpoolSink::store(const std::vector<EncodedBatch>& batches) {
 }
 
 std::optional<spool::AppendResult> SpoolSink::append_with_retry(const EncodedBatch& batch) {
-  const spool::BatchInput input = input_of(batch);
+  const spool::BatchInput input = input_of(batch, sealed_);
   auto appended = spool_.append(input);
   if (!appended.has_value()) {
     // The spool abandoned its active segment; a second append starts a new one. If the first

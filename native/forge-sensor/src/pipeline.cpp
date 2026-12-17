@@ -245,6 +245,9 @@ Result<void> SensorPipeline::start() {
     failure_.reset();
     producer_done_ = false;
     drain_deadline_.reset();
+    sealed_ = false;
+    stop_drain_timed_out_ = false;
+    seal_requested_.store(false);
     run_started_monotonic_ns_ = parts_.clock.monotonic_ns();
     health_state_ = HealthState::starting;
     attach_attempted_ = false;
@@ -336,12 +339,50 @@ void SensorPipeline::produce() {
       next_heartbeat = std::chrono::steady_clock::now() + options_.heartbeat_interval;
     }
   }
-  if (options_.lifecycle_events) {
+  // DC-SEN-036: the stop record's loss counts every event issued before it, so the queue is drained
+  // and the sink sealed first, within the drain deadline. If that does not finish in time, the run
+  // writes no stop record rather than one whose loss is incomplete: the stream then ends as after
+  // a crash, and health reports stop_drain_timeout.
+  if (options_.lifecycle_events && seal_before_stop()) {
     emit_heartbeat(LifecycleType::sensor_stop, context, lifecycle);
   }
   {
     const std::lock_guard lock(mutex_);
     producer_done_ = true;
+  }
+  idle_changed_.notify_all();
+}
+
+bool SensorPipeline::seal_before_stop() {
+  std::unique_lock lock(mutex_);
+  const auto deadline = std::chrono::steady_clock::now() + options_.drain_deadline;
+  drain_deadline_ = deadline;
+  seal_requested_.store(true);
+  if (idle_changed_.wait_until(lock, deadline, [this] { return sealed_; })) {
+    return true;
+  }
+  stop_drain_timed_out_ = true;
+  return false;
+}
+
+void SensorPipeline::seal_if_requested(bool& sealed) {
+  // The producer requests the seal after its last push, so an empty queue then means every event
+  // issued before the stop record reached the sink.
+  if (sealed || !seal_requested_.load() || queue_->size() != 0) {
+    return;
+  }
+  std::optional<std::chrono::steady_clock::time_point> deadline;
+  {
+    const std::lock_guard lock(mutex_);
+    deadline = drain_deadline_;
+  }
+  if (!parts_.sink.seal(deadline.value_or(std::chrono::steady_clock::now())).has_value()) {
+    counters_->sink_failed_flushes.fetch_add(1, kRelaxed);
+  }
+  sealed = true;
+  {
+    const std::lock_guard lock(mutex_);
+    sealed_ = true;
   }
   idle_changed_.notify_all();
 }
@@ -556,6 +597,7 @@ void SensorPipeline::emit_heartbeat(LifecycleType type, const NormalizationConte
 
 void SensorPipeline::consume() {
   std::vector<NormalizedEvent> batch(options_.sink_batch);
+  bool sealed = false;
   auto next_health = std::chrono::steady_clock::now() + options_.health_interval;
   const auto wait = std::min(kConsumerWait, options_.health_interval);
   while (true) {
@@ -588,6 +630,7 @@ void SensorPipeline::consume() {
     }
     // Phase 1D: time-based sink work (a batch that reached its age limit), events or not.
     static_cast<void>(parts_.sink.poll(std::chrono::steady_clock::now() + wait));
+    seal_if_requested(sealed);
     if (stop_consumer_.load()) {
       if (queue_->size() == 0) {
         break;
@@ -625,7 +668,11 @@ void SensorPipeline::stop() noexcept {
     }
     {
       const std::lock_guard lock(mutex_);
-      drain_deadline_ = std::chrono::steady_clock::now() + options_.drain_deadline;
+      // DC-SEN-036: after a sealed stop the final records get a drain deadline of their own; a
+      // producer whose drain timed out keeps its deadline, so stopping stays bounded by one.
+      if (!stop_drain_timed_out_ || !drain_deadline_.has_value()) {
+        drain_deadline_ = std::chrono::steady_clock::now() + options_.drain_deadline;
+      }
     }
     queue_->close();
     if (consumer_.joinable()) {
@@ -755,6 +802,12 @@ HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
   snapshot.attach_attempted = attach_attempted;
   snapshot.build = options_.build;
   snapshot.loss = loss_by_stage(snapshot);
+  {
+    const std::lock_guard lock(mutex_);
+    if (stop_drain_timed_out_) {
+      snapshot.extended_degraded_reasons.emplace_back(kStopDrainTimeoutReason);
+    }
+  }
   if (parts_.delivery != nullptr) {
     snapshot.spool = parts_.delivery->spool_usage();
     snapshot.delivery = parts_.delivery->delivery_metrics();

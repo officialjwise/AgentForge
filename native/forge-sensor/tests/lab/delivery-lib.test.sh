@@ -250,8 +250,9 @@ delivery_remove_stores || fail "E: the stores could not be removed"
 pass "E: a failed export removes the keys, keeps the stores and fails the report"
 
 # --- F: the spool fills while the receiver is down; the loss is reported and marked exactly -----
-# The smallest spool budget and segment the configuration accepts, and batches small enough for it.
-small_spool='"budget_bytes":16384,"segment_bytes":8192,"max_payload_bytes":4096'
+# The smallest spool budget and segment the configuration accepts (the budget holds a segment, two
+# loss-marker slots and the terminal reserve, DC-SEN-036), and batches small enough for it.
+small_spool='"budget_bytes":32768,"segment_bytes":8192,"max_payload_bytes":4096'
 small_batches="$fast,\"batch_max_bytes\":4096"
 delivery_init "$work/f" "$collector_id" "$pki_bin" "$receiver_bin" "$export_bin" ||
   fail "F: delivery_init"
@@ -319,7 +320,7 @@ expect_failure "the loss marked in the stream is the spool's" "$work/f-damaged.t
 cp "$work/f-report.json" "$delivery_dir/export-report.json"
 pass "F: the run fails the expectation of no loss, and every damaged account fails a spool check"
 
-# --- G: the receiver comes back only after the stop: the trailing loss is marked, not silent ----
+# --- G: the receiver comes back only after the stop: the stop record is stored and exact -------
 delivery_init "$work/g" "$collector_id" "$pki_bin" "$receiver_bin" "$export_bin" ||
   fail "G: delivery_init"
 delivery_start_receiver g1 127.0.0.1:0 || fail "G: the receiver did not start"
@@ -339,30 +340,18 @@ wait "${collector_pids[0]}" || fail "G: the collector did not drain: $(cat "$wor
 collector_pids=()
 delivery_finish "$work/g-events.ndjson" "$work/g-lifecycle.ndjson"
 facts="$(delivery_facts "$work/g-collector.json")"
-delivery_report_run "$facts" "$work/g-lifecycle.ndjson" 0 g2 spool >"$work/g-check.txt" || true
+delivery_report_run "$facts" "$work/g-lifecycle.ndjson" 0 g2 spool >"$work/g-check.txt" ||
+  fail "G: the report has a failure: $(cat "$work/g-check.txt")"
 for name in "the collector reports spool loss and no transport loss" \
   "the receiver holds the stream contiguous" "every sequence number is accounted for once" \
-  "the loss marked in the stream is the spool's"; do
+  "the loss marked in the stream is the spool's" "the stop record reports the collector's spool loss"; do
   grep -q "^PASS $name" "$work/g-check.txt" ||
     fail "G: '$name' did not pass: $(cat "$work/g-check.txt")"
 done
-unexpected=$(grep '^FAIL' "$work/g-check.txt" |
-  grep -v -e '^FAIL the stream opens with sensor_start' -e '^FAIL the stop record reports' || true)
-[[ -z "$unexpected" ]] || fail "G: a check other than the two of the stop failed: $unexpected"
-last=$(jq -r '.last_sequence' <<<"$facts")
-if grep -q '^FAIL the stream opens with sensor_start' "$work/g-check.txt"; then
-  # The stream lacks its stop record: a spool marker must cover the last sequence.
-  jq -e --arg boot "$(jq -r '.boot_id' <<<"$facts")" --argjson last "$last" \
-    '[.loss_markers.listed[] | select(.boot_id == $boot and .stage == "spool"
-      and (.from_sequence | tonumber) <= $last and $last <= (.to_sequence | tonumber))]
-     | length == 1' "$delivery_dir/export-report.json" >/dev/null ||
-    fail "G: the stream lacks sensor_stop and no spool marker covers its last sequence $last"
-  outcome="the stop record was dropped; a spool marker covers the last sequence $last"
-elif grep -q '^FAIL the stop record reports' "$work/g-check.txt"; then
-  outcome="the stop record was stored and reports the loss as of its production, less than the final count"
-else
-  outcome="the stop record was stored and reports the whole spool loss"
-fi
-pass "G: the stream is accounted for to its last sequence ($(jq -c '{last_sequence, spool_loss}' <<<"$facts")); $outcome"
+# DC-SEN-036: the queue was drained and the sink sealed before the stop record, which the spool
+# then stored from its terminal reserve although it was full.
+jq -e -s 'map(select(.lifecycle_type == "sensor_stop")) | length == 1' \
+  "$work/g-lifecycle.ndjson" >/dev/null || fail "G: the stream has no single sensor_stop record"
+pass "G: with the spool full at shutdown, the stop record is stored and reports the whole spool loss ($(jq -c '{last_sequence, spool_loss}' <<<"$facts"))"
 
 echo "delivery-lib.test: PASS"

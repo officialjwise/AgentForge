@@ -147,6 +147,9 @@ class SpoolSink final : public EventSink {
   /// Covers the known numbers after the stream's last event, closes the open batch and flushes the
   /// spool (a closing loss marker; fsync in interval mode).
   [[nodiscard]] Result<void> flush(Deadline deadline) override;
+  /// DC-SEN-036: flush(), then every batch stored from now on is terminal: it may use the spool's
+  /// terminal reserve, so the run's final records find room even when the spool is full.
+  [[nodiscard]] Result<void> seal(Deadline deadline) override;
 
   [[nodiscard]] SpoolSinkCounters counters() const;
 
@@ -194,6 +197,8 @@ class SpoolSink final : public EventSink {
 
   std::mutex work_mutex_;
   std::optional<Stream> stream_;
+  /// Set by seal(): later batches are the run's final records.
+  bool sealed_{false};
 
   mutable std::mutex counters_mutex_;
   SpoolSinkCounters counters_;
