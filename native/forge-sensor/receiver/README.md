@@ -142,12 +142,12 @@ forge-sensor-test-receiver --ca FILE --cert FILE --key FILE --enrollment FILE --
 `Receiver::summary_json()` is one JSON object, `format` `agentforge.sensor.receiver_summary`, `version` 1:
 
 - `crash_point_reached`;
-- `sessions`: `connections_accepted`, `accept_failures`, `refused_busy`, `started`, `established`, `active`, `hello_timeouts`, `connection_failures`, and `ended` by reason (`peer_closed`, `error_received`, `error_sent`, `hello_timeout`, `connection_failed`, `crash_point`, `aborted`);
+- `sessions`: `connections_accepted`, `accept_failures`, `refused_busy`, `started`, `established`, `epoch_reused` (sessions whose stream reuses a `(collector_id, boot_id, stream_epoch)` already held under another `stream_nonce`, DC-SEN-034), `active`, `hello_timeouts`, `connection_failures`, and `ended` by reason (`peer_closed`, `error_received`, `error_sent`, `hello_timeout`, `connection_failed`, `crash_point`, `aborted`);
 - `batches`: `accepted`, `duplicate`, `rejected` by ACK reason, `bytes_stored`;
 - `heartbeats`: `sent`, `received`, `timeouts`;
 - `errors_sent` and `errors_received` by ERROR code;
 - `store`: `recovery` (`collectors`, `segments`, `entries`, `bytes`, `torn_entries_truncated`, `empty_segments_removed`, `temporary_files_removed`, `duplicate_entries`, `replay_rejected_entries`) and `run` (`batches_stored`, `bytes_written`, `segments_created`, `storage_failures`, `capacity_rejections`);
-- `stream_state`: the stream tracker's state (each stream's highest contiguous sequence and out-of-order ranges).
+- `stream_state`: the stream tracker's state, `agentforge.sensor.receiver_stream_state` version 2 (each stream's nonce, highest contiguous sequence and out-of-order ranges; version 1, without the nonce, is refused).
 
 ## Export of the log
 
@@ -160,7 +160,7 @@ forge-sensor-receiver-export --state-dir DIR --collector ID --events-out FILE \
 
 - **Opening.** It opens the log as the receiver does (`BatchStore::open`, which calls the observer `StoreOptions::on_recovered_batch` for each entry it replays). It therefore validates the same things and fails closed on the same damage. It also repairs what the receiver's next start would repair: a torn final entry is truncated and an empty segment removed. Run it only while no receiver uses the state directory.
 - **Records.** The records of the collector's new batches go out one JSON line each, in log order. Lifecycle records (`agentforge.sensor.lifecycle_event`) go to the lifecycle file and every other record to the events file. A batch stored twice is exported once and counted as a duplicate. Batches of other collectors in the same directory are counted, not exported.
-- **Report.** The report (`agentforge.sensor.receiver_export`, version 1) is also printed as one JSON line. It counts batches (`new`, `duplicate`, `rejected`, `other_collectors`) and records (`events`, `lifecycle`, `by_schema`). For loss markers it gives their count, the sequences they cover, and up to 4,096 of them one by one. Per stream it gives `boot_id`, `stream_epoch`, batches, events, lifecycle records, loss-marked sequences, the first and last sequence, and the batches out of order. It ends with the store's stream state after recovery. Sequence numbers and epochs are decimal strings.
+- **Report.** The report (`agentforge.sensor.receiver_export`, version 2, which adds `stream_nonce` per stream) is also printed as one JSON line. It counts batches (`new`, `duplicate`, `rejected`, `other_collectors`) and records (`events`, `lifecycle`, `by_schema`). For loss markers it gives their count, the sequences they cover, and up to 4,096 of them one by one. Per stream it gives `boot_id`, `stream_epoch`, `stream_nonce`, batches, events, lifecycle records, loss-marked sequences, the first and last sequence, and the batches out of order. It ends with the store's stream state after recovery. Sequence numbers and epochs are decimal strings.
 - **Outputs.** Each output is written to a temporary file of mode `0600` and then renamed. Exit codes: 0 exported, 2 usage, 3 the log could not be read (missing, not private, damaged), 4 an output could not be written.
 
 The export verifies nothing about evidence: the log is a test artifact.

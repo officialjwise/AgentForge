@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft (Phase 1D). Decisions: ADR-0023 (DEC-1D-05 to DEC-1D-07). |
+| Status | Draft (Phase 1D), not yet released: no reader outside this branch exists. Decisions: ADR-0023 (DEC-1D-05 to DEC-1D-07); `stream_nonce` added to the 1.0 draft before release (DC-SEN-034, DEC-1D-16); HELLO_ACK coverage as durable acknowledgement conditionally approved (DC-SEN-027, DEC-1D-20). |
 | Readers | Implementers of the collector's sender (Phase 1D) and of the ingestion endpoint (Phase 2B). |
 | Message schemas | `schemas/transport/{hello,hello-ack,batch,ack,heartbeat,error}.v1.schema.json` |
 | Fixtures | `fixtures/transport/{valid,invalid,reader-only}/` |
@@ -71,11 +71,12 @@ Encoding rules for every payload:
 4. The `message` field repeats the frame's type (`hello`, `hello_ack`, `batch`, `ack`, `heartbeat`, `error`); a payload under the wrong type byte is rejected.
 5. Writers emit members in schema order with no insignificant whitespace (the reference encoder does). Readers MUST NOT depend on member order.
 
-Identifier formats: `collector_id` and `config_version` `^[A-Za-z0-9._-]{1,128}$`; `boot_id` lowercase UUID text; `batch_id` and `session_id` 128 random bits as 32 lowercase hexadecimal characters (OpenSSL `RAND_bytes`); `binary_digest` `sha256:` followed by 64 lowercase hexadecimal characters, or `null` (self-reported by the collector, not attestation); loss marker `reason` `^[a-z][a-z0-9_]{0,63}$`; ERROR `detail` printable ASCII, at most 256 bytes, never payload content or secrets.
+Identifier formats: `collector_id` and `config_version` `^[A-Za-z0-9._-]{1,128}$`; `boot_id` lowercase UUID text; `batch_id`, `session_id` and `stream_nonce` 128 random bits as 32 lowercase hexadecimal characters (OpenSSL `RAND_bytes`); `binary_digest` `sha256:` followed by 64 lowercase hexadecimal characters, or `null` (self-reported by the collector, not attestation); loss marker `reason` `^[a-z][a-z0-9_]{0,63}$`; ERROR `detail` printable ASCII, at most 256 bytes, never payload content or secrets.
 
 ## 6. Streams, sequences and batches
 
-- A **stream** is `(collector_id, boot_id, stream_epoch)`. Sequence numbers start at 1 in each stream and increase by one per sequenced event. A new `stream_epoch` starts a new sequence space.
+- A **stream** is `(collector_id, boot_id, stream_epoch, stream_nonce)`. Sequence numbers start at 1 in each stream and increase by one per sequenced event. A new `stream_epoch` starts a new sequence space.
+- `stream_nonce` is 128 random bits the collector draws once per run (DC-SEN-034). Stream epochs increase across restarts of one state directory, but a state directory restored from an older copy can hand out an epoch again; the nonce keeps the new run's stream distinct, so its numbers are never classified as duplicates of the earlier run's. HELLO and every BATCH carry it. A receiver that sees one `(collector_id, boot_id, stream_epoch)` with two nonces keeps both streams and reports the reuse (reference: `sessions.epoch_reused` in the test receiver's summary).
 - A BATCH covers the closed range `[first_sequence, last_sequence]`, with `1 <= first_sequence <= last_sequence`. **Every** number in the range is accounted for: it is an event in `events`, inside a `loss_markers` entry, or was lost before batching without a marker (the receiver sees a covered number without an event).
 - **Batches of a stream are contiguous:** each batch starts at the previous batch's `last_sequence + 1`. Numbers lost before batching therefore fall inside a covered range, so the receiver's contiguous coverage advances past them (section 8). A batch the collector drops whole (spool budget) is replaced by a batch with no events and a loss marker over its range.
 - Rules readers enforce in addition to the schema (fixtures in `reader-only/`):
@@ -83,7 +84,7 @@ Identifier formats: `collector_id` and `config_version` `^[A-Za-z0-9._-]{1,128}$
   - event `sequence` values increase strictly and lie inside the range;
   - loss markers are ordered, disjoint, inside the range, satisfy `from_sequence <= to_sequence`, and cover no event that is present;
   - a batch with no events has at least one loss marker;
-  - an event that names `collector_id`, `boot_id` or `stream_epoch` names the batch's stream;
+  - an event that names `collector_id`, `boot_id` or `stream_epoch` names the batch's stream (events do not carry the nonce; the batch does);
   - at most 100,000 events and 1,024 loss markers per batch, whatever the session limits.
 - `events` holds sensor records of their own contracts (process, file and network events; lifecycle events), each a JSON object with a `sequence` member. The transport reads only `sequence` and the stream members; the records' other fields are validated by their own contracts at ingestion.
 - Loss marker `stage`: `staging` (kernel ring or staging buffer), `pipeline` (in-process queue) or `spool` (durable spool, for example reason `spool_budget`). Batch loss markers describe ranges; the sequenced `loss_marker` lifecycle event and the heartbeat counters (ADR-0023 decisions 9 and 10) are stream events inside `events` and are a separate mechanism.
@@ -108,7 +109,7 @@ Backoff (ADR-0023 decision 5): the delay before reconnect attempt `n` (from 0) i
 | State | Accepts | Behaviour |
 |---|---|---|
 | `awaiting_hello` | HELLO | Check the version (section 10): another major gives ERROR `unsupported_version`. Map the certificate to an enrollment record: none gives ERROR `unknown_collector`; `HELLO.collector_id` different from the certificate's gives ERROR `collector_id_mismatch`. Otherwise send HELLO_ACK and go to `streaming`. Any other message gives ERROR `unexpected_message`. A receiver MAY close a connection that sends no HELLO within its handshake timeout. |
-| `streaming` | BATCH, HEARTBEAT, ERROR | BATCH: answer with exactly one ACK (section 8), in the order BATCHes arrive. A session carries the one stream its HELLO named: a BATCH of another `boot_id` or `stream_epoch` gives ERROR `unexpected_message`. HELLO or HELLO_ACK gives ERROR `unexpected_message`. |
+| `streaming` | BATCH, HEARTBEAT, ERROR | BATCH: answer with exactly one ACK (section 8), in the order BATCHes arrive. A session carries the one stream its HELLO named: a BATCH of another `boot_id`, `stream_epoch` or `stream_nonce` gives ERROR `unexpected_message`. HELLO or HELLO_ACK gives ERROR `unexpected_message`. |
 
 Either side closes the connection after sending or receiving ERROR. A receiver under load MAY refuse a session with ERROR `server_busy`, and MAY end one with `shutting_down`.
 
@@ -131,7 +132,7 @@ The transport HEARTBEAT message is not the sequenced `heartbeat` lifecycle event
 
 ### 8.2 Dedupe key and classification
 
-The deduplication key is `(collector_id, boot_id, stream_epoch, sequence)` (ADR-0023 decision 4). Because a batch covers a contiguous range and batches are immutable, the receiver keeps, per stream, the **highest contiguous sequence** held from 1 and a **bounded set of disjoint, non-adjacent ranges** held above it. A batch `[first, last]` is classified as:
+The deduplication key is `(collector_id, boot_id, stream_epoch, stream_nonce, sequence)` (ADR-0023 decision 4, with the nonce of DC-SEN-034). Because a batch covers a contiguous range and batches are immutable, the receiver keeps, per stream, the **highest contiguous sequence** held from 1 and a **bounded set of disjoint, non-adjacent ranges** held above it. A batch `[first, last]` is classified as:
 
 | Condition | Status | Reason |
 |---|---|---|
@@ -142,7 +143,7 @@ The deduplication key is `(collector_id, boot_id, stream_epoch, sequence)` (ADR-
 | no number is held, the range would add a new separate range and the stream is at its maximum number of ranges | `rejected` | `range_limit_exceeded` |
 | no number is held | `accepted` | none |
 
-A range that extends the contiguous prefix, or that touches a held range, never adds a separate range, so a stream at its range limit still makes progress once the gap before its ranges is filled. Every resend of a batch that was durably recorded is recognized as `duplicate` (the reference tracker is tested on shuffled delivery of 2,000 batches followed by a full resend: 100 % recognized). Defaults of the reference tracker: 4,096 streams and 4,096 ranges per stream. Its state is saved and restored as the JSON document `agentforge.sensor.receiver_stream_state` version 1 (strict reader; writing it atomically is the receiver's job).
+A range that extends the contiguous prefix, or that touches a held range, never adds a separate range, so a stream at its range limit still makes progress once the gap before its ranges is filled. Every resend of a batch that was durably recorded is recognized as `duplicate` (the reference tracker is tested on shuffled delivery of 2,000 batches followed by a full resend: 100 % recognized). Defaults of the reference tracker: 4,096 streams and 4,096 ranges per stream. Its state is saved and restored as the JSON document `agentforge.sensor.receiver_stream_state` version 2, which adds each stream's nonce; version 1 is refused (strict reader; writing it atomically is the receiver's job).
 
 ### 8.3 What the collector does with an ACK
 
@@ -158,9 +159,9 @@ A `rejected` ACK is never durable, and its `reason` is set exactly when `status`
 ## 9. Resume after a reconnect
 
 - HELLO names the stream; HELLO_ACK answers with the stream's `highest_contiguous_sequence` (null when the receiver holds nothing from 1).
-- The receiver counts a number as held only once it is durable, so `highest_contiguous_sequence` reports durable coverage. A spooled batch whose `last_sequence` is at or below it is durably acknowledged by that HELLO_ACK: the collector trims it and does not resend it. *(Interpretation of ADR-0023 decision 4, "the sender resumes after it"; to confirm at the Phase 1D review.)*
+- The receiver counts a number as held only once it is durable, so `highest_contiguous_sequence` reports durable coverage. A spooled batch whose `last_sequence` is at or below it is durably acknowledged by that HELLO_ACK: the collector trims it and does not resend it. A batch that straddles the value is resent whole. *(Interpretation of ADR-0023 decision 4, "the sender resumes after it". Conditionally approved (DC-SEN-027, DEC-1D-20): it takes effect when the owner accepts the demonstration that acknowledged coverage survives a receiver crash and restart and never exceeds what was submitted, which the reference tests show at every failing storage operation and crash mode.)*
 - Every other batch still in the spool is resent, oldest first, with its original payload bytes and `batch_id`. The receiver answers `duplicate` for what it already holds above the contiguous prefix.
-- A collector that restarts with a new `boot_id` or `stream_epoch` starts a new stream at sequence 1; batches of an older stream left in the spool are sent in a session of their own stream.
+- A collector that restarts starts a new stream at sequence 1, with a new `stream_nonce` and a new `stream_epoch` (or a new `boot_id`); batches of an older stream left in the spool are sent in a session of their own stream.
 
 ## 10. Versioning
 

@@ -13,7 +13,7 @@ From branch `feat/forgesensor-transport-spool`. Built and tested on macOS, on Li
 real processes. **No live run with delivery yet:** the live kernel source has not sent events
 through the spool and the sender, and the restart, receiver-outage and spool-full lab runs are
 still to come. FR-SEN-011 and FR-SEN-012 are In progress. Owner decisions: DEC-1D-01 to
-DEC-1D-08. ADR-0023 decisions 1, 2 and 12 are approved (the framed TLS 1.3 protocol, OpenSSL
+DEC-1D-24 (the Phase 1D boundary decisions of 2026-12-17 are DEC-1D-13 to DEC-1D-24). ADR-0023 decisions 1, 2 and 12 are approved (the framed TLS 1.3 protocol, OpenSSL
 3.5.10 from vcpkg, one process); the record as a whole stays Proposed until the Phase 1D boundary
 review. Rings of 1 and 4 MiB are approved for measurement only.
 
@@ -45,7 +45,7 @@ Added
 - Lab harness delivery runs, prepared and not yet run in the lab: `--delivery` in
   `run-exec-exit-smoke.sh` (smoke, signal, restart; `--receiver-outage`; `--spool-full`) and in
   `run-file-net.sh`, sharing `tests/lab/delivery-lib.sh` (run PKI, receiver, configuration 1.3,
-  export, reconciliation with `delivery-check.jq`, cleanup). `forge-sensor-lab-check` judges a
+  export, reconciliation with `delivery-check.jq`, cleanup). `forge_sensor_lab_check` judges a
   delivered run with `--lifecycle`, `--workload-id`, `--export-report` and `--expect-loss spool`
   (every loss the spool's, marked and counted exactly). The mock collector gained `--hold-ms`.
   Runbook: `docs/operations/linux-validation.md` section 11.9.
@@ -58,6 +58,18 @@ Added
   preserved as evidence of its defective search; the corrected sweep at `60fb75a` with an
   independent validation of all 27 steps; the lab checks at `8f9ac00` (488 of 488 tests, ASan and
   UBSan, TSan, fuzz replay and 60 s campaigns, microbenchmarks).
+- Phase 1D boundary decisions (2026-12-17), implemented on the branch and not verified:
+  - a per-run 128-bit `stream_nonce` in the stream identity (DC-SEN-034): HELLO and BATCH carry
+    it, spool segment format 2.0, receiver state and export version 2;
+  - a bounded, authenticated loss ledger that replays unmarked spool loss as markers (P-1);
+  - whole quarantined segments bounded by `max_quarantine_bytes` (P-2);
+  - the stop drain and seal before `sensor_stop`, and a 16 KiB spool terminal reserve
+    (DC-SEN-036); no `sensor_stop` when the drain misses its deadline (`stop_drain_timeout`);
+  - tests that acknowledged coverage survives a receiver crash and never exceeds what was
+    submitted (DC-SEN-027, conditionally approved).
+- Records: the configuration 1.3 defaults review, the post-integration capacity evaluation
+  methodology, research traceability, the Dependabot `semver` review, evidence sections 5 and 6
+  (lab checks at `6821463`; the build failure the lab caught at `917a130`, fixed in `6f1995e`).
 - ADR-0023 with its implementation record; the spool review
   (`docs/security/reviews/forgesensor-spool-1d.md`, findings S-1 to S-8, proposals P-1 to P-3 for
   the owner); threat model 1.1 section 10F; register 0.11 with DC-SEN-024 to DC-SEN-036.
@@ -69,15 +81,12 @@ Known limitations, not resolved
   JSON, 8,749 at 1 MiB JSON, 6,874 at 4 MiB JSON and 4,999 at 256 KiB pretty. They are not an
   operating capacity; the post-integration capacity test (method for the owner's approval) is
   still to run. No ring, queue, collection or loss default changed.
-- **Silent-loss path (DC-SEN-034, high).** A collector state directory restored from a copy or
-  a VM snapshot can repeat a stream epoch, and the receiver then takes new events for duplicates.
-  For the owner's decision at the Phase 1D boundary.
+- **Shared state directory.** The stream nonce (DC-SEN-034) makes a restored state directory
+  harmless; two collector processes sharing one state directory are still not prevented.
+- **Quarantine bound against segment size.** With the proposed defaults (1 MiB bound, 4 MiB
+  segments) a damaged full segment stops the collector from starting; for the owner's decision.
 - **Crash window (DC-SEN-035).** Events in memory when the collector is killed are lost without
   a marker; the loss is visible, its size is not.
-- **Stop record with a full spool (DC-SEN-036).** `sensor_stop`'s loss is a snapshot taken
-  before the queue drains, so records dropped at a full spool after it are marked but not counted
-  there; a spool still full at the stop can drop `sensor_stop` itself (marked, not silent). For
-  the owner's decision at the Phase 1D boundary.
 - No ACK timeout (DC-SEN-028); no revocation checking (DC-SEN-030); development key custody only.
 
 ### Owner decisions at the start of Phase 1D (2026-12-08)

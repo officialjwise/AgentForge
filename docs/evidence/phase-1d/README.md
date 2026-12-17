@@ -349,7 +349,7 @@ CI on the final head is recorded with the pull request.
 
 ### 4.3 The lab harness's library test
 
-`forge_sensor_lab_delivery_lib_test` (`native/forge-sensor/tests/lab/delivery-lib.test.sh`) runs the harness's delivery steps (`delivery-lib.sh`: run PKI, test receiver, configuration 1.3, export, reconciliation with `delivery-check.jq`, cleanup) with `forge-sensor-mock-collector` in the loader's place, and judges the results with the same checker (`forge-sensor-lab-check`) the lab runs use.
+`forge_sensor_lab_delivery_lib_test` (`native/forge-sensor/tests/lab/delivery-lib.test.sh`) runs the harness's delivery steps (`delivery-lib.sh`: run PKI, test receiver, configuration 1.3, export, reconciliation with `delivery-check.jq`, cleanup) with `forge-sensor-mock-collector` in the loader's place, and judges the results with the same checker (`forge_sensor_lab_check`) the lab runs use.
 
 - **When.** 2026-12-17, on the Mac, code `c303dc5`.
 - **Command.** `ctest --preset dev -R forge_sensor_lab_delivery_lib_test -V`.
@@ -377,3 +377,92 @@ Earlier runs in the previous session, whose output was not kept, gave different 
 - Live hooks, the Linux loader's delivery mode at run time, and every lab scenario of section 11.9 of the lab guide (end-to-end, signal, restart, receiver outage, spool full, file and network delivery).
 - The size of the crash loss window (DC-SEN-035) and the delivery capacity (DC-SEN-023).
 - A Linux build of this code in the lab, with sanitizers and fuzzing, at the final head (planned).
+
+## 5. Pre-decision checks at `6821463` (lab, non-root)
+
+**Status:** PASS for every check below. These are compile-and-test and fuzzing checks on Linux, not live kernel validation: no BPF program was loaded. This is the code before the decisions of 2026-12-17 (section 6); it is not the final candidate.
+
+### 5.1 What ran
+
+- **Commit.** `68214633ebe0bd34468378e1be9f50ae34f0b3df` (the sender-test race fix of section 4.2), in the lab's clean detached checkout.
+- **How it ran.** The same script as section 3, started with `nohup setsid` under the non-root user. One build job; no `sudo`.
+- **When.** 2026-12-17 15:32:59 to 16:07:30 UTC.
+- **Lab.** Ubuntu 24.04, kernel 6.8.0-155-generic aarch64, 2 vCPUs, 1953 MiB of memory (1708 MiB available at the start).
+- **Toolchain.** GCC 13.3.0, Clang 18.1.3, CMake 3.28.3.
+- **Before the run.** The VM was started headless after an unclean stop. It booted normally; the root file system was clean; `fsck` cleared the dirty bit of the EFI (FAT) partition; a difference between that partition's boot sector and its backup was reported and left alone. The repository, the earlier lab runs and the snapshot `AgentForge-Lab-Baseline-v1` were intact. The lab's bare repository holds a lab-only branch, `9d5cc0e`, which was left untouched.
+- **Result of the script.** Every step returned 0; it ended with `checkout unchanged`.
+
+| Check | Result |
+| --- | --- |
+| Linux build and tests (`linux-integration`, Debug, GCC) | 815/815 passed |
+| AddressSanitizer and UBSan (Clang 18, under `setarch -R`) | 815/815 passed |
+| ThreadSanitizer | 803/803 passed |
+| Fuzz targets: build and corpus replay | 805/805 passed |
+| Fuzz campaigns, 60 s per harness | 0 crashes, 0 artifacts |
+| Microbenchmarks, Release and Debug | Below |
+| Spool benchmark smoke | Ran, exit 0 |
+
+### 5.2 Fuzz campaigns
+
+| Harness | Executions | Executions/s | New units | Peak RSS (MB) |
+| --- | --- | --- | --- | --- |
+| `raw_event_parser` | 700,890 | 11,490 | 837 | 446 |
+| `config_loader` | 55,568 | 882 | 2,156 | 489 |
+| `fixture_loader` | 122,991 | 2,016 | 3,898 | 503 |
+| `frame_decoder` | 238,107 | 3,903 | 222 | 409 |
+| `protocol_message` | 404,306 | 6,627 | 6,824 | 505 |
+| `spool_segment` | 95,613 | 1,567 | 329 | 478 |
+
+### 5.3 Microbenchmarks
+
+Medians in nanoseconds per operation.
+
+| Benchmark | Release (`-O3`) | Debug (`-O0 -g`) |
+| --- | --- | --- |
+| `BM_ParseFileOpen` | 230 | 1,012 |
+| `BM_ParseAndNormalize` | 587 | 7,345 |
+| `BM_FileOpenToJson` | 3,867 | 46,496 |
+
+They are lower than at `8f9ac00` (section 3.3) on the same lab. No change between the two commits targets these paths, so the difference is more likely the host's state than the code; two runs cannot tell. They are microbenchmarks, not capacity (DC-SEN-023).
+
+### 5.4 Files
+
+`lab-runs/checks-6821463/`, with the same files as section 3.5. The nine files copied unchanged were checked against `SHA256SUMS.lab-originals`. The full logs remain in the lab run directory `20261217T153259Z-6821463`.
+
+## 6. The decisions of 2026-12-17, and a build failure the lab caught at `917a130`
+
+### 6.1 What changed
+
+Daniel's decisions at the Phase 1D boundary were implemented in five commits:
+
+| Commit | Change | Decision |
+| --- | --- | --- |
+| `34e188b` | A per-run random stream nonce in the stream identity; spool segment format 2.0; receiver state and export version 2 | DC-SEN-034 |
+| `7de0a00` | Whole quarantined segments count against `max_quarantine_bytes`; a segment that does not fit fails the open and nothing is deleted | P-2 |
+| `a556fbb` | The loss ledger: unmarked spool loss is recorded and replayed as markers after a restart | P-1 |
+| `1749bdb` | Bounded drain and seal before the stop record; a 16 KiB terminal reserve in the spool for the final records | DC-SEN-036 |
+| `917a130` | Tests that acknowledged coverage survives a receiver crash and never runs ahead of what was submitted | DC-SEN-027 (condition) |
+
+On the Mac (Apple clang 17, `dev` preset), `917a130` passed 808 of 808 tests and the harness's library test, whose scenario G now ends with exactly one `sensor_stop` that counts the whole spool loss.
+
+### 6.2 The failure
+
+The lab checks of `917a130` (run directory `20261217T162247Z-917a130`, started 16:22:47 UTC) failed in the Linux build: GCC 13 rejected `receiver/tests/receiver_test_support.hpp`, which built a `StreamIdentity` without its new `stream_nonce` (`-Werror=missing-field-initializers`). CI failed on the same line (run 50100624371, head `12c5283`, which differs from `917a130` only in documentation): the jobs *Native Linux (gcc-13)*, *Native Linux (clang-18)* and *Native eBPF compile (x86-64, compile-only)* stopped at it. The sanitizer, fuzz and benchmark jobs, which build fewer targets, passed. Apple clang 17 does not report it, so the Mac build passed.
+
+The test helper's hellos also left their nonce at its default; the test streams and hellos agreed only because both were zero. The run was stopped during its ASan build, after it had recorded the failure. Its benchmark steps had passed; its Linux test step returned 8 because the build was incomplete.
+
+### 6.3 The fix and the check that would have caught it
+
+- **Fix (`6f1995e`).** The receiver's test streams carry a fixed non-zero nonce, and their hellos copy it. The fuzz corpus generator names its all-zero nonce, so its seeds are byte-identical (`FuzzCorpus.MatchesGenerator` passes). No production code changed.
+- **Mac result.** 808 of 808 tests passed.
+- **New pre-push check.** Every translation unit in the Mac compile database (138, excluding one C unit) is now also compiled with Homebrew Clang 18 (`-fsyntax-only`, the project's warning flags), and any warning counts as a failure: the Mac `dev` preset does not set `-Werror`, which CI does. The check reported the corpus generator as well as the receiver tests; with the fix it reports nothing. Linux-only sources are not in the Mac database; they are covered by the lab and CI builds.
+
+### 6.4 Other findings of the same CI run and of the next lab run
+
+- **clang-tidy (CI).** The job *Native lint (clang-tidy 18)* reported two findings in test code: `performance-inefficient-string-concatenation` in `collector/tests/delivery_runtime_test.cpp` and `performance-inefficient-vector-operation` in `delivery/tests/spool_sink_test.cpp`. The local pre-push clang-tidy pass had covered the changed library sources but not every changed test file. Fixed in `515b078`; the local pass now covers every C++ file changed since `6821463` (54 files, none Linux-only except `linux/tools/forge_sensor_smoke.cpp`, which only CI's eBPF job checks).
+- **CI totals for run 50100624371.** 9 of 13 jobs passed (format, license inventory, secret scan, website and tokens, verify-eBPF-env script, benchmarks, fuzz smoke, ASan, TSan); 4 failed as above.
+- **ThreadSanitizer (lab, `6f1995e`).** `Receiver.ServesSeveralCollectorsAtOnce` failed once with a data race reported inside OpenSSL 3.5.10's name map (`crypto/hashtable/hashtable.c`, `match_key` reading while `alloc_new_value` wrote under OpenSSL's write locks), reached from `RandomId::generate()` (`RAND_bytes`) in two session threads that made the process's first use of the generator at the same moment. The vcpkg OpenSSL is not built with TSan, so TSan cannot see OpenSSL's own synchronization; whether the race is real was not established. TSan passed this test at `6821463` and in CI. In `3046495` the receiver draws once from the generator while it is still single-threaded, so the names are registered before any session exists, and a broken generator fails the start. Its effect is shown by repetition in section 7.
+
+### 6.5 Files
+
+`lab-runs/checks-917a130-build-failure/` holds the run's `env.txt`, `status.txt`, Linux build and ctest logs and benchmark files, with `SHA256SUMS` and `SHA256SUMS.lab-originals`; the seven files were checked against the lab originals. The benchmarks are from code that did not pass its build and are kept only as a record of the run.

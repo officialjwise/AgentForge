@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (2026-12-08). The owner approved decisions 1, 2 and 12 on 2026-12-08 before the transport, TLS and spool code was written (DEC-1D-05 to DEC-1D-07). Acceptance of the whole record is reviewed at the Phase 1D boundary with the live results |
+| Status | Proposed (2026-12-08). The owner approved decisions 1, 2 and 12 on 2026-12-08 before the transport, TLS and spool code was written (DEC-1D-05 to DEC-1D-07), and amendments to decisions 4, 6, 9 and 10 on 2026-12-17 (DEC-1D-16 to DEC-1D-20; section "Amendments"). Acceptance of the whole record is reviewed at the Phase 1D boundary with the live results |
 | Date | 2026-12-08 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 1D Claude Code session |
 | Finalize in | Phase 1D, before the components it governs are implemented; the live results are reviewed at the 1D boundary |
@@ -86,6 +86,19 @@ How the decisions were implemented where the code is narrower than, or adds to, 
 | Decision 2, OpenSSL source | vcpkg 3.5.10 on the Mac, in the lab and in CI | DEC-1D-06 |
 | Decision 12, process model | One process in 1D; privilege split as its own later slice (DC-SEN-018 open) | DEC-1D-07 |
 | DC-SEN-023 ring sizes for measurement | 256 KiB (default, unchanged), 1 MiB and 4 MiB; measurement only | DEC-1D-08 |
+
+## Amendments approved at the Phase 1D boundary (2026-12-17)
+
+Daniel approved these changes to the decisions above (DEC-1D-16 to DEC-1D-20). They are implemented on the Phase 1D branch (PR #17), not yet on `main`, and none is verified. The whole record is still accepted or amended at the boundary with the live results.
+
+| Decision | Amendment | Record |
+|---|---|---|
+| 4, delivery semantics | The stream identity and the dedupe key gain `stream_nonce`, 128 random bits drawn once per run: (`collector_id`, `boot_id`, `stream_epoch`, `stream_nonce`, `sequence`). HELLO and BATCH carry it; the receiver's stream state and export are version 2; a reused epoch under another nonce is a separate stream and is counted. It is unrelated to the AES-GCM nonce of decision 7 | DEC-1D-16, DC-SEN-034, `34e188b` |
+| 4, resume | HELLO_ACK coverage counts as durable acknowledgment (transport spec section 9) on condition of the owner's acceptance of the crash and restart demonstration | DEC-1D-20, DC-SEN-027, `917a130` |
+| 6, spool | Segment format 2.0 stores the stream nonce in every record body; a 1.0 segment fails the open and is left in place. Whole quarantined segments count against `max_quarantine_bytes`, and a segment that does not fit fails the open with nothing deleted | DEC-1D-16, DEC-1D-18 (P-2), `34e188b`, `7de0a00` |
+| 9, backpressure and loss | Loss ranges that cannot get a marker are kept in a bounded, authenticated loss ledger in the state directory and replayed as markers once space returns; overflow or a failed ledger write is reported as `spool_loss_unrecorded` | DEC-1D-18 (P-1), DC-SEN-024, `a556fbb` |
+| 10, lifecycle | Before `sensor_stop`, the pipeline drains its queue and seals the sink within `drain_deadline_ms`; on timeout no `sensor_stop` is written and `stop_drain_timeout` is reported. The spool keeps a 16 KiB terminal reserve that only the final records (after the seal) may use | DEC-1D-17, DC-SEN-036, `1749bdb` |
+| 9, acknowledgment cost | Not changed; measured in the post-integration capacity evaluation (P-3) | DEC-1D-19, DC-SEN-026 |
 
 ## References
 

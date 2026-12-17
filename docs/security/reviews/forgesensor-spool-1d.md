@@ -1,6 +1,6 @@
 # ForgeSensor encrypted spool: Phase 1D review
 
-**Status:** review complete. Four defects were fixed in the same change as this record. Three design limits await an owner decision (section 7).
+**Status:** review complete. Four defects were fixed in the same change as this record. The three design limits of section 7 were decided by the owner on 2026-12-17: P-1 and P-2 approved before Phase 2 and implemented on the Phase 1D branch, P-3 measured in the capacity evaluation (DEC-1D-18, DEC-1D-19).
 **Scope:** `native/forge-sensor/spool/`, as merged in 656c647 and unchanged up to 4a9d311. Files reviewed: `FORMAT.md`, `spool.hpp`, `spool.cpp`, `format.cpp`, the POSIX adapter, and the unit, crash and format tests.
 **Requested by:** Daniel, 2026-12-08. The review covers:
 
@@ -26,10 +26,10 @@ The review is portable and on paper. No power-cut test on real hardware was perf
 | S-2 | Loss when full | A dropped batch whose opening marker could not be written was missing from the closing marker | Medium | **Fixed**: the batch joins the episode (section 6) |
 | S-3 | Integrity reporting | An authentic second copy of a batch was counted as an integrity failure | Low | **Fixed**: new `duplicate_records` counter (section 2) |
 | S-4 | Evidence preservation | Quarantining a segment could replace an earlier quarantined file of the same name | Low | **Fixed**: a numeric suffix is added (section 2) |
-| S-5 | Loss when full | The two reserved marker slots serve one episode; after they are used, later loss has no marker until space is freed | Medium | **Open**: proposal P-1 |
-| S-6 | Budget | Whole quarantined segments and the commit state are outside the byte budget, and quarantined segments are unbounded | Low | Documented in `FORMAT.md`. **Open**: proposal P-2 |
-| S-7 | Acknowledgments | A head-of-line record left pending makes out-of-order acknowledgments accumulate. Past 1,000,000 they fail, and each acknowledgment rewrites the whole list | Low | Documented here and in the sender's contract. **Open**: proposal P-3 |
-| S-8 | Integration | Every collector process starts at stream epoch 1, so a restart in the same boot would reuse a stream identity | High for the transport | Requirement on the collector integration (section 6.3) |
+| S-5 | Loss when full | The two reserved marker slots serve one episode; after they are used, later loss has no marker until space is freed | Medium | P-1 approved (DEC-1D-18, 2026-12-17) and implemented on the Phase 1D branch as the loss ledger (`a556fbb`); not verified |
+| S-6 | Budget | Whole quarantined segments and the commit state are outside the byte budget, and quarantined segments are unbounded | Low | P-2 approved (DEC-1D-18) and implemented on the Phase 1D branch (`7de0a00`): quarantined segments count against `max_quarantine_bytes`; not verified. The commit state stays outside the budget (documented in `FORMAT.md`) |
+| S-7 | Acknowledgments | A head-of-line record left pending makes out-of-order acknowledgments accumulate. Past 1,000,000 they fail, and each acknowledgment rewrites the whole list | Low | Documented here and in the sender's contract. P-3: measured in the post-integration capacity evaluation (DEC-1D-19) |
+| S-8 | Integration | Every collector process starts at stream epoch 1, so a restart in the same boot would reuse a stream identity | High for the transport | Met for restarts by the durable epoch store; for a restored state directory by the per-run stream nonce (DC-SEN-034, DEC-1D-16, `34e188b`) |
 
 Residual risks that were already known are restated in section 8.
 

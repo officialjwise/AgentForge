@@ -93,7 +93,7 @@ What scenario B shows is also a limit: the records a killed collector held in me
 ## Open items
 
 - DC-SEN-028: no ACK timeout; a receiver that stops answering is detected by the heartbeat timeout only.
-- DC-SEN-034: an epoch reused after a restore of the state directory (or a VM snapshot) is a silent-loss path, because the receiver classifies duplicates by sequence range. Owner decision at the Phase 1D boundary.
+- DC-SEN-034 (approved, DEC-1D-16): each run draws a random `stream_nonce` that joins the stream identity, so a state directory restored from an older copy no longer turns a new run's events into duplicates. Two processes sharing one state directory are still not prevented.
 - DC-SEN-035: the crash loss window above, to be measured with the post-integration capacity test.
-- DC-SEN-036: `sensor_stop` reports the loss counted when it is produced, before the queue drains to the spool, and a spool still full at the stop can drop it. Scenario G of the library test shows both: the dropped records, the stop record included, are covered by the spool's markers, so the loss is marked, but the stream has no `sensor_stop`.
+- DC-SEN-036 (approved, DEC-1D-17): the pipeline drains its queue and seals the sink before `sensor_stop`, so the stop record counts every loss before it, and the spool keeps a 16 KiB terminal reserve for the final records. Scenario G of the library test now ends with one `sensor_stop` that counts the whole spool loss. If the drain misses `drain_deadline_ms`, no `sensor_stop` is written and health reports `stop_drain_timeout`.
 - The capacity of the composition under load is not measured (DC-SEN-023, DC-SEN-031).

@@ -104,7 +104,7 @@ Never observed, and listed as such in every coverage report (`not_observed`, 18 
 
 ### Delivery output (configuration 1.3, Phase 1D)
 
-The delivery output is opt-in: it exists only when a 1.3 document has both a `spool` and a `delivery` section (one without the other is an error). Without them nothing changes: the JSON-lines output stays the default, and the ring buffer, queue, collection and loss settings are the same with or without delivery. The [`delivery/`](delivery/README.md) library assembles it. The defaults below are proposals until the Phase 1D review.
+The delivery output is opt-in: it exists only when a 1.3 document has both a `spool` and a `delivery` section (one without the other is an error). Without them nothing changes: the JSON-lines output stays the default, and the ring buffer, queue, collection and loss settings are the same with or without delivery. The [`delivery/`](delivery/README.md) library assembles it. The defaults below are proposals; their resource costs, failure semantics and open points are set out for the owner in the [configuration 1.3 review](../../docs/operations/collector-config-1.3-review.md).
 
 | Key | Default | Range and rules |
 | --- | --- | --- |
