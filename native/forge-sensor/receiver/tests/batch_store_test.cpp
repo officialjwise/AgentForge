@@ -224,6 +224,66 @@ TEST(BatchStore, AFailedAppendAbandonsItsSegmentAndRecoveryTruncatesTheTornEntry
   EXPECT_EQ(store->highest_contiguous(stream), std::optional<std::uint64_t>(6));
 }
 
+// DC-SEN-027: HELLO_ACK reports the store's highest_contiguous_sequence, and the collector trims
+// every spooled batch at or below it. So after a crash at any point, with any device failure from
+// any operation on, the recovered coverage is never below what an accepted (durable) ACK reported
+// before the crash, and never above what was submitted: coverage survives the receiver crashing,
+// and never names a batch that was not made durable.
+TEST(BatchStore, RecoveredCoverageIsNeverBelowAcknowledgedNorAboveSubmitted) {
+  const auto stream = test_stream();
+  constexpr std::uint64_t kBatches = 6;
+  // Every crash point while six batches are submitted, each with both crash modes and a device
+  // that fails (torn or not) from that operation on.
+  MemoryFileSystem probe;
+  std::size_t operations = 0;
+  {
+    auto store = open_store(probe);
+    ASSERT_NE(store, nullptr);
+    for (std::uint64_t index = 0; index < kBatches; ++index) {
+      ASSERT_EQ(submit(*store, make_batch(stream, 3 * index + 1, 3 * index + 3)).status,
+                AckStatus::accepted);
+    }
+    operations = probe.mutating_operations();
+  }
+  std::size_t checked = 0;
+  for (std::size_t failing = 0; failing <= operations; ++failing) {
+    for (const bool torn : {false, true}) {
+      for (const CrashMode mode : {CrashMode::lose_volatile, CrashMode::keep_volatile}) {
+        MemoryFileSystem file_system;
+        std::optional<std::uint64_t> acknowledged;
+        std::uint64_t submitted = 0;
+        {
+          auto store = open_store(file_system);
+          ASSERT_NE(store, nullptr);
+          file_system.fail_from(failing, torn);
+          for (std::uint64_t index = 0; index < kBatches; ++index) {
+            submitted = 3 * index + 3;
+            const auto decision = submit(*store, make_batch(stream, 3 * index + 1, submitted));
+            if (decision.status == AckStatus::accepted) {
+              acknowledged = decision.highest_contiguous;
+            }
+          }
+        }
+        file_system.crash(mode);
+        file_system.stop_failing();
+        auto store = BatchStore::open(store_options(), file_system);
+        ASSERT_TRUE(store) << "failing " << failing << ": " << store.error().message;
+        const auto recovered = store.value()->highest_contiguous(stream);
+        if (acknowledged.has_value()) {
+          ASSERT_TRUE(recovered.has_value()) << "failing " << failing;
+          EXPECT_GE(*recovered, *acknowledged) << "failing " << failing << " torn " << torn;
+        }
+        if (recovered.has_value()) {
+          EXPECT_LE(*recovered, submitted) << "failing " << failing;
+          EXPECT_EQ(*recovered % 3, 0U) << "coverage ends at a batch boundary";
+        }
+        ++checked;
+      }
+    }
+  }
+  EXPECT_EQ(checked, (operations + 1) * 4);
+}
+
 TEST(BatchStore, AnFsyncFailureWhoseDataReachedTheDiskGivesADuplicateEntry) {
   MemoryFileSystem file_system;
   auto store = open_store(file_system);

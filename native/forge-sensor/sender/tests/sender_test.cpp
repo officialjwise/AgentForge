@@ -546,6 +546,29 @@ TEST_F(SenderTest, ResumeSettlesCoveredBatchesAndResendsTheRestWithIdenticalByte
             std::optional<transport::ConnectionErrorCode>(transport::ConnectionErrorCode::network));
 }
 
+// DC-SEN-027: the collector never discards evidence the receiver has not made durable. Coverage
+// that ends inside a batch settles only the batches wholly at or below it; the batch it cuts is
+// sent again, as is everything after it.
+TEST_F(SenderTest, CoverageEndingInsideABatchSettlesOnlyTheBatchesBelowIt) {
+  const auto stored = append_live(4);
+  start();
+  ASSERT_TRUE(receiver().open());
+  ASSERT_EQ(receiver().batches(4).size(), 4U);
+  network().last_link()->sever();
+
+  // The receiver durably holds up to one number short of the end of the second batch.
+  ASSERT_GT(stored[1].last, stored[1].first);
+  ASSERT_TRUE(receiver().open(stored[1].last - 1));
+  const auto resent = receiver().batches(3);
+  ASSERT_EQ(resent.size(), 3U);
+  EXPECT_EQ(resent[0].batch.first_sequence, stored[1].first) << "the cut batch is sent again";
+  for (const auto& received : resent) {
+    receiver().ack(received.batch.batch_id, AckStatus::accepted, true);
+  }
+  EXPECT_TRUE(eventually([&] { return pending() == 0; }));
+  EXPECT_EQ(status().settled_by_coverage, 1U);
+}
+
 TEST_F(SenderTest, CoverageSettlementCanBeTurnedOff) {
   auto options = sender_options();
   options.settle_on_coverage = false;
