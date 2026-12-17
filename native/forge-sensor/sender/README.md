@@ -91,4 +91,4 @@ The age is meaningful only when that record was created in the current boot.
 
 - **No ACK timeout.** A receiver that keeps sending heartbeats but never ACKs holds the window open. The protocol defines no ACK timeout, so records stay pending, not lost.
 - **Stream fields are not checked.** The sender trusts that a stored payload's stream fields match the record's boot ID and epoch. The composition guarantees this, because it stores what the batcher encoded.
-- **Not run yet.** TLS (the production connector), the receiver and the composition are separate Phase 1D workstreams. End-to-end tests over TLS, TSan runs and lab runs follow integration.
+- **Where it has run.** The collector composition ([`collector/`](../collector/README.md)) runs the sender over TLS 1.3 to the test receiver in the loopback tests and the process-level crash test. CI runs its tests on Linux x86-64, also under TSan. Lab runs, and a run with the live kernel source, are still to come.

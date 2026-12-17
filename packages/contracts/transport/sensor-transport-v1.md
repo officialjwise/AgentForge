@@ -108,13 +108,13 @@ Backoff (ADR-0023 decision 5): the delay before reconnect attempt `n` (from 0) i
 | State | Accepts | Behaviour |
 |---|---|---|
 | `awaiting_hello` | HELLO | Check the version (section 10): another major gives ERROR `unsupported_version`. Map the certificate to an enrollment record: none gives ERROR `unknown_collector`; `HELLO.collector_id` different from the certificate's gives ERROR `collector_id_mismatch`. Otherwise send HELLO_ACK and go to `streaming`. Any other message gives ERROR `unexpected_message`. A receiver MAY close a connection that sends no HELLO within its handshake timeout. |
-| `streaming` | BATCH, HEARTBEAT, ERROR | BATCH: answer with exactly one ACK (section 8), in the order BATCHes arrive. HELLO or HELLO_ACK gives ERROR `unexpected_message`. |
+| `streaming` | BATCH, HEARTBEAT, ERROR | BATCH: answer with exactly one ACK (section 8), in the order BATCHes arrive. A session carries the one stream its HELLO named: a BATCH of another `boot_id` or `stream_epoch` gives ERROR `unexpected_message`. HELLO or HELLO_ACK gives ERROR `unexpected_message`. |
 
 Either side closes the connection after sending or receiving ERROR. A receiver under load MAY refuse a session with ERROR `server_busy`, and MAY end one with `shutting_down`.
 
 ### 7.3 Heartbeats
 
-While a session is idle each side sends HEARTBEAT at least every `limits.heartbeat_interval_ms` (1,000 to 60,000 ms; default 10,000). Any frame counts as activity. A side that receives no frame for three intervals sends ERROR `heartbeat_timeout` and closes. `monotonic_ns` is the sender's monotonic clock, for diagnostics only; it is never compared across hosts and is not wall-clock time.
+While a session is idle each side sends HEARTBEAT at least every `limits.heartbeat_interval_ms` (1,000 to 60,000 ms; default 10,000). Any frame counts as activity. A side that receives no frame for three intervals sends ERROR `heartbeat_timeout` and closes. A collector MAY send more often than the announced interval (its own configured interval, when shorter); its liveness timeout is still three announced intervals. `monotonic_ns` is the sender's monotonic clock, for diagnostics only; it is never compared across hosts and is not wall-clock time.
 
 The transport HEARTBEAT message is not the sequenced `heartbeat` lifecycle event of ADR-0023 decision 10: that event travels inside a BATCH as part of the stream and carries the cumulative loss counters.
 
@@ -127,7 +127,7 @@ The transport HEARTBEAT message is not the sequenced `heartbeat` lifecycle event
 3. Classify the range against the stream's held ranges (8.2). `duplicate` is answered at once; `rejected` with its reason.
 4. For `accepted`: store the batch durably (fsync or equivalent), then record its range as held, then answer `accepted` with `durable: true`. If storage fails, answer `rejected` `storage_unavailable` and record nothing.
 
-`highest_contiguous_sequence` in every ACK is the stream's value after the batch was handled (null while sequence 1 is not held).
+`highest_contiguous_sequence` in every ACK is the stream's value after the batch was handled (null while sequence 1 is not held). A rejection decided before storage (steps 1 and 2) leaves the stream unchanged and carries the session stream's current value.
 
 ### 8.2 Dedupe key and classification
 
@@ -153,7 +153,7 @@ A range that extends the contiguous prefix, or that touches a held range, never 
 | `rejected`, retryable reason (`stream_limit_exceeded`, `range_limit_exceeded`, `storage_unavailable`) | Keep the batch; send it again later, with backoff. |
 | `rejected`, any other reason (`invalid_batch`, `collector_mismatch`, `sequence_overlap`, `batch_too_large`) | Quarantine the batch: move it out of the send path, count it, raise a health alert, never resend it automatically. |
 
-A `rejected` ACK is never durable, and its `reason` is set exactly when `status` is `rejected` (readers reject any other combination). The collector bounds the number of BATCHes it has sent without an ACK (its in-flight window, a collector setting; this protocol does not fix it). An ACK whose `batch_id` matches no in-flight batch is a protocol violation: the collector sends ERROR `unexpected_message` and closes.
+A `rejected` ACK is never durable, and its `reason` is set exactly when `status` is `rejected` (readers reject any other combination). An ACK MUST answer the oldest BATCH in flight: an ACK for another `batch_id`, or with none in flight, is a protocol violation, and the collector sends ERROR `unexpected_message` and closes. The collector bounds the number of BATCHes it has sent without an ACK (its in-flight window, a collector setting; this protocol does not fix it).
 
 ## 9. Resume after a reconnect
 
@@ -203,6 +203,8 @@ After a frame error or `malformed_message` the receiving side MUST close; it MUS
 | Batch age before it closes | 200 ms by default |
 | `heartbeat_interval_ms` | 1,000 to 60,000; default 10,000 |
 | ERROR `detail` | at most 256 bytes of printable ASCII |
+
+A receiver SHOULD announce batch limits at least as large as its collectors' configured ones. A collector never sends a batch above the announced limits and never splits a spooled batch (its bytes are immutable): it keeps the batch in its spool, sends nothing after it in that stream and reports the condition in health (reference sender: `receiver_limits_exceeded`), so a configuration mismatch is visible and never becomes a quarantine or a silent loss.
 
 ## 13. Conformance
 

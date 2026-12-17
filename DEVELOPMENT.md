@@ -522,6 +522,48 @@ AGENTFORGE_UPDATE_GOLDEN=1 ctest --preset dev -R 'GoldenStream|SharedFixture'
 - Benchmark numbers describe the portable core on the machine that ran them, not sensor performance; record the machine, load and repetitions with them ([Phase 1A evidence](docs/evidence/phase-1a/README.md)). Shared CI runners only build and smoke-run the benchmarks.
 - Golden files: `packages/contracts/fixtures/sensor/normalized/mock-stream.v1.jsonl` and `fixtures/sensor/health/degraded.synthetic.v1.json`. A golden change is a contract change: review it and run the contract tests.
 
+### 11.6 Transport, spool and delivery (Phase 1D)
+
+Phase 1D adds the delivery path: transport protocol v1, the encrypted spool, TLS 1.3 with mutual authentication, the sender, the development receiver and the collector composition ([ADR-0023](docs/adr/ADR-0023-sensor-transport-protocol-and-spool.md); component READMEs under `native/forge-sensor/`). Everything below is portable and runs on the Mac. It uses synthetic events only.
+
+- **OpenSSL.** The transport, spool and TLS code use OpenSSL 3.5.10 from vcpkg on every platform, never the system's (DEC-1D-06). The first configure of a build directory builds it. A new Git worktree has its own build directories, so export `VCPKG_ROOT` in that shell too (section 3.1); its first configure builds OpenSSL again. If a configure ran without `VCPKG_ROOT`, delete that build directory before configuring again: CMake keeps the toolchain choice in its cache.
+- **Tests.** `ctest --preset dev` runs them with the rest (793 portable tests on the Mac at `c303dc5`). The new test executables are `forge_sensor_transport_tests`, `forge_sensor_spool_tests`, `forge_sensor_tls_tests`, `forge_sensor_sender_tests`, `forge_sensor_receiver_tests`, `forge_sensor_delivery_tests`, `forge_sensor_collector_tests` and `forge_sensor_loopback_tests`. Two tests drive real processes: the crash test `forge_sensor_collector_crash_test` (Bash and Python 3; about 4 s) and the lab harness's library test `forge_sensor_lab_delivery_lib_test` (Bash and jq; about 22 s). The loopback, TLS, crash and library tests listen on 127.0.0.1 only.
+- **Lab harness delivery steps.** `native/forge-sensor/tests/lab/delivery-lib.sh` holds what the lab scripts do around the loader in a delivery run: a development PKI for the run, the test receiver, the collector's configuration 1.3, the export of the receiver's log (`forge-sensor-receiver-export`, read-only, after the receiver stopped), the reconciliation of the collector's and the receiver's accounts (`delivery-check.jq`, `delivery-check-crashed.jq`) and the cleanup (the PKI always; the spool and the log only after a successful export). `delivery-lib.test.sh` runs every step with `forge-sensor-mock-collector` in the loader's place, so the harness is tested on the Mac although the loader runs only in the lab: a whole run (A), a receiver outage (B), a kill and restart on the same spool (C), the loader's summary (D), a failed export (E), a full spool (F) and a full spool at the stop (G). The lab commands are in [linux-validation.md](docs/operations/linux-validation.md) section 11.9.
+- **Sanitizers.** ASan and TSan still do not run on this Mac (section 11.3). The delivery code runs under them in CI (`native-sanitizers`) and in the lab.
+- **Fuzzing.** Phase 1D adds `fuzz_frame_decoder` (`corpus/frame`), `fuzz_protocol_message` (`corpus/protocol_message`) and `fuzz_spool_segment` (`corpus-spool/segment`, written by `forge_sensor_spool_corpus_generator`).
+- **Development PKI.** `forge-dev-pki` writes a development CA certificate (it never writes the CA key), a receiver certificate for `localhost` and `127.0.0.1`, one certificate per collector ID and negative fixtures. Inside the work tree it writes only below `build/`. The certificates last at most 90 days. They are for development and tests, never production.
+
+A manual loopback run, from the repository root after `cmake --build --preset dev` (checked on the Mac on 2026-12-08: the collector drained 1,400 synthetic events and the receiver held them contiguous):
+
+```bash
+B=build/dev/native/forge-sensor
+"$B/tls/forge-dev-pki" --out build/dev-pki --collector synthetic-collector-0001
+mkdir -m 700 build/loopback
+cat >build/loopback/enrollment.json <<'EOF'
+{"format": "agentforge.sensor.receiver_enrollment", "version": 1, "collectors": ["synthetic-collector-0001"]}
+EOF
+"$B/receiver/forge-sensor-test-receiver" --listen 127.0.0.1:7443 \
+  --ca build/dev-pki/ca.crt --cert build/dev-pki/receiver.crt --key build/dev-pki/receiver.key \
+  --enrollment build/loopback/enrollment.json --state-dir build/loopback/receiver \
+  --summary build/loopback/receiver-summary.json &
+receiver=$!
+cat >build/loopback/collector.json <<EOF
+{"schema": "agentforge.sensor.config", "schema_version": "1.3", "config_version": "loopback-1",
+ "collector_id": "synthetic-collector-0001", "profile": "development", "source": {"kind": "mock"},
+ "spool": {"directory": "$PWD/build/loopback/collector"},
+ "delivery": {"host": "127.0.0.1", "port": 7443, "server_name": "localhost",
+   "ca_file": "$PWD/build/dev-pki/ca.crt",
+   "cert_file": "$PWD/build/dev-pki/collector-synthetic-collector-0001.crt",
+   "key_file": "$PWD/build/dev-pki/collector-synthetic-collector-0001.key"}}
+EOF
+"$B/collector/forge-sensor-mock-collector" --config build/loopback/collector.json \
+  --fixture packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl \
+  --repeat 100 --summary build/loopback/collector-summary.json
+kill -TERM "$receiver"; wait "$receiver"
+```
+
+The collector exits 0 when its spool drained. It exits 3 when records remain after the drain timeout; the spool keeps them for the next run. The receiver's summary (`agentforge.sensor.receiver_summary`) ends with its stream state: the run is complete when `highest_contiguous_sequence` equals the collector's `last_sequence` and `ranges` is empty. To start over, remove `build/loopback`. A collector state directory must not be restored from a copy or a snapshot, because its stream epochs would repeat (DC-SEN-034).
+
 ## 12. Production host protection and website exception
 
 The existing Hostinger KVM 4 server (4 vCPU, 16 GB RAM) runs Coolify and live production applications. Its OS, kernel and free capacity are unverified; it is not a lab, general staging environment or CI runner. DEC-OPS-01 approves only the public website in its own isolated Coolify application. This grants no host administration or access to unrelated applications.

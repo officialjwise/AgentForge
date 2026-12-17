@@ -68,6 +68,16 @@ Facts checked on 2026-12-08:
 - DC-SEN-018 privilege split; DC-SEN-019 memory hardening of the collector; production key custody (OD-07 family).
 - Session resumption and batch compression only with measurements.
 
+## Implementation record (Phase 1D, for the boundary review)
+
+How the decisions were implemented where the code is narrower than, or adds to, the text above. Nothing here changes a decision; the review at the Phase 1D boundary accepts or amends them.
+
+- **Decision 3, receiver name.** The collector verifies the receiver's certificate against `delivery.server_name` as a DNS name (SAN dNSName) or an IP address (SAN iPAddress), through `SSL_set1_host` or `X509_VERIFY_PARAM_set1_ip_asc` (partial wildcards refused), and sends it as SNI when it is a DNS name. A URI name for the receiver is not implemented (DC-SEN-029). Revocation is not checked (DC-SEN-030).
+- **Decision 3, key files.** Besides the `0600` rule, a key file owned by another user stops the process at start (the same rule as the spool key, since that user could replace it). The development PKI never writes its CA key; its certificates last at most 90 days.
+- **Decisions 4 and 5, sender.** HELLO_ACK coverage settles spooled batches (transport spec section 9; DC-SEN-027, behind the sender option `settle_on_coverage`, on). The sender has no acknowledgment timeout (DC-SEN-028). A configured heartbeat interval applies when shorter than the receiver's; liveness stays three announced intervals.
+- **Decision 12, one process.** The collector composition (`native/forge-sensor/collector`) runs the pipeline, spool, sender and TLS client in one process; the Linux smoke loader uses it with `--delivery-config`.
+- **Decision 13, test receiver.** Loopback only; it completes TLS handshakes one at a time (DC-SEN-032).
+
 ## Owner decisions (2026-12-08)
 
 | Item | Decision | Record |

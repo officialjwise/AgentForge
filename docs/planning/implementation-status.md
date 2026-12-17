@@ -78,13 +78,33 @@ Everything in this table merged into `main` through [PR #11](https://github.com/
 | Contracts: file event 1.0, network event 1.0, redaction policy 1.0, capability report 1.1, health 1.2, configuration 1.1 | `packages/contracts` | Verified (Phase 1C) | 128 of 128 contract tests on the Mac | Released snapshots pinned by hash |
 | ADR-0015, SRS 0.6 and 0.7, threat model 0.6 to 0.8, deferred capabilities register 0.4, Phase 1E prompt, evidence | `docs/`, `prompts/`, root | Verified (Phase 1C) | This folder | ADR-0015 Accepted (DEC-1C-25) |
 
+## 1E. In progress in Phase 1D
+
+On branch `feat/forgesensor-transport-spool` ([PR #17](https://github.com/officialjwise/AgentForge/pull/17), draft); nothing here is merged. Checks: 793 portable tests on the Mac at `c303dc5`; 13 of 13 CI jobs at `51d2496` (Linux x86-64 with GCC 13 and Clang 18, ASan and UBSan, TSan, 60 s fuzz smoke); lab checks of the merged workstreams at `8f9ac00` ([evidence](../evidence/phase-1d/README.md) section 3). No live run with delivery yet.
+
+| Item | Location | Status | Verification | Notes |
+|---|---|---|---|---|
+| Workload registry and `CgroupWorkloadResolver` (cgroup ID or path, resolution method, confidence) | `native/forge-sensor/src/workload_resolver.cpp`, `linux/src/cgroup_paths.cpp` | In progress (Phase 1D) | `workload_resolver_test.cpp`, `config_test.cpp`, `cgroup_paths_test.cpp` (Linux) | Live lab run pending |
+| Lifecycle events, heartbeats, health 1.3, binary digest | `native/forge-sensor/src/`, `include/` | In progress (Phase 1D) | Pipeline, lifecycle and health tests; contract tests | |
+| Transport library: framing, protocol v1, batcher, backoff, stream tracker | `native/forge-sensor/transport/` | In progress (Phase 1D) | `forge_sensor_transport_tests`; `fuzz_frame_decoder`, `fuzz_protocol_message` | Protocol: `packages/contracts/transport/sensor-transport-v1.md` |
+| Encrypted durable spool | `native/forge-sensor/spool/` | In progress (Phase 1D) | `forge_sensor_spool_tests`; `fuzz_spool_segment`; spool review | Proposals P-1 to P-3 for the owner |
+| TLS 1.3 with mutual authentication; `forge-dev-pki` | `native/forge-sensor/tls/` | In progress (Phase 1D) | `forge_sensor_tls_tests` | No revocation (DC-SEN-030) |
+| Sender | `native/forge-sensor/sender/` | In progress (Phase 1D) | `forge_sensor_sender_tests` | No ACK timeout (DC-SEN-028) |
+| Development receiver and `forge-sensor-test-receiver` | `native/forge-sensor/receiver/` | In progress (Phase 1D) | `forge_sensor_receiver_tests` | Loopback test tool, not an ingestion endpoint |
+| Delivery output (configuration 1.3) | `native/forge-sensor/delivery/` | In progress (Phase 1D) | `forge_sensor_delivery_tests` | Opt-in; no default changes |
+| Collector composition, `forge-sensor-mock-collector`, crash test | `native/forge-sensor/collector/` | In progress (Phase 1D) | `forge_sensor_collector_tests`, `forge_sensor_loopback_tests`, `forge_sensor_collector_crash_test` | Crash window DC-SEN-035; epoch reuse after a restore DC-SEN-034 |
+| Loader delivery mode (`--delivery-config`) | `native/forge-sensor/linux/tools/forge_sensor_smoke.cpp` | In progress (Phase 1D) | Compiled in CI (x86-64) and syntax-checked with GCC 13 in the lab | Not yet run |
+| Lab harness delivery runs (`--delivery`, `--receiver-outage`, `--spool-full`), `delivery-lib.sh`, `forge-sensor-receiver-export`, the checker's delivery checks | `native/forge-sensor/tests/lab/`, `receiver/tools/`, `tools/` | In progress (Phase 1D) | `forge_sensor_lab_delivery_lib_test` (scenarios A to G, the mock collector in the loader's place), `lab_check_test.cpp`, `lab_check_file_net_test.cpp`, shellcheck in CI | Not yet run in the lab; runbook in `linux-validation.md` section 11.9; DC-SEN-036 |
+| Capacity harness and sweeps (DC-SEN-023) | `native/forge-sensor/tests/lab/` | In progress (Phase 1D) | `capacity-lib.test.sh` in CI; sweeps at `422ac47` and `60fb75a` recorded | The post-integration capacity test is still to run |
+| Contracts: transport v1.0, lifecycle event 1.0, workload registry 1.0, health 1.3, process event 1.2, file and network event 1.1 | `packages/contracts` | In progress (Phase 1D) | Contract tests and drift check | Released snapshots pinned by hash |
+
 ## 2. Product modules
 
 Every row below is **Planned** except ForgeSensor, whose portable core started in Phase 0B (section 1A), was extended in Phase 1A (section 1B) and gained its first Linux kernel adapter in Phase 1B (section 1C) and file and network metadata in Phase 1C (section 1D). No other module has code. The planning amendment of 2026-12-08 (DEC-PAM-01 to DEC-PAM-36) added the rows for platform administration, managed cloud execution and the internal dogfooding milestone; they are requirements, ADRs and prompts only.
 
 | Module | Planned phase | Prompt |
 |---|---|---|
-| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata Verified within the lab scope (1C, DEC-1C-30, PR #11 `eb0289d`; delivery capacity under bursts open, DC-SEN-023); transport and spool Planned (1D); extended file and network telemetry Planned (1E, after 1D, DEC-1C-27; 1E-3 conditional) | 1A to 1E | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
+| ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata Verified within the lab scope (1C, DEC-1C-30, PR #11 `eb0289d`; delivery capacity under bursts open, DC-SEN-023); attribution, lifecycle, transport, spool, TLS and delivery In progress (1D, PR #17; portable, CI and loopback tested, no live delivery run yet); extended file and network telemetry Planned (1E, after 1D, DEC-1C-27; 1E-3 conditional) | 1A to 1E | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
 | ForgeForensics (envelope, integrity, vault, custody, provenance, verifier) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
 | API foundation, persistence, ForgeIdentity, evidence API | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
 | Platform administration foundation (staff realm and roles, privileged entry point, approval engine and action classes, bootstrap and recovery, delegated support access, break-glass, versioned configuration, administrative audit); API only | 3C (inside the Phase 3 gate) | [03c-platform-administration-foundation.md](../../prompts/03c-platform-administration-foundation.md); [record](../security/platform-administration.md); ADR-0016 and ADR-0017 (Accepted), ADR-0018 (Proposed) |

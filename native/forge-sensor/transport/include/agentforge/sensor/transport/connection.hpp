@@ -114,8 +114,12 @@ class Listener {
   /// Waits at most `timeout` for one connection and completes its handshake. Returns nullptr when
   /// the timeout passed with no connection waiting. The handshake of a connection that arrived is
   /// bounded separately by the implementation (the TLS listener's handshake_timeout), so one call
-  /// can take up to `timeout` plus that bound. A peer that fails the handshake is reported as an
-  /// error (`tls` or `identity`); the listener stays usable.
+  /// can take up to `timeout` plus that bound. Failures of one peer leave the listener usable:
+  /// a failed handshake or certificate (`tls`, which the TLS listener also returns for a peer that
+  /// closed during the handshake), an unacceptable identity (`identity`), a peer that went away
+  /// (`closed`), a socket failure (`network`) and a handshake that ran out of time (`timed_out`).
+  /// `shut_down` means the listener was closed, also during a handshake. `configuration` and
+  /// `internal` mean the listener cannot go on.
   [[nodiscard]] virtual Result<std::unique_ptr<Connection>, ConnectionError> accept(
       std::chrono::milliseconds timeout) = 0;
 

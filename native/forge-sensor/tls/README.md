@@ -133,7 +133,7 @@ build/dev/native/forge-sensor/tls/forge_sensor_tls_tests
 
 ## Limitations
 
-- Linux: not yet compiled or tested. The macOS runs exercise `SO_NOSIGPIPE`, not the `MSG_NOSIGNAL` path. The sanitizer presets (`asan`, `tsan`) have not been run on this library yet.
+- Linux: compiled and tested in hosted CI on x86-64 (GCC 13 and Clang 18, ASan and UBSan, TSan), which exercises the `MSG_NOSIGNAL` path; the macOS runs exercise `SO_NOSIGPIPE`. In the lab, only a GCC 13 syntax check has run so far. The sanitizer presets do not run on the owner's Mac (DEVELOPMENT.md section 11.3).
 - The receiver's name is a DNS name or an IP address. ADR-0023 decision 3 also allows a URI name for the receiver; that is not implemented.
 - No revocation checking (no CRL or OCSP). Development certificates are short-lived instead; production issuance and key custody are outside Phase 1D (decision 13, OD-07 family).
 - The listener runs each handshake inside `accept()`, one at a time. A slow or silent client holds the accept loop for up to `handshake_timeout`. This is acceptable for the loopback test receiver and not for a receiver that serves many collectors.

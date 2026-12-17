@@ -2,7 +2,7 @@
 
 This file records what was actually run for Phase 1D, where it ran and what it returned. Every number is copied from real command output or from the saved run artifacts. Result categories are kept apart as [linux-validation.md section 11.5](../../operations/linux-validation.md#115-result-categories-reported-separately) requires (portable and mock tests; Linux compile-only; live lab runs; owner demonstration), with the labels PASS, FAIL, BLOCKED, NOT RUN and NOT APPLICABLE. Live results hold for one kernel and architecture only: Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`. Nothing here claims x86-64 live support.
 
-Sections are added as Phase 1D work is run. This revision records the baseline capacity sweep (section 1) and the corrected capacity sweep with its analysis (section 2).
+Sections are added as Phase 1D work is run. This revision records the baseline capacity sweep (section 1), the corrected capacity sweep with its analysis (section 2), the lab checks of the merged workstreams (section 3) and the portable, CI and loopback results of the delivery integration and of the lab harness's delivery steps (section 4). No live run with delivery is recorded yet.
 
 ## 1. Baseline delivery-capacity sweep at `422ac47` (defective adaptive search)
 
@@ -322,3 +322,57 @@ This is consistent with the consumer-bound JSON sweeps at about 8,000 to 10,000 
 - `SHA256SUMS.lab-originals` for the lab originals.
 
 The full campaign and build logs remain in the lab run directory `20261208T181407Z-8f9ac00`. The nine files copied here unchanged (all except the fuzz tails and the digest files) were checked against `SHA256SUMS.lab-originals`.
+
+## 4. Delivery integration: portable, CI and loopback results
+
+**Status:** PASS for every check below. These are portable tests on the Mac, compile-and-test jobs in CI on Linux x86-64, and loopback tests with real processes over TLS. None of them loads a BPF program: the events are mock fixtures, and in the harness's library test the mock collector stands in for the Linux loader. They are not live lab validation, which is still to run ([linux-validation.md](../../operations/linux-validation.md) section 11.9).
+
+### 4.1 Portable tests on the Mac
+
+- **Code.** `c303dc5` (the working tree also held this revision's documentation and a comment-only change in `transport/include/agentforge/sensor/transport/connection.hpp`).
+- **When.** 2026-12-17.
+- **Host.** Apple M2, macOS 26.5.1; Apple clang 17.0.0; the `dev` preset (Debug, no sanitizers; the sanitizer jobs run in CI and in the lab).
+- **Command.** `cmake --build build/dev --parallel 2`, then `ctest --preset dev --output-on-failure`.
+- **Result.** 793 of 793 passed, exit 0, 78.5 s.
+
+They include the loopback tests (`forge_sensor_loopback_tests`: collector, sender and receiver over TLS 1.3 with mutual authentication on 127.0.0.1), the process-level crash test (`forge_sensor_collector_crash_test`: the receiver killed between storing a batch and acknowledging it, and the collector killed with SIGKILL) and the harness library test below.
+
+### 4.2 CI on Linux x86-64
+
+| Run | Head | Result |
+| --- | --- | --- |
+| 48180186800 | `51d2496` (collector composition and crash tests) | 13 of 13 jobs passed |
+| 48183418471 | `e502575` (the loader's delivery mode) | 12 of 13: the job *Native eBPF compile (x86-64, compile-only)* failed in its clang-tidy step on `forge_sensor_smoke.cpp` (`bugprone-unchecked-optional-access`, and a cognitive complexity of 43 in `collect`). Fixed in `b5a1350` |
+
+The commits after `e502575` have not been pushed yet. CI on the final head is recorded with the pull request.
+
+### 4.3 The lab harness's library test
+
+`forge_sensor_lab_delivery_lib_test` (`native/forge-sensor/tests/lab/delivery-lib.test.sh`) runs the harness's delivery steps (`delivery-lib.sh`: run PKI, test receiver, configuration 1.3, export, reconciliation with `delivery-check.jq`, cleanup) with `forge-sensor-mock-collector` in the loader's place, and judges the results with the same checker (`forge-sensor-lab-check`) the lab runs use.
+
+- **When.** 2026-12-17, on the Mac, code `c303dc5`.
+- **Command.** `ctest --preset dev -R forge_sensor_lab_delivery_lib_test -V`.
+- **Result.** Passed in 23.2 s. In the previous session the test also passed four of four repetitions, and once under the Mac's bash 3.2.
+
+| Scenario | What it does | Result of this run |
+| --- | --- | --- |
+| A | A whole run: receiver up throughout | 16 check lines, 280 events reconciled; the keys, the spool and the receiver's log removed and the reports kept; every damaged input fails its check |
+| B | Receiver outage: the receiver exits at its crash point after storing the first batch, before its ACK, and comes back | The stream is whole: 10 connection attempts, 1 completed session |
+| C | Collector killed with SIGKILL, then restarted on the same spool | Killed run (epoch 1) contiguous without `sensor_stop`; restarted run (epoch 2) whole. See 4.4 |
+| D | `delivery_facts` on a loader summary | Reads it |
+| E | A failed export | The keys are removed, the stores kept, the report fails |
+| F | Spool full: a 16 KiB spool, the receiver down while the collector holds its pipeline open, then back | Last sequence 290; spool loss 266, marked by the spool's markers 19..22 and 23..284 and counted exactly; the run fails the no-loss expectation, and every damaged account fails a spool check |
+| G | Spool still full at shutdown | The stream is accounted for to its last sequence (283; spool loss 265); the stop record was dropped and a spool marker covers sequence 283. See 4.4 |
+
+Earlier runs in the previous session, whose output was not kept, gave different counts for B (13 connection attempts), C and F (last sequence 289 and spool loss 264, with the recovery at the first heartbeat). The counts depend on timing; the checks do not.
+
+### 4.4 Findings
+
+- **The stop record with a full spool (DC-SEN-036, new).** Scenario G shows that `sensor_stop`'s loss is a snapshot taken when the producer stops, before the pipeline queue drains to the spool: records dropped at the full spool after it are covered by the spool's markers but not counted in `sensor_stop`. With the spool still full when the stream ends, `sensor_stop` itself can be dropped; the spool's closing marker covers it, so the loss is marked, not silent, but the stream ends without a stop record, as after a crash. A fix changes loss handling or reporting, and needs Daniel's decision at the Phase 1D boundary.
+- **The mock replay outruns its queue.** In scenario C the killed run's stream holds 15,360 loss-marked sequences (pipeline stage, reason `pipeline_loss`, in 19 markers). The mock collector replays its fixture unpaced, faster than the pipeline queue drains. Every one of these losses is marked and counted; this is a property of the test tool, not a measurement of the collector's capacity (DC-SEN-023).
+
+### 4.5 Not covered here
+
+- Live hooks, the Linux loader's delivery mode at run time, and every lab scenario of section 11.9 of the lab guide (end-to-end, signal, restart, receiver outage, spool full, file and network delivery).
+- The size of the crash loss window (DC-SEN-035) and the delivery capacity (DC-SEN-023).
+- A Linux build of this code in the lab, with sanitizers and fuzzing, at the final head (planned).
