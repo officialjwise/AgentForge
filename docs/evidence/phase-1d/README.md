@@ -343,8 +343,9 @@ They include the loopback tests (`forge_sensor_loopback_tests`: collector, sende
 | --- | --- | --- |
 | 48180186800 | `51d2496` (collector composition and crash tests) | 13 of 13 jobs passed |
 | 48183418471 | `e502575` (the loader's delivery mode) | 12 of 13: the job *Native eBPF compile (x86-64, compile-only)* failed in its clang-tidy step on `forge_sensor_smoke.cpp` (`bugprone-unchecked-optional-access`, and a cognitive complexity of 43 in `collect`). Fixed in `b5a1350` |
+| 50065906365 | `a9d6f14` (the records of the harness's delivery runs) | 12 of 13: in the ASan job, `SenderTest.DuplicateAckWithDurableTrueSettles` read the ACK counters after waiting only for the spool record to settle; the sender publishes those counters just after settling (by design), so the test raced. Three tests had the pattern; they now wait for the counters (sender code unchanged). After the fix the sender tests passed 80 repeated runs on the Mac under CPU load |
 
-The commits after `e502575` have not been pushed yet. CI on the final head is recorded with the pull request.
+CI on the final head is recorded with the pull request.
 
 ### 4.3 The lab harness's library test
 

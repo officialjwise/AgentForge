@@ -455,7 +455,8 @@ TEST_F(SenderTest, HappyPathTrimsDurablyAcknowledgedBatchesAndPicksUpNewOnes) {
   ASSERT_TRUE(received.has_value());
   EXPECT_EQ(received->payload, later.payload);
   receiver().ack(received->batch.batch_id);
-  EXPECT_TRUE(eventually([&] { return pending() == 0; }));
+  // The sender settles the record before it publishes the ACK's counters: wait for both.
+  ASSERT_TRUE(eventually([&] { return pending() == 0 && status().durable_acks == 4; }));
 
   const auto current = status();
   EXPECT_EQ(current.state, SenderState::streaming);
@@ -504,9 +505,10 @@ TEST_F(SenderTest, DuplicateAckWithDurableTrueSettles) {
   const auto received = receiver().batch();
   ASSERT_TRUE(received.has_value());
   receiver().ack(received->batch.batch_id, AckStatus::duplicate, true);
-  EXPECT_TRUE(eventually([&] { return pending() == 0; }));
+  // The sender settles the record before it publishes the ACK's counters: wait for the counters.
+  ASSERT_TRUE(eventually([&] { return status().durable_acks == 1; }));
+  EXPECT_EQ(pending(), 0U);
   EXPECT_EQ(status().duplicates, 1U);
-  EXPECT_EQ(status().durable_acks, 1U);
 }
 
 TEST_F(SenderTest, ResumeSettlesCoveredBatchesAndResendsTheRestWithIdenticalBytes) {
@@ -895,8 +897,9 @@ TEST_F(SenderTest, UnreadableFrameWhileStreamingSendsAnErrorAndReconnects) {
   ASSERT_TRUE(resent.has_value());
   EXPECT_EQ(resent->payload, stored[0].payload);
   receiver().ack(resent->batch.batch_id);
-  EXPECT_TRUE(eventually([&] { return pending() == 0; }));
-  EXPECT_EQ(status().durable_acks, 1U);
+  // The sender settles the record before it publishes the ACK's counters: wait for the counters.
+  ASSERT_TRUE(eventually([&] { return status().durable_acks == 1; }));
+  EXPECT_EQ(pending(), 0U);
 }
 
 TEST_F(SenderTest, StopWaitsForOutstandingAcksUntilTheDeadlineAndKeepsTheRest) {
