@@ -34,9 +34,14 @@ inline BootId test_boot_id() {
   return BootId::parse("0f1e2d3c-4b5a-4978-8796-a5b4c3d2e1f0").value_or(BootId{});
 }
 
+/// The stream nonce of the test streams (DC-SEN-034): bytes c0 to cf.
+inline transport::RandomId test_nonce() {
+  return transport::RandomId::parse("c0c1c2c3c4c5c6c7c8c9cacbcccdcecf").value();
+}
+
 inline transport::StreamIdentity test_stream(std::uint64_t epoch = 1,
                                              std::string collector = std::string(kCollector)) {
-  return transport::StreamIdentity{std::move(collector), test_boot_id(), epoch};
+  return transport::StreamIdentity{std::move(collector), test_boot_id(), epoch, test_nonce()};
 }
 
 /// A batch with one event for each sequence number in [first, last]; each event carries `pad`
@@ -70,6 +75,7 @@ inline transport::HelloV1 make_hello(const transport::StreamIdentity& stream) {
   hello.collector_id = stream.collector_id;
   hello.boot_id = stream.boot_id;
   hello.stream_epoch = stream.stream_epoch;
+  hello.stream_nonce = stream.stream_nonce;
   return hello;
 }
 

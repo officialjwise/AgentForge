@@ -200,7 +200,9 @@ namespace transport = agentforge::sensor::transport;
 transport::StreamIdentity seed_stream() {
   return transport::StreamIdentity{
       "synthetic-collector-0001",
-      sensor::BootId::parse("00000000-0000-4000-8000-000000000001").value_or(sensor::BootId{}), 1};
+      sensor::BootId::parse("00000000-0000-4000-8000-000000000001").value_or(sensor::BootId{}), 1,
+      // An all-zero stream nonce (DC-SEN-034), so the seeds stay byte-identical across runs.
+      transport::RandomId{}};
 }
 
 transport::RandomId seed_id(std::uint8_t seed) {
