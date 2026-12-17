@@ -355,7 +355,8 @@ std::map<std::string, spool::Bytes> copy_of(MemoryFileSystem& file_system,
     return files;
   }
   for (const std::string& name : names.value()) {
-    const std::string path = directory + "/" + name;
+    std::string path = directory;
+    path.append("/").append(name);
     if (const auto status = file_system.status(path); status && status.value().is_directory) {
       for (auto& [inner, bytes] : copy_of(file_system, path)) {
         files.emplace(inner, std::move(bytes));

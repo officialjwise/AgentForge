@@ -482,6 +482,7 @@ TEST(SpoolSink, TheLargestFinalRecordsFitTheTerminalReserve) {
   while (sink.counters().batches_dropped == 0) {
     ASSERT_LT(sequence, 10'000U);
     std::vector<NormalizedEvent> events;
+    events.reserve(8);
     for (int index = 0; index < 8; ++index) {
       events.push_back(stamped(test_event(1, 1, test_boot(1), 200)));
     }
