@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-08 (planning amendment for platform administration and managed cloud execution recorded as Planned rows only, DEC-PAM-01 to DEC-PAM-44, [PR #14](https://github.com/officialjwise/AgentForge/pull/14) merged as `aa60b71`; Phase 1C: file and TCP metadata accepted as Verified within the lab scope, DEC-1C-30; [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
+| Last updated | 2026-12-17 (Phase 1D boundary: decisions implemented on the branch, final candidate `f26a472` checked in CI and the lab, PR #17 not merged. Earlier, 2026-12-08: planning amendment for platform administration and managed cloud execution recorded as Planned rows only, DEC-PAM-01 to DEC-PAM-44, [PR #14](https://github.com/officialjwise/AgentForge/pull/14) merged as `aa60b71`; Phase 1C: file and TCP metadata accepted as Verified within the lab scope, DEC-1C-30; [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
 | Status vocabulary | Planned, In progress, Implemented, Verified, Blocked ([SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records)) |
 | Related | [current.md](current.md), [roadmap.md](roadmap.md), [traceability matrix](../traceability/matrix.md) |
 
@@ -80,7 +80,7 @@ Everything in this table merged into `main` through [PR #11](https://github.com/
 
 ## 1E. In progress in Phase 1D
 
-On branch `feat/forgesensor-transport-spool` ([PR #17](https://github.com/officialjwise/AgentForge/pull/17), draft); nothing here is merged. Checks: 793 portable tests on the Mac at `c303dc5`; 13 of 13 CI jobs at `51d2496` (Linux x86-64 with GCC 13 and Clang 18, ASan and UBSan, TSan, 60 s fuzz smoke); lab checks of the merged workstreams at `8f9ac00` ([evidence](../evidence/phase-1d/README.md) section 3). No live run with delivery yet.
+On branch `feat/forgesensor-transport-spool` ([PR #17](https://github.com/officialjwise/AgentForge/pull/17), draft); nothing here is merged. Checks on the final code candidate: 808 portable tests on the Mac (code of `515b078`); 13 of 13 CI jobs at `f26a472` (run 50106688299: Linux x86-64 with GCC 13 and Clang 18, ASan and UBSan, TSan, 60 s fuzz smoke); non-root lab checks at `f26a472`: 830/830 tests, ASan 830/830, TSan 818/818, fuzz replay 820/820, clean campaigns ([evidence](../evidence/phase-1d/README.md) section 8; [readiness report](phase-1d-readiness.md)). No live run with delivery yet.
 
 | Item | Location | Status | Verification | Notes |
 |---|---|---|---|---|

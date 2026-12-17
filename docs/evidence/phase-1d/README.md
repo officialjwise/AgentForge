@@ -466,3 +466,94 @@ The test helper's hellos also left their nonce at its default; the test streams 
 ### 6.5 Files
 
 `lab-runs/checks-917a130-build-failure/` holds the run's `env.txt`, `status.txt`, Linux build and ctest logs and benchmark files, with `SHA256SUMS` and `SHA256SUMS.lab-originals`; the seven files were checked against the lab originals. The benchmarks are from code that did not pass its build and are kept only as a record of the run.
+
+## 7. Checks at `6f1995e` (lab, non-root) and the ThreadSanitizer report in OpenSSL
+
+**Status:** FAIL in one check (ThreadSanitizer, one test); PASS in every other. Compile-and-test and fuzzing checks on Linux, not live kernel validation.
+
+### 7.1 What ran
+
+- **Commit.** `6f1995e544dd92e92239c3589823fb5d1b4b8957` (section 6.3), in the lab's clean detached checkout; the same script and conditions as section 5.
+- **When.** 2026-12-17 16:33:56 to 16:55:37 UTC. Ended with `checkout unchanged`.
+
+| Check | Result |
+| --- | --- |
+| Linux build and tests (GCC 13) | 830/830 passed |
+| AddressSanitizer and UBSan | 830/830 passed |
+| ThreadSanitizer | **817/818**: `Receiver.ServesSeveralCollectorsAtOnce` failed with a data race report (section 6.4) |
+| Fuzz targets: build and corpus replay | 820/820 passed |
+| Fuzz campaigns, 60 s per harness | 0 crashes, 0 artifacts |
+| Microbenchmarks; spool benchmark smoke | Ran, exit 0 |
+
+The test count rose from 815 to 830 between `6821463` and `6f1995e`: the boundary changes added tests (section 6.1).
+
+| Harness | Executions | Executions/s | New units | Peak RSS (MB) |
+| --- | --- | --- | --- | --- |
+| `raw_event_parser` | 759,121 | 12,444 | 797 | 439 |
+| `config_loader` | 153,213 | 2,511 | 3,699 | 509 |
+| `fixture_loader` | 190,742 | 3,126 | 5,239 | 519 |
+| `frame_decoder` | 313,499 | 5,139 | 436 | 434 |
+| `protocol_message` | 435,508 | 7,139 | 6,968 | 511 |
+| `spool_segment` | 106,122 | 1,739 | 332 | 478 |
+
+### 7.2 Microbenchmarks vary with the host
+
+Median `real_time` in nanoseconds, the same extraction for three runs on the same lab. None of the commits between them changes these code paths.
+
+| Benchmark (Release / Debug) | `8f9ac00` | `6821463` | `6f1995e` |
+| --- | --- | --- | --- |
+| `BM_ParseFileOpen` | 343 / 1,182 | 230 / 1,012 | 133 / 584 |
+| `BM_ParseAndNormalize` | 736 / 8,496 | 587 / 7,345 | 331 / 4,255 |
+| `BM_FileOpenToJson` | 6,315 / 56,024 | 3,867 / 46,496 | 2,242 / 27,757 |
+
+The same code measured up to about 2.6 times faster in one run than in another. The guest's load average was below 1.1 in all three, so the cause is outside the guest: the Mac's power state and other work, which these runs did not record. This is why the [capacity methodology](../../operations/capacity-evaluation-methodology.md) requires a quiet host, recorded power state and repetitions. A single run's benchmark is not a performance figure.
+
+### 7.3 Reproducing the TSan report, and its fix
+
+Commands and logs: `lab-runs/tsan-openssl-first-use/` (`COMMANDS.txt`, digests checked against the lab originals).
+
+| Code | How | Result |
+| --- | --- | --- |
+| `6f1995e` | 200 repetitions in one process (`--gtest_repeat`) | 200 passed. Only the first repetition is the process's first use of OpenSSL's generator |
+| `6f1995e` | 200 separate processes | **17 of 200** reported the race and exited 66 |
+| `f26a472` (warm-up in `Receiver::create`, `3046495`) | 1,000 separate processes | 0 of 1,000 |
+
+This shows that drawing once before the sessions start removes the report in this test. It does not show whether the reported race is real inside OpenSSL, nor that no other first-use path exists. The other OpenSSL users run their first draw on one thread: the collector draws its nonce at start, and the spool draws at open.
+
+### 7.4 Files
+
+`lab-runs/checks-6f1995e/`, with the same files as section 3.5, checked against `SHA256SUMS.lab-originals`; the full logs remain in the lab run directory `20261217T163356Z-6f1995e`. `lab-runs/tsan-openssl-first-use/`, as above.
+
+
+## 8. Final candidate: checks at `f26a472` (lab, non-root)
+
+**Status:** PASS in every check. Compile-and-test and fuzzing checks on Linux, not live kernel validation: no hook was loaded and no privileged command ran.
+
+### 8.1 What ran
+
+- **Commit.** `f26a47280c7fc02766760be741e55100b6a56c37`, in the lab's clean detached checkout; the same script and conditions as section 5, with one build job. Its native code is identical to `515b078`: the commits after it change documentation and evidence only.
+- **When.** 2026-12-17 16:59:19 to 17:11:35 UTC. Ended with `checkout unchanged`. The build directories are incremental: they were reused from the runs at `6f1995e` and earlier, and CMake rebuilt what changed.
+
+| Check | Result |
+| --- | --- |
+| Linux build and tests (GCC 13) | 830/830 passed |
+| AddressSanitizer and UBSan | 830/830 passed |
+| ThreadSanitizer | 818/818 passed, including `Receiver.ServesSeveralCollectorsAtOnce` (section 7.3) |
+| Fuzz targets: build and corpus replay | 820/820 passed |
+| Fuzz campaigns, 60 s per harness | 0 crashes, leaks, timeouts or out-of-memory artifacts |
+| Microbenchmarks; spool benchmark smoke | Ran, exit 0 |
+
+| Harness | Executions | Executions/s | New units | Peak RSS (MB) |
+| --- | --- | --- | --- | --- |
+| `raw_event_parser` | 777,613 | 12,747 | 715 | 438 |
+| `config_loader` | 157,340 | 2,579 | 3,788 | 509 |
+| `fixture_loader` | 177,863 | 2,915 | 4,810 | 512 |
+| `frame_decoder` | 354,806 | 5,816 | 365 | 413 |
+| `protocol_message` | 486,476 | 7,975 | 7,445 | 522 |
+| `spool_segment` | 108,554 | 1,779 | 375 | 478 |
+
+Microbenchmark medians in nanoseconds, Release / Debug: `BM_ParseFileOpen` 138 / 593, `BM_ParseAndNormalize` 336 / 4,371, `BM_FileOpenToJson` 2,555 / 27,496. They are close to the `6f1995e` run and carry the same caveat (section 7.2): a single run is not a performance figure.
+
+### 8.2 Files
+
+`lab-runs/checks-f26a472/`, with the same files as section 3.5, checked against `SHA256SUMS.lab-originals`; the full logs remain in the lab run directory `20261217T165919Z-f26a472`.

@@ -68,8 +68,12 @@ Added
   - tests that acknowledged coverage survives a receiver crash and never exceeds what was
     submitted (DC-SEN-027, conditionally approved).
 - Records: the configuration 1.3 defaults review, the post-integration capacity evaluation
-  methodology, research traceability, the Dependabot `semver` review, evidence sections 5 and 6
-  (lab checks at `6821463`; the build failure the lab caught at `917a130`, fixed in `6f1995e`).
+  methodology, research traceability, the Dependabot `semver` review, evidence sections 5 to 8
+  (lab checks at `6821463`; the build failure the lab caught at `917a130`, fixed in `6f1995e`;
+  the checks at `6f1995e` and a ThreadSanitizer report on concurrent first use of OpenSSL's
+  generator, fixed in `3046495` by one draw in `Receiver::create`; the final candidate `f26a472`,
+  all lab checks passed and 13 of 13 CI jobs), the Phase 1D readiness report and the boundary
+  handoff.
 - ADR-0023 with its implementation record; the spool review
   (`docs/security/reviews/forgesensor-spool-1d.md`, findings S-1 to S-8, proposals P-1 to P-3 for
   the owner); threat model 1.1 section 10F; register 0.11 with DC-SEN-024 to DC-SEN-036.
