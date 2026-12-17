@@ -13,21 +13,29 @@
 #include "agentforge/sensor/result.hpp"
 #include "agentforge/sensor/spool/file_system.hpp"
 
-/// Spool on-disk format version 1.0 (native/forge-sensor/spool/FORMAT.md; ADR-0023 decision 6).
+/// Spool on-disk format (native/forge-sensor/spool/FORMAT.md; ADR-0023 decision 6): segments
+/// version 2.0, the counter and commit state version 1.0.
 ///
 /// Pure functions: building and parsing segment headers, record frames and record bodies, and
 /// sealing and opening records with AES-256-GCM (or, in the test-only unencrypted mode, a SHA-256
 /// checksum). Every multi-byte integer is big-endian. Parsers bound every length before allocating.
 namespace agentforge::sensor::spool {
 
-inline constexpr std::uint16_t kFormatMajor = 1;
-inline constexpr std::uint16_t kFormatMinor = 0;
+/// Segment format. Version 2.0 adds the stream nonce to every record body (DC-SEN-034); a segment
+/// of another major version makes open fail, and is left as it is.
+inline constexpr std::uint16_t kSegmentMajor = 2;
+inline constexpr std::uint16_t kSegmentMinor = 0;
+/// Format of the counter and commit state files, unchanged by segment version 2.0.
+inline constexpr std::uint16_t kStateFileMajor = 1;
+inline constexpr std::uint16_t kStateFileMinor = 0;
 
 inline constexpr std::size_t kKeyBytes = 32;
 inline constexpr std::size_t kKeyIdBytes = 16;
 /// Random bytes in each encrypted segment's header, the salt of its key derivation.
 inline constexpr std::size_t kSegmentSaltBytes = 32;
 inline constexpr std::size_t kRecordIdBytes = 16;
+/// The stream nonce of a record (DC-SEN-034): 128 random bits the collector draws once per run.
+inline constexpr std::size_t kStreamNonceBytes = 16;
 inline constexpr std::size_t kNonceBytes = 12;
 inline constexpr std::size_t kGcmTagBytes = 16;
 inline constexpr std::size_t kChecksumBytes = 32;
@@ -39,7 +47,7 @@ inline constexpr std::size_t kMaxSegmentHeaderBytes =
 /// The record frame's length prefix and record index.
 inline constexpr std::size_t kRecordPrefixBytes = 12;
 /// Fixed bytes of a record body before its payload.
-inline constexpr std::size_t kRecordBodyFixedBytes = 80;
+inline constexpr std::size_t kRecordBodyFixedBytes = 96;
 /// Absolute bound on a record payload, whatever the configuration says.
 inline constexpr std::size_t kMaxRecordPayloadBytes = std::size_t{16} * 1024 * 1024;
 
@@ -57,7 +65,7 @@ enum class RecordKind : std::uint8_t {
   loss_marker = 2,
 };
 
-/// Why records were not spooled. Version 1.0 has one reason.
+/// Why records were not spooled. Version 2.0 has one reason.
 enum class LossReason : std::uint8_t {
   none = 0,
   spool_budget = 1,
@@ -72,6 +80,8 @@ struct RecordMeta {
   RecordId id;
   BootId boot_id;
   std::uint64_t stream_epoch{0};
+  /// With collector_id, boot_id and stream_epoch, the stream's identity.
+  std::array<std::uint8_t, kStreamNonceBytes> stream_nonce{};
   /// Sequence range of the events of a batch, or of the events a loss marker reports as lost.
   std::uint64_t first_sequence{0};
   std::uint64_t last_sequence{0};
@@ -86,8 +96,8 @@ struct RecordMeta {
 };
 
 struct SegmentHeader {
-  std::uint16_t major{kFormatMajor};
-  std::uint16_t minor{kFormatMinor};
+  std::uint16_t major{kSegmentMajor};
+  std::uint16_t minor{kSegmentMinor};
   bool encrypted{true};
   std::uint32_t segment_id{0};
   std::uint64_t stream_epoch{0};
@@ -133,6 +143,8 @@ enum class HeaderParseError : std::uint8_t {
   truncated,
   bad_magic,
   newer_major,
+  /// A segment of an earlier major version (1.0, written by a pre-release build): never read.
+  older_major,
   bad_flags,
   bad_collector_id,
 };
@@ -191,7 +203,7 @@ struct OpenedRecord {
 enum class OpenError : std::uint8_t {
   /// Tag or checksum mismatch, wrong key or a modified header.
   unauthenticated,
-  /// Authenticated, but the body is not a valid version 1 record body.
+  /// Authenticated, but the body is not a valid version 2 record body.
   malformed_body,
   /// Encrypted segment without a key.
   no_key,

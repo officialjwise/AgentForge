@@ -55,6 +55,7 @@ namespace fs = std::filesystem;
 namespace dev_pki = tls::dev_pki;
 using transport::ConnectionErrorCode;
 using transport::ProtocolErrorCode;
+using transport::RandomId;
 using transport::StreamIdentity;
 
 constexpr std::string_view kCollector = "loop-collector-1";
@@ -109,7 +110,8 @@ dev_pki::Pair negative(std::string_view name) {
 
 StreamIdentity stream_of(std::string_view collector) {
   return StreamIdentity{std::string(collector),
-                        BootId::parse("6f1e2d3c-4b5a-4968-8776-655443322110").value(), 1};
+                        BootId::parse("6f1e2d3c-4b5a-4968-8776-655443322110").value(), 1,
+                        RandomId::parse("0123456789abcdef0123456789abcdef").value()};
 }
 
 /// A batch as the composition spools it: the encoded BATCH payload under its batch ID.
@@ -208,6 +210,7 @@ class Loopback : public ::testing::Test {
     input.batch_id = batch.id;
     input.boot_id = stream_of(kCollector).boot_id;
     input.stream_epoch = stream_of(kCollector).stream_epoch;
+    input.stream_nonce = stream_of(kCollector).stream_nonce.bytes;
     input.first_sequence = batch.first;
     input.last_sequence = batch.last;
     input.event_count = batch.events;
@@ -679,7 +682,8 @@ TEST_F(Loopback, ACollectorRunReachesTheReceiverWholeOverTls) {
 
   stop_receiver();
   EXPECT_FALSE(run_failed());
-  const StreamIdentity stream{std::string(kCollector), snapshot.boot_id, snapshot.stream_epoch};
+  const StreamIdentity stream{std::string(kCollector), snapshot.boot_id, snapshot.stream_epoch,
+                              runtime.stream_nonce()};
   EXPECT_EQ(receiver().store().highest_contiguous(stream), snapshot.last_sequence)
       << "every sequence number of the run is durable at the receiver";
 }

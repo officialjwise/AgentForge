@@ -284,6 +284,7 @@ Json summary_of(const sensor::collector::DeliveryRuntime& runtime,
   summary["collector_id"] = collector_id;
   summary["boot_id"] = snapshot.boot_id.to_string();
   summary["stream_epoch"] = snapshot.stream_epoch;
+  summary["stream_nonce"] = runtime.stream_nonce().to_hex();
   summary["last_sequence"] =
       snapshot.last_sequence.has_value() ? Json(*snapshot.last_sequence) : Json();
   summary["drained"] = drained;

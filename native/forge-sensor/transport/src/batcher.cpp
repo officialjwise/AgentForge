@@ -30,6 +30,7 @@ std::size_t batch_overhead_bytes(const StreamIdentity& stream) {
   writer.string("collector_id", stream.collector_id);
   writer.string("boot_id", stream.boot_id.to_string());
   writer.decimal("stream_epoch", kMaxU64);
+  writer.string("stream_nonce", std::string(32, 'f'));
   writer.decimal("first_sequence", kMaxU64);
   writer.decimal("last_sequence", kMaxU64);
   writer.integer("count", kWidestCount);

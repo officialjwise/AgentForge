@@ -39,9 +39,10 @@ bool session_failure(sender::SessionEnd end) noexcept {
   }
 }
 
-transport::StreamIdentity identity_of(const NormalizedEvent& event) {
+transport::StreamIdentity identity_of(const NormalizedEvent& event,
+                                      const transport::RandomId& stream_nonce) {
   return transport::StreamIdentity{event.event.collector_id, event.event.boot_id,
-                                   event.event.stream_epoch};
+                                   event.event.stream_epoch, stream_nonce};
 }
 
 bool same_stream(const NormalizedEvent& event, const transport::StreamIdentity& identity) noexcept {
@@ -148,7 +149,7 @@ Result<SinkAck> LiveStreamSink::submit(std::span<const NormalizedEvent> events) 
     // the last stream reported finds every change for a few field comparisons per event.
     for (const NormalizedEvent& event : events) {
       if (!last_.has_value() || !same_stream(event, *last_)) {
-        observe_locked(identity_of(event));
+        observe_locked(identity_of(event, stream_nonce_));
       }
     }
   } catch (const std::exception&) {
@@ -163,8 +164,8 @@ Result<void> LiveStreamSink::end_stream(const StreamKey& stream, std::uint64_t l
   if (last_sequence > 0) {
     try {
       const std::lock_guard lock(mutex_);
-      observe_locked(
-          transport::StreamIdentity{stream.collector_id, stream.boot_id, stream.stream_epoch});
+      observe_locked(transport::StreamIdentity{stream.collector_id, stream.boot_id,
+                                               stream.stream_epoch, stream_nonce_});
     } catch (const std::exception&) {
       return Result<void>::failure(Error{ErrorCode::internal_error, "out of memory"});
     }
@@ -241,7 +242,7 @@ DeliveryRuntime::DeliveryRuntime(ConstructionKey /*key*/,
       random_(random),
       sender_options_(std::move(sender_options)),
       options_(std::move(options)),
-      live_sink_(output_->sink()) {}
+      live_sink_(output_->sink(), output_->stream_nonce()) {}
 
 DeliveryRuntime::~DeliveryRuntime() { stop(); }
 
@@ -261,7 +262,7 @@ Result<PipelineOptions> DeliveryRuntime::pipeline_options(PipelineOptions base) 
   }
   try {
     transport::StreamIdentity first{options.value().collector_id, clock_.boot_id(),
-                                    options.value().initial_stream_epoch};
+                                    options.value().initial_stream_epoch, output_->stream_nonce()};
     auto created = sender::Sender::create(sender_options_, output_->spool(), connector_, clock_,
                                           random_, std::move(first));
     if (!created.has_value()) {

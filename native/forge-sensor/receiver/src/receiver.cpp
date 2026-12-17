@@ -83,6 +83,7 @@ Json sessions_json(const ReceiverCounters& counters, std::size_t active) {
   object["refused_busy"] = counters.sessions_refused_busy.load();
   object["started"] = counters.sessions_started.load();
   object["established"] = counters.sessions_established.load();
+  object["epoch_reused"] = counters.sessions_epoch_reused.load();
   object["active"] = active;
   object["hello_timeouts"] = counters.hello_timeouts.load();
   object["connection_failures"] = counters.connection_failures.load();

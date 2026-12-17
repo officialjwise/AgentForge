@@ -1176,6 +1176,7 @@ json delivery_json(const collector::DeliveryRuntime& runtime, const HealthSnapsh
   return {{"stream",
            {{"boot_id", snapshot.boot_id.to_string()},
             {"stream_epoch", snapshot.stream_epoch},
+            {"stream_nonce", runtime.stream_nonce().to_hex()},
             {"last_sequence", optional_json(snapshot.last_sequence)}}},
           {"drained", drained},
           {"sender",

@@ -36,16 +36,18 @@ class DeliveryOutput {
   };
 
  public:
-  /// Opens the stream epoch store, then the spool, in config.spool->directory, and creates the
-  /// sink. Fails with invalid_argument when the configuration has no delivery output, and with the
-  /// store's, spool's or sink's error. The file system, clock and identifier source must outlive
-  /// the output; the clock should be the pipeline's.
+  /// Opens the stream epoch store, then the spool, in config.spool->directory, draws the run's
+  /// stream nonce (DC-SEN-034: 128 bits from OpenSSL's RAND_bytes; every stream of this run carries
+  /// it) and creates the sink. Fails with invalid_argument when the configuration has no delivery
+  /// output, and with the store's, spool's or sink's error, or with internal_error when the random
+  /// generator fails. The file system, clock and identifier source must outlive the output; the
+  /// clock should be the pipeline's.
   [[nodiscard]] static Result<std::unique_ptr<DeliveryOutput>> open(
       const SensorConfig& config, spool::SpoolFileSystem& file_system, const Clock& clock,
       transport::BatchIdSource& ids);
 
   DeliveryOutput(ConstructionKey key, std::unique_ptr<StreamEpochStore> epochs,
-                 std::unique_ptr<spool::Spool> spool);
+                 std::unique_ptr<spool::Spool> spool, transport::RandomId stream_nonce);
   DeliveryOutput(const DeliveryOutput&) = delete;
   DeliveryOutput& operator=(const DeliveryOutput&) = delete;
   DeliveryOutput(DeliveryOutput&&) = delete;
@@ -64,6 +66,8 @@ class DeliveryOutput {
   [[nodiscard]] SpoolSignal& signal() noexcept { return signal_; }
   [[nodiscard]] TransportStateBoard& transport_board() noexcept { return board_; }
   [[nodiscard]] StreamEpochStore& epochs() noexcept { return *epochs_; }
+  /// The run's stream nonce, part of the identity of every stream this output delivers.
+  [[nodiscard]] const transport::RandomId& stream_nonce() const noexcept { return stream_nonce_; }
 
   /// Wakes every waiter of the signal for good and closes the spool. Call it once, after the
   /// pipeline stopped (its final flush) and the sender stopped reading.
@@ -74,6 +78,7 @@ class DeliveryOutput {
   // provider uses the spool, the sink and the board.
   std::unique_ptr<StreamEpochStore> epochs_;
   std::unique_ptr<spool::Spool> spool_;
+  transport::RandomId stream_nonce_;
   SpoolSignal signal_;
   TransportStateBoard board_;
   std::unique_ptr<SpoolSink> sink_;

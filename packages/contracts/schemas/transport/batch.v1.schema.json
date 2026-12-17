@@ -11,6 +11,7 @@
     "collector_id",
     "boot_id",
     "stream_epoch",
+    "stream_nonce",
     "first_sequence",
     "last_sequence",
     "count",
@@ -43,6 +44,11 @@
       "description": "Stream epoch. Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "stream_nonce": {
+      "description": "128 random bits the collector draws once per run (OpenSSL RAND_bytes), as 32 lowercase hexadecimal characters. With collector_id, boot_id and stream_epoch it identifies the stream: an epoch handed out again (a state directory restored from an older copy) still names a new stream, so the receiver never answers its batches as duplicates of events it already holds (DC-SEN-034).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
     },
     "first_sequence": {
       "description": "First sequence number the batch covers (at least 1). Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",

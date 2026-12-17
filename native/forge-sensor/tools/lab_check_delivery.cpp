@@ -67,6 +67,15 @@ std::optional<std::uint64_t> delivery_number(const json& summary,
   return value->get<std::uint64_t>();
 }
 
+/// A text member of the summary's "delivery" object at `path`; empty when missing or not text.
+std::string delivery_text(const json& summary, std::initializer_list<std::string_view> path) {
+  const json* value = member(&summary, "delivery");
+  for (const std::string_view key : path) {
+    value = member(value, key);
+  }
+  return value != nullptr && value->is_string() ? value->get<std::string>() : std::string();
+}
+
 /// Every stage of a loss object other than the spool reports a decimal "0", and the spool a
 /// decimal count.
 bool zero_loss_but_spool(const json& loss) {
@@ -155,6 +164,7 @@ MarkedLoss marked_loss(const json& summary, std::string_view report_text) {
   MarkedLoss out;
   const std::string boot = summary.value("boot_id", "");
   const auto epoch = delivery_number(summary, {"stream", "stream_epoch"});
+  const std::string nonce = delivery_text(summary, {"stream", "stream_nonce"});
   const json report = json::parse(report_text, nullptr, false);
   const json* markers = member(&report, "loss_markers");
   const json* listed = member(markers, "listed");
@@ -167,7 +177,8 @@ MarkedLoss marked_loss(const json& summary, std::string_view report_text) {
   out.complete = !truncated->get<bool>();
   std::uint64_t covered = 0;
   for (const json& marker : *listed) {
-    if (text_of(marker, "boot_id") != boot || decimal_field(marker, "stream_epoch") != epoch) {
+    if (text_of(marker, "boot_id") != boot || decimal_field(marker, "stream_epoch") != epoch ||
+        text_of(marker, "stream_nonce") != nonce) {
       continue;
     }
     const auto from = decimal_field(marker, "from_sequence");

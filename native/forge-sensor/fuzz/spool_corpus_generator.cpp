@@ -144,8 +144,13 @@ Corpus generate() {
   put("bad-magic.bin", magic);
 
   auto newer_header = header(false);
-  newer_header.major = spool::kFormatMajor + 1;
+  newer_header.major = spool::kSegmentMajor + 1;
   put("newer-major.bin", segment(newer_header, {}));
+
+  // Segment format 1.0, which has no stream nonce (DC-SEN-034): refused, never read.
+  auto older_header = header(false);
+  older_header.major = spool::kSegmentMajor - 1;
+  put("older-major.bin", segment(older_header, three_records()));
 
   auto other = header(false);
   other.collector_id = "other-collector";

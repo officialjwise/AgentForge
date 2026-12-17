@@ -99,6 +99,8 @@ export interface HelloV1 {
   binary_digest: string | null;
   boot_id: string;
   stream_epoch: DecimalU64;
+  /** 128 random bits per collector run, 32 lowercase hex; part of the stream identity (DC-SEN-034). */
+  stream_nonce: string;
 }
 
 export interface ServerLimitsV1 {
@@ -135,6 +137,8 @@ export interface BatchV1 {
   collector_id: string;
   boot_id: string;
   stream_epoch: DecimalU64;
+  /** The stream's nonce, as in HELLO. */
+  stream_nonce: string;
   first_sequence: DecimalU64;
   last_sequence: DecimalU64;
   count: number;

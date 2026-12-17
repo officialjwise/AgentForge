@@ -2,7 +2,8 @@
 
 // Receiver-side sequence tracking per stream (Phase 1D; consumed by Phase 2B ingestion).
 //
-// A stream is (collector_id, boot_id, stream_epoch). For each stream the tracker holds the
+// A stream is (collector_id, boot_id, stream_epoch, stream_nonce). For each stream the tracker
+// holds the
 // highest contiguous sequence covered from 1 and a bounded set of disjoint ranges received out of
 // order. A batch covers [first_sequence, last_sequence]; it is classified as:
 //   duplicate: every number in the range is already held (a resend; 100% recognized);
@@ -45,7 +46,8 @@ class StreamTracker {
  public:
   /// Identifier of the persisted state format.
   static constexpr std::string_view kStateFormat = "agentforge.sensor.receiver_stream_state";
-  static constexpr std::uint32_t kStateVersion = 1;
+  /// Version 2 adds stream_nonce to each stream (DC-SEN-034); version 1 is refused.
+  static constexpr std::uint32_t kStateVersion = 2;
 
   /// Fails with malformed_message when a bound is zero or above 1,000,000.
   [[nodiscard]] static Result<StreamTracker, ProtocolError> create(StreamTrackerOptions options);
@@ -64,6 +66,11 @@ class StreamTracker {
   [[nodiscard]] std::optional<std::uint64_t> highest_contiguous(const StreamIdentity& stream) const;
   /// Out-of-order ranges held for `stream` (not counting the contiguous prefix).
   [[nodiscard]] std::size_t range_count(const StreamIdentity& stream) const;
+  /// Streams held with the same (collector_id, boot_id, stream_epoch) as `stream` but another
+  /// stream_nonce: a stream epoch handed out twice, for example by a collector whose state
+  /// directory was restored from an older copy (DC-SEN-034). The streams stay separate; this only
+  /// makes the reuse visible.
+  [[nodiscard]] std::size_t epoch_reuses(const StreamIdentity& stream) const;
   [[nodiscard]] std::size_t stream_count() const noexcept { return streams_.size(); }
 
   /// Deterministic JSON of the whole state (streams and ranges in ascending order).
@@ -79,6 +86,7 @@ class StreamTracker {
     std::string collector_id;
     BootId boot_id;
     std::uint64_t stream_epoch{0};
+    RandomId stream_nonce;
 
     friend auto operator<=>(const Key&, const Key&) = default;
   };

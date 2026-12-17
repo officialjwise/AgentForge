@@ -58,6 +58,7 @@ void write_message_field(JsonObjectWriter& writer, MessageType type) {
   }
   writer.string("boot_id", hello.boot_id.to_string());
   writer.decimal("stream_epoch", hello.stream_epoch);
+  writer.string("stream_nonce", hello.stream_nonce.to_hex());
   writer.finish();
   return Result<std::string, ProtocolError>::success(std::move(out));
 }
@@ -100,6 +101,7 @@ void write_message_field(JsonObjectWriter& writer, MessageType type) {
   writer.string("collector_id", batch.stream.collector_id);
   writer.string("boot_id", batch.stream.boot_id.to_string());
   writer.decimal("stream_epoch", batch.stream.stream_epoch);
+  writer.string("stream_nonce", batch.stream.stream_nonce.to_hex());
   writer.decimal("first_sequence", batch.first_sequence);
   writer.decimal("last_sequence", batch.last_sequence);
   writer.integer("count", static_cast<std::int64_t>(batch.events.size()));
@@ -313,6 +315,8 @@ void read_loss_markers(Fields& fields, const Json& markers, BatchV1& batch) {
   batch.stream.collector_id = fields.string("collector_id", valid_identifier);
   batch.stream.boot_id = boot_id_of(fields.string("boot_id", valid_boot_id));
   batch.stream.stream_epoch = fields.decimal("stream_epoch");
+  batch.stream.stream_nonce =
+      RandomId::parse(fields.string("stream_nonce", valid_random_id)).value_or(RandomId{});
   batch.first_sequence = fields.decimal("first_sequence");
   batch.last_sequence = fields.decimal("last_sequence");
   const auto count = fields.integer("count", 0, kMaxBatchEventsCeiling);
@@ -571,6 +575,8 @@ Result<HelloV1, ProtocolError> decode_hello(std::string_view payload) {
   }
   hello.boot_id = boot_id_of(fields.string("boot_id", valid_boot_id));
   hello.stream_epoch = fields.decimal("stream_epoch");
+  hello.stream_nonce =
+      RandomId::parse(fields.string("stream_nonce", valid_random_id)).value_or(RandomId{});
   fields.finish();
   if (!fields.ok()) {
     return Result<HelloV1, ProtocolError>::failure(fields.error());

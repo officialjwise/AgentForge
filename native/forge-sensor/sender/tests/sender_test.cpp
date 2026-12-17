@@ -61,8 +61,15 @@ BootId boot_of(char first_digit) {
   return BootId::parse(text).value();
 }
 
+/// The run's stream nonce in these tests (DC-SEN-034).
+RandomId run_nonce() {
+  RandomId nonce;
+  nonce.bytes.fill(0x3c);
+  return nonce;
+}
+
 StreamIdentity stream(std::uint64_t epoch, char boot_digit = '0') {
-  return StreamIdentity{kCollector, boot_of(boot_digit), epoch};
+  return StreamIdentity{kCollector, boot_of(boot_digit), epoch, run_nonce()};
 }
 
 StreamIdentity live_stream() { return stream(3); }
@@ -115,6 +122,7 @@ spool::BatchInput input_of(const Stored& stored, const spool::Bytes& bytes) {
   input.batch_id = stored.id;
   input.boot_id = stored.stream.boot_id;
   input.stream_epoch = stored.stream.stream_epoch;
+  input.stream_nonce = stored.stream.stream_nonce.bytes;
   input.first_sequence = stored.first;
   input.last_sequence = stored.last;
   input.event_count = stored.events;
@@ -1148,6 +1156,7 @@ TEST(LossBatchPayload, IsDeterministicAndDecodes) {
   meta.id.bytes = random_id(0x33).bytes;
   meta.boot_id = boot_of('5');
   meta.stream_epoch = 7;
+  meta.stream_nonce = run_nonce().bytes;
   meta.first_sequence = 41;
   meta.last_sequence = 60;
   meta.event_count = 20;
@@ -1166,7 +1175,8 @@ TEST(LossBatchPayload, IsDeterministicAndDecodes) {
   ASSERT_TRUE(decoded.has_value());
   const auto& batch = std::get<BatchV1>(decoded.value());
   EXPECT_EQ(batch.batch_id, random_id(0x33));
-  EXPECT_EQ(batch.stream, (StreamIdentity{kCollector, boot_of('5'), 7}));
+  // The loss batch names the record's whole stream, its nonce included (DC-SEN-034).
+  EXPECT_EQ(batch.stream, (StreamIdentity{kCollector, boot_of('5'), 7, run_nonce()}));
   EXPECT_EQ(batch.first_sequence, 41U);
   EXPECT_EQ(batch.last_sequence, 60U);
   EXPECT_EQ(batch.created_monotonic_ns, 123'456U);

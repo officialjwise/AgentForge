@@ -736,6 +736,11 @@ std::optional<std::uint64_t> BatchStore::highest_contiguous(
   return impl_->tracker.highest_contiguous(stream);
 }
 
+std::size_t BatchStore::epoch_reuses(const transport::StreamIdentity& stream) const {
+  const std::lock_guard lock(impl_->mutex);
+  return impl_->tracker.epoch_reuses(stream);
+}
+
 const StoreRecovery& BatchStore::recovery() const noexcept { return impl_->recovery; }
 
 StoreStats BatchStore::stats() const {

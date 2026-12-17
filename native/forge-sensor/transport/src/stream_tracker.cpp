@@ -27,6 +27,7 @@ struct LoadedStream {
   std::string collector_id;
   BootId boot_id;
   std::uint64_t stream_epoch{0};
+  RandomId stream_nonce;
   std::uint64_t contiguous{0};
   std::map<std::uint64_t, std::uint64_t> ranges;
 };
@@ -60,6 +61,8 @@ struct LoadedStream {
   stream.collector_id = fields.string("collector_id", detail::valid_identifier);
   const std::string boot = fields.string("boot_id", detail::valid_boot_id);
   stream.stream_epoch = fields.decimal("stream_epoch");
+  stream.stream_nonce =
+      RandomId::parse(fields.string("stream_nonce", detail::valid_random_id)).value_or(RandomId{});
   const auto contiguous = fields.nullable_decimal("highest_contiguous_sequence");
   const Json* ranges = fields.member("ranges");
   if (ranges != nullptr && !ranges->is_array()) {
@@ -94,7 +97,7 @@ Result<StreamTracker, ProtocolError> StreamTracker::create(StreamTrackerOptions 
 }
 
 StreamTracker::Key StreamTracker::key_of(const StreamIdentity& stream) {
-  return Key{stream.collector_id, stream.boot_id, stream.stream_epoch};
+  return Key{stream.collector_id, stream.boot_id, stream.stream_epoch, stream.stream_nonce};
 }
 
 StreamDecision StreamTracker::classify(const State* state, std::uint64_t first,
@@ -192,6 +195,22 @@ std::size_t StreamTracker::range_count(const StreamIdentity& stream) const {
   return found == streams_.end() ? 0 : found->second.ranges.size();
 }
 
+std::size_t StreamTracker::epoch_reuses(const StreamIdentity& stream) const {
+  // Keys order by (collector_id, boot_id, stream_epoch) first, so the streams that share them are
+  // one contiguous run of the map.
+  const Key lowest{stream.collector_id, stream.boot_id, stream.stream_epoch, RandomId{}};
+  std::size_t others = 0;
+  for (auto found = streams_.lower_bound(lowest);
+       found != streams_.end() && found->first.collector_id == stream.collector_id &&
+       found->first.boot_id == stream.boot_id && found->first.stream_epoch == stream.stream_epoch;
+       ++found) {
+    if (found->first.stream_nonce != stream.stream_nonce) {
+      ++others;
+    }
+  }
+  return others;
+}
+
 std::string StreamTracker::to_json() const {
   std::string out;
   sensor::detail::JsonObjectWriter root(out);
@@ -209,6 +228,7 @@ std::string StreamTracker::to_json() const {
     item.string("collector_id", key.collector_id);
     item.string("boot_id", key.boot_id.to_string());
     item.decimal("stream_epoch", key.stream_epoch);
+    item.string("stream_nonce", key.stream_nonce.to_hex());
     item.optional_decimal(
         "highest_contiguous_sequence",
         state.contiguous == 0 ? std::nullopt : std::optional<std::uint64_t>{state.contiguous});
@@ -268,7 +288,8 @@ Result<StreamTracker, ProtocolError> StreamTracker::from_json(std::string_view t
       return TrackerResult::failure(std::move(loaded).error());
     }
     LoadedStream& stream = loaded.value();
-    Key key{std::move(stream.collector_id), stream.boot_id, stream.stream_epoch};
+    Key key{std::move(stream.collector_id), stream.boot_id, stream.stream_epoch,
+            stream.stream_nonce};
     State state{stream.contiguous, std::move(stream.ranges)};
     if (!tracker.streams_.emplace(std::move(key), std::move(state)).second) {
       return TrackerResult::failure(malformed("duplicate stream"));

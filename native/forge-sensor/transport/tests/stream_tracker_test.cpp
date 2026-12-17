@@ -15,6 +15,7 @@
 namespace agentforge::sensor::transport {
 namespace {
 
+using test::id_of;
 using test::stream;
 
 constexpr std::uint64_t kMax = std::numeric_limits<std::uint64_t>::max();
@@ -161,13 +162,14 @@ TEST(StreamTracker, PersistsAndRestores) {
   const std::string saved = tracker.to_json();
   EXPECT_EQ(saved,
             std::string(
-                R"({"format":"agentforge.sensor.receiver_stream_state","version":1,"streams":[)") +
+                R"({"format":"agentforge.sensor.receiver_stream_state","version":2,"streams":[)") +
                 R"({"collector_id":"collector-01","boot_id":")" + test::kBootText +
-                R"(","stream_epoch":"1","highest_contiguous_sequence":"10","ranges":[)"
+                R"(","stream_epoch":"1","stream_nonce":")" + test::kNonceText +
+                R"(","highest_contiguous_sequence":"10","ranges":[)"
                 R"({"first_sequence":"15","last_sequence":"20"}]},)"
                 R"({"collector_id":"collector-01","boot_id":")" +
-                test::kBootText +
-                R"(","stream_epoch":"2","highest_contiguous_sequence":null,"ranges":[)"
+                test::kBootText + R"(","stream_epoch":"2","stream_nonce":")" + test::kNonceText +
+                R"(","highest_contiguous_sequence":null,"ranges":[)"
                 R"({"first_sequence":"5","last_sequence":"5"}]}]})");
   const auto restored = StreamTracker::from_json(saved, {});
   ASSERT_TRUE(restored.has_value()) << restored.error().message;
@@ -180,13 +182,50 @@ TEST(StreamTracker, PersistsAndRestores) {
   EXPECT_TRUE(StreamTracker::from_json(make().to_json(), {}).has_value());
 }
 
+// DC-SEN-034: a collector whose state directory was restored from an older copy can hand out a
+// stream epoch again. Its new run draws another stream nonce, so the receiver keeps the two streams
+// apart: nothing of the new run is answered as a duplicate of the old run's events, and the old
+// run's coverage never stands for the new run's (a HELLO_ACK would otherwise trim unsent records).
+TEST(StreamTracker, AnEpochReusedUnderAnotherNonceIsANewStream) {
+  StreamTracker tracker = make();
+  const StreamIdentity before = stream(4);
+  StreamIdentity restored = stream(4);
+  restored.stream_nonce = id_of(0x70);
+  ASSERT_EQ(deliver(tracker, before, 1, 10), kAccepted);
+  EXPECT_EQ(tracker.epoch_reuses(before), 0U);
+
+  // The new run's first HELLO_ACK reports nothing held, so nothing is trimmed unsent.
+  EXPECT_FALSE(tracker.highest_contiguous(restored).has_value());
+  EXPECT_EQ(tracker.epoch_reuses(restored), 1U) << "the reuse is visible before any batch";
+  // Its batches cover the same numbers as the old run's and are accepted, not duplicates.
+  EXPECT_EQ(tracker.check(restored, 1, 10), kAccepted);
+  ASSERT_EQ(deliver(tracker, restored, 1, 6), kAccepted);
+  EXPECT_EQ(tracker.highest_contiguous(restored), 6U);
+  EXPECT_EQ(tracker.highest_contiguous(before), 10U) << "the old stream is unchanged";
+  EXPECT_EQ(tracker.stream_count(), 2U);
+  EXPECT_EQ(tracker.epoch_reuses(before), 1U);
+  EXPECT_EQ(tracker.epoch_reuses(restored), 1U);
+  // A resend of the new run's batch is still recognized as a duplicate within its own stream.
+  EXPECT_EQ(tracker.check(restored, 1, 6), kDuplicate);
+  // Other epochs, boots and collectors are not reuses.
+  EXPECT_EQ(tracker.epoch_reuses(stream(5)), 0U);
+  EXPECT_EQ(tracker.epoch_reuses(stream(4, "collector-02")), 0U);
+
+  // Persisted and restored, the two streams stay apart.
+  const auto reloaded = StreamTracker::from_json(tracker.to_json(), {});
+  ASSERT_TRUE(reloaded.has_value()) << reloaded.error().message;
+  EXPECT_EQ(reloaded.value().highest_contiguous(before), 10U);
+  EXPECT_EQ(reloaded.value().highest_contiguous(restored), 6U);
+  EXPECT_EQ(reloaded.value().check(restored, 7, 10), kAccepted);
+}
+
 TEST(StreamTracker, LoadRejectsInvalidState) {
   const std::string head =
-      R"({"format":"agentforge.sensor.receiver_stream_state","version":1,"streams":[)";
+      R"({"format":"agentforge.sensor.receiver_stream_state","version":2,"streams":[)";
   const auto with_stream = [&head](const std::string& contiguous, const std::string& ranges) {
     return head + R"({"collector_id":"c","boot_id":")" + test::kBootText +
-           R"(","stream_epoch":"1","highest_contiguous_sequence":)" + contiguous +
-           R"(,"ranges":[)" + ranges + "]}]}";
+           R"(","stream_epoch":"1","stream_nonce":")" + test::kNonceText +
+           R"(","highest_contiguous_sequence":)" + contiguous + R"(,"ranges":[)" + ranges + "]}]}";
   };
   const auto range = [](const char* first, const char* last) {
     return std::string(R"({"first_sequence":")") + first + R"(","last_sequence":")" + last +
@@ -194,13 +233,16 @@ TEST(StreamTracker, LoadRejectsInvalidState) {
   };
   ASSERT_TRUE(StreamTracker::from_json(with_stream(R"("5")", range("7", "9")), {}).has_value());
   const std::vector<std::string> invalid{
-      "",
-      "[]",
+      "", "[]",
       head,  // truncated
       R"({"format":"other","version":1,"streams":[]})",
-      R"({"format":"agentforge.sensor.receiver_stream_state","version":2,"streams":[]})",
-      R"({"format":"agentforge.sensor.receiver_stream_state","version":1,"streams":[],"x":1})",
-      R"({"format":"agentforge.sensor.receiver_stream_state","version":1,"version":1,"streams":[]})",
+      R"({"format":"agentforge.sensor.receiver_stream_state","version":3,"streams":[]})",
+      // Version 1 has no stream nonce (DC-SEN-034): refused, never guessed.
+      R"({"format":"agentforge.sensor.receiver_stream_state","version":1,"streams":[]})",
+      R"({"format":"agentforge.sensor.receiver_stream_state","version":2,"streams":[],"x":1})",
+      R"({"format":"agentforge.sensor.receiver_stream_state","version":2,"version":2,"streams":[]})",
+      head + R"({"collector_id":"c","boot_id":")" + test::kBootText +
+          R"(","stream_epoch":"1","highest_contiguous_sequence":"5","ranges":[]}]})",  // no nonce
       with_stream(R"("0")", ""),               // zero is never a prefix
       with_stream("5", ""),                    // number, not decimal string
       with_stream(R"("5")", range("6", "9")),  // touches the prefix

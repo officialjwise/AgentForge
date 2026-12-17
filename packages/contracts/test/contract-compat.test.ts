@@ -58,7 +58,7 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "transport/released/ack.v1.0.schema.json":
     "f74227d32c0bfc2085f2db54eb874f191ce0aaf9195f2d9c8b7ff24f5d41f764",
   "transport/released/batch.v1.0.schema.json":
-    "812ae3b73ea97895e595df67d329d4c5498b4ee8e79ff63d7230b4674f1c7590",
+    "7c42d8aa5308226c609fac9898254604a89515bbb805d70383e444379f8096eb",
   "transport/released/error.v1.0.schema.json":
     "471a486a70cd2986e1fdc14555df64bb301d7b87c2c1610ed49ba322d3a98889",
   "transport/released/heartbeat.v1.0.schema.json":
@@ -66,7 +66,7 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "transport/released/hello-ack.v1.0.schema.json":
     "dc14c14dd576fa53f170fa1993a8b3103b783241343fbd2532c836e8f0303b61",
   "transport/released/hello.v1.0.schema.json":
-    "f2ccc0aaf7a35db2f7851fff0774f13bca2bc2c5723f3279307b1cf62e74005d",
+    "3cf9115cd2d79f0225cf01382adb3e899da59bec91dc3547cd896bf04ab31feb",
 };
 
 const schemasDir = fileURLToPath(new URL("../schemas", import.meta.url));

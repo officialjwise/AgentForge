@@ -27,7 +27,8 @@ namespace agentforge::sensor::receiver {
 /// to the events output.
 inline constexpr std::string_view kLifecycleSchema = "agentforge.sensor.lifecycle_event";
 inline constexpr std::string_view kExportReportFormat = "agentforge.sensor.receiver_export";
-inline constexpr int kExportReportVersion = 1;
+/// Version 2 names each stream's and loss marker's stream_nonce (DC-SEN-034).
+inline constexpr int kExportReportVersion = 2;
 
 struct ExportOptions {
   std::string state_directory;
@@ -39,6 +40,7 @@ struct ExportOptions {
 struct ExportedLossMarker {
   std::string boot_id;
   std::uint64_t stream_epoch{0};
+  std::string stream_nonce;
   std::uint64_t from_sequence{0};
   std::uint64_t to_sequence{0};
   std::string stage;
@@ -51,6 +53,7 @@ struct ExportedLossMarker {
 struct ExportedStream {
   std::string boot_id;
   std::uint64_t stream_epoch{0};
+  std::string stream_nonce;
   /// Batches new to the store (duplicates excluded).
   std::uint64_t batches{0};
   std::uint64_t events{0};

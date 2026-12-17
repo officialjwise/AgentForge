@@ -341,7 +341,8 @@ bool Session::handle_hello(const transport::Frame& frame) {
   if (!session_id) {
     return fail(ProtocolErrorCode::internal_error, "no session identifier");
   }
-  stream_ = transport::StreamIdentity{hello.collector_id, hello.boot_id, hello.stream_epoch};
+  stream_ = transport::StreamIdentity{hello.collector_id, hello.boot_id, hello.stream_epoch,
+                                      hello.stream_nonce};
   transport::HelloAckV1 ack;
   ack.protocol_version = version.value();
   ack.session_id = session_id.value();
@@ -354,6 +355,9 @@ bool Session::handle_hello(const transport::Frame& frame) {
   // The negotiated frame limit applies from the next frame on (spec section 4).
   reader_ = transport::FrameReader(ack.limits.max_frame_bytes);
   increment(context_.counters().sessions_established);
+  if (context_.store().epoch_reuses(stream_) > 0) {
+    increment(context_.counters().sessions_epoch_reused);
+  }
   return true;
 }
 
@@ -394,7 +398,8 @@ bool Session::handle_batch(const transport::Frame& frame) {
     return reject(batch->batch_id, *reason);
   }
   if (batch->stream.boot_id != stream_.boot_id ||
-      batch->stream.stream_epoch != stream_.stream_epoch) {
+      batch->stream.stream_epoch != stream_.stream_epoch ||
+      batch->stream.stream_nonce != stream_.stream_nonce) {
     // One session carries one stream (spec sections 3 and 14).
     return fail(ProtocolErrorCode::unexpected_message, "BATCH of a stream other than the HELLO's");
   }

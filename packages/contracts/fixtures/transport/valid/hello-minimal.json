@@ -1,1 +1,1 @@
-{"message":"hello","protocol_version":"1.0","collector_id":"synthetic-collector-0001","config_version":null,"binary_digest":null,"boot_id":"00000000-0000-4000-8000-000000000001","stream_epoch":"7"}
+{"message":"hello","protocol_version":"1.0","collector_id":"synthetic-collector-0001","config_version":null,"binary_digest":null,"boot_id":"00000000-0000-4000-8000-000000000001","stream_epoch":"7","stream_nonce":"5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"}

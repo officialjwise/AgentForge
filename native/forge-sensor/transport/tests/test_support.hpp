@@ -18,8 +18,13 @@ inline constexpr const char* kBootText = "0f1e2d3c-4b5a-4968-8776-655443322110";
 
 inline BootId boot() { return BootId::parse(kBootText).value(); }
 
+/// The stream nonce of the test streams: bytes a0 to af.
+inline constexpr const char* kNonceText = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf";
+
+inline RandomId nonce() { return RandomId::parse(kNonceText).value(); }
+
 inline StreamIdentity stream(std::uint64_t epoch = 1, std::string collector = "collector-01") {
-  return StreamIdentity{std::move(collector), boot(), epoch};
+  return StreamIdentity{std::move(collector), boot(), epoch, nonce()};
 }
 
 inline RandomId id_of(std::uint8_t seed) {

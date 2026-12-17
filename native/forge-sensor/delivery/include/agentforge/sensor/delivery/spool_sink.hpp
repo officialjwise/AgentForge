@@ -34,6 +34,9 @@ struct SpoolSinkOptions {
   /// Batch limits (configuration 1.3 delivery.batch_max_*); max_bytes must not exceed the spool's
   /// max_payload_bytes. first_uncovered_sequence is ignored: every stream starts at 1.
   transport::BatcherOptions batching;
+  /// The run's stream nonce (DC-SEN-034), part of the identity of every stream the sink opens. The
+  /// pipeline's events name (collector_id, boot_id, stream_epoch); the sink adds the nonce.
+  transport::RandomId stream_nonce;
 };
 
 /// What the sink did, cumulative since it was created. Event counts are sequence numbers.
@@ -82,7 +85,8 @@ struct SpoolSinkCounters {
 /// durable spool (Phase 1D, ADR-0023): the opt-in delivery output. The JSON-lines sink stays the
 /// default; nothing here changes the pipeline's queue or loss handling.
 ///
-/// Streams: one batcher per stream (collector_id, boot_id, stream_epoch). A stream change closes
+/// Streams: one batcher per stream (collector_id, boot_id, stream_epoch, and the run's
+/// stream_nonce). A stream change closes
 /// the open batch of the previous stream; the new stream starts at sequence 1. An event's JSON in
 /// a batch is exactly the line JsonLinesSink writes (to_json_line).
 ///

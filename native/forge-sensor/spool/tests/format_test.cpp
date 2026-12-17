@@ -78,12 +78,17 @@ TEST(SpoolFormat, HeaderRejectsDamage) {
 
   Bytes newer = good;
   newer[8] = 0x00;
-  newer[9] = 0x02;
+  newer[9] = 0x03;
   EXPECT_EQ(parse_segment_header(newer).error(), HeaderParseError::newer_major);
 
+  // Segment format 1.0 (no stream nonce, DC-SEN-034) is recognized as such, not as damage.
   Bytes older = good;
-  older[9] = 0x00;
-  EXPECT_EQ(parse_segment_header(older).error(), HeaderParseError::bad_flags);
+  older[9] = 0x01;
+  EXPECT_EQ(parse_segment_header(older).error(), HeaderParseError::older_major);
+
+  Bytes zero = good;
+  zero[9] = 0x00;
+  EXPECT_EQ(parse_segment_header(zero).error(), HeaderParseError::bad_flags);
 
   Bytes flags = good;
   flags[13] |= 0x02U;

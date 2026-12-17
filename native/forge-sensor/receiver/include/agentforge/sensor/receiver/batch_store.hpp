@@ -150,6 +150,9 @@ class BatchStore {
 
   [[nodiscard]] std::optional<std::uint64_t> highest_contiguous(
       const transport::StreamIdentity& stream) const;
+  /// Streams held under the same (collector_id, boot_id, stream_epoch) with another stream_nonce
+  /// (StreamTracker::epoch_reuses; DC-SEN-034).
+  [[nodiscard]] std::size_t epoch_reuses(const transport::StreamIdentity& stream) const;
   [[nodiscard]] const StoreRecovery& recovery() const noexcept;
   [[nodiscard]] StoreStats stats() const;
   /// The stream tracker's state (StreamTracker::to_json).

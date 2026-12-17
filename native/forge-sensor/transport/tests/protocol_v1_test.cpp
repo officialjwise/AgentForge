@@ -16,6 +16,7 @@ using test::boot;
 using test::event;
 using test::id_of;
 using test::kBootText;
+using test::kNonceText;
 using test::stream;
 
 const std::string kBatchId = "000102030405060708090a0b0c0d0e0f";
@@ -27,6 +28,7 @@ HelloV1 hello() {
   message.binary_sha256 = std::string(64, 'a');
   message.boot_id = boot();
   message.stream_epoch = 3;
+  message.stream_nonce = test::nonce();
   return message;
 }
 
@@ -68,7 +70,7 @@ T round_trip(const T& message) {
 std::string hello_json(const std::string& version = "1.0") {
   return R"({"message":"hello","protocol_version":")" + version +
          R"(","collector_id":"collector-01","config_version":null,"binary_digest":null,"boot_id":")" +
-         kBootText + R"(","stream_epoch":"1"})";
+         kBootText + R"(","stream_epoch":"1","stream_nonce":")" + kNonceText + R"("})";
 }
 
 std::string ack_json(const std::string& status, const std::string& durable,
@@ -87,7 +89,8 @@ TEST(ProtocolV1, HelloRoundTripAndWireShape) {
       payload.value(),
       std::string(R"({"message":"hello","protocol_version":"1.0","collector_id":"collector-01",)") +
           R"("config_version":"cfg-7","binary_digest":"sha256:)" + std::string(64, 'a') +
-          R"(","boot_id":")" + kBootText + R"(","stream_epoch":"3"})");
+          R"(","boot_id":")" + kBootText + R"(","stream_epoch":"3","stream_nonce":")" + kNonceText +
+          R"("})");
   HelloV1 minimal = hello();
   minimal.config_version.reset();
   minimal.binary_sha256.reset();
@@ -211,6 +214,18 @@ TEST(ProtocolV1, RejectsUnknownFieldsDuplicateKeysAndWrongTypes) {
   std::string duplicate = hello_json();
   duplicate.insert(duplicate.size() - 1, R"(,"stream_epoch":"2")");
   EXPECT_EQ(error_of(MessageType::hello, duplicate), ProtocolErrorCode::malformed_message);
+  // DC-SEN-034: stream_nonce is required and is 32 lowercase hexadecimal characters.
+  std::string no_nonce = hello_json();
+  no_nonce.erase(no_nonce.find(R"(,"stream_nonce")"),
+                 std::string(R"(,"stream_nonce":"")").size() + 32);
+  EXPECT_EQ(no_nonce.back(), '}');
+  EXPECT_EQ(error_of(MessageType::hello, no_nonce), ProtocolErrorCode::malformed_message);
+  for (const std::string bad :
+       {"A0A1A2A3A4A5A6A7A8A9AAABACADAEAF", "a0a1", "", "a0a1a2a3a4a5a6a7a8a9aaabacadaeag"}) {
+    std::string payload = hello_json();
+    payload.replace(payload.find(kNonceText), 32, bad);
+    EXPECT_EQ(error_of(MessageType::hello, payload), ProtocolErrorCode::malformed_message) << bad;
+  }
   const std::string missing = R"({"message":"heartbeat"})";
   EXPECT_EQ(error_of(MessageType::heartbeat, missing), ProtocolErrorCode::malformed_message);
   // 64-bit values are canonical decimal strings: numbers, leading zeros, signs and overflow fail.

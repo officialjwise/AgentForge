@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -251,8 +252,12 @@ NormalizedEvent event_of(std::uint64_t epoch, std::uint64_t sequence, std::uint8
 TEST(LiveStreamSink, ReportsEachStreamOnceBeforeItReachesTheInnerSink) {
   std::vector<std::string> log;
   LoggingSink inner(log);
-  LiveStreamSink sink(inner);
-  sink.set_listener([&log](const StreamIdentity& stream) {
+  // The run's stream nonce (DC-SEN-034): every stream reported carries it.
+  transport::RandomId nonce;
+  nonce.bytes.fill(0x5a);
+  LiveStreamSink sink(inner, nonce);
+  sink.set_listener([&log, &nonce](const StreamIdentity& stream) {
+    EXPECT_EQ(stream.stream_nonce, nonce);
     log.push_back("live " + std::to_string(stream.stream_epoch) + " boot " +
                   std::to_string(stream.boot_id == harness::boot(1) ? 1 : 2));
   });
@@ -280,7 +285,7 @@ TEST(LiveStreamSink, ReportsEachStreamOnceBeforeItReachesTheInnerSink) {
 TEST(LiveStreamSink, AnEndWithNothingIssuedReportsNothing) {
   std::vector<std::string> log;
   LoggingSink inner(log);
-  LiveStreamSink sink(inner);
+  LiveStreamSink sink(inner, transport::RandomId{});
   sink.set_listener([&log](const StreamIdentity& /*stream*/) { log.emplace_back("live"); });
   ASSERT_TRUE(sink.end_stream(StreamKey{std::string(harness::kCollector), harness::boot(1), 1}, 0)
                   .has_value());
@@ -333,6 +338,51 @@ TEST(DeliveryRuntimeOpen, RefusesOptionsAndConfigurationsItCannotRun) {
   EXPECT_EQ(DeliveryRuntime::open(no_spool, dependencies).error().code,
             ErrorCode::invalid_argument);
   EXPECT_FALSE(exists(file_system, kStateDirectory));
+}
+
+// The files of a state directory and their bytes, one level of subdirectories included (the
+// spool's quarantine/): what a VM snapshot or a backup of the directory holds.
+std::map<std::string, spool::Bytes> copy_of(MemoryFileSystem& file_system,
+                                            const std::string& directory) {
+  std::map<std::string, spool::Bytes> files;
+  const auto names = file_system.list(directory);
+  EXPECT_TRUE(names.has_value());
+  if (!names.has_value()) {
+    return files;
+  }
+  for (const std::string& name : names.value()) {
+    const std::string path = directory + "/" + name;
+    if (const auto status = file_system.status(path); status && status.value().is_directory) {
+      for (auto& [inner, bytes] : copy_of(file_system, path)) {
+        files.emplace(inner, std::move(bytes));
+      }
+    } else if (auto bytes = file_system.contents(path)) {
+      files.emplace(path, std::move(*bytes));
+    }
+  }
+  return files;
+}
+
+// Rolls the state directory back to `copy`: what was created since is removed, the rest restored.
+void restore(MemoryFileSystem& file_system, const std::string& directory,
+             const std::map<std::string, spool::Bytes>& copy) {
+  for (const auto& [path, bytes] : copy_of(file_system, directory)) {
+    if (!copy.contains(path)) {
+      ASSERT_TRUE(file_system.remove(path).has_value()) << path;
+    }
+  }
+  for (const auto& [path, bytes] : copy) {
+    if (file_system.contents(path).has_value()) {
+      file_system.overwrite(path, bytes);
+    } else {
+      auto file = file_system.create_file(path, spool::CreateMode::exclusive);
+      ASSERT_TRUE(file.has_value()) << path;
+      ASSERT_TRUE(file.value()->append(bytes).has_value());
+      ASSERT_TRUE(file.value()->sync().has_value());
+      ASSERT_TRUE(file.value()->close().has_value());
+      file_system.set_permissions(path, 0600);
+    }
+  }
 }
 
 // A collector process over the main fixture: the runtime in a state directory of a shared file
@@ -399,9 +449,9 @@ class CollectorRun {
     EXPECT_TRUE(pipeline_->wait_until_idle(kWait));
     pipeline_->stop();
     const HealthSnapshot snapshot = pipeline_->snapshot();
-    return {
-        StreamIdentity{std::string(harness::kCollector), snapshot.boot_id, snapshot.stream_epoch},
-        snapshot.last_sequence.value_or(0)};
+    return {StreamIdentity{std::string(harness::kCollector), snapshot.boot_id,
+                           snapshot.stream_epoch, runtime_->stream_nonce()},
+            snapshot.last_sequence.value_or(0)};
   }
 
   // A collector's shutdown order: the pipeline already stopped, then the runtime.
@@ -467,6 +517,9 @@ class CollectorRuntimeTest : public ::testing::Test {
   [[nodiscard]] transport::testing::MemoryNetwork& network() { return network_; }
   [[nodiscard]] transport::Connector& connector() { return *connector_; }
   [[nodiscard]] bool receiver_failed() const { return receiver_failed_; }
+  [[nodiscard]] const receiver::ReceiverCounters& receiver_counters() const {
+    return receiver_->counters();
+  }
 
  private:
   MemoryFileSystem collector_files_;
@@ -500,7 +553,8 @@ TEST_F(CollectorRuntimeTest, CallsMustFollowTheRunOrder) {
   EXPECT_EQ(runtime.pipeline_options(harness::default_options()).error().code,
             ErrorCode::invalid_state);
   EXPECT_EQ(runtime.sender_status().live_stream,
-            (StreamIdentity{std::string(harness::kCollector), harness::boot(1), 1}));
+            (StreamIdentity{std::string(harness::kCollector), harness::boot(1), 1,
+                            runtime.stream_nonce()}));
 
   // Before the sender reports, health says the transport has not started.
   EXPECT_TRUE(has(runtime.health().degraded_reasons(), delivery::kTransportNotStartedReason));
@@ -571,6 +625,62 @@ TEST_F(CollectorRuntimeTest, ARunWhileTheReceiverIsDownIsDeliveredByTheNextRun) 
   EXPECT_EQ(held(first_stream), std::optional<std::uint64_t>(first_last))
       << "the first run's stream arrived, whole, after the restart";
   EXPECT_EQ(held(second_stream), std::optional<std::uint64_t>(second_last));
+}
+
+// DC-SEN-034: the collector's state directory is rolled back to a copy taken between two runs (a
+// VM snapshot restored, a backup put back), so the next run reserves the stream epoch the second
+// run already used. The same mock fixture produces the same sequence numbers each time. Without a
+// stream nonce the receiver held that epoch's numbers already: the third run's batches were
+// answered as duplicates and settled, and its events never reached the receiver (a silent loss).
+// With the nonce, the third run is a stream of its own: delivered whole, nothing settled as a
+// duplicate or by another stream's coverage, and the reuse is visible at the receiver.
+TEST_F(CollectorRuntimeTest, ARestoredStateDirectoryCannotTurnANewRunIntoDuplicates) {
+  start_receiver();
+  const std::string directory(kStateDirectory);
+  const auto deliver = [this](StreamIdentity& stream, std::uint64_t& last,
+                              sender::SenderStatus& status) {
+    CollectorRun run(collector_files(), connector());
+    ASSERT_TRUE(run.start());
+    std::tie(stream, last) = run.finish_source();
+    ASSERT_GT(last, 0U);
+    ASSERT_TRUE(run.runtime().drain(kWait)) << "the spool did not drain to the receiver";
+    status = run.runtime().sender_status();
+    run.close();
+  };
+  StreamIdentity first;
+  StreamIdentity second;
+  StreamIdentity restored;
+  std::uint64_t first_last = 0;
+  std::uint64_t second_last = 0;
+  std::uint64_t restored_last = 0;
+  sender::SenderStatus status;
+
+  deliver(first, first_last, status);
+  const auto copy = copy_of(collector_files(), directory);
+  ASSERT_TRUE(copy.contains(directory + "/stream-epoch"));
+  deliver(second, second_last, status);
+  EXPECT_EQ(second.stream_epoch, first.stream_epoch + 1);
+  EXPECT_EQ(receiver_counters().sessions_epoch_reused.load(), 0U);
+
+  restore(collector_files(), directory, copy);
+  deliver(restored, restored_last, status);
+
+  EXPECT_EQ(restored.stream_epoch, second.stream_epoch) << "the restored record repeats the epoch";
+  EXPECT_NE(restored.stream_nonce, second.stream_nonce) << "each run draws its own nonce";
+  EXPECT_NE(restored, second);
+  EXPECT_EQ(restored_last, second_last) << "the same fixture, the same sequence numbers";
+  EXPECT_EQ(status.duplicates, 0U) << "nothing of the restored run was answered as a duplicate";
+  EXPECT_EQ(status.settled_by_coverage, 0U) << "no other stream's coverage settled its records";
+  EXPECT_EQ(status.durable_acks, status.batches_sent) << "every batch durably accepted";
+  EXPECT_GE(receiver_counters().sessions_epoch_reused.load(), 1U) << "the reuse is visible";
+  EXPECT_EQ(receiver_counters().batches_duplicate.load(), 0U);
+
+  stop_receiver();
+  EXPECT_FALSE(receiver_failed());
+  EXPECT_EQ(held(first), std::optional<std::uint64_t>(first_last));
+  EXPECT_EQ(held(second), std::optional<std::uint64_t>(second_last)) << "kept as it was";
+  EXPECT_EQ(held(restored), std::optional<std::uint64_t>(restored_last))
+      << "the restored run's stream is whole at the receiver, next to the second run's";
 }
 
 }  // namespace

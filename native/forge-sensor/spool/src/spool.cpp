@@ -186,11 +186,11 @@ Result<std::optional<std::uint32_t>> read_counter(SpoolFileSystem& file_system,
   if (!reader.ok() || reader.remaining() != 0 || magic != kCounterMagic) {
     return R::success(std::nullopt);
   }
-  if (major > kFormatMajor) {
+  if (major > kStateFileMajor) {
     return R::failure(
         Error{ErrorCode::not_supported, "the segment counter was written by a newer major format"});
   }
-  if (major != kFormatMajor || next == 0) {
+  if (major != kStateFileMajor || next == 0) {
     return R::success(std::nullopt);
   }
   return R::success(next);
@@ -287,8 +287,8 @@ Result<void> Spool::write_atomically(const std::string& name, std::span<const st
 Result<void> Spool::persist_counter(std::uint32_t next_segment_id) {
   ByteWriter out;
   out.raw(kCounterMagic);
-  out.u16(kFormatMajor);
-  out.u16(kFormatMinor);
+  out.u16(kStateFileMajor);
+  out.u16(kStateFileMinor);
   out.u32(next_segment_id);
   const auto bytes = with_checksum(kCounterLabel, std::move(out).take());
   if (!bytes) {
@@ -417,6 +417,15 @@ Result<void> Spool::scan_segment(std::uint32_t segment_id, const std::string& na
       return Result<void>::failure(
           Error{ErrorCode::not_supported, "segment '" + name + "' has a newer major format"});
     }
+    if (parsed.error() == HeaderParseError::older_major) {
+      // Segment format 1.0 has no stream nonce, so its records cannot name their stream. Left as
+      // it is: never read, never deleted.
+      return Result<void>::failure(
+          Error{ErrorCode::not_supported,
+                "segment '" + name +
+                    "' has segment format 1.0 (a pre-release build); deliver it with that build or "
+                    "move the state directory aside"});
+    }
     if (parsed.error() == HeaderParseError::truncated && bytes.size() < kMaxSegmentHeaderBytes) {
       // A segment whose header write was cut short by a crash: it never held a record.
       if (auto removed = file_system_.remove(path); !removed) {
@@ -537,11 +546,11 @@ Result<void> Spool::load_commit_state() {
     usage_.commit_state_reset = true;
     return Result<void>::success();
   }
-  if (major > kFormatMajor) {
+  if (major > kStateFileMajor) {
     return Result<void>::failure(
         Error{ErrorCode::not_supported, "the commit state was written by a newer major format"});
   }
-  if (major != kFormatMajor || key_id != key_id_ || extras > kMaxCommitExtras ||
+  if (major != kStateFileMajor || key_id != key_id_ || extras > kMaxCommitExtras ||
       reader.remaining() != std::uint64_t{extras} * kCommitExtraBytes) {
     usage_.commit_state_reset = true;
     return Result<void>::success();
@@ -593,8 +602,8 @@ Result<void> Spool::persist_commit_state() {
   }
   ByteWriter out;
   out.raw(kCommitMagic);
-  out.u16(kFormatMajor);
-  out.u16(kFormatMinor);
+  out.u16(kStateFileMajor);
+  out.u16(kStateFileMinor);
   out.raw(key_id_);
   out.u8(pointer ? 1 : 0);
   out.u32(pointer ? pointer->segment_id : 0);
@@ -892,8 +901,8 @@ Result<void> Spool::write_record(const RecordMeta& meta, std::span<const std::ui
   return Result<void>::success();
 }
 
-Result<void> Spool::write_marker(BootId boot_id, std::uint64_t stream_epoch, std::uint64_t first,
-                                 std::uint64_t last, std::uint32_t batches, std::uint32_t events,
+Result<void> Spool::write_marker(const RecordMeta& stream, std::uint64_t first, std::uint64_t last,
+                                 std::uint32_t batches, std::uint32_t events,
                                  std::uint64_t created) {
   auto id = random_record_id();
   if (!id) {
@@ -902,8 +911,9 @@ Result<void> Spool::write_marker(BootId boot_id, std::uint64_t stream_epoch, std
   RecordMeta meta;
   meta.kind = RecordKind::loss_marker;
   meta.id = id.value();
-  meta.boot_id = boot_id;
-  meta.stream_epoch = stream_epoch;
+  meta.boot_id = stream.boot_id;
+  meta.stream_epoch = stream.stream_epoch;
+  meta.stream_nonce = stream.stream_nonce;
   meta.first_sequence = first;
   meta.last_sequence = last;
   meta.event_count = events;
@@ -913,15 +923,23 @@ Result<void> Spool::write_marker(BootId boot_id, std::uint64_t stream_epoch, std
   return write_record(meta, {});
 }
 
+RecordMeta Spool::stream_of(const DropEpisode& episode) {
+  RecordMeta stream;
+  stream.boot_id = episode.boot_id;
+  stream.stream_epoch = episode.stream_epoch;
+  stream.stream_nonce = episode.stream_nonce;
+  return stream;
+}
+
 Result<std::uint32_t> Spool::close_episode() {
   DropEpisode& episode = episode_;
   std::uint32_t written = 0;
   if (episode.open && episode.pending_batches > 0) {
     // The marker slot kept free for this purpose always fits unless the budget shrank.
     if (fits(marker_slot_bytes(), 0)) {
-      auto marker = write_marker(episode.boot_id, episode.stream_epoch, episode.first_sequence,
-                                 episode.last_sequence, episode.pending_batches,
-                                 episode.pending_events, episode.created_monotonic_ns);
+      auto marker = write_marker(stream_of(episode), episode.first_sequence, episode.last_sequence,
+                                 episode.pending_batches, episode.pending_events,
+                                 episode.created_monotonic_ns);
       if (!marker) {
         const std::lock_guard lock(state_mutex_);
         ++usage_.loss_markers_unwritten;
@@ -961,7 +979,8 @@ Result<AppendResult> Spool::append(const BatchInput& batch) {
   // A drop episode belongs to one stream; a batch of another stream ends it. A marker that cannot
   // be written is counted in loss_markers_unwritten and does not stop the batch.
   if (episode_.open &&
-      (episode_.stream_epoch != batch.stream_epoch || episode_.boot_id != batch.boot_id)) {
+      (episode_.stream_epoch != batch.stream_epoch || episode_.boot_id != batch.boot_id ||
+       episode_.stream_nonce != batch.stream_nonce)) {
     auto closed = close_episode();
     episode_.open = false;
     result.markers_written += closed ? closed.value() : 0;
@@ -982,6 +1001,7 @@ Result<AppendResult> Spool::append(const BatchInput& batch) {
     meta.id = batch.batch_id;
     meta.boot_id = batch.boot_id;
     meta.stream_epoch = batch.stream_epoch;
+    meta.stream_nonce = batch.stream_nonce;
     meta.first_sequence = batch.first_sequence;
     meta.last_sequence = batch.last_sequence;
     meta.event_count = batch.event_count;
@@ -1014,11 +1034,12 @@ Result<AppendResult> Spool::drop(const BatchInput& batch) {
     episode_.open = true;
     episode_.boot_id = batch.boot_id;
     episode_.stream_epoch = batch.stream_epoch;
+    episode_.stream_nonce = batch.stream_nonce;
     // The opening marker is persisted at once and uses one of the two slots kept free; the other
     // stays free for the closing marker.
     if (fits(slot, slot) &&
-        write_marker(batch.boot_id, batch.stream_epoch, batch.first_sequence, batch.last_sequence,
-                     1, batch.event_count, batch.created_monotonic_ns)) {
+        write_marker(stream_of(episode_), batch.first_sequence, batch.last_sequence, 1,
+                     batch.event_count, batch.created_monotonic_ns)) {
       ++result.markers_written;
       return Result<AppendResult>::success(result);
     }

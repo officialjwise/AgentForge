@@ -53,17 +53,8 @@ struct ProtocolVersion {
 
 [[nodiscard]] std::string to_string(ProtocolVersion version);
 
-/// Identity of one sequence stream: (collector_id, boot_id, stream_epoch). With a sequence number
-/// it is the dedupe key of an event.
-struct StreamIdentity {
-  std::string collector_id;
-  BootId boot_id;
-  std::uint64_t stream_epoch{0};
-
-  friend bool operator==(const StreamIdentity&, const StreamIdentity&) = default;
-};
-
-/// 128-bit random identifiers (batch_id, session_id) as 32 lowercase hexadecimal characters.
+/// 128-bit random identifiers (batch_id, session_id, stream_nonce) as 32 lowercase hexadecimal
+/// characters.
 struct RandomId {
   std::array<std::uint8_t, 16> bytes{};
 
@@ -72,7 +63,24 @@ struct RandomId {
   /// 16 bytes from OpenSSL's RAND_bytes; fails only when the generator fails.
   [[nodiscard]] static Result<RandomId, ProtocolError> generate();
 
-  friend bool operator==(const RandomId&, const RandomId&) = default;
+  friend auto operator<=>(const RandomId&, const RandomId&) = default;
+};
+
+/// Identity of one sequence stream: (collector_id, boot_id, stream_epoch, stream_nonce). With a
+/// sequence number it is the dedupe key of an event.
+///
+/// stream_nonce (DC-SEN-034) is 128 random bits the collector draws once per run. Stream epochs
+/// only increase within a state directory that moves forward; a state directory restored from an
+/// older copy (a VM snapshot, a backup) can hand out an epoch again. The nonce keeps that run's
+/// streams distinct from the earlier run's, so a receiver never answers their batches as
+/// duplicates of events it already holds, and a HELLO_ACK of one never trims the other's records.
+struct StreamIdentity {
+  std::string collector_id;
+  BootId boot_id;
+  std::uint64_t stream_epoch{0};
+  RandomId stream_nonce;
+
+  friend bool operator==(const StreamIdentity&, const StreamIdentity&) = default;
 };
 
 struct HelloV1 {
@@ -84,6 +92,8 @@ struct HelloV1 {
   std::optional<std::string> binary_sha256;
   BootId boot_id;
   std::uint64_t stream_epoch{0};
+  /// The stream's nonce (StreamIdentity::stream_nonce).
+  RandomId stream_nonce;
 
   friend bool operator==(const HelloV1&, const HelloV1&) = default;
 };

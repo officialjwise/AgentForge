@@ -27,9 +27,14 @@ Result<std::unique_ptr<DeliveryOutput>> DeliveryOutput::open(const SensorConfig&
   if (!spool) {
     return Opened::failure(std::move(spool).error());
   }
+  auto nonce = transport::RandomId::generate();
+  if (!nonce) {
+    return Opened::failure(Error{ErrorCode::internal_error,
+                                 "the stream nonce could not be drawn: " + nonce.error().message});
+  }
   auto output = std::make_unique<DeliveryOutput>(ConstructionKey{}, std::move(epochs).value(),
-                                                 std::move(spool).value());
-  auto sink = SpoolSink::create(SpoolSinkOptions{batcher_options(*config.delivery)},
+                                                 std::move(spool).value(), nonce.value());
+  auto sink = SpoolSink::create(SpoolSinkOptions{batcher_options(*config.delivery), nonce.value()},
                                 *output->spool_, clock, ids, &output->signal_);
   if (!sink) {
     return Opened::failure(std::move(sink).error());
@@ -41,8 +46,9 @@ Result<std::unique_ptr<DeliveryOutput>> DeliveryOutput::open(const SensorConfig&
 }
 
 DeliveryOutput::DeliveryOutput(ConstructionKey /*key*/, std::unique_ptr<StreamEpochStore> epochs,
-                               std::unique_ptr<spool::Spool> spool)
-    : epochs_(std::move(epochs)), spool_(std::move(spool)) {
+                               std::unique_ptr<spool::Spool> spool,
+                               transport::RandomId stream_nonce)
+    : epochs_(std::move(epochs)), spool_(std::move(spool)), stream_nonce_(stream_nonce) {
   TransportState initial;
   initial.degraded_reasons.emplace_back(kTransportNotStartedReason);
   board_.publish(std::move(initial));

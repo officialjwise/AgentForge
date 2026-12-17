@@ -43,6 +43,7 @@ spool::BatchInput input_of(const EncodedBatch& encoded) {
   input.batch_id.bytes = encoded.batch.batch_id.bytes;
   input.boot_id = encoded.batch.stream.boot_id;
   input.stream_epoch = encoded.batch.stream.stream_epoch;
+  input.stream_nonce = encoded.batch.stream.stream_nonce.bytes;
   input.first_sequence = encoded.batch.first_sequence;
   input.last_sequence = encoded.batch.last_sequence;
   // At most kMaxBatchEventsCeiling events: the batcher closes a batch at max_events.
@@ -199,8 +200,8 @@ Result<void> SpoolSink::end_stream(const StreamKey& stream, std::uint64_t last_s
   try {
     // The pipeline's streams only move forward: a stream other than the current one is one whose
     // events never reached the sink.
-    Stream* const ended = stream_for(
-        transport::StreamIdentity{stream.collector_id, stream.boot_id, stream.stream_epoch});
+    Stream* const ended = stream_for(transport::StreamIdentity{
+        stream.collector_id, stream.boot_id, stream.stream_epoch, options_.stream_nonce});
     if (ended == nullptr) {
       return Result<void>::failure(
           Error{ErrorCode::internal_error, "the ended stream could not be opened"});
@@ -238,8 +239,9 @@ SpoolSinkCounters SpoolSink::counters() const {
 }
 
 bool SpoolSink::add_event(const NormalizedEvent& event) {
-  Stream* const current = stream_for(transport::StreamIdentity{
-      event.event.collector_id, event.event.boot_id, event.event.stream_epoch});
+  Stream* const current =
+      stream_for(transport::StreamIdentity{event.event.collector_id, event.event.boot_id,
+                                           event.event.stream_epoch, options_.stream_nonce});
   if (current == nullptr) {
     return false;
   }

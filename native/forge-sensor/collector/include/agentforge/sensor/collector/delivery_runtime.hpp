@@ -106,7 +106,9 @@ class LiveStreamSink final : public EventSink {
  public:
   using Listener = std::function<void(const transport::StreamIdentity&)>;
 
-  explicit LiveStreamSink(EventSink& inner) noexcept : inner_(inner) {}
+  /// `stream_nonce` is the run's (DeliveryOutput::stream_nonce()): the streams reported carry it.
+  LiveStreamSink(EventSink& inner, const transport::RandomId& stream_nonce) noexcept
+      : inner_(inner), stream_nonce_(stream_nonce) {}
 
   /// Replaces the listener; an empty one reports nothing.
   void set_listener(Listener listener);
@@ -122,6 +124,7 @@ class LiveStreamSink final : public EventSink {
   void observe_locked(const transport::StreamIdentity& identity);
 
   EventSink& inner_;
+  transport::RandomId stream_nonce_;
   std::mutex mutex_;
   Listener listener_;
   std::optional<transport::StreamIdentity> last_;
@@ -209,6 +212,10 @@ class DeliveryRuntime {
   [[nodiscard]] const DeliveryMetricsProvider& health() const noexcept { return output_->health(); }
   /// The sender's status; an idle status before pipeline_options().
   [[nodiscard]] sender::SenderStatus sender_status() const;
+  /// The run's stream nonce (DeliveryOutput::stream_nonce(); DC-SEN-034).
+  [[nodiscard]] const transport::RandomId& stream_nonce() const noexcept {
+    return output_->stream_nonce();
+  }
   [[nodiscard]] delivery::DeliveryOutput& output() noexcept { return *output_; }
 
  private:

@@ -83,7 +83,7 @@ TEST(TransportFixtures, ValidMessagesDecodeAndReencodeIdentically) {
 
 TEST(TransportFixtures, InvalidAndReaderOnlyMessagesAreRejected) {
   auto files = files_in("invalid");
-  EXPECT_EQ(files.size(), 25U);
+  EXPECT_EQ(files.size(), 28U);
   const auto reader_only = files_in("reader-only");
   EXPECT_EQ(reader_only.size(), 11U);
   files.insert(files.end(), reader_only.begin(), reader_only.end());

@@ -83,7 +83,8 @@ constexpr std::string_view kBatchPrefix = R"({"message":"batch","batch_id":")";
 
 [[nodiscard]] StreamIdentity stream_of(const std::string& collector_id,
                                        const spool::RecordMeta& meta) {
-  return StreamIdentity{collector_id, meta.boot_id, meta.stream_epoch};
+  return StreamIdentity{collector_id, meta.boot_id, meta.stream_epoch,
+                        transport::RandomId{meta.stream_nonce}};
 }
 
 /// True when the payload's batch_id is the record ID: a prefix comparison for payloads of the
@@ -186,7 +187,8 @@ Result<std::string, transport::ProtocolError> loss_batch_payload(std::string_vie
   }
   BatchV1 batch;
   batch.batch_id = batch_id_of(meta.id);
-  batch.stream = StreamIdentity{std::string(collector_id), meta.boot_id, meta.stream_epoch};
+  batch.stream = StreamIdentity{std::string(collector_id), meta.boot_id, meta.stream_epoch,
+                                transport::RandomId{meta.stream_nonce}};
   batch.first_sequence = meta.first_sequence;
   batch.last_sequence = meta.last_sequence;
   batch.created_monotonic_ns = meta.created_monotonic_ns;
@@ -339,7 +341,8 @@ SessionEnd Sender::Session::run() {
 
 SessionEnd Sender::Session::converse() {
   const HelloV1 hello{ProtocolVersion{},      options_.collector_id, options_.config_version,
-                      options_.binary_sha256, stream_.boot_id,       stream_.stream_epoch};
+                      options_.binary_sha256, stream_.boot_id,       stream_.stream_epoch,
+                      stream_.stream_nonce};
   auto encoded = transport::encode_message(hello);
   if (!encoded.has_value()) {
     // The fields were validated by create(); only the stream differs between sessions.
@@ -836,8 +839,9 @@ Result<std::unique_ptr<Sender>> Sender::create(SenderOptions options, spool::Spo
     return fail<Created>(ErrorCode::invalid_argument,
                          "the live stream belongs to another collector");
   }
-  const HelloV1 hello{ProtocolVersion{},     options.collector_id, options.config_version,
-                      options.binary_sha256, live_stream.boot_id,  live_stream.stream_epoch};
+  const HelloV1 hello{ProtocolVersion{},       options.collector_id, options.config_version,
+                      options.binary_sha256,   live_stream.boot_id,  live_stream.stream_epoch,
+                      live_stream.stream_nonce};
   if (!transport::encode_message(hello).has_value()) {
     return fail<Created>(ErrorCode::invalid_argument, "the HELLO fields are not valid");
   }

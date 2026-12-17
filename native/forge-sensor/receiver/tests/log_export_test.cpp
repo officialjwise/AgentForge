@@ -118,7 +118,10 @@ TEST(LogExport, WritesTheCollectorsRecordsInLogOrderSplitByContract) {
 
   const auto json = nlohmann::json::parse(report.to_json());
   EXPECT_EQ(json.at("format"), "agentforge.sensor.receiver_export");
-  EXPECT_EQ(json.at("version"), 1);
+  EXPECT_EQ(json.at("version"), 2);
+  // Version 2 names the stream's nonce (DC-SEN-034), as the batches carried it.
+  EXPECT_EQ(json.at("streams").at(0).at("stream_nonce"), report.streams[0].stream_nonce);
+  EXPECT_EQ(report.streams[0].stream_nonce.size(), 32U);
   EXPECT_EQ(json.at("records").at("by_schema").at("agentforge.sensor.process_event"), 3);
   EXPECT_EQ(json.at("streams").at(0).at("last_sequence"), "6");
   EXPECT_TRUE(json.at("stream_state").is_object());

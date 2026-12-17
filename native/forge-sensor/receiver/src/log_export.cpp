@@ -88,8 +88,8 @@ class Collector {
       stream.loss_marked_sequences += covered;
       if (report_.listed_loss_markers.size() < options_->max_listed_loss_markers) {
         report_.listed_loss_markers.push_back(ExportedLossMarker{
-            stream.boot_id, stream.stream_epoch, marker.from_sequence, marker.to_sequence,
-            std::string(transport::to_string(marker.stage)), marker.reason});
+            stream.boot_id, stream.stream_epoch, stream.stream_nonce, marker.from_sequence,
+            marker.to_sequence, std::string(transport::to_string(marker.stage)), marker.reason});
       } else {
         report_.loss_markers_truncated = true;
       }
@@ -121,8 +121,10 @@ class Collector {
 
   ExportedStream& stream_of(const transport::StreamIdentity& identity) {
     const std::string boot = identity.boot_id.to_string();
+    const std::string nonce = identity.stream_nonce.to_hex();
     for (ExportedStream& stream : report_.streams) {
-      if (stream.boot_id == boot && stream.stream_epoch == identity.stream_epoch) {
+      if (stream.boot_id == boot && stream.stream_epoch == identity.stream_epoch &&
+          stream.stream_nonce == nonce) {
         return stream;
       }
     }
@@ -130,6 +132,7 @@ class Collector {
     ExportedStream& added = report_.streams.back();
     added.boot_id = boot;
     added.stream_epoch = identity.stream_epoch;
+    added.stream_nonce = nonce;
     return added;
   }
 
@@ -176,6 +179,7 @@ std::string ExportReport::to_json() const {
   for (const ExportedLossMarker& marker : listed_loss_markers) {
     listed.push_back(Json{{"boot_id", marker.boot_id},
                           {"stream_epoch", std::to_string(marker.stream_epoch)},
+                          {"stream_nonce", marker.stream_nonce},
                           {"from_sequence", std::to_string(marker.from_sequence)},
                           {"to_sequence", std::to_string(marker.to_sequence)},
                           {"stage", marker.stage},
@@ -189,6 +193,7 @@ std::string ExportReport::to_json() const {
   for (const ExportedStream& stream : streams) {
     stream_list.push_back(Json{{"boot_id", stream.boot_id},
                                {"stream_epoch", std::to_string(stream.stream_epoch)},
+                               {"stream_nonce", stream.stream_nonce},
                                {"batches", stream.batches},
                                {"events", stream.events},
                                {"lifecycle", stream.lifecycle_records},

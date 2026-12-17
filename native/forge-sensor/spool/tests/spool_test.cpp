@@ -615,12 +615,32 @@ TEST(Spool, RefusesANewerMajorFormat) {
   }
   Bytes bytes = *fs.contents(segment_path(1));
   bytes[8] = 0;
-  bytes[9] = 2;
+  bytes[9] = 3;
   fs.overwrite(segment_path(1), bytes);
   auto opened = Spool::open(small_options(), fs);
   ASSERT_FALSE(opened);
   EXPECT_EQ(opened.error().code, ErrorCode::not_supported);
   EXPECT_TRUE(fs.contents(segment_path(1)).has_value()) << "a newer file is left untouched";
+}
+
+// DC-SEN-034: a segment of format 1.0 has no stream nonce, so its records cannot name their
+// stream. The spool refuses to open rather than quarantine it or guess, and leaves it as it is.
+TEST(Spool, RefusesASegmentOfTheEarlierFormatAndKeepsIt) {
+  MemoryFileSystem fs;
+  {
+    auto spool = open_spool(fs, small_options());
+    ASSERT_TRUE(spool);
+    ASSERT_TRUE(spool->append(make_batch(1).input()));
+  }
+  Bytes bytes = *fs.contents(segment_path(1));
+  bytes[8] = 0;
+  bytes[9] = 1;
+  fs.overwrite(segment_path(1), bytes);
+  auto opened = Spool::open(small_options(), fs);
+  ASSERT_FALSE(opened);
+  EXPECT_EQ(opened.error().code, ErrorCode::not_supported);
+  EXPECT_NE(opened.error().message.find("1.0"), std::string::npos) << opened.error().message;
+  EXPECT_EQ(fs.contents(segment_path(1)), bytes) << "the earlier segment is left untouched";
 }
 
 TEST(Spool, RefusesAnotherCollectorsSpool) {

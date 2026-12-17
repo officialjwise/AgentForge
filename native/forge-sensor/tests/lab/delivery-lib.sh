@@ -142,11 +142,12 @@ delivery_facts() {
   jq -c 'if has("delivery") then
            {collector_id, boot_id: .delivery.stream.boot_id,
             stream_epoch: .delivery.stream.stream_epoch,
+            stream_nonce: .delivery.stream.stream_nonce,
             last_sequence: .delivery.stream.last_sequence, drained: .delivery.drained,
             sender: .delivery.sender, spool_loss: .delivery.spool_loss,
             transport_loss: .delivery.transport_loss}
          else
-           {collector_id, boot_id, stream_epoch, last_sequence, drained, sender,
+           {collector_id, boot_id, stream_epoch, stream_nonce, last_sequence, drained, sender,
             spool_loss: .loss.spool, transport_loss: .loss.transport}
          end' "$1"
 }

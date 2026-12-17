@@ -16,18 +16,23 @@ def num: if type == "string" then tonumber else . end;
 ($e[0]) as $e
 | $f.boot_id as $boot
 | $f.stream_epoch as $epoch
+| $f.stream_nonce as $nonce
 | $f.last_sequence as $last
 | [$e.stream_state.streams[]?
-   | select(.collector_id == $f.collector_id and .boot_id == $boot and (.stream_epoch | num) == $epoch)]
+   | select(.collector_id == $f.collector_id and .boot_id == $boot and (.stream_epoch | num) == $epoch
+            and .stream_nonce == $nonce)]
   as $held
-| [$e.streams[]? | select(.boot_id == $boot and (.stream_epoch | num) == $epoch)] as $exported
+| [$e.streams[]?
+   | select(.boot_id == $boot and (.stream_epoch | num) == $epoch and .stream_nonce == $nonce)]
+  as $exported
 | [$l | split("\n")[] | select(length > 0) | fromjson
    | select(.boot_id == $boot and (.stream_epoch | num) == $epoch)]
   | sort_by(.sequence | num) as $records
 | ($records | map(.lifecycle_type)) as $types
 | def count(type_name): [$types[] | select(. == type_name)] | length;
   ($records | map(select(.lifecycle_type == "sensor_stop")) | first) as $stop
-| [$e.loss_markers.listed[]? | select(.boot_id == $boot and (.stream_epoch | num) == $epoch)]
+| [$e.loss_markers.listed[]?
+   | select(.boot_id == $boot and (.stream_epoch | num) == $epoch and .stream_nonce == $nonce)]
   as $markers
 | [$records[] | select(.lifecycle_type == "loss_marker")] as $loss_records
 | check("the collector numbered at least one record";

@@ -138,7 +138,7 @@ describe("transport fixtures", () => {
 
   it("rejects every file under invalid/", () => {
     const names = fixtures("invalid");
-    expect(names.length).toBe(25);
+    expect(names.length).toBe(28);
     for (const name of names) {
       expect(compile(kindOf(name))(read("invalid", name)), name).toBe(false);
     }

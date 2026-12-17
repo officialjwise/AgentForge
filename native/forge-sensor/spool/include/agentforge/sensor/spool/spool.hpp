@@ -64,6 +64,8 @@ struct BatchInput {
   RecordId batch_id;
   BootId boot_id;
   std::uint64_t stream_epoch{0};
+  /// The stream's nonce (RecordMeta::stream_nonce).
+  std::array<std::uint8_t, kStreamNonceBytes> stream_nonce{};
   std::uint64_t first_sequence{0};
   std::uint64_t last_sequence{0};
   std::uint32_t event_count{0};
@@ -219,6 +221,7 @@ class Spool {
     std::uint64_t last_sequence{0};
     BootId boot_id;
     std::uint64_t stream_epoch{0};
+    std::array<std::uint8_t, kStreamNonceBytes> stream_nonce{};
     std::uint64_t created_monotonic_ns{0};
   };
   class ActiveSegment;
@@ -241,10 +244,12 @@ class Spool {
   [[nodiscard]] Result<void> rotate(std::uint64_t stream_epoch);
   [[nodiscard]] Result<void> write_record(const RecordMeta& meta,
                                           std::span<const std::uint8_t> payload);
-  [[nodiscard]] Result<void> write_marker(BootId boot_id, std::uint64_t stream_epoch,
-                                          std::uint64_t first, std::uint64_t last,
-                                          std::uint32_t batches, std::uint32_t events,
-                                          std::uint64_t created);
+  /// A loss marker of the stream of `stream` (its boot ID, epoch and nonce).
+  [[nodiscard]] Result<void> write_marker(const RecordMeta& stream, std::uint64_t first,
+                                          std::uint64_t last, std::uint32_t batches,
+                                          std::uint32_t events, std::uint64_t created);
+  /// The episode's stream as the metadata write_marker() takes.
+  [[nodiscard]] static RecordMeta stream_of(const DropEpisode& episode);
   [[nodiscard]] Result<std::uint32_t> close_episode();
   [[nodiscard]] Result<void> sync_active();
   void abandon_active();

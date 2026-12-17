@@ -16,8 +16,9 @@
 // then BatchStore::submit (classify, store durably, record). HEARTBEAT is activity only; ERROR
 // ends the session; HELLO, HELLO_ACK and ACK get ERROR unexpected_message.
 //
-// Stream rule: a session carries one stream (spec sections 3 and 14), so a BATCH whose boot_id or
-// stream_epoch differs from the HELLO's gets ERROR unexpected_message and the session ends. An
+// Stream rule: a session carries one stream (spec sections 3 and 14), so a BATCH whose boot_id,
+// stream_epoch or stream_nonce differs from the HELLO's gets ERROR unexpected_message and the
+// session ends. An
 // ACK reason would be wrong: invalid_batch would make the collector quarantine a valid batch.
 //
 // Timers use the Clock: HEARTBEAT is sent when nothing was sent for about one heartbeat interval;
@@ -145,6 +146,10 @@ struct ReceiverCounters {
   std::atomic<std::uint64_t> sessions_started{0};
   /// Sessions that reached streaming (HELLO_ACK sent).
   std::atomic<std::uint64_t> sessions_established{0};
+  /// Established sessions whose stream reuses the (collector_id, boot_id, stream_epoch) of a
+  /// stream already held under another stream_nonce (DC-SEN-034): for example a collector whose
+  /// state directory was restored from an older copy. Both streams are kept; this makes it visible.
+  std::atomic<std::uint64_t> sessions_epoch_reused{0};
   std::atomic<std::uint64_t> hello_timeouts{0};
   /// Sessions ended by a failed read or write.
   std::atomic<std::uint64_t> connection_failures{0};

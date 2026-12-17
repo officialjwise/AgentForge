@@ -75,6 +75,7 @@ Bytes encode_body(const RecordMeta& meta, std::span<const std::uint8_t> payload)
   body.raw(meta.id.bytes);
   body.raw(meta.boot_id.bytes());
   body.u64(meta.stream_epoch);
+  body.raw(meta.stream_nonce);
   body.u64(meta.first_sequence);
   body.u64(meta.last_sequence);
   body.u32(meta.event_count);
@@ -94,6 +95,7 @@ std::optional<OpenedRecord> decode_body(std::span<const std::uint8_t> body) {
   const auto id = reader.array<kRecordIdBytes>();
   const auto boot = reader.array<BootId::kByteLength>();
   const auto epoch = reader.u64();
+  const auto nonce = reader.array<kStreamNonceBytes>();
   const auto first = reader.u64();
   const auto last = reader.u64();
   const auto count = reader.u32();
@@ -125,6 +127,7 @@ std::optional<OpenedRecord> decode_body(std::span<const std::uint8_t> body) {
   record.meta.id.bytes = id;
   record.meta.boot_id = BootId(boot);
   record.meta.stream_epoch = epoch;
+  record.meta.stream_nonce = nonce;
   record.meta.first_sequence = first;
   record.meta.last_sequence = last;
   record.meta.event_count = count;
@@ -328,10 +331,13 @@ Result<ParsedHeader, HeaderParseError> parse_segment_header(std::span<const std:
   if (!reader.ok()) {
     return R::failure(HeaderParseError::truncated);
   }
-  if (header.major > kFormatMajor) {
+  if (header.major > kSegmentMajor) {
     return R::failure(HeaderParseError::newer_major);
   }
-  if (header.major != kFormatMajor || (flags & ~kFlagEncrypted) != 0 || reserved != 0) {
+  if (header.major != 0 && header.major < kSegmentMajor) {
+    return R::failure(HeaderParseError::older_major);
+  }
+  if (header.major != kSegmentMajor || (flags & ~kFlagEncrypted) != 0 || reserved != 0) {
     return R::failure(HeaderParseError::bad_flags);
   }
   header.encrypted = (flags & kFlagEncrypted) != 0;
