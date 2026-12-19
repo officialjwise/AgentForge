@@ -1,0 +1,30 @@
+PASS r1 stopped cleanly: no crash point, summary written, one session, established, ended once
+PASS r1's session ended by its own ERROR at its stop, the only ERROR it sent is shutting_down, and it received none
+PASS r1 rejected no batch; no storage failure, capacity rejection or heartbeat timeout; it started from an empty log
+PASS r2 is a clean instance that recovered exactly what r1 stored: nothing torn, duplicated or rejected at replay
+PASS r2 served exactly one session, established, ended once by the collector's ERROR; the only ERROR received is shutting_down, none sent
+PASS r2 rejected no batch; at most one duplicate; no storage failure, capacity rejection or heartbeat timeout
+PASS r2's stream state: one stream of the collector, no holes, contiguous to the collector's last sequence, same nonce
+PASS sender: two sessions, at least one reconnect, and connect attempts refused while no receiver was up
+PASS sender: its duplicate count equals r2's; no retryable rejection, quarantine, unsendable record or settle failure
+PASS sender: drained, nothing pending, no transport loss, and at least one loss batch per listed marker sent
+PASS the loader reports a spool loss, and its delivery output degrades only with spool_loss
+PASS export: at least one loss marker, all listed, none truncated; every one the spool's (stage spool, reason spool_budget) and of this stream
+PASS the markers are disjoint ranges whose sizes add up to the export's marked sequences and to the loader's spool loss
+PASS every sequence number 1..n is a data event, a lifecycle record or a marked loss, exactly once, n the loader's last
+PASS export: one stream, every batch once and in order, nothing torn, rejected or duplicated; r1's and r2's batches together
+PASS every event the kernel emitted reached the receiver (none of them was lost at the spool)
+PASS sensor_stop is the last record, at the last sequence; it reports the loader's spool loss and zero at every other stage
+PASS every heartbeat reports zero loss at every stage but the spool
+PASS at least one loss_marker record, every one of the spool stage
+PASS health: spool_full with a spool loss while the receiver was down, and a persisted backlog (spool records above 0)
+PASS health: the last line no longer reports spool_full, and its spool loss is the loader's
+PASS health: the spool never used more than its 32 KiB budget
+PASS health: never spool_loss_unrecorded, spool_write_failed, stop_drain_timeout or a reset of the ledger or commit state
+PASS loader: stopped by SIGINT, final state stopped, no stop_drain_timeout
+INFO r1 accepted=6 duplicate=0 ended={"peer_closed":0,"error_received":0,"error_sent":1,"hello_timeout":0,"connection_failed":0,"crash_point":0,"aborted":0}
+INFO r2 accepted=19 duplicate=0 recovered_entries=6 ended={"peer_closed":0,"error_received":1,"error_sent":0,"hello_timeout":0,"connection_failed":0,"crash_point":0,"aborted":0}
+INFO sender connect_attempts=7 sessions=2 reconnects=6 batches_sent=25 loss_batches_sent=2 durable_acks=25 settled_by_coverage=0 duplicates=0
+INFO loss spool=5 markers=2 marked_sequences=5 ranges=32-32,33-36
+INFO stream last_sequence=43 events=17 lifecycle=21 loss_marker_records=1 heartbeats=17
+INFO health lines=25 max_spool_records=12 max_bytes_used=15184 spool_full_lines=3 ledger_lines=0

@@ -1,0 +1,57 @@
+PASS inputs: the 11 files exist and are not empty
+PASS r1: one connection, one session, established and ended once; no accept failure, busy refusal, HELLO timeout, connection failure or epoch reuse; none active
+PASS r1: the session ended by the collector's ERROR; the only ERROR received is shutting_down, and r1 sent none
+PASS r1: no crash point, no batch rejected or duplicated, no recovery work, storage failure, capacity rejection or heartbeat timeout
+PASS r1's stream state: one stream of the collector, no holes, contiguous to the loader's last sequence, with the loader's boot, epoch and nonce
+PASS sender: one connect attempt, one session, no reconnect; every batch sent was durably acknowledged, and r1 accepted exactly those batches
+PASS sender: no duplicate, coverage settlement, retryable rejection, quarantine, unsendable record, settle failure or loss batch
+PASS the loader drained its spool: nothing pending, no spool or transport loss, no delivery degradation
+PASS export: one stream with the loader's boot, epoch and nonce, sequences 1 to the loader's last, in order; r1's batches once each; nothing torn, duplicated, rejected or of another collector
+PASS export: no loss marker and no loss-marked sequence
+PASS export: its record counts equal the events and lifecycle records exported
+PASS every sequence 1..n is exactly one data event or lifecycle record; n is the loader's last sequence
+PASS every event and lifecycle record is a live_kernel record of this collector, boot and stream epoch
+PASS lifecycle: sensor_start at 1, config_loaded at 2 (lab-delivery-file-net), sensor_stop at n, at least one heartbeat between; no other type
+PASS sensor_start: the five expected hooks, each attached
+PASS heartbeats and sensor_stop: zero loss at all five stages; uptimes increase
+PASS loader: completed, stopped by SIGINT, final state stopped, no degraded reason, no BPF descriptor left
+PASS loader: effective capabilities exactly cap_bpf and cap_perfmon; file and network groups required; open mode all; the lab redaction policy lab-file-net-1
+PASS loader: the five expected hooks attached, each required
+PASS loader: all six reconciliation identities hold
+PASS loader: zero loss: no ring-buffer reservation failure in any group, no kernel sequence gap, nothing dropped at the source, malformed, rejected, failed to normalize, dropped from the queue, refused by the sink or left undelivered
+PASS loader: no file call or socket failed to enter its map, and no 32-bit call was ignored
+PASS loader: the kernel numbered what userspace received; events = accepted - filtered - dropped by policy; sequenced = sink accepted = n = events + lifecycle records
+PASS policy: dropped_by_policy equals the manifest's dropped steps, at least one; the only drop rule is <root>/secret
+PASS every event: the workload's cgroup (the only allowlisted one) and UID, synthetic workload lab-file-net, attributed by the configured cgroup with high confidence as a synthetic test workload
+PASS every event in a Phase 1D contract: process 1.2, file 1.1, network 1.1
+PASS the workload's exec: exactly one exec, of the manifest's PID, command af_lab_workload, parent the manifest's parent
+PASS the workload's exit: one exit with status 0 and the exec's process key; every other exit is the workload's parent
+PASS every file and network event: the workload's PID and start time from its exec, after the exec in sequence
+PASS file steps: the manifest's 17 emitted steps are reported in its order with operation, thread, dirfd, flags, mode, result, path, truncation and redaction
+PASS no path in clear or by prefix outside the manifest's steps: every other file event's paths are <redacted>
+PASS no event path under the dropped directory; no event or lifecycle record names the control workload's directory
+PASS the unreadable path is counted: kernel file read errors equal the manifest's unavailable steps
+PASS TCP step ipv4_exchange (ipv4, established): connect, established and close on one socket cookie, to loopback, attributed by process context then the socket map, with the manifest's source port
+PASS TCP step ipv4_refused (ipv4, refused): connect and close, without established, on one socket cookie, to loopback, attributed by process context then the socket map
+PASS TCP step ipv6_exchange (ipv6, established): connect, established and close on one socket cookie, to loopback, attributed by process context then the socket map, with the manifest's source port
+PASS network: the manifest has TCP steps, and no network event outside its connections
+PASS control workload: completed in another cgroup; no event of its PID or cgroup
+PASS out-of-scope activity was filtered in the kernel by every hook group
+PASS capability report 1.1: start ok, the five hooks attached, effective capabilities exactly cap_bpf and cap_perfmon, no CAP_SYS_ADMIN in the bounding set
+PASS coverage: the same in the capability report, the summary and the last health line; aarch64; the legacy path calls not_applicable and every other operation attached; every expected not-observed item listed
+PASS health: every line contract 1.3 and live_kernel, every loss it reports zero, no degraded reason but transport_not_started
+PASS health: transport_not_started only before the transport first started, never again; the last line stopped
+INFO stream last_sequence=40 events=36 (process 3, file 25, network 8) lifecycle=4 heartbeats=1
+INFO file steps matched=17 of 17; other file events=8 (all redacted when the line above passes); dropped_by_policy=1
+INFO tcp ipv4_exchange:established ipv4_refused:refused ipv6_exchange:established ipv6=used
+INFO r1 accepted=3 duplicate=0 ended={"peer_closed":0,"error_received":1,"error_sent":0,"hello_timeout":0,"connection_failed":0,"crash_point":0,"aborted":0}
+INFO sender connect_attempts=1 sessions=1 batches_sent=3 durable_acks=3 loss_batches_sent=0
+INFO kernel seen=17 filtered=13 emitted=3 file_emitted=26 network_emitted=8 seq_allocated=37
+INFO visibility gaps (counted, not loss): exit_without_enter=1 recursion_misses=0 unattributed_transitions=37
+INFO health lines=5 states=starting,degraded,running,stopping,stopped
+PASS privacy: none of the five marker prefixes in any file of the run directory, as text or hexadecimal
+PASS the development PKI, the spool and the receiver's log are gone; no key file remains
+PASS harness record (carried): mode file-net with delivery, commit a5898c1 with a clean checkout, loader exit 0, markers planted by the workload
+PASS detach, from the harness's bpftool counts: no af_ program or map after the run, and the link count back to the baseline
+INFO harness: result=PASS checker_exit=0 delivery_checks_exit=0 detach_ok=1 
+VERDICT PASS

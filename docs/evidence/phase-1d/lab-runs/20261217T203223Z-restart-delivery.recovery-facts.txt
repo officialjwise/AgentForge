@@ -1,0 +1,18 @@
+# Restart recovery facts (Phase 1D live run 3), extracted with jq from the run's files
+## health.ndjson (killed run): state, uptime ms, numbered, queue depth, spool pending records and bytes, batches sent/acked
+starting	0	0	0	0	0	0	0
+degraded	150	0	0	0	0	0	0
+running	1155	20	0	0	16435	1	1
+## health-2.ndjson (restarted run): same columns
+starting	0	0	0	0	0	0	0
+degraded	38	0	0	0	0	0	0
+running	1044	2	0	0	1935	1	1
+running	2049	3	0	0	2933	2	2
+running	3066	4	0	0	3931	3	3
+stopping	3090	5	0	0	3931	3	3
+stopped	3148	6	0	2	5929	3	3
+## summary-2.json sender
+{"connect_attempts":1,"sessions":1,"reconnects":0,"batches_sent":5,"loss_batches_sent":0,"durable_acks":5,"non_durable_acks":0,"duplicates":0,"settled_by_coverage":0,"retryable_rejections":0,"quarantined":0,"quarantined_events":0,"unsendable_records":0,"settle_failures":0,"pending_records":0}
+## receiver streams (export-report.json)
+{"stream_epoch":"1","stream_nonce":"434e3b413eec55ffcc0dea7a03027d30","batches":2,"events":17,"lifecycle":3,"first_sequence":"1","last_sequence":"20"}
+{"stream_epoch":"2","stream_nonce":"11bf25dc828df89b57286389e2a54289","batches":5,"events":0,"lifecycle":6,"first_sequence":"1","last_sequence":"6"}

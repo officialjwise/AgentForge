@@ -1,0 +1,23 @@
+Build equivalence of the live-run head a5898c1 with the final code candidate f26a472.
+All commands ran as the non-root lab user; no privileged command.
+
+1. Tree comparison (Mac): git rev-parse f26a472:<path> vs a5898c1:<path> for every
+   top-level path. Only docs/ and CHANGELOG.md differ.
+2. Digests of the f26a472 build (lab, build/linux-integration as left by the run
+   20261217T165919Z-f26a472): ssh agentforge-lab 'bash -s' < digests.sh
+   -> linux-integration-f26a472.sha256
+3. Checkout (lab): git fetch origin lab/phase-1d-a5898c1 && git checkout --detach
+   a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd (clean tree before and after).
+4. First rebuild, NOT KEPT: cmake --preset linux-integration without the lab
+   environment (VCPKG_ROOT, VCPKG_FORCE_SYSTEM_BINARIES=1, VCPKG_MAX_CONCURRENCY=1).
+   vcpkg then used its downloaded CMake 4.4.5, computed a new ABI hash and rebuilt
+   OpenSSL 3.5.10 (cache archive 51eed995...); the loader, the test receiver, the mock collector and three
+   test binaries differed in their digests as a result.
+5. Second rebuild, the one in place: export VCPKG_ROOT="$HOME/vcpkg"
+   VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1;
+   cmake --preset linux-integration; cmake --build build/linux-integration --parallel 1
+   -> vcpkg restored the 2026-12-08 OpenSSL build (archive 655fde3e...), 119/119
+   steps, exit 0, 660 s.
+6. ssh agentforge-lab 'bash -s' < digests.sh -> linux-integration-a5898c1.sha256
+   diff linux-integration-f26a472.sha256 linux-integration-a5898c1.sha256: no difference
+   (34 files).

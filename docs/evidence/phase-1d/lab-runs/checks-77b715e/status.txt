@@ -1,0 +1,19 @@
+li-configure rc=0 start=15:16:34 end=15:16:38
+li-build rc=0 start=15:16:38 end=15:20:59
+li-digests rc=0 start=15:20:59 end=15:21:02
+li-ctest rc=8 start=15:21:02 end=15:22:14
+script-tests-ledger rc=0 start=15:22:14 end=15:22:31
+harness-syntax rc=0 start=15:22:31 end=15:22:31
+revalidate-lab-copies rc=0 start=15:22:31 end=15:22:32
+asan-configure rc=0 start=15:22:32 end=15:22:36
+asan-build rc=0 start=15:22:36 end=15:26:25
+asan-ctest rc=8 start=15:26:25 end=15:29:23
+tsan-configure rc=0 start=15:29:23 end=15:29:25
+tsan-build rc=0 start=15:29:25 end=15:33:01
+tsan-ctest rc=8 start=15:33:01 end=15:35:10
+fuzz-configure rc=0 start=15:35:10 end=15:35:12
+fuzz-build rc=0 start=15:35:12 end=15:44:11
+fuzz-ctest rc=8 start=15:44:11 end=15:47:36
+evidence-unchanged rc=0 start=15:47:36 end=15:48:58
+checkout unchanged
+ALL DONE 2026-12-18T15:48:59Z

@@ -1,0 +1,34 @@
+# Run 4 outage facts, derived 2026-12-17 from the preserved run directory and the lab originals.
+# File modification times, read in the lab without privileges (the copied files keep only whole seconds):
+#   ssh agentforge-lab 'cd ~/agentforge-lab-runs/20261217T214942Z-smoke-outage && stat -c "%.9Y %n" <files> | sort -n'
+1797544442.084686322  21:54:02.084686322  delivery/r1.port
+1797544443.276687207  21:54:03.276687207  loader.ready
+1797544443.368687275  21:54:03.368687275  workload.manifest
+1797544443.473687353  21:54:03.473687353  control.manifest
+1797544443.517687386  21:54:03.517687386  delivery/r1.crashed
+1797544443.598687446  21:54:03.598687446  delivery/r2.port
+1797544446.769689798  21:54:06.769689798  health.ndjson
+1797544446.878689879  21:54:06.878689879  summary.json
+1797544446.934689921  21:54:06.934689921  loader.finished
+1797544448.045690744  21:54:08.045690744  delivery/r2-summary.json
+1797544448.151690823  21:54:08.151690823  events.ndjson
+1797544448.153690824  21:54:08.153690824  delivery/export-report.json
+
+# Record times (observed_time_utc), from lifecycle.ndjson and events.ndjson:
+1	sensor_start	2026-12-17T21:54:03.277299749Z
+2	config_loaded	2026-12-17T21:54:03.277347832Z
+20	heartbeat	2026-12-17T21:54:04.283122245Z
+21	heartbeat	2026-12-17T21:54:05.296833873Z
+22	heartbeat	2026-12-17T21:54:06.307563164Z
+23	sensor_stop	2026-12-17T21:54:06.766827088Z
+events 3 to 19: 2026-12-17T21:54:03.360694020Z to 2026-12-17T21:54:03.369866568Z
+
+# Health snapshots: state, uptime ms, last sequence, sink accepted, spool records (pending), spool bytes used,
+# batches sent, batches acked, reconnects (from health.ndjson; uptime 0 is 21:54:03.058, from heartbeat 20)
+starting	0	-	0	0	0	0	0	0
+degraded	220	-	0	0	0	0	0	0
+running	1227	20	20	0	16329	1	1	1
+running	2230	20	20	0	17328	2	2	1
+running	3231	21	21	0	18327	3	3	1
+stopping	3659	22	22	0	19326	3	3	1
+stopped	3714	23	23	1	20327	4	4	1

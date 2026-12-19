@@ -1,0 +1,11 @@
+# Independent workload check of the targeted run 20261219T084358Z-restart-delivery (fc23fa2), with workload-detail-check.jq as written for runs 2 and 3. PIDs and cgroup from 20261219T084358Z-restart-delivery/workload.manifest. Run on the Mac, jq-1.8.1, 2026-12-19T08:53:25Z.
+# Command: jq -s -r --arg w 57692 --arg e 57788 --arg n 57789 --arg c 32386 --arg id lab-exec-exit-restart --argjson t '[57782,57784,57785,57786,57787]' -f workload-detail-check.jq 20261219T084358Z-restart-delivery/events.ndjson
+PASS each manifest true child: one exec and one exit with status 0, the same start time, parent the workload
+PASS the exit-code child exits 7 (raw 1792)
+PASS the nested shell exits 3 (raw 768)
+PASS the workload exits 0
+PASS one grandchild `true`, outside the manifest, with the nested shell as parent
+PASS every event: uid 1000, the workload's cgroup, the run's synthetic workload ID
+PASS no process other than the workload, its 7 children and the grandchild
+PASS 17 events: 8 exec and 9 exit
+# exit 0; FAIL lines: 0

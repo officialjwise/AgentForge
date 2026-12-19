@@ -1,0 +1,13 @@
+PASS r2 is a clean instance: no crash point, summary written
+PASS r2 recovered exactly the batch r1 stored: 1 collector, 1 entry, nothing torn, duplicated or rejected at replay
+PASS r2 served exactly one session, established, ended once, none active
+PASS that session ended by the collector's ERROR, and the only ERROR received is shutting_down
+PASS r2 sent no ERROR; no accept failure, busy refusal, HELLO timeout, connection failure or epoch reuse
+PASS r2 rejected no batch; at most one duplicate (the resent first batch); no storage failure, capacity rejection or heartbeat timeout
+PASS r2's stream state: one stream of the collector, no holes, contiguous to the collector's last sequence
+PASS sender: exactly two sessions (r1, r2) and at least one reconnect
+PASS sender: the batch r1 stored was settled by coverage or answered duplicate, and its duplicate count equals r2's
+PASS sender: no retryable rejection, quarantine, unsendable record or settle failure; drained, nothing pending, no spool or transport loss
+PASS export: the log holds r1's batch plus r2's accepted batches, each once, nothing torn, in order
+INFO r2 sessions=1 ended={"peer_closed":0,"error_received":1,"error_sent":0,"hello_timeout":0,"connection_failed":0,"crash_point":0,"aborted":0} accepted=4 duplicate=0 recovered_entries=1
+INFO sender connect_attempts=2 sessions=2 reconnects=1 batches_sent=5 durable_acks=4 settled_by_coverage=1 duplicates=0

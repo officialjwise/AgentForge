@@ -1,0 +1,18 @@
+mode=smoke
+delivery=1 receiver_outage=0 spool_full=1
+result=FAIL
+commit=a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd
+uncommitted_paths=0
+utc=20261218T094947Z
+host=agentforge-lab
+architecture=aarch64
+kernel=6.8.0-155-generic
+workload_runs=5
+loader_exit=0 expected=0
+checker_exit=0
+delivery_checks_exit=1
+detach before: af_programs=0 af_maps=0 links=1
+detach after:  af_programs=0 af_maps=0 links=1
+detach_ok=1
+{"stop_reason":"SIGINT","source_kind":"live_kernel","effective_capabilities":["cap_perfmon","cap_bpf"],"kernel_counters":{"seen":"898","filtered":"881","thread_exits_ignored":"0","emitted":"17","rb_reserve_failed":"0","read_errors":"0"},"kernel_seq_gaps":"0","undelivered_at_stop":"0","last_sequence":"43","final_state":"stopped","degraded_reasons":[],"reconciliation":{"kernel":true,"file_group":true,"network_group":true,"sequence_allocation":true,"kernel_to_userspace":true,"pipeline":true},"bpf_descriptors_after_stop":0,"delivery":{"stream":{"boot_id":"b7e57b20-3f92-43b2-aac6-601a440b0f1f","stream_epoch":1,"stream_nonce":"3c4836dc4ab24f83b8fa6229d5dadf44","last_sequence":43},"drained":true,"sender":{"connect_attempts":7,"sessions":2,"reconnects":6,"batches_sent":25,"loss_batches_sent":2,"durable_acks":25,"non_durable_acks":0,"duplicates":0,"settled_by_coverage":0,"retryable_rejections":0,"quarantined":0,"quarantined_events":0,"unsendable_records":0,"settle_failures":0,"pending_records":0},"spool_loss":5,"transport_loss":0,"degraded_reasons":["spool_loss"]}}
+{"receiver_log":{"batches":{"new":25,"duplicate":0,"rejected":0,"other_collectors":0},"records":{"events":17,"lifecycle":21},"loss_markers":{"count":2,"sequences":5},"streams":[{"boot_id":"b7e57b20-3f92-43b2-aac6-601a440b0f1f","stream_epoch":"1","stream_nonce":"3c4836dc4ab24f83b8fa6229d5dadf44","batches":25,"events":17,"lifecycle":21,"loss_marked_sequences":5,"first_sequence":"1","last_sequence":"43","out_of_order_batches":0}]}}
