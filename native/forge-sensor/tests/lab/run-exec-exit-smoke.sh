@@ -508,6 +508,31 @@ if [[ "$mode" == "sigkill" || "$mode" == restart ]]; then
   fi
   echo "$mode mode: no summary of the killed run by design; verified by exit status, detach check and marker scan" \
     >"$run_dir/check.txt"
+  if [[ "$mode" == restart ]]; then
+    # DC-SEN-043: the killed run's workload, judged by the lab check's killed mode from what the
+    # receiver stored of the killed stream (the epoch before the restarted run's), the capability
+    # report and the last health report the killed run wrote. What only a summary or sensor_stop
+    # could establish is printed as a NOTE, not judged.
+    killed_check_epoch=$(delivery_facts "$run_dir/summary-2.json" 2>/dev/null |
+      jq -r -L "$delivery_lib_dir" 'include "decimal"; .stream_epoch | dec_decrement // "unknown"' \
+        2>/dev/null) || killed_check_epoch=unknown
+    killed_args=(
+      --mode killed --killed-epoch "${killed_check_epoch:-unknown}"
+      --events "$run_dir/events.ndjson" --lifecycle "$run_dir/lifecycle.ndjson"
+      --health "$run_dir/health.ndjson" --report "$run_dir/capability-report.json"
+      --expect "$expect" --manifest "$manifest" --control-manifest "$control_manifest"
+      --workload-id "$workload_id" --forbid "$marker"
+    )
+    for file in "${scanned[@]}" "$delivery_dir"/r*.out "$delivery_dir"/r*.err \
+      "$delivery_dir"/r*-summary.json; do
+      [[ -e "$file" ]] && killed_args+=(--scan "$file")
+    done
+    set +e
+    "$check_bin" "${killed_args[@]}" | tee -a "$run_dir/check.txt"
+    killed_check_exit=${PIPESTATUS[0]}
+    set -e
+    [[ $killed_check_exit -eq 0 ]] || check_exit=1
+  fi
 else
   check_args=(
     --mode "$mode" --summary "$run_dir/summary.json" --events "$run_dir/events.ndjson"

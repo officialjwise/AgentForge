@@ -51,12 +51,18 @@ enum class LabMode : std::uint8_t {
   smoke,
   /// Small ring buffer and a paused consumer: reservation failures counted and reconciled.
   overflow,
-  /// Stopped by SIGTERM while collecting: clean detach and reconciliation.
+  /// Stopped by SIGTERM after the workload: clean detach and reconciliation, and the complete
+  /// expected event set of the smoke mode (DC-SEN-043).
   signal,
   /// An optional hook failed to attach: degraded, process events still complete.
   attach_optional,
   /// A required hook failed to attach: the start failed closed and nothing was emitted.
   attach_required,
+  /// Phase 1D restart run, the run killed with SIGKILL after the workload (DC-SEN-043). No summary
+  /// and no sensor_stop can exist after SIGKILL, so the run is judged from what the test receiver
+  /// stored of its stream, the capability report it wrote at start and its last health report;
+  /// what only a summary or a terminal record could establish is reported as a note, not judged.
+  killed,
 };
 
 [[nodiscard]] std::optional<LabMode> parse_mode(std::string_view text) noexcept;
@@ -65,8 +71,9 @@ struct LabInputs {
   LabMode mode{LabMode::smoke};
   std::string events_text;
   std::string health_text;
+  /// Empty in killed mode.
   std::string summary_text;
-  /// Required for smoke and attach_optional.
+  /// Required for smoke, signal, attach_optional and killed.
   std::optional<LabManifest> manifest;
   LabExpectations expectations;
   /// Marker strings that must not appear in any scanned text (privacy test).
@@ -85,6 +92,11 @@ struct LabInputs {
   /// it, the sequences that the stream's loss markers cover count in the numbering, the report must
   /// list every marker (not truncated), and the markers are checked against the expected loss.
   std::optional<std::string> export_report_text;
+  /// Killed mode: the capability report the killed run wrote at start.
+  std::optional<std::string> report_text;
+  /// Killed mode: the killed run's stream epoch, a canonical decimal string. The stored data
+  /// events must all belong to that stream; its lifecycle records are selected by it.
+  std::optional<std::string> killed_epoch;
   /// Phase 1D spool-full run (smoke mode, with lifecycle_text and export_report_text): the spool
   /// dropped records, and that loss, and no other, must be reported and marked exactly: every loss
   /// marker and loss_marker record is the spool's, the markers cover exactly the loader's spool

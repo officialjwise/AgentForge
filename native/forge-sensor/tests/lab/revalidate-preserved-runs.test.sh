@@ -11,9 +11,14 @@
 #   missing sensor_stop, a duplicate batch, a loss in a run without loss, a spool loss not covered
 #   exactly by its markers, a killed run that did not die of SIGKILL, an unattributable reset and a
 #   summary whose 64-bit values have the wrong form for its version.
+#   Workload defects (DC-SEN-043): copies of the signal run (run 2) and of the restart run (run 3,
+#   judged in the lab check's killed mode) with a workload event missing, incorrect, duplicated,
+#   misattributed or unexpected. Each must fail the lab check's line for that defect.
 #
-# The scenario ledger (scripts/testing/scenario-ledger.sh) judges at exit that every part ran
-# once, in order, to its end.
+# The positive fixtures of runs 2 and 3 must also show that the workload checks ran: a PASS line
+# for each true child and for "nothing incidental", and for run 3 the killed mode's verdict. The
+# scenario ledger (scripts/testing/scenario-ledger.sh) judges at exit that every part ran once, in
+# order, to its end.
 #
 # The preserved runs are read only, through copies in a temporary directory; their integrity is
 # checked against their SHA256SUMS.lab-originals files before and after.
@@ -52,7 +57,7 @@ work=$(mktemp -d "${temporary_root%/}/agentforge-revalidate-XXXXXX")
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
 ledger_init revalidate-preserved-runs.test.sh \
-  originals-before positive negative wrong-profile originals-after
+  originals-before positive negative workload-defects wrong-profile originals-after
 
 fail() {
   echo "revalidate-preserved-runs.test: FAIL: $*" >&2
@@ -95,6 +100,20 @@ for pair in $runs; do
   fi
   grep -q '^# revalidation result: PASS$' "$work/$run.out" ||
     fail "$run ($profile): no PASS result line"
+  # The workload checks of DC-SEN-043 ran on the signal and restart runs.
+  case $profile in
+    signal | restart)
+      for line in "PASS each true child" "PASS the exit-code child is observed with status 7" \
+        "PASS every event has the workload's UID and cgroup" \
+        "PASS exactly the expected events, nothing incidental"; do
+        grep -qF -- "$line" "$work/$run.out" || fail "$run ($profile): the workload check '$line' did not run"
+      done
+      ;;
+  esac
+  if [[ $profile == restart ]]; then
+    grep -qE '^LAB CHECK PASSED \([0-9]+ passed, 0 failed, [0-9]+ notes, mode killed\)$' "$work/$run.out" ||
+      fail "$run ($profile): the lab check's killed mode did not pass"
+  fi
   pass "$run ($profile): $(grep -c '^PASS' "$work/$run.out") checks pass"
   positives=$((positives + 1))
 done
@@ -186,6 +205,63 @@ mutated "$restart" restart "a summary 1.2 with 64-bit values as numbers" \
   "the receiver holds the stream contiguous" \
   jq_edit summary-2.json '.schema_version = "1.2"'
 ledger_end negative
+
+# --- Workload defects (DC-SEN-043) ---------------------------------------------------------------
+# workload_defect DEFECT: changes the workload events of events.ndjson (in the current directory)
+# against its workload.manifest: the second true child's exec removed (missing), duplicated, or
+# given another cgroup (misattributed); the exit-code child's status 7 made 5 (incorrect); or an
+# exec of a process the workload never started added before the last event (unexpected).
+workload_defect() {
+  python3 -I -c '
+import json, sys
+defect = sys.argv[1]
+manifest = [line.split("=", 1) for line in open("workload.manifest").read().splitlines() if "=" in line]
+true_pids = [int(v) for k, v in manifest if k == "true_pid"]
+exit_child = [int(v) for k, v in manifest if k == "exit_child_pid"][0]
+lines = open("events.ndjson").read().splitlines()
+events = [json.loads(line) for line in lines]
+def find(kind, pid):
+    return [i for i, e in enumerate(events) if e["event_type"] == kind and e["process"]["pid"] == pid][0]
+def dump(event):
+    return json.dumps(event, separators=(",", ":"))
+i = find("process_exec", true_pids[1])
+if defect == "missing":
+    del lines[i]
+elif defect == "duplicated":
+    lines.insert(i + 1, lines[i])
+elif defect == "misattributed":
+    events[i]["cgroup_id"] = "77"
+    lines[i] = dump(events[i])
+elif defect == "incorrect":
+    j = find("process_exit", exit_child)
+    assert events[j]["exit_code"] == 7 << 8, events[j]["exit_code"]
+    events[j]["exit_code"] = 5 << 8
+    lines[j] = dump(events[j])
+elif defect == "unexpected":
+    extra = dict(events[i], process=dict(events[i]["process"], pid=777))
+    lines.insert(len(lines) - 1, dump(extra))
+else:
+    sys.exit("unknown defect " + defect)
+open("events.ndjson", "w").write("\n".join(lines) + "\n")
+' "$1"
+}
+
+ledger_begin workload-defects
+for target in "$signal:signal" "$restart:restart"; do
+  run=${target%%:*}
+  profile=${target##*:}
+  mutated "$run" "$profile" "$profile run: a true child's exec missing" "each true child" \
+    workload_defect missing
+  mutated "$run" "$profile" "$profile run: a true child's exec duplicated" "each true child" \
+    workload_defect duplicated
+  mutated "$run" "$profile" "$profile run: the exit-code child's status incorrect" \
+    "the exit-code child is observed with status 7" workload_defect incorrect
+  mutated "$run" "$profile" "$profile run: a workload event misattributed to another cgroup" \
+    "every event has the workload's UID and cgroup" workload_defect misattributed
+  mutated "$run" "$profile" "$profile run: an event the workload never caused" \
+    "exactly the expected events, nothing incidental" workload_defect unexpected
+done
+ledger_end workload-defects
 
 ledger_begin wrong-profile
 # A run judged against another scenario's profile is refused as a usage error.

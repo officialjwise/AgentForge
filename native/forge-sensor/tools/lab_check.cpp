@@ -43,6 +43,8 @@ struct Event {
   std::string source_kind;
   std::string collector_id;
   std::string boot_id;
+  /// Empty when the record carries no stream epoch string.
+  std::string stream_epoch;
   std::uint64_t sequence{0};
   std::uint64_t monotonic_ns{0};
   std::uint32_t pid{0};
@@ -65,6 +67,10 @@ std::optional<Event> parse_event(std::string_view line) {
     event.source_kind = record.at("source_kind").get<std::string>();
     event.collector_id = record.at("collector_id").get<std::string>();
     event.boot_id = record.at("boot_id").get<std::string>();
+    if (const auto epoch = record.find("stream_epoch");
+        epoch != record.end() && epoch->is_string()) {
+      event.stream_epoch = epoch->get<std::string>();
+    }
     const auto sequence = decimal_field(record, "sequence");
     const auto monotonic = decimal_field(record, "monotonic_ns");
     const json& process = record.at("process");
@@ -503,7 +509,33 @@ void check_control_absent(Checker& check, const std::vector<Event>& events,
                "no event from the control workload outside the allowlist");
 }
 
-/// smoke and attach_optional: the complete expected event set.
+/// The workload manifest is complete and ran the expected children. Returns the manifest, or null
+/// when there is none.
+const LabManifest* check_manifest(Checker& check, const LabInputs& inputs) {
+  check.expect(inputs.manifest.has_value() && inputs.manifest->done, "workload manifest complete");
+  if (!inputs.manifest.has_value()) {
+    return nullptr;
+  }
+  check.expect(inputs.manifest->true_pids.size() == inputs.expectations.true_runs,
+               "workload ran the expected children");
+  return &*inputs.manifest;
+}
+
+/// Every event is the workload's, every expected workload event is there exactly as expected,
+/// nothing else is, and the control workload is absent.
+void check_workload_set(Checker& check, const std::vector<Event>& events,
+                        const LabManifest& manifest, const LabExpectations& expectations) {
+  check.expect(std::all_of(events.begin(), events.end(),
+                           [&](const Event& event) {
+                             return event.uid == manifest.uid &&
+                                    event.cgroup_id == manifest.workload_cgroup_id;
+                           }),
+               "every event has the workload's UID and cgroup");
+  check_workload_events(check, events, manifest, expectations);
+  check_control_absent(check, events, manifest);
+}
+
+/// smoke, signal and attach_optional: the complete expected event set.
 void check_complete_set(Checker& check, const json& summary, const std::vector<Event>& events,
                         const KernelView& kernel, const LabInputs& inputs) {
   if (inputs.mode == LabMode::attach_optional) {
@@ -512,25 +544,247 @@ void check_complete_set(Checker& check, const json& summary, const std::vector<E
     check.expect(std::find(reasons.begin(), reasons.end(), "hook_unavailable") != reasons.end(),
                  "an optional hook failure degrades the sensor (hook_unavailable)");
   }
-  check.expect(inputs.manifest.has_value() && inputs.manifest->done, "workload manifest complete");
-  if (!inputs.manifest.has_value()) {
+  const LabManifest* manifest = check_manifest(check, inputs);
+  if (manifest == nullptr) {
     return;
   }
-  const LabManifest& manifest = *inputs.manifest;
-  check.expect(manifest.true_pids.size() == inputs.expectations.true_runs,
-               "workload ran the expected children");
-  check.expect(allowlist_of(summary) == std::set<std::uint64_t>{manifest.workload_cgroup_id},
+  check.expect(allowlist_of(summary) == std::set<std::uint64_t>{manifest->workload_cgroup_id},
                "the allowlist is exactly the workload's cgroup");
   check.expect(kernel.filtered > 0, "out-of-scope activity was filtered in the kernel");
-  check.expect(std::all_of(events.begin(), events.end(),
-                           [&](const Event& event) {
-                             return event.uid == manifest.uid &&
-                                    event.cgroup_id == manifest.workload_cgroup_id;
-                           }),
-               "every event has the workload's UID and cgroup");
-  check_workload_events(check, events, manifest, inputs.expectations);
-  check_control_absent(check, events, manifest);
+  check_workload_set(check, events, *manifest, inputs.expectations);
   check_health(check, inputs, false, false);
+}
+
+// ---- Killed mode (Phase 1D restart run, DC-SEN-043). ----
+
+/// The stages of a loss account (heartbeat and health `loss` objects).
+constexpr std::array<std::string_view, 5> kLossStages{"kernel", "staging", "pipeline", "spool",
+                                                      "transport"};
+
+/// True when LOSS is an object with a zero at every stage.
+bool zero_loss_at_every_stage(const json& loss) {
+  return loss.is_object() && std::ranges::all_of(kLossStages, [&](std::string_view stage) {
+           return decimal_field(loss, stage) == std::optional<std::uint64_t>{0};
+         });
+}
+
+/// One lifecycle record of the stored stream, as far as the killed-mode checks read it.
+struct StoredLifecycle {
+  std::string type;
+  std::string epoch;
+  std::string boot_id;
+  std::string collector_id;
+  std::string source_kind;
+  std::uint64_t sequence{0};
+  json hooks;
+  json loss;
+};
+
+/// The capability report the killed run wrote at start: it started, both process hooks attached,
+/// exactly the documented capabilities, a process-only run, and one allowlisted cgroup.
+void check_killed_report(Checker& check, const json& report, const LabInputs& inputs) {
+  check.expect(report.value("schema", "") == "agentforge.sensor.capability_report" &&
+                   report.value("start", "") == "ok" &&
+                   report.value("source_kind", "") == "live_kernel",
+               "the killed run started (capability report: start ok, live_kernel)");
+  check.expect(hook_status(report, "tp_btf/sched_process_exec", "attached") &&
+                   hook_status(report, "tp_btf/sched_process_exit", "attached"),
+               "both process hooks attached at start (capability report)");
+  const json capabilities = report.value("capabilities", json::object());
+  const auto effective = capabilities.is_object()
+                             ? capabilities.value("effective", std::vector<std::string>{})
+                             : std::vector<std::string>{};
+  check.expect(effective == inputs.expectations.effective_capabilities,
+               "loader effective capabilities are exactly the documented set (capability report)",
+               "got [" + join(effective) + "]");
+  const json groups = report.value("hook_groups", json::object());
+  check.expect(groups.is_object() && groups.value("file", "") == "off" &&
+                   groups.value("network", "") == "off",
+               "the file and network hook groups are off in this process-only run");
+  check.expect(report.value("cgroup_allowlist_size", 0) == 1,
+               "exactly one cgroup is allowlisted (capability report)");
+}
+
+/// The killed stream's lifecycle records: sensor_start at 1, config_loaded at 2, both process hooks
+/// attached, no loss reported, and no sensor_stop (none can be written after SIGKILL).
+void check_killed_lifecycle(Checker& check, const std::vector<StoredLifecycle>& records,
+                            const json& report) {
+  const auto at = [&](std::uint64_t sequence) -> const StoredLifecycle* {
+    const auto found = std::find_if(records.begin(), records.end(), [&](const auto& record) {
+      return record.sequence == sequence;
+    });
+    return found == records.end() ? nullptr : &*found;
+  };
+  const StoredLifecycle* start = at(1);
+  const bool started = start != nullptr && start->type == "sensor_start";
+  check.expect(
+      started && start->collector_id == report.value("collector_id", "") &&
+          start->boot_id == report.value("boot_id", ""),
+      "the killed stream starts with sensor_start at sequence 1, of the collector and boot "
+      "in the capability report");
+  check.expect(at(2) != nullptr && at(2)->type == "config_loaded",
+               "config_loaded follows at sequence 2");
+  check.expect(
+      started &&
+          hook_status(json{{"hooks", start->hooks}}, "tp_btf/sched_process_exec", "attached") &&
+          hook_status(json{{"hooks", start->hooks}}, "tp_btf/sched_process_exit", "attached"),
+      "sensor_start reports both process hooks attached");
+  const std::string boot = started ? start->boot_id : std::string{};
+  const std::string collector = started ? start->collector_id : std::string{};
+  check.expect(std::all_of(records.begin(), records.end(),
+                           [&](const auto& record) {
+                             return record.source_kind == "live_kernel" && record.boot_id == boot &&
+                                    record.collector_id == collector;
+                           }),
+               "every lifecycle record of the killed stream is a live_kernel record of its "
+               "collector and boot");
+  check.expect(std::none_of(records.begin(), records.end(),
+                            [](const auto& record) { return record.type == "sensor_stop"; }),
+               "the killed stream has no sensor_stop (none can be written after SIGKILL)");
+  check.expect(
+      std::all_of(records.begin(), records.end(),
+                  [](const auto& record) {
+                    return record.type != "loss_marker" &&
+                           (record.type != "heartbeat" || zero_loss_at_every_stage(record.loss));
+                  }),
+      "no loss reported in the killed stream (no loss_marker record; zero loss in every "
+      "heartbeat)");
+}
+
+/// The last health report the killed run wrote: no loss of any kind up to it, out-of-scope
+/// activity filtered, and every record the kernel had emitted by then stored.
+void check_killed_last_health(Checker& check, const LabInputs& inputs, std::size_t stored_events,
+                              std::uint64_t highest_stored) {
+  json last;
+  for (const auto line : lines_of(inputs.health_text)) {
+    // An unreadable line is skipped here; check_health reports it.
+    const json snapshot = json::parse(line, nullptr, /*allow_exceptions=*/false);
+    if (snapshot.is_object() && snapshot.value("kernel_counters", json()).is_object()) {
+      last = snapshot;
+    }
+  }
+  const json kernel = last.is_object() ? last.value("kernel_counters", json()) : json();
+  const auto rb_failed = decimal_field(kernel, "rb_reserve_failed");
+  const auto read_errors = decimal_field(kernel, "read_errors");
+  const auto filtered = decimal_field(kernel, "filtered");
+  const auto emitted = decimal_field(kernel, "emitted");
+  const auto reported_sequence = decimal_field(last, "last_sequence");
+  check.expect(last.is_object() && last.value("stream_epoch", "") == inputs.killed_epoch &&
+                   last.value("state", "") != "failed",
+               "the last health report is the killed stream's and not failed");
+  check.expect(rb_failed == std::optional<std::uint64_t>{0} &&
+                   read_errors == std::optional<std::uint64_t>{0},
+               "no ring buffer loss and no read error up to the last health report");
+  check.expect(last.is_object() && zero_loss_at_every_stage(last.value("loss", json())),
+               "no loss at any stage up to the last health report");
+  check.expect(filtered.value_or(0) > 0,
+               "out-of-scope activity was filtered in the kernel (by the last health report)");
+  check.expect(emitted.has_value() && emitted.value_or(0) <= stored_events,
+               "the stored events account for every record the kernel had emitted by the last "
+               "health report",
+               (emitted.has_value() ? std::to_string(emitted.value_or(0)) : std::string{"?"}) +
+                   " emitted, " + std::to_string(stored_events) + " stored");
+  check.expect(reported_sequence.has_value() && reported_sequence.value_or(0) <= highest_stored,
+               "the stream is stored at least up to the last health report's sequence");
+}
+
+LabCheckResult check_killed_run(const LabInputs& inputs) {
+  Checker check;
+  detail::check_markers(check, inputs.forbidden_markers, inputs.scanned,
+                        "no argv or environment marker in any output");
+  const std::string epoch = inputs.killed_epoch.value_or("");
+  check.expect(detail::canonical_decimal(epoch).has_value(),
+               "the killed stream's epoch is a canonical decimal string", epoch);
+  json report;
+  try {
+    report = json::parse(inputs.report_text.value_or(""));
+  } catch (const std::exception&) {
+    report = json::object();
+  }
+  check_killed_report(check, report, inputs);
+
+  std::vector<StoredLifecycle> lifecycle;
+  bool lifecycle_parse = inputs.lifecycle_text.has_value();
+  // A named copy: lines_of returns views into the text, which must outlive the loop.
+  const std::string lifecycle_text = inputs.lifecycle_text.value_or("");
+  for (const auto line : lines_of(lifecycle_text)) {
+    try {
+      const json record = json::parse(line);
+      const auto sequence = decimal_field(record, "sequence");
+      if (!sequence || !record.at("stream_epoch").is_string()) {
+        lifecycle_parse = false;
+        continue;
+      }
+      if (record.at("stream_epoch").get<std::string>() != epoch) {
+        continue;  // the restarted run's stream
+      }
+      lifecycle.push_back(StoredLifecycle{
+          record.at("lifecycle_type").get<std::string>(), epoch,
+          record.at("boot_id").get<std::string>(), record.at("collector_id").get<std::string>(),
+          record.at("source_kind").get<std::string>(), *sequence, record.value("hooks", json()),
+          record.value("loss", json())});
+    } catch (const std::exception&) {
+      lifecycle_parse = false;
+    }
+  }
+  check.expect(lifecycle_parse && !lifecycle.empty(),
+               "lifecycle records parse and the killed stream has at least one");
+  check_killed_lifecycle(check, lifecycle, report);
+
+  bool events_parse = true;
+  const std::vector<Event> events = parse_events(inputs.events_text, events_parse);
+  check.expect(events_parse && !events.empty(), "events parse and at least one was stored");
+  const std::string boot = report.value("boot_id", "");
+  const std::string collector = report.value("collector_id", "");
+  bool labels = true;
+  bool increasing = true;
+  bool attributed = true;
+  std::vector<std::uint64_t> sequences;
+  for (std::size_t index = 0; index < events.size(); ++index) {
+    const Event& event = events[index];
+    const bool known = event.schema_version == "1.1" || event.schema_version == "1.2";
+    labels = labels && known && event.source_kind == "live_kernel" &&
+             event.collector_id == collector && event.boot_id == boot &&
+             event.stream_epoch == epoch;
+    increasing = increasing && (index == 0 || event.sequence > events[index - 1].sequence);
+    attributed =
+        attributed && (!inputs.workload_id.has_value() ||
+                       detail::workload_is_configured(event.workload, *inputs.workload_id));
+    sequences.push_back(event.sequence);
+  }
+  check.expect(labels,
+               "every stored data event is a contract 1.1 or 1.2 live_kernel record of the killed "
+               "stream (the restarted run observes no workload event)");
+  check.expect(increasing, "events are stored in increasing sequence order");
+  for (const auto& record : lifecycle) {
+    sequences.push_back(record.sequence);
+  }
+  std::sort(sequences.begin(), sequences.end());
+  bool numbered = !sequences.empty();
+  for (std::size_t index = 0; index < sequences.size(); ++index) {
+    numbered = numbered && sequences[index] == index + 1;
+  }
+  check.expect(numbered,
+               "the killed stream's data events and lifecycle records together number 1..n "
+               "without gaps or repeats");
+  if (inputs.workload_id.has_value()) {
+    check.expect(attributed,
+                 "every event names the workload " + *inputs.workload_id +
+                     ", from the configured cgroup with high confidence (synthetic test)");
+  }
+
+  if (const LabManifest* manifest = check_manifest(check, inputs); manifest != nullptr) {
+    check_workload_set(check, events, *manifest, inputs.expectations);
+  }
+  check_health(check, inputs, false, false);
+  check_killed_last_health(check, inputs, events.size(), sequences.empty() ? 0 : sequences.back());
+  check.note(
+      "killed run: no summary and no sensor_stop exist after SIGKILL, so these are not judged: the "
+      "final kernel, userspace and pipeline reconciliation; records emitted after the last health "
+      "report and lost at the kill (DC-SEN-035); undelivered_at_stop; the loader's BPF descriptors "
+      "at stop (the harness's bpftool detach check covers the kernel side); the stop reason (the "
+      "harness checks exit status 137)");
+  return check.result();
 }
 
 }  // namespace
@@ -558,6 +812,9 @@ std::optional<LabMode> parse_mode(std::string_view text) noexcept {
   }
   if (text == "attach-required") {
     return LabMode::attach_required;
+  }
+  if (text == "killed") {
+    return LabMode::killed;
   }
   return std::nullopt;
 }
@@ -617,6 +874,9 @@ Result<LabExpectations> parse_expectations(std::string_view text) {
 }
 
 LabCheckResult check_lab_run(const LabInputs& inputs) {
+  if (inputs.mode == LabMode::killed) {
+    return check_killed_run(inputs);
+  }
   Checker check;
   json summary;
   try {
@@ -663,11 +923,12 @@ LabCheckResult check_lab_run(const LabInputs& inputs) {
     case LabMode::signal:
       check_no_loss(check, *kernel, events.size());
       check.expect(summary.value("stop_reason", "") == "SIGTERM", "stopped by SIGTERM");
-      check_health(check, inputs, false, false);
+      check_complete_set(check, summary, events, *kernel, inputs);
       break;
     case LabMode::smoke:
     case LabMode::attach_optional:
     case LabMode::attach_required:
+    case LabMode::killed:
       check_no_loss(check, *kernel, events.size());
       check_complete_set(check, summary, events, *kernel, inputs);
       break;

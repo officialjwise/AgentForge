@@ -4,6 +4,7 @@
 #include "lab_check.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -765,6 +766,323 @@ TEST(LabCheckSpoolFull, ANoLossRunPassesWithTheExportReport) {
     ADD_FAILURE() << failure;
   }
   EXPECT_TRUE(passed(result, "the export report lists no loss marker for the stream"));
+}
+
+// ---- DC-SEN-043: the workload checks of the signal mode and of a killed run. ----
+
+// The five ways a workload's stored events can be wrong, applied to `events` (sequences are
+// renumbered from `first` so that only the named defect remains, apart from what it implies).
+enum class WorkloadDefect : std::uint8_t {
+  missing,
+  incorrect,
+  duplicated,
+  misattributed,
+  unexpected
+};
+
+void apply(WorkloadDefect defect, std::vector<json>& events) {
+  switch (defect) {
+    case WorkloadDefect::missing:
+      events.erase(events.begin() + 1);  // the first true child's exit
+      break;
+    case WorkloadDefect::incorrect:
+      events[5]["exit_code"] = 5 << 8;  // the exit-code child exits 5, not 7
+      break;
+    case WorkloadDefect::duplicated:
+      events.insert(events.begin() + 2, events[1]);  // the first true child's exit, twice
+      break;
+    case WorkloadDefect::misattributed:
+      events[2]["cgroup_id"] = "77";  // the control workload's cgroup
+      break;
+    case WorkloadDefect::unexpected:
+      events.insert(events.end() - 1, events[0]);  // an incidental exec of another process
+      (events.end() - 2)->at("process")["pid"] = 777;
+      break;
+  }
+}
+
+/// The checker's line each defect must fail.
+const char* failing_line(WorkloadDefect defect) {
+  switch (defect) {
+    case WorkloadDefect::missing:
+    case WorkloadDefect::duplicated:
+      return "each true child";
+    case WorkloadDefect::incorrect:
+      return "the exit-code child is observed with status 7";
+    case WorkloadDefect::misattributed:
+      return "every event has the workload's UID and cgroup";
+    case WorkloadDefect::unexpected:
+      return "exactly the expected events, nothing incidental";
+  }
+  return "";
+}
+
+constexpr std::array<WorkloadDefect, 5> kDefects{
+    WorkloadDefect::missing, WorkloadDefect::incorrect, WorkloadDefect::duplicated,
+    WorkloadDefect::misattributed, WorkloadDefect::unexpected};
+
+DeliveryRun signal_run() {
+  DeliveryRun delivery = delivery_run();
+  delivery.run.summary["stop_reason"] = "SIGTERM";
+  return delivery;
+}
+
+/// Renumbers the data events and the lifecycle records 1..n in their stored order, keeping the
+/// heartbeat after the fourth data event, so that a defect leaves no gap of its own.
+void renumber(DeliveryRun& delivery) {
+  std::uint64_t seq = 0;
+  json start = delivery.lifecycle.front();
+  json config = delivery.lifecycle[1];
+  std::vector<json> records{start, config};
+  records[0]["sequence"] = std::to_string(++seq);
+  records[1]["sequence"] = std::to_string(++seq);
+  for (std::size_t index = 0; index < delivery.run.events.size(); ++index) {
+    if (index == 4) {
+      json beat = delivery.lifecycle[2];
+      beat["sequence"] = std::to_string(++seq);
+      records.push_back(beat);
+    }
+    delivery.run.events[index]["sequence"] = std::to_string(++seq);
+  }
+  for (std::size_t index = 3; index < delivery.lifecycle.size(); ++index) {
+    json record = delivery.lifecycle[index];
+    record["sequence"] = std::to_string(++seq);
+    records.push_back(record);
+  }
+  delivery.lifecycle = records;
+  delivery.run.summary["last_sequence"] = std::to_string(seq);
+  delivery.run.summary["delivery"]["stream"]["last_sequence"] = std::to_string(seq);
+  delivery.run.summary["kernel_counters"]["emitted"] = std::to_string(delivery.run.events.size());
+  delivery.run.summary["source_counters"]["received"] = std::to_string(delivery.run.events.size());
+}
+
+TEST(LabCheckSignal, ASignalRunIsJudgedOnTheCompleteEventSet) {
+  const auto result = check_lab_run(delivery_inputs(signal_run(), LabMode::signal));
+  EXPECT_TRUE(result.ok());
+  for (const auto& failure : result.failed) {
+    ADD_FAILURE() << failure;
+  }
+  for (const char* line : {"stopped by SIGTERM", "workload manifest complete",
+                           "exactly the expected events, nothing incidental",
+                           "no event from the control workload outside the allowlist"}) {
+    EXPECT_TRUE(passed(result, line)) << line;
+  }
+}
+
+TEST(LabCheckSignal, EveryWorkloadDefectFailsItsLine) {
+  for (const auto defect : kDefects) {
+    DeliveryRun delivery = signal_run();
+    apply(defect, delivery.run.events);
+    renumber(delivery);
+    const auto result = check_lab_run(delivery_inputs(delivery, LabMode::signal));
+    EXPECT_FALSE(result.ok()) << failing_line(defect);
+    EXPECT_TRUE(failed_with(result, failing_line(defect))) << failing_line(defect);
+  }
+  DeliveryRun delivery = signal_run();
+  delivery.run.events.push_back(
+      event(0, "process_exec", 900, 9000, "true", 1, 1, std::nullopt));  // the control workload
+  renumber(delivery);
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery, LabMode::signal)),
+                          "no event from the control workload"));
+}
+
+TEST(LabCheckSignal, AnIncompleteManifestFailsASignalRun) {
+  DeliveryRun delivery = signal_run();
+  delivery.run.manifest =
+      "workload_pid=500\nuid=1000\nworkload_cgroup_id=4242\ntrue_pid=501\ntrue_pid=502\n";
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery, LabMode::signal)),
+                          "workload manifest complete"));
+}
+
+// A killed run as the restart scenario leaves it: the receiver stored the killed stream (epoch 3)
+// without sensor_stop; the killed run wrote its capability report and health lines; no summary.
+struct KilledRun {
+  DeliveryRun delivery;
+  json report;
+  std::vector<json> health;
+};
+
+json killed_health(const std::string& state, std::uint64_t emitted, std::uint64_t last_sequence) {
+  return json{
+      {"schema_version", "1.3"},
+      {"source_kind", "live_kernel"},
+      {"state", state},
+      {"stream_epoch", "3"},
+      {"last_sequence", std::to_string(last_sequence)},
+      {"degraded_reasons", json::array()},
+      {"loss",
+       {{"kernel", "0"}, {"staging", "0"}, {"pipeline", "0"}, {"spool", "0"}, {"transport", "0"}}},
+      {"kernel_counters",
+       {{"seen", "40"},
+        {"filtered", "28"},
+        {"thread_exits_ignored", "0"},
+        {"emitted", std::to_string(emitted)},
+        {"rb_reserve_failed", "0"},
+        {"read_errors", "0"}}}};
+}
+
+KilledRun killed_run() {
+  KilledRun killed;
+  killed.delivery = delivery_run();
+  killed.delivery.lifecycle.pop_back();  // no sensor_stop after SIGKILL
+  for (auto& record : killed.delivery.run.events) {
+    record["stream_epoch"] = "3";
+  }
+  killed.report = json{
+      {"schema", "agentforge.sensor.capability_report"},
+      {"schema_version", "1.1"},
+      {"source_kind", "live_kernel"},
+      {"start", "ok"},
+      {"collector_id", "lab"},
+      {"boot_id", kBoot},
+      {"cgroup_allowlist_size", 1},
+      {"hook_groups", {{"file", "off"}, {"network", "off"}}},
+      {"hooks",
+       {{{"name", "tp_btf/sched_process_exec"}, {"status", "attached"}, {"detail", "required"}},
+        {{"name", "tp_btf/sched_process_exit"}, {"status", "attached"}, {"detail", "required"}}}},
+      {"capabilities", {{"uid", 1000}, {"effective", {"cap_perfmon", "cap_bpf"}}}}};
+  // The last report: the stream up to the heartbeat (sequence 7), 4 records emitted by then.
+  killed.health = {killed_health("running", 4, 7)};
+  return killed;
+}
+
+LabInputs killed_inputs(const KilledRun& killed) {
+  LabInputs inputs = delivery_inputs(killed.delivery, LabMode::killed);
+  inputs.summary_text.clear();
+  inputs.report_text = killed.report.dump();
+  inputs.killed_epoch = "3";
+  inputs.health_text.clear();
+  for (const auto& line : killed.health) {
+    inputs.health_text += line.dump() + "\n";
+  }
+  return inputs;
+}
+
+TEST(LabCheckKilled, AKilledRunIsJudgedFromWhatTheReceiverStored) {
+  const auto result = check_lab_run(killed_inputs(killed_run()));
+  EXPECT_TRUE(result.ok());
+  for (const auto& failure : result.failed) {
+    ADD_FAILURE() << failure;
+  }
+  for (const char* line :
+       {"the killed stream has no sensor_stop (none can be written after SIGKILL)",
+        "exactly the expected events, nothing incidental",
+        "no event from the control workload outside the allowlist",
+        "no loss at any stage up to the last health report"}) {
+    EXPECT_TRUE(passed(result, line)) << line;
+  }
+  // What a summary or a terminal record would establish is stated, not judged.
+  ASSERT_EQ(result.notes.size(), 1U);
+  EXPECT_NE(result.notes.front().find("not judged"), std::string::npos);
+  EXPECT_NE(result.notes.front().find("DC-SEN-035"), std::string::npos);
+}
+
+TEST(LabCheckKilled, EveryWorkloadDefectFailsItsLine) {
+  for (const auto defect : kDefects) {
+    KilledRun killed = killed_run();
+    apply(defect, killed.delivery.run.events);
+    renumber(killed.delivery);
+    const auto result = check_lab_run(killed_inputs(killed));
+    EXPECT_FALSE(result.ok()) << failing_line(defect);
+    EXPECT_TRUE(failed_with(result, failing_line(defect))) << failing_line(defect);
+  }
+  // Misattributed to another workload ID.
+  KilledRun killed = killed_run();
+  killed.delivery.run.events[3]["workload"]["id"] = "another-workload";
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)), "every event names the workload"));
+}
+
+TEST(LabCheckKilled, ARecordGapOrRepeatFailsTheNumbering) {
+  KilledRun killed = killed_run();
+  killed.delivery.run.events.erase(killed.delivery.run.events.begin() + 3);  // no renumbering
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "the killed stream's data events and lifecycle records together"));
+  killed = killed_run();
+  killed.delivery.lifecycle[2]["sequence"] = killed.delivery.run.events[0]["sequence"];
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "the killed stream's data events and lifecycle records together"));
+}
+
+TEST(LabCheckKilled, ATerminalRecordOrAnotherStreamFails) {
+  KilledRun killed = killed_run();
+  killed.delivery.lifecycle.push_back(lifecycle(
+      killed.delivery.lifecycle.size() + killed.delivery.run.events.size() + 1, "sensor_stop"));
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "the killed stream has no "
+                          "sensor_stop"));
+  killed = killed_run();
+  killed.delivery.run.events[4]["stream_epoch"] = "4";
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "every stored data event is a contract 1.1 or 1.2 live_kernel record of "
+                          "the killed stream"));
+  killed = killed_run();
+  killed.delivery.run.events[4]["boot_id"] = "aaaaaaaa-0000-4000-8000-000000000001";
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "every stored data event is a contract 1.1 or 1.2 live_kernel record of "
+                          "the killed stream"));
+}
+
+TEST(LabCheckKilled, LossOrUnstoredEmissionsUpToTheLastHealthReportFail) {
+  KilledRun killed = killed_run();
+  killed.health.back()["loss"]["pipeline"] = "1";
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "no loss at any stage up to the last health report"));
+  killed = killed_run();
+  killed.health.back()["kernel_counters"]["rb_reserve_failed"] = "2";
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "no ring buffer loss and no read error up to the last health report"));
+  killed = killed_run();
+  killed.health.back()["kernel_counters"]["emitted"] =
+      std::to_string(killed.delivery.run.events.size() + 1);
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "the stored events account for every record the kernel had emitted"));
+  killed = killed_run();
+  killed.health.back()["last_sequence"] = "99";
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "the stream is stored at least up to the last health report's sequence"));
+  killed = killed_run();
+  killed.delivery.lifecycle[2]["loss"]["spool"] = "3";
+  EXPECT_TRUE(
+      failed_with(check_lab_run(killed_inputs(killed)), "no loss reported in the killed stream"));
+  killed = killed_run();
+  killed.health.back()["stream_epoch"] = "2";
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "the last health report is the killed stream's"));
+}
+
+TEST(LabCheckKilled, TheCapabilityReportAndTheEpochAreChecked) {
+  KilledRun killed = killed_run();
+  killed.report["capabilities"]["effective"] = {"cap_sys_admin", "cap_perfmon", "cap_bpf"};
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)), "loader effective capabilities"));
+  killed = killed_run();
+  killed.report["start"] = "failed";
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)), "the killed run started"));
+  killed = killed_run();
+  killed.report["boot_id"] = "aaaaaaaa-0000-4000-8000-000000000001";
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)),
+                          "the killed stream starts with sensor_start at sequence 1"));
+  killed = killed_run();
+  killed.report["cgroup_allowlist_size"] = 2;
+  EXPECT_TRUE(failed_with(check_lab_run(killed_inputs(killed)), "exactly one cgroup"));
+  LabInputs inputs = killed_inputs(killed_run());
+  inputs.killed_epoch = "03";
+  EXPECT_TRUE(failed_with(check_lab_run(inputs), "the killed stream's epoch is a canonical"));
+  inputs = killed_inputs(killed_run());
+  inputs.report_text = "not json";
+  EXPECT_TRUE(failed_with(check_lab_run(inputs), "the killed run started"));
+}
+
+TEST(LabCheckKilled, NoStoredRecordOrNoManifestFails) {
+  LabInputs inputs = killed_inputs(killed_run());
+  inputs.events_text.clear();
+  EXPECT_TRUE(failed_with(check_lab_run(inputs), "events parse and at least one was stored"));
+  inputs = killed_inputs(killed_run());
+  inputs.lifecycle_text.reset();
+  EXPECT_TRUE(
+      failed_with(check_lab_run(inputs), "lifecycle records parse and the killed stream has"));
+  inputs = killed_inputs(killed_run());
+  inputs.manifest.reset();
+  EXPECT_TRUE(failed_with(check_lab_run(inputs), "workload manifest complete"));
 }
 
 TEST(LabCheck, ManifestParsingIsStrict) {

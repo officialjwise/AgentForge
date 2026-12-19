@@ -78,10 +78,11 @@ agentforge_add_ledger_test(
 
 # The corrected harness against the six preserved Phase 1D live runs (DEC-1D-59; pre-merge
 # validation plan, section 2.3): copies of each pass against their own profile, and mutated copies
-# fail the check the mutation breaks. The preserved runs are only read (needs bash, jq, python3).
+# fail the check the mutation breaks, the workload defects of DC-SEN-043 on runs 2 and 3 included.
+# The preserved runs are only read (needs bash, jq, python3).
 agentforge_add_ledger_test(
   NAME forge_sensor_lab_revalidate_preserved_runs_test
-  SCENARIOS originals-before positive negative wrong-profile originals-after
+  SCENARIOS originals-before positive negative workload-defects wrong-profile originals-after
   COMMAND
     bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/revalidate-preserved-runs.test.sh"
     "$<TARGET_FILE:forge_sensor_lab_check>" "${PROJECT_SOURCE_DIR}/docs/evidence/phase-1d/lab-runs")

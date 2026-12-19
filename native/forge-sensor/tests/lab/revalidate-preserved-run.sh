@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Revalidation of a preserved Phase 1D live run with the corrected harness (DEC-1D-59; pre-merge
 # validation plan, sections 2 and 3). It judges the run's preserved output files again with the
-# checks of this commit: the lab check (forge_sensor_lab_check), the delivery reconciliation
+# checks of this commit: the lab check (forge_sensor_lab_check; for a restart run, its killed mode
+# on the killed run, DC-SEN-043), the delivery reconciliation
 # (delivery-check.jq), the check of a killed stream (delivery-check-crashed.jq), the scenario's
 # own lines, and the session-end checks (delivery-sessions.jq). It reads only: nothing in RUN_DIR
 # is written, moved or removed, and nothing is executed from it. Run it on a copy all the same
@@ -109,7 +110,18 @@ section() { echo "## $1"; }
 # --- The lab check -----------------------------------------------------------------------------
 fresh_marker="af-revalidation-marker-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 if [[ "$profile" == restart ]]; then
-  section "lab check: not run (restart: the killed run wrote no summary, by design)"
+  # The killed run wrote no summary, by design: the lab check's killed mode judges it from what the
+  # receiver stored of its stream, its capability report and its last health report (DC-SEN-043).
+  section "lab check, killed mode ($(basename -- "$check_bin") of this commit), on the killed run"
+  killed_epoch=$(jq -r -L "$here" 'include "decimal"; .stream_epoch | dec_decrement // "unknown"' \
+    <<<"$facts")
+  check_args=(--mode killed --killed-epoch "$killed_epoch" --events "$run_dir/events.ndjson"
+    --lifecycle "$run_dir/lifecycle.ndjson" --health "$run_dir/health.ndjson"
+    --report "$run_dir/capability-report.json" --expect "$here/expectations/exec-exit.json"
+    --manifest "$run_dir/workload.manifest" --control-manifest "$run_dir/control.manifest"
+    --workload-id lab-exec-exit-restart --forbid "$fresh_marker" --scan "$run_dir/loader.log"
+    --scan "$run_dir/loader-2.log" --scan "$run_dir/health-2.ndjson"
+    --scan "$run_dir/summary-2.json" --scan "$run_dir/capability-report-2.json")
 else
   section "lab check ($(basename -- "$check_bin") of this commit)"
   check_args=(--summary "$run_dir/summary.json" --events "$run_dir/events.ndjson"
@@ -126,17 +138,17 @@ else
       --control-manifest "$run_dir/control.manifest" --workload-id "lab-exec-exit-$mode")
     [[ "$profile" == spool-full ]] && check_args+=(--expect-loss spool)
   fi
-  for file in "$delivery_dir"/r*.out "$delivery_dir"/r*.err "$delivery_dir"/r*-summary.json; do
-    [[ -e "$file" ]] && check_args+=(--scan "$file")
-  done
-  check_out=$("$check_bin" "${check_args[@]}" 2>&1) || status=1
-  printf '%s\n' "$check_out"
-  grep -q '^PASS' <<<"$check_out" || {
-    echo "FAIL the lab check printed no PASS line"
-    status=1
-  }
-  echo "NOTE the lab check's privacy-marker lines use a fresh marker that the run never saw: the run's own markers were not preserved, so the original check.txt holds the execution-time result"
 fi
+for file in "$delivery_dir"/r*.out "$delivery_dir"/r*.err "$delivery_dir"/r*-summary.json; do
+  [[ -e "$file" ]] && check_args+=(--scan "$file")
+done
+check_out=$("$check_bin" "${check_args[@]}" 2>&1) || status=1
+printf '%s\n' "$check_out"
+grep -q '^PASS' <<<"$check_out" || {
+  echo "FAIL the lab check printed no PASS line"
+  status=1
+}
+echo "NOTE the lab check's privacy-marker lines use a fresh marker that the run never saw: the run's own markers were not preserved, so the original check.txt holds the execution-time result"
 
 # --- The delivery reconciliation ---------------------------------------------------------------
 section "delivery checks"
