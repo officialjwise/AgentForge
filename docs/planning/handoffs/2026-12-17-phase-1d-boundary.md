@@ -121,3 +121,19 @@ See readiness report section 12, step 2, and section 14.
 ## 12. Next-session instruction
 
 > Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, docs/planning/phase-1d-readiness.md and this handoff. Guide Daniel through the six live delivery runs of linux-validation.md 11.9 at `f26a472`, one at a time, validating each run's outputs before the next. Record the results in the Phase 1D evidence. Do not merge PR #17 without Daniel's explicit authorization, and do not start Phase 2.
+
+## Addendum (2026-12-17, later): live runs and Phase 1D-P
+
+- **Tested commit for the six live runs:** `a5898c1`. Its lab build is byte-identical to the one checked at `f26a472`; see evidence section 9, which also records a rebuild without the lab's vcpkg environment and why it was replaced.
+- **Live runs.**
+  - Run 1, `smoke --delivery`: PASS; Daniel accepted it within its scope (DEC-1D-25).
+  - Run 2, `signal --delivery`: PASS.
+  - Evidence sections 10 and 11, with independent session-end and workload checks.
+  - Runs 3 to 6 follow one at a time; Daniel runs each privileged command.
+- **Harness gaps (DEC-1D-26).** The harness does not judge how receiver sessions ended, and in `signal` mode it does not judge the workload's children. It is corrected after the six runs and before the merge, with positive and negative fixtures, and the preserved evidence is revalidated. Historical evidence is not modified.
+- **Phase 1D-P.** Approved as a workstream (DEC-1D-27, DEC-1D-28), to begin after the merge and the baseline Phase 1 gate review. Records: the [plan](../phase-1d-p-plan.md), the [Windows assessment](../windows-compatibility-assessment.md) and the [Google Cloud proposal](../../operations/gcp-validation-proposal.md).
+- **Waiting on Daniel.** Dependency conflicts C-1 to C-6 and methodology amendments A-1 to A-12. The CLAUDE.md amendment is proposed (plan section 10) and not applied.
+- **Evidence privacy (DEC-1D-31).** The pushed evidence contains the lab user's home path, the lab's boot ID, cgroup IDs and guest PIDs, all of a synthetic workload. These are the categories the [visibility exception](../../security/repository-visibility-exception.md) section 2 lists as published lab evidence; the lab user name is also the repository owner's public account name. No redaction is applied. No key, certificate, password, e-mail address or non-loopback address is in the evidence.
+- **Branch state.**
+  - Local commits after `a5898c1`: `39897f1` (run 1) and `5946676` (run 2), plus this planning change.
+  - Not pushed until the push checks (gitleaks, the visibility row) are done; the lab stays at `a5898c1`.

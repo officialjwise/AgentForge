@@ -1,0 +1,330 @@
+path	option A (recommended)	option B	published (DEC-1D-79)
+.github/workflows/ci.yml	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
+.github/workflows/native-macos.yml	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
+CHANGELOG.md	include, identical	include, identical	included, public version (P9)
+CLAUDE.md	include, identical	include, identical	included, identical to the private original
+CMakeLists.txt	include, identical to fc23fa2	include, identical to fc23fa2	included, changed: test gating (P7)
+DEVELOPMENT.md	include, identical	include, identical	included, identical to the private original
+README.md	include, identical	include, identical	included, identical to the private original
+cmake/AgentForgeLedgerTest.cmake	include, identical to fc23fa2	include, identical to fc23fa2	included, changed: test gating (P7)
+docs/adr/ADR-0023-sensor-transport-protocol-and-spool.md	include, identical	include, identical	included, identical to the private original
+docs/evidence/phase-1d/README.md	include, public version (links to private raw files as plain references with digests (option A))	include, public version (links to private raw files as plain references with digests (option A))	included, public version (P9)
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery.SHA256SUMS.lab-originals	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery.corrected-harness-revalidation.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery.session-end-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/capability-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/control.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/delivery-check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/delivery/collector.json	exclude, private (raw run record, D5)	include as a sanitized derivative (home path replaced, DERIVATION.txt); original private (D1)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/delivery/enrollment.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/delivery/r1-summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/delivery/r1.err	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/delivery/r1.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/delivery/r1.port	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/events.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/health.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/lifecycle.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/loader.finished	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/loader.ready	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/run-summary.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/workload.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/workload.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T194259Z-smoke-delivery/workload.pre	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery.SHA256SUMS.lab-originals	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery.corrected-harness-revalidation.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery.dc-sen-043-revalidation.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery.session-end-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery.workload-detail-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/capability-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/control.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/delivery-check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/delivery/collector.json	exclude, private (raw run record, D5)	include as a sanitized derivative (home path replaced, DERIVATION.txt); original private (D1)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/delivery/enrollment.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/delivery/r1-summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/delivery/r1.err	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/delivery/r1.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/delivery/r1.port	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/events.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/health.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/lifecycle.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/loader.finished	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/loader.ready	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/run-summary.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/workload.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/workload.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T200839Z-signal-delivery/workload.pre	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery.SHA256SUMS.lab-originals	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery.corrected-harness-revalidation.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery.dc-sen-043-revalidation.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery.recovery-facts.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery.session-end-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery.workload-detail-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/capability-report-2.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/capability-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/control.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/delivery-check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/delivery/collector.json	exclude, private (raw run record, D5)	include as a sanitized derivative (home path replaced, DERIVATION.txt); original private (D1)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/delivery/enrollment.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/delivery/r1-summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/delivery/r1.err	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/delivery/r1.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/delivery/r1.port	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/events.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/health-2.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/health.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/lifecycle.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/loader-2.ready	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/loader.finished	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/loader.ready	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/run-summary.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/summary-2.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/workload.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/workload.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T203223Z-restart-delivery/workload.pre	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage.SHA256SUMS.lab-originals	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage.corrected-harness-revalidation.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage.outage-facts.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage.session-end-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/capability-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/control.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery-check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/collector.json	exclude, private (raw run record, D5)	include as a sanitized derivative (home path replaced, DERIVATION.txt); original private (D1)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/enrollment.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/r1.crashed	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/r1.err	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/r1.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/r1.port	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/r2-summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/r2.err	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/r2.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/delivery/r2.port	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/events.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/health.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/lifecycle.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/loader.finished	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/loader.ready	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/run-summary.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/workload.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/workload.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261217T214942Z-smoke-outage/workload.pre	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull.SHA256SUMS.lab-originals	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull.corrected-harness-evaluation.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull.corrected-harness-revalidation.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull.predicate-reproduction.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull.session-end-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull.spool-facts.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/capability-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/control.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery-check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/collector.json	exclude, private (raw run record, D5)	include as a sanitized derivative (home path replaced, DERIVATION.txt); original private (D1)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/enrollment.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/r1-summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/r1.err	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/r1.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/r1.port	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/r2-summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/r2.err	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/r2.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/delivery/r2.port	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/events.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/health.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/lifecycle.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/loader.finished	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/loader.ready	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/run-summary.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/workload.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/workload.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull/workload.pre	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery.SHA256SUMS.lab-originals	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery.corrected-harness-revalidation.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery.independent-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery.run-facts.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/capability-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/control.manifest.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/control.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/delivery-check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/delivery/collector.json	exclude, private (raw run record, D5)	include as a sanitized derivative (home path replaced, DERIVATION.txt); original private (D1)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/delivery/enrollment.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/delivery/r1-summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/delivery/r1.err	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/delivery/r1.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/delivery/r1.port	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/events.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/health.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/lifecycle.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/loader.finished	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/loader.ready	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/raw-capture.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/redaction-policy.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/run-summary.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/workload.manifest.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/workload.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261218T124646Z-file-net-delivery/workload.pre	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery.SHA256SUMS.lab-originals	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery.session-end-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery.workload-detail-check.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/capability-report-2.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/capability-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/control.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/delivery-check.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/delivery/collector.json	exclude, private (raw run record, D5)	include as a sanitized derivative (home path replaced, DERIVATION.txt); original private (D1)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/delivery/enrollment.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/delivery/r1-summary.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/delivery/r1.err	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/delivery/r1.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/delivery/r1.port	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/events.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/export-report.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/health-2.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/health.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/lifecycle.ndjson	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/loader-2.ready	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/loader.finished	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/loader.ready	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/run-summary.txt	include (harness verdict summary)	include (raw synthetic run record, unchanged)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/summary-2.json	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/workload.manifest	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/workload.out	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/20261219T084358Z-restart-delivery/workload.pre	exclude, private (raw run record, D5)	include (raw synthetic run record, unchanged)	excluded, kept private
+docs/evidence/phase-1d/lab-runs/build-equivalence-a5898c1/COMMANDS.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/build-equivalence-a5898c1/digests.sh	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/build-equivalence-a5898c1/linux-integration-a5898c1.sha256	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/build-equivalence-a5898c1/linux-integration-f26a472.sha256	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-77b715e/DERIVATION.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/checks-77b715e/SHA256SUMS	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/checks-77b715e/SHA256SUMS.lab-originals	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/checks-77b715e/env.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-77b715e/linux-integration-77b715e.sha256	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-77b715e/revalidate-20261217T194259Z-smoke-delivery.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-77b715e/revalidate-20261217T200839Z-signal-delivery.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-77b715e/revalidate-20261217T203223Z-restart-delivery.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-77b715e/revalidate-20261217T214942Z-smoke-outage.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-77b715e/revalidate-20261218T094947Z-smoke-spoolfull.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-77b715e/revalidate-20261218T124646Z-file-net-delivery.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-77b715e/status.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/COMMANDS.txt	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/SHA256SUMS	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/comment-sections.txt	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/control-status.txt	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/env.txt	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/evidence-store.txt	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/linux-integration-da0c3bd-inplace-discarded.sha256	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/linux-integration-da0c3bd-newtoolchain.sha256	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/linux-integration-fc23fa2-newtoolchain.sha256	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/publish-status.txt	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/toolchain-upgrade-2026-12-19.txt	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-da0c3bd/toolchain.txt	(not in the proposal)	(not in the proposal)	included, new
+docs/evidence/phase-1d/lab-runs/checks-fc23fa2/DERIVATION.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/checks-fc23fa2/SHA256SUMS	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/checks-fc23fa2/SHA256SUMS.lab-originals	include (summary, checker or digests)	include (summary, checker or digests)	included, derived public copy: withheld digest lines (P8, DEC-1D-79)
+docs/evidence/phase-1d/lab-runs/checks-fc23fa2/env.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-fc23fa2/linux-integration-fc23fa2.sha256	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/checks-fc23fa2/status.txt	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/file-net-delivery-check.jq	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/file-net-delivery-check.selftest.sh	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/file-net-delivery-check.sh	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/session-end-check-outage.jq	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/session-end-check-restart.jq	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/session-end-check-spoolfull.jq	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/session-end-check.jq	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/lab-runs/workload-detail-check.jq	include (summary, checker or digests)	include (summary, checker or digests)	included, identical to the private original
+docs/evidence/phase-1d/retention-inventory.md	include, public version (link to the private backup proposal as a plain reference)	include, public version (link to the private backup proposal as a plain reference)	included, public version (P9)
+docs/operations/capacity-evaluation-methodology.md	include, identical	include, identical	included, identical to the private original
+docs/operations/gcp-validation-proposal.md	include, identical	include, identical	included, identical to the private original
+docs/operations/linux-validation.md	include, public version (links to private files as plain references, if any)	include, public version (links to private files as plain references, if any)	included, public version (P9)
+docs/planning/current.md	include, public version (links to private files as plain references)	include, public version (links to private files as plain references)	included, public version (P9)
+docs/planning/decisions.md	include, public version (D2: DEC-1D-56, DEC-1D-68 and the evidence-retention open item without destination details, marked as kept in the private record)	include, public version (D2: DEC-1D-56, DEC-1D-68 and the evidence-retention open item without destination details, marked as kept in the private record)	included, public version (P9)
+docs/planning/deferred-capabilities.md	include, public version (links to private files as plain references, if any)	include, public version (links to private files as plain references, if any)	included, public version (P9)
+docs/planning/evidence-backup-proposal.md	exclude, private (D2: personal backup architecture and key custody)	exclude, private (D2: personal backup architecture and key custody)	excluded, kept private
+docs/planning/handoffs/2026-12-17-phase-1d-boundary.md	include, identical	include, identical	included, identical to the private original
+docs/planning/implementation-status.md	include, identical	include, identical	included, identical to the private original
+docs/planning/loss-accounting-review.md	include, identical	include, identical	included, identical to the private original
+docs/planning/phase-1d-p-plan.md	include, identical	include, identical	included, identical to the private original
+docs/planning/phase-1d-premerge-validation.md	include, identical	include, identical	included, identical to the private original
+docs/planning/phase-1d-publication-manifest.tsv	include, identical	include, identical	included, updated with the implementation record (P9)
+docs/planning/phase-1d-publication-review.md	exclude, private (D2: describes the backup layout and custody; private record of the review)	exclude, private (D2: describes the backup layout and custody; private record of the review)	excluded, kept private
+docs/planning/phase-1d-publication-strategy.md	include, identical	include, identical	included, updated with the implementation record (P9)
+docs/planning/phase-1d-readiness.md	include, public version (D2 line in section 14; links to private files as plain references)	include, public version (D2 line in section 14; links to private files as plain references)	included, public version (P9)
+docs/planning/research-traceability.md	include, identical	include, identical	included, public version (P9)
+docs/planning/roadmap.md	include, identical	include, identical	included, public version (P9)
+docs/planning/windows-compatibility-assessment.md	include, identical	include, identical	included, identical to the private original
+docs/security/threat-model.md	include, identical	include, identical	included, identical to the private original
+docs/traceability/matrix.md	include, public version (evidence links to private raw files as plain references (option A))	include, public version (evidence links to private raw files as plain references (option A))	included, identical to the private original
+native/forge-sensor/collector/CMakeLists.txt	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
+native/forge-sensor/collector/README.md	include, identical	include, identical	included, identical to the private original
+native/forge-sensor/collector/tests/collector_crash_test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/collector/tools/forge_sensor_mock_collector.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/linux/tools/forge_sensor_smoke.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/receiver/README.md	include, identical	include, identical	included, identical to the private original
+native/forge-sensor/receiver/include/agentforge/sensor/receiver/receiver.hpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/receiver/include/agentforge/sensor/receiver/session.hpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/receiver/src/receiver.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/receiver/src/session.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/receiver/tests/receiver_test.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/CMakeLists.txt	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/CMakeLists.txt	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/README.md	include, identical	include, identical	included, identical to the private original
+native/forge-sensor/spool/audit/spool_audit.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/spool_audit.hpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/spool_audit_main.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/spool_frames_check.py	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/tests/.clang-tidy	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/tests/spool_audit_crosscheck.py	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/tests/spool_audit_fixture.hpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/tests/spool_audit_fixture_main.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/spool/audit/tests/spool_audit_test.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/capacity-lib.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/decimal.jq	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/delivery-check-crashed.jq	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/delivery-check.jq	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/delivery-health.test.sh	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
+native/forge-sensor/tests/lab/delivery-lib.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/delivery-lib.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/delivery-sessions.jq	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/revalidate-preserved-run.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/revalidate-preserved-runs.test.sh	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
+native/forge-sensor/tests/lab/run-exec-exit-smoke.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/run-file-net.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/synthetic-run.py	(not in the proposal)	(not in the proposal)	included, new (P7)
+native/forge-sensor/tests/unit/lab_check_file_net_test.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/unit/lab_check_test.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tools/forge_sensor_lab_check.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tools/lab_check.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tools/lab_check.hpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tools/lab_check_delivery.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tools/lab_check_internal.hpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+packages/contracts/transport/sensor-transport-v1.md	include, identical	include, identical	included, identical to the private original
+prompts/01e-extended-file-network-telemetry.md	include, identical	include, identical	included, identical to the private original
+prompts/PHASE-INDEX.md	include, identical	include, identical	included, identical to the private original
+scripts/testing/check-ctest-skips.py	(not in the proposal)	(not in the proposal)	included, new (P7)
+scripts/testing/check-ctest-skips.test.sh	(not in the proposal)	(not in the proposal)	included, new (P7)
+scripts/testing/run-with-ledger.sh	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
+scripts/testing/scenario-ledger.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+scripts/testing/scenario-ledger.test.sh	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
+scripts/tests/probe-ebpf-features.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+scripts/tests/verify-ebpf-env.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original

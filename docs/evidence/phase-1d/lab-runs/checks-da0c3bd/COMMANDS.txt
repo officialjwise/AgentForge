@@ -1,0 +1,45 @@
+Lab revalidation of the clean publication candidate da0c3bd (DEC-1D-78 to DEC-1D-80), 2026-12-19.
+All commands ran as the non-root lab user over BatchMode SSH; no privileged command, no test run.
+Environment for every build: VCPKG_ROOT=~/vcpkg VCPKG_FORCE_SYSTEM_BINARIES=1
+VCPKG_MAX_CONCURRENCY=1 VCPKG_DISABLE_METRICS=1; preset linux-integration; one build job.
+Digests: find . -type f \( -name "*.bpf.o" -o -name "*.skel.h" -o \( -perm -u+x ! -name "*.sh"
+! -path "*/CMakeFiles/*" \) \) -print0 | sort -z | xargs -0 sha256sum, in the build directory.
+Reference: linux-integration-fc23fa2.sha256 of checks-fc23fa2 (the build of 2026-12-18).
+
+1. Transfer (Mac to lab): a bundle of publish/phase-1d (head da0c3bd, prerequisite a5898c1),
+   checked by SHA-256 and git bundle verify; an archive of the Mac's private evidence store
+   (seven runs, 9 loader logs), checked by SHA-256. The store is outside the repository.
+2. Private store check: each run's private SHA256SUMS.lab-originals with sha256sum -c
+   -> evidence-store.txt (7 runs OK, 9 loader logs).
+3. Copy of the recorded fc23fa2 build (cp -a build/linux-integration to a rollback directory).
+4. git fetch of the bundle, git checkout --detach da0c3bd (clean before and after).
+5. In-place build (cmake --preset linux-integration; cmake --build build/linux-integration
+   --parallel 1): 165 of 165 steps. Digests -> linux-integration-da0c3bd-inplace-discarded.sha256.
+   Compared with the reference: 30 executables differ, the 7 eBPF artifacts equal.
+   DISCARDED as an equivalence test: the lab's toolchain had been upgraded (toolchain-upgrade-
+   2026-12-19.txt) and dpkg keeps package mtimes, so Ninja left 36 of 160 objects and the 4 eBPF
+   objects of the 2026-12-18 build in place. The build mixed two compilers. The script stopped
+   before any test (publish-status.txt).
+6. Control (publish-status.txt, control-status.txt): two FRESH builds at the same path,
+   build/linux-integration, under the upgraded toolchain (toolchain.txt), each with the recorded
+   generated/vmlinux.h copied in (same digest), 208 of 208 steps each:
+   fc23fa2 -> linux-integration-fc23fa2-newtoolchain.sha256
+   da0c3bd -> linux-integration-da0c3bd-newtoolchain.sha256
+   diff of the two: no difference (37 files).
+   Reference against fc23fa2 under the upgraded toolchain: 7 eBPF artifacts equal, 30 executables
+   differ.
+7. Sections of the 30 executables, reference against fc23fa2 under the upgraded toolchain
+   (objcopy, readelf): .text identical in all 30; allocated sections that differ:
+   .note.gnu.build-id in all 30, .rodata in 6 (10 bytes each: OpenSSL's "built on" string,
+   Tue Dec  8 15:39:04 2026 UTC against Sat Dec 19 10:01:42 2026 UTC, vcpkg having rebuilt
+   OpenSSL 3.5.10 under the new compiler hash); .comment (non-allocated) names
+   GCC 13.3.0-6ubuntu2~24.04.1 against ~24.04.2 (comment-sections.txt). DW_AT_producer is the
+   same. The 6 are forge_sensor_collector_tests, forge-sensor-mock-collector, forge_sensor_smoke,
+   forge_sensor_loopback_tests, forge-sensor-test-receiver and forge_sensor_tls_tests.
+8. Restore: the recorded build moved back to build/linux-integration, its 37 digests equal to
+   the reference; the lab checkout at fc23fa2, clean. The other build directories are kept in
+   the lab for the owner to remove.
+
+Names: comment-sections.txt and evidence-store.txt are the lab's comment-sections.log and
+evidence-store.log, renamed because the repository ignores *.log; their content is unchanged.
+publish-status.txt and control-status.txt are the two runs' status.txt.

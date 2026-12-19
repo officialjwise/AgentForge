@@ -139,7 +139,7 @@ forge-sensor-test-receiver --ca FILE --cert FILE --key FILE --enrollment FILE --
 
 ### Summary
 
-`Receiver::summary_json()` is one JSON object, `format` `agentforge.sensor.receiver_summary`, `version` 1:
+`Receiver::summary_json()` is one JSON object, `format` `agentforge.sensor.receiver_summary`, `version` 2 (version 2 adds `session_records`; every member of version 1 is unchanged):
 
 - `crash_point_reached`;
 - `sessions`: `connections_accepted`, `accept_failures`, `refused_busy`, `started`, `established`, `epoch_reused` (sessions whose stream reuses a `(collector_id, boot_id, stream_epoch)` already held under another `stream_nonce`, DC-SEN-034), `active`, `hello_timeouts`, `connection_failures`, and `ended` by reason (`peer_closed`, `error_received`, `error_sent`, `hello_timeout`, `connection_failed`, `crash_point`, `aborted`);
@@ -147,7 +147,15 @@ forge-sensor-test-receiver --ca FILE --cert FILE --key FILE --enrollment FILE --
 - `heartbeats`: `sent`, `received`, `timeouts`;
 - `errors_sent` and `errors_received` by ERROR code;
 - `store`: `recovery` (`collectors`, `segments`, `entries`, `bytes`, `torn_entries_truncated`, `empty_segments_removed`, `temporary_files_removed`, `duplicate_entries`, `replay_rejected_entries`) and `run` (`batches_stored`, `bytes_written`, `segments_created`, `storage_failures`, `capacity_rejections`);
-- `stream_state`: the stream tracker's state, `agentforge.sensor.receiver_stream_state` version 2 (each stream's nonce, highest contiguous sequence and out-of-order ranges; version 1, without the nonce, is refused).
+- `stream_state`: the stream tracker's state, `agentforge.sensor.receiver_stream_state` version 2 (each stream's nonce, highest contiguous sequence and out-of-order ranges; version 1, without the nonce, is refused);
+- `session_records` (pre-merge plan section 3.3, I-1): how each ended session ended, so that a test can say which session ended how when there are several. `limit` is how many sessions are listed at most (1,024), `listed` the ended sessions among the first `limit` started, in start order, and `overflow` how many ended sessions started later and are only counted. Each entry holds:
+  - `index`, the session's start order from 1;
+  - `session_id`, the ID drawn for HELLO_ACK, and the HELLO's `collector_id`, `boot_id`, `stream_epoch` (a decimal string) and `stream_nonce`, each `null` when the session ended before its HELLO passed the checks;
+  - `hello_ack_sent`;
+  - `end_reason`, and `error`, the ERROR code received or sent (`null` for other reasons);
+  - `batches`: this session's `accepted` (the crash hook's stored batch included), `duplicate` and `rejected`; across the entries they add up to the counters of `batches` when nothing overflowed.
+
+  A receiver that exits through its crash hook in `exit_process` mode writes no summary, so its sessions are known only from the collector's side. The records change neither the protocol, nor the collector, nor any evidence semantics.
 
 ## Export of the log
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-08 (platform administration and managed cloud execution planning amendment: subphases 3C and 11C, separately gated extension 9C, milestone DF-1, DEC-PAM-01 to DEC-PAM-36; earlier the same day: Phase 1C accepted as Verified within the lab scope, DEC-1C-30; Phase 1 gate after 1D, DEC-1C-32; closeout: DC-SEN-023 recorded; Phase 1E scheduled after 1D, DEC-1C-27; temporary public visibility exception, DEC-OPS-06) |
+| Last updated | 2026-12-19 (priority sequence after Phase 1D, DEC-1D-84, section 1). Earlier: 2026-12-18 (standing product engineering principles, DEC-1D-60, section 5; Phase 1D-P planning decisions, DEC-1D-58, section 2.3a). Earlier: 2026-12-08 (platform administration and managed cloud execution planning amendment: subphases 3C and 11C, separately gated extension 9C, milestone DF-1, DEC-PAM-01 to DEC-PAM-36; earlier the same day: Phase 1C accepted as Verified within the lab scope, DEC-1C-30; Phase 1 gate after 1D, DEC-1C-32; closeout: DC-SEN-023 recorded; Phase 1E scheduled after 1D, DEC-1C-27; temporary public visibility exception, DEC-OPS-06) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Summary view | [ROADMAP.md](../../ROADMAP.md) (phases, gates, subphases, environments) |
 | Prompt index | [prompts/PHASE-INDEX.md](../../prompts/PHASE-INDEX.md) |
@@ -19,6 +19,9 @@ The backbone is linear: 0A, 0B, then Phases 1 to 14 ([ADR-0002](../adr/ADR-0002-
 | Phase 2 portable work depends on the 1A fixtures and can overlap with 1B to 1E | The forensic engine is portable and must not wait for the lab |
 | 1E (extended file and network telemetry) follows 1D. Neither Phase 2A nor any other phase depends on it; its slice 1E-3 is conditional on architecture acceptance, overhead measurements and a privacy review | Owner decision DEC-1C-27. 1E extends the hook groups of 1C and the collector of 1D; the evidence envelope of 2A keeps the event type registry open, so new sensor event types are additive |
 | The Phase 1 exit-gate criteria do not include 1E | CLAUDE.md section 11 is unchanged. The baseline gate review runs after 1D (owner decision DEC-1C-32), with the 1E capabilities and DC-SEN-023's result listed; 1E stays an approved extension with its own acceptance requirements |
+| Phase 1D-P (performance engineering and capacity optimization) begins after the Phase 1D merge and the baseline Phase 1 gate review, under its own implementation approval (DEC-1D-27) | Owner decision DEC-1D-27; [Phase 1D-P plan](phase-1d-p-plan.md) |
+| Phase 1E and 1D-P (partial dependency, DEC-1D-34): 1E-1 waits for the 1D-P.3 integrated delivery (I2) baseline and Daniel's review of it; 1E-2 needs only its existing gates and authorization; 1E-3 keeps its criteria and uses the 1D-P capacity harness with comparative regression tests. No 1E slice waits for every 1D-P optimization | Keeps existing bottlenecks distinguishable from the overhead of new hooks |
+| Phase 2 and 1D-P (partial dependency, DEC-1D-35): 2A does not wait for the 1D-P acceptance; 2B may be implemented under controlled workloads after its prerequisites and authorization. Production ingestion capacity commitments, throughput defaults, resource sizing and integrated performance acceptance need measured capacity evidence. Overlapping implementation workstreams need explicit approval | Contracts and controlled ingestion do not depend on capacity; production commitments do |
 | Phase 3 can start after 0B, but its evidence API needs the 2A contracts | Identity is independent; evidence endpoints are not |
 | 4D needs 1D | Sensor mapping for remote backends needs the transport and health work |
 | Phase 5 needs Phase 3 and 4A; Phase 6 needs 4B and 5A; 6E needs 4B | Policy and workspaces come before agent tools |
@@ -39,6 +42,8 @@ The backbone is linear: 0A, 0B, then Phases 1 to 14 ([ADR-0002](../adr/ADR-0002-
 | The Phase 13 private pilot includes managed execution only if the 9C gate is Verified; otherwise it runs on local and self-hosted execution and FR-ENT-005 stays open | Owner decision DEC-PAM-11. Nothing unverified is represented as complete or commercially available |
 | Milestone DF-1 (controlled internal dogfooding) is optional (DEC-1D-03), follows the Phase 6 gate and is not part of it or of any later gate, the pilot or a release; on managed execution only after the 9C gate | Owner decision DEC-PAM-32; placement confirmed by the owner (DEC-PAM-37); credentials and budget stay open (OD-31) |
 | 5B and 5C order: the filesystem server (5C step group 1) may run before 5B when strict constitution order is preferred | [05-forgemcp-git-infrastructure.md](../../prompts/05-forgemcp-git-infrastructure.md) section 11; record the order actually used in [decisions.md](decisions.md) |
+
+**Priority sequence after Phase 1D (DEC-1D-84, planning approval only, 2026-12-19).** (1) Complete and merge 1D; (2) the baseline Phase 1 review; (3) 1D-P and its reproducible performance baseline; (4) 2A alongside 1D-P where practical, under its own authorization; (5) 1E under its requirements; (6) 2B and 2C; (7) Phases 3 to 6, prioritized towards a functional AI software engineering product; (8) DF-1 after Phase 6, kept as an important controlled internal validation milestone and still optional and non-blocking (DEC-1D-03). This is an order of priority, not a set of new dependencies: the rules above stay as they are (2B does not wait for 1E), every gate is kept, and each step needs its own authorization. Windows compatibility and future ETW telemetry, Google Cloud validation, realistic workloads and independent workload ground truth stay in scope. Product readiness, forensic reliability, research validity and performance capacity keep separate acceptance criteria. Work runs within the Mac's and the lab's resource limits: parallel slices do not run heavy builds, sweeps or live tests at the same time.
 
 Any overlap between phases beyond these rules needs Daniel's explicit authorization.
 
@@ -62,6 +67,20 @@ Status of each item: [implementation-status.md, section 1A](implementation-statu
 ### 2.3 Phase 1 (after 0B)
 
 1A portable core with mock source and fixtures; 1B real exec and exit events in `agentforge-lab` through the binding SSH workflow, with attach, event, detach and cleanup evidence for the exact repository commit; 1C file and network metadata in authorized workloads; 1D transport, spool and health. The live gate stays open until real lab evidence exists.
+
+### 2.3a Phase 1D-P (approved 2026-12-17, DEC-1D-27; not started)
+
+Performance engineering and capacity optimization, in slices 1D-P.0 to 1D-P.9 ([plan](phase-1d-p-plan.md)). Acceptance, as measured evidence rather than thresholds:
+
+1. **H-0 comparison.** The historical result H-0 is reproduced under its own conditions at `60fb75a` and at the Phase 1D merge commit. The result states whether the current implementation improves, maintains or worsens it.
+2. **Integrated evaluation.** I1 and I2 are measured with B0 and B1 on the methodology's grid, with repetitions. Every trial satisfies the seven reconciliation identities or is reported invalid.
+3. **Optimizations.** Each one has a record of baseline, hypothesis, change, result, regressions and rollback, and violates none of DEC-1D-28's constraints.
+4. **Sustained and recovery results.** Long-duration, outage, restart under load (DC-SEN-035 window size) and stop drain at queue capacity (DC-SEN-036).
+5. **x86-64 and Windows.** x86-64 cloud results (separately authorized) and Windows portable results (separately authorized) are reported as their own environments.
+6. **Envelope.** Daniel accepts or rejects a measured loss-free operating envelope per environment as the DC-SEN-023 target.
+7. **Ground truth and reporting (DEC-1D-60).** Loss is measured against independently established workload ground truth, not only internal counter reconciliation. Every report distinguishes offered workload, workload actually generated, eligible, observed, intentionally excluded, lost, durably delivered and independently verified events.
+
+**Planning decisions of 2026-12-18 (DEC-1D-58).** C-3, C-5 and C-6 approved (CLAUDE.md sections 4 and 11 amended), C-4 covered by DEC-1D-34, and A-1 to A-12 approved for incorporation into the methodology during 1D-P.0. Planning approval only: nothing is implemented. The historical 20,000 events/s benchmark with its loss of about 60% (H-0) remains an unresolved performance concern, and the six functional live runs of Phase 1D are not performance acceptance.
 
 ### 2.4 Phase 1E (after 1D; scheduled 2026-12-08, not started)
 
@@ -108,3 +127,17 @@ Planning only (DEC-PAM-01): no implementation, purchase or provisioning is autho
 ## 4. Out of scope for every phase unless separately approved
 
 The existing Hostinger and Coolify VPS remains excluded except for public website deployment under DEC-OPS-01. No platform/backend work, testing or unrelated app access is allowed there. Paid infrastructure, DNS changes, live billing, domain purchase, real secrets in chat or Git, and automatic progression to the next phase remain outside scope.
+
+## 5. Standing product engineering principles (DEC-1D-60, 2026-12-18)
+
+AgentForge is a commercial enterprise AI software engineering and digital forensics platform. Research benefits from the product's engineering and validation; the roadmap stays driven by real operational needs. These principles apply to every phase. Each is enforced where the table says.
+
+| # | Principle | Where it is enforced |
+| --- | --- | --- |
+| 1 | Performance optimization never compromises forensic accuracy, evidence integrity, encryption, durability, privacy, attribution or security guarantees | DEC-1D-28's acceptance rules ([1D-P plan](phase-1d-p-plan.md) sections 1 and 7, every optimization record); register DC-SEN-023 criterion (7) and (8) |
+| 2 | Phase 1D-P establishes workload ground truth independently, so that events missed before sequence allocation can be measured; internal counter reconciliation alone cannot establish complete observation | 1D-P plan section 13; [capacity methodology](../operations/capacity-evaluation-methodology.md) section 4 (ground-truth manifests); 1D-P.2 prerequisite P-e; DC-SEN-023 criterion (8) |
+| 3 | Realistic AI software engineering workload validation (repository operations, dependency installation, compilation, automated tests, concurrent agent activity, file modifications, network activity) stays in the roadmap alongside controlled synthetic benchmarks | Register DC-VAL-001; Phase 4, the Phase 6 gate and 9C (CLAUDE.md sections 5 and 11) |
+| 4 | Native Windows telemetry, ETW included, is a required future capability with its own requirements, architecture and acceptance criteria | Register DC-WIN-001; [Windows assessment](windows-compatibility-assessment.md) section 5; CLAUDE.md section 4 (amended 2026-12-18) |
+| 5 | DC-SEN-023, P-2 (DC-SEN-025), P-3 (DC-SEN-026), the Dependabot alert and every other unresolved finding stay traceable until their acceptance criteria are met | [Register](deferred-capabilities.md) sections 3 and 5; [readiness report](phase-1d-readiness.md) findings table; [decisions](decisions.md) open items |
+| 6 | Performance reports distinguish offered workload, workload actually generated, eligible, observed, intentionally excluded, lost, durably delivered and independently verified events | 1D-P plan section 13; DC-SEN-023 criterion (8); the 1D-P.9 final report |
+| 7 | Separate acceptance criteria for product readiness, forensic reliability, research validity and performance capacity | 1D-P plan section 13; the Phase 1D readiness report's acceptance matrix; [research traceability](research-traceability.md) |

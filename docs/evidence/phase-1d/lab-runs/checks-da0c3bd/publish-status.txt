@@ -1,0 +1,10 @@
+bundle-verify rc=0 start=09:58:57 end=09:58:57
+evidence-store rc=0 start=09:58:58 end=09:58:58
+rollback-copy rc=0 start=09:58:58 end=09:59:39
+fetch rc=0 start=09:59:39 end=09:59:39
+checkout rc=0 start=09:59:39 end=09:59:40
+li-configure rc=0 start=09:59:40 end=10:05:23
+li-build rc=0 start=10:05:23 end=10:15:06
+li-digests rc=0 start=10:15:06 end=10:15:11
+li-digest-compare rc=1 start=10:15:11 end=10:15:11
+STOPPED: the artifacts differ from fc23fa2: no test is run; investigate first

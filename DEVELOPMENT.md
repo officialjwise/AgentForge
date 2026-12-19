@@ -483,8 +483,9 @@ nvm use                                    # if you use nvm
 pnpm install --frozen-lockfile
 pnpm --filter @agentforge/contracts test   # schema, fixtures and the contract drift check
 pnpm --filter @agentforge/contracts typecheck
-bash scripts/tests/verify-ebpf-env.test.sh # script tests (Bash 3.2 on macOS, 5.x on Linux)
-shellcheck scripts/verify-ebpf-env.sh scripts/tests/verify-ebpf-env.test.sh
+# script tests (Bash 3.2 on macOS, 5.x on Linux), through the scenario ledger's wrapper
+bash scripts/testing/run-with-ledger.sh "1 2 3 4 5 6 7 8 9 10" -- bash scripts/tests/verify-ebpf-env.test.sh
+shellcheck scripts/verify-ebpf-env.sh scripts/tests/verify-ebpf-env.test.sh scripts/testing/*.sh
 node --test scripts/tests/check-licenses.test.mjs
 mkdir -p build && pnpm licenses list --json > build/license-inventory.json
 node scripts/check-licenses.mjs --pnpm build/license-inventory.json
@@ -493,6 +494,7 @@ node scripts/check-licenses.mjs --pnpm build/license-inventory.json
 - **Contract drift check** (`packages/contracts/test/contract-compat.test.ts`, NFR-EVD-001). Released contracts are frozen in `packages/contracts/schemas/<area>/released/<contract>.v<major>.<minor>.schema.json`, each pinned by canonical SHA-256 in the test. Within a major version, only annotations and new optional properties may change. A compatible change needs a new minor snapshot and pin. An incompatible change needs a new major version ([API conventions, section 4.4](docs/api/conventions.md)). The [contracts README](packages/contracts/README.md) has the procedure.
 - **License check** (`scripts/check-licenses.mjs`, FR-SEC-004). It compares every dependency license with `scripts/license-policy.json`. Exit codes: 0 when everything is allowed or covered by an approved exception, 1 when something is not, 64 for a usage error, 70 for bad input or policy. It exits 0 since Daniel approved the three exception groups (DEC-0B-14). The native ports are checked from the vcpkg SPDX files with `--vcpkg-installed build/<preset>/vcpkg_installed`.
 - `node --test` needs the test file's path; it does not accept a directory.
+- **Scenario ledger** (`scripts/testing/scenario-ledger.sh`). Every shell test script declares its scenarios with `ledger_init` and marks each with `ledger_begin` and `ledger_end`; counting scripts also report each failed check with `ledger_failed`. At exit the ledger fails the script when a scenario never began, ran twice, ran out of order or inside another, began and never ended, or had a failed check, and otherwise prints `SCENARIO LEDGER OK (<script>): n of n scenarios ...`. CTest (`agentforge_add_ledger_test`, `cmake/AgentForgeLedgerTest.cmake`) and CI run the scripts through `scripts/testing/run-with-ledger.sh`, which declares the scenario list a second time and passes only when the script exits 0 and its last line is that verdict for exactly that list. An exit status of 0 or a final PASS line alone is not enough: on 2026-12-18 an unclosed here-document in `delivery-lib.test.sh` swallowed scenarios D to H and CTest still reported PASS. Bash 3.2 prints no warning at all for that pattern, so on the Mac the ledger is the only evidence. A script that uses the ledger must not set its own EXIT trap; it registers its cleanup with `ledger_on_exit`. `scripts/testing/scenario-ledger.test.sh` reproduces each failure, the here-document included, and checks every user of the ledger for an EXIT trap.
 - **Node version.** Run `nvm use` first: `.nvmrc` selects Node 22, which resolved to 22.23.5 in 1A. The Node 22.17.0 found first on this Mac's `PATH` fails the workspace `engines` check.
 - **Portability check.** `bash scripts/check-native-portability.sh` fails when a portable ForgeSensor source includes an operating-system header (NFR-SEN-007); CI runs it in the `native-format` job.
 

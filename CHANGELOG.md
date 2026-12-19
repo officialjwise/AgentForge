@@ -61,7 +61,8 @@ Added
 - Phase 1D boundary decisions (2026-12-17), implemented on the branch and not verified:
   - a per-run 128-bit `stream_nonce` in the stream identity (DC-SEN-034): HELLO and BATCH carry
     it, spool segment format 2.0, receiver state and export version 2;
-  - a bounded, authenticated loss ledger that replays unmarked spool loss as markers (P-1);
+  - a bounded loss ledger that replays unmarked spool loss as markers (P-1), checksummed and bound
+    to the spool key ID, not authenticated (wording corrected on 2026-12-18, DEC-1D-66);
   - whole quarantined segments bounded by `max_quarantine_bytes` (P-2);
   - the stop drain and seal before `sensor_stop`, and a 16 KiB spool terminal reserve
     (DC-SEN-036); no `sensor_stop` when the drain misses its deadline (`stop_drain_timeout`);
@@ -74,6 +75,51 @@ Added
   generator, fixed in `3046495` by one draw in `Receiver::create`; the final candidate `f26a472`,
   all lab checks passed and 13 of 13 CI jobs), the Phase 1D readiness report and the boundary
   handoff.
+- Live delivery runs at `a5898c1`, whose lab build is byte-identical to the one checked at
+  `f26a472` (evidence section 9): run 1, `smoke --delivery`, passed and was accepted by the owner
+  within its scope (DEC-1D-25); run 2, `signal --delivery`, passed (evidence sections 10 and 11).
+  Independent session-end and workload checks (`session-end-check.jq`,
+  `workload-detail-check.jq`) cover what the harness does not judge; the harness correction
+  follows the six runs (DEC-1D-26).
+- Live delivery runs 3 to 6 at `a5898c1` (evidence sections 12 to 15): run 3 `restart`, run 4
+  receiver outage, run 5 spool full (its original FAIL preserved; two false negatives of the
+  harness, DC-SEN-039), run 6 `file-net`. Runs 1 to 6 are accepted by the owner within their
+  demonstrated scopes (DEC-1D-25, DEC-1D-39, DEC-1D-45, DEC-1D-54, DEC-1D-61); run 4 does not
+  establish power-loss durability, operating-system crash resilience or recovery of every
+  possible backlog.
+- Pre-merge engineering (2026-12-18, local commits, not pushed and not run in CI): the corrected
+  harness (session-end checks per scenario profile, the test receiver's per-session records,
+  decimal 64-bit summary counters for DC-SEN-038); scenario C1, a persisted backlog recovered
+  after a collector kill, with the mapping of its 6 spool records to sequences 1 to 44
+  (DC-SEN-037); the lab check's complete `signal` set and its killed mode (DC-SEN-043); a
+  scenario ledger that makes every scenario runner prove each scenario began and ended
+  (`scenario-ledger.sh`, `run-with-ledger.sh`); the revalidation of the six preserved runs, their
+  originals unchanged; and a fix found by the lab, the revalidation test now passing in a clean
+  checkout where the local-only loader logs are absent (`fc23fa2`).
+- Lab checks without privileges (evidence section 18.6): at `77b715e` 868 of 869 (the clean
+  checkout defect above), at `fc23fa2` 869 of 869 with Linux, ASan and UBSan, TSan and fuzz
+  replay builds; no sanitizer reports. The targeted `restart --delivery` live run at `fc23fa2` is
+  required before the merge and has not run.
+- The targeted `restart --delivery` live run at `fc23fa2` (2026-12-19, executed by the owner;
+  evidence section 19): killed exit 137, restarted exit 0, lab check killed mode 39 passed and 0
+  failed, delivery checks 39 PASS, independent checks 11 of 11 and 8 of 8, clean detach. Accepted
+  within its scope (DEC-1D-72). It did not exercise a live backlog replay. Not pushed: a clean
+  publication candidate on `a5898c1` is proposed for the owner's approval (DEC-1D-75).
+- The clean publication candidate `publish/phase-1d` (2026-12-19, DEC-1D-78 to DEC-1D-85; evidence
+  section 20), built locally from `a5898c1` and not pushed: the code of `fc23fa2`, the test gating
+  of the private-evidence tests (`forge_sensor_lab_revalidate_preserved_runs_test` and
+  `forge_sensor_lab_delivery_health_run5_test` read `AGENTFORGE_PRIVATE_EVIDENCE` and are Skipped
+  without it; their public counterparts run on synthetic runs generated at test time;
+  `check-ctest-skips.py` accepts exactly those two skips in CI; a strict local mode fails on any
+  missing or altered original), the public evidence subset under option A, and the public records.
+  Mac: 849 of 851 passed with the 2 approved skips, 851 of 851 in strict private mode. Lab: after
+  an unattended toolchain upgrade the recorded `fc23fa2` artifacts can no longer be reproduced;
+  under one toolchain the candidate and `fc23fa2` build identically. The lab tests of the
+  candidate are not run.
+- Planning records, not implementation: Phase 1D-P, performance engineering and capacity
+  optimization, approved as a workstream (DEC-1D-27, DEC-1D-28), with its plan, a repository-only
+  Windows compatibility assessment (DEC-1D-29) and a Google Cloud validation proposal
+  (DEC-1D-30). Nothing is provisioned and no dependency rule is changed.
 - ADR-0023 with its implementation record; the spool review
   (`docs/security/reviews/forgesensor-spool-1d.md`, findings S-1 to S-8, proposals P-1 to P-3 for
   the owner); threat model 1.1 section 10F; register 0.11 with DC-SEN-024 to DC-SEN-036.

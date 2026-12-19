@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposal for owner review. Nothing here has been run; no result exists |
+| Status | Proposal for owner review. Nothing here has been run; no result exists. Since 2026-12-17 the starting point of Phase 1D-P (DEC-1D-27): proposed amendments A-1 to A-12 are listed in the [Phase 1D-P plan](../planning/phase-1d-p-plan.md) section 6 and are not applied here until Daniel approves them |
 | Date | 2026-12-17 |
 | Decisions | DEC-1D-11 (objective), DEC-1D-19 (P-3 included), DEC-1D-21 (DC-SEN-023 stays open), DEC-1D-14 (environments), DEC-1D-15 (research alignment) |
 | Register | DC-SEN-020, DC-SEN-023, DC-SEN-026 (P-3), DC-SEN-031, DC-SEN-035 |
