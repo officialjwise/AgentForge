@@ -543,8 +543,6 @@ if [[ $delivery -eq 1 ]]; then
   # Every line goes to the report; the verdict is whether any line is a FAIL.
   delivery_report_run "$facts" "$run_dir/lifecycle.ndjson" 1 "$final_receiver" "$expected_loss" \
     >"$delivery_report" || true
-  # flag COMMAND...: prints 1 when the command succeeds, 0 otherwise.
-  flag() { if "$@"; then echo 1; else echo 0; fi; }
   if [[ "$mode" == restart && $delivery_export_ok -eq 1 ]]; then
     killed_epoch=$(jq -r 'if (.stream_epoch | type) == "number" then .stream_epoch - 1 else 0 end' \
       <<<"$facts" 2>/dev/null || echo 0)
@@ -554,11 +552,11 @@ if [[ $delivery -eq 1 ]]; then
       '[.streams[] | select((.stream_epoch | tonumber) == $epoch) | .events] | add // 0' \
       "$delivery_dir/export-report.json" 2>/dev/null || echo 0)
     {
-      delivery_line "$(flag test "$killed_events" -ge 1)" \
+      delivery_line "$(delivery_flag test "$killed_events" -ge 1)" \
         "the killed run delivered workload events before the kill ($killed_events)" "none stored" ||
         true
-      delivery_line "$(flag test "$loader2_exit" = 0)" "the restarted loader drained and exited 0" \
-        "exit $loader2_exit" || true
+      delivery_line "$(delivery_flag test "$loader2_exit" = 0)" \
+        "the restarted loader drained and exited 0" "exit $loader2_exit" || true
       delivery_line "$detach2_ok" "everything was detached after the restarted run" \
         "af_ programs=$after2_progs af_ maps=$after2_maps links=$after2_links" || true
     } >>"$delivery_report"
@@ -569,10 +567,10 @@ if [[ $delivery -eq 1 ]]; then
     settled=$(jq -r '.delivery.sender.settled_by_coverage + .delivery.sender.duplicates' \
       "$run_dir/summary.json" 2>/dev/null || echo 0)
     {
-      delivery_line "$(flag test "$marker_state" = present -a "$first_receiver_exit" = 86)" \
+      delivery_line "$(delivery_flag test "$marker_state" = present -a "$first_receiver_exit" = 86)" \
         "the receiver crashed after storing the first batch, before its ACK (exit 86)" \
         "exit $first_receiver_exit, crash marker $marker_state" || true
-      delivery_line "$(flag test "$settled" -ge 1)" \
+      delivery_line "$(delivery_flag test "$settled" -ge 1)" \
         "the batch stored before the crash was settled by HELLO_ACK coverage or answered duplicate ($settled)" \
         "the sender settled nothing" || true
     } >>"$delivery_report"
@@ -580,13 +578,7 @@ if [[ $delivery -eq 1 ]]; then
   if [[ $spool_full -eq 1 ]]; then
     {
       delivery_check_receiver r1 || true
-      delivery_line "$(flag jq -e -s 'any(.[]; .loss.spool != "0"
-          and any(.extended_degraded_reasons[]?; . == "spool_full"))' "$run_dir/health.ndjson")" \
-        "health reported spool_full and the spool's loss while the receiver was down" \
-        "no health line with both" || true
-      delivery_line "$(flag jq -e -s '.[-1].extended_degraded_reasons | type == "array"
-          and (any(.[]; . == "spool_full") | not)' "$run_dir/health.ndjson")" \
-        "the last health line no longer reports spool_full" "it still does" || true
+      delivery_check_spool_health "$run_dir/health.ndjson" || true
     } >>"$delivery_report"
   fi
   if grep -q '^FAIL' "$delivery_report" || ! grep -q '^PASS' "$delivery_report"; then

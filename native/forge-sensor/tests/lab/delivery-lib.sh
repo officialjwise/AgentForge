@@ -165,8 +165,7 @@ delivery_check() {
     echo "FAIL the delivery inputs could not be read"
     return 1
   }
-  printf '%s\n' "$out"
-  ! grep -q '^FAIL' <<<"$out"
+  delivery_print_checks "$out"
 }
 
 # delivery_check_crashed BOOT_ID EPOCH LIFECYCLE: the check of a stream whose collector was killed
@@ -179,8 +178,19 @@ delivery_check_crashed() {
     echo "FAIL the delivery inputs could not be read"
     return 1
   }
-  printf '%s\n' "$out"
-  ! grep -q '^FAIL' <<<"$out"
+  delivery_print_checks "$out"
+}
+
+# delivery_print_checks OUT: prints a checker's lines (OUT) and returns 1 when one is a FAIL. A
+# checker that printed no PASS line checked nothing, so that prints a FAIL line too: the lab
+# scripts judge a report by its FAIL and PASS lines, not by this status (DC-SEN-039).
+delivery_print_checks() {
+  [[ -z "$1" ]] || printf '%s\n' "$1"
+  if ! grep -q '^PASS' <<<"$1"; then
+    echo "FAIL the checker printed no PASS line"
+    return 1
+  fi
+  ! grep -q '^FAIL' <<<"$1"
 }
 
 # delivery_check_receiver NAME: one line about a receiver instance's summary: it stopped cleanly,
@@ -205,6 +215,57 @@ delivery_line() {
     echo "FAIL $2: $3"
     return 1
   fi
+}
+
+# delivery_flag COMMAND...: prints 1 when COMMAND succeeds and 0 otherwise, and nothing else: the
+# value for delivery_line. COMMAND's standard output is discarded, because a predicate such as
+# `jq -e` prints its value, and "true" followed by "1" is not 1 (DC-SEN-039: that made both health
+# lines of live run 5 fail although their predicates held). COMMAND's standard error is kept, for
+# diagnosis. Any failure of COMMAND, a jq parse, compile or runtime error included, prints 0.
+delivery_flag() {
+  if "$@" >/dev/null; then echo 1; else echo 0; fi
+}
+
+# The health stream a spool-full run is judged on (health.ndjson, one agentforge.sensor.health
+# object per line) is usable only when it is not empty and every line is such an object with the
+# fields the checks read: loss.spool as a canonical decimal string and extended_degraded_reasons as
+# an array of strings. A line that is not JSON, or lacks one of them, makes the stream unusable;
+# it is never read as "no loss" or "no spool_full".
+delivery_health_usable='length > 0 and all(.[]; type == "object"
+  and .schema == "agentforge.sensor.health"
+  and (.loss | type) == "object"
+  and (.loss.spool | type) == "string" and (.loss.spool | test("^(0|[1-9][0-9]*)$"))
+  and (.extended_degraded_reasons | type) == "array"
+  and all(.extended_degraded_reasons[]; type == "string"))'
+# Exhaustion: a line reports spool_full together with a spool loss above zero.
+delivery_health_exhausted='any(.[]; (.loss.spool | test("^[1-9][0-9]*$"))
+  and any(.extended_degraded_reasons[]; . == "spool_full"))'
+# Recovery: a line before the last reported spool_full, and the last line no longer does.
+delivery_health_recovered='(.[:-1] | any(.[]; any(.extended_degraded_reasons[]; . == "spool_full")))
+  and (.[-1] | any(.extended_degraded_reasons[]; . == "spool_full") | not)'
+
+# delivery_check_spool_health HEALTH: the two lines of a spool-full run about the loader's health
+# stream (HEALTH): the spool's exhaustion while the receiver was down, and its recovery by the
+# last line. Both lines fail when HEALTH is missing, empty or unusable (delivery_health_usable).
+# Returns 1 when either line fails.
+delivery_check_spool_health() {
+  local health=$1 exhausted=0 recovered=0 status=0
+  local no_exhaustion="no health line with both"
+  local no_recovery="it still does, or no earlier line reported spool_full"
+  if [[ "$(delivery_flag jq -e -s "$delivery_health_usable" "$health")" == 1 ]]; then
+    exhausted=$(delivery_flag jq -e -s "$delivery_health_exhausted" "$health")
+    recovered=$(delivery_flag jq -e -s "$delivery_health_recovered" "$health")
+  else
+    no_exhaustion="the health stream is missing, empty, not JSON, or lacks schema, loss.spool or"
+    no_exhaustion+=" extended_degraded_reasons"
+    no_recovery=$no_exhaustion
+  fi
+  delivery_line "$exhausted" \
+    "health reported spool_full and the spool's loss while the receiver was down" \
+    "$no_exhaustion" || status=1
+  delivery_line "$recovered" "the last health line no longer reports spool_full" "$no_recovery" ||
+    status=1
+  return "$status"
 }
 
 # delivery_finish EVENTS_OUT LIFECYCLE_OUT: after the collector's last run, stops the receiver,
