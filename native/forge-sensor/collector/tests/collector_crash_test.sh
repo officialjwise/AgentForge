@@ -18,9 +18,12 @@
 #      establishes the backlog B, the same in two audits at least 1 s apart, before the kill and
 #      again after it. The restarted collector delivers exactly B's records (batch IDs and payload
 #      bytes, field for field, in order, under B's nonce, once) before its own epoch, and a third
-#      start sends nothing that was settled. The negative self-tests N1 (a reachable receiver: no
-#      backlog can be established), N2 (a record tampered with after the kill: not counted,
-#      reported unauthenticated) and N3 (an empty state directory) must fail the backlog step.
+#      start sends nothing that was settled. It prints the mapping of B: for each spool record
+#      (one sealed batch) its sequence range, its data events and lifecycle records, and the
+#      payload digest shared by the audit and the receiver log. The negative self-tests N1 (a
+#      reachable receiver: no backlog can be established), N2 (a record tampered with after the
+#      kill: not counted, reported unauthenticated) and N3 (an empty state directory) must fail the
+#      backlog step.
 #
 #   collector_crash_test.sh MOCK_COLLECTOR TEST_RECEIVER DEV_PKI FIXTURE SPOOL_AUDIT
 #
@@ -579,6 +582,33 @@ def state(r, epoch):
 for epoch in ("1", "2"):
     assert state(r2, epoch) == state(r1, epoch) and len(state(r1, epoch)) == 1, epoch
     assert state(r1, epoch)[0]["ranges"] == [], state(r1, epoch)
+# The mapping of B: each spool record is one sealed batch; its payload holds the
+# records of one contiguous sequence range of the killed stream, data events and lifecycle records
+# numbered together. Printed one line per record, with the payload digest that the spool audit
+# and the receiver log both computed, and the receiver log entry that holds the batch.
+lifecycle_types = []
+data_total = 0
+ordered = sorted(B, key=lambda r: int(r["first_sequence"]))
+for index, record in enumerate(ordered, start=1):
+    batch = json.loads(bytes.fromhex(record["payload_hex"]))
+    first, last = int(record["first_sequence"]), int(record["last_sequence"])
+    sequences = [int(e["sequence"]) for e in batch["events"]]
+    assert sequences == list(range(first, last + 1)), ("not contiguous inside the batch", record["record_id"])
+    assert int(batch["count"]) == len(sequences) and batch["loss_markers"] == [], record["record_id"]
+    kinds = [e["lifecycle_type"] for e in batch["events"] if "event_type" not in e]
+    lifecycle_types += kinds
+    data_total += len(sequences) - len(kinds)
+    print("C1 map: spool record %d of %d = batch %s: sequences %d to %d, %d records (%d data events, "
+          "%d lifecycle%s); payload SHA-256 %s... in the spool audit and in receiver log entry %d of %d"
+          % (index, len(B), record["record_id"], first, last, len(sequences), len(sequences) - len(kinds),
+             len(kinds), (": " + ", ".join(kinds)) if kinds else "", record["payload_sha256"][:16],
+             log1.index(by_id[record["record_id"]]) + 1, len(log1)))
+assert data_total + len(lifecycle_types) == L, (data_total, lifecycle_types, L)
+assert data_total == 3 * len(fixture), (data_total, len(fixture))
+print("C1 map: %d spool records = %d batches hold sequences 1 to %d: %d data events (%d fixture "
+      "records, replayed 3 times) and %d lifecycle records (%s); no heartbeat (60 s interval), no "
+      "loss marker, no sensor_stop (the collector was killed)"
+      % (len(B), len(B), L, data_total, len(fixture), len(lifecycle_types), ", ".join(lifecycle_types)))
 print("C: backlog of %d batch(es), sequences 1 to %d, established by two agreeing audits and "
       "unchanged by the kill; delivered once, byte for byte, in order, under the killed run nonce, "
       "before epoch 2; a third start sent nothing settled" % (len(B), L))
