@@ -1889,7 +1889,7 @@ It does not show:
 
 ## 20. The clean publication candidate `publish/phase-1d` (2026-12-19)
 
-**Status:** built locally from `a5898c1` under DEC-1D-78 to DEC-1D-80 and **not pushed**. Source-equivalent to `fc23fa2` outside the test gating. Mac checks PASS in both modes. In the lab, the comparison with `fc23fa2`'s recorded build FAILED for an environmental reason, found and analysed below. Under one toolchain the candidate builds byte-identically to `fc23fa2`. The lab tests of the candidate are **NOT RUN**, pending Daniel's decision (section 20.5). CI: NOT RUN.
+**Status:** built locally from `a5898c1` under DEC-1D-78 to DEC-1D-80 and **not pushed**. Source-equivalent to `fc23fa2` outside the test gating. Mac checks PASS in both modes. In the lab, the comparison with `fc23fa2`'s recorded build FAILED for an environmental reason, found and analysed below. Under one toolchain the candidate builds byte-identically to `fc23fa2`. The lab tests of the candidate at `5706e65` PASS in both modes, in a separate clone and build directory, with the recorded build untouched (section 20.8). CI: NOT RUN.
 
 ### 20.1 The candidate
 
@@ -1954,7 +1954,7 @@ Records: `lab-runs/checks-da0c3bd/` (`COMMANDS.txt` gives every step).
 
 ### 20.5 Not run, and the minimum revalidation proposed
 
-- **NOT RUN:** the lab's CTest of the candidate in both modes (public, exactly two skips; strict private, none), and CI.
+- **Run later the same day (section 20.8):** the lab's CTest of the candidate in both modes. **NOT RUN:** CI.
 - **No new live run is needed.** The live runs executed the recorded build. The candidate's code equals `fc23fa2`'s, and its executable code under the new toolchain equals that of `fc23fa2` rebuilt under it.
 - **Proposed minimum,** non-root, one job, for Daniel to approve:
   1. In the lab, the candidate's fresh build, already made, put at `build/linux-integration` with the recorded build kept aside;
@@ -1976,6 +1976,28 @@ Records: `lab-runs/checks-da0c3bd/` (`COMMANDS.txt` gives every step).
 | What it shows | That the checking code works | That the preserved live evidence still passes it, unchanged |
 
 The private validation stays mandatory for Phase 1D acceptance (DEC-1D-80). A public result is never reported as private coverage.
+
+### 20.8 Lab tests of the candidate at `5706e65` (2026-12-19, 19:27 to 19:42 UTC)
+
+Non-root, over BatchMode SSH, one build job, the vcpkg environment of every lab build. No package change, no privileged command. Records: `~/agentforge-lab-builds/20261219T192712Z-candidate-5706e65/` in the lab; its logs stay there because they name the lab user's home path.
+
+| Step | Result |
+| --- | --- |
+| Lab toolchain before the run, read only | Unchanged since the upgrade of section 20.3: no package upgraded, installed or removed after 08:59:38 UTC; no reboot pending; same boot as the targeted run |
+| Reference before: the lab checkout at `fc23fa2`, clean, and `build/linux-integration` against the 37 recorded digests | PASS |
+| Private store before: 7 runs against their private lab-originals, 9 loader logs listed | PASS |
+| Transfer: a bundle of `a5898c1..publish/phase-1d` (head `5706e65`), checked by SHA-256 and `git bundle verify` | PASS |
+| A **separate** local clone, `~/src/AgentForge-candidate-5706e65`, at `5706e65`, clean; the recorded `vmlinux.h` copied in | PASS |
+| Build in the clone's own `build/linux-integration`: 208 of 208 steps | PASS |
+| CTest, public mode (no private evidence): 873 tests | 871 passed, 2 skipped: exactly `forge_sensor_lab_revalidate_preserved_runs_test` and `forge_sensor_lab_delivery_health_run5_test`, each with its SKIPPED reason. `check-ctest-skips.py`: PASS (public), both counterparts passed |
+| CTest, strict private mode (`AGENTFORGE_PRIVATE_EVIDENCE`, `AGENTFORGE_REQUIRE_LOCAL_EVIDENCE=1`): 873 tests | 873 passed, none skipped. `check-ctest-skips.py --private-evidence`: PASS |
+| After: the clone clean at `5706e65`; the private store; the reference checkout and the 37 digests of the recorded build | PASS |
+
+**What it shows, and what not:**
+
+- This build sits at another path, so its binaries embed another path and their digests differ from the 37 recorded ones. That is not an equivalence test. Equivalence rests on section 20.3: two fresh builds at the same path under one toolchain, 37 of 37 identical.
+- On the Mac the same day, at `5706e65`, the six gated and ledger tests passed in public mode (exactly the two skips) and in strict private mode (no skip). Strict mode failed closed with the variable unset, with a missing directory and with a copy of the store whose run 5 `loader.log` was altered.
+- The lab and Mac results are local results. CI has not run on the candidate.
 
 ### 20.7 Files
 
