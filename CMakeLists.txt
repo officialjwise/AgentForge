@@ -68,5 +68,18 @@ endif()
 
 enable_testing()
 include(GoogleTest)
+include(AgentForgeLedgerTest)
 
 add_subdirectory(native)
+
+# The scenario ledger and its wrapper (scripts/testing), through which the script tests run: the
+# self-test reproduces silent scenario omission, an unclosed here-document included, and checks
+# that no script using the ledger replaces its verdict with an EXIT trap of its own (needs bash).
+agentforge_add_ledger_test(
+  NAME scripts_scenario_ledger_test
+  SCENARIOS
+    unledgered-heredoc good heredoc skipped duplicated early-exit-inside early-exit-between
+    undeclared out-of-order nested failed-checks failed-outside non-zero-status clobbered-trap
+    declaration wrapper repository-lint
+  COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/testing/scenario-ledger.test.sh" "${PROJECT_SOURCE_DIR}"
+  TIMEOUT 120)

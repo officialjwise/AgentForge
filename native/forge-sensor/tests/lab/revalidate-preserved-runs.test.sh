@@ -12,6 +12,9 @@
 #   exactly by its markers, a killed run that did not die of SIGKILL, an unattributable reset and a
 #   summary whose 64-bit values have the wrong form for its version.
 #
+# The scenario ledger (scripts/testing/scenario-ledger.sh) judges at exit that every part ran
+# once, in order, to its end.
+#
 # The preserved runs are read only, through copies in a temporary directory; their integrity is
 # checked against their SHA256SUMS.lab-originals files before and after.
 #
@@ -44,7 +47,12 @@ here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 revalidate="$here/revalidate-preserved-run.sh"
 temporary_root=${TMPDIR:-/tmp}
 work=$(mktemp -d "${temporary_root%/}/agentforge-revalidate-XXXXXX")
-trap 'rm -rf -- "$work"' EXIT
+# shellcheck source=scripts/testing/scenario-ledger.sh
+. "$here/../../../../scripts/testing/scenario-ledger.sh"
+# shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
+ledger_on_exit 'rm -rf -- "$work"'
+ledger_init revalidate-preserved-runs.test.sh \
+  originals-before positive negative wrong-profile originals-after
 
 fail() {
   echo "revalidate-preserved-runs.test: FAIL: $*" >&2
@@ -71,9 +79,13 @@ verify_originals() {
       fail "$1: $run does not match its SHA256SUMS.lab-originals"
   done
 }
+ledger_begin originals-before
 verify_originals "before the test"
+ledger_end originals-before
 
 # --- Positive fixtures -------------------------------------------------------------------------
+ledger_begin positive
+positives=0
 for pair in $runs; do
   run=${pair%%:*}
   profile=${pair##*:}
@@ -84,9 +96,13 @@ for pair in $runs; do
   grep -q '^# revalidation result: PASS$' "$work/$run.out" ||
     fail "$run ($profile): no PASS result line"
   pass "$run ($profile): $(grep -c '^PASS' "$work/$run.out") checks pass"
+  positives=$((positives + 1))
 done
+[[ $positives -eq 6 ]] || fail "$positives of the 6 preserved runs were judged"
+ledger_end positive
 
 # --- Negative fixtures -------------------------------------------------------------------------
+ledger_begin negative
 # mutated RUN PROFILE WHAT EXPECTED_FAIL MUTATION...: a fresh copy of RUN, changed by the command
 # MUTATION (run in the copy's directory), must fail its revalidation with a FAIL line that starts
 # with EXPECTED_FAIL.
@@ -169,14 +185,19 @@ mutated "$restart" restart "a reset that a receiver summary of version 1 cannot 
 mutated "$restart" restart "a summary 1.2 with 64-bit values as numbers" \
   "the receiver holds the stream contiguous" \
   jq_edit summary-2.json '.schema_version = "1.2"'
+ledger_end negative
 
+ledger_begin wrong-profile
 # A run judged against another scenario's profile is refused as a usage error.
 cp -Rp -- "$evidence/$smoke" "$work/wrong-profile"
 status=0
 bash "$revalidate" "$check_bin" "$work/wrong-profile" restart >/dev/null 2>&1 || status=$?
 [[ $status -eq 2 ]] || fail "a run judged against another profile: expected exit 2, got $status"
 pass "a run judged against another profile is refused"
+ledger_end wrong-profile
 
+ledger_begin originals-after
 verify_originals "after the test"
 pass "the preserved runs still match their SHA256SUMS.lab-originals"
+ledger_end originals-after
 echo "revalidate-preserved-runs.test: PASS"

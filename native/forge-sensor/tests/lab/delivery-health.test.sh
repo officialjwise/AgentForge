@@ -32,13 +32,20 @@ command -v jq >/dev/null || {
 }
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/delivery-health-test.XXXXXX")"
-trap 'rm -rf -- "$work"' EXIT
+# The scenario ledger judges at exit that every section ran once, in order, to its end, with no
+# failed check: a run that stops early with status 0 cannot pass (scripts/testing/scenario-ledger.sh).
+# shellcheck source=scripts/testing/scenario-ledger.sh
+. "$here/../../../../scripts/testing/scenario-ledger.sh"
+# shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
+ledger_on_exit 'rm -rf -- "$work"'
+ledger_init delivery-health.test.sh A B C D
 passed=0
 failed=0
 
 pass() { passed=$((passed + 1)); }
 fail() {
   failed=$((failed + 1))
+  ledger_failed
   printf 'FAIL: %s\n' "$*" >&2
 }
 # expect_eq NAME EXPECTED ACTUAL
@@ -50,6 +57,7 @@ expect_eq() {
 # defect: it does not discard the command's standard output.
 flag_a5898c1() { if "$@"; then echo 1; else echo 0; fi; }
 
+ledger_begin A
 # --- A. delivery_flag ---------------------------------------------------------------------------
 expect_eq "A: success with output" 1 "$(delivery_flag printf 'some output\n')"
 expect_eq "A: success without output" 1 "$(delivery_flag true)"
@@ -84,6 +92,9 @@ for value in 0 "" true " 1" "1 " $'1\n1' 01; do
 done
 expect_eq "A: delivery_line with 1" "PASS x" "$(delivery_line 1 x y)"
 
+ledger_end A
+
+ledger_begin B
 # --- B. delivery_check_spool_health on synthetic streams ----------------------------------------
 # health LOSS REASONS: one health line with loss.spool LOSS and extended_degraded_reasons REASONS
 # (a JSON array), in the shape the loader writes (schema 1.3, decimal strings).
@@ -216,6 +227,9 @@ expect_spool "B: a line of another schema" "$work/other-schema.ndjson" FAIL FAIL
 mutate no-schema 'del(.schema)'
 expect_spool "B: a line without schema" "$work/no-schema.ndjson" FAIL FAIL 1
 
+ledger_end B
+
+ledger_begin C
 # --- C. The preserved health stream of live run 5 -----------------------------------------------
 run5="$repo/docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull"
 if [[ ! -s "$run5/health.ndjson" ]]; then
@@ -249,6 +263,9 @@ else
   expect_spool "C: run 5 with a torn line" "$work/run5-torn.ndjson" FAIL FAIL 1
 fi
 
+ledger_end C
+
+ledger_begin D
 # --- D. delivery_check fails closed -------------------------------------------------------------
 if [[ -s "$run5/summary.json" && -s "$run5/delivery/export-report.json" ]]; then
   delivery_dir="$work/d"
@@ -299,6 +316,8 @@ status=0
 out="$(delivery_print_checks 'something else')" || status=$?
 expect_eq "D: print_checks, no PASS line, status" 1 "$status"
 expect_eq "D: print_checks, no PASS line, output" $'something else\nFAIL the checker printed no PASS line' "$out"
+
+ledger_end D
 
 printf 'delivery-health tests: %d passed, %d failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

@@ -50,8 +50,16 @@ jobs:
           cmake --build --preset asan
           ctest --preset asan
 
+      # Through the scenario ledger's wrapper: a pass needs the ledger's verdict that every declared
+      # section ran (scripts/testing/run-with-ledger.sh), not only an exit status of 0.
       - name: Script tests with the system Bash 3.2
-        run: /bin/bash scripts/tests/verify-ebpf-env.test.sh
+        run: |
+          /bin/bash scripts/testing/run-with-ledger.sh "1 2 3 4 5 6 7 8 9 10" -- \
+            /bin/bash scripts/tests/verify-ebpf-env.test.sh
+          /bin/bash scripts/testing/run-with-ledger.sh "unledgered-heredoc good heredoc skipped \
+            duplicated early-exit-inside early-exit-between undeclared out-of-order nested \
+            failed-checks failed-outside non-zero-status clobbered-trap declaration wrapper \
+            repository-lint" -- /bin/bash scripts/testing/scenario-ledger.test.sh
 
       - name: CI runner preflight (default mode; not lab evidence)
         shell: bash

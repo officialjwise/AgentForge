@@ -56,7 +56,13 @@ cleanup() {
   wait 2>/dev/null || true
   rm -rf "${work}"
 }
-trap cleanup EXIT
+# The scenario ledger judges at exit that every scenario, scenario C1's negative self-tests
+# included, ran once, in order, to its end: a script that stops early with status 0 cannot pass
+# (scripts/testing/scenario-ledger.sh).
+# shellcheck source=scripts/testing/scenario-ledger.sh
+. "${here}/../../../../scripts/testing/scenario-ledger.sh"
+ledger_on_exit cleanup
+ledger_init collector_crash_test.sh A B C1-backlog C1-N2 C1-N3 C1-recovery C1-N1
 
 collector_id=crash-collector-1
 fail() {
@@ -196,6 +202,7 @@ check() {
 }
 
 # --- A: the receiver crashes between store and ACK ---------------------------------------------
+ledger_begin A
 start_receiver a1 "${work}/receiver-a" 127.0.0.1:0 --crash-after-stored 3 --crash-mode exit
 port_a=${receiver_port}
 receiver_a1=${receiver_pid}
@@ -249,7 +256,10 @@ print("A: stream epoch %s contiguous to %s at the receiver; after the crash %d b
          r["batches"]["duplicate"]))
 ' "A: the stream is not whole at the receiver"
 
+ledger_end A
+
 # --- B: the collector is killed during a run, then restarted -----------------------------------
+ledger_begin B
 start_receiver b "${work}/receiver-b" 127.0.0.1:0
 receiver_b=${receiver_pid}
 write_config "${work}/collector-b" "${receiver_port}"
@@ -291,7 +301,10 @@ print("B: killed run (epoch 1) contiguous from 1 to %s at the receiver, no hole;
       "(epoch 2) complete to %s" % (killed["highest_contiguous_sequence"], c["last_sequence"]))
 ' "B: the streams are not as expected at the receiver"
 
+ledger_end B
+
 # --- C: a known persisted backlog, then SIGKILL (scenario C1) ----------------------------------
+ledger_begin C1-backlog
 # audit_spool STATE_DIR OUT: the independent audit (with the payload bytes) to OUT; the audit's
 # exit status (0 nothing wrong, 1 integrity findings, 2 an error).
 audit_spool() {
@@ -379,7 +392,9 @@ audit_spool "${work}/collector-c" "${work}/c-after-kill.json" ||
   fail "C: the audit after the kill failed or reported findings: $(cat "${work}/c-after-kill.json.err")"
 python3 -I "${frames_check}" --state-dir "${work}/collector-c" >"${work}/c-frames.json" ||
   fail "C: the keyless frame check reported findings"
+ledger_end C1-backlog
 
+ledger_begin C1-N2
 # N2: a record tampered with after the kill (the last byte of the last segment, in its final
 # frame's GCM tag) is reported unauthenticated and is not counted: the backlog step fails.
 cp -Rp -- "${work}/collector-c" "${work}/collector-c-tampered"
@@ -410,14 +425,18 @@ print("C/N2: the tampered record is reported unauthenticated and not counted (%d
       % (len(tampered["records"]), len(backlog)))
 ' "C/N2: the tampered spool was not reported as expected"
 rm -rf -- "${work}/collector-c-tampered"
+ledger_end C1-N2
 
+ledger_begin C1-N3
 # N3: an empty state directory: no backlog.
 mkdir -m 0700 "${work}/collector-empty"
 if establish_backlog "${work}/collector-empty" "${work}/c-empty.json" 2>"${work}/c-n3.why"; then
   fail "C/N3: a backlog was established from an empty state directory"
 fi
 echo "C/N3: an empty state directory gives no backlog ($(head -c 120 "${work}/c-n3.why"))"
+ledger_end C1-N3
 
+ledger_begin C1-recovery
 # The receiver takes the reserved port; the restarted collector has nothing to emit (an empty
 # fixture: its stream holds only its lifecycle records) and drains.
 : >"${work}/empty.jsonl"
@@ -564,7 +583,9 @@ print("C: backlog of %d batch(es), sequences 1 to %d, established by two agreein
       "unchanged by the kill; delivered once, byte for byte, in order, under the killed run nonce, "
       "before epoch 2; a third start sent nothing settled" % (len(B), L))
 ' "C: the persisted backlog was not recovered as expected"
+ledger_end C1-recovery
 
+ledger_begin C1-N1
 # N1: with a receiver reachable during the first run, no backlog can be established: the records
 # are settled (or gone) before two audits agree.
 start_receiver cn1 "${work}/receiver-n1" 127.0.0.1:0
@@ -585,4 +606,5 @@ wait_exit "${receiver_n1}" 30
 [[ ${n1_result} == refused ]] || fail "C/N1: a backlog was established with a receiver reachable"
 echo "C/N1: with a receiver reachable no backlog is established ($(head -c 160 "${work}/c-n1.why"))"
 
+ledger_end C1-N1
 echo "collector_crash_test: PASS"

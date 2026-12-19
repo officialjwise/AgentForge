@@ -51,35 +51,37 @@ gtest_discover_tests(
 # Process-level crash tests with the real binaries over TLS on 127.0.0.1: a receiver that exits
 # between store and ACK, a collector killed with SIGKILL and restarted, and scenario C1 (a known
 # persisted backlog established by the independent spool audit, then SIGKILL; needs bash and
-# python3).
-add_test(
+# python3). Run through the scenario ledger (cmake/AgentForgeLedgerTest.cmake): C1's negative
+# self-tests N1 to N3 are scenarios of their own.
+agentforge_add_ledger_test(
   NAME forge_sensor_collector_crash_test
+  SCENARIOS A B C1-backlog C1-N2 C1-N3 C1-recovery C1-N1
   COMMAND
     bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/collector_crash_test.sh"
     "$<TARGET_FILE:forge_sensor_mock_collector>" "$<TARGET_FILE:forge_sensor_test_receiver>"
     "$<TARGET_FILE:forge_dev_pki>"
     "${PROJECT_SOURCE_DIR}/packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl"
     "$<TARGET_FILE:forge_sensor_spool_audit>")
-set_tests_properties(forge_sensor_collector_crash_test PROPERTIES LABELS portable TIMEOUT 300)
 
 # The lab harness's delivery steps (tests/lab/delivery-lib.sh) with the mock collector standing in
 # for the privileged loader: reconciliation, receiver outage, restart and cleanup (needs bash, jq).
-add_test(
+# Run through the scenario ledger: an unclosed here-document once let scenarios D to H go unrun
+# while the test still passed.
+agentforge_add_ledger_test(
   NAME forge_sensor_lab_delivery_lib_test
+  SCENARIOS A B C D E F G H
   COMMAND
     bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/delivery-lib.test.sh"
     "$<TARGET_FILE:forge_sensor_mock_collector>" "$<TARGET_FILE:forge_sensor_test_receiver>"
     "$<TARGET_FILE:forge_sensor_receiver_export>" "$<TARGET_FILE:forge_dev_pki>"
     "${PROJECT_SOURCE_DIR}/packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl")
-set_tests_properties(forge_sensor_lab_delivery_lib_test PROPERTIES LABELS portable TIMEOUT 300)
 
 # The corrected harness against the six preserved Phase 1D live runs (DEC-1D-59; pre-merge
 # validation plan, section 2.3): copies of each pass against their own profile, and mutated copies
 # fail the check the mutation breaks. The preserved runs are only read (needs bash, jq, python3).
-add_test(
+agentforge_add_ledger_test(
   NAME forge_sensor_lab_revalidate_preserved_runs_test
+  SCENARIOS originals-before positive negative wrong-profile originals-after
   COMMAND
     bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/revalidate-preserved-runs.test.sh"
     "$<TARGET_FILE:forge_sensor_lab_check>" "${PROJECT_SOURCE_DIR}/docs/evidence/phase-1d/lab-runs")
-set_tests_properties(forge_sensor_lab_revalidate_preserved_runs_test PROPERTIES LABELS portable
-                                                                                TIMEOUT 300)

@@ -73,7 +73,12 @@ cleanup() {
   done
   rm -rf -- "$work"
 }
-trap cleanup EXIT
+# The scenario ledger judges at exit that every scenario ran once, in order, to its end: a script
+# that stops early with status 0 cannot pass (scripts/testing/scenario-ledger.sh).
+# shellcheck source=scripts/testing/scenario-ledger.sh
+. "$here/../../../../scripts/testing/scenario-ledger.sh"
+ledger_on_exit cleanup
+ledger_init delivery-lib.test.sh A B C D E F G H
 
 fail() {
   echo "delivery-lib.test: FAIL: $*" >&2
@@ -107,6 +112,7 @@ sessions_damaged() {
 }
 
 # --- A: a whole run ----------------------------------------------------------------------------
+ledger_begin A
 delivery_init "$work/a" "$collector_id" "$pki_bin" "$receiver_bin" "$export_bin" ||
   fail "A: delivery_init"
 # shellcheck disable=SC2012 # one known directory: ls -ld shows its mode portably
@@ -225,7 +231,10 @@ sessions_damaged unknown a1 "$a_runs" || fail "A: an unknown profile passed"
 expect_failure "the profile is known" "$work/sessions-damaged.txt"
 pass "A: every damaged session account fails its session check"
 
+ledger_end A
+
 # --- B: the receiver is down while the collector runs ---------------------------------------
+ledger_begin B
 delivery_init "$work/b" "$collector_id" "$pki_bin" "$receiver_bin" "$export_bin" ||
   fail "B: delivery_init"
 delivery_start_receiver b1 127.0.0.1:0 || fail "B: the receiver did not start"
@@ -252,7 +261,10 @@ jq -e '.sender.connect_attempts > .sender.sessions' "$work/b-collector.json" >/d
 delivery_cleanup || fail "B: the cleanup failed"
 pass "B: after the outage the stream is whole ($(jq -c '.sender | {connect_attempts, sessions}' "$work/b-collector.json"))"
 
+ledger_end B
+
 # --- C: the collector is killed, then restarted on the same spool ------------------------------
+ledger_begin C
 delivery_init "$work/c" "$collector_id" "$pki_bin" "$receiver_bin" "$export_bin" ||
   fail "C: delivery_init"
 delivery_start_receiver c1 127.0.0.1:0 || fail "C: the receiver did not start"
@@ -350,7 +362,10 @@ delivery_cleanup || fail "C: the cleanup failed"
 note=$(grep '^NOTE' "$work/c-crashed.txt" || true)
 pass "C: killed run (epoch $killed_epoch) contiguous without sensor_stop; restarted run (epoch $epoch) whole; sessions attributed ($(jq -c '[.session_records.listed[] | {stream_epoch, end_reason}]' "$work/c1-summary.json"))${note:+; $note}"
 
+ledger_end C
+
 # --- D: delivery_facts reads every summary form ------------------------------------------------
+ledger_begin D
 # The loader's summary 1.1 (before DC-SEN-038) wrote the 64-bit values as JSON numbers: read for the
 # preserved evidence, as long as they are exact safe-range integers.
 cat >"$work/loader-summary-1.1.json" <<'EOF'
@@ -421,7 +436,10 @@ d_refused "$work/mock-summary-2.json" '.loss.transport = 0' .transport_loss
 d_refused "$work/mock-summary-2.json" '.version = 3' .last_sequence
 pass "D: delivery_facts reads the loader's summaries 1.1 and 1.2 and the mock collector's 1 and 2, and refuses a 64-bit value in the wrong form"
 
+ledger_end D
+
 # --- E: a failed export keeps the stores for diagnosis -----------------------------------------
+ledger_begin E
 delivery_init "$work/e" "$collector_id" "$pki_bin" "$receiver_bin" "$export_bin" ||
   fail "E: delivery_init"
 delivery_start_receiver e1 127.0.0.1:0 || fail "E: the receiver did not start"
@@ -445,7 +463,10 @@ grep -q "^PASS the development PKI, private keys included, was removed" "$work/e
 delivery_remove_stores || fail "E: the stores could not be removed"
 pass "E: a failed export removes the keys, keeps the stores and fails the report"
 
+ledger_end E
+
 # --- F: the spool fills while the receiver is down; the loss is reported and marked exactly -----
+ledger_begin F
 # The smallest spool budget and segment the configuration accepts (the budget holds a segment, two
 # loss-marker slots and the terminal reserve, DC-SEN-036), and batches small enough for it.
 small_spool='"budget_bytes":32768,"segment_bytes":8192,"max_payload_bytes":4096'
@@ -516,7 +537,10 @@ expect_failure "the loss marked in the stream is the spool's" "$work/f-damaged.t
 cp "$work/f-report.json" "$delivery_dir/export-report.json"
 pass "F: the run fails the expectation of no loss, and every damaged account fails a spool check"
 
+ledger_end F
+
 # --- G: the receiver comes back only after the stop: the stop record is stored and exact -------
+ledger_begin G
 delivery_init "$work/g" "$collector_id" "$pki_bin" "$receiver_bin" "$export_bin" ||
   fail "G: delivery_init"
 delivery_start_receiver g1 127.0.0.1:0 || fail "G: the receiver did not start"
@@ -550,7 +574,10 @@ jq -e -s 'map(select(.lifecycle_type == "sensor_stop")) | length == 1' \
   "$work/g-lifecycle.ndjson" >/dev/null || fail "G: the stream has no single sensor_stop record"
 pass "G: with the spool full at shutdown, the stop record is stored and reports the whole spool loss ($(jq -c '{last_sequence, spool_loss}' <<<"$facts"))"
 
+ledger_end G
+
 # --- H: a stream epoch above 2^53 travels exactly (DC-SEN-038) ---------------------------------
+ledger_begin H
 # 9007199254740993 = 2^53 + 1, the first integer a double cannot represent: read as a JSON number
 # it becomes 9007199254740992. The configuration takes it as a decimal string.
 big_epoch=9007199254740993
@@ -605,4 +632,5 @@ jq_dec '("9007199254740993" | dec_decrement) == "9007199254740992"
   fail "H: the decimal helpers are wrong at the boundaries"
 pass "H: the epoch $big_epoch travels exactly and $near_epoch fails every check that compares it"
 
+ledger_end H
 echo "delivery-lib.test: PASS"

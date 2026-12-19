@@ -21,13 +21,20 @@ command -v jq >/dev/null || {
 }
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/capacity-lib-test.XXXXXX")"
-trap 'rm -rf -- "$work"' EXIT
+# The scenario ledger judges at exit that every section ran once, in order, to its end, with no
+# failed check: a run that stops early with status 0 cannot pass (scripts/testing/scenario-ledger.sh).
+# shellcheck source=scripts/testing/scenario-ledger.sh
+. "$here/../../../../scripts/testing/scenario-ledger.sh"
+# shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
+ledger_on_exit 'rm -rf -- "$work"'
+ledger_init capacity-lib.test.sh 1 2 3 4 5 6 7 8 9
 passed=0
 failed=0
 
 pass() { passed=$((passed + 1)); }
 fail() {
   failed=$((failed + 1))
+  ledger_failed
   printf 'FAIL: %s\n' "$*" >&2
 }
 
@@ -89,12 +96,16 @@ expect_class() {
 
 sc='.sensor_counters'
 
+ledger_begin 1
 # 1. The 422ac47 defect: decimal-string zero counters are loss-free.
 expect_class "decimal-string zeros are loss-free" loss_free "$(fixture .)"
 got="$(capacity_classify "$(fixture .)")"
 if jq -e '.reasons == [] and .counters.queue_dropped == 0 and .counters.sink_accepted == 30025' \
   <<<"$got" >/dev/null; then pass; else fail "loss-free record has reasons or wrong counters: $got"; fi
 
+ledger_end 1
+
+ledger_begin 2
 # 2. Nonzero counters at each stage, with the identities kept, are lossy with the stage named.
 expect_class "file reservation failures" lossy "$(fixture "$sc.kernel_groups.seq_allocated = \"30030\" |
   $sc.kernel_groups.file.rb_reserve_failed = \"5\" | $sc.source_counters.dropped_at_source = \"5\" |
@@ -123,6 +134,9 @@ expect_class "records filtered in the pipeline never reach the sink" lossy \
   "$(fixture "$sc.pipeline.filtered = \"5\" | $sc.pipeline.sequenced = \"30020\" |
   $sc.pipeline.sink_accepted = \"30020\"")" "sink accepted != records numbered by the kernel"
 
+ledger_end 2
+
+ledger_begin 3
 # 3. Trailing kernel loss: lost after the last delivered record of its CPU, so not a gap. It
 #    must be lossy from the reservation failures alone.
 f="$(fixture "$sc.kernel_groups.seq_allocated = \"30028\" |
@@ -135,6 +149,9 @@ if jq -e '.counters.trailing_kernel_loss_not_seen_as_gaps == 3' <<<"$got" >/dev/
   fail "trailing loss not counted: $got"
 fi
 
+ledger_end 3
+
+ledger_begin 4
 # 4. The two burst shapes of the 422ac47 baseline.
 f="$(fixture "
   $sc.kernel_groups.seq_allocated = \"20025\" | $sc.kernel_groups.file.stored = \"20020\" |
@@ -165,6 +182,9 @@ if jq -e '.counters.trailing_kernel_loss_not_seen_as_gaps == 16 and
   fail "pretty burst: trailing loss or reservation total wrong: $got"
 fi
 
+ledger_end 4
+
+ledger_begin 5
 # 5. Malformed or missing counters are invalid, never loss-free.
 for bad in '0' '-1' '"-1"' '"1e3"' '"01"' '""' 'null' '" 0"' '"0x0"' '"1.5"' \
   '"123456789012345678901"' '"abc"' 'true'; do
@@ -189,6 +209,9 @@ expect_class "record not JSON" invalid "$work/garbage.json" "not valid JSON"
 expect_class "record empty" invalid "$work/empty.json" "not valid JSON"
 expect_class "record absent" invalid "$work/absent.json" "not valid JSON"
 
+ledger_end 5
+
+ledger_begin 6
 # 6. Broken stage identities are invalid, even when every loss counter is zero.
 expect_class "numbered != received + dropped" invalid \
   "$(fixture "$sc.kernel_groups.seq_allocated = \"30030\"")" "kernel numbered"
@@ -200,6 +223,9 @@ expect_class "gaps exceed drops" invalid "$(fixture "$sc.kernel_seq_gaps = \"1\"
 expect_class "sequenced != sink + queue + rejected" invalid \
   "$(fixture "$sc.pipeline.sink_accepted = \"30024\"")" "sequenced != sink accepted"
 
+ledger_end 6
+
+ledger_begin 7
 # 7. The adaptive search, with simulated steps. outcome_* decide each simulated step.
 outcome_loss_from=0   # rates at or above this are lossy (0: never)
 outcome_unmet_from=0  # rates at or above this miss the requested rate (0: never)
@@ -318,6 +344,9 @@ else
   fail "search JSON: $(capacity_search_json 1048576 pretty)"
 fi
 
+ledger_end 7
+
+ledger_begin 8
 # 8. End to end: the search over real classifications of decimal-string records. At 422ac47
 #    this went downward (1000, 500, 250, 125); it must now rise.
 capacity_step() {
@@ -338,6 +367,9 @@ capacity_bisect=1
 expect_search "decimal-string records: the search rises" bounded 12500 20000 lossy \
   "1000 5000 20000 12500"
 
+ledger_end 8
+
+ledger_begin 9
 # 9. Defect #2 of the corrected 60fb75a sweep: jq's `//` replaced the generator's met flag false
 #    with null when the step record was written, and run-capacity.sh read it with `// true`, so
 #    every paced step counted as met. capacity-workload.jq copies the generator's fields as
@@ -430,6 +462,8 @@ expect_jq "tolerance out of range: met unknown" '.met == null' \
 for bad in '{"met":null}' '{"met":"true"}' '{}' 'not json' '{"met":1}'; do
   expect_eq "met mapping of $bad" unknown "$(capacity_pacing_met "$bad")"
 done
+
+ledger_end 9
 
 printf 'capacity-lib tests: %d passed, %d failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]
