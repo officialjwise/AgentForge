@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | For | Daniel's pre-merge review (DEC-1D-59), and later his explicit merge authorization (DEC-1D-24) |
-| Date | 2026-12-19, revised after the clean candidate's local build and checks (DEC-1D-78 to DEC-1D-85). Earlier the same day: after the targeted live run and DEC-1D-72 to DEC-1D-77. Earlier revisions: 2026-12-18, after DEC-1D-61 to DEC-1D-71 and the non-root lab validation; 2026-12-18 at `8f12c3a`; 2026-12-17, before the live runs |
+| Date | 2026-12-19, revised after P10, committed locally and not pushed (DEC-1D-86 to DEC-1D-91). Before that, after the clean candidate's local build and checks (DEC-1D-78 to DEC-1D-85). Earlier the same day: after the targeted live run and DEC-1D-72 to DEC-1D-77. Earlier revisions: 2026-12-18, after DEC-1D-61 to DEC-1D-71 and the non-root lab validation; 2026-12-18 at `8f12c3a`; 2026-12-17, before the live runs |
 | Pull request | [PR #17](https://github.com/officialjwise/AgentForge/pull/17), `feat/forgesensor-transport-spool` into `main`, draft, **not merged**. Its pushed head is `a5898c1` |
 | Live-run commit | `a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd`: all six live runs, CI 13 of 13 (run 50112913433), lab build byte-identical to the tested `f26a472` (evidence section 9) |
 | Merge candidate | Final engineering candidate `fc23fa2` (`fc23fa2a3727a17ab4ca616042dc261bac11b74c`) and the documentation and evidence commits after it. **Not pushed**: no CI has run on it. Built and tested in the lab without privileges (evidence section 18.6). The targeted live run that DEC-1D-62 requires **passed and is accepted within its scope** (DEC-1D-72, evidence section 19). The 28 local commits are not pushed as they stand: a clean candidate on `a5898c1` is proposed ([publication strategy](phase-1d-publication-strategy.md), DEC-1D-75). **Publication candidate:** `publish/phase-1d` on `a5898c1`, code head `da0c3bd`, built locally and not pushed (evidence section 20) |
@@ -270,13 +270,13 @@ Threat model 1.2, section 10F, holds the full list (D-01 to D-12).
 
 ## 12. Remaining pre-merge blockers
 
-1. **The publication strategy** (DEC-1D-75): approved with option A, the `collector.json` digests withheld and the no-reply address (DEC-1D-78, DEC-1D-79, DEC-1D-82). Open: the exact rule 2 text (DEC-1D-81; strategy section 16.7).
+1. **The publication strategy** (DEC-1D-75): approved with option A, the `collector.json` digests withheld and the no-reply address (DEC-1D-78, DEC-1D-79, DEC-1D-82). The exact rule 2 text: approved with amendments (a) and (b) and applied locally in P10 (DEC-1D-87, DEC-1D-88; strategy section 16.7).
 2. **The clean candidate,** built locally from `a5898c1` (evidence section 20):
    - code identical to `fc23fa2` outside the test gating: done;
    - Mac checks in both modes and the reachability checks: done;
-   - the 37 lab artifacts byte-identical to the recorded build: **not achievable** after the lab's toolchain upgrade. Equivalence is shown under one toolchain instead (evidence section 20.3);
-   - the lab tests of the candidate: **not run**, Daniel's decision (evidence section 20.5).
-3. **Push authorization.** The repository stays public (DEC-1D-73), so a push publishes. Before it: gitleaks over the range, the blob scan, the reachability checks and the visibility-exception row.
+   - the 37 lab artifacts byte-identical to the recorded build: **not achievable** after the lab's toolchain upgrade. Equivalence is shown under one toolchain instead (evidence section 20.3), approved within its scope (DEC-1D-86);
+   - the lab tests of the candidate at `5706e65`: PASS in both modes (evidence section 20.8).
+3. **Push authorization.** The repository stays public (DEC-1D-73), so a push publishes. P10, with the visibility-exception rows, is committed locally; the push row stays Pending until the push (DEC-1D-88). Before the push: gitleaks over the range, the blob scan and the reachability checks, on the final head.
 4. **CI.** All 13 jobs must pass on the exact pushed head, with the skip-set check.
 5. **Acceptance** after CI: section 16.
 6. **Merge authorization** (DEC-1D-24).
@@ -286,7 +286,7 @@ The targeted live run is no longer a blocker: it passed and is accepted (DEC-1D-
 ## 13. Proposed sequence
 
 1. **Strategy approval.** Daniel approves the publication strategy or names changes.
-2. **Local implementation:** the branch rename and the candidate commits P1 to P9 (strategy sections 2 and 3), then the Mac and lab revalidation (sections 7 and 8) and the reachability checks (section 12), recorded as evidence. **Done on 2026-12-19, except the lab tests** (evidence section 20). Lab artifacts did differ from `fc23fa2`'s. The cause was the lab's toolchain, not the candidate: under one toolchain the two build identically, and the executable code is unchanged. A new live run is therefore not proposed. The minimum lab revalidation of evidence section 20.5 is proposed instead.
+2. **Local implementation:** the branch rename and the candidate commits P1 to P9 (strategy sections 2 and 3), then the Mac and lab revalidation (sections 7 and 8) and the reachability checks (section 12), recorded as evidence. **Done on 2026-12-19, except the lab tests** (evidence section 20). Lab artifacts did differ from `fc23fa2`'s. The cause was the lab's toolchain, not the candidate: under one toolchain the two build identically, and the executable code is unchanged. A new live run is therefore not proposed. The minimum lab revalidation of evidence section 20.5 is proposed instead. It ran later the same day and passes in both modes (evidence section 20.8; DEC-1D-86).
 3. **The push,** separately authorized: P10 with the approved amendment and log row, then `git push origin publish/phase-1d:feat/forgesensor-transport-spool`, a fast-forward, no force.
 4. **CI on the pushed head.** 13 of 13 required. A failure is fixed in a new commit, and CI runs again on that head.
 5. **Daniel's acceptance and merge decision.** If he authorizes the merge: squash-merge PR #17 bound to the verified head SHA, and record the merge SHA.
@@ -304,10 +304,10 @@ Nothing is provisioned or accessed.
 
 ## 15. What Daniel is asked to do
 
-1. **Approve the exact rule 2 text** and its log row ([strategy](phase-1d-publication-strategy.md), section 16.7), or name changes.
-2. **Decide the lab revalidation** after the toolchain change (evidence section 20.5): the proposed minimum (CTest of the candidate's fresh build in both modes, non-root), or the alternative.
-3. **The lab's unattended upgrades:** keep them, or turn them off yourself (it needs `sudo`).
-4. **Authorize the push, or not:** P10, then `git push origin publish/phase-1d:feat/forgesensor-transport-spool`.
+1. **Approve the exact rule 2 text** and its log row ([strategy](phase-1d-publication-strategy.md), section 16.7), or name changes. **Decided 2026-12-19:** approved with amendments (a) and (b) (DEC-1D-87); P10 committed locally (DEC-1D-88).
+2. **Decide the lab revalidation** after the toolchain change (evidence section 20.5): the proposed minimum (CTest of the candidate's fresh build in both modes, non-root), or the alternative. **Done 2026-12-19:** the minimum ran and passes (evidence section 20.8); the equivalence assessment is approved within its scope (DEC-1D-86).
+3. **The lab's unattended upgrades:** keep them, or turn them off yourself (it needs `sudo`). **Decided 2026-12-19:** they stay enabled; toolchain reproducibility becomes a 1D-P requirement (DEC-1D-89).
+4. **Authorize the push, or not:** the fast-forward of the reviewed P10 head to `feat/forgesensor-transport-spool`. Pending (DEC-1D-91).
 5. **Confirm or change the proposed dispositions** of section 8, in particular those marked "Proposed":
    - DC-SEN-027 at the Phase 1 gate;
    - the configuration defaults;

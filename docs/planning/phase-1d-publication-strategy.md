@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| For | Daniel's approval (DEC-1D-75). **Nothing here is implemented.** No branch has been created or renamed, no commit has been replayed, and nothing has been pushed |
+| For | Daniel's approval (DEC-1D-75). As written, nothing here was implemented. **Since implemented locally (section 16):** the branches, the candidate commits P1 to P9 and, under DEC-1D-87 and DEC-1D-88, P10. Nothing has been pushed |
 | Date | 2026-12-19 |
 | Remote | `origin/feat/forgesensor-transport-spool` at `a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd`, PR #17's head. The repository stays public (DEC-1D-73) |
 | Private original | Local `feat/forgesensor-transport-spool`: the 28 reviewed commits from `39897f1` to `e0b4f29`, plus the records commits of 2026-12-19. They are not pushed as they stand (DEC-1D-75) |
@@ -341,11 +341,11 @@ As section 6 proposed, with these names and details:
 - **Test name.** The fixture test is `forge_sensor_lab_revalidate_fixture_runs_test`, not `…_fixture_test`.
 - **Lab private store.** The lab's private evidence directory is a copy of the Mac's, transferred as one archive and checked against its digest. The lab checkout at `fc23fa2` lacks the targeted run, so a store built from it would hold six runs, not seven.
 - **Lab build directory.** Section 7 proposed a separate build directory. Absolute build paths are embedded in the Debug artifacts, so a comparison needs the same path. The recorded `fc23fa2` build was therefore kept as a copy, checked against its 37 digests, and put back afterwards.
-- **The lab equivalence check did not hold as planned.** See evidence section 20. The lab's operating system upgraded its compiler, binutils and libbpf automatically on 2026-12-19, after the targeted run, so no rebuild can now reproduce the 2026-12-18 artifacts. Equivalence was established instead with two fresh builds under the same toolchain (section 20.3). The lab tests of the candidate were not run, pending Daniel's decision (section 20.5).
+- **The lab equivalence check did not hold as planned.** See evidence section 20. The lab's operating system upgraded its compiler, binutils and libbpf automatically on 2026-12-19, after the targeted run, so no rebuild can now reproduce the 2026-12-18 artifacts. Equivalence was established instead with two fresh builds under the same toolchain (section 20.3). The lab tests of the candidate were not run, pending Daniel's decision (section 20.5). They ran later the same day and pass in both modes (section 20.8).
 
-### 16.7 Rule 2: the text proposed for approval (DEC-1D-81)
+### 16.7 Rule 2: the text proposed for approval (DEC-1D-81), approved with amendments (DEC-1D-87)
 
-**Not applied.** Section 9's option A text, refined to what option A actually publishes. Rule 2 today is quoted in section 9.
+**Approved on 2026-12-19 with amendments (a) and (b) below and applied locally in P10 (DEC-1D-87).** The quotation below is the text as proposed, kept unchanged; the approved text is rule 2 in section 6 of the [visibility exception](../security/repository-visibility-exception.md). Section 9's option A text, refined to what option A actually publishes. Rule 2 today is quoted in section 9.
 
 > 2. Evidence is committed only when it comes from synthetic workloads in `agentforge-lab` and has been read: no file content, payload, argument, environment value or real credential; lab run records stay limited to the fields already published for Phase 1B. For the Phase 1D delivery runs and their checks (DEC-1D-74, D4 and D5; DEC-1D-79, option A), the raw run records stay private, and the published summaries, harness verdicts, independent checkers and their outputs may also hold these fields, and no others:
 >    - the stream identity: collector ID, boot ID, stream epoch and stream nonce;
@@ -371,6 +371,13 @@ As section 6 proposed, with these names and details:
 
 The exclusions (raw streams, home paths, key material, PKI paths, non-loopback addresses) are as in section 9.
 
-**Proposed log row (P10),** filled in at the push:
+**Amendments approved with the text (DEC-1D-87):**
+
+- **(a) The Phase 1B fields.** "may also hold these fields, and no others:" became "may hold, besides the fields already published for Phase 1B (among them the synthetic workload's guest PIDs, cgroup IDs, UIDs and command names), these fields, and no others:". The file-net run-facts file publishes guest PIDs, a cgroup ID and the workload's command name, which the proposed wording read as excluding.
+- **(b) Predictable digests.** "it would confirm the content of its file" became "it would confirm sensitive content of its file", and "Digests of files whose content is not sensitive, such as loopback port numbers and empty marker files, may stay." follows "a line is withheld."
+
+**Scope (DEC-1D-87):** "This exception remains limited to the approved synthetic laboratory evidence and Phase 1D scope. It does not extend to future customer data, customer repositories, real production telemetry, credentials, private AI prompts, real-world investigations or unpublished restricted research evidence." The scope is recorded beside the rule in the visibility exception, not inside its text.
+
+**Proposed log row (P10),** filled in at the push. As applied in P10, the log has two rows instead: the amendment, dated 2026-12-19, and the push, marked Pending until it occurs (DEC-1D-88). The proposal:
 
 > | `<date>` | Phase 1D clean publication candidate `publish/phase-1d` (`64be495` to `<head>`) pushed to `feat/forgesensor-transport-spool` while public, as a fast-forward of `a5898c1`, for pull-request CI (DEC-1D-75, DEC-1D-78): code identical to `fc23fa2` outside the test gating of `75e413f`; the private-evidence test gating; the public subset of the Phase 1D live-run evidence under option A (DEC-1D-79), with nine digest lines withheld; the public records; and this amendment of rule 2 (D4, DEC-1D-81). Checks before the push: gitleaks over `a5898c1..<head>`, no finding; the blob and privacy scans; the reachability checks of section 12. The private original branch was not pushed. No change of visibility |

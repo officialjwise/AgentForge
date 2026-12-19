@@ -264,7 +264,7 @@ docs/planning/evidence-backup-proposal.md	exclude, private (D2: personal backup 
 docs/planning/handoffs/2026-12-17-phase-1d-boundary.md	include, identical	include, identical	included, identical to the private original
 docs/planning/implementation-status.md	include, identical	include, identical	included, identical to the private original
 docs/planning/loss-accounting-review.md	include, identical	include, identical	included, identical to the private original
-docs/planning/phase-1d-p-plan.md	include, identical	include, identical	included, identical to the private original
+docs/planning/phase-1d-p-plan.md	include, identical	include, identical	included, public version (P10, DEC-1D-89)
 docs/planning/phase-1d-premerge-validation.md	include, identical	include, identical	included, identical to the private original
 docs/planning/phase-1d-publication-manifest.tsv	include, identical	include, identical	included, updated with the implementation record (P9)
 docs/planning/phase-1d-publication-review.md	exclude, private (D2: describes the backup layout and custody; private record of the review)	exclude, private (D2: describes the backup layout and custody; private record of the review)	excluded, kept private
@@ -273,6 +273,7 @@ docs/planning/phase-1d-readiness.md	include, public version (D2 line in section 
 docs/planning/research-traceability.md	include, identical	include, identical	included, public version (P9)
 docs/planning/roadmap.md	include, identical	include, identical	included, public version (P9)
 docs/planning/windows-compatibility-assessment.md	include, identical	include, identical	included, identical to the private original
+docs/security/repository-visibility-exception.md	(not in the proposal)	(not in the proposal)	included, changed in P10 (DEC-1D-87, DEC-1D-88); not changed on the original branch
 docs/security/threat-model.md	include, identical	include, identical	included, identical to the private original
 docs/traceability/matrix.md	include, public version (evidence links to private raw files as plain references (option A))	include, public version (evidence links to private raw files as plain references (option A))	included, identical to the private original
 native/forge-sensor/collector/CMakeLists.txt	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)

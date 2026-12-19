@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Approved workstream, planning record** (DEC-1D-27, 2026-12-17). Its decision matrix was decided on 2026-12-18 (DEC-1D-58): C-3, C-5 and C-6 approved, C-4 covered by DEC-1D-34, A-1 to A-12 approved for incorporation during 1D-P.0; standing principles added in section 13 (DEC-1D-60). Planning approval only. Nothing in it is implemented. Implementation starts only under its own approval, after the baseline Phase 1 gate review (sequence step 6) |
+| Status | **Approved workstream, planning record** (DEC-1D-27, 2026-12-17). Its decision matrix was decided on 2026-12-18 (DEC-1D-58): C-3, C-5 and C-6 approved, C-4 covered by DEC-1D-34, A-1 to A-12 approved for incorporation during 1D-P.0; standing principles added in section 13 (DEC-1D-60); toolchain and environment reproducibility added in section 14 (DEC-1D-89, 2026-12-19). Planning approval only. Nothing in it is implemented. Implementation starts only under its own approval, after the baseline Phase 1 gate review (sequence step 6) |
 | Decisions | DEC-1D-27 (the phase), DEC-1D-28 (constraints), DEC-1D-29 and DEC-1D-36 (Windows), DEC-1D-30 and DEC-1D-37 (Google Cloud), DEC-1D-33 (structure: 1D-P.0, the 1D-P.8 split, ETW outside 1D-P), DEC-1D-34 and DEC-1D-35 (1E and Phase 2 dependencies), DEC-1D-38 (pending items), DEC-1D-15 (product and research alignment) |
 | Companions | [capacity evaluation methodology](../operations/capacity-evaluation-methodology.md) (the starting point; amendments in section 6), [Windows compatibility assessment](windows-compatibility-assessment.md), [Google Cloud validation proposal](../operations/gcp-validation-proposal.md) |
 | Written | 2026-12-17, during the Phase 1D live runs; separate from the frozen live-validation implementation `a5898c1` |
@@ -262,3 +262,22 @@ The [roadmap](roadmap.md) section 5 holds the seven principles for every phase. 
 4. **No trade against guarantees (principle 1).** Already DEC-1D-28's acceptance rules (section 1); every optimization record (section 7) checks them one by one.
 5. **Realistic workloads (principle 3).** 1D-P.0 decides whether a realistic AI engineering workload class (register DC-VAL-001) joins 1D-P.3 and 1D-P.6 beside the synthetic workloads. Its results are never pooled with the synthetic benchmarks.
 6. **Unresolved items (principle 5).** H-0 (20,000 events/s with about 60% loss), DC-SEN-023, P-2 and P-3 stay open until 1D-P's evidence and Daniel's acceptance close them. The six functional live runs of Phase 1D accept none of them.
+
+## 14. Controlled toolchain and environment reproducibility (DEC-1D-89, 2026-12-19)
+
+**Why.** The lab's unattended security upgrades of 2026-12-19, 08:46 to 08:59 UTC, changed GCC and G++ (`13.3.0-6ubuntu2~24.04.1` to `~24.04.2`), binutils and libbpf. After that, no rebuild reproduces the recorded `fc23fa2` artifacts. Under one toolchain, fresh builds of the candidate and of `fc23fa2` are identical, 37 of 37 ([evidence](../evidence/phase-1d/README.md) section 20.3; DEC-1D-86). A capacity or optimization comparison across an unnoticed toolchain change would mix two variables.
+
+**Requirements, from 1D-P.0:**
+
+1. **Record the toolchain with every build and trial.** Record:
+   - the exact package versions of the compiler, binutils, libbpf, libelf, clang and LLVM, CMake and Ninja;
+   - the vcpkg commit;
+   - the kernel release and the BTF digest;
+   - the absolute build path.
+2. **Check the package history before every comparison.** Before a digest comparison, and before comparing results of two builds, read `dpkg.log` for changes since the earlier build. A comparison across a toolchain change is labeled as such, never presented as a reproduction.
+3. **Compare like with like.** Byte-level equivalence is tested only between builds at the same absolute path under the same toolchain. A build at another path is a functional test only.
+4. **Baseline and optimized builds use one toolchain.** If the toolchain changes between a baseline and an optimized build, both are rebuilt under one toolchain before the comparison is reported.
+5. **The reference build stays untouched.** New builds go into separate directories, one job by default, with the vcpkg environment of the lab preset.
+6. **Unattended security upgrades stay enabled** (owner decision, DEC-1D-89). At the start of each trial series, record their state and the next scheduled run. A series that an upgrade interrupts is restarted or labeled.
+7. **Pinning stays open.** Pinning or holding packages, or using a fixed toolchain image, changes the lab's packages. It is an open decision for 1D-P.0, to be taken only with the owner's approval.
+
