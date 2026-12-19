@@ -76,14 +76,41 @@ agentforge_add_ledger_test(
     "$<TARGET_FILE:forge_sensor_receiver_export>" "$<TARGET_FILE:forge_dev_pki>"
     "${PROJECT_SOURCE_DIR}/packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl")
 
-# The corrected harness against the six preserved Phase 1D live runs (DEC-1D-59; pre-merge
-# validation plan, section 2.3): copies of each pass against their own profile, and mutated copies
-# fail the check the mutation breaks, the workload defects of DC-SEN-043 on runs 2 and 3 included.
-# The preserved runs are only read (needs bash, jq, python3).
+# The corrected harness (tests/lab/revalidate-preserved-run.sh), DEC-1D-59 and DEC-1D-78. Copies of
+# each run pass against their own profile, and mutated copies fail the check the mutation breaks,
+# the workload defects of DC-SEN-043 included (needs bash, jq, python3).
+#   - The six preserved live runs, which are private (DEC-1D-78, option A), read from
+#     AGENTFORGE_PRIVATE_EVIDENCE with every digest checked, the loader logs included. Without the
+#     variable the test is Skipped (exit 77, MAY_SKIP), never Passed; with
+#     AGENTFORGE_REQUIRE_LOCAL_EVIDENCE=1 it fails instead. CI accepts exactly this skip and the
+#     one below (scripts/testing/check-ctest-skips.py).
+#   - Synthetic smoke, signal and restart runs generated at test time (tests/lab/synthetic-run.py):
+#     the same checks in public, with no recorded data.
 agentforge_add_ledger_test(
   NAME forge_sensor_lab_revalidate_preserved_runs_test
+  MAY_SKIP
   SCENARIOS originals-before positive negative workload-defects wrong-profile local-only
     originals-after
   COMMAND
     bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/revalidate-preserved-runs.test.sh"
-    "$<TARGET_FILE:forge_sensor_lab_check>" "${PROJECT_SOURCE_DIR}/docs/evidence/phase-1d/lab-runs")
+    "$<TARGET_FILE:forge_sensor_lab_check>" --private)
+agentforge_add_ledger_test(
+  NAME forge_sensor_lab_revalidate_fixture_runs_test
+  SCENARIOS originals-before positive negative workload-defects wrong-profile local-only
+    originals-after
+  COMMAND
+    bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/revalidate-preserved-runs.test.sh"
+    "$<TARGET_FILE:forge_sensor_lab_check>" --fixtures)
+
+# The lab harness's verdict helpers (tests/lab/delivery-health.test.sh; DC-SEN-039), on synthetic
+# health streams and runs, and, privately, on the preserved live run 5 (spool full) read from
+# AGENTFORGE_PRIVATE_EVIDENCE, Skipped without it as above (needs bash, jq, python3).
+agentforge_add_ledger_test(
+  NAME forge_sensor_lab_delivery_health_test
+  SCENARIOS A B C D
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/delivery-health.test.sh")
+agentforge_add_ledger_test(
+  NAME forge_sensor_lab_delivery_health_run5_test
+  MAY_SKIP
+  SCENARIOS A B C D
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/delivery-health.test.sh" --preserved-run5)

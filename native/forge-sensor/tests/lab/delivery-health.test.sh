@@ -2,7 +2,19 @@
 # Regression tests of the lab harness's verdict helpers that need no binaries (delivery-lib.sh):
 # delivery_flag, delivery_check_spool_health and the fail-closed handling of a reconciliation that
 # could not read its inputs or printed nothing (delivery_print_checks). Portable: bash (3.2 or
-# later) and jq, nothing privileged, no lab. Run: bash native/forge-sensor/tests/lab/delivery-health.test.sh
+# later), jq and python3, nothing privileged, no lab. Registered twice as a CTest test:
+#
+#   delivery-health.test.sh
+#     forge_sensor_lab_delivery_health_test, public: scenarios C and D read synthetic files that
+#     synthetic-run.py generates at test time (a spool-full health stream of the shape of live
+#     run 5, and a synthetic smoke run), labeled as fixtures and never kept.
+#   delivery-health.test.sh --preserved-run5
+#     forge_sensor_lab_delivery_health_run5_test, private: scenarios C and D read the preserved
+#     live run 5 from AGENTFORGE_PRIVATE_EVIDENCE (DEC-1D-78, option A: its raw records are not in
+#     the public repository), after and before a strict check of every file against its
+#     SHA256SUMS.lab-originals, the local-only loader log included. When the variable is not set
+#     it prints "SKIPPED: private evidence not available (...)" and exits 77 before any scenario
+#     begins (CTest: Skipped); with AGENTFORGE_REQUIRE_LOCAL_EVIDENCE=1 it fails instead.
 #
 # Covers DC-SEN-039, the a5898c1 defect: the smoke harness's flag() let the predicate's own output
 # into the command substitution, so a jq -e predicate that held gave "true" and "1", which
@@ -14,15 +26,37 @@
 #   B. delivery_check_spool_health on synthetic health streams: exhaustion and recovery, exhaustion
 #      without recovery, recovery without recorded exhaustion, a missing, empty or malformed
 #      stream, and lines that lack or mistype a field the checks read.
-#   C. The same on the preserved health stream of live run 5 and on mutated copies of it.
-#   D. delivery_check: the preserved run 5 reconciliation passes; malformed inputs, and a checker
-#      that prints nothing, fail with a FAIL line.
+#   C. The same on a spool-full health stream (synthetic, or the preserved stream of live run 5)
+#      and on mutated copies of it.
+#   D. delivery_check: the reconciliation of a run passes (the synthetic smoke run, with no loss
+#      expected; or the preserved run 5, with the spool's loss expected); malformed inputs, and a
+#      checker that prints nothing, fail with a FAIL line.
 #
-# Exit codes: 0 pass, 1 a check failed, 2 environment error.
+# Exit codes: 0 pass, 1 a check failed, 2 environment error, 77 skipped (--preserved-run5 only,
+# private evidence not configured).
 set -euo pipefail
 
+mode=public
+if [[ $# -eq 1 && $1 == --preserved-run5 ]]; then
+  mode=private
+elif [[ $# -ne 0 ]]; then
+  echo "usage: delivery-health.test.sh [--preserved-run5]" >&2
+  exit 2
+fi
+run5_name=20261218T094947Z-smoke-spoolfull
+if [[ $mode == private ]]; then
+  private_evidence=${AGENTFORGE_PRIVATE_EVIDENCE:-}
+  if [[ -z $private_evidence ]]; then
+    if [[ ${AGENTFORGE_REQUIRE_LOCAL_EVIDENCE:-0} == 1 ]]; then
+      echo "delivery-health.test: FAIL: AGENTFORGE_REQUIRE_LOCAL_EVIDENCE=1, but AGENTFORGE_PRIVATE_EVIDENCE is not set" >&2
+      exit 1
+    fi
+    echo "SKIPPED: private evidence not available (AGENTFORGE_PRIVATE_EVIDENCE is not set; live run 5 is private, DEC-1D-78)"
+    exit 77
+  fi
+fi
+
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(cd -- "$here/../../../.." && pwd)"
 # shellcheck source=native/forge-sensor/tests/lab/delivery-lib.sh
 . "$here/delivery-lib.sh"
 
@@ -30,6 +64,15 @@ command -v jq >/dev/null || {
   echo "jq not found" >&2
   exit 2
 }
+command -v python3 >/dev/null || {
+  echo "python3 not found" >&2
+  exit 2
+}
+if command -v sha256sum >/dev/null; then
+  sha_check() { sha256sum -c --quiet "$@"; }
+else
+  sha_check() { shasum -a 256 -c --quiet "$@"; }
+fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/delivery-health-test.XXXXXX")"
 # The scenario ledger judges at exit that every section ran once, in order, to its end, with no
@@ -230,67 +273,106 @@ expect_spool "B: a line without schema" "$work/no-schema.ndjson" FAIL FAIL 1
 ledger_end B
 
 ledger_begin C
-# --- C. The preserved health stream of live run 5 -----------------------------------------------
-run5="$repo/docs/evidence/phase-1d/lab-runs/20261218T094947Z-smoke-spoolfull"
-if [[ ! -s "$run5/health.ndjson" ]]; then
-  fail "C: the preserved run 5 evidence is missing ($run5)"
+# --- C. A spool-full health stream ---------------------------------------------------------------
+# run5_verified WHEN: every file of the preserved run 5 is present and matches its
+# SHA256SUMS.lab-originals, its loader log included (private mode only).
+run5_verified() {
+  local manifest="$private_evidence/$run5_name.SHA256SUMS.lab-originals" line logs=0
+  [[ -d $run5 && -r $manifest ]] || return 1
+  while IFS= read -r line; do
+    [[ $line =~ ^[0-9a-f]{64}\ \ (\./[^[:space:]]+)$ ]] || return 1
+    [[ -f "$run5/${BASH_REMATCH[1]}" ]] || return 1
+    [[ ${BASH_REMATCH[1]} == ./loader.log ]] && logs=$((logs + 1))
+  done <"$manifest"
+  [[ $logs -eq 1 ]] || return 1
+  (cd -- "$run5" && sha_check "$manifest") >/dev/null 2>&1
+}
+if [[ $mode == private ]]; then
+  run5="$private_evidence/$run5_name"
+  subject="run 5"
+  if run5_verified; then
+    pass
+  else
+    fail "C: the preserved run 5 in AGENTFORGE_PRIVATE_EVIDENCE is missing, incomplete or altered ($run5)"
+  fi
 else
-  expect_spool "C: run 5 as preserved" "$run5/health.ndjson" PASS PASS 0
+  # A synthetic stream of the same shape: spool_full on lines 16 to 18, the receiver back on 18.
+  run5="$work/synthetic-spoolfull"
+  subject="synthetic spool-full stream"
+  mkdir -p -- "$run5"
+  python3 -I "$here/synthetic-run.py" spool-full-health "$run5/health.ndjson" ||
+    fail "C: synthetic-run.py could not generate the spool-full health stream"
+fi
+if [[ ! -s "$run5/health.ndjson" ]]; then
+  fail "C: the health stream is missing ($run5)"
+else
+  expect_spool "C: $subject as given" "$run5/health.ndjson" PASS PASS 0
   # Its two original predicates hold: jq prints true and exits 0, which a5898c1's flag turned into
   # "true" and "1".
-  expect_eq "C: run 5, the a5898c1 exhaustion predicate's own output" true \
+  expect_eq "C: $subject, the a5898c1 exhaustion predicate's own output" true \
     "$(jq -e -s "$a5898c1_exhausted" "$run5/health.ndjson")"
-  expect_eq "C: run 5, the a5898c1 flag of the exhaustion predicate" $'true\n1' \
+  expect_eq "C: $subject, the a5898c1 flag of the exhaustion predicate" $'true\n1' \
     "$(flag_a5898c1 jq -e -s "$a5898c1_exhausted" "$run5/health.ndjson")"
   jq -c '.extended_degraded_reasons -= ["spool_full"]' "$run5/health.ndjson" >"$work/run5-never-full.ndjson"
-  expect_spool "C: run 5 without spool_full" "$work/run5-never-full.ndjson" FAIL FAIL 1
+  expect_spool "C: $subject without spool_full" "$work/run5-never-full.ndjson" FAIL FAIL 1
   jq -c '.loss.spool = "0"' "$run5/health.ndjson" >"$work/run5-no-loss.ndjson"
-  expect_spool "C: run 5 without a spool loss" "$work/run5-no-loss.ndjson" FAIL PASS 1
+  expect_spool "C: $subject without a spool loss" "$work/run5-no-loss.ndjson" FAIL PASS 1
   {
     cat "$run5/health.ndjson"
     tail -n 1 "$run5/health.ndjson" | jq -c '.extended_degraded_reasons += ["spool_full"]'
   } >"$work/run5-full-at-end.ndjson"
-  expect_spool "C: run 5 still full at the last line" "$work/run5-full-at-end.ndjson" PASS FAIL 1
+  expect_spool "C: $subject still full at the last line" "$work/run5-full-at-end.ndjson" PASS FAIL 1
   head -n 17 "$run5/health.ndjson" >"$work/run5-cut-before-recovery.ndjson"
-  expect_spool "C: run 5 cut before the recovery" "$work/run5-cut-before-recovery.ndjson" PASS FAIL 1
+  expect_spool "C: $subject cut before the recovery" "$work/run5-cut-before-recovery.ndjson" PASS FAIL 1
   jq -c 'del(.loss)' "$run5/health.ndjson" >"$work/run5-no-loss-object.ndjson"
-  expect_spool "C: run 5 without its loss objects" "$work/run5-no-loss-object.ndjson" FAIL FAIL 1
+  expect_spool "C: $subject without its loss objects" "$work/run5-no-loss-object.ndjson" FAIL FAIL 1
   {
     head -n 16 "$run5/health.ndjson"
     sed -n 17p "$run5/health.ndjson" | cut -c1-100
     tail -n +18 "$run5/health.ndjson"
   } >"$work/run5-torn.ndjson"
-  expect_spool "C: run 5 with a torn line" "$work/run5-torn.ndjson" FAIL FAIL 1
+  expect_spool "C: $subject with a torn line" "$work/run5-torn.ndjson" FAIL FAIL 1
 fi
 
 ledger_end C
 
 ledger_begin D
 # --- D. delivery_check fails closed -------------------------------------------------------------
-if [[ -s "$run5/summary.json" && -s "$run5/delivery/export-report.json" ]]; then
+if [[ $mode == private ]]; then
+  run=$run5
+  expected_loss=spool
+else
+  # The synthetic smoke run: one stream, no loss.
+  run="$work/synthetic-smoke"
+  expected_loss=none
+  subject="synthetic smoke run"
+  python3 -I "$here/synthetic-run.py" smoke "$run" ||
+    fail "D: synthetic-run.py could not generate the smoke run"
+fi
+if [[ -s "$run/summary.json" && -s "$run/delivery/export-report.json" ]]; then
   delivery_dir="$work/d"
   mkdir -p "$delivery_dir"
-  cp "$run5/delivery/export-report.json" "$delivery_dir/export-report.json"
-  facts="$(delivery_facts "$run5/summary.json")"
+  cp "$run/delivery/export-report.json" "$delivery_dir/export-report.json"
+  facts="$(delivery_facts "$run/summary.json")"
   status=0
-  out="$(delivery_check "$facts" "$run5/lifecycle.ndjson" 1 spool)" || status=$?
-  expect_eq "D: run 5 reconciliation status" 0 "$status"
-  expect_eq "D: run 5 reconciliation FAIL lines" 0 "$(grep -c '^FAIL' <<<"$out" || true)"
-  if grep -q '^PASS' <<<"$out"; then pass; else fail "D: run 5 reconciliation printed no PASS"; fi
+  out="$(delivery_check "$facts" "$run/lifecycle.ndjson" 1 "$expected_loss")" || status=$?
+  expect_eq "D: $subject reconciliation status" 0 "$status"
+  expect_eq "D: $subject reconciliation FAIL lines" 0 "$(grep -c '^FAIL' <<<"$out" || true)"
+  if grep -q '^PASS' <<<"$out"; then pass; else fail "D: $subject reconciliation printed no PASS"; fi
   # A malformed export report, a malformed lifecycle file and a missing one fail with a FAIL line.
   printf '{"format":' >"$delivery_dir/export-report.json"
   status=0
-  out="$(delivery_check "$facts" "$run5/lifecycle.ndjson" 1 spool 2>/dev/null)" || status=$?
+  out="$(delivery_check "$facts" "$run/lifecycle.ndjson" 1 "$expected_loss" 2>/dev/null)" || status=$?
   expect_eq "D: malformed export report, status" 1 "$status"
   expect_eq "D: malformed export report, line" "FAIL the delivery inputs could not be read" "$out"
-  cp "$run5/delivery/export-report.json" "$delivery_dir/export-report.json"
-  { head -n 5 "$run5/lifecycle.ndjson"; echo '{"lifecycle_type":'; } >"$work/torn-lifecycle.ndjson"
+  cp "$run/delivery/export-report.json" "$delivery_dir/export-report.json"
+  { head -n 5 "$run/lifecycle.ndjson"; echo '{"lifecycle_type":'; } >"$work/torn-lifecycle.ndjson"
   status=0
-  out="$(delivery_check "$facts" "$work/torn-lifecycle.ndjson" 1 spool 2>/dev/null)" || status=$?
+  out="$(delivery_check "$facts" "$work/torn-lifecycle.ndjson" 1 "$expected_loss" 2>/dev/null)" || status=$?
   expect_eq "D: malformed lifecycle file, status" 1 "$status"
   if grep -q '^FAIL' <<<"$out"; then pass; else fail "D: malformed lifecycle file printed no FAIL"; fi
   status=0
-  out="$(delivery_check "$facts" "$work/absent.ndjson" 1 spool 2>/dev/null)" || status=$?
+  out="$(delivery_check "$facts" "$work/absent.ndjson" 1 "$expected_loss" 2>/dev/null)" || status=$?
   expect_eq "D: missing lifecycle file, status" 1 "$status"
   if grep -q '^FAIL' <<<"$out"; then pass; else fail "D: missing lifecycle file printed no FAIL"; fi
   # A checker that exits 0 and prints nothing checked nothing.
@@ -299,12 +381,12 @@ if [[ -s "$run5/summary.json" && -s "$run5/delivery/export-report.json" ]]; then
   mkdir -p "$delivery_lib_dir"
   echo 'empty' >"$delivery_lib_dir/delivery-check.jq"
   status=0
-  out="$(delivery_check "$facts" "$run5/lifecycle.ndjson" 1 spool)" || status=$?
+  out="$(delivery_check "$facts" "$run/lifecycle.ndjson" 1 "$expected_loss")" || status=$?
   expect_eq "D: silent checker, status" 1 "$status"
   expect_eq "D: silent checker, line" "FAIL the checker printed no PASS line" "$out"
   delivery_lib_dir=$real_lib_dir
 else
-  fail "D: the preserved run 5 evidence is missing ($run5)"
+  fail "D: the run is missing ($run)"
 fi
 status=0
 out="$(delivery_print_checks $'PASS a\nPASS b')" || status=$?
@@ -316,6 +398,13 @@ status=0
 out="$(delivery_print_checks 'something else')" || status=$?
 expect_eq "D: print_checks, no PASS line, status" 1 "$status"
 expect_eq "D: print_checks, no PASS line, output" $'something else\nFAIL the checker printed no PASS line' "$out"
+if [[ $mode == private ]]; then
+  if run5_verified; then
+    pass
+  else
+    fail "D: the preserved run 5 no longer matches its SHA256SUMS.lab-originals after the test"
+  fi
+fi
 
 ledger_end D
 

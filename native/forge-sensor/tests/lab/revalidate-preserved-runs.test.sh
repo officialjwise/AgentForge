@@ -1,55 +1,90 @@
 #!/usr/bin/env bash
-# Tests of the corrected harness against the six preserved Phase 1D live runs (pre-merge validation
-# plan, section 2.3; DEC-1D-59). Portable: macOS and Linux, no privileges, no lab; registered as a
-# CTest test (native/forge-sensor/collector/CMakeLists.txt).
+# Tests of the corrected harness (revalidate-preserved-run.sh) against preserved Phase 1D live runs
+# and against synthetic runs (pre-merge validation plan, section 2.3; DEC-1D-59, DEC-1D-78).
+# Portable: macOS and Linux, no privileges, no lab. Registered twice as a CTest test
+# (native/forge-sensor/collector/CMakeLists.txt):
 #
-#   Positive fixtures: a copy of each preserved run, judged against its own profile
-#   (revalidate-preserved-run.sh), must pass every check.
-#   Negative fixtures: mutated copies of them. Each must fail, with the FAIL line of the check that
-#   the mutation breaks: an extra ERROR code, a reset in a run that injects none, session counts
-#   that do not add up, a missing crash marker or a wrong exit status, a stop_drain_timeout, a
-#   missing sensor_stop, a duplicate batch, a loss in a run without loss, a spool loss not covered
-#   exactly by its markers, a killed run that did not die of SIGKILL, an unattributable reset and a
-#   summary whose 64-bit values have the wrong form for its version.
-#   Workload defects (DC-SEN-043): copies of the signal run (run 2) and of the restart run (run 3,
-#   judged in the lab check's killed mode) with a workload event missing, incorrect, duplicated,
-#   misattributed or unexpected. Each must fail the lab check's line for that defect.
+#   revalidate-preserved-runs.test.sh LAB_CHECK_BIN --private
+#     forge_sensor_lab_revalidate_preserved_runs_test. The six preserved live runs, which are
+#     private (DEC-1D-78, option A: the raw run records are not in the public repository). They are
+#     read from AGENTFORGE_PRIVATE_EVIDENCE, the directory that holds the run directories and their
+#     SHA256SUMS.lab-originals files (on the Mac and in the lab, outside the repository).
+#   revalidate-preserved-runs.test.sh LAB_CHECK_BIN --fixtures
+#     forge_sensor_lab_revalidate_fixture_runs_test. Synthetic smoke, signal and restart runs that
+#     synthetic-run.py generates at test time in a temporary directory: the same checking code,
+#     public, with no recorded data. They are labeled as fixtures (collector fixture-collector,
+#     configuration version synthetic-fixture), and nothing generated is kept.
 #
-# The positive fixtures of runs 2 and 3 must also show that the workload checks ran: a PASS line
-# for each true child and for "nothing incidental", and for run 3 the killed mode's verdict. The
-# scenario ledger (scripts/testing/scenario-ledger.sh) judges at exit that every part ran once, in
-# order, to its end.
+# Private evidence, strictly. When AGENTFORGE_PRIVATE_EVIDENCE is set, every file that a run's
+# SHA256SUMS.lab-originals lists must be present and match, the local-only loader logs included,
+# and their number must be the expected one; missing, altered or malformed evidence fails the
+# test. When it is not set, --private prints "SKIPPED: private evidence not available (...)" and
+# exits 77 before any scenario begins, which CTest reports as Skipped, never as Passed; with
+# AGENTFORGE_REQUIRE_LOCAL_EVIDENCE=1 it fails instead (the Mac and lab runs before a push use it).
+# CI accepts exactly the approved skips (scripts/testing/check-ctest-skips.sh).
 #
-# The preserved runs are read only, through copies in a temporary directory; their integrity is
-# checked against their SHA256SUMS.lab-originals files before and after.
+#   Positive fixtures: a copy of each run, judged against its own profile, must pass every check.
+#   Negative fixtures: mutated copies. Each must fail, with the FAIL line of the check that the
+#   mutation breaks: an extra ERROR code, an ERROR sent, a reset in a run that injects none,
+#   session counts that do not add up, a stop_drain_timeout, a loader exit other than 0, a missing
+#   sensor_stop, a duplicate batch, a loss in a run without loss, a killed run that did not die of
+#   SIGKILL, an unattributable reset and a summary whose 64-bit values have the wrong form for its
+#   version; with the private runs also a missing crash marker or a wrong exit status of the
+#   crashed receiver, a summary of the crashed receiver, a spool loss not covered exactly by its
+#   markers and a recovery other than what r1 stored (receiver-outage and spool-full runs, which
+#   have no synthetic counterpart).
+#   Workload defects (DC-SEN-043): copies of the signal run and of the restart run (judged in the
+#   lab check's killed mode) with a workload event missing, incorrect, duplicated, misattributed or
+#   unexpected. Each must fail the lab check's line for that defect.
 #
-# Local-only loader logs: the Phase 1D loader logs (loader.log, and loader-2.log of run 3) are kept
-# locally and in the lab, not in Git (.gitignore excludes *.log; retention inventory). Their digests
-# are in the SHA256SUMS.lab-originals files. In a clean checkout they are absent: the integrity
-# check then verifies every other listed file and counts the absent logs, and the harness says in a
-# NOTE line that it did not scan them. Where they are present (the Mac, the lab) they are verified
-# and scanned as before. No other listed file may be absent. The local-only scenario shows both.
+# The positive fixtures of the signal and restart runs must also show that the workload checks
+# ran: a PASS line for each true child and for "nothing incidental", and for the restart run the
+# killed mode's verdict. The scenario ledger (scripts/testing/scenario-ledger.sh) judges at exit
+# that every part ran once, in order, to its end.
 #
-#   revalidate-preserved-runs.test.sh LAB_CHECK_BIN EVIDENCE_DIR
+# The runs are read only, through copies in a temporary directory; their integrity is checked
+# against their SHA256SUMS.lab-originals files before and after (for the synthetic runs, against
+# digests taken when they were generated).
 #
-# EVIDENCE_DIR is docs/evidence/phase-1d/lab-runs. Exit codes: 0 pass, 1 a check failed, 2 usage
-# or environment error.
+# Exit codes: 0 pass, 1 a check failed, 2 usage or environment error, 77 skipped (--private only,
+# private evidence not configured).
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-  echo "usage: revalidate-preserved-runs.test.sh LAB_CHECK_BIN EVIDENCE_DIR" >&2
+if [[ $# -ne 2 || ($2 != --private && $2 != --fixtures) ]]; then
+  echo "usage: revalidate-preserved-runs.test.sh LAB_CHECK_BIN --private|--fixtures" >&2
   exit 2
 fi
 check_bin=$1
-evidence=$2
+mode=${2#--}
+if [[ $mode == private ]]; then
+  evidence=${AGENTFORGE_PRIVATE_EVIDENCE:-}
+  if [[ -z $evidence ]]; then
+    if [[ ${AGENTFORGE_REQUIRE_LOCAL_EVIDENCE:-0} == 1 ]]; then
+      echo "revalidate-preserved-runs.test: FAIL: AGENTFORGE_REQUIRE_LOCAL_EVIDENCE=1, but AGENTFORGE_PRIVATE_EVIDENCE is not set" >&2
+      exit 1
+    fi
+    echo "SKIPPED: private evidence not available (AGENTFORGE_PRIVATE_EVIDENCE is not set; the preserved Phase 1D runs are private, DEC-1D-78)"
+    exit 77
+  fi
+  if [[ ! -d $evidence ]]; then
+    echo "revalidate-preserved-runs.test: FAIL: AGENTFORGE_PRIVATE_EVIDENCE is not a directory: $evidence" >&2
+    exit 1
+  fi
+fi
 command -v jq >/dev/null || {
   echo "revalidate-preserved-runs.test: jq is required" >&2
   exit 2
 }
+command -v python3 >/dev/null || {
+  echo "revalidate-preserved-runs.test: python3 is required" >&2
+  exit 2
+}
 if command -v sha256sum >/dev/null; then
   sha_check() { sha256sum -c --quiet "$@"; }
+  sha_sum() { sha256sum "$@"; }
 elif command -v shasum >/dev/null; then
   sha_check() { shasum -a 256 -c --quiet "$@"; }
+  sha_sum() { shasum -a 256 "$@"; }
 else
   echo "revalidate-preserved-runs.test: sha256sum or shasum is required" >&2
   exit 2
@@ -72,47 +107,81 @@ fail() {
 }
 pass() { echo "revalidate-preserved-runs.test: ok: $*"; }
 
-# The six runs and their profiles, in the order they were executed.
-runs="20261217T194259Z-smoke-delivery:smoke
+if [[ $mode == private ]]; then
+  # The six runs and their profiles, in the order they were executed.
+  runs="20261217T194259Z-smoke-delivery:smoke
 20261217T200839Z-signal-delivery:signal
 20261217T203223Z-restart-delivery:restart
 20261217T214942Z-smoke-outage:receiver-outage
 20261218T094947Z-smoke-spoolfull:spool-full
 20261218T124646Z-file-net-delivery:file-net"
+  run_count=6
+  what="the six preserved runs"
+  # loader.log of each run and loader-2.log of the restart run.
+  expected_logs=7
+else
+  # Synthetic runs, generated here; each gets a synthetic loader log (and the restart run a second
+  # one) so that the logs' verification and scan are exercised as with the private runs.
+  evidence="$work/fixtures"
+  mkdir -p -- "$evidence"
+  runs="fixture-smoke:smoke
+fixture-signal:signal
+fixture-restart:restart"
+  run_count=3
+  what="the three synthetic runs"
+  expected_logs=4
+  for pair in $runs; do
+    run=${pair%%:*}
+    python3 -I "$here/synthetic-run.py" "${pair##*:}" "$evidence/$run" ||
+      fail "synthetic-run.py could not generate $run"
+    echo "synthetic fixture loader log: not a recorded run" >"$evidence/$run/loader.log"
+    [[ ${pair##*:} == restart ]] &&
+      echo "synthetic fixture loader log: not a recorded run" >"$evidence/$run/loader-2.log"
+    (cd -- "$evidence/$run" && find . -type f | LC_ALL=C sort | while IFS= read -r file; do
+      sha_sum "$file"
+    done) >"$evidence/$run.SHA256SUMS.lab-originals"
+    # Every record names the fixture's collector, and every configuration version is the fixture's.
+    jq -e -s 'all(.[] | .. | objects | select(has("collector_id")) | .collector_id; . == "fixture-collector")
+        and all(.[] | .. | objects | select(has("config_version")) | .config_version;
+                . == null or . == "synthetic-fixture")' \
+      "$evidence/$run"/*.json "$evidence/$run"/*.ndjson "$evidence/$run"/delivery/*.json >/dev/null ||
+      fail "$run: a record of the synthetic run is not labeled as a fixture"
+  done
+fi
 
-# verify_run DIR MANIFEST: DIR matches MANIFEST, whose lines are "<sha256>  ./<path>". A loader log
-# at the top of DIR (./loader.log, ./loader-<n>.log) may be absent; every other listed file must be
-# present, and every present file must match. Prints the number of absent loader logs; returns 1 on
-# any mismatch, any other absent file or a line of another form.
+# verify_run DIR MANIFEST: DIR matches MANIFEST, whose lines are "<sha256>  ./<path>". Every listed
+# file must be present and match, the local-only loader logs included. Prints the number of loader
+# logs (./loader.log, ./loader-<n>.log) it verified; returns 1 on any mismatch, any absent file,
+# an empty manifest or a line of another form.
 verify_run() {
-  local dir=$1 manifest=$2 filtered absent=0 line path
-  filtered=$(mktemp "$work/manifest-XXXXXX")
+  local dir=$1 manifest=$2 logs=0 lines=0 line path
   while IFS= read -r line; do
     [[ $line =~ ^[0-9a-f]{64}\ \ (\./[^[:space:]]+)$ ]] || return 1
     path=${BASH_REMATCH[1]}
-    if [[ ! -e "$dir/$path" && $path =~ ^\./loader(-[0-9]+)?\.log$ ]]; then
-      absent=$((absent + 1))
-      continue
-    fi
-    printf '%s\n' "$line" >>"$filtered"
+    [[ -f "$dir/$path" ]] || return 1
+    [[ $path =~ ^\./loader(-[0-9]+)?\.log$ ]] && logs=$((logs + 1))
+    lines=$((lines + 1))
   done <"$manifest"
-  [[ -s $filtered ]] || return 1
-  (cd -- "$dir" && sha_check "$filtered") >/dev/null 2>&1 || return 1
-  echo "$absent"
+  [[ $lines -gt 0 ]] || return 1
+  (cd -- "$dir" && sha_check "$manifest") >/dev/null 2>&1 || return 1
+  echo "$logs"
 }
 
-# verify_originals WHEN: every preserved run still matches its SHA256SUMS.lab-originals.
+# verify_originals WHEN: every run still matches its SHA256SUMS.lab-originals, and the manifests
+# list, and the runs hold, the expected number of loader logs.
 verify_originals() {
-  local pair run absent total=0
+  local pair run logs total=0
   for pair in $runs; do
     run=${pair%%:*}
     [[ -d "$evidence/$run" && -r "$evidence/$run.SHA256SUMS.lab-originals" ]] ||
-      fail "the preserved run $run or its SHA256SUMS.lab-originals is missing"
-    absent=$(verify_run "$evidence/$run" "$evidence/$run.SHA256SUMS.lab-originals") ||
-      fail "$1: $run does not match its SHA256SUMS.lab-originals"
-    total=$((total + absent))
+      fail "$1: the run $run or its SHA256SUMS.lab-originals is missing from $evidence"
+    logs=$(verify_run "$evidence/$run" "$evidence/$run.SHA256SUMS.lab-originals") ||
+      fail "$1: $run does not match its SHA256SUMS.lab-originals (a file is absent, altered, or the manifest is malformed)"
+    total=$((total + logs))
   done
-  pass "$1: the six preserved runs match their SHA256SUMS.lab-originals; local-only loader logs absent from this checkout, so not verified here: $total of 7"
+  [[ $total -eq $expected_logs ]] ||
+    fail "$1: $total loader logs listed and verified, expected $expected_logs"
+  pass "$1: $what match their SHA256SUMS.lab-originals, every listed file present, the $total of $expected_logs loader logs included"
 }
 ledger_begin originals-before
 verify_originals "before the test"
@@ -158,7 +227,7 @@ for pair in $runs; do
   pass "$run ($profile): $(grep -c '^PASS' "$work/$run.out") checks pass"
   positives=$((positives + 1))
 done
-[[ $positives -eq 6 ]] || fail "$positives of the 6 preserved runs were judged"
+[[ $positives -eq $run_count ]] || fail "$positives of the $run_count runs were judged"
 ledger_end positive
 
 # --- Negative fixtures -------------------------------------------------------------------------
@@ -195,31 +264,27 @@ replace_text() { # FILE OLD NEW: replaces a fixed string on every line of FILE.
   python3 -I -c 'import sys; p, old, new = sys.argv[1:4]; s = open(p).read(); open(p, "w").write(s.replace(old, new))' "$@"
 }
 
-smoke=20261217T194259Z-smoke-delivery
-signal=20261217T200839Z-signal-delivery
-restart=20261217T203223Z-restart-delivery
-outage=20261217T214942Z-smoke-outage
-spoolfull=20261218T094947Z-smoke-spoolfull
-filenet=20261218T124646Z-file-net-delivery
+if [[ $mode == private ]]; then
+  smoke=20261217T194259Z-smoke-delivery
+  signal=20261217T200839Z-signal-delivery
+  restart=20261217T203223Z-restart-delivery
+  outage=20261217T214942Z-smoke-outage
+  spoolfull=20261218T094947Z-smoke-spoolfull
+  filenet=20261218T124646Z-file-net-delivery
+else
+  smoke=fixture-smoke
+  signal=fixture-signal
+  restart=fixture-restart
+fi
 
 mutated "$smoke" smoke "an extra ERROR code received" "(2) receiver r1" \
   jq_edit delivery/r1-summary.json '.errors_received.unknown_collector = 1'
-mutated "$filenet" file-net "an ERROR sent by the receiver" "(3) receiver r1" \
-  jq_edit delivery/r1-summary.json '.errors_sent.protocol_violation = 1 | .sessions.ended.error_sent = 1
-    | .sessions.ended.error_received = 0'
 mutated "$smoke" smoke "a reset (connection_failed) in a run that injects none" "(1) receiver r1" \
   jq_edit delivery/r1-summary.json '.sessions.started = 2 | .sessions.established = 2
     | .sessions.connections_accepted = 2 | .sessions.ended.connection_failed = 1
     | .sessions.connection_failures = 1'
 mutated "$signal" signal "session counts that do not add up" "receiver r1: a receiver summary" \
   jq_edit delivery/r1-summary.json '.sessions.started += 1'
-mutated "$outage" receiver-outage "a missing crash marker" "(7) receiver r1: exited through its crash hook" \
-  rm -- delivery/r1.crashed
-mutated "$outage" receiver-outage "a wrong exit status of the crashed receiver" \
-  "the receiver crashed after storing the first batch" \
-  replace_text delivery-check.txt "before its ACK (exit 86)" "before its ACK (exit 1)"
-mutated "$outage" receiver-outage "a summary of the crashed receiver" "(7) receiver r1: exited through its crash hook" \
-  cp -- delivery/r2-summary.json delivery/r1-summary.json
 mutated "$signal" signal "a stop_drain_timeout" "(6) collector run loader" \
   jq_edit summary.json '.delivery.degraded_reasons += ["stop_drain_timeout"]'
 mutated "$smoke" smoke "a loader exit other than 0" "(6) collector run loader" \
@@ -228,13 +293,6 @@ mutated "$smoke" smoke "a missing sensor_stop" "the stream opens with sensor_sta
   remove_lines lifecycle.ndjson '"sensor_stop"'
 mutated "$smoke" smoke "a duplicate batch" "the receiver's log holds no duplicated" \
   jq_edit delivery/export-report.json '.batches.duplicate = 1'
-mutated "$filenet" file-net "a loss in a run without loss" "the collector reports no spool or transport loss" \
-  jq_edit summary.json '.delivery.spool_loss = 1'
-mutated "$spoolfull" spool-full "a spool loss not covered exactly by its markers" \
-  "the loss marked in the stream is the spool's" \
-  jq_edit summary.json '.delivery.spool_loss += 1'
-mutated "$spoolfull" spool-full "r2 recovering other than what r1 stored" "(8) spool-full: r1 started from an empty log" \
-  jq_edit delivery/r2-summary.json '.store.recovery.entries += 1'
 mutated "$restart" restart "a killed run that did not die of SIGKILL" "(7) collector run loader: killed by SIGKILL" \
   replace_text run-summary.txt "loader_exit=137 expected=137" "loader_exit=0 expected=137"
 mutated "$restart" restart "a reset that a receiver summary of version 1 cannot attribute" "(8) restart (DEC-1D-57)" \
@@ -245,6 +303,35 @@ mutated "$restart" restart "a reset that a receiver summary of version 1 cannot 
 mutated "$restart" restart "a summary 1.2 with 64-bit values as numbers" \
   "the receiver holds the stream contiguous" \
   jq_edit summary-2.json '.schema_version = "1.2"'
+if [[ $mode == private ]]; then
+  mutated "$filenet" file-net "an ERROR sent by the receiver" "(3) receiver r1" \
+    jq_edit delivery/r1-summary.json '.errors_sent.protocol_violation = 1 | .sessions.ended.error_sent = 1
+      | .sessions.ended.error_received = 0'
+  mutated "$filenet" file-net "a loss in a run without loss" "the collector reports no spool or transport loss" \
+    jq_edit summary.json '.delivery.spool_loss = 1'
+  mutated "$outage" receiver-outage "a missing crash marker" "(7) receiver r1: exited through its crash hook" \
+    rm -- delivery/r1.crashed
+  mutated "$outage" receiver-outage "a wrong exit status of the crashed receiver" \
+    "the receiver crashed after storing the first batch" \
+    replace_text delivery-check.txt "before its ACK (exit 86)" "before its ACK (exit 1)"
+  mutated "$outage" receiver-outage "a summary of the crashed receiver" "(7) receiver r1: exited through its crash hook" \
+    cp -- delivery/r2-summary.json delivery/r1-summary.json
+  mutated "$spoolfull" spool-full "a spool loss not covered exactly by its markers" \
+    "the loss marked in the stream is the spool's" \
+    jq_edit summary.json '.delivery.spool_loss += 1'
+  mutated "$spoolfull" spool-full "r2 recovering other than what r1 stored" "(8) spool-full: r1 started from an empty log" \
+    jq_edit delivery/r2-summary.json '.store.recovery.entries += 1'
+else
+  # The same two mutations as on the private file-net run, on the synthetic smoke run.
+  mutated "$smoke" smoke "an ERROR sent by the receiver" "(3) receiver r1" \
+    jq_edit delivery/r1-summary.json '.errors_sent.protocol_violation = 1 | .sessions.ended.error_sent = 1
+      | .sessions.ended.error_received = 0'
+  mutated "$smoke" smoke "a loss in a run without loss" "the collector reports no spool or transport loss" \
+    jq_edit summary.json '.delivery.spool_loss = 1'
+fi
+expected_mutations=17
+[[ $mode == fixtures ]] && expected_mutations=12
+[[ $count -eq $expected_mutations ]] || fail "$count mutations were judged, expected $expected_mutations"
 ledger_end negative
 
 # --- Workload defects (DC-SEN-043) ---------------------------------------------------------------
@@ -314,25 +401,26 @@ pass "a run judged against another profile is refused"
 ledger_end wrong-profile
 
 # --- Local-only loader logs ----------------------------------------------------------------------
-# The tolerance of absent loader logs is that narrow: only they may be absent, a present one must
-# match, and the harness passes without them and says so.
+# The Phase 1D loader logs are local-only (.gitignore excludes *.log). The integrity check requires
+# them: a run without them, with one altered, or with a manifest that lists none does not verify.
+# The harness itself still judges a run without them, and names each absent log in a NOTE line.
 ledger_begin local-only
 restart_manifest="$evidence/$restart.SHA256SUMS.lab-originals"
 copy="$work/local-only-absent"
 cp -Rp -- "$evidence/$restart" "$copy"
 rm -f -- "$copy/loader.log" "$copy/loader-2.log"
-absent=$(verify_run "$copy" "$restart_manifest") ||
-  fail "a copy of run 3 without its loader logs does not verify"
-[[ $absent -eq 2 ]] || fail "a copy of run 3 without its loader logs: $absent absent logs counted, expected 2"
-pass "a copy without its loader logs verifies, with 2 absent logs counted"
+if verify_run "$copy" "$restart_manifest" >/dev/null; then
+  fail "a copy of the restart run without its loader logs verifies"
+fi
+pass "a copy without its loader logs fails the integrity check"
 if bash "$revalidate" "$check_bin" "$copy" restart >"$copy.out" 2>&1; then
   for log in loader.log loader-2.log; do
     grep -qF -- "NOTE $log is not in this checkout" "$copy.out" ||
       fail "the harness does not say that $log is absent"
   done
-  pass "the harness passes run 3 without its loader logs and names both in NOTE lines"
+  pass "the harness judges the restart run without its loader logs and names both in NOTE lines"
 else
-  fail "the harness fails run 3 without its loader logs: $(grep -E '^(FAIL|forge_sensor)' "$copy.out" || cat "$copy.out")"
+  fail "the harness fails the restart run without its loader logs: $(grep -E '^(FAIL|forge_sensor)' "$copy.out" || cat "$copy.out")"
 fi
 copy="$work/local-only-tracked-missing"
 cp -Rp -- "$evidence/$restart" "$copy"
@@ -347,7 +435,12 @@ echo "not the original loader log" >"$copy/loader.log"
 if verify_run "$copy" "$restart_manifest" >/dev/null; then
   fail "a copy with an altered loader.log verifies"
 fi
-pass "a present loader log that does not match fails the integrity check"
+pass "a loader log that does not match fails the integrity check"
+grep -vE '  \./loader(-[0-9]+)?\.log$' "$restart_manifest" >"$work/no-logs.manifest"
+logs=$(verify_run "$evidence/$restart" "$work/no-logs.manifest") ||
+  fail "the restart run does not verify against its manifest without the loader-log lines"
+[[ $logs -eq 0 ]] || fail "a manifest without loader-log lines counted $logs logs"
+pass "a manifest that lists no loader log verifies no log, which the expected count refuses"
 copy="$work/local-only-form"
 printf '%s\n' "not a checksum line" >"$copy.manifest"
 mkdir -p -- "$copy"
@@ -355,6 +448,11 @@ if verify_run "$copy" "$copy.manifest" >/dev/null; then
   fail "a manifest line of another form verifies"
 fi
 pass "a manifest line of another form fails the integrity check"
+: >"$copy.empty-manifest"
+if verify_run "$copy" "$copy.empty-manifest" >/dev/null; then
+  fail "an empty manifest verifies"
+fi
+pass "an empty manifest fails the integrity check"
 ledger_end local-only
 
 ledger_begin originals-after

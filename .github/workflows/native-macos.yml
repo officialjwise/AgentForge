@@ -38,17 +38,22 @@ jobs:
         with:
           cache-key: apple-clang
 
+      # The JUnit report lets scripts/testing/check-ctest-skips.py verify that the only skipped
+      # tests are the two approved private-evidence tests, by name and reason, and that their
+      # public synthetic counterparts passed (DEC-1D-78); any other skip fails the job.
       - name: dev preset
         run: |
           cmake --preset dev
           cmake --build --preset dev
-          ctest --preset dev
+          ctest --preset dev --output-junit "$PWD/ctest-junit-dev.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit-dev.xml
 
       - name: asan preset
         run: |
           cmake --preset asan
           cmake --build --preset asan
-          ctest --preset asan
+          ctest --preset asan --output-junit "$PWD/ctest-junit-asan.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit-asan.xml
 
       # Through the scenario ledger's wrapper: a pass needs the ledger's verdict that every declared
       # section ran (scripts/testing/run-with-ledger.sh), not only an exit status of 0.
@@ -58,8 +63,10 @@ jobs:
             /bin/bash scripts/tests/verify-ebpf-env.test.sh
           /bin/bash scripts/testing/run-with-ledger.sh "unledgered-heredoc good heredoc skipped \
             duplicated early-exit-inside early-exit-between undeclared out-of-order nested \
-            failed-checks failed-outside non-zero-status clobbered-trap declaration wrapper \
+            failed-checks failed-outside non-zero-status clobbered-trap declaration wrapper skip \
             repository-lint" -- /bin/bash scripts/testing/scenario-ledger.test.sh
+          /bin/bash scripts/testing/run-with-ledger.sh "public private unreadable" -- \
+            /bin/bash scripts/testing/check-ctest-skips.test.sh
 
       - name: CI runner preflight (default mode; not lab evidence)
         shell: bash

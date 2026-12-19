@@ -5,7 +5,7 @@
 # ledger_init and where the test is registered. A script that drops a scenario from both its body
 # and its own list still fails here.
 #
-#   run-with-ledger.sh 'SCENARIO ...' -- COMMAND [ARG...]
+#   run-with-ledger.sh [--may-skip] 'SCENARIO ...' -- COMMAND [ARG...]
 #
 # It passes (exit 0) only when all of these hold:
 #   - the command exits 0;
@@ -20,11 +20,26 @@
 # Otherwise it prints why and exits 1; 2 on a usage error. The command's output (standard output
 # and standard error together) is passed through as it is written.
 #
+# Skips. A test that reads private evidence (DEC-1D-78: kept out of the public repository) may be
+# registered with --may-skip. Exit status 77 is then passed through, as CTest's SKIP_RETURN_CODE,
+# only when all of these hold:
+#   - no scenario began (no "ledger: begin" line) and the ledger printed no verdict;
+#   - the last non-empty line is "SKIPPED: private evidence not available (REASON)", REASON not
+#     empty, and no other line starts with "SKIPPED:".
+# Any other exit 77, and every exit 77 without --may-skip, is a failure: a test cannot skip after
+# it began, nor without saying why. CI checks separately that the tests skipped are exactly the
+# approved ones (scripts/testing/check-ctest-skips.sh).
+#
 # Written for bash 3.2 (macOS /bin/bash) as well as bash 5.
 set -u
 
+may_skip=0
+if [ "$#" -gt 0 ] && [ "$1" = "--may-skip" ]; then
+  may_skip=1
+  shift
+fi
 if [ "$#" -lt 3 ] || [ "$2" != "--" ]; then
-  echo "usage: run-with-ledger.sh 'SCENARIO ...' -- COMMAND [ARG...]" >&2
+  echo "usage: run-with-ledger.sh [--may-skip] 'SCENARIO ...' -- COMMAND [ARG...]" >&2
   exit 2
 fi
 read -r -a names <<<"$1"
@@ -47,6 +62,19 @@ verdict() {
   exit 1
 }
 
+last=$(grep -v '^[[:space:]]*$' "$output" | tail -n 1)
+if [ "$status" -eq 77 ] && [ "$may_skip" -eq 1 ]; then
+  grep -q '^ledger: begin ' "$output" && verdict "the command exited 77 (skip) after a scenario began"
+  grep -q '^SCENARIO LEDGER' "$output" && verdict "the command exited 77 (skip) after the ledger's verdict"
+  [ "$(grep -c '^SKIPPED:' "$output")" -eq 1 ] ||
+    verdict "the command exited 77 (skip) without exactly one SKIPPED line"
+  case "$last" in
+    "SKIPPED: private evidence not available ("?*")") ;;
+    *) verdict "the command exited 77 (skip) without a reason as its last line (last line: $last)" ;;
+  esac
+  echo "run-with-ledger: skipped, no scenario ran: $last"
+  exit 77
+fi
 [ "$status" -eq 0 ] || verdict "the command exited $status"
 if grep -q 'here-document at line [0-9]* delimited by end-of-file' "$output"; then
   verdict "bash reports a here-document closed by the end of the file: the rest of the script did not run"
@@ -54,7 +82,6 @@ fi
 if grep -q '^SCENARIO LEDGER FAIL' "$output"; then
   verdict "the scenario ledger reports a failure"
 fi
-last=$(grep -v '^[[:space:]]*$' "$output" | tail -n 1)
 case "$last" in
   "SCENARIO LEDGER OK ("*"): $count of $count scenarios ran once, in order, to their end and passed: $declared") ;;
   "SCENARIO LEDGER OK ("*) verdict "the ledger's scenarios are not the declared ones ($declared): $last" ;;

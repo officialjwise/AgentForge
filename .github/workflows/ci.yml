@@ -256,8 +256,13 @@ jobs:
       - name: Build
         run: cmake --build --preset ci-linux
 
+      # The JUnit report lets scripts/testing/check-ctest-skips.py verify that the only skipped
+      # tests are the two approved private-evidence tests, by name and reason, and that their
+      # public synthetic counterparts passed (DEC-1D-78); any other skip fails the job.
       - name: Test
-        run: ctest --preset ci-linux
+        run: |
+          ctest --preset ci-linux --output-junit "$PWD/ctest-junit.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
 
       - name: Check native dependency licenses against the policy (FR-SEC-004)
         if: matrix.compiler == 'gcc-13'
@@ -312,8 +317,13 @@ jobs:
       # Sanitizer runtimes in LLVM 18 can fail to start where the kernel uses high mmap
       # randomization (vm.mmap_rnd_bits=32 on recent Ubuntu kernels). setarch -R turns address
       # randomization off for ctest and the test processes it starts; no host setting changes.
+      # The JUnit report lets scripts/testing/check-ctest-skips.py verify that the only skipped
+      # tests are the two approved private-evidence tests, by name and reason, and that their
+      # public synthetic counterparts passed (DEC-1D-78); any other skip fails the job.
       - name: Test
-        run: setarch "$(uname -m)" -R ctest --preset "$PRESET"
+        run: |
+          setarch "$(uname -m)" -R ctest --preset "$PRESET" --output-junit "$PWD/ctest-junit.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
 
   native-fuzz-smoke:
     name: Native fuzz smoke (libFuzzer, 60 s per harness)
@@ -348,7 +358,8 @@ jobs:
       # to a scratch directory, never into the checked-in corpus. setarch -R as for the sanitizers.
       - name: Replay the corpus and fuzz each harness for 60 seconds
         run: |
-          setarch "$(uname -m)" -R ctest --preset fuzz
+          setarch "$(uname -m)" -R ctest --preset fuzz --output-junit "$PWD/ctest-junit.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
           for harness in raw_event_parser config_loader fixture_loader frame_decoder \
             protocol_message spool_segment; do
             case "$harness" in
@@ -474,8 +485,13 @@ jobs:
           done
 
       # Unprivileged: the eBPF source tests check that a start without CAP_BPF fails closed.
+      # The JUnit report lets scripts/testing/check-ctest-skips.py verify that the only skipped
+      # tests are the two approved private-evidence tests, by name and reason, and that their
+      # public synthetic counterparts passed (DEC-1D-78); any other skip fails the job.
       - name: Test (non-privileged)
-        run: ctest --preset linux-integration
+        run: |
+          ctest --preset linux-integration --output-junit "$PWD/ctest-junit.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
 
       # The header filter keeps diagnostics to the repository's own headers: the bpftool-generated
       # skeleton under build/ (its path also contains /native/) is generated code, not ours.

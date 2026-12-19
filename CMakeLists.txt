@@ -80,6 +80,15 @@ agentforge_add_ledger_test(
   SCENARIOS
     unledgered-heredoc good heredoc skipped duplicated early-exit-inside early-exit-between
     undeclared out-of-order nested failed-checks failed-outside non-zero-status clobbered-trap
-    declaration wrapper repository-lint
+    declaration wrapper skip repository-lint
   COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/testing/scenario-ledger.test.sh" "${PROJECT_SOURCE_DIR}"
   TIMEOUT 120)
+
+# The CI check that the only skipped tests are the two approved private-evidence tests, with their
+# public counterparts passed (scripts/testing/check-ctest-skips.py; DEC-1D-78), on synthetic JUnit
+# reports (needs bash, python3).
+agentforge_add_ledger_test(
+  NAME scripts_check_ctest_skips_test
+  SCENARIOS public private unreadable
+  COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/testing/check-ctest-skips.test.sh"
+  TIMEOUT 60)

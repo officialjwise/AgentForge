@@ -30,7 +30,7 @@ ledger_on_exit 'rm -rf -- "$work"'
 ledger_init scenario-ledger.test.sh \
   unledgered-heredoc good heredoc skipped duplicated early-exit-inside early-exit-between \
   undeclared out-of-order nested failed-checks failed-outside non-zero-status clobbered-trap \
-  declaration wrapper repository-lint
+  declaration wrapper skip repository-lint
 
 failures=0
 check() {
@@ -277,6 +277,63 @@ check "the wrapper refuses a missing command" test "$?" -eq 2
 "$shell" "$wrapper" "" -- true >/dev/null 2>&1
 check "the wrapper refuses an empty declaration" test "$?" -eq 2
 ledger_end wrapper
+
+ledger_begin skip
+# A private-evidence test may skip (exit 77) only through --may-skip, before any scenario began,
+# with its reason as its last line (DEC-1D-78).
+reason='SKIPPED: private evidence not available (AGENTFORGE_PRIVATE_EVIDENCE is not set)'
+write_script clean-skip "echo '$reason'
+exit 77"
+"$shell" "$wrapper" --may-skip "A" -- "$shell" "$work/clean-skip.sh" >"$work/clean-skip.out" 2>&1
+check "a skip before any scenario, with its reason, passes through as 77" test "$?" -eq 77
+check "and the wrapper names the reason" grep -qF "run-with-ledger: skipped, no scenario ran: $reason" \
+  "$work/clean-skip.out"
+wrap "A" clean-skip
+check "without --may-skip the same skip fails" test "$wrc" -eq 1
+check "and the wrapper says the command exited 77" whas "the command exited 77"
+write_script late-skip "ledger_init late-skip A B
+ledger_begin A; ledger_end A
+echo '$reason'
+exit 77"
+wout=$("$shell" "$wrapper" --may-skip "A B" -- "$shell" "$work/late-skip.sh" 2>&1)
+wrc=$?
+check "a skip after a scenario began fails" test "$wrc" -eq 1
+write_script quiet-skip 'exit 77'
+wout=$("$shell" "$wrapper" --may-skip "A" -- "$shell" "$work/quiet-skip.sh" 2>&1)
+wrc=$?
+check "a skip without a reason fails" test "$wrc" -eq 1
+check "and says why" whas "without exactly one SKIPPED line"
+write_script empty-reason "echo 'SKIPPED: private evidence not available ()'
+exit 77"
+wout=$("$shell" "$wrapper" --may-skip "A" -- "$shell" "$work/empty-reason.sh" 2>&1)
+wrc=$?
+check "a skip with an empty reason fails" test "$wrc" -eq 1
+write_script other-skip "echo 'SKIPPED: not today'
+exit 77"
+wout=$("$shell" "$wrapper" --may-skip "A" -- "$shell" "$work/other-skip.sh" 2>&1)
+wrc=$?
+check "a skip for another reason than private evidence fails" test "$wrc" -eq 1
+write_script trailing-skip "echo '$reason'
+echo 'more output'
+exit 77"
+wout=$("$shell" "$wrapper" --may-skip "A" -- "$shell" "$work/trailing-skip.sh" 2>&1)
+wrc=$?
+check "a skip whose reason is not the last line fails" test "$wrc" -eq 1
+write_script verdict-skip "ledger_init verdict-skip A
+ledger_begin A; ledger_end A
+trap - EXIT
+echo 'SCENARIO LEDGER OK (verdict-skip): 1 of 1 scenarios ran once, in order, to their end and passed: A'
+echo '$reason'
+exit 77"
+wout=$("$shell" "$wrapper" --may-skip "A" -- "$shell" "$work/verdict-skip.sh" 2>&1)
+wrc=$?
+check "a skip after a ledger verdict fails" test "$wrc" -eq 1
+write_script ok-run 'ledger_init ok-run A
+ledger_begin A; ledger_end A'
+wout=$("$shell" "$wrapper" --may-skip "A" -- "$shell" "$work/ok-run.sh" 2>&1)
+wrc=$?
+check "--may-skip does not change a passing run" test "$wrc" -eq 0
+ledger_end skip
 
 ledger_begin repository-lint
 # Every script that sources the ledger must leave the EXIT trap to it.
