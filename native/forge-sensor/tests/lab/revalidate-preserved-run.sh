@@ -109,6 +109,20 @@ section() { echo "## $1"; }
 
 # --- The lab check -----------------------------------------------------------------------------
 fresh_marker="af-revalidation-marker-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+# local_only_scan NAME: adds the run's loader log NAME to the files the lab check scans, when it is
+# present. The Phase 1D loader logs are kept locally and in the lab, not in Git: .gitignore excludes
+# *.log, and the retention inventory records the practice. In a clean checkout they are absent; a
+# NOTE line says so, and the log is not scanned there. Only the callers below name a file, and only
+# a loader log; every other input stays required. The scan uses a marker made for this revalidation,
+# so it shows that the file is covered, not that the run's own markers were absent: that was judged
+# when the run was made, against its own markers.
+local_only_scan() {
+  if [[ -e "$run_dir/$1" ]]; then
+    check_args+=(--scan "$run_dir/$1")
+  else
+    echo "NOTE $1 is not in this checkout (a loader log, kept locally and in the lab, not in Git): not scanned here; its digest is in the run's SHA256SUMS.lab-originals"
+  fi
+}
 if [[ "$profile" == restart ]]; then
   # The killed run wrote no summary, by design: the lab check's killed mode judges it from what the
   # receiver stored of its stream, its capability report and its last health report (DC-SEN-043).
@@ -119,14 +133,16 @@ if [[ "$profile" == restart ]]; then
     --lifecycle "$run_dir/lifecycle.ndjson" --health "$run_dir/health.ndjson"
     --report "$run_dir/capability-report.json" --expect "$here/expectations/exec-exit.json"
     --manifest "$run_dir/workload.manifest" --control-manifest "$run_dir/control.manifest"
-    --workload-id lab-exec-exit-restart --forbid "$fresh_marker" --scan "$run_dir/loader.log"
-    --scan "$run_dir/loader-2.log" --scan "$run_dir/health-2.ndjson"
+    --workload-id lab-exec-exit-restart --forbid "$fresh_marker" --scan "$run_dir/health-2.ndjson"
     --scan "$run_dir/summary-2.json" --scan "$run_dir/capability-report-2.json")
+  local_only_scan loader.log
+  local_only_scan loader-2.log
 else
   section "lab check ($(basename -- "$check_bin") of this commit)"
   check_args=(--summary "$run_dir/summary.json" --events "$run_dir/events.ndjson"
-    --health "$run_dir/health.ndjson" --forbid "$fresh_marker" --scan "$run_dir/loader.log"
+    --health "$run_dir/health.ndjson" --forbid "$fresh_marker"
     --lifecycle "$run_dir/lifecycle.ndjson" --export-report "$run_dir/export-report.json")
+  local_only_scan loader.log
   if [[ "$profile" == file-net ]]; then
     check_args+=(--mode file-net --report "$run_dir/capability-report.json"
       --expect "$here/expectations/file-net.json" --manifest "$run_dir/workload.manifest.json"

@@ -82,7 +82,8 @@ agentforge_add_ledger_test(
 # The preserved runs are only read (needs bash, jq, python3).
 agentforge_add_ledger_test(
   NAME forge_sensor_lab_revalidate_preserved_runs_test
-  SCENARIOS originals-before positive negative workload-defects wrong-profile originals-after
+  SCENARIOS originals-before positive negative workload-defects wrong-profile local-only
+    originals-after
   COMMAND
     bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/revalidate-preserved-runs.test.sh"
     "$<TARGET_FILE:forge_sensor_lab_check>" "${PROJECT_SOURCE_DIR}/docs/evidence/phase-1d/lab-runs")

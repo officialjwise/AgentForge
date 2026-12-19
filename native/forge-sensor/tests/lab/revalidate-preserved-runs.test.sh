@@ -23,6 +23,13 @@
 # The preserved runs are read only, through copies in a temporary directory; their integrity is
 # checked against their SHA256SUMS.lab-originals files before and after.
 #
+# Local-only loader logs: the Phase 1D loader logs (loader.log, and loader-2.log of run 3) are kept
+# locally and in the lab, not in Git (.gitignore excludes *.log; retention inventory). Their digests
+# are in the SHA256SUMS.lab-originals files. In a clean checkout they are absent: the integrity
+# check then verifies every other listed file and counts the absent logs, and the harness says in a
+# NOTE line that it did not scan them. Where they are present (the Mac, the lab) they are verified
+# and scanned as before. No other listed file may be absent. The local-only scenario shows both.
+#
 #   revalidate-preserved-runs.test.sh LAB_CHECK_BIN EVIDENCE_DIR
 #
 # EVIDENCE_DIR is docs/evidence/phase-1d/lab-runs. Exit codes: 0 pass, 1 a check failed, 2 usage
@@ -57,7 +64,7 @@ work=$(mktemp -d "${temporary_root%/}/agentforge-revalidate-XXXXXX")
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
 ledger_init revalidate-preserved-runs.test.sh \
-  originals-before positive negative workload-defects wrong-profile originals-after
+  originals-before positive negative workload-defects wrong-profile local-only originals-after
 
 fail() {
   echo "revalidate-preserved-runs.test: FAIL: $*" >&2
@@ -73,16 +80,39 @@ runs="20261217T194259Z-smoke-delivery:smoke
 20261218T094947Z-smoke-spoolfull:spool-full
 20261218T124646Z-file-net-delivery:file-net"
 
-# verify_originals: every preserved run still matches its SHA256SUMS.lab-originals.
+# verify_run DIR MANIFEST: DIR matches MANIFEST, whose lines are "<sha256>  ./<path>". A loader log
+# at the top of DIR (./loader.log, ./loader-<n>.log) may be absent; every other listed file must be
+# present, and every present file must match. Prints the number of absent loader logs; returns 1 on
+# any mismatch, any other absent file or a line of another form.
+verify_run() {
+  local dir=$1 manifest=$2 filtered absent=0 line path
+  filtered=$(mktemp "$work/manifest-XXXXXX")
+  while IFS= read -r line; do
+    [[ $line =~ ^[0-9a-f]{64}\ \ (\./[^[:space:]]+)$ ]] || return 1
+    path=${BASH_REMATCH[1]}
+    if [[ ! -e "$dir/$path" && $path =~ ^\./loader(-[0-9]+)?\.log$ ]]; then
+      absent=$((absent + 1))
+      continue
+    fi
+    printf '%s\n' "$line" >>"$filtered"
+  done <"$manifest"
+  [[ -s $filtered ]] || return 1
+  (cd -- "$dir" && sha_check "$filtered") >/dev/null 2>&1 || return 1
+  echo "$absent"
+}
+
+# verify_originals WHEN: every preserved run still matches its SHA256SUMS.lab-originals.
 verify_originals() {
-  local pair run
+  local pair run absent total=0
   for pair in $runs; do
     run=${pair%%:*}
     [[ -d "$evidence/$run" && -r "$evidence/$run.SHA256SUMS.lab-originals" ]] ||
       fail "the preserved run $run or its SHA256SUMS.lab-originals is missing"
-    (cd -- "$evidence/$run" && sha_check "../$run.SHA256SUMS.lab-originals") >/dev/null 2>&1 ||
+    absent=$(verify_run "$evidence/$run" "$evidence/$run.SHA256SUMS.lab-originals") ||
       fail "$1: $run does not match its SHA256SUMS.lab-originals"
+    total=$((total + absent))
   done
+  pass "$1: the six preserved runs match their SHA256SUMS.lab-originals; local-only loader logs absent from this checkout, so not verified here: $total of 7"
 }
 ledger_begin originals-before
 verify_originals "before the test"
@@ -114,6 +144,17 @@ for pair in $runs; do
     grep -qE '^LAB CHECK PASSED \([0-9]+ passed, 0 failed, [0-9]+ notes, mode killed\)$' "$work/$run.out" ||
       fail "$run ($profile): the lab check's killed mode did not pass"
   fi
+  # A loader log is scanned when it is present and named in a NOTE when it is not.
+  for log in loader.log loader-2.log; do
+    [[ $log == loader-2.log && $profile != restart ]] && continue
+    if [[ -e "$evidence/$run/$log" ]]; then
+      ! grep -qF -- "NOTE $log is not in this checkout" "$work/$run.out" ||
+        fail "$run ($profile): $log is present but the harness says it is not"
+    else
+      grep -qF -- "NOTE $log is not in this checkout" "$work/$run.out" ||
+        fail "$run ($profile): $log is absent but the harness does not say so"
+    fi
+  done
   pass "$run ($profile): $(grep -c '^PASS' "$work/$run.out") checks pass"
   positives=$((positives + 1))
 done
@@ -272,8 +313,51 @@ bash "$revalidate" "$check_bin" "$work/wrong-profile" restart >/dev/null 2>&1 ||
 pass "a run judged against another profile is refused"
 ledger_end wrong-profile
 
+# --- Local-only loader logs ----------------------------------------------------------------------
+# The tolerance of absent loader logs is that narrow: only they may be absent, a present one must
+# match, and the harness passes without them and says so.
+ledger_begin local-only
+restart_manifest="$evidence/$restart.SHA256SUMS.lab-originals"
+copy="$work/local-only-absent"
+cp -Rp -- "$evidence/$restart" "$copy"
+rm -f -- "$copy/loader.log" "$copy/loader-2.log"
+absent=$(verify_run "$copy" "$restart_manifest") ||
+  fail "a copy of run 3 without its loader logs does not verify"
+[[ $absent -eq 2 ]] || fail "a copy of run 3 without its loader logs: $absent absent logs counted, expected 2"
+pass "a copy without its loader logs verifies, with 2 absent logs counted"
+if bash "$revalidate" "$check_bin" "$copy" restart >"$copy.out" 2>&1; then
+  for log in loader.log loader-2.log; do
+    grep -qF -- "NOTE $log is not in this checkout" "$copy.out" ||
+      fail "the harness does not say that $log is absent"
+  done
+  pass "the harness passes run 3 without its loader logs and names both in NOTE lines"
+else
+  fail "the harness fails run 3 without its loader logs: $(grep -E '^(FAIL|forge_sensor)' "$copy.out" || cat "$copy.out")"
+fi
+copy="$work/local-only-tracked-missing"
+cp -Rp -- "$evidence/$restart" "$copy"
+rm -f -- "$copy/summary-2.json"
+if verify_run "$copy" "$restart_manifest" >/dev/null; then
+  fail "a copy without summary-2.json verifies"
+fi
+pass "any other absent file fails the integrity check (summary-2.json)"
+copy="$work/local-only-altered"
+cp -Rp -- "$evidence/$restart" "$copy"
+echo "not the original loader log" >"$copy/loader.log"
+if verify_run "$copy" "$restart_manifest" >/dev/null; then
+  fail "a copy with an altered loader.log verifies"
+fi
+pass "a present loader log that does not match fails the integrity check"
+copy="$work/local-only-form"
+printf '%s\n' "not a checksum line" >"$copy.manifest"
+mkdir -p -- "$copy"
+if verify_run "$copy" "$copy.manifest" >/dev/null; then
+  fail "a manifest line of another form verifies"
+fi
+pass "a manifest line of another form fails the integrity check"
+ledger_end local-only
+
 ledger_begin originals-after
 verify_originals "after the test"
-pass "the preserved runs still match their SHA256SUMS.lab-originals"
 ledger_end originals-after
 echo "revalidate-preserved-runs.test: PASS"
