@@ -366,9 +366,11 @@ DeliveryRun delivery_run() {
                           {"container_id", nullptr}};
   }
   delivery.lifecycle.push_back(lifecycle(++seq, "sensor_stop"));
+  delivery.run.summary["schema_version"] = "1.2";
   delivery.run.summary["last_sequence"] = std::to_string(seq);
   delivery.run.summary["delivery"] = {
-      {"stream", {{"boot_id", kBoot}, {"stream_epoch", 3}, {"last_sequence", seq}}}};
+      {"stream",
+       {{"boot_id", kBoot}, {"stream_epoch", "3"}, {"last_sequence", std::to_string(seq)}}}};
   return delivery;
 }
 
@@ -392,6 +394,64 @@ TEST(LabCheckDelivery, ACompleteDeliveryRunPasses) {
   EXPECT_TRUE(std::find(result.passed.begin(), result.passed.end(),
                         "data events and lifecycle records together number 1..n without gaps or "
                         "repeats") != result.passed.end());
+}
+
+// DC-SEN-038: lab summary 1.2 writes the delivery member's 64-bit values as decimal strings; 1.1,
+// the form of the preserved Phase 1D runs, wrote JSON numbers and is still read. A value in the
+// other version's form, or an unknown version, is refused.
+TEST(LabCheckDelivery, ReadsBothSummaryFormsAndRefusesAMixedOne) {
+  constexpr std::string_view kLabels =
+      "every lifecycle record is a live_kernel record of this collector";
+  DeliveryRun legacy = delivery_run();
+  legacy.run.summary["schema_version"] = "1.1";
+  legacy.run.summary["delivery"]["stream"]["stream_epoch"] = 3;
+  legacy.run.summary["delivery"]["stream"]["last_sequence"] =
+      std::stoull(legacy.run.summary["last_sequence"].get<std::string>());
+  const auto result = check_lab_run(delivery_inputs(legacy));
+  EXPECT_TRUE(result.ok());
+  for (const auto& failure : result.failed) {
+    ADD_FAILURE() << failure;
+  }
+
+  DeliveryRun mixed = delivery_run();
+  mixed.run.summary["delivery"]["stream"]["stream_epoch"] = 3;  // a number in 1.2
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(mixed)), std::string(kLabels)));
+  mixed = legacy;
+  mixed.run.summary["delivery"]["stream"]["stream_epoch"] = "3";  // a string in 1.1
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(mixed)), std::string(kLabels)));
+  mixed = delivery_run();
+  mixed.run.summary["schema_version"] = "1.3";
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(mixed)), std::string(kLabels)));
+  for (const char* bad : {"03", "", "-3", "3.0", "18446744073709551616"}) {
+    mixed = delivery_run();
+    mixed.run.summary["delivery"]["stream"]["stream_epoch"] = bad;
+    EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(mixed)), std::string(kLabels))) << bad;
+  }
+}
+
+// DC-SEN-038 precision boundary: epochs that differ only above 2^53 - 1 are told apart, and the
+// largest 64-bit epoch is read exactly.
+TEST(LabCheckDelivery, EpochsAboveTwoToThe53AreComparedExactly) {
+  constexpr std::string_view kLabels =
+      "every lifecycle record is a live_kernel record of this collector, boot and stream epoch";
+  for (const std::string epoch : {"9007199254740993", "18446744073709551615"}) {
+    DeliveryRun delivery = delivery_run();
+    for (auto& record : delivery.lifecycle) {
+      record["stream_epoch"] = epoch;
+    }
+    delivery.run.summary["delivery"]["stream"]["stream_epoch"] = epoch;
+    const auto result = check_lab_run(delivery_inputs(delivery));
+    EXPECT_NE(std::find(result.passed.begin(), result.passed.end(), std::string(kLabels)),
+              result.passed.end())
+        << epoch;
+  }
+  // 2^53 + 1 in the summary against 2^53 in the records: equal as doubles, different here.
+  DeliveryRun delivery = delivery_run();
+  for (auto& record : delivery.lifecycle) {
+    record["stream_epoch"] = "9007199254740992";
+  }
+  delivery.run.summary["delivery"]["stream"]["stream_epoch"] = "9007199254740993";
+  EXPECT_TRUE(failed_with(check_lab_run(delivery_inputs(delivery)), std::string(kLabels)));
 }
 
 TEST(LabCheckDelivery, WithoutTheLifecycleRecordsTheNumberingHasGaps) {
@@ -548,8 +608,8 @@ SpoolFullRun spool_full_run() {
   records.push_back(with_spool_loss(lifecycle(++seq, "sensor_stop"), kSpoolLost));
   json& summary = run.delivery.run.summary;
   summary["last_sequence"] = std::to_string(seq);
-  summary["delivery"]["stream"]["last_sequence"] = seq;
-  summary["delivery"]["spool_loss"] = kSpoolLost;
+  summary["delivery"]["stream"]["last_sequence"] = std::to_string(seq);
+  summary["delivery"]["spool_loss"] = std::to_string(kSpoolLost);
   return run;
 }
 
@@ -621,7 +681,7 @@ TEST(LabCheckSpoolFull, ALossAtAnotherStageFails) {
 
 TEST(LabCheckSpoolFull, TheSpoolLossMustBeMarkedAndReportedExactly) {
   SpoolFullRun run = spool_full_run();
-  run.delivery.run.summary["delivery"]["spool_loss"] = kSpoolLost + 1;
+  run.delivery.run.summary["delivery"]["spool_loss"] = std::to_string(kSpoolLost + 1);
   auto result = check_lab_run(spool_full_inputs(run));
   EXPECT_TRUE(failed_with(result, "the spool's markers cover exactly"));
   EXPECT_TRUE(failed_with(result, "sensor_stop reports the loader's spool loss"));
@@ -641,7 +701,7 @@ TEST(LabCheckSpoolFull, TheSpoolLossMustBeMarkedAndReportedExactly) {
 
   // A spool-full run in which nothing was lost.
   DeliveryRun delivery = delivery_run();
-  delivery.run.summary["delivery"]["spool_loss"] = 0;
+  delivery.run.summary["delivery"]["spool_loss"] = "0";
   LabInputs inputs = delivery_inputs(delivery);
   inputs.export_report_text = export_report({}).dump();
   inputs.expect_spool_loss = true;

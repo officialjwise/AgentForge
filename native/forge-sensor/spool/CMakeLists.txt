@@ -48,3 +48,7 @@ gtest_discover_tests(
   DISCOVERY_MODE PRE_TEST
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS portable TIMEOUT 120)
+
+# Independent, test-only audit of a state directory (written from FORMAT.md; never linked into a
+# collector) and its keyless Python cross-check.
+add_subdirectory(audit)

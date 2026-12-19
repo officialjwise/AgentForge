@@ -544,12 +544,15 @@ if [[ $delivery -eq 1 ]]; then
   delivery_report_run "$facts" "$run_dir/lifecycle.ndjson" 1 "$final_receiver" "$expected_loss" \
     >"$delivery_report" || true
   if [[ "$mode" == restart && $delivery_export_ok -eq 1 ]]; then
-    killed_epoch=$(jq -r 'if (.stream_epoch | type) == "number" then .stream_epoch - 1 else 0 end' \
-      <<<"$facts" 2>/dev/null || echo 0)
+    # The killed run's epoch is the one before the restarted run's, as a decimal string
+    # (DC-SEN-038); "unknown" when the restarted run's epoch is not known, which fails the checks.
+    killed_epoch=$(jq -r -L "$delivery_lib_dir" \
+      'include "decimal"; .stream_epoch | dec_decrement // "unknown"' <<<"$facts" 2>/dev/null ||
+      echo unknown)
     delivery_check_crashed "$(jq -r '.boot_id' <<<"$facts" 2>/dev/null || echo unknown)" \
       "$killed_epoch" "$run_dir/lifecycle.ndjson" >>"$delivery_report" || true
-    killed_events=$(jq -r --argjson epoch "$killed_epoch" \
-      '[.streams[] | select((.stream_epoch | tonumber) == $epoch) | .events] | add // 0' \
+    killed_events=$(jq -r --arg epoch "$killed_epoch" \
+      '[.streams[] | select(.stream_epoch == $epoch) | .events] | add // 0' \
       "$delivery_dir/export-report.json" 2>/dev/null || echo 0)
     {
       delivery_line "$(delivery_flag test "$killed_events" -ge 1)" \
@@ -581,6 +584,32 @@ if [[ $delivery -eq 1 ]]; then
       delivery_check_spool_health "$run_dir/health.ndjson" || true
     } >>"$delivery_report"
   fi
+  # The session-end checks (pre-merge validation plan, sections 2 and 3; delivery-sessions.jq):
+  # how each receiver session ended, the ERROR codes, connection failures, the reconciliation of
+  # the receivers' and the sender's sessions, the orderly stop, the injected failures and the
+  # scenario's criteria; with receiver summaries of version 2, which run each session served.
+  session_profile=$mode
+  [[ $outage -eq 1 ]] && session_profile=receiver-outage
+  [[ $spool_full -eq 1 ]] && session_profile=spool-full
+  session_receivers=r1
+  [[ $outage -eq 1 || $spool_full -eq 1 ]] && session_receivers="r1 r2"
+  last_run_facts=null
+  [[ -s "$summary_of_last_run" ]] && last_run_facts=$facts
+  if [[ "$mode" == restart ]]; then
+    killed_run_facts=null
+    [[ -s "$run_dir/summary.json" ]] &&
+      killed_run_facts="$(delivery_facts "$run_dir/summary.json" 2>/dev/null || echo '{}')"
+    session_runs="[$(delivery_run_entry loader true "$loader_exit" 137 "$killed_run_facts"),$(
+      delivery_run_entry restarted false "$loader2_exit" 0 "$last_run_facts")]" ||
+      session_runs="[]" # unreadable runs: the first session check fails
+  else
+    session_runs="[$(delivery_run_entry loader false "$loader_exit" "$expected_exit" \
+      "$last_run_facts")]" || session_runs="[]"
+  fi
+  session_exits="{}"
+  [[ -n "$first_receiver_exit" ]] && session_exits="{\"r1\":$first_receiver_exit}"
+  delivery_check_sessions "$session_profile" "$session_receivers" "$session_runs" \
+    "$session_exits" >>"$delivery_report" || true
   if grep -q '^FAIL' "$delivery_report" || ! grep -q '^PASS' "$delivery_report"; then
     delivery_exit=1
   fi
@@ -606,6 +635,7 @@ result="PASS"
   [[ "$mode" == restart ]] && echo "restarted_loader_exit=$loader2_exit expected=0"
   echo "checker_exit=$check_exit"
   [[ $delivery -eq 1 ]] && echo "delivery_checks_exit=$delivery_exit"
+  [[ -n "${first_receiver_exit:-}" ]] && echo "first_receiver_exit=$first_receiver_exit"
   echo "detach before: af_programs=$before_progs af_maps=$before_maps links=$before_links"
   echo "detach after:  af_programs=$after_progs af_maps=$after_maps links=$after_links"
   echo "detach_ok=$detach_ok"

@@ -136,20 +136,46 @@ delivery_export() {
 
 # delivery_facts SUMMARY: prints, as one JSON line, what the reconciliation needs from a collector's
 # summary: the loader's (forge_sensor_smoke --summary-out, member "delivery") or the mock
-# collector's (forge-sensor-mock-collector --summary). A missing member becomes null and fails the
-# checks that need it.
+# collector's (forge-sensor-mock-collector --summary). The stream epoch, the last sequence and the
+# spool and transport loss come out as canonical decimal strings (DC-SEN-038). The summaries write
+# them as strings from lab summary 1.2 and mock collector summary 2 on, and a number there is
+# refused (null); the earlier forms (lab summary 1.1, mock collector summary 1), which wrote JSON
+# numbers, are still read, for the preserved evidence, but only exact safe-range integers are
+# accepted (dec_legacy). An unknown summary version, or a missing or refused member, becomes null
+# and fails the checks that need it. "summary" names the form read; "stop_reason", "final_state"
+# and "degraded_reasons" (the summary's and the delivery output's together) serve the session
+# check (delivery_check_sessions).
 delivery_facts() {
-  jq -c 'if has("delivery") then
-           {collector_id, boot_id: .delivery.stream.boot_id,
-            stream_epoch: .delivery.stream.stream_epoch,
-            stream_nonce: .delivery.stream.stream_nonce,
-            last_sequence: .delivery.stream.last_sequence, drained: .delivery.drained,
-            sender: .delivery.sender, spool_loss: .delivery.spool_loss,
-            transport_loss: .delivery.transport_loss}
-         else
-           {collector_id, boot_id, stream_epoch, stream_nonce, last_sequence, drained, sender,
-            spool_loss: .loss.spool, transport_loss: .loss.transport}
-         end' "$1"
+  jq -c -L "$delivery_lib_dir" 'include "decimal";
+    if has("delivery") then
+      (if .schema == "agentforge.sensor.lab_smoke_summary" and .schema_version == "1.1"
+       then "legacy"
+       elif .schema == "agentforge.sensor.lab_smoke_summary" and .schema_version == "1.2"
+       then "strict" else "unknown" end) as $form
+      | def v64: if $form == "legacy" then dec_legacy elif $form == "strict" then dec_strict
+                 else null end;
+      {summary: "\(.schema) \(.schema_version)", collector_id,
+       boot_id: .delivery.stream.boot_id,
+       stream_epoch: (.delivery.stream.stream_epoch | v64),
+       stream_nonce: .delivery.stream.stream_nonce,
+       last_sequence: (.delivery.stream.last_sequence | v64), drained: .delivery.drained,
+       sender: .delivery.sender, spool_loss: (.delivery.spool_loss | v64),
+       transport_loss: (.delivery.transport_loss | v64),
+       stop_reason, final_state,
+       degraded_reasons: ((.degraded_reasons // []) + (.delivery.degraded_reasons // []) | unique)}
+    else
+      (if .format == "agentforge.sensor.mock_collector_summary" and .version == 1 then "legacy"
+       elif .format == "agentforge.sensor.mock_collector_summary" and .version == 2 then "strict"
+       else "unknown" end) as $form
+      | def v64: if $form == "legacy" then dec_legacy elif $form == "strict" then dec_strict
+                 else null end;
+      {summary: "\(.format) \(.version)", collector_id, boot_id,
+       stream_epoch: (.stream_epoch | v64), stream_nonce,
+       last_sequence: (.last_sequence | v64), drained, sender,
+       spool_loss: (.loss.spool | v64), transport_loss: (.loss.transport | v64),
+       stop_reason: null, final_state: null,
+       degraded_reasons: ((.degraded_reasons // []) | unique)}
+    end' "$1"
 }
 
 # delivery_check FACTS LIFECYCLE MIN_HEARTBEATS [EXPECT]: the reconciliation of one collector run
@@ -169,10 +195,11 @@ delivery_check() {
 }
 
 # delivery_check_crashed BOOT_ID EPOCH LIFECYCLE: the check of a stream whose collector was killed
-# (delivery-check-crashed.jq). Prints and returns as delivery_check.
+# (delivery-check-crashed.jq); EPOCH is a canonical decimal string. Prints and returns as
+# delivery_check.
 delivery_check_crashed() {
   local boot=$1 epoch=$2 lifecycle=$3 out
-  out="$(jq -nr --arg collector "$delivery_collector" --arg boot "$boot" --argjson epoch "$epoch" \
+  out="$(jq -nr --arg collector "$delivery_collector" --arg boot "$boot" --arg epoch "$epoch" \
     --slurpfile e "$delivery_dir/export-report.json" --rawfile l "$lifecycle" \
     -f "$delivery_lib_dir/delivery-check-crashed.jq")" || {
     echo "FAIL the delivery inputs could not be read"
@@ -191,6 +218,53 @@ delivery_print_checks() {
     return 1
   fi
   ! grep -q '^FAIL' <<<"$1"
+}
+
+# delivery_run_entry NAME KILLED EXIT EXPECTED_EXIT [FACTS]: one collector run of a scenario, as
+# delivery_check_sessions takes it (a JSON object on one line). KILLED is true or false, EXIT and
+# EXPECTED_EXIT are exit statuses (an empty EXIT becomes null), FACTS is delivery_facts of the run's
+# summary or null when it wrote none (the default).
+delivery_run_entry() {
+  local exit_status=${3:-null}
+  jq -nc --arg name "$1" --argjson killed "$2" --argjson exit "$exit_status" \
+    --argjson expected "$4" --argjson facts "${5:-null}" \
+    '{name: $name, killed: $killed, exit: $exit, expected_exit: $expected, facts: $facts}'
+}
+
+# delivery_check_sessions PROFILE RECEIVERS RUNS [EXITS]: the session-end checks of a scenario
+# (delivery-sessions.jq; pre-merge validation plan sections 2 and 3). PROFILE is smoke, signal,
+# file-net, restart, receiver-outage or spool-full. RECEIVERS names the receiver instances in start
+# order ("r1" or "r1 r2"); for each, DIR/NAME-summary.json is its summary (absent or unreadable:
+# none) and DIR/NAME.crashed its crash marker. RUNS is a JSON array of delivery_run_entry objects
+# in start order. EXITS is a JSON object of the receiver instances' exit statuses that the caller
+# recorded, by name (default {}). Prints and returns as delivery_check.
+delivery_check_sessions() {
+  local profile=$1 names=$2 runs=$3 exits=${4:-"{}"} receivers='[]' name summary marker input out
+  for name in $names; do
+    summary=null
+    if [[ -s "$delivery_dir/$name-summary.json" ]]; then
+      summary=$(jq -c . "$delivery_dir/$name-summary.json" 2>/dev/null) || summary=null
+    fi
+    marker=false
+    [[ -e "$delivery_dir/$name.crashed" ]] && marker=true
+    receivers=$(jq -c --arg name "$name" --argjson summary "$summary" --argjson marker "$marker" \
+      --argjson exits "$exits" \
+      '. + [{name: $name, summary: $summary, crash_marker: $marker, exit: ($exits[$name] // null)}]' \
+      <<<"$receivers") || {
+      echo "FAIL the session inputs could not be read"
+      return 1
+    }
+  done
+  input=$(jq -nc --arg profile "$profile" --argjson receivers "$receivers" --argjson runs "$runs" \
+    '{profile: $profile, receivers: $receivers, runs: $runs}') || {
+    echo "FAIL the session inputs could not be read"
+    return 1
+  }
+  out="$(jq -nr --argjson s "$input" -f "$delivery_lib_dir/delivery-sessions.jq")" || {
+    echo "FAIL the session checks could not run"
+    return 1
+  }
+  delivery_print_checks "$out"
 }
 
 # delivery_check_receiver NAME: one line about a receiver instance's summary: it stopped cleanly,

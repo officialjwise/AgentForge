@@ -49,14 +49,17 @@ gtest_discover_tests(
   PROPERTIES LABELS portable TIMEOUT 120)
 
 # Process-level crash tests with the real binaries over TLS on 127.0.0.1: a receiver that exits
-# between store and ACK, and a collector killed with SIGKILL and restarted (needs bash and python3).
+# between store and ACK, a collector killed with SIGKILL and restarted, and scenario C1 (a known
+# persisted backlog established by the independent spool audit, then SIGKILL; needs bash and
+# python3).
 add_test(
   NAME forge_sensor_collector_crash_test
   COMMAND
     bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/collector_crash_test.sh"
     "$<TARGET_FILE:forge_sensor_mock_collector>" "$<TARGET_FILE:forge_sensor_test_receiver>"
     "$<TARGET_FILE:forge_dev_pki>"
-    "${PROJECT_SOURCE_DIR}/packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl")
+    "${PROJECT_SOURCE_DIR}/packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl"
+    "$<TARGET_FILE:forge_sensor_spool_audit>")
 set_tests_properties(forge_sensor_collector_crash_test PROPERTIES LABELS portable TIMEOUT 300)
 
 # The lab harness's delivery steps (tests/lab/delivery-lib.sh) with the mock collector standing in
@@ -69,3 +72,14 @@ add_test(
     "$<TARGET_FILE:forge_sensor_receiver_export>" "$<TARGET_FILE:forge_dev_pki>"
     "${PROJECT_SOURCE_DIR}/packages/contracts/fixtures/sensor/process-exec-exit.synthetic.v1.jsonl")
 set_tests_properties(forge_sensor_lab_delivery_lib_test PROPERTIES LABELS portable TIMEOUT 300)
+
+# The corrected harness against the six preserved Phase 1D live runs (DEC-1D-59; pre-merge
+# validation plan, section 2.3): copies of each pass against their own profile, and mutated copies
+# fail the check the mutation breaks. The preserved runs are only read (needs bash, jq, python3).
+add_test(
+  NAME forge_sensor_lab_revalidate_preserved_runs_test
+  COMMAND
+    bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/revalidate-preserved-runs.test.sh"
+    "$<TARGET_FILE:forge_sensor_lab_check>" "${PROJECT_SOURCE_DIR}/docs/evidence/phase-1d/lab-runs")
+set_tests_properties(forge_sensor_lab_revalidate_preserved_runs_test PROPERTIES LABELS portable
+                                                                                TIMEOUT 300)

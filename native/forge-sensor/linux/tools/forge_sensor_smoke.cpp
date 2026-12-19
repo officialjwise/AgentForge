@@ -990,8 +990,10 @@ json reconciliation_json(const lab::RunReconciliation& reconciliation) {
 json run_summary(const StartView& start, const FinalView& view, const std::string& stop_reason,
                  const std::optional<CaptureView>& capture) {
   const StageCounters& stages = view.snapshot.counters;
+  // 1.2 (DC-SEN-038): the 64-bit values and loss counts of "delivery" are decimal strings, as
+  // everywhere else in this summary; 1.1 wrote them as JSON numbers.
   json summary{{"schema", kSummarySchema},
-               {"schema_version", "1.1"},
+               {"schema_version", "1.2"},
                {"result", view.snapshot.error.has_value() ? "pipeline_failed" : "completed"},
                {"stop_reason", stop_reason},
                {"host_confirmed", true},
@@ -1163,21 +1165,24 @@ std::unique_ptr<DeliveryMode> open_delivery(const std::filesystem::path& config_
   return mode;
 }
 
-json optional_json(const std::optional<std::uint64_t>& value) {
-  return value.has_value() ? json(*value) : json();
+// A 64-bit value as a decimal string (docs/api/conventions.md), or null when it is unknown.
+json optional_decimal(const std::optional<std::uint64_t>& value) {
+  return value.has_value() ? json(to_decimal(*value)) : json();
 }
 
 // The summary's "delivery" member: the stream, whether the spool drained, the sender's counters and
-// the loss and degradation the delivery output reports.
+// the loss and degradation the delivery output reports. The stream epoch, the last sequence and
+// the spool and transport loss are decimal strings (schema 1.2, DC-SEN-038); the sender's counters
+// are counts within the safe integer range and stay JSON numbers.
 json delivery_json(const collector::DeliveryRuntime& runtime, const HealthSnapshot& snapshot,
                    bool drained) {
   const sender::SenderStatus status = runtime.sender_status();
   const DeliveryMetricsProvider& health = runtime.health();
   return {{"stream",
            {{"boot_id", snapshot.boot_id.to_string()},
-            {"stream_epoch", snapshot.stream_epoch},
+            {"stream_epoch", to_decimal(snapshot.stream_epoch)},
             {"stream_nonce", runtime.stream_nonce().to_hex()},
-            {"last_sequence", optional_json(snapshot.last_sequence)}}},
+            {"last_sequence", optional_decimal(snapshot.last_sequence)}}},
           {"drained", drained},
           {"sender",
            {{"connect_attempts", status.connect_attempts},
@@ -1195,8 +1200,8 @@ json delivery_json(const collector::DeliveryRuntime& runtime, const HealthSnapsh
             {"unsendable_records", status.unsendable_records},
             {"settle_failures", status.settle_failures},
             {"pending_records", status.pending_records}}},
-          {"spool_loss", optional_json(health.spool_loss())},
-          {"transport_loss", optional_json(health.transport_loss())},
+          {"spool_loss", optional_decimal(health.spool_loss())},
+          {"transport_loss", optional_decimal(health.transport_loss())},
           {"degraded_reasons", health.degraded_reasons()}};
 }
 

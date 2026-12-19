@@ -279,14 +279,18 @@ Json summary_of(const sensor::collector::DeliveryRuntime& runtime,
   const sensor::sender::SenderStatus status = runtime.sender_status();
   Json summary = Json::object();
   summary["format"] = kSummaryFormat;
-  summary["version"] = 1;
+  // Version 2 (DC-SEN-038): the stream epoch, the last sequence and the spool and transport loss
+  // are decimal strings (docs/api/conventions.md); version 1 wrote them as JSON numbers. The
+  // sender's counters are counts within the safe integer range and stay JSON numbers.
+  summary["version"] = 2;
   summary["synthetic"] = true;
   summary["collector_id"] = collector_id;
   summary["boot_id"] = snapshot.boot_id.to_string();
-  summary["stream_epoch"] = snapshot.stream_epoch;
+  summary["stream_epoch"] = sensor::to_decimal(snapshot.stream_epoch);
   summary["stream_nonce"] = runtime.stream_nonce().to_hex();
-  summary["last_sequence"] =
-      snapshot.last_sequence.has_value() ? Json(*snapshot.last_sequence) : Json();
+  summary["last_sequence"] = snapshot.last_sequence.has_value()
+                                 ? Json(sensor::to_decimal(*snapshot.last_sequence))
+                                 : Json();
   summary["drained"] = drained;
   summary["sender"] = Json{{"connect_attempts", status.connect_attempts},
                            {"sessions", status.sessions},
@@ -307,8 +311,9 @@ Json summary_of(const sensor::collector::DeliveryRuntime& runtime,
   const auto spool_loss = health.spool_loss();
   const auto transport_loss = health.transport_loss();
   summary["loss"] =
-      Json{{"spool", spool_loss.has_value() ? Json(*spool_loss) : Json()},
-           {"transport", transport_loss.has_value() ? Json(*transport_loss) : Json()}};
+      Json{{"spool", spool_loss.has_value() ? Json(sensor::to_decimal(*spool_loss)) : Json()},
+           {"transport",
+            transport_loss.has_value() ? Json(sensor::to_decimal(*transport_loss)) : Json()}};
   summary["degraded_reasons"] = health.degraded_reasons();
   return summary;
 }

@@ -209,7 +209,7 @@ TEST(Receiver, ServesACollectorAndSummarizesTheRun) {
 
   const Json summary = harness.summary();
   EXPECT_EQ(summary.at("format"), "agentforge.sensor.receiver_summary");
-  EXPECT_EQ(summary.at("version"), 1);
+  EXPECT_EQ(summary.at("version"), 2);
   EXPECT_EQ(summary.at("crash_point_reached"), false);
   const Json& sessions = summary.at("sessions");
   EXPECT_EQ(sessions.at("connections_accepted"), 1);
@@ -235,6 +235,23 @@ TEST(Receiver, ServesACollectorAndSummarizesTheRun) {
   ASSERT_EQ(streams.size(), 1U);
   EXPECT_EQ(streams.at(0).at("collector_id"), "collector-1");
   EXPECT_EQ(streams.at(0).at("highest_contiguous_sequence"), "6");
+
+  // Version 2 lists the session's end with its stream and its share of the batches (I-1).
+  const Json& records = summary.at("session_records");
+  EXPECT_EQ(records.at("limit"), kMaxSessionRecords);
+  EXPECT_EQ(records.at("overflow"), 0);
+  ASSERT_EQ(records.at("listed").size(), 1U);
+  const Json& record = records.at("listed").at(0);
+  EXPECT_EQ(record.at("index"), 1);
+  EXPECT_EQ(record.at("session_id").get<std::string>().size(), 32U);
+  EXPECT_EQ(record.at("collector_id"), "collector-1");
+  EXPECT_EQ(record.at("boot_id"), stream.boot_id.to_string());
+  EXPECT_EQ(record.at("stream_epoch"), "1");
+  EXPECT_EQ(record.at("stream_nonce"), stream.stream_nonce.to_hex());
+  EXPECT_EQ(record.at("hello_ack_sent"), true);
+  EXPECT_EQ(record.at("end_reason"), "peer_closed");
+  EXPECT_TRUE(record.at("error").is_null());
+  EXPECT_EQ(record.at("batches"), Json::parse(R"({"accepted":2,"duplicate":1,"rejected":0})"));
 
   // An orderly stop writes the stream state file for inspection.
   const auto state = harness.file_system.contents(kStreamStateFile);
@@ -585,6 +602,111 @@ TEST(Receiver, ServesSeveralCollectorsAtOnce) {
   EXPECT_EQ(harness.receiver->counters().sessions_established.load(), collectors.size());
 }
 
+// I-1: each session's end is recorded with its stream, in start order, whatever order the sessions
+// end in; a session that ended before HELLO has no stream, and the batch counts of the records add
+// up to the receiver's.
+TEST(Receiver, RecordsHowEachSessionEndedInStartOrder) {
+  ReceiverHarness harness;
+  ReceiverOptions options = fast_options();
+  options.hooks.reject_reason = transport::AckReason::storage_unavailable;
+  options.hooks.reject_count = 1;
+  ASSERT_TRUE(harness.start(options));
+  const auto one = test_stream(1, "collector-1");
+  const auto two = test_stream(7, "collector-2");
+
+  // Session 1: HELLO, a rejected batch, an accepted one, then stays open until the stop.
+  auto first = harness.connect("collector-1");
+  ASSERT_NE(first, nullptr);
+  ASSERT_TRUE(first->hello(one).has_value());
+  EXPECT_EQ(status_of(first->send_batch(make_batch(one, 1, 2))), AckStatus::rejected);
+  EXPECT_EQ(status_of(first->send_batch(make_batch(one, 1, 2))), AckStatus::accepted);
+  // Session 2: closed before any HELLO.
+  auto second = harness.connect("collector-2");
+  ASSERT_NE(second, nullptr);
+  ASSERT_TRUE(
+      eventually([&] { return harness.receiver->counters().sessions_started.load() == 2U; }));
+  second->close();
+  ASSERT_TRUE(eventually(
+      [&] { return harness.receiver->counters().ended(SessionEndReason::peer_closed) == 1; }));
+  // Session 3: HELLO, a batch, then the collector's ERROR shutting_down.
+  auto third = harness.connect("collector-2");
+  ASSERT_NE(third, nullptr);
+  ASSERT_TRUE(third->hello(two).has_value());
+  EXPECT_EQ(status_of(third->send_batch(make_batch(two, 1, 4))), AckStatus::accepted);
+  ASSERT_TRUE(third->send(ErrorV1{ProtocolErrorCode::shutting_down, "stopping"}));
+  ASSERT_TRUE(eventually(
+      [&] { return harness.receiver->counters().ended(SessionEndReason::error_received) == 1; }));
+  ASSERT_TRUE(harness.stop());
+
+  const Json summary = harness.summary();
+  const Json& listed = summary.at("session_records").at("listed");
+  ASSERT_EQ(listed.size(), 3U);
+  EXPECT_EQ(summary.at("session_records").at("overflow"), 0);
+  // Start order, although session 1 ended last.
+  EXPECT_EQ(listed.at(0).at("index"), 1);
+  EXPECT_EQ(listed.at(1).at("index"), 2);
+  EXPECT_EQ(listed.at(2).at("index"), 3);
+
+  EXPECT_EQ(listed.at(0).at("collector_id"), "collector-1");
+  EXPECT_EQ(listed.at(0).at("stream_epoch"), "1");
+  EXPECT_EQ(listed.at(0).at("end_reason"), "error_sent");
+  EXPECT_EQ(listed.at(0).at("error"), "shutting_down");
+  EXPECT_EQ(listed.at(0).at("batches"),
+            Json::parse(R"({"accepted":1,"duplicate":0,"rejected":1})"));
+
+  for (const char* key :
+       {"session_id", "collector_id", "boot_id", "stream_epoch", "stream_nonce"}) {
+    EXPECT_TRUE(listed.at(1).at(key).is_null()) << key;
+  }
+  EXPECT_EQ(listed.at(1).at("hello_ack_sent"), false);
+  EXPECT_EQ(listed.at(1).at("end_reason"), "peer_closed");
+  EXPECT_TRUE(listed.at(1).at("error").is_null());
+
+  EXPECT_EQ(listed.at(2).at("collector_id"), "collector-2");
+  EXPECT_EQ(listed.at(2).at("stream_epoch"), "7");
+  EXPECT_EQ(listed.at(2).at("stream_nonce"), two.stream_nonce.to_hex());
+  EXPECT_EQ(listed.at(2).at("hello_ack_sent"), true);
+  EXPECT_EQ(listed.at(2).at("end_reason"), "error_received");
+  EXPECT_EQ(listed.at(2).at("error"), "shutting_down");
+  EXPECT_NE(listed.at(2).at("session_id"), listed.at(0).at("session_id"));
+
+  // The records account for every counted batch and end.
+  std::uint64_t accepted = 0;
+  std::uint64_t rejected = 0;
+  for (const Json& record : listed) {
+    accepted += record.at("batches").at("accepted").get<std::uint64_t>();
+    rejected += record.at("batches").at("rejected").get<std::uint64_t>();
+  }
+  EXPECT_EQ(accepted, summary.at("batches").at("accepted").get<std::uint64_t>());
+  EXPECT_EQ(rejected, 1U);
+  EXPECT_EQ(summary.at("sessions").at("started"), 3);
+}
+
+// Sessions started after the limit are counted, not listed.
+TEST(Receiver, CountsTheSessionsBeyondTheRecordLimit) {
+  ReceiverHarness harness;
+  ReceiverOptions options = fast_options();
+  options.session_record_limit = 2;
+  ASSERT_TRUE(harness.start(options));
+  for (int session = 1; session <= 3; ++session) {
+    auto client = harness.connect();
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client->hello(test_stream(static_cast<std::uint64_t>(session))).has_value());
+    client->close();
+    ASSERT_TRUE(eventually([&] {
+      return harness.receiver->counters().ended(SessionEndReason::peer_closed) ==
+             static_cast<std::uint64_t>(session);
+    }));
+  }
+  ASSERT_TRUE(harness.stop());
+  const Json records = harness.summary().at("session_records");
+  EXPECT_EQ(records.at("limit"), 2);
+  EXPECT_EQ(records.at("overflow"), 1);
+  ASSERT_EQ(records.at("listed").size(), 2U);
+  EXPECT_EQ(records.at("listed").at(0).at("stream_epoch"), "1");
+  EXPECT_EQ(records.at("listed").at(1).at("stream_epoch"), "2");
+}
+
 TEST(Receiver, CreateRefusesInvalidOptionsAndAnUnusableStore) {
   MemoryFileSystem file_system;
   const FakeClock clock(test_boot_id(), 1, std::nullopt);
@@ -598,6 +720,8 @@ TEST(Receiver, CreateRefusesInvalidOptionsAndAnUnusableStore) {
   EXPECT_TRUE(
       refused([](ReceiverOptions& options) { options.max_sessions = kMaxSessionsLimit + 1; }));
   EXPECT_TRUE(refused([](ReceiverOptions& options) { options.accept_wait = 0ms; }));
+  EXPECT_TRUE(refused(
+      [](ReceiverOptions& options) { options.session_record_limit = kMaxSessionRecords + 1; }));
   EXPECT_TRUE(refused([](ReceiverOptions& options) {
     options.hooks.reject_reason = transport::AckReason::storage_unavailable;
     options.hooks.reject_count = 0;

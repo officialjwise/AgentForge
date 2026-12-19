@@ -31,6 +31,15 @@
 namespace agentforge::sensor::receiver {
 
 inline constexpr std::size_t kMaxSessionsLimit = 64;
+/// Sessions whose end the summary lists one by one, at most (I-1); later ones are only counted.
+inline constexpr std::size_t kMaxSessionRecords = 1024;
+
+/// How one session of this receiver ended (summary version 2, "session_records"). `index` is the
+/// session's start order, from 1.
+struct SessionRecord {
+  std::uint64_t index{0};
+  SessionEnd end;
+};
 
 struct ReceiverOptions {
   StoreOptions store;
@@ -41,6 +50,9 @@ struct ReceiverOptions {
   std::chrono::milliseconds accept_wait{100};
   /// TEST-ONLY behaviour (session.hpp); all off by default.
   TestHooks hooks;
+  /// The first this many sessions, in start order, are recorded one by one; 0 to
+  /// kMaxSessionRecords. Lower than the default only in tests of the overflow count.
+  std::size_t session_record_limit{kMaxSessionRecords};
 };
 
 class Receiver {
@@ -51,7 +63,8 @@ class Receiver {
  public:
   /// Identifier of summary_json()'s format.
   static constexpr std::string_view kSummaryFormat = "agentforge.sensor.receiver_summary";
-  static constexpr std::uint32_t kSummaryVersion = 1;
+  /// Version 2 adds "session_records" (I-1); every version 1 member is unchanged.
+  static constexpr std::uint32_t kSummaryVersion = 2;
 
   /// Validates the options and opens (recovers) the store. `file_system` and `clock` must outlive
   /// the receiver.
@@ -86,8 +99,15 @@ class Receiver {
   [[nodiscard]] std::size_t active_sessions() const noexcept;
   [[nodiscard]] const StoreRecovery& recovery() const noexcept;
   [[nodiscard]] BatchStore& store() noexcept;
-  /// One JSON object (format kSummaryFormat, version 1): counters, store recovery and statistics,
-  /// and the stream state. Counters are JSON integers.
+  /// The ended sessions recorded so far, in start order: those among the first
+  /// session_record_limit sessions started. And how many ended sessions started later, which are
+  /// counted only.
+  [[nodiscard]] std::vector<SessionRecord> session_records() const;
+  [[nodiscard]] std::uint64_t session_records_overflow() const;
+  /// One JSON object (format kSummaryFormat, version 2): counters, store recovery and statistics,
+  /// the stream state, and the ended sessions one by one ("session_records": those among the
+  /// first session_record_limit started, in start order, then a count of the later ones).
+  /// Counters are JSON integers; the stream epoch of a session record is a decimal string.
   [[nodiscard]] std::string summary_json() const;
 
  private:
@@ -100,6 +120,7 @@ class Receiver {
   void reap(bool wait_for_all);
   void refuse_busy(transport::Connection& connection);
   void start_session(std::unique_ptr<transport::Connection> connection);
+  void record_session(std::uint64_t index, const SessionEnd& end);
 
   ReceiverOptions options_;
   Enrollment enrollment_;
@@ -109,6 +130,11 @@ class Receiver {
   std::vector<std::unique_ptr<Worker>> workers_;
   std::atomic<std::size_t> active_{0};
   std::atomic<bool> ran_{false};
+  /// Sessions started so far; touched by the run() thread only.
+  std::uint64_t next_index_{0};
+  mutable std::mutex records_mutex_;
+  std::vector<SessionRecord> records_;
+  std::uint64_t records_overflow_{0};
 };
 
 }  // namespace agentforge::sensor::receiver

@@ -343,6 +343,8 @@ bool Session::handle_hello(const transport::Frame& frame) {
   }
   stream_ = transport::StreamIdentity{hello.collector_id, hello.boot_id, hello.stream_epoch,
                                       hello.stream_nonce};
+  end_.session_id = session_id.value();
+  end_.stream = stream_;
   transport::HelloAckV1 ack;
   ack.protocol_version = version.value();
   ack.session_id = session_id.value();
@@ -351,6 +353,7 @@ bool Session::handle_hello(const transport::Frame& frame) {
   if (!send(ack)) {
     return false;
   }
+  end_.hello_ack_sent = true;
   state_ = State::streaming;
   // The negotiated frame limit applies from the next frame on (spec section 4).
   reader_ = transport::FrameReader(ack.limits.max_frame_bytes);
@@ -408,6 +411,7 @@ bool Session::handle_batch(const transport::Frame& frame) {
     context_.counters().bytes_stored.fetch_add(decision.bytes_written);
     if (context_.count_stored_batch()) {
       increment(context_.counters().batches_accepted);
+      ++end_.batches_accepted;
       return reach_crash_point();
     }
   }
@@ -429,12 +433,15 @@ bool Session::acknowledge(const transport::RandomId& batch_id, const StoreDecisi
   switch (decision.status) {
     case AckStatus::accepted:
       increment(counters.batches_accepted);
+      ++end_.batches_accepted;
       break;
     case AckStatus::duplicate:
       increment(counters.batches_duplicate);
+      ++end_.batches_duplicate;
       break;
     case AckStatus::rejected:
       counters.count_rejected(decision.reason.value_or(AckReason::invalid_batch));
+      ++end_.batches_rejected;
       break;
   }
   const TestHooks& hooks = context_.hooks();

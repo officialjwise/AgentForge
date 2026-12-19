@@ -32,6 +32,16 @@ std::optional<Integer> to_integer(std::string_view text) {
   return value;
 }
 
+/// A canonical decimal string (docs/api/conventions.md: "0", or 1 to 20 digits without a leading
+/// zero, within the unsigned 64-bit range) as its value; nullopt for anything else.
+inline std::optional<std::uint64_t> canonical_decimal(std::string_view text) {
+  if (text.empty() || text.size() > 20 || (text.size() > 1 && text.front() == '0') ||
+      !std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+    return std::nullopt;
+  }
+  return to_integer<std::uint64_t>(text);
+}
+
 /// A 64-bit value the contracts write as a decimal string.
 inline std::optional<std::uint64_t> decimal_field(const json& object, std::string_view key) {
   if (!object.is_object()) {

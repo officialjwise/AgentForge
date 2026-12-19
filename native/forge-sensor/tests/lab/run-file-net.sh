@@ -564,6 +564,12 @@ if [[ $delivery -eq 1 ]]; then
   delivery_report="$run_dir/delivery-check.txt"
   facts="$(delivery_facts "$run_dir/summary.json" 2>/dev/null || echo '{}')"
   delivery_report_run "$facts" "$run_dir/lifecycle.ndjson" 1 r1 >"$delivery_report" || true
+  # The session-end checks (profile file-net: one receiver up throughout, one collector run).
+  last_run_facts=null
+  [[ -s "$run_dir/summary.json" ]] && last_run_facts=$facts
+  session_runs="[$(delivery_run_entry loader false "$loader_exit" 0 "$last_run_facts")]" ||
+    session_runs="[]" # unreadable runs: the first session check fails
+  delivery_check_sessions file-net r1 "$session_runs" >>"$delivery_report" || true
   if grep -q '^FAIL' "$delivery_report" || ! grep -q '^PASS' "$delivery_report"; then
     delivery_exit=1
   fi

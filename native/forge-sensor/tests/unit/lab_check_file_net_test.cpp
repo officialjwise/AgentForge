@@ -831,9 +831,11 @@ DeliveryRun delivery_run() {
   for (const auto& record : records) {
     delivery.lifecycle += record.dump() + "\n";
   }
+  delivery.run.summary["schema_version"] = "1.2";
   delivery.run.summary["last_sequence"] = std::to_string(seq);
   delivery.run.summary["delivery"] = {
-      {"stream", {{"boot_id", kBoot}, {"stream_epoch", 1}, {"last_sequence", seq}}}};
+      {"stream",
+       {{"boot_id", kBoot}, {"stream_epoch", "1"}, {"last_sequence", std::to_string(seq)}}}};
   return delivery;
 }
 

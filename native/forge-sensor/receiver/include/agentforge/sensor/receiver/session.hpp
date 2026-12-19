@@ -241,6 +241,17 @@ struct SessionEnd {
   std::optional<transport::ProtocolErrorCode> error;
   /// BATCHes answered with an ACK.
   std::uint64_t batches_answered{0};
+  /// The session ID drawn for HELLO_ACK and the HELLO's stream, set once HELLO passed its checks
+  /// (empty when the session ended before that). Per-session record of the summary (I-1).
+  std::optional<transport::RandomId> session_id;
+  std::optional<transport::StreamIdentity> stream;
+  /// HELLO_ACK was written to the connection.
+  bool hello_ack_sent{false};
+  /// This session's share of the receiver's batch counters: each batch it counted as accepted
+  /// (the crash hook's stored batch included), answered duplicate or rejected.
+  std::uint64_t batches_accepted{0};
+  std::uint64_t batches_duplicate{0};
+  std::uint64_t batches_rejected{0};
 
   friend bool operator==(const SessionEnd&, const SessionEnd&) = default;
 };

@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <exception>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -15,6 +17,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "agentforge/sensor/ids.hpp"
+#include "agentforge/sensor/transport/protocol_error.hpp"
 #include "agentforge/sensor/transport/protocol_v1.hpp"
 #include "connection_io.hpp"
 
@@ -37,6 +41,9 @@ Result<void> validate(const ReceiverOptions& options) {
   }
   if (options.accept_wait.count() < 1 || options.accept_wait > kMaxAcceptWait) {
     return bad("accept_wait must be 1 ms to 1 hour");
+  }
+  if (options.session_record_limit > kMaxSessionRecords) {
+    return bad("session_record_limit must be at most 1024");
   }
   if (options.hooks.reject_reason.has_value() && options.hooks.reject_count == 0) {
     return bad("reject_count must be at least 1");
@@ -91,6 +98,28 @@ Json sessions_json(const ReceiverCounters& counters, std::size_t active) {
   object["ended"] = counters_by_name(kSessionEndReasonNames, [&counters](std::size_t index) {
     return counters.sessions_ended.at(index).load();
   });
+  return object;
+}
+
+Json session_record_json(const SessionRecord& record) {
+  const SessionEnd& end = record.end;
+  const auto& stream = end.stream;
+  Json object = Json::object();
+  object["index"] = record.index;
+  object["session_id"] = end.session_id.has_value() ? Json(end.session_id->to_hex()) : Json();
+  object["collector_id"] = stream.has_value() ? Json(stream->collector_id) : Json();
+  object["boot_id"] = stream.has_value() ? Json(stream->boot_id.to_string()) : Json();
+  object["stream_epoch"] = stream.has_value() ? Json(to_decimal(stream->stream_epoch)) : Json();
+  object["stream_nonce"] = stream.has_value() ? Json(stream->stream_nonce.to_hex()) : Json();
+  object["hello_ack_sent"] = end.hello_ack_sent;
+  object["end_reason"] = std::string(to_string(end.reason));
+  object["error"] =
+      end.error.has_value() ? Json(std::string(transport::to_string(*end.error))) : Json();
+  Json batches = Json::object();
+  batches["accepted"] = end.batches_accepted;
+  batches["duplicate"] = end.batches_duplicate;
+  batches["rejected"] = end.batches_rejected;
+  object["batches"] = std::move(batches);
   return object;
 }
 
@@ -247,11 +276,13 @@ void Receiver::start_session(std::unique_ptr<transport::Connection> connection) 
   auto worker = std::make_unique<Worker>();
   worker->connection = std::move(connection);
   Worker& running = *worker;
+  const std::uint64_t index = next_index_ + 1;
   active_.fetch_add(1);
   try {
-    worker->thread = std::thread([this, &running] {
+    worker->thread = std::thread([this, &running, index] {
       Session session(*running.connection, *context_);
-      (void)session.run();
+      const SessionEnd end = session.run();
+      record_session(index, end);
       active_.fetch_sub(1);
       running.done.store(true);
     });
@@ -261,7 +292,38 @@ void Receiver::start_session(std::unique_ptr<transport::Connection> connection) 
     refuse_busy(*worker->connection);
     return;
   }
+  next_index_ = index;
   workers_.push_back(std::move(worker));
+}
+
+void Receiver::record_session(std::uint64_t index, const SessionEnd& end) {
+  // Recorded before the session counts as inactive, so that a summary taken once no session is
+  // active lists every ended session. The first session_record_limit sessions in start order are
+  // listed, whatever order they end in; the indices are unique, so the list never exceeds it.
+  const std::lock_guard lock(records_mutex_);
+  if (index <= options_.session_record_limit) {
+    records_.push_back(SessionRecord{index, end});
+  } else {
+    ++records_overflow_;
+  }
+}
+
+std::vector<SessionRecord> Receiver::session_records() const {
+  std::vector<SessionRecord> records;
+  {
+    const std::lock_guard lock(records_mutex_);
+    records = records_;
+  }
+  std::sort(records.begin(), records.end(),
+            [](const SessionRecord& left, const SessionRecord& right) {
+              return left.index < right.index;
+            });
+  return records;
+}
+
+std::uint64_t Receiver::session_records_overflow() const {
+  const std::lock_guard lock(records_mutex_);
+  return records_overflow_;
 }
 
 void Receiver::reap(bool wait_for_all) {
@@ -302,9 +364,18 @@ std::string Receiver::summary_json() const {
     summary["store"] = std::move(store);
     Json state = Json::parse(store_->stream_state_json(), nullptr, false);
     summary["stream_state"] = state.is_discarded() ? Json() : std::move(state);
+    Json records = Json::object();
+    records["limit"] = options_.session_record_limit;
+    Json listed = Json::array();
+    for (const SessionRecord& record : session_records()) {
+      listed.push_back(session_record_json(record));
+    }
+    records["listed"] = std::move(listed);
+    records["overflow"] = session_records_overflow();
+    summary["session_records"] = std::move(records);
     return summary.dump();
   } catch (const std::exception&) {
-    return R"({"format":"agentforge.sensor.receiver_summary","version":1,"error":"the summary could not be built"})";
+    return R"({"format":"agentforge.sensor.receiver_summary","version":2,"error":"the summary could not be built"})";
   }
 }
 

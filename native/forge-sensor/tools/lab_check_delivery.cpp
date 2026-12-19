@@ -54,17 +54,28 @@ const json* member(const json* object, std::string_view key) {
   return found == object->end() ? nullptr : &*found;
 }
 
-/// An unsigned number member of the loader's summary's "delivery" object (a path of member names).
+/// A 64-bit member of the loader's summary's "delivery" object (a path of member names): the
+/// stream epoch, the last sequence, the spool or transport loss. Lab summary 1.2 writes it as a
+/// canonical decimal string (DC-SEN-038); 1.1, the form of the preserved Phase 1D runs, wrote an
+/// unsigned JSON number. Anything else, a number in 1.2, a string in 1.1 or another schema
+/// version, is nullopt, which fails the checks that need the value.
 std::optional<std::uint64_t> delivery_number(const json& summary,
                                              std::initializer_list<std::string_view> path) {
   const json* value = member(&summary, "delivery");
   for (const std::string_view key : path) {
     value = member(value, key);
   }
-  if (value == nullptr || !value->is_number_unsigned()) {
+  if (value == nullptr) {
     return std::nullopt;
   }
-  return value->get<std::uint64_t>();
+  const std::string version = text_of(summary, "schema_version");
+  if (version == "1.1") {
+    return value->is_number_unsigned() ? std::optional(value->get<std::uint64_t>()) : std::nullopt;
+  }
+  if (version == "1.2" && value->is_string()) {
+    return canonical_decimal(value->get<std::string>());
+  }
+  return std::nullopt;
 }
 
 /// A text member of the summary's "delivery" object at `path`; empty when missing or not text.

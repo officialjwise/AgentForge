@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Tests of the corrected harness against the six preserved Phase 1D live runs (pre-merge validation
+# plan, section 2.3; DEC-1D-59). Portable: macOS and Linux, no privileges, no lab; registered as a
+# CTest test (native/forge-sensor/collector/CMakeLists.txt).
+#
+#   Positive fixtures: a copy of each preserved run, judged against its own profile
+#   (revalidate-preserved-run.sh), must pass every check.
+#   Negative fixtures: mutated copies of them. Each must fail, with the FAIL line of the check that
+#   the mutation breaks: an extra ERROR code, a reset in a run that injects none, session counts
+#   that do not add up, a missing crash marker or a wrong exit status, a stop_drain_timeout, a
+#   missing sensor_stop, a duplicate batch, a loss in a run without loss, a spool loss not covered
+#   exactly by its markers, a killed run that did not die of SIGKILL, an unattributable reset and a
+#   summary whose 64-bit values have the wrong form for its version.
+#
+# The preserved runs are read only, through copies in a temporary directory; their integrity is
+# checked against their SHA256SUMS.lab-originals files before and after.
+#
+#   revalidate-preserved-runs.test.sh LAB_CHECK_BIN EVIDENCE_DIR
+#
+# EVIDENCE_DIR is docs/evidence/phase-1d/lab-runs. Exit codes: 0 pass, 1 a check failed, 2 usage
+# or environment error.
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "usage: revalidate-preserved-runs.test.sh LAB_CHECK_BIN EVIDENCE_DIR" >&2
+  exit 2
+fi
+check_bin=$1
+evidence=$2
+command -v jq >/dev/null || {
+  echo "revalidate-preserved-runs.test: jq is required" >&2
+  exit 2
+}
+if command -v sha256sum >/dev/null; then
+  sha_check() { sha256sum -c --quiet "$@"; }
+elif command -v shasum >/dev/null; then
+  sha_check() { shasum -a 256 -c --quiet "$@"; }
+else
+  echo "revalidate-preserved-runs.test: sha256sum or shasum is required" >&2
+  exit 2
+fi
+
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+revalidate="$here/revalidate-preserved-run.sh"
+temporary_root=${TMPDIR:-/tmp}
+work=$(mktemp -d "${temporary_root%/}/agentforge-revalidate-XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+fail() {
+  echo "revalidate-preserved-runs.test: FAIL: $*" >&2
+  exit 1
+}
+pass() { echo "revalidate-preserved-runs.test: ok: $*"; }
+
+# The six runs and their profiles, in the order they were executed.
+runs="20261217T194259Z-smoke-delivery:smoke
+20261217T200839Z-signal-delivery:signal
+20261217T203223Z-restart-delivery:restart
+20261217T214942Z-smoke-outage:receiver-outage
+20261218T094947Z-smoke-spoolfull:spool-full
+20261218T124646Z-file-net-delivery:file-net"
+
+# verify_originals: every preserved run still matches its SHA256SUMS.lab-originals.
+verify_originals() {
+  local pair run
+  for pair in $runs; do
+    run=${pair%%:*}
+    [[ -d "$evidence/$run" && -r "$evidence/$run.SHA256SUMS.lab-originals" ]] ||
+      fail "the preserved run $run or its SHA256SUMS.lab-originals is missing"
+    (cd -- "$evidence/$run" && sha_check "../$run.SHA256SUMS.lab-originals") >/dev/null 2>&1 ||
+      fail "$1: $run does not match its SHA256SUMS.lab-originals"
+  done
+}
+verify_originals "before the test"
+
+# --- Positive fixtures -------------------------------------------------------------------------
+for pair in $runs; do
+  run=${pair%%:*}
+  profile=${pair##*:}
+  cp -Rp -- "$evidence/$run" "$work/$run"
+  if ! bash "$revalidate" "$check_bin" "$work/$run" "$profile" >"$work/$run.out" 2>&1; then
+    fail "$run ($profile) did not pass: $(grep -E '^(FAIL|revalidate)' "$work/$run.out" || cat "$work/$run.out")"
+  fi
+  grep -q '^# revalidation result: PASS$' "$work/$run.out" ||
+    fail "$run ($profile): no PASS result line"
+  pass "$run ($profile): $(grep -c '^PASS' "$work/$run.out") checks pass"
+done
+
+# --- Negative fixtures -------------------------------------------------------------------------
+# mutated RUN PROFILE WHAT EXPECTED_FAIL MUTATION...: a fresh copy of RUN, changed by the command
+# MUTATION (run in the copy's directory), must fail its revalidation with a FAIL line that starts
+# with EXPECTED_FAIL.
+count=0
+mutated() {
+  local run=$1 profile=$2 what=$3 expected=$4 copy
+  shift 4
+  copy="$work/mutated-$count"
+  count=$((count + 1))
+  rm -rf -- "$copy"
+  cp -Rp -- "$evidence/$run" "$copy"
+  (cd -- "$copy" && "$@") || fail "$what: the mutation could not be applied"
+  if bash "$revalidate" "$check_bin" "$copy" "$profile" >"$copy.out" 2>&1; then
+    fail "$what: the mutated copy of $run passed"
+  fi
+  grep -qF -- "FAIL $expected" "$copy.out" ||
+    fail "$what: expected a FAIL line '$expected', got: $(grep '^FAIL' "$copy.out" || cat "$copy.out")"
+  pass "$what fails ($expected)"
+}
+# jq_edit FILE FILTER: rewrites FILE (in the current directory) with FILTER.
+jq_edit() {
+  jq -c "$2" "$1" >"$1.edited"
+  mv -- "$1.edited" "$1"
+}
+remove_lines() { # FILE PATTERN: removes the lines of FILE that contain PATTERN.
+  grep -v -- "$2" "$1" >"$1.edited" || true
+  mv -- "$1.edited" "$1"
+}
+replace_text() { # FILE OLD NEW: replaces a fixed string on every line of FILE.
+  python3 -I -c 'import sys; p, old, new = sys.argv[1:4]; s = open(p).read(); open(p, "w").write(s.replace(old, new))' "$@"
+}
+
+smoke=20261217T194259Z-smoke-delivery
+signal=20261217T200839Z-signal-delivery
+restart=20261217T203223Z-restart-delivery
+outage=20261217T214942Z-smoke-outage
+spoolfull=20261218T094947Z-smoke-spoolfull
+filenet=20261218T124646Z-file-net-delivery
+
+mutated "$smoke" smoke "an extra ERROR code received" "(2) receiver r1" \
+  jq_edit delivery/r1-summary.json '.errors_received.unknown_collector = 1'
+mutated "$filenet" file-net "an ERROR sent by the receiver" "(3) receiver r1" \
+  jq_edit delivery/r1-summary.json '.errors_sent.protocol_violation = 1 | .sessions.ended.error_sent = 1
+    | .sessions.ended.error_received = 0'
+mutated "$smoke" smoke "a reset (connection_failed) in a run that injects none" "(1) receiver r1" \
+  jq_edit delivery/r1-summary.json '.sessions.started = 2 | .sessions.established = 2
+    | .sessions.connections_accepted = 2 | .sessions.ended.connection_failed = 1
+    | .sessions.connection_failures = 1'
+mutated "$signal" signal "session counts that do not add up" "receiver r1: a receiver summary" \
+  jq_edit delivery/r1-summary.json '.sessions.started += 1'
+mutated "$outage" receiver-outage "a missing crash marker" "(7) receiver r1: exited through its crash hook" \
+  rm -- delivery/r1.crashed
+mutated "$outage" receiver-outage "a wrong exit status of the crashed receiver" \
+  "the receiver crashed after storing the first batch" \
+  replace_text delivery-check.txt "before its ACK (exit 86)" "before its ACK (exit 1)"
+mutated "$outage" receiver-outage "a summary of the crashed receiver" "(7) receiver r1: exited through its crash hook" \
+  cp -- delivery/r2-summary.json delivery/r1-summary.json
+mutated "$signal" signal "a stop_drain_timeout" "(6) collector run loader" \
+  jq_edit summary.json '.delivery.degraded_reasons += ["stop_drain_timeout"]'
+mutated "$smoke" smoke "a loader exit other than 0" "(6) collector run loader" \
+  replace_text run-summary.txt "loader_exit=0 expected=0" "loader_exit=1 expected=0"
+mutated "$smoke" smoke "a missing sensor_stop" "the stream opens with sensor_start and config_loaded and closes" \
+  remove_lines lifecycle.ndjson '"sensor_stop"'
+mutated "$smoke" smoke "a duplicate batch" "the receiver's log holds no duplicated" \
+  jq_edit delivery/export-report.json '.batches.duplicate = 1'
+mutated "$filenet" file-net "a loss in a run without loss" "the collector reports no spool or transport loss" \
+  jq_edit summary.json '.delivery.spool_loss = 1'
+mutated "$spoolfull" spool-full "a spool loss not covered exactly by its markers" \
+  "the loss marked in the stream is the spool's" \
+  jq_edit summary.json '.delivery.spool_loss += 1'
+mutated "$spoolfull" spool-full "r2 recovering other than what r1 stored" "(8) spool-full: r1 started from an empty log" \
+  jq_edit delivery/r2-summary.json '.store.recovery.entries += 1'
+mutated "$restart" restart "a killed run that did not die of SIGKILL" "(7) collector run loader: killed by SIGKILL" \
+  replace_text run-summary.txt "loader_exit=137 expected=137" "loader_exit=0 expected=137"
+mutated "$restart" restart "a reset that a receiver summary of version 1 cannot attribute" "(8) restart (DEC-1D-57)" \
+  jq_edit delivery/r1-summary.json '.sessions.ended.peer_closed -= 1 | .sessions.ended.connection_failed += 1
+    | .sessions.connection_failures += 1'
+# Summary 1.2 writes the 64-bit values as decimal strings: a 1.2 summary with the numbers of 1.1
+# is refused (DC-SEN-038), not read as if it were 1.1.
+mutated "$restart" restart "a summary 1.2 with 64-bit values as numbers" \
+  "the receiver holds the stream contiguous" \
+  jq_edit summary-2.json '.schema_version = "1.2"'
+
+# A run judged against another scenario's profile is refused as a usage error.
+cp -Rp -- "$evidence/$smoke" "$work/wrong-profile"
+status=0
+bash "$revalidate" "$check_bin" "$work/wrong-profile" restart >/dev/null 2>&1 || status=$?
+[[ $status -eq 2 ]] || fail "a run judged against another profile: expected exit 2, got $status"
+pass "a run judged against another profile is refused"
+
+verify_originals "after the test"
+pass "the preserved runs still match their SHA256SUMS.lab-originals"
+echo "revalidate-preserved-runs.test: PASS"
