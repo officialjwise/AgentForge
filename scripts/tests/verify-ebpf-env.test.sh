@@ -62,7 +62,7 @@ pass() {
 
 fail() {
   FAILED=$((FAILED + 1))
-  ledger_failed
+  ledger_failed 1
   printf 'FAIL  %s\n' "$1"
   if [ -n "${2:-}" ]; then
     printf '      %s\n' "$2"

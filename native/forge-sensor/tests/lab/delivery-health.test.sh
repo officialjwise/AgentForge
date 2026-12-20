@@ -88,7 +88,7 @@ failed=0
 pass() { passed=$((passed + 1)); }
 fail() {
   failed=$((failed + 1))
-  ledger_failed
+  ledger_failed 1
   printf 'FAIL: %s\n' "$*" >&2
 }
 # expect_eq NAME EXPECTED ACTUAL

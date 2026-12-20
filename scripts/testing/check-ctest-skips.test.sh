@@ -36,7 +36,7 @@ check() {
     echo "FAILED: $description: exit $status, expected $expected"
     sed 's/^/  | /' "$work/$report.out"
     failures=$((failures + 1))
-    ledger_failed
+    ledger_failed 1
   fi
 }
 
@@ -71,7 +71,7 @@ check "the two approved skips, with their counterparts passed, pass" 0 approved
 grep -qF "public coverage: 3 tests passed" "$work/approved.out" || {
   echo "FAILED: the public coverage is not reported"
   failures=$((failures + 1))
-  ledger_failed
+  ledger_failed 1
 }
 report extra-skip "$(skipped_case other_test)" "$(skipped_case $private1)" "$(skipped_case $private2)" \
   "$(passed_case $public1)" "$(passed_case $public2)"

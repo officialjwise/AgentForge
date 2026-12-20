@@ -42,7 +42,7 @@ check() {
   else
     echo "FAILED: $description"
     failures=$((failures + 1))
-    ledger_failed
+    ledger_failed 1
   fi
 }
 
