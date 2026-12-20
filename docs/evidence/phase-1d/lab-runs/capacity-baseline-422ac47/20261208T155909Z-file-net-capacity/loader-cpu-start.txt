@@ -1,0 +1,3 @@
+87309 forge_sensor_sm 7 55
+87324 forge_sensor_sm 0 0
+87325 forge_sensor_sm 0 0

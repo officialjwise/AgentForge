@@ -1,0 +1,1 @@
+restart mode: no summary of the killed run by design; verified by exit status, detach check and marker scan

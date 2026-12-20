@@ -1,0 +1,12 @@
+{
+  "schema": "agentforge.sensor.workload_registry",
+  "schema_version": "1.0",
+  "workloads": [
+    {
+      "cgroup_id": "4242",
+      "workload_id": "wl-synthetic-0001",
+      "synthetic": false,
+      "workload_class": "synthetic_test"
+    }
+  ]
+}

@@ -50,7 +50,8 @@ struct RunReconciliation {
   bool sequence_allocation{false};
   /// Emitted by every group = received + malformed + undelivered at stop.
   bool kernel_to_userspace{false};
-  /// The stage equations of health.hpp from the source to the sink.
+  /// The stage equations of health.hpp from the source to the sink, lifecycle records included
+  /// (health 1.3: normalized + lifecycle_generated = sequenced + sequence_exhausted_drops).
   bool pipeline{false};
 
   [[nodiscard]] bool ok() const noexcept {

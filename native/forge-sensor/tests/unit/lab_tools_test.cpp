@@ -264,6 +264,19 @@ TEST(LabToolsReconcile, ASourceWithoutGroupsReconcilesAsInPhase1B) {
   EXPECT_FALSE(reconcile_run(std::nullopt, std::nullopt, run.stages, 0).ok());
 }
 
+TEST(LabToolsReconcile, LifecycleRecordsAreSequencedLikeDataEvents) {
+  // Phase 1D (health 1.3): sensor_start, config_loaded, heartbeats and sensor_stop are sequenced,
+  // queued and delivered with the data events; nothing in the kernel counts them.
+  Counters run = consistent_run();
+  run.stages.lifecycle_generated = 4;
+  EXPECT_FALSE(reconcile(run).pipeline) << "four sequence numbers unaccounted for";
+  run.stages.sequenced += 4;
+  run.stages.queue.popped += 4;
+  run.stages.sink.submitted += 4;
+  run.stages.sink.accepted += 4;
+  EXPECT_TRUE(reconcile(run).ok());
+}
+
 // ---- RawCapture ----
 
 // Offers one event to a capture the way the pipeline does: batch first, then the decision.

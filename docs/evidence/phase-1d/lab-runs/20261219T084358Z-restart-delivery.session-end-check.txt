@@ -1,0 +1,15 @@
+# Independent session-end check of the targeted run 20261219T084358Z-restart-delivery (fc23fa2), with session-end-check-restart.jq as written for run 3 (before run 3). Run on the Mac, jq jq-1.8.1, 2026-12-19T08:53:25Z, against the copy verified 27 of 27 against 20261219T084358Z-restart-delivery.SHA256SUMS.lab-originals.
+# Command: jq -r -f session-end-check-restart.jq 20261219T084358Z-restart-delivery/delivery/r1-summary.json
+PASS at least two sessions (killed run and restarted run), every one established
+PASS every started session ended exactly once; none active
+PASS exactly one session ended by an ERROR from the collector, and that ERROR is shutting_down
+PASS at least one abrupt or closing end (the kill): peer_closed + connection_failed >= 1, connection_failed <= 1
+PASS connection_failures counter equals connection_failed ends
+PASS no other end reason (error_sent, hello_timeout, crash_point, aborted)
+PASS the receiver sent no ERROR
+PASS no accept failure, busy refusal, HELLO timeout or epoch reuse
+PASS no batch rejected
+PASS store: no storage failure or capacity rejection
+PASS no heartbeat timeout
+INFO sessions=2 ended={"peer_closed":1,"error_received":1,"error_sent":0,"hello_timeout":0,"connection_failed":0,"crash_point":0,"aborted":0} batches accepted=7 duplicate=0
+# exit 0; FAIL lines: 0

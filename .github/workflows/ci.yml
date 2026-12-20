@@ -256,8 +256,13 @@ jobs:
       - name: Build
         run: cmake --build --preset ci-linux
 
+      # The JUnit report lets scripts/testing/check-ctest-skips.py verify that the only skipped
+      # tests are the two approved private-evidence tests, by name and reason, and that their
+      # public synthetic counterparts passed (DEC-1D-78); any other skip fails the job.
       - name: Test
-        run: ctest --preset ci-linux
+        run: |
+          ctest --preset ci-linux --output-junit "$PWD/ctest-junit.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
 
       - name: Check native dependency licenses against the policy (FR-SEC-004)
         if: matrix.compiler == 'gcc-13'
@@ -312,8 +317,13 @@ jobs:
       # Sanitizer runtimes in LLVM 18 can fail to start where the kernel uses high mmap
       # randomization (vm.mmap_rnd_bits=32 on recent Ubuntu kernels). setarch -R turns address
       # randomization off for ctest and the test processes it starts; no host setting changes.
+      # The JUnit report lets scripts/testing/check-ctest-skips.py verify that the only skipped
+      # tests are the two approved private-evidence tests, by name and reason, and that their
+      # public synthetic counterparts passed (DEC-1D-78); any other skip fails the job.
       - name: Test
-        run: setarch "$(uname -m)" -R ctest --preset "$PRESET"
+        run: |
+          setarch "$(uname -m)" -R ctest --preset "$PRESET" --output-junit "$PWD/ctest-junit.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
 
   native-fuzz-smoke:
     name: Native fuzz smoke (libFuzzer, 60 s per harness)
@@ -348,18 +358,23 @@ jobs:
       # to a scratch directory, never into the checked-in corpus. setarch -R as for the sanitizers.
       - name: Replay the corpus and fuzz each harness for 60 seconds
         run: |
-          setarch "$(uname -m)" -R ctest --preset fuzz
-          for harness in raw_event_parser config_loader fixture_loader; do
+          setarch "$(uname -m)" -R ctest --preset fuzz --output-junit "$PWD/ctest-junit.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
+          for harness in raw_event_parser config_loader fixture_loader frame_decoder \
+            protocol_message spool_segment; do
             case "$harness" in
-              raw_event_parser) corpus=raw_event ;;
-              config_loader) corpus=config ;;
-              fixture_loader) corpus=fixture ;;
+              raw_event_parser) corpus=corpus/raw_event ;;
+              config_loader) corpus=corpus/config ;;
+              fixture_loader) corpus=corpus/fixture ;;
+              frame_decoder) corpus=corpus/frame ;;
+              protocol_message) corpus=corpus/protocol_message ;;
+              spool_segment) corpus=corpus-spool/segment ;;
             esac
             scratch="$RUNNER_TEMP/fuzz-$harness"
             mkdir -p "$scratch"
             setarch "$(uname -m)" -R "build/fuzz/native/forge-sensor/fuzz/fuzz_$harness" \
               -max_total_time=60 -rss_limit_mb=1024 -timeout=10 -print_final_stats=1 \
-              "$scratch" "native/forge-sensor/fuzz/corpus/$corpus"
+              "$scratch" "native/forge-sensor/fuzz/$corpus"
           done
 
   native-bench-build:
@@ -394,7 +409,9 @@ jobs:
       # Shared hosted runners give noisy timings: this only proves the benchmarks build and run.
       # Recorded numbers come from documented machines (docs/evidence/phase-1a/README.md).
       - name: Smoke run (minimal time, numbers not recorded)
-        run: build/bench/native/forge-sensor/bench/forge_sensor_bench --benchmark_min_time=0.01s
+        run: |
+          build/bench/native/forge-sensor/bench/forge_sensor_bench --benchmark_min_time=0.01s
+          build/bench/native/forge-sensor/bench/forge_sensor_spool_bench --benchmark_min_time=0.01s
 
   # Phase 1B: compiles the BPF programs (CO-RE, against this runner's kernel BTF), generates the
   # skeleton, builds the libbpf source and lab harness, runs the non-privileged tests and
@@ -468,8 +485,13 @@ jobs:
           done
 
       # Unprivileged: the eBPF source tests check that a start without CAP_BPF fails closed.
+      # The JUnit report lets scripts/testing/check-ctest-skips.py verify that the only skipped
+      # tests are the two approved private-evidence tests, by name and reason, and that their
+      # public synthetic counterparts passed (DEC-1D-78); any other skip fails the job.
       - name: Test (non-privileged)
-        run: ctest --preset linux-integration
+        run: |
+          ctest --preset linux-integration --output-junit "$PWD/ctest-junit.xml"
+          python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
 
       # The header filter keeps diagnostics to the repository's own headers: the bpftool-generated
       # skeleton under build/ (its path also contains /native/) is generated code, not ours.
@@ -512,12 +534,19 @@ jobs:
           shellcheck scripts/verify-ebpf-env.sh scripts/tests/verify-ebpf-env.test.sh \
             scripts/tests/probe-ebpf-features.test.sh \
             scripts/tests/fixtures/verify-ebpf-env/*.sh scripts/check-native-portability.sh \
-            scripts/lab/*.sh native/forge-sensor/tests/lab/*.sh
+            scripts/lab/*.sh native/forge-sensor/tests/lab/*.sh scripts/testing/*.sh \
+            native/forge-sensor/collector/tests/*.sh
 
+      # Through the scenario ledger's wrapper (scripts/testing/run-with-ledger.sh): each test passes
+      # only with the ledger's verdict that the sections declared here ran once, in order, to their
+      # end, with no failed check; an exit status of 0 alone is not enough.
       - name: Script tests
         run: |
-          bash scripts/tests/verify-ebpf-env.test.sh
-          bash scripts/tests/probe-ebpf-features.test.sh
+          ledger=scripts/testing/run-with-ledger.sh
+          bash "$ledger" "1 2 3 4 5 6 7 8 9 10" -- bash scripts/tests/verify-ebpf-env.test.sh
+          bash "$ledger" "helper-reports usage-errors" -- bash scripts/tests/probe-ebpf-features.test.sh
+          bash "$ledger" "1 2 3 4 5 6 7 8 9" -- bash native/forge-sensor/tests/lab/capacity-lib.test.sh
+          bash "$ledger" "A B C D" -- bash native/forge-sensor/tests/lab/delivery-health.test.sh
 
       # Records what this hosted runner offers. Labeled "CI runner preflight": it is not lab
       # evidence and says nothing about the AgentForge lab or live kernel behavior.

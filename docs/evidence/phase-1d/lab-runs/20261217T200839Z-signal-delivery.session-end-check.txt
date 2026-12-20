@@ -1,0 +1,13 @@
+# jq -r -f session-end-check.jq 20261217T200839Z-signal-delivery/delivery/r1-summary.json (jq-1.8.1), run on the Mac over the preserved copy
+PASS one connection, started and established
+PASS no accept failure, busy refusal, HELLO timeout, connection failure, epoch reuse; none active
+PASS every started session ended exactly once
+PASS the only end reason is error_received
+PASS the only ERROR received is shutting_down
+PASS ERRORs received equal error_received ends
+PASS the receiver sent no ERROR
+PASS no batch rejected; no duplicate
+PASS store: no recovery work, no storage failure
+PASS no heartbeat timeout
+PASS collector side: one session, no reconnect, every batch durably acknowledged (3/3)
+PASS the collector stopped on SIGTERM, drained, without stop_drain_timeout

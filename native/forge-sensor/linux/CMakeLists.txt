@@ -5,7 +5,7 @@
 # - agentforge_sensor_ebpf, forge_sensor_smoke, forge_sensor_ebpf_tests: the libbpf source, the lab
 #   harness and its non-privileged tests. Only with AGENTFORGE_ENABLE_EBPF=ON (linux-integration).
 
-add_library(agentforge_sensor_linux STATIC src/capabilities.cpp src/linux_clock.cpp)
+add_library(agentforge_sensor_linux STATIC src/capabilities.cpp src/cgroup_paths.cpp src/linux_clock.cpp)
 add_library(agentforge::sensor_linux ALIAS agentforge_sensor_linux)
 target_include_directories(agentforge_sensor_linux PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_link_libraries(
@@ -13,7 +13,7 @@ target_link_libraries(
   PUBLIC agentforge::sensor
   PRIVATE agentforge::warnings agentforge::sanitizers)
 
-add_executable(forge_sensor_linux_tests tests/capabilities_test.cpp tests/linux_clock_test.cpp)
+add_executable(forge_sensor_linux_tests tests/capabilities_test.cpp tests/cgroup_paths_test.cpp tests/linux_clock_test.cpp)
 target_link_libraries(forge_sensor_linux_tests PRIVATE agentforge::sensor_linux GTest::gtest_main agentforge::warnings
                                                        agentforge::sanitizers)
 gtest_discover_tests(
@@ -43,7 +43,7 @@ target_link_libraries(
   PRIVATE agentforge::sensor_bpf_skeleton agentforge::warnings agentforge::sanitizers)
 
 add_executable(forge_sensor_smoke tools/forge_sensor_smoke.cpp)
-target_link_libraries(forge_sensor_smoke PRIVATE agentforge::sensor_ebpf agentforge::sensor_labcheck nlohmann_json::nlohmann_json
+target_link_libraries(forge_sensor_smoke PRIVATE agentforge::sensor_ebpf agentforge::sensor_labcheck agentforge::sensor_collector nlohmann_json::nlohmann_json
                                                  agentforge::warnings agentforge::sanitizers)
 target_compile_definitions(forge_sensor_smoke PRIVATE AGENTFORGE_BPFTOOL_VERSION="${AGENTFORGE_BPFTOOL_VERSION}")
 

@@ -6,6 +6,139 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 1D: ForgeSensor transport, spool and delivery (in progress; PR #17)
+
+From branch `feat/forgesensor-transport-spool`. Built and tested on macOS, on Linux x86-64 in CI
+(GCC 13, Clang 18, ASan and UBSan, TSan, 60 s fuzz smoke per harness) and over loopback TLS with
+real processes. **No live run with delivery yet:** the live kernel source has not sent events
+through the spool and the sender, and the restart, receiver-outage and spool-full lab runs are
+still to come. FR-SEN-011 and FR-SEN-012 are In progress. Owner decisions: DEC-1D-01 to
+DEC-1D-24 (the Phase 1D boundary decisions of 2026-12-17 are DEC-1D-13 to DEC-1D-24). ADR-0023 decisions 1, 2 and 12 are approved (the framed TLS 1.3 protocol, OpenSSL
+3.5.10 from vcpkg, one process); the record as a whole stays Proposed until the Phase 1D boundary
+review. Rings of 1 and 4 MiB are approved for measurement only.
+
+Added
+
+- Contracts: transport protocol v1.0 (HELLO, HELLO_ACK, BATCH, ACK, HEARTBEAT, ERROR; schemas,
+  fixtures and `packages/contracts/transport/sensor-transport-v1.md`), lifecycle event 1.0,
+  workload registry 1.0, health 1.3 (spool and transport state, loss by stage), process event
+  1.2, file and network event 1.1, sensor configuration 1.2 (lifecycle events, heartbeats,
+  workload registry) and 1.3 (`spool` and `delivery`, opt-in). All additive.
+- Workload attribution: the workload registry and `CgroupWorkloadResolver` (cgroup ID or path,
+  resolution method and confidence; `unknown` when not attributable).
+- Lifecycle events (`sensor_start`, `config_loaded`, `hook_status_change`, `loss_marker`,
+  `heartbeat`, `sensor_stop`) as sequenced stream events, and the binary digest, kernel release
+  and architecture in health.
+- `agentforge::sensor_transport`: framing, protocol v1 codec, batcher, backoff, stream tracker;
+  `agentforge::sensor_spool`: the encrypted durable spool (AES-256-GCM per record under a
+  per-segment key, commit state, quarantine, budget with counted drop episodes);
+  `agentforge::sensor_tls`: TLS 1.3 with mutual authentication and `forge-dev-pki`;
+  `agentforge::sensor_sender`; `agentforge::sensor_receiver` and `forge-sensor-test-receiver`
+  (loopback development receiver, not an ingestion endpoint); `agentforge::sensor_delivery`
+  (the opt-in delivery output); `agentforge::sensor_collector` (the one-process composition) and
+  `forge-sensor-mock-collector`.
+- `forge_sensor_smoke --delivery-config FILE [--drain-timeout-s N]`: the Linux loader's delivery
+  mode. Compiled in CI; not yet run in the lab.
+- `forge-sensor-receiver-export`: a read-only export of what the test receiver's log holds for
+  one collector (data events, lifecycle records, and a report with the streams, batches and loss
+  markers).
+- Lab harness delivery runs, prepared and not yet run in the lab: `--delivery` in
+  `run-exec-exit-smoke.sh` (smoke, signal, restart; `--receiver-outage`; `--spool-full`) and in
+  `run-file-net.sh`, sharing `tests/lab/delivery-lib.sh` (run PKI, receiver, configuration 1.3,
+  export, reconciliation with `delivery-check.jq`, cleanup). `forge_sensor_lab_check` judges a
+  delivered run with `--lifecycle`, `--workload-id`, `--export-report` and `--expect-loss spool`
+  (every loss the spool's, marked and counted exactly). The mock collector gained `--hold-ms`.
+  Runbook: `docs/operations/linux-validation.md` section 11.9.
+- Tests: 793 portable tests on macOS at `c303dc5`; the loopback tests over TLS; the process-level
+  crash test (the receiver killed between storing a batch and acknowledging it; the collector
+  killed with SIGKILL); the harness library test (`forge_sensor_lab_delivery_lib_test`, scenarios
+  A to G with the mock collector in the loader's place); fuzz harnesses `frame_decoder`,
+  `protocol_message` and `spool_segment`.
+- Evidence (`docs/evidence/phase-1d/README.md`): the baseline capacity sweep at `422ac47`,
+  preserved as evidence of its defective search; the corrected sweep at `60fb75a` with an
+  independent validation of all 27 steps; the lab checks at `8f9ac00` (488 of 488 tests, ASan and
+  UBSan, TSan, fuzz replay and 60 s campaigns, microbenchmarks).
+- Phase 1D boundary decisions (2026-12-17), implemented on the branch and not verified:
+  - a per-run 128-bit `stream_nonce` in the stream identity (DC-SEN-034): HELLO and BATCH carry
+    it, spool segment format 2.0, receiver state and export version 2;
+  - a bounded loss ledger that replays unmarked spool loss as markers (P-1), checksummed and bound
+    to the spool key ID, not authenticated (wording corrected on 2026-12-18, DEC-1D-66);
+  - whole quarantined segments bounded by `max_quarantine_bytes` (P-2);
+  - the stop drain and seal before `sensor_stop`, and a 16 KiB spool terminal reserve
+    (DC-SEN-036); no `sensor_stop` when the drain misses its deadline (`stop_drain_timeout`);
+  - tests that acknowledged coverage survives a receiver crash and never exceeds what was
+    submitted (DC-SEN-027, conditionally approved).
+- Records: the configuration 1.3 defaults review, the post-integration capacity evaluation
+  methodology, research traceability, the Dependabot `semver` review, evidence sections 5 to 8
+  (lab checks at `6821463`; the build failure the lab caught at `917a130`, fixed in `6f1995e`;
+  the checks at `6f1995e` and a ThreadSanitizer report on concurrent first use of OpenSSL's
+  generator, fixed in `3046495` by one draw in `Receiver::create`; the final candidate `f26a472`,
+  all lab checks passed and 13 of 13 CI jobs), the Phase 1D readiness report and the boundary
+  handoff.
+- Live delivery runs at `a5898c1`, whose lab build is byte-identical to the one checked at
+  `f26a472` (evidence section 9): run 1, `smoke --delivery`, passed and was accepted by the owner
+  within its scope (DEC-1D-25); run 2, `signal --delivery`, passed (evidence sections 10 and 11).
+  Independent session-end and workload checks (`session-end-check.jq`,
+  `workload-detail-check.jq`) cover what the harness does not judge; the harness correction
+  follows the six runs (DEC-1D-26).
+- Live delivery runs 3 to 6 at `a5898c1` (evidence sections 12 to 15): run 3 `restart`, run 4
+  receiver outage, run 5 spool full (its original FAIL preserved; two false negatives of the
+  harness, DC-SEN-039), run 6 `file-net`. Runs 1 to 6 are accepted by the owner within their
+  demonstrated scopes (DEC-1D-25, DEC-1D-39, DEC-1D-45, DEC-1D-54, DEC-1D-61); run 4 does not
+  establish power-loss durability, operating-system crash resilience or recovery of every
+  possible backlog.
+- Pre-merge engineering (2026-12-18, local commits, not pushed and not run in CI): the corrected
+  harness (session-end checks per scenario profile, the test receiver's per-session records,
+  decimal 64-bit summary counters for DC-SEN-038); scenario C1, a persisted backlog recovered
+  after a collector kill, with the mapping of its 6 spool records to sequences 1 to 44
+  (DC-SEN-037); the lab check's complete `signal` set and its killed mode (DC-SEN-043); a
+  scenario ledger that makes every scenario runner prove each scenario began and ended
+  (`scenario-ledger.sh`, `run-with-ledger.sh`); the revalidation of the six preserved runs, their
+  originals unchanged; and a fix found by the lab, the revalidation test now passing in a clean
+  checkout where the local-only loader logs are absent (`fc23fa2`).
+- Lab checks without privileges (evidence section 18.6): at `77b715e` 868 of 869 (the clean
+  checkout defect above), at `fc23fa2` 869 of 869 with Linux, ASan and UBSan, TSan and fuzz
+  replay builds; no sanitizer reports. The targeted `restart --delivery` live run at `fc23fa2` is
+  required before the merge and has not run.
+- The targeted `restart --delivery` live run at `fc23fa2` (2026-12-19, executed by the owner;
+  evidence section 19): killed exit 137, restarted exit 0, lab check killed mode 39 passed and 0
+  failed, delivery checks 39 PASS, independent checks 11 of 11 and 8 of 8, clean detach. Accepted
+  within its scope (DEC-1D-72). It did not exercise a live backlog replay. Not pushed: a clean
+  publication candidate on `a5898c1` is proposed for the owner's approval (DEC-1D-75).
+- The clean publication candidate `publish/phase-1d` (2026-12-19, DEC-1D-78 to DEC-1D-85; evidence
+  section 20), built locally from `a5898c1` and not pushed: the code of `fc23fa2`, the test gating
+  of the private-evidence tests (`forge_sensor_lab_revalidate_preserved_runs_test` and
+  `forge_sensor_lab_delivery_health_run5_test` read `AGENTFORGE_PRIVATE_EVIDENCE` and are Skipped
+  without it; their public counterparts run on synthetic runs generated at test time;
+  `check-ctest-skips.py` accepts exactly those two skips in CI; a strict local mode fails on any
+  missing or altered original), the public evidence subset under option A, and the public records.
+  Mac: 849 of 851 passed with the 2 approved skips, 851 of 851 in strict private mode. Lab: after
+  an unattended toolchain upgrade the recorded `fc23fa2` artifacts can no longer be reproduced;
+  under one toolchain the candidate and `fc23fa2` build identically. The lab tests of the
+  candidate are not run.
+- Planning records, not implementation: Phase 1D-P, performance engineering and capacity
+  optimization, approved as a workstream (DEC-1D-27, DEC-1D-28), with its plan, a repository-only
+  Windows compatibility assessment (DEC-1D-29) and a Google Cloud validation proposal
+  (DEC-1D-30). Nothing is provisioned and no dependency rule is changed.
+- ADR-0023 with its implementation record; the spool review
+  (`docs/security/reviews/forgesensor-spool-1d.md`, findings S-1 to S-8, proposals P-1 to P-3 for
+  the owner); threat model 1.1 section 10F; register 0.11 with DC-SEN-024 to DC-SEN-036.
+
+Known limitations, not resolved
+
+- **Delivery capacity (DC-SEN-023, open).** The highest lossless rates observed in the corrected
+  sweep (Debug build, one run per step, a loaded host) are 2,499 opens per second at 256 KiB
+  JSON, 8,749 at 1 MiB JSON, 6,874 at 4 MiB JSON and 4,999 at 256 KiB pretty. They are not an
+  operating capacity; the post-integration capacity test (method for the owner's approval) is
+  still to run. No ring, queue, collection or loss default changed.
+- **Shared state directory.** The stream nonce (DC-SEN-034) makes a restored state directory
+  harmless; two collector processes sharing one state directory are still not prevented.
+- **Quarantine bound against segment size.** With the proposed defaults (1 MiB bound, 4 MiB
+  segments) a damaged full segment stops the collector from starting; for the owner's decision.
+- **Crash window (DC-SEN-035).** Events in memory when the collector is killed are lost without
+  a marker; the loss is visible, its size is not.
+- No ACK timeout (DC-SEN-028); no revocation checking (DC-SEN-030); development key custody only.
+
 ### Owner decisions at the start of Phase 1D (2026-12-08)
 
 Documentation only. Nothing is implemented.

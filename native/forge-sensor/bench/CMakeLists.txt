@@ -12,3 +12,8 @@ target_link_libraries(
           agentforge::warnings)
 target_compile_definitions(
   forge_sensor_bench PRIVATE AGENTFORGE_CONTRACTS_DIR="${PROJECT_SOURCE_DIR}/packages/contracts")
+
+# Spool (Phase 1D): append with and without an fsync per batch, and read-back, on the local disk.
+add_executable(forge_sensor_spool_bench bench_spool.cpp)
+target_link_libraries(forge_sensor_spool_bench PRIVATE agentforge::sensor_spool benchmark::benchmark_main
+                                                       agentforge::warnings)

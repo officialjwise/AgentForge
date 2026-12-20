@@ -486,7 +486,7 @@ Every phase delivers a working vertical slice with reproducible evidence, update
 |---|---|---|
 | 0A | Public website first (original site, concept demos, navigation, design tokens) | **Implemented** |
 | 0B | Engineering foundation (SRS, ADRs, threat model, CMake, vcpkg, CI, event schema, mock fixture, Linux preflight script) | **Implemented** |
-| 1 | ForgeSensor (portable core, Linux eBPF exec/exit, file and network metadata, transport, spool, health, extended file and network telemetry) | 1A, 1B and 1C **Implemented**; 1C **Verified** within the lab scope (DEC-1C-30); 1D and 1E Planned |
+| 1 | ForgeSensor (portable core, Linux eBPF exec/exit, file and network metadata, transport, spool, health, extended file and network telemetry) | 1A, 1B and 1C **Implemented**; 1C **Verified** within the lab scope (DEC-1C-30); 1D in progress at its boundary (PR #17, not merged); 1D-P, performance engineering and capacity optimization, approved and planned (DEC-1D-27); 1E Planned |
 | 2 | ForgeForensics foundation (envelope, integrity, ingestion, vault, custody, provenance, timeline, offline verifier) | Planned |
 | 3 | Identity and control plane (TypeScript API, PostgreSQL, OIDC, tenancy, authorization, evidence API) | Planned |
 | 4 | ForgeRuntime (BackendAdapter, workspaces, ForgeTerminal, isolation, egress, backend switching) | Planned |

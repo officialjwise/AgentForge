@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:sensor:workload-registry:v1",
+  "title": "AgentForge sensor workload registry, contract v1.0 (draft)",
+  "description": "The workloads a ForgeSensor attributes events to (Phase 1D). Each entry names a cgroup by ID, by cgroup v2 path or both, and gives the workload ID, whether it is a synthetic test workload, and optionally its class, workspace and run. The sensor configuration (agentforge.sensor.config 1.2) carries the same entries in its workloads array. An event in a registered cgroup is attributed with method configured_cgroup and confidence high. Attribution identifies a workload for evidence; it is never authorization, and a registry entry does not widen the collection scope (the cgroup allowlist does that).",
+  "$comment": "Immutable once merged: a breaking change is a new file (workload-registry.v2.schema.json); each released minor is pinned in schemas/sensor/released/. Readers also reject a cgroup ID or a cgroup path that appears in two entries.",
+  "type": "object",
+  "required": ["schema", "schema_version", "workloads"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "agentforge.sensor.workload_registry"
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "workloads": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "entry": {
+      "description": "One registered workload. At least one of cgroup_id and cgroup_path is given.",
+      "type": "object",
+      "required": ["workload_id", "synthetic"],
+      "anyOf": [
+        {
+          "properties": {
+            "cgroup_id": true
+          },
+          "required": ["cgroup_id"]
+        },
+        {
+          "properties": {
+            "cgroup_path": true
+          },
+          "required": ["cgroup_path"]
+        }
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cgroup_id": {
+          "description": "cgroup v2 ID (the inode number of the cgroup directory) as a canonical decimal string; 0 is not valid.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "cgroup_path": {
+          "description": "cgroup v2 path relative to the cgroup root: / followed by segments, without empty, . or .. segments, control characters or a trailing slash. The root itself is not a workload.",
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1024,
+          "pattern": "^(/[^/\\u0000-\\u001f\\u007f]+)+$",
+          "not": {
+            "pattern": "(^|/)\\.\\.?(/|$)"
+          }
+        },
+        "workload_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "synthetic": {
+          "description": "True only for synthetic test workloads; their events carry synthetic_workload_id.",
+          "type": "boolean"
+        },
+        "workload_class": {
+          "description": "build_test: build and test workloads. deployed: deployed workloads, captured separately from build and test. synthetic_test: synthetic test workloads; required to match synthetic (synthetic_test if and only if synthetic is true).",
+          "type": "string",
+          "enum": ["build_test", "deployed", "synthetic_test"]
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "run_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["synthetic", "workload_class"],
+            "properties": {
+              "synthetic": {
+                "const": true
+              },
+              "workload_class": true
+            }
+          },
+          "then": {
+            "properties": {
+              "workload_class": {
+                "const": "synthetic_test"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["synthetic", "workload_class"],
+            "properties": {
+              "synthetic": {
+                "const": false
+              },
+              "workload_class": true
+            }
+          },
+          "then": {
+            "properties": {
+              "workload_class": {
+                "not": {
+                  "const": "synthetic_test"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

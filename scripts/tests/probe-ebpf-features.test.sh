@@ -19,11 +19,16 @@ REPO_ROOT=$(cd -P -- "$TEST_DIR/../.." && pwd -P) || exit 2
 SCRIPT="$REPO_ROOT/scripts/lab/probe-ebpf-features.sh"
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/probe-ebpf-features-test.XXXXXX") || exit 2
-# shellcheck disable=SC2317,SC2329 # invoked by the EXIT trap below
+# shellcheck disable=SC2317,SC2329 # invoked at exit by the scenario ledger below
 cleanup() {
   rm -rf -- "$WORK"
 }
-trap cleanup EXIT
+# The scenario ledger judges at exit that both parts ran once, in order, to their end, with no
+# failed check: a run that stops early with status 0 cannot pass (scripts/testing/scenario-ledger.sh).
+# shellcheck source=scripts/testing/scenario-ledger.sh
+. "$TEST_DIR/../testing/scenario-ledger.sh"
+ledger_on_exit cleanup
+ledger_init probe-ebpf-features.test.sh helper-reports usage-errors
 
 mkdir -p "$WORK/bin" || exit 2
 SUDO_MARKER="$WORK/sudo-called"
@@ -42,6 +47,7 @@ pass() {
 }
 fail() {
   FAILED=$((FAILED + 1))
+  ledger_failed 1
   printf 'FAIL  %s\n' "$1"
 }
 
@@ -129,6 +135,7 @@ write_fixture "$WORK/tracing-listed-missing.txt" "" "$MISSING_CGROUP" "$ALL_HELP
 write_fixture "$WORK/ringbuf-missing.txt" "NOT " NONE "$ALL_HELPERS"
 grep -v 'program_type tracing' "$WORK/not-probeable.txt" >"$WORK/no-tracing.txt"
 
+ledger_begin helper-reports
 run_case "tracing helpers not probeable, proxy complete: pass" "$WORK/not-probeable.txt" 0 \
   "not_probeable: libbpf cannot probe helpers for program type tracing" \
   "bpf_get_current_cgroup_id                available (proxy)" \
@@ -151,6 +158,9 @@ run_case "tracing program type absent: fail" "$WORK/no-tracing.txt" 1 \
 run_case "context lines are reported" "$WORK/not-probeable.txt" 0 \
   "  bpf() syscall restricted to privileged users" "  CONFIG_DEBUG_INFO_BTF is set to y"
 
+ledger_end helper-reports
+
+ledger_begin usage-errors
 out=$(bash "$SCRIPT" --from-file "$WORK/does-not-exist.txt" 2>&1)
 rc=$?
 if [ "$rc" -eq 2 ]; then pass "unreadable file: exit 2"; else fail "unreadable file: exit $rc ($out)"; fi
@@ -162,6 +172,8 @@ if [ "$rc" -eq 2 ]; then pass "--from-file with --confirm-host: exit 2"; else fa
 out=$(bash "$SCRIPT" --bogus 2>&1)
 rc=$?
 if [ "$rc" -eq 2 ]; then pass "unknown option: exit 2"; else fail "unknown option: exit $rc"; fi
+
+ledger_end usage-errors
 
 printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
 [ "$FAILED" -eq 0 ]

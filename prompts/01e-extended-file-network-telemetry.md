@@ -12,7 +12,7 @@
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Revision / date | 1.0, 2026-12-08 |
 | Parent phase | [Phase 1: ForgeSensor](01-forgesensor.md) (also read it; it owns the phase exit gate, whose criteria name no 1E capability) |
-| Prerequisites | 1C **Verified** (the hook groups, shared maps, coverage report and lab harness that 1E extends); 1D **Verified** (1E builds on the collector 1D leaves behind, not on the lab tool); Daniel's instruction to start 1E and, separately, each slice |
+| Prerequisites | 1C **Verified** (the hook groups, shared maps, coverage report and lab harness that 1E extends); 1D **Verified** (1E builds on the collector 1D leaves behind, not on the lab tool); Daniel's instruction to start 1E and, separately, each slice. Added 2026-12-17 (DEC-1D-34): **1E-1** also needs the integrated delivery performance baseline of Phase 1D-P (the I2 baseline of 1D-P.3, before any optimization) and Daniel's review of its implications; **1E-2** needs only its existing gates and explicit authorization; **1E-3** keeps every criterion and measures its overhead with the approved 1D-P capacity harness, with comparative regression tests ([Phase 1D-P plan](../docs/planning/phase-1d-p-plan.md)) |
 | Estimated sessions | 1E-1: 1 to 2 including lab runs; 1E-2: 1 (two ADRs and read-only lab feasibility checks); 1E-3: 2 to 3, only if its conditions are lifted |
 | Environment class | Local macOS (authoring, portable parser, normalizer and contract tests, the 1E-2 design); Linux compile-only CI (x86-64); authorized isolated Linux lab for live attach, event and detach |
 | Requirement areas | FR-SEN-029, FR-SEN-030, FR-SEN-031 (1E-1); FR-SEN-032 (1E-3, conditional); NFR-SEN-\*, NFR-PRV-\* as they apply |

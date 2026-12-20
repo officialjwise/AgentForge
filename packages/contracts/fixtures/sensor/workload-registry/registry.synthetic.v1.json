@@ -1,0 +1,32 @@
+{
+  "schema": "agentforge.sensor.workload_registry",
+  "schema_version": "1.0",
+  "workloads": [
+    {
+      "cgroup_id": "4242",
+      "workload_id": "wl-synthetic-0001",
+      "synthetic": true,
+      "workload_class": "synthetic_test",
+      "workspace_id": "ws-synthetic-1",
+      "run_id": "run-synthetic-1"
+    },
+    {
+      "cgroup_path": "/agentforge.slice/build-synthetic-7.scope",
+      "workload_id": "wl-build-synthetic-7",
+      "synthetic": false,
+      "workload_class": "build_test"
+    },
+    {
+      "cgroup_id": "5151",
+      "cgroup_path": "/agentforge.slice/deploy-synthetic-2.scope",
+      "workload_id": "wl-deploy-synthetic-2",
+      "synthetic": false,
+      "workload_class": "deployed"
+    },
+    {
+      "cgroup_id": "6161",
+      "workload_id": "wl-unclassified",
+      "synthetic": false
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+# Run 5: the two spool-health predicates of run-exec-exit-smoke.sh at a5898c1 (lines 583-589), run directly
+# against the preserved health.ndjson, and the value each flag gives to delivery_line (delivery-lib.sh:201).
+# Script: the predicates, flag() and delivery_line() copied verbatim from a5898c1 (git show a5898c1:<file>).
+# predicate 1: any(.[]; .loss.spool != "0" and any(.extended_degraded_reasons[]?; . == "spool_full"))
+# predicate 2: .[-1].extended_degraded_reasons | type == "array" and (any(.[]; . == "spool_full") | not)
+# Run 2026-12-18 on the Mac (the committed copy) and in the lab (the original, in place, read only).
+
+host the Mac (macOS), jq-1.8.1, bash 3.2.57(1)-release, health 25 lines, sha256 f0f3cc85204db62e517b09eea1c90e684f13b586059e84916c3e329b612a649d
+predicate 1: jq -e -s stdout=true stderr='' exit=0
+  a5898c1 flag -> $'true\n1' -> FAIL the line: the value is not 1
+  flag without stdout -> 1 -> PASS the line
+predicate 2: jq -e -s stdout=true stderr='' exit=0
+  a5898c1 flag -> $'true\n1' -> FAIL the line: the value is not 1
+  flag without stdout -> 1 -> PASS the line
+
+host agentforge-lab, jq-1.7, bash 5.2.21(1)-release, health 25 lines, sha256 f0f3cc85204db62e517b09eea1c90e684f13b586059e84916c3e329b612a649d
+predicate 1: jq -e -s stdout=true stderr='' exit=0
+  a5898c1 flag -> $'true\n1' -> FAIL the line: the value is not 1
+  flag without stdout -> 1 -> PASS the line
+predicate 2: jq -e -s stdout=true stderr='' exit=0
+  a5898c1 flag -> $'true\n1' -> FAIL the line: the value is not 1
+  flag without stdout -> 1 -> PASS the line

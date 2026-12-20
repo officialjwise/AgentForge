@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Living index. Update it in the same pull request that adds an ADR or changes an ADR's status. |
-| Last updated | 2026-12-08 (ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
+| Last updated | 2026-12-08 (ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
 | Owner | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions) |
 | Process | [ADR-0001](ADR-0001-record-architecture-decisions.md) |
 
@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0023.**
+**ADR-0024.**
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -49,6 +49,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0020](ADR-0020-compute-profiles-admission-and-execution-authority.md) | Compute profiles, admission and execution authority | Proposed (direction approved by the owner, DEC-PAM-14, DEC-PAM-25, DEC-PAM-26; acceptance pending; all values open) | 2026-12-08 | Phase 9C |
 | [ADR-0021](ADR-0021-sensor-placement-and-coverage-reporting.md) | Sensor placement and coverage reporting on managed workers | Proposed (direction approved by the owner, DEC-PAM-17; acceptance pending; depends on Phase 1D and OD-30) | 2026-12-08 | Phase 9C (after 1D, 2B, 2C) |
 | [ADR-0022](ADR-0022-provider-cost-attribution.md) | Provider cost attribution and reconciliation | Proposed (direction approved by the owner, DEC-PAM-18, DEC-PAM-33; acceptance pending; thresholds and prices open) | 2026-12-08 | Phase 9C, Phase 14C |
+| [ADR-0023](ADR-0023-sensor-transport-protocol-and-spool.md) | ForgeSensor transport protocol, durable encrypted spool and OpenSSL | Proposed (Phase 1D; decisions 1, 2 and 12 approved by the owner, DEC-1D-05 to DEC-1D-07) | 2026-12-08 | Phase 1D |
 
 No ADR is Superseded, Deprecated or Rejected yet.
 

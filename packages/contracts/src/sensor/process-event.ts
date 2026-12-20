@@ -1,5 +1,6 @@
 /**
- * Sensor process event contract v1.1 (draft; 1.0 in Phase 0B, optional 1.1 fields in Phase 1A).
+ * Sensor process event contract v1.2 (draft; 1.0 in Phase 0B, optional 1.1 fields in Phase 1A,
+ * optional workload attribution details in Phase 1D).
  *
  * Mirrors `schemas/sensor/process-event.v1.schema.json`, which is the source of truth. The native
  * mirror is `native/forge-sensor/include/agentforge/sensor/event.hpp`; tests in both languages
@@ -8,7 +9,7 @@
 
 export const PROCESS_EVENT_SCHEMA_ID = "agentforge.sensor.process_event";
 export const PROCESS_EVENT_SCHEMA_MAJOR = 1;
-export const PROCESS_EVENT_SCHEMA_MINOR = 1;
+export const PROCESS_EVENT_SCHEMA_MINOR = 2;
 export const PROCESS_EVENT_V1_SCHEMA_FILE = "schemas/sensor/process-event.v1.schema.json";
 
 /** Upper bound for every 64-bit decimal-string field (2^64 - 1). */
@@ -28,6 +29,35 @@ export const PROCESS_EVENT_V1_1_FIELDS = [
 /** How a workload identity was determined (1.1). */
 export const RESOLUTION_METHODS = ["static_cgroup_map", "none"] as const;
 export type ResolutionMethod = (typeof RESOLUTION_METHODS)[number];
+
+/**
+ * Optional members of the workload block added in Phase 1D (process 1.2, file and network 1.1).
+ * The block is shared by the three event contracts.
+ */
+export const WORKLOAD_ATTRIBUTION_FIELDS = [
+  "attribution_method",
+  "confidence",
+  "workload_class",
+  "workspace_id",
+  "run_id",
+  "container_id",
+] as const;
+
+/** How an attribution was made (Phase 1D). Never used for authorization. */
+export const ATTRIBUTION_METHODS = [
+  "configured_cgroup",
+  "cgroup_path_pattern",
+  "proc_lookup",
+  "unknown",
+] as const;
+export type AttributionMethod = (typeof ATTRIBUTION_METHODS)[number];
+
+export const ATTRIBUTION_CONFIDENCES = ["high", "medium", "low", "none"] as const;
+export type AttributionConfidence = (typeof ATTRIBUTION_CONFIDENCES)[number];
+
+/** Class the workload registry declares for a workload (Phase 1D). */
+export const WORKLOAD_CLASSES = ["build_test", "deployed", "synthetic_test"] as const;
+export type WorkloadClass = (typeof WORKLOAD_CLASSES)[number];
 
 export const EVENT_TYPES = ["process_exec", "process_exit"] as const;
 export type ProcessEventType = (typeof EVENT_TYPES)[number];
@@ -82,6 +112,14 @@ export interface ProcessEventV1 {
 export interface WorkloadV1 {
   id: string | null;
   resolution_method: ResolutionMethod;
+  /** Phase 1D (process 1.2, file and network 1.1); absent in earlier records. */
+  attribution_method?: AttributionMethod;
+  confidence?: AttributionConfidence;
+  workload_class?: WorkloadClass | null;
+  workspace_id?: string | null;
+  run_id?: string | null;
+  /** 64 lowercase hexadecimal digits recognized in the cgroup path; a hint, never authorization. */
+  container_id?: string | null;
 }
 
 /**

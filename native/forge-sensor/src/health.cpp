@@ -82,7 +82,101 @@ void write_counters(detail::JsonObjectWriter& record, const StageCounters& count
     sink.decimal("failed_flushes", counters.sink.failed_flushes);
     sink.finish();
   }
+  {
+    detail::JsonObjectWriter lifecycle(stages.key("lifecycle"));
+    lifecycle.decimal("generated", counters.lifecycle_generated);
+    lifecycle.finish();
+  }
   stages.finish();
+}
+
+void write_latency(detail::JsonObjectWriter& delivery, std::string_view name,
+                   const LatencySummary& latency) {
+  detail::JsonObjectWriter writer(delivery.key(name));
+  writer.decimal("window_ms", latency.window_ms);
+  writer.decimal("samples", latency.samples);
+  writer.optional_decimal("p50_ms", latency.p50_ms);
+  writer.optional_decimal("p95_ms", latency.p95_ms);
+  writer.optional_decimal("p99_ms", latency.p99_ms);
+  writer.finish();
+}
+
+// The 1.3 members, after coverage.
+void write_v13(detail::JsonObjectWriter& record, const HealthSnapshot& snapshot) {
+  record.boolean("attach_attempted", snapshot.attach_attempted);
+  {
+    detail::JsonObjectWriter loss(record.key("loss"));
+    loss.optional_decimal("kernel", snapshot.loss.kernel);
+    loss.decimal("staging", snapshot.loss.staging);
+    loss.decimal("pipeline", snapshot.loss.pipeline);
+    loss.optional_decimal("spool", snapshot.loss.spool);
+    loss.optional_decimal("transport", snapshot.loss.transport);
+    loss.finish();
+  }
+  if (snapshot.spool.has_value()) {
+    detail::JsonObjectWriter spool(record.key("spool"));
+    spool.decimal("bytes_used", snapshot.spool->bytes_used);
+    spool.decimal("bytes_limit", snapshot.spool->bytes_limit);
+    spool.decimal("records", snapshot.spool->records);
+    spool.optional_decimal("oldest_record_age_ms", snapshot.spool->oldest_record_age_ms);
+    spool.finish();
+  } else {
+    record.null("spool");
+  }
+  if (snapshot.delivery.has_value()) {
+    const DeliveryMetrics& metrics = *snapshot.delivery;
+    detail::JsonObjectWriter delivery(record.key("delivery"));
+    delivery.decimal("batches_sent", metrics.batches_sent);
+    delivery.decimal("batches_acked", metrics.batches_acked);
+    delivery.decimal("retries", metrics.retries);
+    delivery.decimal("reconnects", metrics.reconnects);
+    delivery.optional_decimal("oldest_unacked_age_ms", metrics.oldest_unacked_age_ms);
+    write_latency(delivery, "ack_latency", metrics.ack_latency);
+    write_latency(delivery, "end_to_end_latency", metrics.end_to_end_latency);
+    delivery.finish();
+  } else {
+    record.null("delivery");
+  }
+  {
+    std::string& reasons = record.key("extended_degraded_reasons");
+    reasons.push_back('[');
+    for (std::size_t index = 0; index < snapshot.extended_degraded_reasons.size(); ++index) {
+      if (index > 0) {
+        reasons.push_back(',');
+      }
+      detail::append_json_string(reasons, snapshot.extended_degraded_reasons[index]);
+    }
+    reasons.push_back(']');
+  }
+  record.optional_string("binary_digest", snapshot.build.binary_digest);
+  record.optional_string("kernel_release", snapshot.build.kernel_release);
+  record.optional_string("architecture", snapshot.build.architecture);
+  if (snapshot.profile.has_value()) {
+    const PipelineProfile& profile = *snapshot.profile;
+    detail::JsonObjectWriter writer(record.key("profile"));
+    writer.string("clock", "steady");
+    {
+      detail::JsonObjectWriter producer(writer.key("producer"));
+      producer.decimal("batches", profile.producer_batches);
+      producer.decimal("records", profile.producer_records);
+      producer.decimal("poll_wait_ns", profile.poll_wait_ns);
+      producer.decimal("parse_ns", profile.parse_ns);
+      producer.decimal("normalize_ns", profile.normalize_ns);
+      producer.decimal("sequence_ns", profile.sequence_ns);
+      producer.decimal("queue_push_ns", profile.queue_push_ns);
+      producer.finish();
+    }
+    {
+      detail::JsonObjectWriter consumer(writer.key("consumer"));
+      consumer.decimal("batches", profile.consumer_batches);
+      consumer.decimal("events", profile.consumer_events);
+      consumer.decimal("sink_submit_ns", profile.sink_submit_ns);
+      consumer.finish();
+    }
+    writer.finish();
+  } else {
+    record.null("profile");
+  }
 }
 
 void write_map(detail::JsonObjectWriter& groups, std::string_view name,
@@ -149,6 +243,33 @@ std::string_view to_string(DegradedReason reason) noexcept {
 }
 
 std::string_view to_string(HookStatus status) noexcept { return name_of(status, kHookStatusNames); }
+
+LossByStage loss_by_stage(const HealthSnapshot& snapshot) {
+  LossByStage loss;
+  if (snapshot.kernel_counters.has_value() || snapshot.kernel_groups.has_value()) {
+    std::uint64_t kernel = 0;
+    if (snapshot.kernel_counters.has_value()) {
+      kernel += snapshot.kernel_counters->rb_reserve_failed;
+    }
+    if (snapshot.kernel_groups.has_value()) {
+      if (snapshot.kernel_groups->file.has_value()) {
+        kernel += snapshot.kernel_groups->file->rb_reserve_failed;
+      }
+      if (snapshot.kernel_groups->network.has_value()) {
+        kernel += snapshot.kernel_groups->network->rb_reserve_failed;
+      }
+    }
+    loss.kernel = kernel;
+  }
+  const StageCounters& counters = snapshot.counters;
+  loss.staging = counters.source.dropped_at_source;
+  const QueueCounters& queue = counters.queue;
+  loss.pipeline = counters.parser.rejected + counters.normalizer.failed +
+                  counters.sequence_exhausted_drops + queue.dropped_newest + queue.dropped_oldest +
+                  queue.block_timeouts + queue.rejected_closed + queue.cleared +
+                  counters.sink.rejected;
+  return loss;
+}
 
 std::string to_json_line(const HealthSnapshot& snapshot) {
   std::string out;
@@ -224,6 +345,7 @@ std::string to_json_line(const HealthSnapshot& snapshot) {
   } else {
     record.null("coverage");
   }
+  write_v13(record, snapshot);
   record.finish();
   return out;
 }

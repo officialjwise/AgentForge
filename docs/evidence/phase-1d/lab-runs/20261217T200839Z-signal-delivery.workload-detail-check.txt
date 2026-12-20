@@ -1,0 +1,9 @@
+# jq -s -r ... -f workload-detail-check.jq 20261217T200839Z-signal-delivery/events.ndjson (jq-1.8.1), arguments from 20261217T200839Z-signal-delivery/workload.manifest, run on the Mac over the preserved copy
+PASS each manifest true child: one exec and one exit with status 0, the same start time, parent the workload
+PASS the exit-code child exits 7 (raw 1792)
+PASS the nested shell exits 3 (raw 768)
+PASS the workload exits 0
+PASS one grandchild `true`, outside the manifest, with the nested shell as parent
+PASS every event: uid 1000, the workload's cgroup, the run's synthetic workload ID
+PASS no process other than the workload, its 7 children and the grandchild
+PASS 17 events: 8 exec and 9 exit

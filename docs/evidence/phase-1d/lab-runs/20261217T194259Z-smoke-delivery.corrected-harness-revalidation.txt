@@ -1,0 +1,96 @@
+# Revalidation of a preserved Phase 1D live run with the corrected harness (DEC-1D-59; pre-merge validation plan section 5)
+# Run: 20261217T194259Z-smoke-delivery, executed at a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd; its files are unchanged. This file is new and sits beside them.
+# Corrected harness: commit 8f12c3aaa527f84c715783fdabf925097000afa3 (local, not pushed); forge_sensor_lab_check built from it (preset dev, Apple clang 17.0.0)
+# Environment: macOS 26.5.1 (arm64), GNU bash 3.2.57, jq 1.8.1; repeated with jq 1.7.1: exit 0, output identical
+# Executed: 2026-12-18T14:05:03Z, on a copy of the run directory
+# Originals against 20261217T194259Z-smoke-delivery.SHA256SUMS.lab-originals: before OK, after OK
+# Command: bash native/forge-sensor/tests/lab/revalidate-preserved-run.sh <forge_sensor_lab_check> <copy of 20261217T194259Z-smoke-delivery> smoke
+# Exit status: 0
+# revalidation of 20261217T194259Z-smoke-delivery (profile smoke) with the corrected harness
+# original harness result: PASS; the run's commit: a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd
+# summary read as: agentforge.sensor.lab_smoke_summary 1.1
+## lab check (forge_sensor_lab_check of this commit)
+PASS summary schema
+PASS no BPF descriptor left in the loader after stop
+PASS privacy markers were supplied
+PASS no argv or environment marker in any output
+PASS run completed
+PASS source is live_kernel
+PASS both process hooks attached
+PASS loader effective capabilities are exactly the documented set
+PASS kernel counters reconcile (seen = filtered + thread_exits_ignored + emitted + rb_reserve_failed)
+PASS kernel to userspace reconciles (emitted = received + malformed + undelivered_at_stop)
+PASS pipeline stage counters reconcile
+PASS hook group counters and the shared sequence allocation reconcile
+PASS the file and network hook groups are off in this process-only run
+PASS summary carries kernel counters
+PASS no kernel read errors
+PASS events parse and at least one was observed
+PASS every event is a contract 1.1 or 1.2 live_kernel record of this collector
+PASS events are stored in increasing sequence order
+PASS lifecycle records parse and at least one was stored
+PASS every lifecycle record is a live_kernel record of this collector, boot and stream epoch
+PASS data events, lifecycle records and loss-marked sequences together number 1..n without gaps or repeats
+PASS the receiver holds the stream up to the loader's last sequence
+PASS the stream opens with sensor_start and config_loaded and closes with sensor_stop, once each
+PASS heartbeats were stored while the sensor ran
+PASS sensor_start reports both process hooks attached
+PASS config_loaded names the configuration version in force
+PASS heartbeat and sensor_stop uptimes increase
+PASS no loss marker in the stream
+PASS every heartbeat and the sensor_stop report zero loss at every stage
+PASS the export report lists every loss marker of the stream, well formed
+PASS the export report lists no loss marker for the stream
+PASS every event is in an allowlisted cgroup
+PASS every event carries the run's non-zero boot ID
+PASS every event names the workload lab-exec-exit-smoke, from the configured cgroup with high confidence (synthetic test)
+PASS no ring buffer loss
+PASS nothing left undelivered at stop
+PASS every emitted record became an event
+PASS workload manifest complete
+PASS workload ran the expected children
+PASS the allowlist is exactly the workload's cgroup
+PASS out-of-scope activity was filtered in the kernel
+PASS every event has the workload's UID and cgroup
+PASS the workload's own exit is observed with status 0
+PASS each true child: exec and exit with matching PID, parent, start time, comm and status 0
+PASS the exit-code child is observed with status 7
+PASS the nested shell is observed with status 3
+PASS the nested grandchild links to the nested shell's process key
+PASS exactly the expected events, nothing incidental
+PASS the control workload ran
+PASS no event from the control workload outside the allowlist
+PASS health lines are contract 1.2 or 1.3 and labeled live_kernel
+PASS health carries kernel counters
+LAB CHECK PASSED (52 passed, 0 failed, 0 notes, mode smoke)
+NOTE the lab check's privacy-marker lines use a fresh marker that the run never saw: the run's own markers were not preserved, so the original check.txt holds the execution-time result
+## delivery checks
+PASS receiver r1 stopped cleanly and refused no batch ({"accepted":3,"duplicate":0,"sessions":{"connections_accepted":1,"accept_failures":0,"refused_busy":0,"started":1,"established":1,"epoch_reused":0,"active":0,"hello_timeouts":0,"connection_failures":0,"ended":{"peer_closed":0,"error_received":1,"error_sent":0,"hello_timeout":0,"connection_failed":0,"crash_point":0,"aborted":0}}})
+PASS the collector numbered at least one record
+PASS the collector drained its spool: nothing pending, quarantined, unsendable or unsettled
+PASS the collector reports no spool or transport loss
+PASS the receiver holds the stream contiguous to the collector's last sequence, without gaps
+PASS the receiver's log holds no duplicated or unreadable batch
+PASS the log holds the stream from sequence 1 to the last, in order
+PASS every sequence number is accounted for once: data events, lifecycle records and loss-marked sequences add up to the last sequence
+PASS no loss was marked in the stream
+PASS the stream opens with sensor_start and config_loaded and closes with sensor_stop at the last sequence
+PASS heartbeats were stored while the collector ran (at least 1)
+PASS the stop record reports zero loss at every stage it has, spool and transport included
+## session-end checks
+PASS the profile is known and the scenario has the receiver instances and collector runs it expects
+PASS receiver r1: a receiver summary of version 1 or 2, no crash point, every started session established and ended once, none active
+PASS (1) receiver r1: its session ends are exactly {"error_received":1}
+PASS (2) receiver r1: the ERROR codes received are exactly {"shutting_down":1}, one per error_received end
+PASS (3) receiver r1: the ERROR codes sent are exactly {}, one per error_sent end
+PASS (4) receiver r1: no accept failure, busy refusal, HELLO timeout or epoch reuse, and its connection failures are its connection_failed ends
+PASS (4) sender: one connect attempt per session, one session, no reconnect
+PASS (5) the receiver's sessions equal the sender's
+PASS (6) collector run loader: an orderly stop, exit 0, drained, final state stopped (when reported), no stop_drain_timeout
+PASS (7) receiver r1: no crash injected and none happened (no crash marker, a summary, no crash_point or aborted end)
+PASS (8) smoke: nothing answered duplicate, by the receiver or to the sender
+PASS (8) receiver r1: no batch rejected, no storage failure or capacity rejection, no heartbeat timeout
+NOTE receiver r1: summary version 1 (counts only); which session ended how is not recorded (plan section 3.4)
+## not re-evaluated
+NOTE execution-time facts not re-evaluated from the preserved files: the export of the receiver's log, the removal of the development PKI and of the stores, the receivers' clean stops and the BPF detach checks; see the original delivery-check.txt and run-summary.txt
+# revalidation result: PASS

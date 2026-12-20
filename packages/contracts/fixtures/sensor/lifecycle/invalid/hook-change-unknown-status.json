@@ -1,0 +1,23 @@
+{
+  "schema": "agentforge.sensor.lifecycle_event",
+  "schema_version": "1.0",
+  "lifecycle_type": "hook_status_change",
+  "source_kind": "synthetic_fixture",
+  "collector_id": "synthetic-collector-0001",
+  "boot_id": "00000000-0000-4000-8000-000000000001",
+  "stream_epoch": "1",
+  "sequence": "3",
+  "monotonic_ns": "1000003000",
+  "observed_time_utc": "2026-01-01T00:00:03Z",
+  "config_version": "test-config-1",
+  "build": null,
+  "hooks": null,
+  "hook_change": {
+    "hook": "mock.fixture_replay",
+    "previous_status": "attached",
+    "status": "detached"
+  },
+  "loss_marker": null,
+  "loss": null,
+  "uptime_ns": null
+}

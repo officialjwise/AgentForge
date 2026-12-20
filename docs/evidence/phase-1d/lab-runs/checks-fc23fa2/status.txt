@@ -1,0 +1,15 @@
+li-build rc=0 start=15:50:12 end=15:50:14
+li-digests rc=0 start=15:50:14 end=15:50:36
+li-digest-compare rc=0 start=15:50:37 end=15:50:37
+li-ctest rc=0 start=15:50:37 end=15:52:23
+asan-build STOPPED by the session at 16:03:34: the CMake re-run had no CC/CXX, so vcpkg detected /usr/bin/c++ instead of clang++-18 and rebuilt gtest, nlohmann-json and openssl for this build directory; the sanitizer steps are redone in pass 2b with CC=clang-18 CXX=clang++-18
+pass 2b start=2026-12-18T16:04:05Z CC=clang-18 CXX=clang++-18
+asan2b-configure rc=0 start=16:04:05 end=16:04:34
+asan2b-build rc=0 start=16:04:34 end=16:08:09
+asan2b-ctest rc=0 start=16:08:09 end=16:08:26
+tsan2b-configure rc=0 start=16:08:26 end=16:08:30
+tsan2b-build rc=0 start=16:08:30 end=16:08:30
+tsan2b-ctest rc=0 start=16:08:30 end=16:08:55
+evidence-unchanged-2b rc=0 start=16:08:55 end=16:13:19
+checkout unchanged
+ALL DONE 2026-12-18T16:13:20Z

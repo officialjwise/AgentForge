@@ -39,12 +39,17 @@ fi
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/verify-ebpf-env-test.XXXXXX") || exit 2
 WORK=$(cd -P -- "$WORK" && pwd -P) || exit 2
-# shellcheck disable=SC2317,SC2329 # invoked by the EXIT trap below
+# shellcheck disable=SC2317,SC2329 # invoked at exit by the scenario ledger below
 cleanup() {
   chmod -R u+rwx "$WORK" 2>/dev/null
   rm -rf -- "$WORK"
 }
-trap cleanup EXIT
+# The scenario ledger judges at exit that every section ran once, in order, to its end, with no
+# failed check: a run that stops early with status 0 cannot pass (scripts/testing/scenario-ledger.sh).
+# shellcheck source=scripts/testing/scenario-ledger.sh
+. "$TEST_DIR/../testing/scenario-ledger.sh"
+ledger_on_exit cleanup
+ledger_init verify-ebpf-env.test.sh 1 2 3 4 5 6 7 8 9 10
 
 PASSED=0
 FAILED=0
@@ -57,6 +62,7 @@ pass() {
 
 fail() {
   FAILED=$((FAILED + 1))
+  ledger_failed 1
   printf 'FAIL  %s\n' "$1"
   if [ -n "${2:-}" ]; then
     printf '      %s\n' "$2"
@@ -301,6 +307,7 @@ printf 'verify-ebpf-env tests: script under test runs with Bash %s; JSON checked
   "$("$BASH_UNDER_TEST" -c 'printf %s "$BASH_VERSION"')" "$JSON_TOOL"
 
 # ------------------------------------------------------------------------------------------------
+ledger_begin 1
 # 1. macOS profile: eBPF checks unsupported, portable checks available, exit 1.
 
 make_case macos macos
@@ -327,7 +334,10 @@ run_script --quiet
 expect_status 1 "1 macOS --quiet"
 check "1 macOS --quiet prints nothing" test ! -s "$C/out" -a ! -s "$C/err"
 
+ledger_end 1
+
 # ------------------------------------------------------------------------------------------------
+ledger_begin 2
 # 2. Linux full profile: everything available, exit 0, JSON parses, live readiness not verified.
 
 make_case linux linux
@@ -356,7 +366,10 @@ fi
 run_script
 expect_status 0 "2 Linux table output"
 
+ledger_end 2
+
 # ------------------------------------------------------------------------------------------------
+ledger_begin 3
 # 3. Clang BPF backend.
 
 make_case nobpf linux
@@ -382,7 +395,10 @@ if summarize; then
   expect_line "$C/summary" "detail:clang_bpf_target=clang not found" "3 missing clang is reported"
 fi
 
+ledger_end 3
+
 # ------------------------------------------------------------------------------------------------
+ledger_begin 4
 # 4. Kernel BTF absent, then present but unreadable.
 
 make_case btf linux
@@ -426,7 +442,10 @@ else
   skip "4 /proc/config.gz fallback" "gzip not installed"
 fi
 
+ledger_end 4
+
 # ------------------------------------------------------------------------------------------------
+ledger_begin 5
 # 5. A tool that exits non-zero: not_verified with detail; the inventory continues.
 
 make_case failing linux
@@ -442,7 +461,10 @@ if summarize; then
   expect_line "$C/summary" "top:portable_build_ready=not_verified" "5 portable build not verified"
 fi
 
+ledger_end 5
+
 # ------------------------------------------------------------------------------------------------
+ledger_begin 6
 # 6. Portable prerequisites missing: exit 2.
 
 make_case nocxx20 linux
@@ -472,7 +494,10 @@ if summarize; then
   expect_statuses missing "6 no libbpf" libbpf
 fi
 
+ledger_end 6
+
 # ------------------------------------------------------------------------------------------------
+ledger_begin 7
 # 7. Default mode safety: no sudo, network or package tools; nothing written anywhere.
 
 make_case safety linux
@@ -511,7 +536,10 @@ unexpected=$(grep -E '^bpftool' "$C/calls.log" | grep -v -x 'bpftool version')
 check "7 safety: bpftool only reports its version" test -z "$unexpected"
 check "7 safety: the doubles were really called" grep -q '^cmake --version' "$C/calls.log"
 
+ledger_end 7
+
 # ------------------------------------------------------------------------------------------------
+ledger_begin 8
 # 8. Usage errors exit 64; help and version exit 0.
 
 make_case usage linux
@@ -537,7 +565,10 @@ run_script --version
 expect_status 0 "8 --version"
 check "8 --version prints the script version" grep -q -x 'verify-ebpf-env 0.1.0' "$C/out"
 
+ledger_end 8
+
 # ------------------------------------------------------------------------------------------------
+ledger_begin 9
 # 9. Lab-only generation mode, against a fake BTF file and a bpftool double.
 
 make_case generate linux
@@ -682,12 +713,17 @@ leftovers=$(find "$WORK" -name '.vmlinux.h*' -print)
 check "9 no temporary file anywhere" test -z "$leftovers"
 expect_absent "$C/tripwire.log" "9 generation never ran sudo or another forbidden command"
 
+ledger_end 9
+
 # ------------------------------------------------------------------------------------------------
+ledger_begin 10
 # 10. shellcheck (CI installs it; skipped where it is not installed).
 
 if command -v shellcheck >/dev/null 2>&1; then
-  if shellcheck "$SCRIPT" "$TEST_DIR/verify-ebpf-env.test.sh" "$FIXTURES/tool-shim.sh" \
-    "$FIXTURES/tripwire.sh" >"$WORK/shellcheck.out" 2>&1; then
+  # From the repository root, so that the source directive of the scenario ledger resolves.
+  if (cd -- "$REPO_ROOT" && shellcheck "$SCRIPT" "$TEST_DIR/verify-ebpf-env.test.sh" \
+    "$FIXTURES/tool-shim.sh" "$FIXTURES/tripwire.sh" scripts/testing/scenario-ledger.sh) \
+    >"$WORK/shellcheck.out" 2>&1; then
     pass "10 shellcheck $(shellcheck --version | sed -n 's/^version: //p') on the script, tests and doubles"
   else
     fail "10 shellcheck on the script, tests and doubles" "$(head -c 600 "$WORK/shellcheck.out")"
@@ -695,6 +731,8 @@ if command -v shellcheck >/dev/null 2>&1; then
 else
   skip "10 shellcheck" "shellcheck not installed"
 fi
+
+ledger_end 10
 
 printf '\nverify-ebpf-env tests: %d passed, %d failed, %d skipped\n' "$PASSED" "$FAILED" "$SKIPPED"
 if [ "$FAILED" -ne 0 ]; then

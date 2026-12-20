@@ -1,0 +1,390 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:sensor:lifecycle-event:v1",
+  "title": "AgentForge sensor lifecycle event, contract v1.0 (draft)",
+  "description": "A record about the sensor itself, sequenced in the same stream as the data events (Phase 1D): sensor_start, config_loaded, hook_status_change, loss_marker, heartbeat and sensor_stop. A reader sees start, configuration, hook changes, loss and liveness in order with the events, so a missing heartbeat or a sequence gap is visible. Lifecycle records describe the sensor, never a workload: they carry no process, path, address or payload. Every member is present; a member that does not apply to the type is null (1.0 writers) and readers ignore it. A loss marker and the cumulative loss report the losses the sensor detected; they cannot prove that nothing else was lost.",
+  "$comment": "Immutable once merged: a breaking change is a new file (lifecycle-event.v2.schema.json); each released minor is pinned in schemas/sensor/released/. Writer: native/forge-sensor/src/normalized_event.cpp (lifecycle_json_line). Heartbeats come every pipeline.heartbeat_interval_ms (1000 to 60000, default 10000) while the producer runs.",
+  "type": "object",
+  "required": [
+    "schema",
+    "schema_version",
+    "lifecycle_type",
+    "source_kind",
+    "collector_id",
+    "boot_id",
+    "stream_epoch",
+    "sequence",
+    "monotonic_ns",
+    "observed_time_utc",
+    "config_version",
+    "build",
+    "hooks",
+    "hook_change",
+    "loss_marker",
+    "loss",
+    "uptime_ns"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "agentforge.sensor.lifecycle_event"
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "lifecycle_type": {
+      "description": "sensor_start: the producer started (build, hooks). config_loaded: the configuration in force (config_version, build). hook_status_change: a hook's status changed while running. loss_marker: the sensor detected a loss at a stage. heartbeat: periodic liveness with cumulative loss. sensor_stop: the producer stopped (cumulative loss).",
+      "type": "string",
+      "enum": [
+        "sensor_start",
+        "sensor_stop",
+        "hook_status_change",
+        "config_loaded",
+        "loss_marker",
+        "heartbeat"
+      ]
+    },
+    "source_kind": {
+      "type": "string",
+      "enum": ["synthetic_fixture", "mock", "live_kernel"]
+    },
+    "collector_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "boot_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "stream_epoch": {
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "sequence": {
+      "description": "Monotonic within (collector_id, boot_id, stream_epoch), shared with the data events.",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "monotonic_ns": {
+      "description": "Monotonic clock of the collector when the record was generated, in nanoseconds. Not UTC.",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "observed_time_utc": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "config_version": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "build": {
+      "description": "sensor_start and config_loaded: what identifies the sensor build and host; each member null when unknown.",
+      "type": ["object", "null"],
+      "required": ["binary_digest", "kernel_release", "architecture"],
+      "additionalProperties": false,
+      "properties": {
+        "binary_digest": {
+          "type": ["string", "null"],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "kernel_release": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._+~-]{1,128}$"
+        },
+        "architecture": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._+~-]{1,128}$"
+        }
+      }
+    },
+    "hooks": {
+      "description": "sensor_start: every hook the source tried or declined, with its outcome.",
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["name", "status", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "status": {
+            "type": "string",
+            "enum": ["attached", "unsupported", "failed", "not_attempted"]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        }
+      }
+    },
+    "hook_change": {
+      "description": "hook_status_change: the hook and its previous and new status.",
+      "type": ["object", "null"],
+      "required": ["hook", "previous_status", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "hook": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "previous_status": {
+          "type": "string",
+          "enum": ["attached", "unsupported", "failed", "not_attempted"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["attached", "unsupported", "failed", "not_attempted"]
+        }
+      }
+    },
+    "loss_marker": {
+      "description": "loss_marker: a detected loss at one stage, as a sequence range when the lost sequence numbers are known (from_sequence to to_sequence, inclusive) and otherwise as a count. reason is an open set of snake_case names (ring_buffer_full, source_dropped, pipeline_loss, spool_loss, transport_loss).",
+      "type": ["object", "null"],
+      "required": ["stage", "from_sequence", "to_sequence", "count", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "type": "string",
+          "enum": ["kernel", "staging", "pipeline", "spool", "transport"]
+        },
+        "from_sequence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_sequence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "count": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "count": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "properties": {
+            "from_sequence": {
+              "type": "string"
+            },
+            "to_sequence": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "loss": {
+      "description": "heartbeat and sensor_stop: cumulative loss per stage.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/loss_by_stage"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "uptime_ns": {
+      "description": "heartbeat and sensor_stop: monotonic nanoseconds since the producer started.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "lifecycle_type": {
+            "const": "sensor_start"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "build": {
+            "type": "object"
+          },
+          "hooks": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lifecycle_type": {
+            "const": "config_loaded"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "build": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lifecycle_type": {
+            "const": "hook_status_change"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "hook_change": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lifecycle_type": {
+            "const": "loss_marker"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "loss_marker": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lifecycle_type": {
+            "const": "heartbeat"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "loss": {
+            "type": "object"
+          },
+          "uptime_ns": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lifecycle_type": {
+            "const": "sensor_stop"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "loss": {
+            "type": "object"
+          },
+          "uptime_ns": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "decimal_u64": {
+      "description": "Unsigned 64-bit integer as a canonical decimal string (no sign, no leading zeros). Readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "loss_by_stage": {
+      "description": "Cumulative loss per stage since the sensor started this stream. kernel = rb_reserve_failed of the process group plus the file and network groups; staging = records the source lost between the kernel and the pipeline (counters.source.dropped_at_source); pipeline = parser.rejected + normalizer.failed + sequencer.exhausted_drops + queue.dropped_newest + queue.dropped_oldest + queue.block_timeouts + queue.rejected_closed + queue.cleared + sink.rejected; spool and transport are reported by the delivery layer. null: the stage does not exist in this sensor (no kernel part, no spool, no transport). Filtered and policy-dropped events are not collected by design and are not loss. A zero is a count of the losses the sensor detected, not proof that nothing was lost.",
+      "type": "object",
+      "required": ["kernel", "staging", "pipeline", "spool", "transport"],
+      "additionalProperties": false,
+      "properties": {
+        "kernel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "staging": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "pipeline": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "spool": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "transport": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

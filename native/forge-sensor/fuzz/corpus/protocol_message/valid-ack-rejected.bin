@@ -1,0 +1,1 @@
+{"message":"ack","batch_id":"2122232425262728292a2b2c2d2e2f30","status":"rejected","durable":false,"highest_contiguous_sequence":null,"reason":"sequence_overlap"}

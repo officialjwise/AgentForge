@@ -1,0 +1,20 @@
+mode=restart
+delivery=1 receiver_outage=0 spool_full=0
+result=PASS
+commit=a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd
+uncommitted_paths=0
+utc=20261217T203223Z
+host=agentforge-lab
+architecture=aarch64
+kernel=6.8.0-155-generic
+workload_runs=5
+loader_exit=137 expected=137
+restarted_loader_exit=0 expected=0
+checker_exit=0
+delivery_checks_exit=0
+detach before: af_programs=0 af_maps=0 links=1
+detach after:  af_programs=0 af_maps=0 links=1
+detach_ok=1
+detach after the restart: af_programs=0 af_maps=0 links=1 detach2_ok=1
+{"restarted":{"stop_reason":"SIGINT","last_sequence":"6","final_state":"stopped","degraded_reasons":[],"delivery":{"stream":{"boot_id":"b8b80684-5863-47ab-8f93-8736a287ca68","stream_epoch":2,"stream_nonce":"11bf25dc828df89b57286389e2a54289","last_sequence":6},"drained":true,"sender":{"connect_attempts":1,"sessions":1,"reconnects":0,"batches_sent":5,"loss_batches_sent":0,"durable_acks":5,"non_durable_acks":0,"duplicates":0,"settled_by_coverage":0,"retryable_rejections":0,"quarantined":0,"quarantined_events":0,"unsendable_records":0,"settle_failures":0,"pending_records":0},"spool_loss":0,"transport_loss":0,"degraded_reasons":[]}}}
+{"receiver_log":{"batches":{"new":7,"duplicate":0,"rejected":0,"other_collectors":0},"records":{"events":17,"lifecycle":9},"loss_markers":{"count":0,"sequences":0},"streams":[{"boot_id":"b8b80684-5863-47ab-8f93-8736a287ca68","stream_epoch":"1","stream_nonce":"434e3b413eec55ffcc0dea7a03027d30","batches":2,"events":17,"lifecycle":3,"loss_marked_sequences":0,"first_sequence":"1","last_sequence":"20","out_of_order_batches":0},{"boot_id":"b8b80684-5863-47ab-8f93-8736a287ca68","stream_epoch":"2","stream_nonce":"11bf25dc828df89b57286389e2a54289","batches":5,"events":0,"lifecycle":6,"loss_marked_sequences":0,"first_sequence":"1","last_sequence":"6","out_of_order_batches":0}]}}

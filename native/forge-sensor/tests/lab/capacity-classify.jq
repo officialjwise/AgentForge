@@ -1,0 +1,132 @@
+# Classifies one capacity step (capacity-step.json, schema 1.1) for the Phase 1D capacity sweep
+# (DC-SEN-023). Input: the step object. Output: {class, reasons, counters}.
+#
+#   class "invalid"   a counter is missing or is not a decimal string, the sensor's own
+#                     reconciliation failed, or a stage identity does not hold. An invalid step
+#                     is never evidence for or against a rate.
+#   class "lossy"     at least one record was lost or not delivered at any stage.
+#   class "loss_free" every record the kernel numbered was accepted by the sink, and every loss
+#                     counter at every stage is zero.
+#
+# The counters are 64-bit decimal strings (DEC-0B-09 conventions) and are compared as numbers
+# only after validation. At 422ac47 the sweep compared the strings with the number 0, which is
+# never equal, and every step was marked lossy.
+#
+# Trailing kernel loss: sequence gaps are counted per CPU as the highest delivered number minus
+# the records delivered, so a record lost after the last delivered record of its CPU is not a
+# gap. It is counted only by the reservation failures, which is why the kernel reservation
+# failures of every hook group are checked directly and not only through the gaps.
+
+def required_paths: [
+  ["sensor_counters", "kernel_groups", "seq_allocated"],
+  ["sensor_counters", "kernel_groups", "recursion_misses"],
+  ["sensor_counters", "kernel_groups", "file", "stored"],
+  ["sensor_counters", "kernel_groups", "file", "store_failed"],
+  ["sensor_counters", "kernel_groups", "file", "emitted"],
+  ["sensor_counters", "kernel_groups", "file", "rb_reserve_failed"],
+  ["sensor_counters", "kernel_groups", "network", "emitted"],
+  ["sensor_counters", "kernel_groups", "network", "rb_reserve_failed"],
+  ["sensor_counters", "kernel_groups", "network", "track_failed"],
+  ["sensor_counters", "kernel_counters", "emitted"],
+  ["sensor_counters", "kernel_counters", "rb_reserve_failed"],
+  ["sensor_counters", "source_counters", "received"],
+  ["sensor_counters", "source_counters", "dropped_at_source"],
+  ["sensor_counters", "source_counters", "malformed"],
+  ["sensor_counters", "undelivered_at_stop"],
+  ["sensor_counters", "kernel_seq_gaps"],
+  ["sensor_counters", "pipeline", "parser_accepted"],
+  ["sensor_counters", "pipeline", "parser_rejected"],
+  ["sensor_counters", "pipeline", "dropped_by_policy"],
+  ["sensor_counters", "pipeline", "normalize_failed"],
+  ["sensor_counters", "pipeline", "sequenced"],
+  ["sensor_counters", "pipeline", "queue_dropped"],
+  ["sensor_counters", "pipeline", "sink_accepted"],
+  ["sensor_counters", "pipeline", "sink_rejected"]
+];
+
+# A 64-bit counter: a decimal string without sign, exponent or leading zeros, at most 20 digits.
+def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
+
+. as $step
+| [required_paths[] | . as $p | select(($step | getpath($p)) | decimal_ok | not) | join(".")]
+  as $malformed
+| ($step.sensor_counters.reconciliation // null) as $rec
+| (if ($rec | type) != "object" or ($rec | length) == 0 then ["reconciliation missing"]
+   else [$rec | to_entries[] | select(.value != true) | "reconciliation.\(.key) is not true"]
+   end) as $rec_failures
+| if ($malformed | length) > 0 or ($rec_failures | length) > 0 then
+    {class: "invalid",
+     reasons: ([$malformed[] | "missing or not a decimal string: \(.)"] + $rec_failures),
+     counters: null}
+  else
+    ($step.sensor_counters) as $s
+    | {seq_allocated: ($s.kernel_groups.seq_allocated | tonumber),
+       recursion_misses: ($s.kernel_groups.recursion_misses | tonumber),
+       file_stored: ($s.kernel_groups.file.stored | tonumber),
+       file_store_failed: ($s.kernel_groups.file.store_failed | tonumber),
+       file_emitted: ($s.kernel_groups.file.emitted | tonumber),
+       file_reserve_failed: ($s.kernel_groups.file.rb_reserve_failed | tonumber),
+       network_reserve_failed: ($s.kernel_groups.network.rb_reserve_failed | tonumber),
+       network_track_failed: ($s.kernel_groups.network.track_failed | tonumber),
+       process_reserve_failed: ($s.kernel_counters.rb_reserve_failed | tonumber),
+       received: ($s.source_counters.received | tonumber),
+       dropped_at_source: ($s.source_counters.dropped_at_source | tonumber),
+       malformed: ($s.source_counters.malformed | tonumber),
+       undelivered_at_stop: ($s.undelivered_at_stop | tonumber),
+       kernel_seq_gaps: ($s.kernel_seq_gaps | tonumber),
+       parser_accepted: ($s.pipeline.parser_accepted | tonumber),
+       parser_rejected: ($s.pipeline.parser_rejected | tonumber),
+       dropped_by_policy: ($s.pipeline.dropped_by_policy | tonumber),
+       normalize_failed: ($s.pipeline.normalize_failed | tonumber),
+       sequenced: ($s.pipeline.sequenced | tonumber),
+       queue_dropped: ($s.pipeline.queue_dropped | tonumber),
+       sink_accepted: ($s.pipeline.sink_accepted | tonumber),
+       sink_rejected: ($s.pipeline.sink_rejected | tonumber)}
+    | . + {kernel_reserve_failed_total:
+             (.file_reserve_failed + .network_reserve_failed + .process_reserve_failed)}
+    | . + {trailing_kernel_loss_not_seen_as_gaps: (.dropped_at_source - .kernel_seq_gaps)}
+    | . as $c
+    # Stage identities, checked on every step of the 422ac47 baseline before adoption.
+    | [ (if $c.seq_allocated != $c.received + $c.dropped_at_source
+         then "kernel numbered != received + dropped at source" else empty end),
+        (if $c.dropped_at_source != $c.kernel_reserve_failed_total + $c.undelivered_at_stop
+         then "dropped at source != kernel reservation failures + undelivered at stop"
+         else empty end),
+        (if $c.kernel_seq_gaps > $c.dropped_at_source
+         then "sequence gaps exceed records dropped at source" else empty end),
+        (if $c.received != $c.parser_accepted + $c.parser_rejected
+         then "received != parser accepted + parser rejected" else empty end),
+        (if $c.sequenced != $c.sink_accepted + $c.queue_dropped + $c.sink_rejected
+         then "sequenced != sink accepted + queue dropped + sink rejected" else empty end)
+      ] as $identity_failures
+    | if ($identity_failures | length) > 0 then
+        {class: "invalid", reasons: $identity_failures, counters: $c}
+      else
+        [ (if $c.file_reserve_failed > 0 then "kernel reservation failures (file)" else empty end),
+          (if $c.network_reserve_failed > 0 then "kernel reservation failures (network)"
+           else empty end),
+          (if $c.process_reserve_failed > 0 then "kernel reservation failures (process)"
+           else empty end),
+          (if $c.file_store_failed > 0 then "file calls not stored in the kernel" else empty end),
+          (if $c.recursion_misses > 0 then "kernel recursion misses" else empty end),
+          (if $c.network_track_failed > 0 then "network tracking failures" else empty end),
+          (if $c.dropped_at_source > 0 then "dropped at source" else empty end),
+          (if $c.trailing_kernel_loss_not_seen_as_gaps > 0
+           then "trailing kernel loss not visible as sequence gaps" else empty end),
+          (if $c.undelivered_at_stop > 0 then "undelivered at stop" else empty end),
+          (if $c.kernel_seq_gaps > 0 then "kernel sequence gaps" else empty end),
+          (if $c.file_emitted != $c.file_stored then "file records emitted != stored"
+           else empty end),
+          (if $c.malformed > 0 then "malformed records" else empty end),
+          (if $c.parser_rejected > 0 then "parser rejections" else empty end),
+          (if $c.normalize_failed > 0 then "normalization failures" else empty end),
+          (if $c.dropped_by_policy > 0 then "dropped by policy" else empty end),
+          (if $c.queue_dropped > 0 then "queue drops" else empty end),
+          (if $c.sink_rejected > 0 then "sink rejections" else empty end),
+          (if $c.sink_accepted != $c.seq_allocated
+           then "sink accepted != records numbered by the kernel" else empty end)
+        ] as $losses
+        | {class: (if ($losses | length) == 0 then "loss_free" else "lossy" end),
+           reasons: $losses, counters: $c}
+      end
+  end

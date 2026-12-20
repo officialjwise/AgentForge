@@ -1,5 +1,6 @@
 /**
- * Sensor file event contract v1.0 (draft, Phase 1C).
+ * Sensor file event contract v1.1 (draft, Phase 1C; optional workload attribution details in
+ * Phase 1D).
  *
  * Mirrors `schemas/sensor/file-event.v1.schema.json`, which is the source of truth. The native
  * mirror is `FileDetail` in `native/forge-sensor/include/agentforge/sensor/normalized_event.hpp`;
@@ -10,11 +11,11 @@
  * content. A missing file event is not proof that no file access happened.
  */
 
-import type { DecimalU64, SourceKind } from "./process-event";
+import type { DecimalU64, SourceKind, WorkloadV1 } from "./process-event";
 
 export const FILE_EVENT_SCHEMA_ID = "agentforge.sensor.file_event";
 export const FILE_EVENT_SCHEMA_MAJOR = 1;
-export const FILE_EVENT_SCHEMA_MINOR = 0;
+export const FILE_EVENT_SCHEMA_MINOR = 1;
 export const FILE_EVENT_V1_SCHEMA_FILE = "schemas/sensor/file-event.v1.schema.json";
 
 export const FILE_OPERATIONS = ["open", "unlink", "rename"] as const;
@@ -80,7 +81,7 @@ export interface SensorEventIdentityV1 {
   tid: number;
   cgroup_id: DecimalU64 | null;
   synthetic_workload_id: string | null;
-  workload: { id: string | null; resolution_method: string };
+  workload: WorkloadV1;
   config_version: string | null;
   time_uncertainty_ns: DecimalU64 | null;
 }

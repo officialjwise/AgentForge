@@ -1,0 +1,1 @@
+{"schema":"agentforge.sensor.lab_open_rate","schema_version":"1.0","requested_per_second":20000,"requested_seconds":30,"opens":599993,"failed":0,"elapsed_ns":30000127682,"achieved_per_second":19999,"max_backlog_opens":884,"met_requested_rate":false}

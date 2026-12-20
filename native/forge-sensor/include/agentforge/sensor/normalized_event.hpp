@@ -9,6 +9,7 @@
 #include "agentforge/sensor/address_scope.hpp"
 #include "agentforge/sensor/event.hpp"
 #include "agentforge/sensor/ids.hpp"
+#include "agentforge/sensor/lifecycle.hpp"
 #include "agentforge/sensor/redaction.hpp"
 #include "agentforge/sensor/wire/parser.hpp"
 
@@ -17,8 +18,8 @@ namespace agentforge::sensor {
 inline constexpr std::string_view kFileEventSchemaId = "agentforge.sensor.file_event";
 inline constexpr std::string_view kNetworkEventSchemaId = "agentforge.sensor.network_event";
 /// Version both Phase 1C contracts are written at.
-inline constexpr std::string_view kFileEventSchemaVersion = "1.0";
-inline constexpr std::string_view kNetworkEventSchemaVersion = "1.0";
+inline constexpr std::string_view kFileEventSchemaVersion = "1.1";
+inline constexpr std::string_view kNetworkEventSchemaVersion = "1.1";
 /// The only path semantics Phase 1C records: the text a system call was given, not resolved
 /// against a directory descriptor, symbolic links or the mount table.
 inline constexpr std::string_view kPathResolutionUnresolved = "unresolved_requested";
@@ -95,9 +96,12 @@ struct NetworkDetail {
 /// supplies the identity block the three contracts share (source kind, collector, boot, epoch,
 /// sequence, times, process key and comm, cgroup, synthetic workload ID), and its event_type,
 /// parent and exit_code mean nothing and are not written.
+/// With a LifecycleDetail (Phase 1D) it is a lifecycle event: `event` supplies only the stream
+/// identity (source kind, collector, boot, epoch, sequence, monotonic and observed times); its
+/// process, cgroup and workload members mean nothing and are not written.
 /// std::nullopt always means unknown and is written as an explicit null.
 struct NormalizedEvent {
-  /// The 1.0 fields. event.schema_minor is 1 for every normalized event.
+  /// The 1.0 fields. event.schema_minor is 2 for every normalized process event.
   ProcessEventV1 event;
   /// 1.1: the workload the event is attributed to, and how.
   WorkloadIdentity workload;
@@ -105,15 +109,16 @@ struct NormalizedEvent {
   std::optional<std::string> config_version;
   /// 1.1: bound on the error of observed_time_utc, in nanoseconds; nullopt when unknown.
   std::optional<std::uint64_t> time_uncertainty_ns;
-  /// Phase 1C: the file or network part; std::monostate for a process event.
-  std::variant<std::monostate, FileDetail, NetworkDetail> detail;
+  /// Phase 1C: the file or network part; std::monostate for a process event. Phase 1D: the
+  /// lifecycle part.
+  std::variant<std::monostate, FileDetail, NetworkDetail, LifecycleDetail> detail;
 
   friend bool operator==(const NormalizedEvent&, const NormalizedEvent&) = default;
 };
 
 /// Contract JSON of one normalized event, as one line without the trailing newline: a process,
-/// file or network event record according to `detail`. Keys follow the schema order and 64-bit
-/// values are decimal strings, so the output is byte-for-byte deterministic.
+/// file, network or lifecycle event record according to `detail`. Keys follow the schema order and
+/// 64-bit values are decimal strings, so the output is byte-for-byte deterministic.
 [[nodiscard]] std::string to_json_line(const NormalizedEvent& normalized);
 
 }  // namespace agentforge::sensor

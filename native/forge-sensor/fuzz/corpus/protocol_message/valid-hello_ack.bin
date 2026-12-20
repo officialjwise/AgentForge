@@ -1,0 +1,1 @@
+{"message":"hello_ack","protocol_version":"1.0","session_id":"101112131415161718191a1b1c1d1e1f","limits":{"max_frame_bytes":1048576,"max_batch_events":1000,"max_batch_bytes":524288,"heartbeat_interval_ms":10000},"highest_contiguous_sequence":"41"}

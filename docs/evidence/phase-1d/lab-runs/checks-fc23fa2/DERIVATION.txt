@@ -1,0 +1,16 @@
+Derived file in this directory (publication copy). Every other file here is an unchanged copy of the
+lab original, checked against SHA256SUMS.lab-originals.
+In this public copy, SHA256SUMS.lab-originals and SHA256SUMS each omit one line: the digest of
+the original env.txt, withheld as explained below (DEC-1D-78); the lines of DERIVATION.txt and
+SHA256SUMS.lab-originals in SHA256SUMS are those of the public copies.
+
+env.txt
+  Original: the lab's env.txt of run directory ~/agentforge-lab-builds/20261218T155010Z-fc23fa2,
+    whose digest this public copy withholds (DEC-1D-78: with the derivation below it would
+    confirm a guessed home directory; the digest is kept in the private evidence manifest). Kept
+    unchanged in the lab and on the Mac as env.original.log, which .gitignore keeps out of Git
+    (*.log).
+  Derivation: one substitution, the lab user's home directory /home/<lab user> replaced by ~, on the
+    VCPKG_ROOT line (line 14), the only line that contains it. No other byte changed.
+  Result: sha256 deb94187630bab9e4bcbb9ba3b71856cd8a75069a67c69b6706940261fce65fc.
+  Check: sed 's#/home/<lab user>#~#g' env.original.log | shasum -a 256 gives the result digest.

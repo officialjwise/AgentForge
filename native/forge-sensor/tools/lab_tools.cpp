@@ -308,7 +308,9 @@ RunReconciliation reconcile_run(const std::optional<KernelCounters>& process,
       stages.source.received == stages.parser.rejected + stages.parser.accepted &&
       stages.parser.accepted == stages.normalizer.filtered + stages.normalizer.dropped_by_policy +
                                     stages.normalizer.failed + stages.normalizer.normalized &&
-      stages.normalizer.normalized == stages.sequenced + stages.sequence_exhausted_drops &&
+      // Health 1.3: lifecycle records are sequenced like data events (0 with them off).
+      stages.normalizer.normalized + stages.lifecycle_generated ==
+          stages.sequenced + stages.sequence_exhausted_drops &&
       stages.queue.popped == stages.sink.submitted &&
       stages.sink.submitted == stages.sink.accepted + stages.sink.rejected;
   return result;

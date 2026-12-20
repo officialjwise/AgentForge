@@ -1,0 +1,8 @@
+20261217T194259Z-smoke-delivery OK
+20261217T200839Z-signal-delivery OK
+20261217T203223Z-restart-delivery OK
+20261217T214942Z-smoke-outage OK
+20261218T094947Z-smoke-spoolfull OK
+20261218T124646Z-file-net-delivery OK
+20261219T084358Z-restart-delivery OK
+runs=7 logs=9

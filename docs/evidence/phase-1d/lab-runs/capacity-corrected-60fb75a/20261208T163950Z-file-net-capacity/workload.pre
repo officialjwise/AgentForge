@@ -1,0 +1,3 @@
+cgroup_path=/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/af-lab-8788b6aa.scope
+cgroup_id=24371
+workload_pid=105816

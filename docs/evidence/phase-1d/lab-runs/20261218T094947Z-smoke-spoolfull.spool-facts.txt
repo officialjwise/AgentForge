@@ -1,0 +1,138 @@
+# Run 5 spool-full facts, derived 2026-12-18 from the preserved run directory and the lab originals.
+# Every value below is read from a preserved file or computed from them; inferences are marked INFERRED.
+
+## File modification times, read in the lab without privileges (the copied files keep only whole seconds):
+#   ssh agentforge-lab 'cd ~/agentforge-lab-runs/20261218T094947Z-smoke-spoolfull && find . -type f | xargs stat -c "%.9Y %n" | sort -n'
+1797587387.317656017  09:49:47.317656017  workload.out
+1797587387.340656017  09:49:47.340656017  workload.pre
+1797587410.245656028  09:50:10.245656028  delivery/enrollment.json
+1797587410.248656028  09:50:10.248656028  delivery/r1.err
+1797587410.287656028  09:50:10.287656028  delivery/r1.port
+1797587410.349656028  09:50:10.349656028  delivery/collector.json
+1797587410.535656028  09:50:10.535656028  capability-report.json
+1797587410.535656028  09:50:10.535656028  loader.ready
+1797587410.566656028  09:50:10.566656028  workload.manifest
+1797587410.671656028  09:50:10.671656028  control.manifest
+1797587412.808656029  09:50:12.808656029  delivery/r1.out
+1797587412.809656029  09:50:12.809656029  delivery/r1-summary.json
+1797587424.850571990  09:50:24.850571990  delivery/r2.err
+1797587424.868602535  09:50:24.868602535  delivery/r2.port
+1797587431.780830329  09:50:31.780830329  health.ndjson
+1797587431.863919979  09:50:31.863919979  loader.log
+1797587431.863919979  09:50:31.863919979  summary.json
+1797587431.882940501  09:50:31.882940501  loader.finished
+1797587433.066143366  09:50:33.066143366  delivery/r2.out
+1797587433.066143366  09:50:33.066143366  delivery/r2-summary.json
+1797587433.183254437  09:50:33.183254437  events.ndjson
+1797587433.183254437  09:50:33.183254437  lifecycle.ndjson
+1797587433.184255386  09:50:33.184255386  delivery/export-report.json
+1797587433.189260133  09:50:33.189260133  export-report.json
+1797587433.219288613  09:50:33.219288613  check.txt
+1797587433.247315194  09:50:33.247315194  delivery-check.txt
+1797587433.254321839  09:50:33.254321839  run-summary.txt
+
+## Record times (observed_time_utc), from lifecycle.ndjson and events.ndjson:
+1	sensor_start	2026-12-18T09:50:10.536039194Z
+2	config_loaded	2026-12-18T09:50:10.536064236Z
+20	heartbeat	2026-12-18T09:50:11.577371528Z  loss.spool=0
+21	heartbeat	2026-12-18T09:50:12.591250945Z  loss.spool=0
+22	heartbeat	2026-12-18T09:50:13.607821196Z  loss.spool=0
+23	heartbeat	2026-12-18T09:50:14.648641821Z  loss.spool=0
+24	heartbeat	2026-12-18T09:50:15.664770322Z  loss.spool=0
+25	heartbeat	2026-12-18T09:50:16.678346739Z  loss.spool=0
+26	heartbeat	2026-12-18T09:50:17.694313123Z  loss.spool=0
+27	heartbeat	2026-12-18T09:50:18.709520978Z  loss.spool=0
+28	heartbeat	2026-12-18T09:50:19.724745225Z  loss.spool=0
+29	heartbeat	2026-12-18T09:50:20.740459129Z  loss.spool=0
+30	heartbeat	2026-12-18T09:50:21.757525800Z  loss.spool=0
+31	heartbeat	2026-12-18T09:50:22.772892051Z  loss.spool=0
+37	loss_marker	2026-12-18T09:50:26.834490873Z  loss_marker={"stage":"spool","from_sequence":null,"to_sequence":null,"count":"2","reason":"spool_loss"}
+38	heartbeat	2026-12-18T09:50:26.834549752Z  loss.spool=5
+39	heartbeat	2026-12-18T09:50:27.851686166Z  loss.spool=5
+40	heartbeat	2026-12-18T09:50:28.874251848Z  loss.spool=5
+41	heartbeat	2026-12-18T09:50:29.888574855Z  loss.spool=5
+42	heartbeat	2026-12-18T09:50:30.901221212Z  loss.spool=5
+43	sensor_stop	2026-12-18T09:50:31.776346324Z  loss.spool=5
+events 3 to 19: 2026-12-18T09:50:10.559866903Z to 2026-12-18T09:50:10.567277819Z (17 events)
+
+## Health lines (health.ndjson). Health has no wall-clock field: the time is derived from uptime_ns with the
+## offset observed_time_utc - uptime_ns of the 18 lifecycle records that carry uptime_ns
+## (spread 0.6 ms, so the derived times are within about 1 ms).
+## sp.rec, sp.bytes: the spool's records and bytes (limit 32768); acked: batches_acked; loss: loss.spool.
+n   derived UTC    state     last  sp.rec  sp.bytes  oldest_ms  sent  acked  reconn  loss  extended_degraded_reasons
+1   09:50:10.513  starting  -     0       0         -          0     0      0       0     transport_not_started
+2   09:50:10.536  degraded  -     0       0         -          0     0      0       0     transport_not_started
+3   09:50:11.547  running   19    0       3047      -          5     5      0       0     -
+4   09:50:12.551  running   20    0       4040      -          6     6      0       0     -
+5   09:50:13.554  degraded  21    1       5033      756        6     6      2       0     receiver_unreachable
+6   09:50:14.560  degraded  22    2       6026      1761       6     6      3       0     receiver_unreachable
+7   09:50:15.561  degraded  23    3       7019      2762       6     6      4       0     receiver_unreachable
+8   09:50:16.574  degraded  24    4       8012      3776       6     6      4       0     receiver_unreachable
+9   09:50:17.577  degraded  25    5       9099      4779       6     6      4       0     receiver_unreachable
+10  09:50:18.584  degraded  26    6       10092     5785       6     6      5       0     receiver_unreachable
+11  09:50:19.598  degraded  27    7       11085     6800       6     6      6       0     receiver_unreachable
+12  09:50:20.601  degraded  28    8       12078     7802       6     6      6       0     receiver_unreachable
+13  09:50:21.608  degraded  29    9       13072     8810       6     6      6       0     receiver_unreachable
+14  09:50:22.629  degraded  30    10      14066     9830       6     6      6       0     receiver_unreachable
+15  09:50:23.630  degraded  31    11      15060     10832      6     6      6       0     receiver_unreachable
+16  09:50:24.642  degraded  32    12      15184     11844      6     6      6       1     spool_full,spool_loss,receiver_unreachable
+17  09:50:25.654  degraded  34    12      15184     12856      6     6      6       3     spool_full,spool_loss,receiver_unreachable
+18  09:50:26.665  degraded  36    0       7172      -          18    18     6       5     spool_full,spool_loss
+19  09:50:27.669  degraded  38    0       1635      -          20    20     6       5     spool_loss
+20  09:50:28.670  degraded  39    0       2629      -          21    21     6       5     spool_loss
+21  09:50:29.688  degraded  40    0       3623      -          22    22     6       5     spool_loss
+22  09:50:30.701  degraded  41    0       4617      -          23    23     6       5     spool_loss
+23  09:50:31.713  degraded  42    0       5611      -          24    24     6       5     spool_loss
+24  09:50:31.736  stopping  42    0       5611      -          24    24     6       5     spool_loss
+25  09:50:31.781  stopped   43    1       6607      3          24    24     6       5     spool_loss
+
+## Loss and reconciliation
+loss markers (export): 32-32 stage spool reason spool_budget; 33-36 stage spool reason spool_budget; count 2, sequences 5, truncated false
+sensor_stop (seq 43) loss: {"kernel":"0","staging":"0","pipeline":"0","spool":"5","transport":"0"}
+events 17 + lifecycle 21 + loss-marked 5 = 43; last_sequence 43; each of 1..43 exactly once: True
+export batches: new 25, duplicate 0, rejected 0
+receivers: r1 accepted 6, duplicate 0; r2 accepted 19, duplicate 0, recovered entries 6 (torn 0, duplicate 0, replay rejected 0); r1 6 + r2 19 = 25
+sender: connect_attempts 7, sessions 2, reconnects 6, batches_sent 25, loss_batches_sent 2, durable_acks 25, non_durable_acks 0, duplicates 0, settled_by_coverage 0, pending_records 0; drained true; spool_loss 5; transport_loss 0
+
+## Answers to the review questions (2026-12-18). OBSERVED: read from a file above. DERIVED: computed from them.
+## INFERRED: consistent with the files and the source at a5898c1, not observable (the lost records' content is gone).
+receiver outage: the harness stops r1 2 s after the control workload (control.manifest 09:50:10.671), so not before
+  09:50:12.67; r1's summary was written at its exit, 09:50:12.809; r2 listened at 09:50:24.869 (r2.port). The receiver
+  was down between 12.06 s and 12.20 s. DERIVED.
+  Health reports receiver_unreachable from line 5 (09:50:13.554) to line 17 (09:50:25.654). OBSERVED/DERIVED.
+first spool_full: health line 16, 09:50:24.642; the line before (09:50:23.630) has none. DERIVED.
+first spool loss: health line 16 (loss.spool 1, last_sequence 32): sequence 32 was dropped between 09:50:23.630 and
+  09:50:24.642. DERIVED. It was the heartbeat due about 09:50:23.79 (heartbeats every 1.01 to 1.04 s). INFERRED.
+maximum spool usage: 12 records and 15184 bytes (lines 16 and 17), of a 32768-byte limit; bytes_used never above
+  15184 on any line. The difference is the 16 KiB terminal reserve and the marker slots. OBSERVED.
+maximum pending backlog: 12 spool records, the oldest 12856 ms old (line 17): 11 heartbeat batches (sequences 21 to
+  31, unacknowledged since r1 stopped) and the opening loss marker (sequence 32). The composition is INFERRED from the
+  counts (records 11 at line 15, 12 at line 16, +124 bytes) and the spool's marker rule (FORMAT.md). batches_sent minus
+  batches_acked is 0 on every health line: during the outage nothing was sent. OBSERVED.
+dropped sequences 33 to 36: two per heartbeat interval (last_sequence 32 -> 34 -> 36). At each heartbeat the pipeline
+  emits a loss_marker lifecycle record when the cumulative loss grew since the previous heartbeat, then the heartbeat
+  (pipeline.cpp emit_changes): 33 loss_marker (count 1) and 34 heartbeat at about 09:50:24.80; 35 loss_marker
+  (count 2) and 36 heartbeat at about 09:50:25.82. INFERRED; it matches the loss growth 1 -> 3 -> 5 and the stored
+  record 37, a loss_marker with count 2 (= 5 - 3), followed by heartbeat 38 with loss.spool 5.
+recovery: delivery resumed between line 17 (09:50:25.654, acked 6) and line 18 (09:50:26.665, acked 18: the 11
+  backlog batches and the opening marker). DERIVED. The records of about 09:50:25.82 were still dropped. INFERRED.
+  The first record stored after the loss is sequence 37 (observed 09:50:26.834), after the closing marker 33-36
+  (acked 20 at line 19). OBSERVED/DERIVED.
+spool_full after recovery: still reported at line 18 (09:50:26.665, 0 records), gone from line 19 (09:50:27.669) to
+  the end. OBSERVED. spool_full is the outcome of the last append (delivery_health.cpp:65, last_append_dropped): no
+  append ran between the drop of about 09:50:25.82 and sequence 37 at 09:50:26.834. From the source.
+spool_loss latched: reported on every line from 16 to 25 (10 lines), including after spool_full cleared; loss.spool
+  never decreased (1, 3, then 5 on lines 18 to 25). OBSERVED.
+spool_loss_unrecorded: never (no line). spool_loss_ledger: never. spool_write_failed: never. OBSERVED.
+stop_drain_timeout: never in health; loader stop_reason SIGINT, final_state stopped, undelivered_at_stop 0, drained
+  true. OBSERVED.
+last health line: 1 spool record pending (the sensor_stop record, sequence 43, stored at the stop), acked 24. The
+  sender then sent and acknowledged it: summary batches_sent 25, durable_acks 25, pending_records 0, drained true.
+  OBSERVED (as in run 4, the last health line is written before the last ACK).
+lost sequence ranges: 32 (opening marker) and 33 to 36 (closing marker), stage spool, reason spool_budget. OBSERVED.
+all five accounted for: yes. 17 events (3 to 19) + 21 lifecycle records (1, 2, 20 to 31, 37 to 43) + 5 marked
+  (32 to 36) = 43 = last_sequence, each of 1..43 exactly once; spool_loss 5 = marked 5 = sensor_stop loss.spool 5.
+  DERIVED.
+acknowledgment and duplicates: 25 batches sent (23 data, 2 loss), 25 durable ACKs, 0 non-durable, 0 duplicates,
+  0 settled by coverage; the log holds 25 new batches, 0 duplicate, 0 rejected; r2 recovered r1's 6 entries with
+  nothing torn, duplicated or rejected, and stored 19. OBSERVED.

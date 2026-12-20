@@ -1,0 +1,178 @@
+# Run 6 (file-net --delivery) facts, derived 2026-12-18 from the preserved run directory and the lab originals.
+# Every value is read from a preserved file or computed from them. Inferences are marked INFERRED.
+# Unknowns are marked UNKNOWN. Paths are relative to 20261218T124646Z-file-net-delivery/.
+
+## A. Identity and integrity
+commit                 a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd (run-summary.txt), uncommitted_paths=0
+lab                    aarch64, 6.8.0-155-generic, boot b7e57b20-3f92-43b2-aac6-601a440b0f1f (same boot as run 5)
+stream                 collector lab-forge-sensor, epoch 1, nonce 11a827185b70df7964d1eb1768df40ea (distinct from runs 1 to 5)
+originals              26 files; SHA256SUMS.lab-originals computed in the lab; the Mac copy matches 26 of 26
+build                  the 34 binaries of build/linux-integration matched linux-integration-a5898c1.sha256 (checked before the run)
+
+## B. Independent checker (written before the run, ecda25b; run unchanged)
+command                bash docs/evidence/phase-1d/lab-runs/file-net-delivery-check.sh <run directory>
+Mac copy, jq 1.8.1     exit 0, 47 PASS, 0 FAIL, VERDICT PASS
+lab original, jq 1.7   exit 0, 47 PASS, 0 FAIL, VERDICT PASS (checker copied to a temporary directory, removed)
+output digest          947f0b8d20488710ff85d57428c334f2163937a593e2b8c62953707ad62912dd on both: identical bytes
+expected count         39 fixed lines + 3 TCP steps + 5 wrapper lines = 47, as pre-registered (evidence section 15.2)
+record                 20261218T124646Z-file-net-delivery.independent-check.txt
+
+## C. Harness result (the harness's own, carried as recorded, not re-evaluated)
+check.txt              LAB CHECK PASSED (101 passed, 0 failed, 1 notes, mode file-net)
+delivery-check.txt     16 PASS, 0 FAIL
+run-summary.txt        result=PASS, loader_exit=0, checker_exit=0, delivery_checks_exit=0, detach_ok=1
+transcript             Daniel's terminal transcript shows the same lines and counts as check.txt, delivery-check.txt and run-summary.txt
+
+## D. Process events: one exec, two exits (events.ndjson)
+seq  type          pid   start_time_ns     comm             parent pid  parent start_time_ns  cgroup  exit
+3    process_exec  8846  10634224654838    af_lab_workload  8785        10627627515680        13955   -
+37   process_exit  8846  10634224654838    af_lab_workload  8785        10627627515680        13955   0
+38   process_exit  8785  10627627515680    bash             8726        10627445340521        13955   0
+manifest               pid 8846, ppid 8785, comm af_lab_workload, cgroup 13955 (workload.manifest.json)
+workload.pre           workload_pid=8785, cgroup_id=13955: the wrapper workload-file-net.sh, started by systemd-run --scope
+- Exit at 37 is the workload process: same PID and start time (process key) as the exec at 3, status 0.
+- Exit at 38 is the wrapper shell. Its PID and start time equal the exec's parent key and workload.pre's workload_pid,
+  and its cgroup is the allowlisted 13955. It exits with status 0, the helper's status (workload-file-net.sh: exit $?).
+- The wrapper has no exec event because it started before the sensor attached:
+  its start time is 6.60 s before the workload's, and it waited at the gate while the sudo password was typed.
+- The criterion as pre-registered (file-net-delivery-check.jq lines 210 to 217; evidence section 15.2):
+  - exactly one exec in the whole stream, the workload's;
+  - exactly one exit of the workload process, status 0, with the exec's process key;
+  - every other exit in the stream is the manifest's parent.
+  It is a stream-wide rule that admits the parent's exit explicitly.
+- The Run 6 briefing's line "exactly one exec and one clean exit" was a shortened wording of that rule, and an
+  imprecise one. The criterion was not changed.
+- Process kernel counters: seen 17 = filtered 13 + thread_exits_ignored 1 + emitted 3.
+  - thread_exits_ignored 1: INFERRED the helper's worker thread of the "thread" file step; only group leaders' exits are reported.
+  - filtered 13: out-of-scope process activity, the control workload included. The counter does not say whose (UNKNOWN).
+
+## E. File hook note exit_without_enter=1 (summary.json kernel_groups.file)
+enter_seen 107 = enter_filtered 81 + stored 26 + store_failed 0
+exit_seen  108 = exit_filtered 81 + exit_without_enter 1 + skipped_by_mode 0 + emitted 26 + rb_reserve_failed 0
+- In scope, 26 entries were stored and 26 exits matched them and were emitted (25 file events, plus 1 dropped by policy).
+  file_calls_map held 0 entries at stop.
+- So no stored entry was evicted or mismatched. The one extra in-scope exit belongs to a call whose entry was never
+  seen in scope: per af_file.bpf.c, "the sensor attached during the call".
+- Not a workload operation: the workload process (8846) began after sensor_start (its exec is sequence 3), so it could
+  not be inside a call at attachment. All 17 emitted manifest steps were reported (both checkers), and the policy drop
+  of the secret step was counted.
+- INFERRED: the call was the wrapper shell's (8785) open of the gate FIFO, `read -r command <"$gate"`. That open blocks
+  until the harness opens the FIFO to write "go", which it did after the loader attached. 8785 was the only process in
+  the allowlisted cgroup at attachment.
+- UNKNOWN: the counter records no PID, thread or system call. The specific call is not observed, and nothing about it
+  was reported; its path would have been outside the synthetic root, so redacted.
+- The same count appeared in each Phase 1C file-net run, as the documented attach-time effect (register DC-SEN-022).
+
+## F. read_errors=1 and the bad_pointer step
+manifest   bad_pointer: openat, flags 524288 (O_CLOEXEC), errno 14 (EFAULT), path null, path_redaction "unavailable"
+event      sequence 18: open, path null, path_redaction "unavailable", result EFAULT, errno 14, tid 8846
+- The workload passes a deliberately invalid path pointer. The kernel program cannot read the path, so it emits the
+  record with an empty path and counts a read error. The file group's read_errors is a subset of emitted.
+- It is exactly one: 1 = the one unavailable-path step = the one event with path_redaction "unavailable".
+- Process and network read_errors are 0. Checked by the harness ("the unreadable path is counted as a kernel read
+  error and reported without a path") and by the independent checker (read errors = unavailable steps).
+
+## F2. The 8 file events outside the manifest steps
+sequences 4 to 8 (open), 34 and 35 (open), 36 (rename): all of the workload process, all paths <redacted>
+INFERRED: 4 to 8 are the dynamic loader's opens before main; 35 or 34 and 36 are the manifest written to
+"<manifest>.tmp" and renamed into place (af_lab_workload.cpp main). One of 34 and 35 is not identified.
+UNKNOWN beyond that: the policy redacts paths outside the synthetic root, by design.
+
+## G. Raw capture: 25 of at most 64, over_limit=1 (summary.json raw_capture; raw-capture.ndjson)
+- The limit is the per-type share, not the total. RawCapture (tools/lab_tools.cpp at a5898c1) gives each of the
+  8 wire record types an equal share of the 64 records: 64 / 8 = 8 per type.
+- captured by type: exec 1, exit 2, file open 8 (share full), unlink 3, rename 3, tcp_connect 3,
+  tcp_established 2, tcp_close 3 = 25
+- eligible opens: 9 (verbatim or unreadable paths: sequences 9, 10, 11, 12, 13, 15, 16, 18, 19)
+- over_limit 1: the 9th eligible open, kernel sequence 18 = stream sequence 19 (the "thread" step).
+  It is absent from the capture (kernel sequences captured: 1, 7-11, 13, 14, 17, 19-32, 36, 37).
+- not_eligible 10: kernel sequences 2-6, 12, 15, 33, 34, 35, the redacted or prefix-only paths. The policy-dropped
+  record (kernel sequence 16, the secret step) never reaches the capture.
+- 25 + 10 + 1 = 36 = the events delivered; not_found 0.
+- Effect on the stream: none. The capture is a lab diagnostic copy, taken after normalization, for parser regression
+  fixtures. Sequence 19 was delivered and stored like every other event (both checkers: file steps matched 17 of 17).
+
+## H. Reconciliation, kernel to receiver
+kernel        seq_allocated 37 = process 3 + file 26 + network 8; rb_reserve_failed 0 in every group; kernel_seq_gaps 0
+userspace     received 37 = parser_accepted 37; parser_rejected 0; filtered 0; dropped_by_policy 1; normalize_failed 0
+events        37 - 0 - 1 = 36 (process 3, file 25, network 8)
+lifecycle     4: sensor_start 1, config_loaded 2, heartbeat 39, sensor_stop 40
+stream        sequenced 40 = sink_accepted 40 = last_sequence 40 = 36 + 4; queue_dropped 0; sink_rejected 0; undelivered_at_stop 0
+sender        connect_attempts 1, sessions 1, reconnects 0, batches_sent 3, durable_acks 3, non_durable_acks 0,
+              duplicates 0, loss_batches_sent 0, pending_records 0, drained true, spool_loss 0, transport_loss 0
+receiver r1   batches accepted 3, duplicate 0, rejected 0 (every reason), stored 3 (44,507 bytes, one segment);
+              highest_contiguous_sequence 40, no ranges
+export        3 batches, sequences 1 to 40 in order, events 36, lifecycle 4, loss markers 0
+health        the last line (state stopped) shows 2 batches sent and acknowledged and 1 spool record pending
+              (sensor_stop); the third batch was sent and durably acknowledged after it (summary: 3 and 3, drained).
+              The same sequence was seen in runs 4 and 5.
+
+## I. Network kernel counters
+seen 52 = filtered 3 + unattributed_transitions 37 + intermediate 4 + emitted 8 + rb_reserve_failed 0
+- emitted 8: the workload's three sockets, as connect, established, close (socket cookies 2 and 6) and connect,
+  close (cookie 4, the refused one).
+- intermediate 4: transitions of tracked sockets to unreported states. INFERRED: the two established sockets'
+  closing states, two each.
+- unattributed 37: transitions of sockets not in the attribution map: the listener's accepted (inbound) sockets,
+  out-of-scope processes' sockets and evicted entries. By design these are not attributed or reported
+  (tcp_inbound_accept is in coverage.not_observed). The split of the 37 is UNKNOWN.
+- filtered 3: connects by processes outside the allowlist. INFERRED: the control workload's three; the counter does
+  not record whose.
+
+## J. Receiver session end: error_received=1
+r1-summary.json  sessions.ended.error_received 1; errors_received.shutting_down 1, every other received code 0;
+                 errors_sent all 0; error_sent 0
+- The collector ends its session at stop with ERROR shutting_down, which the receiver counts as received.
+  This matches run 1 (evidence section 10.3). It is the normal end of a delivered run, not a failure.
+
+## K. Observation gaps versus delivery loss
+delivery loss                     none: loss 0 at all five stages in every health line, heartbeat and sensor_stop;
+                                  no loss marker; spool and transport loss 0; contiguous 1..40
+counted visibility gaps (not loss, by design):
+  exit_without_enter 1            one in-scope call already in progress at attachment, not reported (section E)
+  thread_exits_ignored 1          a thread's exit, not reported by design
+  unattributed_transitions 37     socket transitions that are not attributable (section I)
+  coverage.not_observed           18 categories never observed (file content, read/write data, mmap, io_uring,
+                                  UDP, inbound accept, ...)
+not observable from this evidence (UNKNOWN):
+  activity before attachment, activity of hooks not loaded, and anything a compromised kernel could suppress.
+  Zero kernel loss is a count of detected losses (lifecycle contract), not proof of complete observation.
+
+## L. Privacy scan scope
+harness   forge_sensor_lab_check with --forbid for the five full random markers. It scans summary, events,
+          lifecycle, health, the capability report, the export report, loader.log, delivery/r1.out, r1.err,
+          r1-summary.json, and the raw capture's bytes. By design it excludes the two manifests
+          (run-file-net.sh: "the manifests are the workload's own record").
+independent  file-net-delivery-check.sh: every file of the run directory, all 26: the manifests, loader.log,
+          raw-capture.ndjson, the redaction policy, run-summary.txt, check.txt, delivery-check.txt, delivery/*.
+          It scans for the five marker prefixes, case-insensitive, as text and as hexadecimal. Result: none.
+supplementary (2026-12-18, not pre-registered, reported separately)
+          40 encodings of the five prefixes in all 26 files: base64 at all three alignments, UTF-16LE,
+          UTF-16BE, URL encoding, upper-case hex and space-separated hex. Result: no hit.
+exclusions and limits
+- The independent scans look for the prefixes, not the full markers, whose random parts are recorded nowhere in the
+  run directory. A leaked marker carries its prefix unless it is truncated before or inside the prefix, or encoded
+  in a form not listed.
+- Not scanned:
+  - files removed by design: the development PKI, the encrypted spool, the receiver's log (its records are the
+    exported events and lifecycle files, which are scanned), and the synthetic directories, which deliberately held
+    the markers;
+  - the systemd journal and shell history of the lab;
+  - the terminal transcript as a file. It was read in full; it contains none of the five prefixes.
+    "af-lab-19638ff1" and "af-lab-66229d23" are the synthetic directory and the scope, not markers.
+- markers_planted_by_workload=1: the workload's planted file existed and held the content marker before the cleanup.
+
+## M. Cleanup (lab, read-only, 2026-12-18 after the run)
+checkout a5898c1, clean; no af_lab_workload, forge_sensor_smoke, test receiver, export or PKI process;
+no /run/user/1000/af-lab-* directory; no af-lab-* user scope; no listening socket of the lab user;
+BPF state after = before (af_ programs 0, maps 0, links 1): the harness's privileged bpftool counts in
+run-summary.txt, not this check, which cannot list BPF objects as the lab user; no pki, spool, receiver
+directory or key file in the run directory.
+
+## N. Timing, and the briefing's estimate
+- sensor_start 12:46:53.170Z; workload exec +137 ms; workload exit +147 ms; heartbeat +1,016 ms; sensor_stop +1,288 ms.
+  sensor_stop's uptime is 1.396 s; the last health line's 1.401 s.
+- The briefing estimated a heartbeat margin of about 0.6 s. It was 0.27 s: the run was as short as the smoke runs.
+  The estimate was mine and was optimistic. The criterion (at least one heartbeat) held and was not changed.
+- Counts against the briefing's indication (section 15.4): events 36 (about 36), lifecycle 4 (4 or 5),
+  last sequence 40 (about 40), batches 3 (a few), TCP steps 3 (IPv6 used).

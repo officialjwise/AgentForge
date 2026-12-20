@@ -1,0 +1,3 @@
+86541 forge_sensor_sm 7 29
+86545 forge_sensor_sm 102 50
+86546 forge_sensor_sm 125 42

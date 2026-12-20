@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:transport:batch:v1",
+  "title": "AgentForge sensor transport BATCH (collector to receiver), protocol v1.0 (draft)",
+  "description": "A closed, immutable group of sequenced events of one stream. The batch covers every sequence number from first_sequence to last_sequence: each is an event, inside a loss marker, or was lost before batching without a marker. Batches of a stream are contiguous. Readers also enforce: 1 <= first_sequence <= last_sequence; count equals the number of events; event sequences increase strictly inside the range; loss markers are ordered, disjoint, inside the range and cover no event that is present; a batch without events has at least one loss marker; an event that names collector_id, boot_id or stream_epoch names the batch's stream.",
+  "$comment": "Immutable once merged: a breaking change is a new major file (<message>.v2.schema.json); each released minor is pinned in schemas/transport/released/. The full protocol, including the rules a schema cannot express, is packages/contracts/transport/sensor-transport-v1.md.",
+  "type": "object",
+  "required": [
+    "message",
+    "batch_id",
+    "collector_id",
+    "boot_id",
+    "stream_epoch",
+    "stream_nonce",
+    "first_sequence",
+    "last_sequence",
+    "count",
+    "created_monotonic_ns",
+    "events",
+    "loss_markers"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "description": "Repeats the frame type (0x03); a payload under another type byte is rejected.",
+      "const": "batch"
+    },
+    "batch_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "128 random bits (OpenSSL RAND_bytes) as 32 lowercase hexadecimal characters. Correlates an ACK with its batch; it is not the deduplication key."
+    },
+    "collector_id": {
+      "description": "Enrolled collector identity. Must equal the identity bound to the client certificate (checked by the receiver).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "boot_id": {
+      "description": "Boot identifier of the collector's host, canonical lowercase UUID text.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "stream_epoch": {
+      "description": "Stream epoch. Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "stream_nonce": {
+      "description": "128 random bits the collector draws once per run (OpenSSL RAND_bytes), as 32 lowercase hexadecimal characters. With collector_id, boot_id and stream_epoch it identifies the stream: an epoch handed out again (a state directory restored from an older copy) still names a new stream, so the receiver never answers its batches as duplicates of events it already holds (DC-SEN-034).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "first_sequence": {
+      "description": "First sequence number the batch covers (at least 1). Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "last_sequence": {
+      "description": "Last sequence number the batch covers. Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "count": {
+      "description": "Number of events.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "created_monotonic_ns": {
+      "description": "Collector monotonic time at which the batch closed; not wall-clock time. Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "events": {
+      "description": "Sensor records (process, file or network event contracts), each a JSON object with its sequence; their other fields follow their own contracts.",
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "type": "object",
+        "required": ["sequence"],
+        "properties": {
+          "sequence": {
+            "description": "Sequence number of the event in its stream. Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,19})$"
+          }
+        }
+      }
+    },
+    "loss_markers": {
+      "description": "Ranges of sequence numbers the collector knows it lost before sending.",
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "required": ["from_sequence", "to_sequence", "stage", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "from_sequence": {
+            "description": "First lost sequence number. Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,19})$"
+          },
+          "to_sequence": {
+            "description": "Last lost sequence number (at least from_sequence). Unsigned 64-bit integer as a canonical decimal string; readers also reject values above 18446744073709551615.",
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,19})$"
+          },
+          "stage": {
+            "description": "Where the loss happened: staging (kernel ring or staging buffer), pipeline (in-process queue) or spool (durable spool).",
+            "type": "string",
+            "enum": ["staging", "pipeline", "spool"]
+          },
+          "reason": {
+            "description": "Machine-readable cause, such as queue_full or spool_budget.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          }
+        }
+      }
+    }
+  }
+}

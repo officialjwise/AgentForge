@@ -1,0 +1,19 @@
+ThreadSanitizer repetition of Receiver.ServesSeveralCollectorsAtOnce (agentforge-lab, non-root,
+Ubuntu 24.04, 6.8.0-155-generic aarch64, Clang 18.1.3, `tsan` preset build in ~/src/AgentForge/build/tsan).
+
+1. 6f1995e, one process, 200 repetitions (only the first is the process's first use of OpenSSL's
+   generator), 2026-12-17 ~16:56 UTC:
+     setarch "$(uname -m)" -R ./native/forge-sensor/receiver/forge_sensor_receiver_tests \
+       --gtest_filter=Receiver.ServesSeveralCollectorsAtOnce --gtest_repeat=200
+   Result: exit 0, 200 of 200 passed, no report. Log: tsan-repro-6f1995e.log
+
+2. 6f1995e, 200 separate processes, the same command without --gtest_repeat, in a loop that keeps
+   only the runs with a ThreadSanitizer report (first lines of each). 12 s.
+   Result: 17 of 200 processes exited 66 with the data race in OpenSSL's name map
+   (match_key against alloc_new_value). Log: tsan-repro-6f1995e-procs.log
+
+3. f26a472 (the receiver draws once from the generator in Receiver::create, 3046495), after
+   `cmake --build build/tsan --parallel 1 --target forge_sensor_receiver_tests`, 1000 separate
+   processes, the same loop. 55 s.
+   Result: 0 of 1000 failed, no report. Log: tsan-repro-f26a472-procs.log (empty: the loop writes
+   only runs with a report).

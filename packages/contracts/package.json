@@ -12,7 +12,13 @@
     "./schemas/sensor/health.v1.schema.json": "./schemas/sensor/health.v1.schema.json",
     "./schemas/sensor/network-event.v1.schema.json": "./schemas/sensor/network-event.v1.schema.json",
     "./schemas/sensor/process-event.v1.schema.json": "./schemas/sensor/process-event.v1.schema.json",
-    "./schemas/sensor/redaction-policy.v1.schema.json": "./schemas/sensor/redaction-policy.v1.schema.json"
+    "./schemas/sensor/redaction-policy.v1.schema.json": "./schemas/sensor/redaction-policy.v1.schema.json",
+    "./schemas/transport/ack.v1.schema.json": "./schemas/transport/ack.v1.schema.json",
+    "./schemas/transport/batch.v1.schema.json": "./schemas/transport/batch.v1.schema.json",
+    "./schemas/transport/error.v1.schema.json": "./schemas/transport/error.v1.schema.json",
+    "./schemas/transport/heartbeat.v1.schema.json": "./schemas/transport/heartbeat.v1.schema.json",
+    "./schemas/transport/hello-ack.v1.schema.json": "./schemas/transport/hello-ack.v1.schema.json",
+    "./schemas/transport/hello.v1.schema.json": "./schemas/transport/hello.v1.schema.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

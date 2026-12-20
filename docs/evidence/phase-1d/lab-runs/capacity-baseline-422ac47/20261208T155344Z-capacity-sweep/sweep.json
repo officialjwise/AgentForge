@@ -1,0 +1,812 @@
+{
+  "schema": "agentforge.sensor.lab_capacity_sweep",
+  "schema_version": "1.0",
+  "started_utc": "20261208T155344Z",
+  "host": "agentforge-lab",
+  "kernel": "6.8.0-155-generic",
+  "architecture": "aarch64",
+  "seconds_per_paced_step": 30,
+  "note": "Measurement only. Indicative until it meets the DC-SEN-020 benchmark method. The workload and the sensor share the guest's two vCPUs.",
+  "steps": [
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155344Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 1000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 30000,
+      "achieved_rate_per_second": 1000,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "30020",
+      "file_records_delivered": "30020",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "30025",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 2.15
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.65
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155453Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 500,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 15000,
+      "achieved_rate_per_second": 500,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "15020",
+      "file_records_delivered": "15020",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "15025",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.96
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.8
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155529Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 250,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 7500,
+      "achieved_rate_per_second": 250,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "7520",
+      "file_records_delivered": "7520",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "7525",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.65
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.68
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155604Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 125,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 3750,
+      "achieved_rate_per_second": 125,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "3770",
+      "file_records_delivered": "3770",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "3775",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.21
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.17
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "burst",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155639Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "json",
+      "requested_rate_per_second": 0,
+      "requested_seconds": 0,
+      "burst_opens": 20000,
+      "offered_opens": 20000,
+      "achieved_rate_per_second": null,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "20020",
+      "file_records_delivered": "1179",
+      "file_records_lost_in_kernel": "18841",
+      "kernel_seq_gaps": "18841",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "1184",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.07
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.02
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155645Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 1000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 30000,
+      "achieved_rate_per_second": 1000,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "30020",
+      "file_records_delivered": "30020",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "30025",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.02
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 4.61
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 2.89
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155722Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 500,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 15000,
+      "achieved_rate_per_second": 500,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "15020",
+      "file_records_delivered": "15020",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "15025",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.83
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.59
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155757Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 250,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 7500,
+      "achieved_rate_per_second": 250,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "7520",
+      "file_records_delivered": "7520",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "7525",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.62
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.49
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155833Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 125,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 3750,
+      "achieved_rate_per_second": 125,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "3770",
+      "file_records_delivered": "3770",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "3775",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.03
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.52
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.67
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "burst",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155909Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 1048576,
+      "format": "json",
+      "requested_rate_per_second": 0,
+      "requested_seconds": 0,
+      "burst_opens": 20000,
+      "offered_opens": 20000,
+      "achieved_rate_per_second": null,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "20020",
+      "file_records_delivered": "3700",
+      "file_records_lost_in_kernel": "16320",
+      "kernel_seq_gaps": "16320",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "3705",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.3
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.07
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155915Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 1000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 30000,
+      "achieved_rate_per_second": 999,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "30020",
+      "file_records_delivered": "30020",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "30025",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.02
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 6.94
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 4.36
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T155958Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 500,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 15000,
+      "achieved_rate_per_second": 500,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "15020",
+      "file_records_delivered": "15020",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "15025",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.13
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 5.98
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 3.36
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T160058Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 250,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 7500,
+      "achieved_rate_per_second": 250,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "7520",
+      "file_records_delivered": "7520",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "7525",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 3
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 3.77
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T160152Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 125,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 3750,
+      "achieved_rate_per_second": 125,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "3770",
+      "file_records_delivered": "3770",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "3775",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.15
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.25
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "burst",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T160245Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 4194304,
+      "format": "json",
+      "requested_rate_per_second": 0,
+      "requested_seconds": 0,
+      "burst_opens": 20000,
+      "offered_opens": 20000,
+      "achieved_rate_per_second": null,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "20020",
+      "file_records_delivered": "11800",
+      "file_records_lost_in_kernel": "8220",
+      "kernel_seq_gaps": "8220",
+      "queue_dropped": "4104",
+      "sink_rejected": "0",
+      "received": "11805",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.03
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.44
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T160301Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 1000,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 30000,
+      "achieved_rate_per_second": 1000,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "30020",
+      "file_records_delivered": "30020",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "30025",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 3.13
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 3.5
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T160338Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 500,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 15000,
+      "achieved_rate_per_second": 500,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "15020",
+      "file_records_delivered": "15020",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "15025",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.03
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.72
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.88
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T160419Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 250,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 7500,
+      "achieved_rate_per_second": 250,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "7520",
+      "file_records_delivered": "7520",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "7525",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.02
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 1.77
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 2.29
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "rate",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T160459Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 125,
+      "requested_seconds": 30,
+      "burst_opens": 0,
+      "offered_opens": 3750,
+      "achieved_rate_per_second": 125,
+      "workload_met_requested_rate": true,
+      "file_records_stored": "3770",
+      "file_records_delivered": "3770",
+      "file_records_lost_in_kernel": "0",
+      "kernel_seq_gaps": "0",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "3775",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.79
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.89
+        }
+      ],
+      "loss_free": false
+    },
+    {
+      "kind": "burst",
+      "run_dir": "/home/officialjwise/agentforge-lab-runs/20261208T160537Z-file-net-capacity",
+      "step_exit": 0,
+      "schema": "agentforge.sensor.lab_capacity_step",
+      "schema_version": "1.0",
+      "commit": "422ac479bdc73ed6d9aff55128be18515de29df2",
+      "kernel": "6.8.0-155-generic",
+      "ring_bytes": 262144,
+      "format": "pretty",
+      "requested_rate_per_second": 0,
+      "requested_seconds": 0,
+      "burst_opens": 20000,
+      "offered_opens": 20000,
+      "achieved_rate_per_second": null,
+      "workload_met_requested_rate": null,
+      "file_records_stored": "20020",
+      "file_records_delivered": "1815",
+      "file_records_lost_in_kernel": "18205",
+      "kernel_seq_gaps": "18192",
+      "queue_dropped": "0",
+      "sink_rejected": "0",
+      "received": "1817",
+      "reconciliation_ok": true,
+      "loader_cpu_seconds_by_thread_during_workload": [
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.04
+        },
+        {
+          "comm": "forge_sensor_sm",
+          "seconds": 0.01
+        }
+      ],
+      "loss_free": false
+    }
+  ]
+}

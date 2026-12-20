@@ -1,5 +1,6 @@
 // Generates the seed corpus of the fuzz harnesses (fuzz/corpus/<harness>/). Wire records come from
-// the encoder, never from hand-edited bytes; text inputs are small synthetic documents.
+// the encoder, never from hand-edited bytes; text inputs are small synthetic documents; transport
+// frames and messages come from the transport encoders (Phase 1D).
 //
 //   forge_sensor_corpus_generator --write <corpus-dir>   (re)write every seed file
 //   forge_sensor_corpus_generator --check <corpus-dir>   exit 1 if any file differs or is extra
@@ -17,15 +18,19 @@
 #include <map>
 #include <set>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "agentforge/sensor/event.hpp"
 #include "agentforge/sensor/event_source.hpp"
 #include "agentforge/sensor/mock/wire_encoder.hpp"
+#include "agentforge/sensor/transport/frame.hpp"
+#include "agentforge/sensor/transport/protocol_v1.hpp"
 #include "agentforge/sensor/wire/parser.hpp"
 #include "agentforge/sensor/wire/raw_event_v1.h"
 
@@ -186,6 +191,191 @@ std::string with_bytes(std::string bytes, std::size_t offset, T value) {
   return bytes;
 }
 
+// ---- Phase 1D transport: frames and protocol v1 messages ----
+// Seeds whose name starts with "valid-" must be accepted (frame: every frame read without error;
+// protocol_message: the message decodes); every other seed must be rejected.
+
+namespace transport = agentforge::sensor::transport;
+
+transport::StreamIdentity seed_stream() {
+  return transport::StreamIdentity{
+      "synthetic-collector-0001",
+      sensor::BootId::parse("00000000-0000-4000-8000-000000000001").value_or(sensor::BootId{}), 1,
+      // An all-zero stream nonce (DC-SEN-034), so the seeds stay byte-identical across runs.
+      transport::RandomId{}};
+}
+
+transport::RandomId seed_id(std::uint8_t seed) {
+  transport::RandomId id;
+  for (std::size_t index = 0; index < id.bytes.size(); ++index) {
+    id.bytes.at(index) = static_cast<std::uint8_t>(seed + index);
+  }
+  return id;
+}
+
+// Encoder output; the generator fails (it never writes an empty seed) when an encoder refuses.
+std::string must(sensor::Result<std::string, transport::ProtocolError> encoded) {
+  if (!encoded.has_value()) {
+    throw std::runtime_error("transport encoder refused a seed: " + encoded.error().message);
+  }
+  return std::move(encoded).value();
+}
+
+std::vector<transport::MessageV1> seed_messages() {
+  transport::HelloV1 hello;
+  hello.collector_id = "synthetic-collector-0001";
+  hello.config_version = "fuzz-1";
+  hello.binary_sha256 = std::string(64, 'c');
+  hello.boot_id = seed_stream().boot_id;
+  hello.stream_epoch = 1;
+
+  transport::HelloAckV1 hello_ack;
+  hello_ack.session_id = seed_id(0x10);
+  hello_ack.highest_contiguous_sequence = 41;
+
+  transport::BatchV1 batch;
+  batch.batch_id = seed_id(0x20);
+  batch.stream = seed_stream();
+  batch.first_sequence = 42;
+  batch.last_sequence = 46;
+  batch.created_monotonic_ns = 2'000'000'000;
+  batch.events = {
+      transport::BatchEvent{42, R"({"sequence":"42","event_type":"process_exec"})"},
+      transport::BatchEvent{46, R"({"sequence":"46","event_type":"process_exit","exit_code":0})"}};
+  batch.loss_markers = {
+      transport::LossMarker{43, 45, transport::LossStage::pipeline, "queue_full"}};
+
+  transport::AckV1 ack;
+  ack.batch_id = seed_id(0x20);
+  ack.durable = true;
+  ack.highest_contiguous_sequence = 46;
+
+  transport::AckV1 rejected;
+  rejected.batch_id = seed_id(0x21);
+  rejected.status = transport::AckStatus::rejected;
+  rejected.reason = transport::AckReason::sequence_overlap;
+
+  return {hello,
+          hello_ack,
+          batch,
+          ack,
+          rejected,
+          transport::HeartbeatV1{3'000'000'000},
+          transport::ErrorV1{transport::ProtocolErrorCode::heartbeat_timeout, "no heartbeat"}};
+}
+
+// Type byte followed by the payload: the protocol_message harness's input format.
+std::string typed(transport::MessageType type, std::string_view payload) {
+  return std::string(1, static_cast<char>(type)) + std::string(payload);
+}
+
+std::string frame_of(const transport::MessageV1& message) {
+  return must(transport::encode_message(message));
+}
+
+void add_transport_seeds(Corpus& corpus) {
+  const auto messages = seed_messages();
+  std::string stream_of_all;
+  for (const auto& message : messages) {
+    const auto type = transport::message_type_of(message);
+    const std::string payload = must(transport::encode_payload(message));
+    std::string name(transport::to_string(type));
+    if (std::holds_alternative<transport::AckV1>(message) &&
+        std::get<transport::AckV1>(message).status == transport::AckStatus::rejected) {
+      name += "-rejected";
+    }
+    corpus["protocol_message/valid-" + name + ".bin"] = typed(type, payload);
+    stream_of_all += frame_of(message);
+  }
+  const std::string hello = must(transport::encode_payload(messages[0]));
+  const std::string batch = must(transport::encode_payload(messages[2]));
+  std::string unknown_field = hello;
+  unknown_field.insert(1, R"("tenant_id":"t",)");
+  corpus["protocol_message/hello-unknown-field.bin"] =
+      typed(transport::MessageType::hello, unknown_field);
+  std::string duplicate = hello;
+  duplicate.insert(duplicate.size() - 1, R"(,"stream_epoch":"2")");
+  corpus["protocol_message/hello-duplicate-key.bin"] =
+      typed(transport::MessageType::hello, duplicate);
+  corpus["protocol_message/hello-unsupported-major.bin"] =
+      typed(transport::MessageType::hello, R"({"message":"hello","protocol_version":"2.0"})");
+  corpus["protocol_message/heartbeat-numeric.bin"] =
+      typed(transport::MessageType::heartbeat, R"({"message":"heartbeat","monotonic_ns":1})");
+  corpus["protocol_message/heartbeat-under-error-type.bin"] =
+      typed(transport::MessageType::error, must(transport::encode_payload(messages[5])));
+  std::string bad_count = batch;
+  bad_count.replace(bad_count.find(R"("count":2)"), 9, R"("count":3)");
+  corpus["protocol_message/batch-count-mismatch.bin"] =
+      typed(transport::MessageType::batch, bad_count);
+  std::string overlapping = batch;
+  overlapping.replace(overlapping.find(R"("from_sequence":"43")"), 20, R"("from_sequence":"42")");
+  corpus["protocol_message/batch-marker-covers-event.bin"] =
+      typed(transport::MessageType::batch, overlapping);
+  corpus["protocol_message/ack-rejected-durable.bin"] =
+      typed(transport::MessageType::ack,
+            R"({"message":"ack","batch_id":"202122232425262728292a2b2c2d2e2f","status":"rejected",)"
+            R"("durable":true,"highest_contiguous_sequence":null,"reason":"sequence_overlap"})");
+  corpus["protocol_message/not-json.bin"] = typed(transport::MessageType::ack, "{\"message\":");
+
+  // frame harness: first byte = chunk size - 1, then the byte stream.
+  corpus["frame/valid-all-messages-whole.bin"] = std::string(1, '\xFF') + stream_of_all;
+  corpus["frame/valid-all-messages-bytewise.bin"] = std::string(1, '\0') + stream_of_all;
+  corpus["frame/valid-all-messages-chunks-of-7.bin"] = std::string(1, '\x06') + stream_of_all;
+  corpus["frame/zero-length.bin"] = std::string(1, '\x10') + std::string("\0\0\0\0\x01", 5);
+  corpus["frame/length-over-limit.bin"] =
+      std::string(1, '\x10') + std::string("\x00\x10\x00\x00\x03", 5);
+  corpus["frame/length-max.bin"] = std::string(1, '\x10') + std::string("\xFF\xFF\xFF\xFF\x03", 5);
+  corpus["frame/unknown-type.bin"] = std::string(1, '\x10') + std::string("\0\0\0\x01\x07", 5);
+  corpus["frame/truncated-payload.bin"] =
+      std::string(1, '\x10') + frame_of(messages[0]).substr(0, 20);
+}
+
+// True when the frame harness's stream (after its chunk-size byte) reads as whole frames without
+// an error; a stream that ends inside a frame counts as rejected.
+bool frames_read_cleanly(std::string_view stream) {
+  transport::FrameReader reader(transport::kMinFrameLengthLimit);
+  std::size_t frames = 0;
+  while (!stream.empty()) {
+    const auto consumed = reader.feed(stream);
+    if (!consumed.has_value()) {
+      return false;
+    }
+    stream.remove_prefix(consumed.value());
+    if (reader.has_frame()) {
+      static_cast<void>(reader.take());
+      ++frames;
+    } else if (consumed.value() == 0) {
+      break;
+    }
+  }
+  return reader.idle() && frames > 0;
+}
+
+bool message_decodes(const std::string& bytes) {
+  const auto type = transport::message_type_from_byte(static_cast<std::uint8_t>(bytes.at(0)));
+  return type.has_value() &&
+         transport::decode_frame(transport::Frame{*type, bytes.substr(1)}).has_value();
+}
+
+int verify_transport_seeds(const Corpus& corpus) {
+  int status = 0;
+  for (const auto& [relative, bytes] : corpus) {
+    const bool protocol = relative.starts_with("protocol_message/");
+    if (!protocol && !relative.starts_with("frame/")) {
+      continue;
+    }
+    const bool expected = relative.find("/valid-") != std::string::npos;
+    const bool accepted =
+        protocol ? message_decodes(bytes) : frames_read_cleanly(std::string_view(bytes).substr(1));
+    if (accepted != expected) {
+      std::cerr << relative << ": " << (accepted ? "accepted" : "rejected")
+                << ", expected the opposite\n";
+      status = 1;
+    }
+  }
+  return status;
+}
+
 Corpus generate() {
   Corpus corpus;
   const std::string exec = bytes_of(sensor::mock::encode(exec_event()));
@@ -292,6 +482,29 @@ Corpus generate() {
   corpus["config/duplicate-key.json"] =
       R"({"schema":"agentforge.sensor.config","schema":"x","queue":{"capacity":-1,"extra":true}})"
       "\n";
+  // 1.3 (Phase 1D): the delivery output, valid with every key, and with bounds that do not nest.
+  corpus["config/v13-delivery-output.json"] =
+      R"({"schema":"agentforge.sensor.config","schema_version":"1.3","config_version":"fuzz-5",)"
+      R"("collector_id":"synthetic-collector-0001","profile":"development","source":{"kind":"mock"},)"
+      R"("spool":{"directory":"/var/lib/agentforge/sensor","budget_bytes":67108864,)"
+      R"("segment_bytes":4194304,"max_payload_bytes":1048576,"sync_mode":"interval",)"
+      R"("sync_interval_ms":1000,"max_quarantine_bytes":1048576},)"
+      R"("delivery":{"host":"receiver.synthetic.test","port":7443,)"
+      R"("server_name":"receiver.synthetic.test","ca_file":"/etc/agentforge/sensor/ca.pem",)"
+      R"("cert_file":"/etc/agentforge/sensor/collector.pem",)"
+      R"("key_file":"/etc/agentforge/sensor/collector.key","batch_max_events":1000,)"
+      R"("batch_max_bytes":524288,"batch_max_delay_ms":200,"in_flight_window":16,)"
+      R"("backoff_base_ms":500,"backoff_factor":2,"backoff_cap_ms":30000,)"
+      R"("connect_timeout_ms":5000,"handshake_timeout_ms":5000,"heartbeat_interval_ms":10000}})"
+      "\n";
+  corpus["config/v13-delivery-invalid.json"] =
+      R"({"schema":"agentforge.sensor.config","schema_version":"1.3","config_version":"fuzz-6",)"
+      R"("collector_id":"synthetic-collector-0001","profile":"production","source":{"kind":"mock"},)"
+      R"("spool":{"directory":"/var/lib/../sensor","segment_bytes":8192,"sync_mode":"interval"},)"
+      R"("delivery":{"host":"-receiver","port":0,"server_name":"receiver","ca_file":"ca.pem",)"
+      R"("cert_file":"/c.pem","key_file":"/k.pem","batch_max_bytes":2097152,)"
+      R"("backoff_base_ms":9000,"backoff_cap_ms":10}})"
+      "\n";
 
   corpus["fixture/valid.jsonl"] =
       R"({"schema":"agentforge.sensor.process_event","schema_version":"1.0","event_type":"process_exec",)"
@@ -309,6 +522,7 @@ Corpus generate() {
       R"("exit_code":0,"synthetic_workload_id":null,"workload":{"id":null,"resolution_method":"none"}})"
       "\n";
   corpus["fixture/malformed.jsonl"] = "{\"schema\":\n\n[1,2\n";
+  add_transport_seeds(corpus);
   return corpus;
 }
 
@@ -415,7 +629,7 @@ int run(std::span<char*> arguments) {
   const std::string_view mode = arguments[1];
   const std::filesystem::path root = arguments[2];
   const Corpus corpus = generate();
-  if (verify_raw_seeds(corpus) != 0) {
+  if (verify_raw_seeds(corpus) != 0 || verify_transport_seeds(corpus) != 0) {
     return 1;
   }
   if (mode == "--write") {
