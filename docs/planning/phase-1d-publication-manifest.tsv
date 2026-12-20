@@ -273,7 +273,7 @@ docs/planning/phase-1d-readiness.md	include, public version (D2 line in section 
 docs/planning/research-traceability.md	include, identical	include, identical	included, public version (P9)
 docs/planning/roadmap.md	include, identical	include, identical	included, public version (P9)
 docs/planning/windows-compatibility-assessment.md	include, identical	include, identical	included, identical to the private original
-docs/security/repository-visibility-exception.md	(not in the proposal)	(not in the proposal)	included, changed in P10 (DEC-1D-87, DEC-1D-88); not changed on the original branch
+docs/security/repository-visibility-exception.md	(not in the proposal)	(not in the proposal)	included, changed in P10 and in the records of 2026-12-20 (DEC-1D-87, DEC-1D-88, DEC-1D-92); not changed on the original branch
 docs/security/threat-model.md	include, identical	include, identical	included, identical to the private original
 docs/traceability/matrix.md	include, public version (evidence links to private raw files as plain references (option A))	include, public version (evidence links to private raw files as plain references (option A))	included, identical to the private original
 native/forge-sensor/collector/CMakeLists.txt	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
@@ -299,11 +299,11 @@ native/forge-sensor/spool/audit/tests/spool_audit_crosscheck.py	include, identic
 native/forge-sensor/spool/audit/tests/spool_audit_fixture.hpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
 native/forge-sensor/spool/audit/tests/spool_audit_fixture_main.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
 native/forge-sensor/spool/audit/tests/spool_audit_test.cpp	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
-native/forge-sensor/tests/lab/capacity-lib.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+native/forge-sensor/tests/lab/capacity-lib.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, changed: SC2119 call site (DEC-1D-92)
 native/forge-sensor/tests/lab/decimal.jq	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
 native/forge-sensor/tests/lab/delivery-check-crashed.jq	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
 native/forge-sensor/tests/lab/delivery-check.jq	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
-native/forge-sensor/tests/lab/delivery-health.test.sh	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
+native/forge-sensor/tests/lab/delivery-health.test.sh	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7) and SC2119 call site (DEC-1D-92)
 native/forge-sensor/tests/lab/delivery-lib.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
 native/forge-sensor/tests/lab/delivery-lib.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
 native/forge-sensor/tests/lab/delivery-sessions.jq	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
@@ -323,9 +323,9 @@ packages/contracts/transport/sensor-transport-v1.md	include, identical	include, 
 prompts/01e-extended-file-network-telemetry.md	include, identical	include, identical	included, identical to the private original
 prompts/PHASE-INDEX.md	include, identical	include, identical	included, identical to the private original
 scripts/testing/check-ctest-skips.py	(not in the proposal)	(not in the proposal)	included, new (P7)
-scripts/testing/check-ctest-skips.test.sh	(not in the proposal)	(not in the proposal)	included, new (P7)
+scripts/testing/check-ctest-skips.test.sh	(not in the proposal)	(not in the proposal)	included, new (P7); SC2119 call sites (DEC-1D-92)
 scripts/testing/run-with-ledger.sh	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
 scripts/testing/scenario-ledger.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
-scripts/testing/scenario-ledger.test.sh	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7)
-scripts/tests/probe-ebpf-features.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
-scripts/tests/verify-ebpf-env.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, identical to the private original
+scripts/testing/scenario-ledger.test.sh	include, changed (test gating, section 6)	include, changed (test gating, section 6)	included, changed: test gating (P7) and SC2119 call site (DEC-1D-92)
+scripts/tests/probe-ebpf-features.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, changed: SC2119 call site (DEC-1D-92)
+scripts/tests/verify-ebpf-env.test.sh	include, identical to fc23fa2	include, identical to fc23fa2	included, changed: SC2119 call site (DEC-1D-92)

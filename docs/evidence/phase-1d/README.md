@@ -2,7 +2,7 @@
 
 This file records what was actually run for Phase 1D, where it ran and what it returned. Every number is copied from real command output or from the saved run artifacts. Result categories are kept apart as [linux-validation.md section 11.5](../../operations/linux-validation.md#115-result-categories-reported-separately) requires (portable and mock tests; Linux compile-only; live lab runs; owner demonstration), with the labels PASS, FAIL, BLOCKED, NOT RUN and NOT APPLICABLE. Live results hold for one kernel and architecture only: Ubuntu 24.04.5, `aarch64`, `6.8.0-155-generic`. Nothing here claims x86-64 live support.
 
-Sections are added as Phase 1D work is run. Sections 1 and 2 record the capacity sweeps, sections 3 to 9 the lab, portable, CI and build-equivalence checks before the live runs, sections 10 to 16 the six live runs with delivery at `a5898c1` (2026-12-17 and 2026-12-18), section 17 the pre-merge engineering after them: the corrected harness, scenario C1 and the revalidation of the six runs' preserved evidence, and section 18 the final engineering candidate before the targeted restart run, with its non-root lab validation, section 19 the targeted `restart --delivery` live run at `fc23fa2` (2026-12-19), and section 20 the clean publication candidate built from `a5898c1`, with its equivalence checks. The six runs are functional validation; none of them is performance or capacity acceptance.
+Sections are added as Phase 1D work is run. Sections 1 and 2 record the capacity sweeps, sections 3 to 9 the lab, portable, CI and build-equivalence checks before the live runs, sections 10 to 16 the six live runs with delivery at `a5898c1` (2026-12-17 and 2026-12-18), section 17 the pre-merge engineering after them: the corrected harness, scenario C1 and the revalidation of the six runs' preserved evidence, and section 18 the final engineering candidate before the targeted restart run, with its non-root lab validation, section 19 the targeted `restart --delivery` live run at `fc23fa2` (2026-12-19), section 20 the clean publication candidate built from `a5898c1`, with its equivalence checks, and section 21 its publication as `3b531c8`, CI run 50598207631, the ShellCheck correction and the lab's recovery (2026-12-20). The six runs are functional validation; none of them is performance or capacity acceptance.
 
 > **Scope of the public copy (DEC-1D-74, DEC-1D-78, option A).** The raw records of the seven Phase 1D delivery runs (sections 10 to 16 and 19) are private: their event, lifecycle and health streams, summaries, receiver files, manifests, run configurations and loader logs are kept outside this repository, on the Mac and in the lab. Published here are the reviewed engineering summaries: the harness verdicts (`check.txt`, `delivery-check.txt`, `run-summary.txt`), the independent checkers and their outputs, the revalidation outputs, the facts files and the build and check records, with the SHA-256 digests of the private originals in each run's `SHA256SUMS.lab-originals`. Two kinds of digest are withheld there: those of the seven run configuration files (`delivery/collector.json`), and those of the two original `env.txt` files of the check directories, which with the published derivation would confirm a guessed home directory. A file name in these sections that is not in the repository names a private original.
 >
@@ -1889,7 +1889,7 @@ It does not show:
 
 ## 20. The clean publication candidate `publish/phase-1d` (2026-12-19)
 
-**Status:** built locally from `a5898c1` under DEC-1D-78 to DEC-1D-80 and **not pushed**. Source-equivalent to `fc23fa2` outside the test gating. Mac checks PASS in both modes. In the lab, the comparison with `fc23fa2`'s recorded build FAILED for an environmental reason, found and analysed below. Under one toolchain the candidate builds byte-identically to `fc23fa2`. The lab tests of the candidate at `5706e65` PASS in both modes, in a separate clone and build directory, with the recorded build untouched (section 20.8). CI: NOT RUN.
+**Status:** built locally from `a5898c1` under DEC-1D-78 to DEC-1D-80 and **not pushed** when this section was written; published as `3b531c8` on 2026-12-20 (section 21). Source-equivalent to `fc23fa2` outside the test gating. Mac checks PASS in both modes. In the lab, the comparison with `fc23fa2`'s recorded build FAILED for an environmental reason, found and analysed below. Under one toolchain the candidate builds byte-identically to `fc23fa2`. The lab tests of the candidate at `5706e65` PASS in both modes, in a separate clone and build directory, with the recorded build untouched (section 20.8). CI: NOT RUN when this section was written; run 50598207631 on `3b531c8`, 12 of 13 (section 21).
 
 ### 20.1 The candidate
 
@@ -2007,3 +2007,89 @@ Non-root, over BatchMode SSH, one build job, the vcpkg environment of every lab 
   - the three digest lists, the in-place one marked as discarded;
   - `comment-sections.txt`, `evidence-store.txt` and `SHA256SUMS`.
 - The build logs stay in the lab: they name the lab user's home path. The four build directories of this check are kept in the lab for Daniel to remove.
+
+## 21. Publication of `3b531c8`, CI run 50598207631 and the ShellCheck correction (2026-12-20)
+
+**Status:** `3b531c8` published; CI 12 of 13 on it, FAIL at one ShellCheck step. The correction `8c5e687` and this records commit PASS every local check below; their push and CI run are **NOT RUN** when this section is written (DEC-1D-92).
+
+### 21.1 Publication of `3b531c8`
+
+| Step | Result |
+| --- | --- |
+| Checks immediately before the push | Remote `https://github.com/officialjwise/AgentForge.git`, public; HEAD `3b531c820d39b21a02ee38bda5689324d43d51cf`; index and working tree clean; remote branch at `a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd`, a fast-forward ancestor; pre-push hook active (`core.hooksPath` unset), passing the candidate and refusing the private original; 0 of the 30 private commits reachable; gitleaks over `a5898c1..3b531c8`, no finding; gitleaks over the exact tracked tree (`git archive`), one finding, the synthetic demonstration token at `native/forge-sensor/tests/lab/prepare-file-net-demo.sh:131`, unchanged since `a5898c1` |
+| Manifest | 330 rows, no duplicate path: 178 included, equal to the 178 files changed since `a5898c1`, and 152 excluded; 0 of 22 withheld or original digests in any blob reachable from the candidate |
+| Push, 2026-12-20, about 07:47 UTC | `git push origin 3b531c820d39b21a02ee38bda5689324d43d51cf:refs/heads/feat/forgesensor-transport-spool`: `a5898c1..3b531c8`, exit 0. No force, no other reference |
+| After the push | Remote branch and PR #17 `headRefOid` at `3b531c8`; PR draft, open; 0 of the 30 private commits reachable from the pushed branch; no private reference on the remote |
+| Untracked and ignored files | A full working-directory scan reports 25 findings, none tracked or published: 7 copies of the same demonstration token in ignored agent worktrees, 17 per-build Next.js preview and server-action keys in ignored `apps/website/.next` output, and the tracked fixture. Kept local; values not printed |
+
+### 21.2 CI run 50598207631
+
+[Run 50598207631](https://github.com/officialjwise/AgentForge/actions/runs/50598207631): event `pull_request`, head `3b531c8`, tested merge ref `4c74334` (`main` `c69104f` merged with `3b531c8`), whose tree `12162d7` equals the candidate's. Created 07:47:22 UTC, finished 08:15:52 UTC: 28.5 minutes wall clock, 75.4 job-minutes. No other workflow ran.
+
+| Job | Result | Minutes |
+| --- | --- | --- |
+| Native format (clang-format 18) | success | 0.2 |
+| Native lint (clang-tidy 18) | success | 28.4 |
+| Native Linux (gcc-13), CTest 863 | success | 5.2 |
+| Native Linux (clang-18), CTest 863 | success | 5.0 |
+| Native sanitizers (asan), CTest 863 | success | 4.7 |
+| Native sanitizers (tsan), CTest 861 | success | 4.5 |
+| Native fuzz smoke, CTest 863 | success | 11.1 |
+| Native eBPF compile (x86-64, compile-only), CTest 873 | success | 5.3 |
+| Native benchmarks | success | 5.6 |
+| Website and tokens | success | 4.4 |
+| License inventory | success | 0.5 |
+| Secret scan | success | 0.1 |
+| Verify-eBPF-env script | **failure** | 0.3 |
+
+In each of the six CTest jobs, `check-ctest-skips.py` reports PASS (public): exactly `forge_sensor_lab_revalidate_preserved_runs_test` and `forge_sensor_lab_delivery_health_run5_test` skipped, each with its reason line, and both public counterparts passed.
+
+### 21.3 Cause of the failure
+
+The job's ShellCheck step exited 1. The runner's ShellCheck 0.9.0 reports SC2119 (info) at seven calls of `ledger_failed` without an argument: `scripts/tests/verify-ebpf-env.test.sh:65`, `scripts/tests/probe-ebpf-features.test.sh:50`, `native/forge-sensor/tests/lab/capacity-lib.test.sh:37`, `native/forge-sensor/tests/lab/delivery-health.test.sh:91`, `scripts/testing/check-ctest-skips.test.sh:39` and `:74`, and `scripts/testing/scenario-ledger.test.sh:45`. The calls come from the scenario ledger (`4d6c62c`, the replay of `df407ff`) and the gating test (`75e413f`); none had run in CI before, as `fc23fa2` was never pushed. `ledger_failed` takes an optional count (`${1:-1}`), so the calls were correct; the finding is a lint rule, not a test failure. The Mac's ShellCheck 0.12.0 does not report SC2119, even when enabled with `-i SC2119`, so the local checks did not find it (DC-VAL-002). The job's later steps, the ledger-wrapped script tests and the CI runner preflight, did not run.
+
+### 21.4 Correction `8c5e687` and its local validation (Mac)
+
+`8c5e687` changes the seven lines to `ledger_failed 1`: six files, 7 insertions and 7 deletions, nothing else. The function, its optional argument and its self-test of the default (the `failed-outside` scenario of `scenario-ledger.test.sh`, a generated script that calls `ledger_failed` without an argument) are unchanged. No SC2119 suppression, ShellCheck disable or severity change.
+
+| Check | Result |
+| --- | --- |
+| ShellCheck 0.9.0 image | `docker.io/koalaman/shellcheck:v0.9.0`, published by the ShellCheck project (maintainer label: Vidar Holen), digest `sha256:f35e8987b02760d4e76fc99a68ad5c42cc10bb32f3dd2143a3cf92f1e5446a45`, linux/arm64, created 2022-12-13; `--version` reports 0.9.0 |
+| Container | `--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534`, one read-only mount of a `git archive` of the CI's script paths at the commit under test; no Docker socket, credential, SSH key, private evidence or recovery mount |
+| 0.9.0, the CI's command and 26 files, at `3b531c8` | Exit 1: exactly the seven SC2119 findings of the runner log |
+| 0.9.0, the same files at `8c5e687` | Exit 0, no finding |
+| 0.12.0 (Homebrew), both commits | Exit 0 |
+| The job's four script tests through `run-with-ledger.sh`, with the CI's scenario lists, `/bin/bash` 3.2 | All pass: `verify-ebpf-env.test.sh` 10 of 10 scenarios, `probe-ebpf-features.test.sh` 2 of 2, `capacity-lib.test.sh` 9 of 9, `delivery-health.test.sh` 4 of 4 |
+| `scenario-ledger.test.sh` through the wrapper, without and with the source directory argument | 18 of 18 scenarios, including the negative cases (skipped, duplicated, early exit, undeclared, out of order, nested, failed checks, failed outside, non-zero status, clobbered trap) |
+| `check-ctest-skips.test.sh` through the wrapper | 3 of 3 scenarios (public, private, unreadable) |
+| CTest, `build/dev`, the six affected registered tests, public mode | 4 passed, the 2 approved skips; `check-ctest-skips.py` PASS (public) |
+| The same, strict private mode with the store's `lab-runs` directory | 6 of 6; `check-ctest-skips.py --private-evidence` PASS. A first attempt with the store's parent directory failed both private tests, as it must: the tests fail closed on a wrong path |
+
+Bash 5 runs of the scripts are left to CI's Linux jobs. No sensor, receiver, build or CI configuration changed, so no new live run is required (DEC-1D-94).
+
+### 21.5 Not run
+
+- The push of `8c5e687` and this records commit, and CI on that head: **NOT RUN** when this section is written; authorized under DEC-1D-92.
+- The acceptance items: pending 13 of 13 on the corrected head and Daniel's acceptance (DEC-1D-90).
+
+### 21.6 Lab recovery (`agentforge-lab`, non-root)
+
+The VM stopped unexpectedly on 2026-12-19 at 19:43:30 UTC, after the candidate tests of section 20.8 had finished (19:42:22) and their results had been read. VirtualBox's log shows `VBoxHeadless: Caught signal: Terminated: 15`, then a power-off: the stop came from outside the guest, with no guest shutdown. The sender of the signal is not known. Under the owner's authorization the VM was started headless on 2026-12-20 at about 07:44 UTC, after checking that it was not running.
+
+| Check | Result |
+| --- | --- |
+| Guest | SSH after 10 s; boot ID `1add4789-bc83-4902-bd80-c8d7e042c82b`; kernel `6.8.0-155-generic`, `aarch64`; BTF sha256 `4857c5b697efe8a7b4b32a82a73ad35c7b51ab2b3d3a49a41144cd5308e19f7c`, unchanged; 1.7 GiB available memory; 6.6 GB free disk (76% used); no failed systemd unit |
+| Filesystems | Root ext4 mounted cleanly, no error or I/O message. The EFI partition (`/dev/sda1`, FAT, 11 files): the guest's boot-time `systemd-fsck` removed its dirty bit and reported a one-byte boot-sector/backup difference (offset 65, `01/00`), not fixed. No repair by Claude; maintenance item DC-VAL-003 |
+| Packages | No change since the upgrade of 2026-12-19. The deferred `apt-daily-upgrade` ran at 08:10 UTC: "No packages found that can be upgraded unattended" |
+| Reference build `build/linux-integration` | 37 of 37 digests identical to `linux-integration-fc23fa2.sha256` (whose own sha256 `3b0374408dd3867e8baf0185af3de4ec252df447d01ca8b87cb4e1ee67b9155e` matches the copy in this repository); checkout `fc23fa2`, clean, `git fsck` exit 0 |
+| Fresh `fc23fa2` and `da0c3bd` builds | Each identical to its recorded list |
+| Candidate clone `~/src/AgentForge-candidate-5706e65` | At `5706e65`, clean; its build 37 of 37 identical to its recorded list. `git fsck` reports one dangling commit, `9d5cc0e` (2026-12-08), inherited from the reference repository, where it also exists |
+| Private store | Each of the seven live runs verifies against its own `SHA256SUMS.lab-originals` (180 files, all OK); 9 loader logs; all 998 files identical to the Mac copy |
+| Candidate validation output of section 20.8 | 22 files, copied to the Mac's private store with SHA-256 checked at the source, after transfer and at the source again; outside this repository. Its JUnit reports pass `check-ctest-skips.py` in both modes |
+| Sizes | Reference 1.3G; `control1-failed-configure` 67M; `da0c3bd-newtoolchain` 1.3G; the two fresh builds 1.3G each; candidate clone 1.6G; candidate output 2.0M. Nothing deleted |
+
+No observable corruption, missing evidence or unexpected modification. The VM is left running.
+
+### 21.7 Files
+
+None added to this repository. The lab logs and JUnit reports are private, on the Mac and in the lab.

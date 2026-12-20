@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | For | Daniel's pre-merge review (DEC-1D-59), and later his explicit merge authorization (DEC-1D-24) |
-| Date | 2026-12-19, revised after P10, committed locally and not pushed (DEC-1D-86 to DEC-1D-91). Before that, after the clean candidate's local build and checks (DEC-1D-78 to DEC-1D-85). Earlier the same day: after the targeted live run and DEC-1D-72 to DEC-1D-77. Earlier revisions: 2026-12-18, after DEC-1D-61 to DEC-1D-71 and the non-root lab validation; 2026-12-18 at `8f12c3a`; 2026-12-17, before the live runs |
-| Pull request | [PR #17](https://github.com/officialjwise/AgentForge/pull/17), `feat/forgesensor-transport-spool` into `main`, draft, **not merged**. Its pushed head is `a5898c1` |
+| Date | 2026-12-20, revised after the publication of `3b531c8`, CI run 50598207631 and the ShellCheck correction (DEC-1D-92 to DEC-1D-95). Before that: 2026-12-19, after P10, committed locally and not pushed (DEC-1D-86 to DEC-1D-91). Before that, after the clean candidate's local build and checks (DEC-1D-78 to DEC-1D-85). Earlier the same day: after the targeted live run and DEC-1D-72 to DEC-1D-77. Earlier revisions: 2026-12-18, after DEC-1D-61 to DEC-1D-71 and the non-root lab validation; 2026-12-18 at `8f12c3a`; 2026-12-17, before the live runs |
+| Pull request | [PR #17](https://github.com/officialjwise/AgentForge/pull/17), `feat/forgesensor-transport-spool` into `main`, draft, **not merged**. Its pushed head was `a5898c1` until 2026-12-20, then `3b531c8` (evidence section 21) |
 | Live-run commit | `a5898c1176852c2d174f8ea4e71c6a61b8ebb0bd`: all six live runs, CI 13 of 13 (run 50112913433), lab build byte-identical to the tested `f26a472` (evidence section 9) |
 | Merge candidate | Final engineering candidate `fc23fa2` (`fc23fa2a3727a17ab4ca616042dc261bac11b74c`) and the documentation and evidence commits after it. **Not pushed**: no CI has run on it. Built and tested in the lab without privileges (evidence section 18.6). The targeted live run that DEC-1D-62 requires **passed and is accepted within its scope** (DEC-1D-72, evidence section 19). The 28 local commits are not pushed as they stand: a clean candidate on `a5898c1` is proposed ([publication strategy](phase-1d-publication-strategy.md), DEC-1D-75). **Publication candidate:** `publish/phase-1d` on `a5898c1`, code head `da0c3bd`, built locally and not pushed (evidence section 20) |
 | Phase | 1D, ForgeSensor workload attribution, transport, encrypted spool and health. Not complete. 1D-P, 1E and Phase 2 not started; no cloud resource created |
@@ -276,8 +276,8 @@ Threat model 1.2, section 10F, holds the full list (D-01 to D-12).
    - Mac checks in both modes and the reachability checks: done;
    - the 37 lab artifacts byte-identical to the recorded build: **not achievable** after the lab's toolchain upgrade. Equivalence is shown under one toolchain instead (evidence section 20.3), approved within its scope (DEC-1D-86);
    - the lab tests of the candidate at `5706e65`: PASS in both modes (evidence section 20.8).
-3. **Push authorization.** The repository stays public (DEC-1D-73), so a push publishes. P10, with the visibility-exception rows, is committed locally; the push row stays Pending until the push (DEC-1D-88). Before the push: gitleaks over the range, the blob scan and the reachability checks, on the final head.
-4. **CI.** All 13 jobs must pass on the exact pushed head, with the skip-set check.
+3. **Push authorization.** The repository stays public (DEC-1D-73), so a push publishes. P10, with the visibility-exception rows, is committed locally; the push row stays Pending until the push (DEC-1D-88). Before the push: gitleaks over the range, the blob scan and the reachability checks, on the final head. **2026-12-20:** `3b531c8` pushed after those checks; the correction `8c5e687` and its records commit are authorized for one more push (DEC-1D-92), not yet performed when this is written.
+4. **CI.** All 13 jobs must pass on the exact pushed head, with the skip-set check. On `3b531c8`, run 50598207631: 12 of 13, the Verify-eBPF-env job failing at ShellCheck 0.9.0's SC2119 (evidence section 21.3); the six CTest jobs pass with exactly the two approved skips. Open: 13 of 13 on the corrected head.
 5. **Acceptance** after CI: section 16.
 6. **Merge authorization** (DEC-1D-24).
 
@@ -307,7 +307,7 @@ Nothing is provisioned or accessed.
 1. **Approve the exact rule 2 text** and its log row ([strategy](phase-1d-publication-strategy.md), section 16.7), or name changes. **Decided 2026-12-19:** approved with amendments (a) and (b) (DEC-1D-87); P10 committed locally (DEC-1D-88).
 2. **Decide the lab revalidation** after the toolchain change (evidence section 20.5): the proposed minimum (CTest of the candidate's fresh build in both modes, non-root), or the alternative. **Done 2026-12-19:** the minimum ran and passes (evidence section 20.8); the equivalence assessment is approved within its scope (DEC-1D-86).
 3. **The lab's unattended upgrades:** keep them, or turn them off yourself (it needs `sudo`). **Decided 2026-12-19:** they stay enabled; toolchain reproducibility becomes a 1D-P requirement (DEC-1D-89).
-4. **Authorize the push, or not:** the fast-forward of the reviewed P10 head to `feat/forgesensor-transport-spool`. Pending (DEC-1D-91).
+4. **Authorize the push, or not:** the fast-forward of the reviewed P10 head to `feat/forgesensor-transport-spool`. **Done 2026-12-20:** `3b531c8` pushed; the correction's push authorized (DEC-1D-92).
 5. **Confirm or change the proposed dispositions** of section 8, in particular those marked "Proposed":
    - DC-SEN-027 at the Phase 1 gate;
    - the configuration defaults;
