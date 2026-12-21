@@ -995,7 +995,12 @@ Result<std::uint32_t> Spool::close_episode() {
   // The file may still hold the episode's range as pending: rewrite it without (the marker now
   // records it) or with it as a closed entry.
   if (ledger_changed || ledger_holds_pending_ || ledger_dirty_) {
-    persist_ledger(false);
+    // When no marker recorded the range, the ledger is now its only record.
+    if (ledger_changed) {
+      persist_ledger_retrying(false);
+    } else {
+      persist_ledger(false);
+    }
   }
   if (failure) {
     return Result<std::uint32_t>::failure(*failure);
@@ -1066,6 +1071,13 @@ Result<void> Spool::load_ledger() {
   ledger_ = std::move(entries);
   note_ledger_size();
   return Result<void>::success();
+}
+
+void Spool::persist_ledger_retrying(bool with_pending) {
+  persist_ledger(with_pending);
+  if (ledger_dirty_) {
+    persist_ledger(with_pending);
+  }
 }
 
 void Spool::persist_ledger(bool with_pending) {
@@ -1299,10 +1311,12 @@ Result<AppendResult> Spool::drop(const BatchInput& batch) {
       kMaxCount, std::uint64_t{episode_.pending_events} + batch.event_count));
   episode_.last_sequence = batch.last_sequence;
   // P-1: the unmarked range is written to the ledger at most once per interval, so a crash loses
-  // only the drops since the last write (still visible at the receiver as a gap).
+  // the drops since the last write. They leave a gap at the receiver only if later batches of the
+  // same stream are delivered; after a crash the stream ends and they leave no trace (L12). A
+  // failed write is retried once at once (C1).
   const auto now = std::chrono::steady_clock::now();
   if (!last_ledger_write_ || now - *last_ledger_write_ >= kLedgerInterval) {
-    persist_ledger(true);
+    persist_ledger_retrying(true);
   }
   return Result<AppendResult>::success(result);
 }

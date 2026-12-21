@@ -8,6 +8,9 @@
 //   - when a closing marker cannot be written, the episode's range becomes an entry;
 //   - a failed write is counted in loss_ledger_write_failures and retried on the next append or
 //     flush, and the entries stay in memory;
+//   - C1 (DEC-1D-123): when the ledger is to become the only record of a range (a drop without an
+//     opening marker, a closing marker that cannot be written), a failed write is retried once
+//     at once, and each failed attempt is counted;
 //   - the file is written atomically (FORMAT.md, "every small file ... is written atomically":
 //     a temporary file, fsync, close, rename, fsync of the directory), and a temporary file left
 //     by a crash is removed at open.
@@ -206,9 +209,9 @@ TEST_F(LedgerFault, L0_SuccessfulWriteIsAtomicAndReplaysTheExactRange) {
 }
 
 // L1 with L6, L7, L8 and L9: a transient failure at each of the five operations of the write.
-// It is counted once, the earlier durable ledger is unchanged (L9) unless the rename already made
-// the new file visible (L8), the next append repeats all five operations, and a restart replays
-// every range exactly.
+// It is counted once. Under C1 the same drop repeats all five operations at once, and that write
+// succeeds, so the range is durable before the drop returns: a failed sync (L6), rename (L7) or
+// directory sync (L8) never counts as persisted, and a restart replays every range exactly.
 class LedgerTransientFailure : public LedgerFault,
                                public ::testing::WithParamInterface<std::size_t> {};
 
@@ -227,26 +230,17 @@ TEST_P(LedgerTransientFailure, IsCountedRetriedAndNeverLosesARange) {
     const std::size_t before = fs().mutating_operations();
     fs().fail_once(before + step);
     first = drop(*spool, 3);
-    EXPECT_EQ(spool->usage().loss_ledger_write_failures, 1U);
+    EXPECT_EQ(spool->usage().loss_ledger_write_failures, 1U) << "the failed attempt is counted";
     EXPECT_EQ(spool->usage().dropped_batches, 1U);
-    if (step < kRename) {
-      // L6 (sync) and earlier: no rename happened, so the target is the earlier durable file.
-      EXPECT_EQ(fs().contents(ledger_path()), durable_before) << "L9: step " << step;
-    } else if (step == kRename) {
-      // L7: the target is unchanged and the temporary file is left behind.
-      EXPECT_EQ(fs().contents(ledger_path()), durable_before) << "L9: rename";
-      EXPECT_TRUE(fs().contents(temporary_path())) << "L7: the temporary file stays";
-    } else {
-      // L8: the rename is visible but not durable; the write still counts as failed.
-      EXPECT_NE(fs().contents(ledger_path()), durable_before);
-    }
+    // C1: the retry is a complete new atomic write, starting with a new create_file of the
+    // temporary file, inside the same drop.
+    EXPECT_GE(count_ledger_writes(fs(), before + step + 1), 1U) << "retried at once";
+    EXPECT_EQ(ledger_entries_on_disk(fs()), std::optional<std::size_t>{2})
+        << "the earlier entry and the open episode's range are on disk before the drop returns";
+    EXPECT_FALSE(fs().contents(temporary_path())) << "the retry left no temporary file";
 
-    // The next append retries: a new atomic write starts with a new create_file of the
-    // temporary file, and it succeeds.
-    const std::size_t retry_from = fs().mutating_operations();
     second = drop(*spool, 3);
-    EXPECT_GE(count_ledger_writes(fs(), retry_from), 1U) << "the next append retries";
-    EXPECT_EQ(spool->usage().loss_ledger_write_failures, 1U) << "the retry succeeded";
+    EXPECT_EQ(spool->usage().loss_ledger_write_failures, 1U) << "nothing failed again";
     ASSERT_TRUE(spool->close());
     EXPECT_EQ(spool->usage().loss_ledger_write_failures, 1U)
         << "the counter is cumulative within the run";
@@ -338,11 +332,13 @@ TEST_F(LedgerFault, L3_RecoveryPersistsEveryKeptEntry) {
   }
 }
 
-// L4 with L9 and L13: a failure at each operation, then a crash before any retry. The earlier
+// L4 with L9 and L13, after C1: a persistent failure from each operation, so that the write and
+// its immediate retry both fail (each counted), then a crash before any later retry. The earlier
 // durable ledger loads unchanged, byte for byte. After a failed sync_directory, keep_volatile may
 // show the new ledger instead, which holds more and never less. The range whose write failed is
-// absent, and the counter restarts at 0. This pins the silent window (decision preparation 14.1)
-// as known behaviour, not protection: the receiver's sequence gap is the only trace (L12).
+// absent, and the counter restarts at 0. This pins the silent window that C1 leaves (decision
+// preparation 14.1; the L4 analysis) as known behaviour, not protection: the receiver has no
+// trace of it (L12). C2 is to make it visible; the finding stays High and open (DEC-1D-123).
 struct CrashCase {
   std::size_t step;
   CrashMode mode;
@@ -365,11 +361,12 @@ TEST_P(LedgerCrashBeforeRetry, LoadsTheEarlierDurableLedger) {
   {
     auto spool = open();
     ASSERT_TRUE(spool);
-    fs().fail_once(fs().mutating_operations() + step);
+    fs().fail_from(fs().mutating_operations() + step);
     unwritten = drop(*spool, 3);
-    ASSERT_EQ(spool->usage().loss_ledger_write_failures, 1U);
+    ASSERT_EQ(spool->usage().loss_ledger_write_failures, 2U) << "the write and its retry";
   }
   fs().crash(mode);
+  fs().stop_failing();
   const bool new_file_may_survive = step == kSyncDirectory && mode == CrashMode::keep_volatile;
   if (!new_file_may_survive) {
     EXPECT_EQ(fs().contents(ledger_path()), durable_before) << "byte for byte";
@@ -411,9 +408,51 @@ INSTANTIATE_TEST_SUITE_P(EachOperationAndCrashMode, LedgerCrashBeforeRetry,
                                            CrashCase{kRename, CrashMode::keep_volatile},
                                            CrashCase{kSyncDirectory, CrashMode::keep_volatile}));
 
-// L5: a torn append of the temporary file, then a crash. Half the bytes are durable in the
-// temporary file; the rename never happened; at open the temporary file is removed, the earlier
-// ledger loads, and no torn content is accepted.
+// C1: a transient failure at each operation, then a crash before any later retry. The immediate
+// retry made the range durable, so it loads after the crash.
+class LedgerCrashAfterTransientFailure : public LedgerFault,
+                                         public ::testing::WithParamInterface<CrashCase> {};
+
+TEST_P(LedgerCrashAfterTransientFailure, TheRangeSurvives) {
+  const auto [step, mode] = GetParam();
+  const TestBatch earlier = make_durable_ledger();
+  TestBatch lost;
+  {
+    auto spool = open();
+    ASSERT_TRUE(spool);
+    fs().fail_once(fs().mutating_operations() + step);
+    lost = drop(*spool, 3);
+    ASSERT_EQ(spool->usage().loss_ledger_write_failures, 1U);
+  }
+  fs().crash(mode);
+  auto spool = open();
+  ASSERT_TRUE(spool);
+  EXPECT_FALSE(spool->usage().loss_ledger_reset);
+  const auto markers = replay_markers(*spool);
+  ASSERT_EQ(markers.size(), 2U);
+  EXPECT_EQ(markers[0].first, earlier.first);
+  EXPECT_EQ(markers[0].last, earlier.last);
+  EXPECT_EQ(markers[1].epoch, lost.stream_epoch);
+  EXPECT_EQ(markers[1].first, lost.first);
+  EXPECT_EQ(markers[1].last, lost.last);
+}
+
+INSTANTIATE_TEST_SUITE_P(EachOperationAndCrashMode, LedgerCrashAfterTransientFailure,
+                         ::testing::Values(CrashCase{kCreate, CrashMode::lose_volatile},
+                                           CrashCase{kAppend, CrashMode::lose_volatile},
+                                           CrashCase{kSync, CrashMode::lose_volatile},
+                                           CrashCase{kRename, CrashMode::lose_volatile},
+                                           CrashCase{kSyncDirectory, CrashMode::lose_volatile},
+                                           CrashCase{kCreate, CrashMode::keep_volatile},
+                                           CrashCase{kAppend, CrashMode::keep_volatile},
+                                           CrashCase{kSync, CrashMode::keep_volatile},
+                                           CrashCase{kRename, CrashMode::keep_volatile},
+                                           CrashCase{kSyncDirectory, CrashMode::keep_volatile}));
+
+// L5: a torn append of the temporary file, then a crash. The failure persists, so C1's immediate
+// retry fails too and leaves the torn file. Half the bytes are durable in the temporary file; the
+// rename never happened; at open the temporary file is removed, the earlier ledger loads, and no
+// torn content is accepted.
 TEST_F(LedgerFault, L5_TornTemporaryAppendIsDiscardedAtOpen) {
   make_durable_ledger();
   const auto durable_before = fs().contents(ledger_path());
@@ -421,11 +460,12 @@ TEST_F(LedgerFault, L5_TornTemporaryAppendIsDiscardedAtOpen) {
   {
     auto spool = open();
     ASSERT_TRUE(spool);
-    fs().fail_once(fs().mutating_operations() + kAppend, /*torn_append=*/true);
+    fs().fail_from(fs().mutating_operations() + kAppend, /*torn_append=*/true);
     drop(*spool, 3);
-    ASSERT_EQ(spool->usage().loss_ledger_write_failures, 1U);
+    ASSERT_EQ(spool->usage().loss_ledger_write_failures, 2U);
   }
   fs().crash(CrashMode::keep_volatile);
+  fs().stop_failing();
   const auto torn = fs().contents(temporary_path());
   ASSERT_TRUE(torn) << "the torn temporary file survives the crash";
   EXPECT_GT(torn->size(), 0U);
@@ -444,13 +484,15 @@ TEST_F(LedgerFault, L5_TornTemporaryAppendIsDiscardedAtOpen) {
 TEST_F(LedgerFault, L10_FlushRetriesADirtyLedger) {
   auto spool = open();
   ASSERT_TRUE(spool);
-  fs().fail_once(fs().mutating_operations() + kCreate);
+  // A failure that outlasts C1's immediate retry, then clears: the ledger is dirty.
+  fs().fail_from(fs().mutating_operations() + kCreate);
   drop(*spool, 3);
-  ASSERT_EQ(spool->usage().loss_ledger_write_failures, 1U);
+  ASSERT_EQ(spool->usage().loss_ledger_write_failures, 2U);
+  fs().stop_failing();
   const std::size_t from = fs().mutating_operations();
   ASSERT_TRUE(spool->flush());
   EXPECT_GE(count_ledger_writes(fs(), from), 1U) << "flush retries";
-  EXPECT_EQ(spool->usage().loss_ledger_write_failures, 1U);
+  EXPECT_EQ(spool->usage().loss_ledger_write_failures, 2U);
   EXPECT_EQ(ledger_entries_on_disk(fs()), std::optional<std::size_t>{1});
 }
 
@@ -481,9 +523,11 @@ TEST_F(LedgerFault, L13_NoCleanStateWhileAWriteFailed) {
     options.budget_bytes = fill_until_full(fs, number);
     auto spool = open_spool(fs, options);
     ASSERT_TRUE(spool);
-    fs.fail_once(fs.mutating_operations() + step);
+    // A failure that outlasts C1's immediate retry, then clears.
+    fs.fail_from(fs.mutating_operations() + step);
     ASSERT_TRUE(spool->append(make_batch(++number, 32, 3).input()));
-    EXPECT_EQ(spool->usage().loss_ledger_write_failures, 1U) << "step " << step;
+    EXPECT_EQ(spool->usage().loss_ledger_write_failures, 2U) << "step " << step;
+    fs.stop_failing();
     const std::size_t from = fs.mutating_operations();
     ASSERT_TRUE(spool->flush());
     EXPECT_GE(count_ledger_writes(fs, from), 1U) << "step " << step << ": no skipped retry";

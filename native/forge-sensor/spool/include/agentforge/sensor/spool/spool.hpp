@@ -291,6 +291,10 @@ class Spool {
   /// Writes the ledger file: the closed entries, and the open episode's unmarked range when
   /// with_pending is set. A failure is counted and retried later, never returned.
   void persist_ledger(bool with_pending);
+  /// persist_ledger, retried once at once when it fails (C1, DEC-1D-123): for the writes after
+  /// which the ledger is the only record of a range, so that one transient fault does not leave the
+  /// range in memory alone until the next append or flush. Each failed attempt is counted.
+  void persist_ledger_retrying(bool with_pending);
   /// Moves the open episode's unmarked range into the ledger; false when the ledger is full.
   bool record_unmarked(const DropEpisode& episode);
   /// Writes ledger entries as markers while the two reserved marker slots stay free.

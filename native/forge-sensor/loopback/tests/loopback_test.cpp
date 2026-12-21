@@ -546,8 +546,9 @@ TEST_F(Loopback, SpoolLossArrivesAsAnExplicitLossBatchWithNoSilentGap) {
 //   so no closing marker exists yet and the loss ledger is the episode's only record;
 //   run 3 opens the spool again with room, which replays the ledger into loss markers, and
 //   delivers everything it holds.
-// The control and the faulted case differ only in one failed ledger write in run 2 (FORMAT.md
-// P-1: a failed write is retried on the next append or flush, and the crash comes first). One
+// The cases differ only in run 2's ledger write: no fault (the control); a transient fault, which
+// C1's immediate retry absorbs (DEC-1D-123); or a persistent one, which outlasts the retry, so the
+// crash comes before any later retry (FORMAT.md P-1). One
 // drop only: later drops within a second of the last ledger write are not written by design
 // (P-1) and are lost at a crash with or without a fault; that interval is tested by L10.
 class LoopbackSilentWindow : public Loopback {
@@ -559,9 +560,11 @@ class LoopbackSilentWindow : public Loopback {
     std::uint64_t last_dropped{0};
   };
 
-  // `fail_step` is the operation of the ledger's atomic write that fails once (0 create_file to
-  // 4 sync_directory), or nullopt for the control.
-  void run_three(std::optional<std::size_t> fail_step, Ranges& ranges) {
+  enum class Fault : std::uint8_t { none, transient, persistent };
+
+  // `fail_step` is the operation of the ledger's atomic write that fails (0 create_file to
+  // 4 sync_directory): once, or from there on until the crash.
+  void run_three(Fault fault, std::size_t fail_step, Ranges& ranges) {
     // 3072 bytes: small enough to fill with a few batches, large enough that the bytes it leaves
     // in use are themselves a valid budget (a segment, two marker slots and the reserve).
     ASSERT_NO_FATAL_FAILURE(open_memory_spool(3072));
@@ -581,8 +584,11 @@ class LoopbackSilentWindow : public Loopback {
     // Run 2's budget is what run 1 left in use, so it has no room for an opening marker (as in
     // the ledger fault tests' fixture).
     ASSERT_NO_FATAL_FAILURE(open_memory_spool(spool().usage().used_bytes));
-    if (fail_step.has_value()) {
-      memory_file_system().fail_once(memory_file_system().mutating_operations() + *fail_step);
+    const std::size_t at = memory_file_system().mutating_operations() + fail_step;
+    if (fault == Fault::transient) {
+      memory_file_system().fail_once(at);
+    } else if (fault == Fault::persistent) {
+      memory_file_system().fail_from(at);
     }
     const Batch dropped = next_batch();
     ASSERT_EQ(append(dropped).outcome, spool::AppendOutcome::dropped);
@@ -590,8 +596,16 @@ class LoopbackSilentWindow : public Loopback {
         << "precondition: no opening marker, so the ledger is the episode's only record";
     ranges.first_dropped = dropped.first;
     ranges.last_dropped = dropped.last;
-    ASSERT_EQ(spool().usage().loss_ledger_write_failures, fail_step.has_value() ? 1U : 0U);
+    // The write and, under C1, its immediate retry: each failed attempt is counted.
+    std::uint64_t failures = 0;
+    if (fault == Fault::transient) {
+      failures = 1;
+    } else if (fault == Fault::persistent) {
+      failures = 2;
+    }
+    ASSERT_EQ(spool().usage().loss_ledger_write_failures, failures);
     crash_memory_spool();
+    memory_file_system().stop_failing();
 
     ASSERT_NO_FATAL_FAILURE(open_memory_spool(std::uint64_t{64} * 1024));
     EXPECT_EQ(spool().usage().loss_ledger_write_failures, 0U)
@@ -604,7 +618,7 @@ class LoopbackSilentWindow : public Loopback {
 
 TEST_F(LoopbackSilentWindow, L12_ControlEveryDroppedRangeArrivesAsALossBatch) {
   Ranges ranges;
-  ASSERT_NO_FATAL_FAILURE(run_three(std::nullopt, ranges));
+  ASSERT_NO_FATAL_FAILURE(run_three(Fault::none, 0, ranges));
   EXPECT_EQ(highest_contiguous(), std::optional<std::uint64_t>{ranges.last_dropped})
       << "every number is delivered or covered by a delivered loss marker";
   const sender::SenderStatus status = sender().status();
@@ -616,9 +630,16 @@ TEST_F(LoopbackSilentWindow, L12_ControlEveryDroppedRangeArrivesAsALossBatch) {
 class LoopbackSilentWindowStep : public LoopbackSilentWindow,
                                  public ::testing::WithParamInterface<std::size_t> {};
 
-TEST_P(LoopbackSilentWindowStep, L12_TheRangeWhoseWriteFailedLeavesNoTraceAtTheReceiver) {
+TEST_P(LoopbackSilentWindowStep, L12_ATransientFaultIsRetriedAndTheRangeArrives) {
   Ranges ranges;
-  ASSERT_NO_FATAL_FAILURE(run_three(GetParam(), ranges));
+  ASSERT_NO_FATAL_FAILURE(run_three(Fault::transient, GetParam(), ranges));
+  EXPECT_EQ(highest_contiguous(), std::optional<std::uint64_t>{ranges.last_dropped})
+      << "C1: the retry made the range durable before the crash";
+}
+
+TEST_P(LoopbackSilentWindowStep, L12_APersistentFaultLeavesNoTraceAtTheReceiver) {
+  Ranges ranges;
+  ASSERT_NO_FATAL_FAILURE(run_three(Fault::persistent, GetParam(), ranges));
   ASSERT_EQ(ranges.first_dropped, ranges.recorded_last + 1);
   // Run 1's recorded drop arrives as a loss batch, as in the control. Run 2's range does not:
   // the receiver's coverage of the stream ends exactly where run 1's record ends.
