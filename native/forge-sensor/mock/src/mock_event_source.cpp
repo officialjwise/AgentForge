@@ -276,6 +276,9 @@ SourceCapabilities MockEventSource::capabilities() const {
     hook.detail = "injected start failure";
   } else if (started_.load(kRelaxed)) {
     hook.status = HookStatus::attached;
+    if (stopped_.load(kRelaxed)) {
+      hook.detach_reason = HookDetachReason::stop;  // health 1.4 (DEC-1D-122 D3)
+    }
   }
   return SourceCapabilities{{hook}};
 }

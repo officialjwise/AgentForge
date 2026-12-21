@@ -24,6 +24,7 @@
 #include "agentforge/sensor/clock.hpp"
 #include "agentforge/sensor/config.hpp"
 #include "agentforge/sensor/event_sink.hpp"
+#include "agentforge/sensor/health.hpp"
 #include "agentforge/sensor/health_reporter.hpp"
 #include "agentforge/sensor/mock/mock_event_source.hpp"
 #include "agentforge/sensor/normalizer.hpp"
@@ -394,8 +395,9 @@ void restore(MemoryFileSystem& file_system, const std::string& directory,
 // system, a pipeline over a fresh mock source. Each CollectorRun is one process lifetime.
 class CollectorRun {
  public:
-  CollectorRun(MemoryFileSystem& file_system, transport::Connector& connector)
-      : file_system_(file_system), connector_(connector) {}
+  CollectorRun(MemoryFileSystem& file_system, transport::Connector& connector,
+               std::optional<std::chrono::milliseconds> stop_drain = std::nullopt)
+      : file_system_(file_system), connector_(connector), stop_drain_(stop_drain) {}
 
   // False, with a test failure, when a part fails to open or start.
   bool start() {
@@ -417,6 +419,10 @@ class CollectorRun {
     if (!pipeline_options) {
       ADD_FAILURE() << "pipeline options: " << pipeline_options.error().message;
       return false;
+    }
+    if (stop_drain_.has_value()) {
+      // Health 1.4 (D4): the pipeline's stop() drains the delivery before the stopped record.
+      pipeline_options.value().stop_drain = runtime_->stop_drain_option(*stop_drain_);
     }
     auto source = mock::MockEventSource::from_fixture(harness::main_fixture());
     if (!source) {
@@ -467,10 +473,12 @@ class CollectorRun {
 
   [[nodiscard]] DeliveryRuntime& runtime() const { return *runtime_; }
   [[nodiscard]] SensorPipeline& pipeline() const { return *pipeline_; }
+  [[nodiscard]] std::vector<HealthSnapshot> reports() const { return reporter_.snapshots(); }
 
  private:
   MemoryFileSystem& file_system_;
   transport::Connector& connector_;
+  std::optional<std::chrono::milliseconds> stop_drain_;
   std::unique_ptr<FakeClock> clock_ = harness::fixture_clock();
   transport::RandomBatchIdSource ids_;
   transport::OpenSslRandomSource random_;
@@ -598,6 +606,70 @@ TEST_F(CollectorRuntimeTest, DeliversEveryNumberOfARunToTheReceiver) {
   EXPECT_FALSE(receiver_failed());
   EXPECT_EQ(held(stream), std::optional<std::uint64_t>(last))
       << "every sequence number from 1 to the last is durable at the receiver";
+}
+
+// Health 1.4 (DEC-1D-122 D4, DC-SEN-050): the stopped record follows the drain, so the last health
+// record shows what was delivered, and says how the drain ended; no other record carries it.
+TEST_F(CollectorRuntimeTest, TheStoppedRecordFollowsTheDrainAndCarriesItsOutcome) {
+  start_receiver();
+  CollectorRun run(collector_files(), connector(), kWait);
+  ASSERT_TRUE(run.start());
+  const auto [stream, last] = run.finish_source();
+  ASSERT_GT(last, 0U);
+  const auto reports = run.reports();
+  ASSERT_GE(reports.size(), 2U);
+  const HealthSnapshot& stopped = reports.back();
+  ASSERT_EQ(stopped.state, HealthState::stopped);
+  ASSERT_TRUE(stopped.delivery.has_value());
+  ASSERT_TRUE(stopped.delivery->drain_outcome.has_value());
+  EXPECT_EQ(stopped.delivery->drain_outcome->result, DrainResult::drained);
+  EXPECT_EQ(stopped.delivery->drain_outcome->records_pending, 0U);
+  EXPECT_GT(stopped.delivery->drain_outcome->batches_acknowledged, 0U);
+  ASSERT_TRUE(stopped.spool.has_value());
+  EXPECT_EQ(stopped.spool->records, 0U) << "the stopped record describes the run after the drain";
+  EXPECT_EQ(stopped.delivery->batches_acked, stopped.delivery->drain_outcome->batches_acknowledged)
+      << "the drain published the sender's final counters before the stopped record";
+  for (std::size_t index = 0; index + 1 < reports.size(); ++index) {
+    if (reports[index].delivery.has_value()) {
+      EXPECT_FALSE(reports[index].delivery->drain_outcome.has_value()) << index;
+    }
+  }
+  EXPECT_NE(
+      to_json_line(stopped).find(R"("drain_outcome":{"result":"drained","records_pending":"0")"),
+      std::string::npos);
+  EXPECT_TRUE(run.runtime().drain(0ms)) << "nothing left for the collector's own drain";
+  run.close();
+  stop_receiver();
+  EXPECT_FALSE(receiver_failed());
+  EXPECT_EQ(held(stream), std::optional<std::uint64_t>(last));
+}
+
+TEST_F(CollectorRuntimeTest, ADrainWithoutAReceiverEndsReceiverUnavailableAndLosesNothing) {
+  network().refuse_connections(true);
+  CollectorRun run(collector_files(), connector(), 50ms);
+  ASSERT_TRUE(run.start());
+  const auto [stream, last] = run.finish_source();
+  ASSERT_GT(last, 0U);
+  const HealthSnapshot stopped = run.reports().back();
+  ASSERT_EQ(stopped.state, HealthState::stopped);
+  ASSERT_TRUE(stopped.delivery.has_value() && stopped.delivery->drain_outcome.has_value());
+  EXPECT_EQ(stopped.delivery->drain_outcome->result, DrainResult::receiver_unavailable);
+  EXPECT_GT(stopped.delivery->drain_outcome->records_pending, 0U) << "pending, not lost";
+  EXPECT_EQ(stopped.delivery->drain_outcome->batches_acknowledged, 0U);
+  EXPECT_EQ(stopped.loss.spool, std::optional<std::uint64_t>(0));
+  EXPECT_EQ(stopped.loss.transport, std::optional<std::uint64_t>(0));
+  run.close();
+}
+
+TEST_F(CollectorRuntimeTest, DrainOutcomeBeforePipelineOptionsIsNotConfigured) {
+  SystemClock clock(harness::boot(1));
+  Randomness randomness;
+  auto opened = DeliveryRuntime::open(collector_config(), {collector_files(), clock, randomness.ids,
+                                                           randomness.random, &connector()});
+  ASSERT_TRUE(opened.has_value()) << opened.error().message;
+  const DrainOutcome outcome = opened.value()->drain_outcome(0ms);
+  EXPECT_EQ(outcome, (DrainOutcome{DrainResult::not_configured, 0, 0}));
+  EXPECT_TRUE(opened.value()->close().has_value());
 }
 
 TEST_F(CollectorRuntimeTest, ARunWhileTheReceiverIsDownIsDeliveredByTheNextRun) {

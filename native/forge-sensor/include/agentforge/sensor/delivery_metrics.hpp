@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace agentforge::sensor {
@@ -15,6 +17,11 @@ struct SpoolUsage {
   std::uint64_t records{0};
   /// Age of the oldest stored record, or nullopt when the spool is empty.
   std::optional<std::uint64_t> oldest_record_age_ms;
+  /// Health 1.4 (C2, DEC-1D-123): true when the spool found at open the run marker of a previous
+  /// run that did not close it, or could not establish that the previous run closed it. False only
+  /// when the previous run is known to have closed it or there was none. Never a claim that no
+  /// loss occurred.
+  bool previous_run_unclean{false};
 
   friend bool operator==(const SpoolUsage&, const SpoolUsage&) = default;
 };
@@ -31,6 +38,30 @@ struct LatencySummary {
   friend bool operator==(const LatencySummary&, const LatencySummary&) = default;
 };
 
+/// The outcome of the delivery drain at stop (health 1.4 `delivery.drain_outcome`, DEC-1D-122 D4).
+/// Contract spelling in kDrainResultNames.
+///   drained               nothing was pending when the drain ended
+///   timeout               the drain deadline passed with records pending
+///   receiver_unavailable  the deadline passed with records pending and no session open
+///   not_configured        the sensor has no transport
+enum class DrainResult : std::uint8_t { drained, timeout, receiver_unavailable, not_configured };
+
+inline constexpr std::array<std::string_view, 4> kDrainResultNames{
+    "drained", "timeout", "receiver_unavailable", "not_configured"};
+
+[[nodiscard]] std::string_view to_string(DrainResult result) noexcept;
+
+struct DrainOutcome {
+  DrainResult result{DrainResult::not_configured};
+  /// Spool records not acknowledged when the drain ended (those in flight among them). Not lost: a
+  /// later run sends them.
+  std::uint64_t records_pending{0};
+  /// Batches acknowledged since the sender started, when the drain ended.
+  std::uint64_t batches_acknowledged{0};
+
+  friend bool operator==(const DrainOutcome&, const DrainOutcome&) = default;
+};
+
 /// Transport delivery counters (Phase 1D, health 1.3 `delivery`), cumulative since the sensor
 /// started.
 struct DeliveryMetrics {
@@ -44,6 +75,9 @@ struct DeliveryMetrics {
   LatencySummary ack_latency;
   /// Observation (event monotonic time) to acknowledgment.
   LatencySummary end_to_end_latency;
+  /// Health 1.4 (D4): set by the pipeline in the stopped record only, from
+  /// PipelineOptions::stop_drain; nullopt in every other record.
+  std::optional<DrainOutcome> drain_outcome;
 
   friend bool operator==(const DeliveryMetrics&, const DeliveryMetrics&) = default;
 };

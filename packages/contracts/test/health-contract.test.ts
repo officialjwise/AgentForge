@@ -16,7 +16,11 @@ import {
   HEALTH_V1_2_FIELDS,
   HEALTH_V1_3_FIELDS,
   HEALTH_V1_SCHEMA_FILE,
+  DRAIN_RESULTS,
+  HOOK_DETACH_REASONS,
+  HOOK_STATES,
   HOOK_STATUSES,
+  HOOK_V1_4_FIELDS,
   NETWORK_KERNEL_COUNTERS,
   NOT_OBSERVED,
   SENSOR_ARCHITECTURES,
@@ -246,8 +250,8 @@ describe("health fixture", () => {
     expect(fixture().source_kind).toBe("synthetic_fixture");
   });
 
-  it("is a 1.3 record whose non-kernel source reports the kernel parts as null", () => {
-    expect(fixture().schema_version).toBe("1.3");
+  it("is a 1.4 record whose non-kernel source reports the kernel parts as null", () => {
+    expect(fixture().schema_version).toBe("1.4");
     expect(fixture().kernel_counters).toBeNull();
     expect(fixture().kernel_groups).toBeNull();
     expect(fixture().coverage).toBeNull();
@@ -418,5 +422,170 @@ describe("health 1.3 additions", () => {
       "sequence_ns",
       "queue_push_ns",
     ]);
+  });
+});
+
+// Health 1.4 (DEC-1D-122 D3 to D5, DEC-1D-123 C2).
+function strip14(record: Record<string, unknown>): Record<string, unknown> {
+  for (const hook of record["hooks"] as Record<string, unknown>[]) {
+    for (const name of HOOK_V1_4_FIELDS) delete hook[name];
+  }
+  if (record["spool"]) delete (record["spool"] as Record<string, unknown>)["previous_run_unclean"];
+  if (record["delivery"]) delete (record["delivery"] as Record<string, unknown>)["drain_outcome"];
+  return record;
+}
+
+describe("health 1.4 additions", () => {
+  const compat = (name: string) =>
+    JSON.parse(
+      readFileSync(join(contractsDir, "fixtures", "sensor", "compat", name), "utf8"),
+    ) as Record<string, unknown>;
+
+  it("keeps the 1.4 fields optional, so that 1.3 records stay valid", () => {
+    const validate = compile();
+    for (const record of [fixture(), fileNetFixture()]) {
+      const old = strip14(record as unknown as Record<string, unknown>);
+      old["schema_version"] = "1.3";
+      expect(validate(old), JSON.stringify(validate.errors)).toBe(true);
+    }
+  });
+
+  it("accepts the preserved 1.3 records, which the 1.3 writer produced", () => {
+    const validate = compile();
+    for (const name of [
+      "health-1.3-degraded.synthetic.v1.json",
+      "health-1.3-file-net.synthetic.v1.json",
+    ]) {
+      const record = compat(name);
+      expect(record["schema_version"]).toBe("1.3");
+      expect(validate(record), `${name} ${JSON.stringify(validate.errors)}`).toBe(true);
+      // The 1.4 fixture is the 1.3 record plus the 1.4 members, nothing else changed.
+    }
+    const current = strip14(fixture() as unknown as Record<string, unknown>);
+    current["schema_version"] = "1.3";
+    expect(current).toEqual(compat("health-1.3-degraded.synthetic.v1.json"));
+    const fileNet = strip14(fileNetFixture() as unknown as Record<string, unknown>);
+    fileNet["schema_version"] = "1.3";
+    expect(fileNet).toEqual(compat("health-1.3-file-net.synthetic.v1.json"));
+  });
+
+  it("matches the TypeScript constants", () => {
+    const hook = at(schema, "properties", "hooks", "items", "properties");
+    expect(at(hook, "attachment_result")["enum"]).toEqual([...HOOK_STATUSES]);
+    expect(at(hook, "current_state")["enum"]).toEqual([...HOOK_STATES]);
+    expect(at(hook, "detach_reason")["enum"]).toEqual([...HOOK_DETACH_REASONS, null]);
+    const outcome = (
+      at(schema, "properties", "delivery", "properties", "drain_outcome")["anyOf"] as Record<
+        string,
+        unknown
+      >[]
+    )[1];
+    expect(at(outcome, "properties", "result")["enum"]).toEqual([...DRAIN_RESULTS]);
+  });
+
+  it("writes the four hook members on every hook, and they agree", () => {
+    for (const record of [fixture(), fileNetFixture()]) {
+      for (const hook of record.hooks) {
+        for (const name of HOOK_V1_4_FIELDS) expect(hook).toHaveProperty(name);
+        expect(hook.attachment_result).toBe(hook.status);
+        expect(hook.monitoring_active).toBe(hook.current_state === "active");
+      }
+    }
+  });
+
+  it("rejects unknown hook states and detach reasons", () => {
+    const validate = compile();
+    const base = {
+      name: "h",
+      status: "attached",
+      detail: "",
+      attachment_result: "attached",
+      current_state: "detached",
+      monitoring_active: false,
+      detach_reason: "stop",
+    };
+    expect(validate({ ...fixture(), hooks: [base] }), JSON.stringify(validate.errors)).toBe(true);
+    for (const change of [
+      { current_state: "paused" },
+      { detach_reason: "kill" },
+      { monitoring_active: "false" },
+      { attachment_result: "detached" },
+    ]) {
+      expect(
+        validate({ ...fixture(), hooks: [{ ...base, ...change }] }),
+        JSON.stringify(change),
+      ).toBe(false);
+    }
+  });
+
+  it("states the agreement of the hook members as an annotation, which the writer keeps", () => {
+    // Within major version 1 only annotations and optional properties may be added
+    // (docs/api/conventions.md section 4.4), so the rule is documented, not enforced, by the schema.
+    expect(String(at(schema, "properties", "hooks", "items")["$comment"])).toContain("agree");
+    const agree = (hook: Record<string, unknown>) =>
+      hook["current_state"] === "active"
+        ? hook["monitoring_active"] === true && hook["detach_reason"] === null
+        : hook["monitoring_active"] === false &&
+          (hook["current_state"] === "detached") === (hook["detach_reason"] !== null);
+    for (const record of [fixture(), fileNetFixture()]) {
+      for (const hook of record.hooks) {
+        expect(agree(hook as unknown as Record<string, unknown>), JSON.stringify(hook)).toBe(true);
+      }
+    }
+  });
+
+  it("accepts a drain outcome of every result and rejects malformed ones", () => {
+    const validate = compile();
+    const record = fixture();
+    for (const result of DRAIN_RESULTS) {
+      const outcome = { result, records_pending: "3", batches_acknowledged: "7" };
+      expect(
+        validate({
+          ...record,
+          state: "stopped",
+          delivery: { ...record.delivery, drain_outcome: outcome },
+        }),
+        result,
+      ).toBe(true);
+    }
+    const bad: unknown[] = [
+      { result: "lost", records_pending: "0", batches_acknowledged: "0" },
+      { result: "drained", records_pending: 0, batches_acknowledged: "0" },
+      { result: "drained", records_pending: "0" },
+      { result: "drained", records_pending: "0", batches_acknowledged: "0", extra: "1" },
+    ];
+    for (const outcome of bad) {
+      expect(
+        validate({ ...record, delivery: { ...record.delivery, drain_outcome: outcome } }),
+        JSON.stringify(outcome),
+      ).toBe(false);
+    }
+    expect(record.delivery?.drain_outcome).toBeNull();
+  });
+
+  it("carries previous_run_unclean as a boolean only", () => {
+    const validate = compile();
+    const record = fixture();
+    expect(record.spool?.previous_run_unclean).toBe(false);
+    expect(validate({ ...record, spool: { ...record.spool, previous_run_unclean: true } })).toBe(
+      true,
+    );
+    for (const value of ["true", 1, null]) {
+      expect(validate({ ...record, spool: { ...record.spool, previous_run_unclean: value } })).toBe(
+        false,
+      );
+    }
+  });
+
+  it("accepts a starting record whose only reason is transport_not_started (D5)", () => {
+    const validate = compile();
+    expect(
+      validate({
+        ...fixture(),
+        state: "starting",
+        degraded_reasons: [],
+        extended_degraded_reasons: ["transport_not_started"],
+      }),
+    ).toBe(true);
   });
 });

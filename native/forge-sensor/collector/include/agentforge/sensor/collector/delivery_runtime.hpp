@@ -199,6 +199,18 @@ class DeliveryRuntime {
   /// collector that stops without draining sends the rest at its next start.
   [[nodiscard]] bool drain(std::chrono::milliseconds timeout) const;
 
+  /// drain(timeout), then the outcome for health 1.4 `delivery.drain_outcome` (DEC-1D-122 D4):
+  /// drained when nothing is pending, receiver_unavailable when records are pending and no session
+  /// is open at the deadline, timeout when records are pending with a session open; not_configured
+  /// before pipeline_options(). Publishes the sender's status to health before it returns. The
+  /// pipeline calls it through PipelineOptions::stop_drain (see stop_drain_option()).
+  [[nodiscard]] DrainOutcome drain_outcome(std::chrono::milliseconds timeout);
+
+  /// A PipelineOptions::stop_drain that calls drain_outcome(timeout). The runtime must outlive the
+  /// pipeline's stop().
+  [[nodiscard]] std::function<std::optional<DrainOutcome>()> stop_drain_option(
+      std::chrono::milliseconds timeout);
+
   /// Stops the bridge thread and the sender (outstanding ACKs are awaited for stop_timeout;
   /// unacknowledged records stay in the spool), then publishes the final status. Call after the
   /// pipeline stopped. Idempotent.

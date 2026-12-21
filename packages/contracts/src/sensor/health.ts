@@ -1,6 +1,6 @@
 /**
- * Sensor health snapshot contract v1.3 (draft; 1.0 Phase 1A, 1.1 Phase 1B, 1.2 Phase 1C,
- * 1.3 Phase 1D).
+ * Sensor health snapshot contract v1.4 (draft; 1.0 Phase 1A, 1.1 Phase 1B, 1.2 Phase 1C,
+ * 1.3 Phase 1D, 1.4 the Phase 1 prerequisites, DEC-1D-122 and DEC-1D-123).
  *
  * Mirrors `schemas/sensor/health.v1.schema.json`, which is the source of truth. The native mirror
  * is `native/forge-sensor/include/agentforge/sensor/health.hpp`; tests in both languages check
@@ -16,9 +16,10 @@ export const HEALTH_SCHEMA_MAJOR = 1;
 /**
  * 1.1 (Phase 1B) adds `kernel_counters`. 1.2 (Phase 1C) adds `kernel_groups`, `coverage`,
  * `counters.normalizer.dropped_by_policy` and the `invalid_field_value` rejection code. 1.3
- * (Phase 1D) adds the `HEALTH_V1_3_FIELDS` and `counters.lifecycle`.
+ * (Phase 1D) adds the `HEALTH_V1_3_FIELDS` and `counters.lifecycle`. 1.4 adds the hook fields
+ * `HOOK_V1_4_FIELDS`, `delivery.drain_outcome` and `spool.previous_run_unclean`.
  */
-export const HEALTH_SCHEMA_MINOR = 3;
+export const HEALTH_SCHEMA_MINOR = 4;
 /** Fields added in 1.1: optional in the schema, always sent (possibly `null`) by 1.1 writers. */
 export const HEALTH_V1_1_FIELDS = ["kernel_counters"] as const;
 /** Top-level fields added in 1.2: optional in the schema, always sent by 1.2 writers. */
@@ -62,6 +63,25 @@ export type DegradedReason = (typeof DEGRADED_REASONS)[number];
 export const HOOK_STATUSES = ["attached", "unsupported", "failed", "not_attempted"] as const;
 export type HookStatus = (typeof HOOK_STATUSES)[number];
 
+/** Hook fields added in 1.4 (DEC-1D-122): optional in the schema, always sent by 1.4 writers. */
+export const HOOK_V1_4_FIELDS = [
+  "attachment_result",
+  "current_state",
+  "monitoring_active",
+  "detach_reason",
+] as const;
+export const HOOK_STATES = ["active", "detached", "never_attached"] as const;
+export type HookState = (typeof HOOK_STATES)[number];
+export const HOOK_DETACH_REASONS = ["required_hook_failed", "stop", "error"] as const;
+export type HookDetachReason = (typeof HOOK_DETACH_REASONS)[number];
+export const DRAIN_RESULTS = [
+  "drained",
+  "timeout",
+  "receiver_unavailable",
+  "not_configured",
+] as const;
+export type DrainResult = (typeof DRAIN_RESULTS)[number];
+
 /**
  * Rejection reasons of the raw_event_v1 wire parser that every record reports (1.0), in the
  * native enum's order.
@@ -95,6 +115,14 @@ export interface HookReportV1 {
   name: string;
   status: HookStatus;
   detail: string;
+  /** 1.4: the attachment result, equal to `status`; never changed by a later detach. */
+  attachment_result?: HookStatus;
+  /** 1.4: whether the hook is attached now. */
+  current_state?: HookState;
+  /** 1.4: true only when `current_state` is `active`. */
+  monitoring_active?: boolean;
+  /** 1.4: `null` unless `current_state` is `detached`. */
+  detach_reason?: HookDetachReason | null;
 }
 
 export interface HealthCountersV1 {
@@ -215,6 +243,11 @@ export interface SpoolUsageV1 {
   bytes_limit: DecimalU64;
   records: DecimalU64;
   oldest_record_age_ms: DecimalU64 | null;
+  /**
+   * 1.4 (C2): the previous run did not close the spool, or that could not be established: a
+   * possible unrecorded loss of unknown extent.
+   */
+  previous_run_unclean?: boolean;
 }
 
 /** Latency over a sliding window; percentiles are `null` without samples (1.3). */
@@ -235,6 +268,12 @@ export interface DeliveryMetricsV1 {
   oldest_unacked_age_ms: DecimalU64 | null;
   ack_latency: LatencySummaryV1;
   end_to_end_latency: LatencySummaryV1;
+  /** 1.4 (D4): the delivery drain's outcome, in the stopped record only; `null` elsewhere. */
+  drain_outcome?: {
+    result: DrainResult;
+    records_pending: DecimalU64;
+    batches_acknowledged: DecimalU64;
+  } | null;
 }
 
 /** Cumulative time per pipeline stage, steady clock, measured once per batch (1.3, DC-SEN-023). */

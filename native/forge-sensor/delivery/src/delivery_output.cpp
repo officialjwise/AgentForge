@@ -7,6 +7,9 @@
 
 namespace agentforge::sensor::delivery {
 
+// Health 1.4 (D5): the pipeline reads this reason by its own constant.
+static_assert(kTransportNotStartedReason == sensor::kTransportNotStartedReason);
+
 Result<std::unique_ptr<DeliveryOutput>> DeliveryOutput::open(const SensorConfig& config,
                                                              spool::SpoolFileSystem& file_system,
                                                              const Clock& clock,

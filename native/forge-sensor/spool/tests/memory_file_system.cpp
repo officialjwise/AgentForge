@@ -34,7 +34,7 @@ class MemoryFileSystem::File final : public WritableFile {
       return open;
     }
     bool torn = false;
-    if (auto allowed = owner_.begin_mutation("append", &torn); !allowed) {
+    if (auto allowed = owner_.begin_mutation("append", path_, &torn); !allowed) {
       if (torn) {
         auto& inode = owner_.inodes_.at(inode_);
         const auto half = data.first(data.size() / 2);
@@ -53,7 +53,7 @@ class MemoryFileSystem::File final : public WritableFile {
     if (auto open = usable(); !open) {
       return open;
     }
-    if (auto allowed = owner_.begin_mutation("sync"); !allowed) {
+    if (auto allowed = owner_.begin_mutation("sync", path_); !allowed) {
       return allowed;
     }
     auto& inode = owner_.inodes_.at(inode_);
@@ -100,9 +100,15 @@ const MemoryFileSystem::Inode* MemoryFileSystem::find(const std::string& path) c
   return found == names_.end() ? nullptr : &inodes_.at(found->second);
 }
 
-Result<void> MemoryFileSystem::begin_mutation(const char* kind, bool* torn) {
+Result<void> MemoryFileSystem::begin_mutation(const char* kind, const std::string& path,
+                                              bool* torn) {
   const std::size_t operation = operations_++;
   log_.emplace_back(kind);
+  paths_.push_back(path);
+  if (fail_path_.has_value() && path.find(*fail_path_) != std::string::npos) {
+    return Result<void>::failure(
+        Error{ErrorCode::io_error, std::string("injected failure: ") + kind + " " + path});
+  }
   if (fail_from_ && (fail_once_ ? operation == *fail_from_ : operation >= *fail_from_)) {
     if (torn != nullptr) {
       *torn = torn_append_ && operation == *fail_from_;
@@ -134,7 +140,7 @@ Result<void> MemoryFileSystem::create_private_directory(const std::string& path)
     return existing->directory ? Result<void>::success()
                                : Result<void>::failure(io_error("not a directory", path));
   }
-  if (auto allowed = begin_mutation("create_directory"); !allowed) {
+  if (auto allowed = begin_mutation("create_directory", path); !allowed) {
     return allowed;
   }
   const std::string parent = parent_of(path);
@@ -173,7 +179,7 @@ Result<std::unique_ptr<WritableFile>> MemoryFileSystem::create_file(const std::s
                                                                     CreateMode mode) {
   using Created = Result<std::unique_ptr<WritableFile>>;
   const std::lock_guard lock(mutex_);
-  if (auto allowed = begin_mutation("create_file"); !allowed) {
+  if (auto allowed = begin_mutation("create_file", path); !allowed) {
     return Created::failure(allowed.error());
   }
   const Inode* parent = find(parent_of(path));
@@ -229,7 +235,7 @@ Result<Bytes> MemoryFileSystem::read_range(const std::string& path, std::uint64_
 
 Result<void> MemoryFileSystem::rename(const std::string& from, const std::string& to) {
   const std::lock_guard lock(mutex_);
-  if (auto allowed = begin_mutation("rename"); !allowed) {
+  if (auto allowed = begin_mutation("rename", to); !allowed) {
     return allowed;
   }
   const auto found = names_.find(from);
@@ -244,7 +250,7 @@ Result<void> MemoryFileSystem::rename(const std::string& from, const std::string
 
 Result<void> MemoryFileSystem::remove(const std::string& path) {
   const std::lock_guard lock(mutex_);
-  if (auto allowed = begin_mutation("remove"); !allowed) {
+  if (auto allowed = begin_mutation("remove", path); !allowed) {
     return allowed;
   }
   if (names_.erase(path) == 0) {
@@ -255,7 +261,7 @@ Result<void> MemoryFileSystem::remove(const std::string& path) {
 
 Result<void> MemoryFileSystem::sync_directory(const std::string& path) {
   const std::lock_guard lock(mutex_);
-  if (auto allowed = begin_mutation("sync_directory"); !allowed) {
+  if (auto allowed = begin_mutation("sync_directory", path); !allowed) {
     return allowed;
   }
   const Inode* inode = find(path);
@@ -287,17 +293,25 @@ void MemoryFileSystem::fail_once(std::size_t operation, bool torn_append) {
   fail_once_ = true;
 }
 
+void MemoryFileSystem::fail_path(std::string fragment) {
+  const std::lock_guard lock(mutex_);
+  fail_path_ = std::move(fragment);
+}
+
 void MemoryFileSystem::stop_failing() {
   const std::lock_guard lock(mutex_);
   fail_from_.reset();
+  fail_path_.reset();
 }
 
 void MemoryFileSystem::crash(CrashMode mode) {
   const std::lock_guard lock(mutex_);
   ++generation_;
   fail_from_.reset();
+  fail_path_.reset();
   operations_ = 0;
   log_.clear();
+  paths_.clear();
   if (mode == CrashMode::keep_volatile) {
     durable_names_ = names_;
     for (auto& [id, inode] : inodes_) {
@@ -319,6 +333,11 @@ std::size_t MemoryFileSystem::mutating_operations() const {
 std::vector<std::string> MemoryFileSystem::operation_log() const {
   const std::lock_guard lock(mutex_);
   return log_;
+}
+
+std::vector<std::string> MemoryFileSystem::operation_paths() const {
+  const std::lock_guard lock(mutex_);
+  return paths_;
 }
 
 std::optional<Bytes> MemoryFileSystem::contents(const std::string& path) const {

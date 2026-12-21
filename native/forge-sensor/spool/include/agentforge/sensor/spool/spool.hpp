@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "agentforge/sensor/ids.hpp"
@@ -123,6 +124,30 @@ enum class AckOutcome : std::uint8_t {
   unknown_record,
 };
 
+/// What the spool found at open about the run before it (C2, DEC-1D-123; FORMAT.md "Run marker").
+///   none         a new state directory: there was no previous run
+///   closed       the previous run closed the spool cleanly
+///   open         the previous run did not close it (a crash, a kill, or a close that found loss
+///                still held in memory alone)
+///   absent       an existing state directory without a run marker: written by a build without
+///                one, or the marker was removed; whether the previous run closed is unknown
+///   invalid      the run marker failed its checksum, has another key ID or an unknown layout
+///   interrupted  a write of the run marker was cut short (its temporary file was left)
+///   unreadable   the run marker could not be read
+/// Only none and closed establish that nothing of the previous run is missing without a record.
+enum class PreviousRun : std::uint8_t {
+  none,
+  closed,
+  open,
+  absent,
+  invalid,
+  interrupted,
+  unreadable
+};
+
+inline constexpr std::array<std::string_view, 7> kPreviousRunNames{
+    "none", "closed", "open", "absent", "invalid", "interrupted", "unreadable"};
+
 struct SpoolUsage {
   std::uint64_t budget_bytes{0};
   std::uint64_t used_bytes{0};
@@ -174,6 +199,15 @@ struct SpoolUsage {
   std::uint64_t terminal_batches_dropped{0};
   /// True when the commit state was missing or invalid at open, so every record was unsettled.
   bool commit_state_reset{false};
+  /// C2 (DEC-1D-123): the run marker's finding at open, and whether it leaves the previous run's
+  /// end unknown: true for every finding but none and closed. It stays for the whole run. It means
+  /// a possible loss of unknown extent without a record, never a count, and its absence is never
+  /// a claim that nothing was lost.
+  PreviousRun previous_run{PreviousRun::none};
+  bool previous_run_unclean{false};
+  /// C2: failed writes of the run marker at close (the marker then stays open, so the next open
+  /// reports the run as unclean).
+  std::uint64_t run_marker_write_failures{0};
   bool encryption{true};
 };
 
@@ -288,6 +322,11 @@ class Spool {
   [[nodiscard]] static RecordMeta stream_of(const DropEpisode& episode);
   [[nodiscard]] Result<std::uint32_t> close_episode();
   [[nodiscard]] Result<void> load_ledger();
+  // C2: begin_run reads the previous run's marker into usage_ (it fails for a newer major format)
+  // and marks this run open, failing if it cannot; persist_run_marker writes `state` atomically.
+  [[nodiscard]] Result<void> begin_run(bool store_existed, bool interrupted_write);
+  [[nodiscard]] Result<void> read_previous_run(bool store_existed, bool interrupted_write);
+  [[nodiscard]] Result<void> persist_run_marker(std::uint8_t state);
   /// Writes the ledger file: the closed entries, and the open episode's unmarked range when
   /// with_pending is set. A failure is counted and retried later, never returned.
   void persist_ledger(bool with_pending);

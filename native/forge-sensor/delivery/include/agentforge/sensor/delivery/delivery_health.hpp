@@ -31,6 +31,11 @@ namespace agentforge::sensor::delivery {
 ///   spool_record_index_gap        a record index skipped ahead at recovery
 ///   spool_commit_state_reset      the commit state was missing or invalid at open: every record
 ///                                 is sent again (the receiver deduplicates)
+///   spool_previous_run_unclean    health 1.4 (C2, DEC-1D-123): at open, the spool could not
+///                                 establish that the previous run closed it (a crash, a kill, a
+///                                 close with loss held in memory alone, or a missing, invalid or
+///                                 unreadable run marker). Events of that run may be lost without a
+///                                 record, extent unknown: never an exact or lower-bound count
 /// The transport's own reasons follow (TransportState::degraded_reasons).
 inline constexpr std::string_view kSpoolFullReason = "spool_full";
 inline constexpr std::string_view kSpoolWriteFailedDegraded = "spool_write_failed";
@@ -42,6 +47,7 @@ inline constexpr std::string_view kSpoolQuarantinedReason = "spool_segments_quar
 inline constexpr std::string_view kSpoolTornReason = "spool_records_torn";
 inline constexpr std::string_view kSpoolIndexGapReason = "spool_record_index_gap";
 inline constexpr std::string_view kSpoolCommitResetReason = "spool_commit_state_reset";
+inline constexpr std::string_view kSpoolPreviousRunUncleanReason = "spool_previous_run_unclean";
 
 /// The DeliveryMetricsProvider of the delivery output: what health 1.3 and the heartbeats report
 /// about the spool and the transport.

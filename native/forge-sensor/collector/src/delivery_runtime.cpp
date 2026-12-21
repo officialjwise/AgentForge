@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -331,6 +332,36 @@ bool DeliveryRuntime::drain(std::chrono::milliseconds timeout) const {
     }
     std::this_thread::sleep_for(kDrainPoll);
   }
+}
+
+DrainOutcome DeliveryRuntime::drain_outcome(std::chrono::milliseconds timeout) {
+  {
+    const std::lock_guard lock(mutex_);
+    if (sender_ == nullptr) {
+      return DrainOutcome{DrainResult::not_configured, 0, 0};
+    }
+  }
+  const bool drained = drain(timeout);
+  const sender::SenderStatus status = sender_status();
+  // Health reads the board, which the bridge thread refreshes every status_interval: publish now,
+  // so that the stopped record's delivery counters are those of the drain's end.
+  publish();
+  DrainOutcome outcome;
+  outcome.records_pending = status.pending_records;
+  outcome.batches_acknowledged = status.durable_acks + status.settled_by_coverage;
+  if (drained) {
+    outcome.result = DrainResult::drained;
+  } else if (status.state != sender::SenderState::streaming) {
+    outcome.result = DrainResult::receiver_unavailable;
+  } else {
+    outcome.result = DrainResult::timeout;
+  }
+  return outcome;
+}
+
+std::function<std::optional<DrainOutcome>()> DeliveryRuntime::stop_drain_option(
+    std::chrono::milliseconds timeout) {
+  return [this, timeout]() -> std::optional<DrainOutcome> { return drain_outcome(timeout); };
 }
 
 void DeliveryRuntime::stop() {

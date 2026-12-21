@@ -47,12 +47,16 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "8f3009d3528efbec468194573e906d2d90bbd19c804baa8bdb1d73216d66caf9",
   "sensor/released/health.v1.3.schema.json":
     "035ce70d241b6dd0c0790420f9905ac41843b8b3debab9d3bad4b243457cea08",
+  "sensor/released/health.v1.4.schema.json":
+    "23438e94ab2dd7e3ab39d68624589e241478ae2b298611ac3aef51df599008d5",
   "sensor/released/lifecycle-event.v1.0.schema.json":
     "bd996210a515c0e143974d4a1bc656032653c8a820cfcc6c620a20dde8791a9b",
   "sensor/released/capability-report.v1.0.schema.json":
     "c4b94c8105da68d9622614d78ca78cb22d6169664e4063d97d3a0591d6c8ebeb",
   "sensor/released/capability-report.v1.1.schema.json":
     "b4bdec73bd24f6265152b5142646434eefdfaf38952c512bfb0f50d03db5aab1",
+  "sensor/released/capability-report.v1.2.schema.json":
+    "16163e165b5ef35caee564a03980650cf35ee05b0c9f396240048eeecd60a16b",
   "sensor/released/process-event.v1.0.schema.json":
     "12abdd41f5d4516a3ac05e20e69c12cfa5eb41e1388a83b5d16b8f62a3c94aae",
   "sensor/released/process-event.v1.1.schema.json":

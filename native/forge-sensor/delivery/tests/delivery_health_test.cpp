@@ -210,6 +210,42 @@ TEST(DeliveryHealth, LossHeldInTheLedgerIsReportedAsSuch) {
 // spool_loss_unrecorded and no other reason for that cause; the reason stays raised after a
 // successful retry within the run (the counter is cumulative) and is gone after a restart, when
 // the ledger the retry wrote is reported as spool_loss_ledger.
+// Health 1.4 (C2, DEC-1D-123): a spool whose previous run ended without close reports it for the
+// whole new run, in the usage and as a reason; a clean close leaves neither.
+TEST(DeliveryHealth, AnUncleanPreviousRunIsReportedForTheWholeRun) {
+  test::MemoryFileSystem file_system;
+  const auto options = test::test_spool_options();
+  const FakeClock clock{test_boot(1), kNow, std::nullopt};
+  const auto check = [&](spool::Spool& spool, bool unclean) {
+    test::CountingIds ids;
+    auto sink = SpoolSink::create(SpoolSinkOptions{test::batching(), test::test_nonce()}, spool,
+                                  clock, ids, nullptr);
+    ASSERT_TRUE(sink.has_value());
+    const DeliveryHealth health(spool, *sink.value(), clock, nullptr);
+    const auto usage = health.spool_usage();
+    ASSERT_TRUE(usage.has_value());
+    EXPECT_EQ(usage->previous_run_unclean, unclean);
+    EXPECT_EQ(has(health.degraded_reasons(), kSpoolPreviousRunUncleanReason), unclean);
+  };
+  {
+    auto spool = test::open_test_spool(file_system, options);
+    ASSERT_NE(spool, nullptr);
+    check(*spool, false);  // a new state directory: no previous run
+  }
+  file_system.crash();  // the first run ends without close
+  {
+    auto spool = test::open_test_spool(file_system, options);
+    ASSERT_NE(spool, nullptr);
+    check(*spool, true);
+    ASSERT_TRUE(spool->flush().has_value());
+    check(*spool, true);  // latched for the run
+    ASSERT_TRUE(spool->close().has_value());
+  }
+  auto spool = test::open_test_spool(file_system, options);
+  ASSERT_NE(spool, nullptr);
+  check(*spool, false);
+}
+
 TEST(DeliveryHealth, ALedgerWriteFailureRaisesUnrecordedLossUntilRestart) {
   test::MemoryFileSystem file_system;
   auto options = test::test_spool_options(2048);

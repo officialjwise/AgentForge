@@ -397,6 +397,173 @@ TEST(HealthV13, DeliveryProviderFillsSpoolDeliveryAndReasons) {
   pipeline->stop();
 }
 
+// A delivery provider whose degraded reasons the test sets, and whose metrics carry a drain outcome
+// that the pipeline must never pass on (only stop_drain's outcome reaches the stopped record).
+class ReasonDelivery final : public DeliveryMetricsProvider {
+ public:
+  [[nodiscard]] std::optional<SpoolUsage> spool_usage() const override {
+    return SpoolUsage{0, 1000, 0, std::nullopt};
+  }
+  [[nodiscard]] std::optional<DeliveryMetrics> delivery_metrics() const override {
+    DeliveryMetrics metrics;
+    metrics.drain_outcome = DrainOutcome{DrainResult::timeout, 99, 99};
+    return metrics;
+  }
+  [[nodiscard]] std::optional<std::uint64_t> spool_loss() const override { return 0; }
+  [[nodiscard]] std::optional<std::uint64_t> transport_loss() const override { return 0; }
+  [[nodiscard]] std::vector<std::string> degraded_reasons() const override {
+    const std::lock_guard lock(mutex_);
+    return reasons_;
+  }
+  void set_reasons(std::vector<std::string> reasons) {
+    const std::lock_guard lock(mutex_);
+    reasons_ = std::move(reasons);
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  std::vector<std::string> reasons_;
+};
+
+std::unique_ptr<SensorPipeline> pipeline_over(test::PipelineRig& rig,
+                                              const DeliveryMetricsProvider& delivery,
+                                              PipelineOptions options = test::default_options()) {
+  auto created = SensorPipeline::create(
+      std::move(options), SensorPipeline::Parts{*rig.source, *rig.normalizer, *rig.sink, *rig.clock,
+                                                rig.reporter, &delivery});
+  return created.has_value() ? std::move(created).value() : nullptr;
+}
+
+// Health 1.4 (DEC-1D-122 D5, DC-SEN-050): a delivery that has not started yet is no fault.
+TEST(HealthV14, TransportNotStartedAloneReadsStarting) {
+  ReasonDelivery delivery;
+  delivery.set_reasons({std::string{kTransportNotStartedReason}});
+  auto rig = test::make_rig();
+  ASSERT_NE(rig, nullptr);
+  auto pipeline = pipeline_over(*rig, delivery);
+  ASSERT_NE(pipeline, nullptr);
+  ASSERT_TRUE(pipeline->start().has_value());
+  ASSERT_TRUE(pipeline->wait_until_idle(kIdleTimeout));
+  const HealthSnapshot alone = pipeline->snapshot();
+  EXPECT_EQ(alone.state, HealthState::starting);
+  EXPECT_EQ(alone.extended_degraded_reasons,
+            std::vector<std::string>{std::string{kTransportNotStartedReason}})
+      << "the reason is still reported; only the state changes";
+  EXPECT_EQ(nlohmann::json::parse(to_json_line(alone)).at("state"), "starting");
+  delivery.set_reasons({std::string{kTransportNotStartedReason}, "receiver_unreachable"});
+  EXPECT_EQ(pipeline->snapshot().state, HealthState::degraded) << "any other reason degrades";
+  delivery.set_reasons({"receiver_unreachable"});
+  EXPECT_EQ(pipeline->snapshot().state, HealthState::degraded);
+  delivery.set_reasons({});
+  EXPECT_EQ(pipeline->snapshot().state, HealthState::running);
+  delivery.set_reasons({std::string{kTransportNotStartedReason}});
+  pipeline->stop();
+  EXPECT_EQ(pipeline->snapshot().state, HealthState::stopped) << "only a running state changes";
+}
+
+// Health 1.4 (DEC-1D-122 D4): stop() calls stop_drain once, after the sink's final flush and
+// before the stopped record, which alone carries the outcome.
+TEST(HealthV14, StopDrainRunsBeforeTheStoppedRecordWhichAloneCarriesItsOutcome) {
+  ReasonDelivery delivery;
+  auto rig = test::make_rig();
+  ASSERT_NE(rig, nullptr);
+  int calls = 0;
+  std::optional<HealthState> last_before_drain;
+  PipelineOptions options = test::default_options();
+  options.stop_drain = [&]() -> std::optional<DrainOutcome> {
+    ++calls;
+    const auto so_far = rig->reporter.snapshots();
+    if (!so_far.empty()) {
+      last_before_drain = so_far.back().state;
+    }
+    return DrainOutcome{DrainResult::drained, 0, 5};
+  };
+  auto pipeline = pipeline_over(*rig, delivery, std::move(options));
+  ASSERT_NE(pipeline, nullptr);
+  ASSERT_TRUE(pipeline->start().has_value());
+  ASSERT_TRUE(pipeline->wait_until_idle(kIdleTimeout));
+  EXPECT_FALSE(pipeline->snapshot().delivery->drain_outcome.has_value())
+      << "a provider's outcome is never passed on";
+  pipeline->stop();
+  EXPECT_EQ(calls, 1);
+  EXPECT_EQ(last_before_drain, HealthState::stopping) << "the drain precedes the stopped record";
+  const auto reports = rig->reporter.snapshots();
+  ASSERT_FALSE(reports.empty());
+  ASSERT_EQ(reports.back().state, HealthState::stopped);
+  EXPECT_EQ(reports.back().delivery->drain_outcome,
+            std::optional<DrainOutcome>(DrainOutcome{DrainResult::drained, 0, 5}));
+  for (std::size_t index = 0; index + 1 < reports.size(); ++index) {
+    EXPECT_FALSE(reports[index].delivery->drain_outcome.has_value()) << index;
+  }
+  test::expect_reconciled(reports.back().counters);
+  // A restart starts without an outcome.
+  ASSERT_TRUE(pipeline->start().has_value());
+  EXPECT_FALSE(pipeline->snapshot().delivery->drain_outcome.has_value());
+  pipeline->stop();
+  EXPECT_EQ(calls, 2);
+}
+
+TEST(HealthV14, WithoutAStopDrainTheStoppedRecordHasNoOutcome) {
+  ReasonDelivery delivery;
+  auto rig = test::make_rig();
+  ASSERT_NE(rig, nullptr);
+  auto pipeline = pipeline_over(*rig, delivery);
+  ASSERT_NE(pipeline, nullptr);
+  ASSERT_TRUE(pipeline->start().has_value());
+  ASSERT_TRUE(pipeline->wait_until_idle(kIdleTimeout));
+  pipeline->stop();
+  const auto reports = rig->reporter.snapshots();
+  ASSERT_EQ(reports.back().state, HealthState::stopped);
+  EXPECT_FALSE(reports.back().delivery->drain_outcome.has_value());
+  EXPECT_TRUE(nlohmann::json::parse(to_json_line(reports.back()))
+                  .at("delivery")
+                  .at("drain_outcome")
+                  .is_null());
+}
+
+TEST(HealthV14, AFailedStartDoesNotDrain) {
+  ReasonDelivery delivery;
+  mock::FaultPlan plan;
+  plan.fail_start = true;
+  auto rig = test::make_rig(plan);
+  ASSERT_NE(rig, nullptr);
+  int calls = 0;
+  PipelineOptions options = test::default_options();
+  options.stop_drain = [&calls]() -> std::optional<DrainOutcome> {
+    ++calls;
+    return std::nullopt;
+  };
+  auto pipeline = pipeline_over(*rig, delivery, std::move(options));
+  ASSERT_NE(pipeline, nullptr);
+  EXPECT_FALSE(pipeline->start().has_value());
+  pipeline->stop();
+  EXPECT_EQ(calls, 0);
+}
+
+// Health 1.4 (D3): the mock source's hook reads detached by stop in the stopped record, attached as
+// its attachment result.
+TEST(HealthV14, TheStoppedRecordShowsTheHookDetachedByTheStop) {
+  auto rig = test::make_rig();
+  ASSERT_NE(rig, nullptr);
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+  const HealthSnapshot running = rig->pipeline->snapshot();
+  ASSERT_EQ(running.hooks.size(), 1U);
+  EXPECT_EQ(current_state(running.hooks.front()), HookCurrentState::active);
+  rig->pipeline->stop();
+  const HealthSnapshot stopped = rig->reporter.snapshots().back();
+  ASSERT_EQ(stopped.state, HealthState::stopped);
+  ASSERT_EQ(stopped.hooks.size(), 1U);
+  EXPECT_EQ(stopped.hooks.front().status, HookStatus::attached);
+  EXPECT_EQ(stopped.hooks.front().detach_reason, HookDetachReason::stop);
+  EXPECT_FALSE(monitoring_active(stopped.hooks.front()));
+  EXPECT_TRUE(stopped.degraded_reasons.empty()) << "a stop is no degradation";
+  ASSERT_TRUE(rig->pipeline->start().has_value());
+  EXPECT_EQ(current_state(rig->pipeline->snapshot().hooks.front()), HookCurrentState::active)
+      << "a restart attaches again";
+  rig->pipeline->stop();
+}
+
 TEST(HealthV13, LifecycleRecordsCountTheRunsSpoolAndTransportLoss) {
   FixedDelivery delivery;
   delivery.lose_at_spool(10);  // before this run: not reported by it

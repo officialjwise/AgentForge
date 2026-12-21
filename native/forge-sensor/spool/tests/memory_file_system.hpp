@@ -55,11 +55,17 @@ class MemoryFileSystem final : public SpoolFileSystem {
   void fail_from(std::size_t operation, bool torn_append = false);
   /// Only the given operation fails; the ones after it succeed again (a transient error).
   void fail_once(std::size_t operation, bool torn_append = false);
+  /// Every mutating operation on a path that contains `fragment` fails (a fault in one file),
+  /// until stop_failing() or a crash; operations on other paths are unaffected.
+  void fail_path(std::string fragment);
   void stop_failing();
   void crash(CrashMode mode = CrashMode::lose_volatile);
   [[nodiscard]] std::size_t mutating_operations() const;
   /// The kind of each mutating operation so far ("append", "sync", "rename", ...).
   [[nodiscard]] std::vector<std::string> operation_log() const;
+  /// The path of each mutating operation so far, in the order of operation_log() (the target of
+  /// a rename).
+  [[nodiscard]] std::vector<std::string> operation_paths() const;
 
   // Direct access for tamper and permission tests; changes are durable at once.
   [[nodiscard]] std::optional<Bytes> contents(const std::string& path) const;
@@ -78,7 +84,8 @@ class MemoryFileSystem final : public SpoolFileSystem {
   class File;
   friend class File;
 
-  [[nodiscard]] Result<void> begin_mutation(const char* kind, bool* torn = nullptr);
+  [[nodiscard]] Result<void> begin_mutation(const char* kind, const std::string& path,
+                                            bool* torn = nullptr);
   [[nodiscard]] Inode* find(const std::string& path);
   [[nodiscard]] const Inode* find(const std::string& path) const;
   static std::string parent_of(const std::string& path);
@@ -91,9 +98,11 @@ class MemoryFileSystem final : public SpoolFileSystem {
   std::size_t generation_{0};
   std::size_t operations_{0};
   std::optional<std::size_t> fail_from_;
+  std::optional<std::string> fail_path_;
   bool torn_append_{false};
   bool fail_once_{false};
   std::vector<std::string> log_;
+  std::vector<std::string> paths_;
 };
 
 }  // namespace agentforge::sensor::spool::testing

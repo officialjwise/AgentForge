@@ -33,6 +33,7 @@ add_executable(
   tests/spool_test.cpp
   tests/spool_crash_test.cpp
   tests/spool_ledger_fault_test.cpp
+  tests/spool_run_marker_test.cpp
   tests/posix_file_system_test.cpp)
 target_link_libraries(
   forge_sensor_spool_tests

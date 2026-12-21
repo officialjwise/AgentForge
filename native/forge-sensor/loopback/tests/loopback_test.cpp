@@ -584,6 +584,8 @@ class LoopbackSilentWindow : public Loopback {
     // Run 2's budget is what run 1 left in use, so it has no room for an opening marker (as in
     // the ledger fault tests' fixture).
     ASSERT_NO_FATAL_FAILURE(open_memory_spool(spool().usage().used_bytes));
+    EXPECT_EQ(spool().usage().previous_run, spool::PreviousRun::closed) << "C2: run 1 closed";
+    EXPECT_FALSE(spool().usage().previous_run_unclean);
     const std::size_t at = memory_file_system().mutating_operations() + fail_step;
     if (fault == Fault::transient) {
       memory_file_system().fail_once(at);
@@ -609,7 +611,11 @@ class LoopbackSilentWindow : public Loopback {
 
     ASSERT_NO_FATAL_FAILURE(open_memory_spool(std::uint64_t{64} * 1024));
     EXPECT_EQ(spool().usage().loss_ledger_write_failures, 0U)
-        << "the counter starts again at 0, so the new run's health shows nothing";
+        << "the counter starts again at 0, so the new run's counters show nothing";
+    // C2 (DEC-1D-123): the run marker does. Run 2 ended without close, so run 3 reports a possible
+    // loss of unknown extent (health spool_previous_run_unclean) whatever the ledger kept.
+    EXPECT_EQ(spool().usage().previous_run, spool::PreviousRun::open);
+    EXPECT_TRUE(spool().usage().previous_run_unclean);
     ASSERT_NO_FATAL_FAILURE(start_receiver());
     ASSERT_NO_FATAL_FAILURE(start_sender());
     ASSERT_TRUE(eventually([this] { return pending() == 0; })) << pending() << " still pending";

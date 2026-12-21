@@ -610,11 +610,23 @@ class PrettyHealthReporter final : public HealthReporter {
   std::optional<HealthState> last_state_;
 };
 
-json hooks_json(const std::vector<HookReport>& hooks) {
+// The hooks of the run summary (name, status, detail), or with `state` those of the capability
+// report 1.2, which adds the hook state members (DEC-1D-122 D3).
+enum class HookFields : std::uint8_t { summary, state };
+
+json hooks_json(const std::vector<HookReport>& hooks, HookFields fields = HookFields::summary) {
   json array = json::array();
   for (const auto& hook : hooks) {
-    array.push_back(
-        {{"name", hook.name}, {"status", to_string(hook.status)}, {"detail", hook.detail}});
+    json entry{{"name", hook.name}, {"status", to_string(hook.status)}, {"detail", hook.detail}};
+    if (fields == HookFields::state) {
+      entry["attachment_result"] = to_string(hook.status);
+      entry["current_state"] = to_string(current_state(hook));
+      entry["monitoring_active"] = monitoring_active(hook);
+      entry["detach_reason"] = hook.detach_reason.has_value()
+                                   ? json(std::string{to_string(*hook.detach_reason)})
+                                   : json(nullptr);
+    }
+    array.push_back(std::move(entry));
   }
   return array;
 }
@@ -793,7 +805,7 @@ json map_types_json(const Options& options) {
 
 json capability_report(const StartView& view) {
   return {{"schema", kCapabilityReportSchema},
-          {"schema_version", "1.1"},
+          {"schema_version", "1.2"},
           {"collector_id", view.options->collector_id},
           {"generated_by", "forge_sensor_smoke"},
           {"host_confirmed", true},
@@ -802,7 +814,7 @@ json capability_report(const StartView& view) {
           {"boot_id", view.boot_id.to_string()},
           {"btf_present", ::access("/sys/kernel/btf/vmlinux", R_OK) == 0},
           {"source_kind", to_string(view.source_kind)},
-          {"hooks", hooks_json(view.hooks)},
+          {"hooks", hooks_json(view.hooks, HookFields::state)},
           {"map_types", map_types_json(*view.options)},
           {"ring_buffer_bytes", view.options->ring_bytes},
           {"cgroup_allowlist_size", view.options->cgroups.size()},
@@ -1252,6 +1264,8 @@ std::optional<PipelineOptions> pipeline_options_for(const Options& options,
     std::cerr << "forge_sensor_smoke: delivery: " << prepared.error().message << "\n";
     return std::nullopt;
   }
+  // Health 1.4 (D4): the pipeline's stop() drains the delivery before the stopped record.
+  prepared.value().stop_drain = delivery->runtime->stop_drain_option(options.drain_timeout);
   return std::move(prepared).value();
 }
 
@@ -1267,15 +1281,19 @@ bool start_delivery(DeliveryMode* delivery) {
   return true;
 }
 
-// After the stop: waits up to --drain-timeout-s for the spool to drain, stops the sender and
-// closes the spool; `view` gets the summary's delivery member. False when records remain in the
-// spool or the spool cannot be closed; true without delivery.
+// After the stop, whose stopped record holds the drain outcome (the pipeline drained for up to
+// --drain-timeout-s): stops the sender and closes the spool; `view` gets the summary's delivery
+// member. False when records remain in the spool or the spool cannot be closed; true without
+// delivery.
 bool finish_delivery(DeliveryMode* delivery, const Options& options, const HealthSnapshot& snapshot,
                      std::optional<json>& view) {
   if (delivery == nullptr) {
     return true;
   }
-  const bool drained = delivery->runtime->drain(options.drain_timeout);
+  // The pipeline's stop() drained already (stop_drain); its outcome is in the stopped record.
+  const bool drained = snapshot.delivery.has_value() &&
+                       snapshot.delivery->drain_outcome.has_value() &&
+                       snapshot.delivery->drain_outcome->result == DrainResult::drained;
   delivery->runtime->stop();
   view = delivery_json(*delivery->runtime, snapshot, drained);
   bool ok = true;
