@@ -27,9 +27,17 @@ DEC-1D-15). The sensor and the receiver never read a manifest, and no inference 
         event of a known workload whose kind the mapping does not expect: invalid (exit 3).
       - A manifest that fails validation, or an operation whose result is not "ok" (the
         generator misbehaved): invalid (exit 3).
-    Counts are compared, not individual operations: an event is not matched to the operation
-    that caused it. Per-operation matching (by target and monotonic order) is a later
-    refinement; this tool never claims it.
+    Event level (format 1.1, DEC-1D-124): where every operation of a kind carries an
+    "identity" (facts the generator knows independently of the sensor: the PID and TID it ran
+    on, the child's PID, the socket's ports and peer), each expected event is matched to one
+    sensor event with the same identity key (identity 1 below), in operation order against
+    monotonic order. Unmatched operations are missing; a second event for an identity is a
+    duplicate; an event whose identity no operation has is unexpected. Duplicates and unexpected
+    events are invalid (exit 3) even when the counts balance, and a miss that a count comparison
+    would have hidden (a compensating omission) is named. A record repeated with the same
+    collector, boot, stream epoch and sequence is counted once and makes the trial invalid. A
+    kind whose operations lack identities stays count level, and the report says which: count
+    level alone never establishes event-level completeness.
 
 Mapping 1 (operation -> expected sensor events; ARM64 and x86-64 alike):
   file_open   -> file_event "open"
@@ -38,6 +46,15 @@ Mapping 1 (operation -> expected sensor events; ARM64 and x86-64 alike):
   exit        -> process_event "process_exit"
   tcp_connect -> network_event "tcp_connect" and "tcp_established" (a successful connect)
   tcp_close   -> network_event "tcp_close"
+
+Identity 1 (expected event -> the key compared; manifest fields -> sensor event fields):
+  file_event open                     (pid, tid, target)       -> (process.pid, tid, path)
+  process_exec, process_exit          (pid: the child's)       -> (process.pid)
+  network tcp_connect, tcp_established,
+    tcp_close                         (src_port, dst_addr, dst_port) -> the same fields
+  A matched key shows that an event with that identity arrived, not that its other fields are
+  right. PID reuse within a workload is resolved by order only. Not validated live: whether the
+  sensor fills every key field for every kind is first checked by the 1D-P.1 runs.
 
 Exit codes: 0 valid and loss-free; 1 valid and lossy, every missing event covered by counted
 losses; 2 usage or input error (a file that cannot be read or parsed); 3 invalid.
@@ -57,6 +74,8 @@ from typing import Any
 SCHEMA = "agentforge.sensor.lab_ground_truth"
 SCHEMA_MAJOR = 1
 MAPPING_VERSION = 1
+IDENTITY_VERSION = 1
+MISSING_LISTED = 20  # operation numbers listed per kind in a report
 
 EXIT_OK = 0
 EXIT_LOSSY = 1
@@ -80,6 +99,45 @@ MAPPING: dict[str, list[tuple[str, str]]] = {
 }
 EXCLUDED_BY_RULE = {op for op, kinds in MAPPING.items() if not kinds}
 
+PORT = range(1, 65536)
+ID_ONE = range(1, 2**32)
+# Operation -> the identity fields its manifest line carries and their allowed values.
+IDENTITY_FIELDS: dict[str, dict[str, Any]] = {
+    "file_open": {"pid": ID_ONE, "tid": ID_ONE},
+    "exec": {"pid": ID_ONE},
+    "exit": {"pid": ID_ONE},
+    "tcp_connect": {"src_port": PORT, "dst_addr": str, "dst_port": PORT},
+    "tcp_close": {"src_port": PORT, "dst_addr": str, "dst_port": PORT},
+}
+
+Key = tuple[Any, ...]
+
+
+def operation_key(op: str, identity: dict[str, Any], target: str) -> Key:
+    if op == "file_open":
+        return (identity["pid"], identity["tid"], target)
+    if op in ("exec", "exit"):
+        return (identity["pid"],)
+    return (identity["src_port"], identity["dst_addr"], identity["dst_port"])
+
+
+def event_key(kind: tuple[str, str], event: dict[str, Any]) -> Key:
+    process = event.get("process")
+    if not isinstance(process, dict):
+        process = {}
+    if kind[0] == "agentforge.sensor.file_event":
+        return (process.get("pid"), event.get("tid"), event.get("path"))
+    if kind[0] == "agentforge.sensor.process_event":
+        return (process.get("pid"),)
+    return (event.get("src_port"), event.get("dst_addr"), event.get("dst_port"))
+
+
+@dataclass
+class Operation:
+    n: int
+    op: str
+    key: Key | None  # None: no identity, so this operation can only be counted
+
 
 class InputError(Exception):
     """A file that cannot be read or parsed (exit 2)."""
@@ -90,6 +148,7 @@ class Manifest:
     path: str
     workload_id: str | None = None
     operations: Counter[str] = field(default_factory=Counter)
+    lines: list[Operation] = field(default_factory=list)
     not_ok: int = 0
     problems: list[str] = field(default_factory=list)
 
@@ -197,6 +256,9 @@ def validate(path: str) -> Manifest:
             previous_ns = mono
         if not isinstance(entry.get("target"), str):
             manifest.problems.append(f"line {offset}: target is not a string")
+        key = check_identity(manifest, offset, op, entry)
+        if op in MAPPING and isinstance(entry.get("n"), int):
+            manifest.lines.append(Operation(entry["n"], op, key))
         result = entry.get("result")
         if not isinstance(result, str) or not result:
             manifest.problems.append(f"line {offset}: result is missing")
@@ -223,6 +285,39 @@ def validate(path: str) -> Manifest:
                 "trailer: finished_monotonic_ns is before the last operation"
             )
     return manifest
+
+
+def check_identity(
+    manifest: Manifest, offset: int, op: Any, entry: dict[str, Any]
+) -> Key | None:
+    """The operation's identity key (format 1.1), or None when it has none."""
+    identity = entry.get("identity")
+    if identity is None:
+        return None
+    fields = IDENTITY_FIELDS.get(op) if isinstance(op, str) else None
+    if fields is None:
+        manifest.problems.append(f"line {offset}: {op!r} has nothing to identify")
+        return None
+    if not isinstance(identity, dict) or set(identity) != set(fields):
+        manifest.problems.append(
+            f"line {offset}: identity must have exactly {sorted(fields)}"
+        )
+        return None
+    for name, allowed in fields.items():
+        value = identity[name]
+        good = (
+            isinstance(value, str) and bool(value)
+            if allowed is str
+            else isinstance(value, int)
+            and not isinstance(value, bool)
+            and value in allowed
+        )
+        if not good:
+            manifest.problems.append(f"line {offset}: identity {name} is out of range")
+            return None
+    if not isinstance(entry.get("target"), str):
+        return None
+    return operation_key(op, identity, entry["target"])
 
 
 def expected_events(manifest: Manifest) -> Counter[tuple[str, str]]:
@@ -280,8 +375,13 @@ def reconcile(arguments: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     controls = set(arguments.control or [])
     for control in controls & set(expected):
         invalid.append(f"workload {control} is both a control and an in-scope manifest")
+    lines = {str(m.workload_id): m.lines for m in manifests if m.valid}
     received: dict[str, Counter[tuple[str, str]]] = {}
+    events_of: dict[tuple[str, tuple[str, str]], list[tuple[int, int, int, Key]]] = {}
     unattributed = 0
+    repeated_records = 0
+    seen_records: set[tuple[Any, ...]] = set()
+    order = 0
     for path in arguments.events:
         for event in read_json_lines(path):
             if not isinstance(event, dict):
@@ -289,22 +389,74 @@ def reconcile(arguments: argparse.Namespace) -> tuple[int, dict[str, Any]]:
             kind = event_kind(event)
             if kind is None:
                 continue
+            record = tuple(
+                event.get(name)
+                for name in ("collector_id", "boot_id", "stream_epoch", "sequence")
+            )
+            if all(part is not None for part in record):
+                if record in seen_records:
+                    repeated_records += 1
+                    continue
+                seen_records.add(record)
             workload = event.get("synthetic_workload_id")
             if workload is None:
                 unattributed += 1
                 continue
             received.setdefault(str(workload), Counter())[kind] += 1
+            order += 1
+            events_of.setdefault((str(workload), kind), []).append(
+                (
+                    decimal(event.get("monotonic_ns")) or 0,
+                    decimal(event.get("sequence")) or 0,
+                    order,
+                    event_key(kind, event),
+                )
+            )
+    if repeated_records:
+        invalid.append(
+            f"{repeated_records} record(s) repeated with the same collector, boot, "
+            "stream epoch and sequence (counted once)"
+        )
     shortfall = 0
+    levels: set[str] = set()
     per_workload: dict[str, Any] = {}
     for workload in sorted(set(expected) | set(received) | controls):
         want = expected.get(workload, Counter())
         got = received.get(workload, Counter())
         kinds = {}
         for kind in sorted(set(want) | set(got)):
-            kinds[f"{kind[0].rsplit('.', 1)[-1]}:{kind[1]}"] = {
-                "expected": want[kind],
-                "received": got[kind],
-            }
+            name = f"{kind[0].rsplit('.', 1)[-1]}:{kind[1]}"
+            entry: dict[str, Any] = {"expected": want[kind], "received": got[kind]}
+            kinds[name] = entry
+            operations = [
+                line for line in lines.get(workload, []) if kind in MAPPING[line.op]
+            ]
+            if (
+                workload in expected
+                and operations
+                and all(line.key is not None for line in operations)
+            ):
+                levels.add("event_level")
+                matched = match_events(operations, events_of.get((workload, kind), []))
+                entry.update(matched)
+                entry["comparison"] = "event_level"
+                hidden = matched["missing"] - max(0, want[kind] - got[kind])
+                if hidden:
+                    invalid.append(
+                        f"workload {workload}: {hidden} {kind[1]} event(s) missing behind "
+                        "duplicates or unexpected events: a compensating omission that a "
+                        "count comparison would not show"
+                    )
+                for label in ("duplicate", "unexpected"):
+                    if matched[label]:
+                        invalid.append(
+                            f"workload {workload}: {matched[label]} {label} {kind[1]} event(s)"
+                        )
+                shortfall += matched["missing"]
+                continue
+            if workload in expected and want[kind]:
+                levels.add("count_level")
+                entry["comparison"] = "count_level"
             if got[kind] > want[kind]:
                 if workload in controls:
                     invalid.append(
@@ -328,6 +480,13 @@ def reconcile(arguments: argparse.Namespace) -> tuple[int, dict[str, Any]]:
         invalid.append(
             f"shortfall {shortfall} exceeds the counted losses {counted_total}: silent loss"
         )
+    completeness = (
+        "matched_by_identity"
+        if levels == {"event_level"}
+        else "not_established: some or all kinds compared by count only"
+        if levels
+        else "not_established: nothing expected"
+    )
     if invalid:
         verdict, status = "invalid", EXIT_INVALID
     elif shortfall:
@@ -337,7 +496,11 @@ def reconcile(arguments: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     report = {
         "tool": "ground-truth.py reconcile",
         "mapping_version": MAPPING_VERSION,
-        "comparison": "count_level",
+        "comparison": "mixed"
+        if len(levels) > 1
+        else (levels.pop() if levels else "none"),
+        "identity_version": IDENTITY_VERSION,
+        "event_level_completeness": completeness,
         "excluded_by_rule": sorted(EXCLUDED_BY_RULE),
         "verdict": verdict,
         "shortfall": shortfall,
@@ -347,6 +510,34 @@ def reconcile(arguments: argparse.Namespace) -> tuple[int, dict[str, Any]]:
         "problems": invalid,
     }
     return status, report
+
+
+def match_events(
+    operations: list[Operation], events: list[tuple[int, int, int, Key]]
+) -> dict[str, Any]:
+    """Pairs operations (in n order) with events of the same key (in monotonic order)."""
+    by_key: dict[Key, list[int]] = {}
+    for operation in sorted(operations, key=lambda line: line.n):
+        by_key.setdefault(operation.key, []).append(operation.n)  # type: ignore[arg-type]
+    arrived: Counter[Key] = Counter(key for *_, key in sorted(events))
+    matched = missing = duplicate = unexpected = 0
+    missing_ns: list[int] = []
+    for key, numbers in by_key.items():
+        pairs = min(len(numbers), arrived[key])
+        matched += pairs
+        missing += len(numbers) - pairs
+        missing_ns.extend(numbers[pairs:])
+        duplicate += max(0, arrived[key] - len(numbers))
+    for key, count in arrived.items():
+        if key not in by_key:
+            unexpected += count
+    return {
+        "matched": matched,
+        "missing": missing,
+        "missing_operations": sorted(missing_ns)[:MISSING_LISTED],
+        "duplicate": duplicate,
+        "unexpected": unexpected,
+    }
 
 
 def write_report(report: dict[str, Any], path: str | None) -> None:
@@ -388,6 +579,9 @@ def main(argv: list[str]) -> int:
                 "workload_id": manifest.workload_id,
                 "valid": manifest.valid,
                 "operations": dict(sorted(manifest.operations.items())),
+                "with_identity": sum(
+                    1 for line in manifest.lines if line.key is not None
+                ),
                 "not_ok": manifest.not_ok,
                 "problems": manifest.problems,
             }

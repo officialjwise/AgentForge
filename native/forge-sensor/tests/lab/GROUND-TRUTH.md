@@ -1,4 +1,6 @@
-# Ground-truth manifest, format 1.0 (capacity methodology section 4, prerequisite P-e)
+# Ground-truth manifest, format 1.1 (capacity methodology section 4, prerequisite P-e)
+
+Records cited: decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
 
 A workload writes one manifest of what it did, operation by operation. The manifest is the research and test oracle of the capacity evaluation. It is stored next to the sensor's output, never inside it. The sensor and the receiver never read it, and no inference or reconstruction logic uses it. `ground-truth.py` validates a manifest and reconciles manifests with the sensor's events.
 
@@ -11,7 +13,7 @@ A manifest is JSON Lines in UTF-8. Times are decimal strings of nanoseconds, so 
 | Field | Content |
 | --- | --- |
 | `schema` | `agentforge.sensor.lab_ground_truth` |
-| `schema_version` | `1.0`. A reader accepts major version 1 with any minor version |
+| `schema_version` | `1.1` (`1.0` without identities). A reader accepts major version 1 with any minor version |
 | `workload_id` | The synthetic workload ID the sensor will report, matching `^[A-Za-z0-9._-]{1,128}$` |
 | `generator`, `mode` | The program and its mode, for example `af_lab_workload` and `rate-opens` |
 | `started_monotonic_ns`, `started_realtime_ns` | `CLOCK_MONOTONIC` and `CLOCK_REALTIME` when the workload started |
@@ -26,6 +28,18 @@ A manifest is JSON Lines in UTF-8. Times are decimal strings of nanoseconds, so 
 | `monotonic_ns`, `realtime_ns` | When the operation returned. `monotonic_ns` never goes back |
 | `target` | The synthetic path or address, as the sensor is expected to write it under the lab redaction policy |
 | `result` | `ok`, or the errno name. A workload of the evaluation expects every operation to succeed: one that does not makes the trial invalid |
+| `identity` | Optional (1.1): the operation's identity, below. Omitted, the operation can only be counted |
+
+**Identity (1.1).** Facts the generator knows independently of the sensor, from its own system calls, never from the sensor's output. It has exactly the fields its operation lists:
+
+| Operation | `identity` fields | Where the generator gets them |
+| --- | --- | --- |
+| `file_open` | `pid`, `tid` | `getpid()`, `gettid()` of the thread that opened |
+| `exec`, `exit` | `pid` | The child's PID, returned by `fork()` or `posix_spawn()` |
+| `tcp_connect`, `tcp_close` | `src_port`, `dst_addr`, `dst_port` | `getsockname()` after the connect, and the address it connected to |
+| `file_close` | None: nothing is expected | |
+
+To make each operation identifiable, a generator gives every open its own path and every connection its own local port. Where it cannot, matching falls back to order (below).
 
 **The last line, the trailer:**
 
@@ -64,4 +78,39 @@ A change to this table is a new mapping version, recorded in every reconciliatio
   - a manifest that fails validation;
   - an operation that did not succeed.
 
-It compares counts. It does not match an event to the operation that caused it. Matching by target and monotonic order is a later refinement, and the report says `"comparison": "count_level"`.
+For a kind compared at this level the report says `"comparison": "count_level"`. Count level shows that the numbers agree. **It does not show event-level completeness:** a lost event and a duplicate of another can cancel out. The report then says `"event_level_completeness": "not_established: …"`.
+
+## Reconciliation, event level (identity 1, DEC-1D-124)
+
+When every operation of a kind in a workload carries an identity, that kind is compared event by event.
+
+| Expected event | Key from the manifest | Key from the sensor event |
+| --- | --- | --- |
+| file `open` | `pid`, `tid`, `target` | `process.pid`, `tid`, `path` |
+| `process_exec`, `process_exit` | `pid` | `process.pid` |
+| `tcp_connect`, `tcp_established`, `tcp_close` | `src_port`, `dst_addr`, `dst_port` | `src_port`, `dst_addr`, `dst_port` |
+
+Operations with the same key are paired with events of that key in operation order against monotonic order. Each kind then reports:
+
+- `matched`;
+- `missing`, with up to 20 operation numbers in `missing_operations`;
+- `duplicate`: further events for a key, beyond its operations;
+- `unexpected`: events with a key no operation has.
+
+Rules:
+
+- **Missing.** Missing events count towards the shortfall, which the counted losses must cover, as at count level.
+- **Duplicate or unexpected.** Any duplicate or unexpected event makes the trial invalid, even when the counts balance.
+- **Compensating omission.** When a missing event is hidden behind a duplicate or an unexpected event, so that a count comparison would not show it, the report names it as a compensating omission.
+- **Repeated record.** A record that appears twice with the same `collector_id`, `boot_id`, `stream_epoch` and `sequence` is counted once and makes the trial invalid. The evaluation's inputs are deduplicated, so a repeat is a defect of the input or the export.
+
+The report's `comparison` is `event_level`, `count_level` or `mixed`. `event_level_completeness` is `matched_by_identity` only when every compared kind was event level.
+
+**What a match does not show:**
+
+- *Other fields.* A match shows that an event with the operation's identity arrived. It does not show that the event's other fields are right.
+- *PID reuse.* A PID reused within one workload is resolved by order alone.
+- *Redacted paths.* A path the redaction policy rewrites matches only if `target` is written as the sensor will write it.
+- *Key fields not filled.* Whether the sensor fills every key field for every kind has not been validated live. For example, `src_port` of `tcp_connect` at the moment of connecting is unknown. The first 1D-P.1 runs check this. A field the sensor leaves null shows as one missing and one unexpected event, so the trial is invalid rather than silently passing.
+
+A change to either key table is a new identity version, recorded in every report as `identity_version`.

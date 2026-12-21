@@ -6,7 +6,9 @@
 #
 # Scenarios: 1 a valid manifest; 2 each kind of invalid manifest; 3 reconcile: loss-free, lossy
 # and covered, silent loss; 4 reconcile: excess events, a control workload, a failed operation,
-# an excluded close; 5 input errors and the refusal to overwrite.
+# an excluded close; 5 input errors and the refusal to overwrite; 6 event level (format 1.1):
+# identities validated, matching, compensating omissions, duplicates, repeated records, unexpected
+# identities, a lossy event-level run and a mixed comparison.
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,7 +26,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/ground-truth-test.XXXXXX")"
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
-ledger_init ground-truth.test.sh 1 2 3 4 5
+ledger_init ground-truth.test.sh 1 2 3 4 5 6
 passed=0
 failed=0
 
@@ -209,6 +211,143 @@ expect_exit 2 "an existing report file is not overwritten" gt validate --manifes
   --json-out "$work/report.json"
 expect_line "refusing to overwrite" "the refusal is named"
 ledger_end 5
+
+ledger_begin 6
+# idmanifest <file> <workload> <op|target|identity JSON or ->...: a valid 1.1 manifest.
+idmanifest() {
+  local file=$1 workload=$2
+  shift 2
+  python3 -I -c '
+import json, sys
+from collections import Counter
+workload, specs = sys.argv[1], sys.argv[2:]
+print(json.dumps({"schema": "agentforge.sensor.lab_ground_truth", "schema_version": "1.1",
+                  "workload_id": workload, "generator": "test", "mode": "fixture",
+                  "started_monotonic_ns": "1000", "started_realtime_ns": "5000"}))
+ops = Counter()
+for n, spec in enumerate(specs, start=1):
+    op, target, identity = spec.split("|")
+    ops[op] += 1
+    line = {"n": n, "op": op, "monotonic_ns": str(1000 + 10 * n),
+            "realtime_ns": str(5000 + 10 * n), "target": target, "result": "ok"}
+    if identity != "-":
+        line["identity"] = json.loads(identity)
+    print(json.dumps(line))
+print(json.dumps({"end": True, "operations": len(specs), "by_op": dict(ops),
+                  "finished_monotonic_ns": "9999", "finished_realtime_ns": "9999"}))' \
+    "$workload" "$@" >"$file"
+}
+# Sensor events with the identity fields. seq is the record sequence; mono its monotonic time.
+fopen() { printf '{"schema":"agentforge.sensor.file_event","operation":"open","collector_id":"c","boot_id":"b","stream_epoch":"1","sequence":"%s","monotonic_ns":"%s","process":{"pid":%s},"tid":%s,"path":"%s","synthetic_workload_id":"%s"}\n' "$@"; }
+proc() { printf '{"schema":"agentforge.sensor.process_event","event_type":"%s","collector_id":"c","boot_id":"b","stream_epoch":"1","sequence":"%s","monotonic_ns":"%s","process":{"pid":%s},"synthetic_workload_id":"%s"}\n' "$@"; }
+net() { printf '{"schema":"agentforge.sensor.network_event","operation":"%s","collector_id":"c","boot_id":"b","stream_epoch":"1","sequence":"%s","monotonic_ns":"%s","src_port":%s,"dst_addr":"%s","dst_port":%s,"synthetic_workload_id":"%s"}\n' "$@"; }
+socket='{"src_port":40001,"dst_addr":"10.0.0.1","dst_port":8080}'
+idmanifest "$work/e.jsonl" w-e \
+  'file_open|/lab/1|{"pid":10,"tid":10}' 'file_open|/lab/2|{"pid":10,"tid":10}' \
+  'exec|/bin/true|{"pid":20}' 'exit|/bin/true|{"pid":20}' \
+  "tcp_connect|10.0.0.1:8080|$socket" "tcp_close|10.0.0.1:8080|$socket" 'file_close|/lab/1|-'
+expect_exit 0 "a 1.1 manifest with identities" gt validate --manifest "$work/e.jsonl"
+expect_line '"with_identity": 6' "identities are counted"
+{
+  fopen 1 1011 10 10 /lab/1 w-e
+  fopen 2 1021 10 10 /lab/2 w-e
+  proc process_exec 3 1031 20 w-e
+  proc process_exit 4 1041 20 w-e
+  net tcp_connect 5 1051 40001 10.0.0.1 8080 w-e
+  net tcp_established 6 1052 40001 10.0.0.1 8080 w-e
+  net tcp_close 7 1061 40001 10.0.0.1 8080 w-e
+} >"$work/e.ndjson"
+losses 0 0
+expect_exit 0 "every operation matched by identity" gt reconcile --manifest "$work/e.jsonl" \
+  --events "$work/e.ndjson" --counted-losses "$work/losses.json"
+expect_line '"comparison": "event_level"' "the comparison is stated as event level"
+expect_line '"event_level_completeness": "matched_by_identity"' "completeness by identity"
+expect_line '"matched": 2' "two opens matched"
+
+# A compensating omission: /lab/1 lost, /lab/2 reported twice. The counts balance.
+sed -e '/"path":"\/lab\/1"/d' "$work/e.ndjson" >"$work/comp.ndjson"
+fopen 8 1022 10 10 /lab/2 w-e >>"$work/comp.ndjson"
+expect_exit 3 "a compensating omission is invalid at event level" gt reconcile \
+  --manifest "$work/e.jsonl" --events "$work/comp.ndjson" --counted-losses "$work/losses.json"
+expect_line "compensating omission" "the compensating omission is named"
+expect_line '"missing_operations": \[' "the missing operation is listed"
+if jq -e '.workloads["w-e"].kinds["file_event:open"].missing_operations == [1]' "$work/out" \
+  >/dev/null; then pass; else fail "operation 1 is the one missing"; fi
+# The same events against the manifest without identities: the counts balance and the tool says
+# loss-free, but only at count level, and it says event-level completeness is not established.
+python3 -I -c '
+import json, sys
+for line in open(sys.argv[1]):
+    value = json.loads(line)
+    value.pop("identity", None)
+    if "schema_version" in value:
+        value["schema_version"] = "1.0"
+    print(json.dumps(value))' "$work/e.jsonl" >"$work/e-count.jsonl"
+expect_exit 0 "count level cannot see it" gt reconcile --manifest "$work/e-count.jsonl" \
+  --events "$work/comp.ndjson" --counted-losses "$work/losses.json"
+expect_line '"comparison": "count_level"' "and says it compared counts"
+expect_line '"event_level_completeness": "not_established' "and does not claim completeness"
+
+# A duplicate alone: one exec reported twice under different sequences, nothing missing.
+{
+  cat "$work/e.ndjson"
+  proc process_exec 9 1032 20 w-e
+} >"$work/dup.ndjson"
+expect_exit 3 "a duplicate event is invalid" gt reconcile --manifest "$work/e.jsonl" \
+  --events "$work/dup.ndjson" --counted-losses "$work/losses.json"
+expect_line "1 duplicate process_exec" "the duplicate is named"
+# The same record twice (same collector, boot, epoch and sequence): counted once, invalid.
+{
+  cat "$work/e.ndjson"
+  proc process_exec 3 1031 20 w-e
+} >"$work/repeat.ndjson"
+expect_exit 3 "a repeated record is invalid" gt reconcile --manifest "$work/e.jsonl" \
+  --events "$work/repeat.ndjson" --counted-losses "$work/losses.json"
+expect_line "1 record\(s\) repeated" "the repeated record is named"
+if jq -e '.workloads["w-e"].kinds["process_event:process_exec"].received == 1' "$work/out" >/dev/null; then
+  pass
+else
+  fail "a repeated record is counted once"
+fi
+# An exit of another PID in place of the expected one: missing and unexpected.
+sed -e 's/"event_type":"process_exit","collector_id":"c","boot_id":"b","stream_epoch":"1","sequence":"4","monotonic_ns":"1041","process":{"pid":20}/"event_type":"process_exit","collector_id":"c","boot_id":"b","stream_epoch":"1","sequence":"4","monotonic_ns":"1041","process":{"pid":99}/' \
+  "$work/e.ndjson" >"$work/other.ndjson"
+expect_exit 3 "an exit of an unknown PID" gt reconcile --manifest "$work/e.jsonl" \
+  --events "$work/other.ndjson" --counted-losses "$work/losses.json"
+expect_line "1 unexpected process_exit" "the unexpected event is named"
+expect_line "compensating omission" "and the hidden miss"
+# Lossy at event level: tcp_established lost, one loss counted.
+grep -v tcp_established "$work/e.ndjson" >"$work/lossy.ndjson"
+losses 1 0
+expect_exit 1 "an event-level miss covered by counted losses" gt reconcile \
+  --manifest "$work/e.jsonl" --events "$work/lossy.ndjson" --counted-losses "$work/losses.json"
+expect_line '"verdict": "lossy"' "lossy"
+if jq -e '.workloads["w-e"].kinds["network_event:tcp_established"].missing_operations == [5]' \
+  "$work/out" >/dev/null; then pass; else fail "the connect is the missing operation"; fi
+losses 0 0
+expect_exit 3 "an event-level miss with nothing counted" gt reconcile \
+  --manifest "$work/e.jsonl" --events "$work/lossy.ndjson" --counted-losses "$work/losses.json"
+expect_line "silent loss" "silent loss is named"
+# Mixed: one open without an identity keeps the opens at count level.
+idmanifest "$work/mix.jsonl" w-e 'file_open|/lab/1|-' 'file_open|/lab/2|{"pid":10,"tid":10}' \
+  'exec|/bin/true|{"pid":20}' 'exit|/bin/true|{"pid":20}' \
+  "tcp_connect|10.0.0.1:8080|$socket" "tcp_close|10.0.0.1:8080|$socket"
+expect_exit 0 "a mixed comparison" gt reconcile --manifest "$work/mix.jsonl" \
+  --events "$work/e.ndjson" --counted-losses "$work/losses.json"
+expect_line '"comparison": "mixed"' "the comparison is stated as mixed"
+if jq -e '.workloads["w-e"].kinds["file_event:open"].comparison == "count_level"' "$work/out" \
+  >/dev/null; then pass; else fail "the opens are compared by count"; fi
+expect_line '"event_level_completeness": "not_established' "completeness is not claimed"
+# Identity validation.
+idmanifest "$work/bad.jsonl" w-x 'exec|/bin/true|{"pid":20,"tid":3}'
+check_invalid "an identity with another field" "identity must have exactly"
+idmanifest "$work/bad.jsonl" w-x 'file_close|/lab/1|{"pid":20}'
+check_invalid "an identity on an operation with nothing to identify" "nothing to identify"
+idmanifest "$work/bad.jsonl" w-x 'tcp_close|x|{"src_port":0,"dst_addr":"10.0.0.1","dst_port":80}'
+check_invalid "a port out of range" "out of range"
+idmanifest "$work/bad.jsonl" w-x 'exec|/bin/true|{"pid":true}'
+check_invalid "a boolean PID" "out of range"
+ledger_end 6
 
 echo "ground-truth.test: $passed checks passed, $failed failed"
 [[ $failed -eq 0 ]]

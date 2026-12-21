@@ -4,7 +4,7 @@ Records cited: decisions above DEC-1D-95, and register entries that the publishe
 
 | Field | Value |
 | --- | --- |
-| Status | **Revision 1 (draft, 1D-P.0).** Amendments A-1 to A-12 of the [Phase 1D-P plan](../planning/phase-1d-p-plan.md) section 6 are applied here, as approved on 2026-12-18 (DEC-1D-58). Also applied: the plan's 1D-P rules (section 13) and toolchain requirements (section 14), and the gate report's pause guard (item 16). The decisions of P-g are still open (section 10), and the revision as a whole awaits Daniel's 1D-P.0 approval. Nothing here has been run; no result exists |
+| Status | **Revision 2: revision 1 approved by Daniel on 2026-12-21, with the 1D-P.0 decisions applied (DEC-1D-124).** Revision 1 applied amendments A-1 to A-12 of the [Phase 1D-P plan](../planning/phase-1d-p-plan.md) section 6 (DEC-1D-58), the plan's 1D-P rules (section 13) and toolchain requirements (section 14), and the gate report's pause guard (item 16). Revision 2 adds the decisions of section 10, the variability rules of section 7.1 (thresholds other than the approved provisional 5% frozen after the pilot, before the main measurements) and event-level ground truth (section 4). Nothing here has been run; no result exists |
 | Date | 2026-12-17; revision 1 2026-12-21 |
 | Decisions | DEC-1D-11 (objective), DEC-1D-19 (P-3 included), DEC-1D-21 (DC-SEN-023 stays open), DEC-1D-14 (environments), DEC-1D-15 (research alignment), DEC-1D-27 and DEC-1D-28 (Phase 1D-P and its constraints), DEC-1D-58 (A-1 to A-12), DEC-1D-60 (1D-P rules), DEC-1D-89 (toolchain), DEC-1D-120 (clock) |
 | Register | DC-SEN-020, DC-SEN-023, DC-SEN-026 (P-3), DC-SEN-031, DC-SEN-035 |
@@ -32,7 +32,7 @@ Rules:
 | --- | --- | --- |
 | B0, monitoring off | The workload alone | Reference workload throughput, CPU and latency |
 | B1, application-only logging | The workload writes its own structured log of each operation it performs | The cost and completeness of what an application can say about itself. Its log is also the **ground truth** of section 4 |
-| B2, uncorrelated multi-source logging | B1 plus an independent host source, with no correlation, no sequence numbers and no loss accounting | What uncorrelated logging gives and misses: completeness, attribution, gaps. The host source is a candidate such as the Linux audit subsystem. Installing it in the lab is a package installation, so it needs Daniel's approval first; until then B2 is **not run**, and is not inferred |
+| B2, uncorrelated multi-source logging | B1 plus an independent host source, with no correlation, no sequence numbers and no loss accounting | What uncorrelated logging gives and misses: completeness, attribution, gaps. The host source is a candidate such as the Linux audit subsystem. Installing it in the lab is a package installation, so it needs Daniel's approval first. **Deferred** (DEC-1D-124): B2 is **not run** in this evaluation, and nothing about it is inferred |
 | I1, integrated, output only | Loader with JSON-lines output to a discard sink and to a file | The collection path's capacity without delivery. Comparable with the Phase 1D sweeps |
 | I2, integrated with delivery | Loader → pipeline → encrypted spool → sender → TLS → receiver | The product path. This is the system the operating capacity is stated for |
 
@@ -59,7 +59,7 @@ All workloads are synthetic and run in their own transient cgroups. In-scope wor
 | W-net | Paced TCP connect and close to a local listener (network records) |
 | W-mix | W-file, W-exec and W-net together, in separate cgroups (concurrency and attribution) |
 | W-control | The same operations from a cgroup outside the allowlist (isolation) |
-| W-real (pending, plan section 13.5) | A realistic AI engineering workload class (register DC-VAL-001). Whether it joins 1D-P.3 and 1D-P.6 is a 1D-P.0 decision. Its results are never pooled with the synthetic workloads |
+| W-real (plan section 13.5) | A realistic AI engineering workload class (register DC-VAL-001). **An independent experimental series under 1D-P.6** (DEC-1D-124), not part of the 1D-P.3 curves. Its results are never pooled with the synthetic workloads |
 
 ## 4. Ground truth, kept independent
 
@@ -70,7 +70,8 @@ Each workload writes a **ground-truth manifest** in B1 format: one entry per ope
 - a per-workload operation counter;
 - `CLOCK_MONOTONIC` and `CLOCK_REALTIME` timestamps;
 - the synthetic path or address;
-- the result.
+- the result;
+- where the workload permits, the operation's **identity**: facts the workload knows from its own system calls, independently of the sensor (the PID and thread ID of an open, the child's PID of an exec and exit, the local port and peer of a connection).
 
 The manifest is the research and test oracle (DEC-1D-15):
 
@@ -83,7 +84,9 @@ What the sensor cannot see is excluded from the comparison by rule, never by res
 
 **Internal reconciliation is not ground truth** (plan section 13.1). The seven identities of section 6 show that the sensor accounts for what it saw. Only the manifest shows what it missed before a record was numbered. A trial without a usable manifest is reported as such, and it never states capture completeness.
 
-The manifest's format and the reconciliation tool are prerequisite P-e (section 10).
+**Count level is not event level** (DEC-1D-124). Equal counts show that the numbers agree, not that each operation was captured: a lost event and a duplicate of another cancel out. A count-level comparison is therefore never presented as proof of event-level completeness. Where every operation of a kind carries an identity, the tool matches each expected event to one sensor event by identity. It reports missing, duplicate and unexpected events, and names a *compensating omission*, a miss that a count comparison would hide. Duplicate and unexpected events, and records repeated under one sequence, make the trial invalid. Each report states its comparison level (`event_level`, `count_level` or `mixed`), and claims completeness only when every compared kind was matched by identity. Generators record identities wherever they can, and give each operation a distinct path or local port so that identities are unambiguous.
+
+The manifest's format and the reconciliation tool are prerequisite P-e (section 10): [GROUND-TRUTH.md](../../native/forge-sensor/tests/lab/GROUND-TRUTH.md), format 1.1 with identity version 1.
 
 ## 5. Measurements
 
@@ -144,14 +147,31 @@ A trial is **loss-free** only if every loss counter at every stage is zero and i
   - Byte-level equivalence is tested only between builds at the same absolute path under the same toolchain.
   - A baseline and an optimized build use one toolchain: if it changed, both are rebuilt before the comparison.
   - Unattended security upgrades stay enabled. Each trial series records their state and next scheduled run, and a series an upgrade interrupts is restarted or labelled.
-  - Pinning packages is an open 1D-P.0 decision (section 10).
+  - Packages are not pinned (DEC-1D-124): the toolchain is recorded and checked as above, and a change is detected rather than prevented.
 - **Optimized build.** Release (`-O3 -DNDEBUG`) loader and receiver. The Phase 1D sweeps used Debug, which was measured as 8 to 12 times slower on the serialization path. This is prerequisite P-a.
 - **Quiet host.** No builds, tests or other workstreams on the Mac during a run, sleep prevented, AC power. Mac load and power state are sampled, as are guest steal, PSI and vmstat. A trial that overlaps host activity is marked `host_limited` and excluded from the curve. Concurrent development sessions (DEC-1D-119) are paused or idle for the duration. The pause and clock guard runs before and after each trial (section 5).
-- **Repetitions and order.** At least three repetitions of each point, interleaved across configurations, so that time-dependent effects spread. More repetitions where a point's spread is wide: a pilot sets the number, and it is recorded with the reason.
+- **Repetitions and order.** At least three repetitions of each point, interleaved across configurations, so that time-dependent effects spread (DEC-1D-124). More repetitions where a point's variability exceeds the rules of section 7.1. A pilot sets the final numbers, which are recorded with the reason.
 - **Rate grid.** A coarse logarithmic grid first, with 1,000, 5,000, 10,000, 20,000, 50,000 and 100,000 events/s always among its points where the generator achieves them (A-3). These are measurement points, not thresholds (DEC-1D-28). Then a bisection between the highest all-loss-free and the lowest any-lossy point, per configuration.
 - **Durations.** Sustained steps of minutes, not only 30 s. At least one step of one hour or more for long-duration stability (A-5). Bursts of stated size, the historical burst among them (A-4). Outages of stated length.
 - **Profiling (A-7).** 1D-P.4 samples CPU per thread, allocations and lock contention. Each profile records the tool, its version, the privileges it used and its own overhead, so that profiles before and after an optimization are comparable. A profiler that needs privileges, or a package install, needs Daniel's approval each time.
 - **Receiver placement** is recorded. In the lab the receiver shares the guest's two vCPUs, which reduces the collector's capacity; results are labelled co-located.
+
+### 7.1 Pilot, variability and escalation (DEC-1D-124)
+
+**Pilot.** Five repetitions at each of three representative points, chosen and recorded before the pilot runs:
+
+- a low point (1,000 events/s);
+- a middle point;
+- a point near saturation, just below the highest rate H-0 showed loss-free.
+
+It uses the trial design above, with the same build, configuration and interleaving. The pilot's results set the final repetition and escalation rules. They are **pre-registered** in `docs/evidence/phase-1d-p/` before the main measurements start, and are not changed after any main measurement is seen. Pilot repetitions are reported, and not pooled into the curves.
+
+Each metric family has its own rule, because one statistic does not fit all of them:
+
+- **Throughput and CPU.** The coefficient of variation (standard deviation over mean) across a point's repetitions. Provisional threshold: **5%**. Above it after three repetitions, the point is escalated to five. Above it after five, the point is reported as `high_variability`, with every repetition, and the cause is investigated before it bounds a capacity claim.
+- **Latency.** No coefficient of variation, because tail percentiles are not means. Each repetition reports p50, p95 and p99 with its sample count. A repetition with too few samples for its p99 to rest on several observations reports no p99; the minimum count is set by the pilot. Variability is the spread of each percentile across repetitions, relative to its median. The escalation threshold is set from the pilot, and is separate for p99, which varies most near saturation.
+- **Loss.** Not a continuous measure near saturation: a repetition is loss-free or it is not, and its losses are counted by category: exact, lower bound, unknown, or possible unrecorded loss. These are never summed into one figure. A point whose repetitions disagree is escalated to five repetitions. The stated loss-free rate still needs **every** repetition loss-free (section 8). A disagreeing point is reported as lossy, with the split.
+- **Pacing.** The achieved rate within **1,000 ppm** of the offered rate (DEC-1D-124). A repetition outside it is invalid for its point, and is reported and repeated, never adjusted.
 
 ## 8. Reporting
 
@@ -185,9 +205,9 @@ Results from the two environments are **never pooled or compared as one curve**.
 | P-b | The capacity harness records the queue's `high_watermark` (already in health) per step and per stall | To tell the ring, producer, queue and consumer apart |
 | P-c | Delivery latency (DC-SEN-031), or an external measurement agreed instead | Delivery latency is otherwise unmeasured |
 | P-d | Spool counters for commit-state writes, their size and out-of-order entries. `SpoolUsage` counts durable and non-durable acknowledgments, but not these | P-3 |
-| P-e | Ground-truth manifests in the workloads, and the reconciliation tool for section 6 | Independent oracle |
+| P-e | Ground-truth manifests in the workloads, and the reconciliation tool for section 6 | Independent oracle. **Tool done locally:** format 1.1 with event-level matching, on `feat/1d-p-0`; the workloads' manifests come with P-k |
 | P-f | Delivery mode in the capacity harness (`run-file-net.sh --mode file-net-capacity` with delivery) | I2 |
-| P-g | Approval of the pacing tolerance (1,000 ppm), the repetition count after the pilot, and whether B2 is run | Owner decisions |
+| P-g | Approval of the pacing tolerance (1,000 ppm), the repetition count after the pilot, and whether B2 is run | Owner decisions. **Decided** (DEC-1D-124): 1,000 ppm; at least three repetitions, with the pilot and rules of section 7.1; B2 deferred |
 | P-h | A recorded lab toolchain baseline (plan section 14) | Comparisons across a toolchain change. **Done locally:** the private baseline record of 2026-12-21 (public template `toolchain-baseline-20261221.template.json`) on `feat/sensor-gate-prerequisites` |
 | P-i | The pause and clock guard (section 5) | Invalid trials. **Done locally:** `clock-guard.py`, with its test |
 | P-j | Workload attribution checked in every harness mode (DC-VAL-004) | Attribution. **Done locally** |
@@ -195,13 +215,13 @@ Results from the two environments are **never pooled or compared as one curve**.
 
 Each prerequisite is engineering work that Daniel schedules. None is done by this document; the "done locally" notes record work on unpushed branches (DEC-1D-116).
 
-**Open 1D-P.0 decisions,** each Daniel's:
+**1D-P.0 decisions,** all decided by Daniel on 2026-12-21 (DEC-1D-124):
 
-1. P-g's pacing tolerance.
-2. P-g's repetition count after the pilot.
-3. P-g: whether B2 runs. It needs a package install in the lab.
-4. Whether to pin the lab's toolchain packages (plan section 14.7).
-5. Whether W-real joins 1D-P.3 and 1D-P.6 (plan section 13.5).
+1. Pacing tolerance: 1,000 ppm.
+2. Repetitions: at least three, with a five-repetition pilot at three points. Final rules are pre-registered after the pilot (section 7.1).
+3. B2: deferred.
+4. Toolchain: recorded and checked, not pinned.
+5. W-real: an independent experimental series under 1D-P.6.
 
 
 ## 11. Outputs and decisions they feed
@@ -218,3 +238,4 @@ Each prerequisite is engineering work that Daniel schedules. None is done by thi
 | --- | --- | --- |
 | 0 | 2026-12-17 | Proposal |
 | 1 | 2026-12-21 | A-1 to A-12 applied (DEC-1D-58); plan sections 13 and 14 and the gate report's pause guard applied; prerequisites P-h to P-k added; the open 1D-P.0 decisions listed. Draft for Daniel's 1D-P.0 approval |
+| 2 | 2026-12-21 | Revision 1 approved (DEC-1D-124). The 1D-P.0 decisions applied (sections 2, 3, 7 and 10). Section 7.1 added: the pilot and the per-metric variability rules, with thresholds other than the provisional 5% left to the pilot and its pre-registration. Section 4 adds event-level ground truth |
