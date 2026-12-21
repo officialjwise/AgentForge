@@ -4,7 +4,7 @@
 
 **Status: not executed.** Nothing in this file has run on Linux. The `cmake`, `ctest` and harness commands are the ones the Mac runs and the `evidence-fuzz-smoke` CI job use; the vector comparison in step 4 was run on the Mac with `shasum -a 256` in place of `sha256sum`. Treat the first Linux run as the test of this runbook as well as of the code, and record any command that had to change.
 
-**What a run of this runbook can show.** That the 2A library builds on Ubuntu 24.04 `aarch64`, reproduces all 128 golden files byte for byte, passes its tests plainly, under ASan with UBSan and under TSan, and survives 10 minutes of sanitizer-backed fuzzing per harness. It is a **local Linux result on one ARM64 guest**. It does not replace hosted CI (section 9), and it says nothing about x86-64.
+**What a run of this runbook can show.** That the 2A library builds on Ubuntu 24.04 `aarch64`, reproduces all 162 golden files byte for byte, passes its tests plainly, under ASan with UBSan and under TSan, and survives 10 minutes of sanitizer-backed fuzzing per harness. It is a **local Linux result on one ARM64 guest**. It does not replace hosted CI (section 9), and it says nothing about x86-64.
 
 ## 1. Rules for this run
 
@@ -17,19 +17,24 @@
 
 ## 2. Commit identity
 
-Run exactly one commit: the **validation commit** named in the handoff `docs/planning/handoffs/2026-12-21-phase-2a-review-handoff-for-session-1.md`. It is the commit that contains this runbook; the branch tip after it adds only the handoff file. Do not run a branch name.
+Run exactly one commit: the **validation commit** named in the handoff `docs/planning/handoffs/2026-12-21-phase-2a-round-2-handoff-for-session-1.md`. It is the commit that contains this revision of the runbook; the branch tip after it adds only handoff files. Do not run a branch name.
+
+This revision replaces the one validated against `738a4b4`. That commit is no longer the one to run: the second review round changed the library, the schemas and the golden vectors after it (evidence record, section 8).
 
 On the Mac, in the repository (Session 1 runs this; it pushes to the lab's bare repository only, never to GitHub):
 
 ```bash
 SHA=<the 40-character validation commit from the handoff>
-BRANCH=feat/2a-evidence-envelope
-git merge-base --is-ancestor "${SHA}" "${BRANCH}" && echo "the commit is on the branch"
+LOCAL=<the local branch that holds it, from the handoff>
+BRANCH="lab/2a-validation-$(printf %s "${SHA}" | cut -c1-12)"
+git merge-base --is-ancestor "${SHA}" "${LOCAL}" && echo "the commit is on the branch"
 # Nothing but documents may differ between the validation commit and the branch tip:
-git diff --stat "${SHA}" "${BRANCH}" -- native packages cmake CMakeLists.txt CMakePresets.json vcpkg.json .github
+git diff --stat "${SHA}" "${LOCAL}" -- native packages cmake CMakeLists.txt CMakePresets.json vcpkg.json .github
 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" \
   git push -q agentforge-lab:src/AgentForge.git "${SHA}:refs/heads/${BRANCH}"
 ```
+
+The lab branch is named after the commit, so that a later validation of another commit is a new branch and never needs a forced update. `LOCAL` is `feat/2a-evidence-envelope` for the reviewed local history and `publish/2a-evidence-envelope` for the publication candidate; the handoff says which commit to run. The two histories carry the same 2A files, but the candidate starts from the published `main`, so they are different commits and are never mixed in one record.
 
 In the lab, create the separate checkout as a detached Git worktree of the existing clone, so that no objects are duplicated and the sensor checkout keeps its own commit:
 
@@ -43,11 +48,11 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab "set -eu
   git rev-parse HEAD:packages/contracts/fixtures/evidence HEAD:native/evidence-integrity/fuzz/corpus"
 ```
 
-Expected tree IDs, unchanged since `c226440`:
+Expected tree IDs (the fixtures since `7026f15`; the corpus unchanged since `c226440`):
 
 | Path | Tree ID |
 |---|---|
-| `packages/contracts/fixtures/evidence` | `c71a8e8bc2cd3e6834abb01639adedfe22ca2f47` |
+| `packages/contracts/fixtures/evidence` | `d29ce11a96ccdd1b7b5e3e47bc89b624bb4d6689` |
 | `native/evidence-integrity/fuzz/corpus` | `c706a28fdbbef0e96b63daf2b503a780954fbf28` |
 
 If `~/src/AgentForge-2a` already exists, stop and ask Session 1 what it is. If a tree ID differs, stop: the commit is not the one this runbook describes.
@@ -102,7 +107,7 @@ Continue only if all of these hold. Otherwise stop and record which did not.
 | `node`, `pnpm` | Present, with a populated store | Step 5 is **NOT RUN** in the lab |
 | `dpkg.log` | Read it. The guest's unattended upgrades changed GCC and libbpf on 2026-12-19 | Record the versions actually used; do not compare with an older run without saying so |
 
-## 4. Plain build, native tests and the 128 golden files
+## 4. Plain build, native tests and the 162 golden files
 
 Compiler: the default, GCC 13.
 
@@ -113,7 +118,7 @@ step 12-tests      ctest --preset ci-linux -R '^EvidenceIntegrity\.' --output-on
 grep -E 'tests passed|tests failed' "$RUN/12-tests.log"
 ```
 
-Expected: `100% tests passed, 0 tests failed out of 83`. The 83 include `EvidenceIntegrity.GoldenVectors.MatchGenerator` and the two corpus replays.
+Expected: `100% tests passed, 0 tests failed out of 99`. The 99 include `EvidenceIntegrity.GoldenVectors.MatchGenerator` and the two corpus replays.
 
 Then the golden vectors on their own, three ways:
 
@@ -146,23 +151,23 @@ Expected:
 
 | Check | Expected |
 |---|---|
-| (a) | `evidence_vectors: 128 fixture files and 68 corpus files match`, exit 0 |
-| (b) | 128 and 68 lines; `fixtures-identical`; `corpus-identical` |
-| (c) fixtures list | `1a124c9ca2506c4e05dea18749bf8f4e1cdc86409a2f9f6ba2803813b05ba522` (computed on the Mac from the same tree) |
+| (a) | `evidence_vectors: 162 fixture files and 68 corpus files match`, exit 0 |
+| (b) | 162 and 68 lines; `fixtures-identical`; `corpus-identical` |
+| (c) fixtures list | `379e5b9cdea222572f8dc678d60e0fa76b97b5e95c49778a28cc4c6a4e5cf14a` (computed on the Mac from the same tree) |
 | (c) corpus list | `b5a206af2d6cb626f0e988f26bb00c29ee818ec91fb7dd4902608f8e4e22cf75` |
 
 A difference in (a) or (b) means that Linux `aarch64` and macOS `arm64` do not produce the same bytes. That is a gate failure for NFR-FOR-001. Keep both lists and the regenerated tree, and name the first differing file.
 
 ## 5. Contract tests (TypeScript), only if the lab already has Node
 
-The TypeScript reference recomputes the vectors and the chain and policy outcomes without the C++ library. Run it in the lab only if `node` and `pnpm` exist and `pnpm install --frozen-lockfile --offline` succeeds from the store already on the guest. Do not download packages for it.
+The TypeScript reference recomputes the vectors and the chain, stream, checkpoint and policy outcomes without the C++ library, and checks the negative vectors with its own strict parser. Run it in the lab only if `node` and `pnpm` exist and `pnpm install --frozen-lockfile --offline` succeeds from the store already on the guest. Do not download packages for it.
 
 ```bash
 step 20-pnpm-install pnpm install --frozen-lockfile --offline
 ( cd packages/contracts && step 21-contracts-tests pnpm exec vitest run && step 22-contracts-typecheck pnpm run typecheck )
 ```
 
-Expected: `Tests 243 passed (243)` in 10 files; typecheck exit 0. If Node is absent, record **NOT RUN (no Node toolchain in the lab)**. Hosted CI runs these tests on Linux in any case.
+Expected: `Tests 306 passed (306)` in 10 files; typecheck exit 0. If Node is absent, record **NOT RUN (no Node toolchain in the lab)**. Hosted CI runs these tests on Linux in any case.
 
 ## 6. ASan and UBSan
 
@@ -175,7 +180,7 @@ step 32-asan-tests     setarch "$(uname -m)" -R ctest --preset asan -R '^Evidenc
 grep -E 'tests passed|tests failed' "$RUN/32-asan-tests.log"
 ```
 
-Expected: 83 of 83. `setarch -R` switches off address-space randomization for the run, as the CI sanitizer jobs do. Record the compiler from `build/asan/CMakeCache.txt` (`CMAKE_CXX_COMPILER`).
+Expected: 99 of 99. `setarch -R` switches off address-space randomization for the run, as the CI sanitizer jobs do. Record the compiler from `build/asan/CMakeCache.txt` (`CMAKE_CXX_COMPILER`).
 
 ## 7. TSan, separately
 
@@ -188,7 +193,7 @@ step 42-tsan-concurrent setarch "$(uname -m)" -R ctest --preset tsan -R 'Evidenc
 step 43-tsan-all        setarch "$(uname -m)" -R ctest --preset tsan -R '^EvidenceIntegrity\.' -E 'GoldenVectors|FuzzCorpusReplay' --output-on-failure --timeout 900
 ```
 
-Step 42 is the required one: `EvidenceIntegrity.VerificationConcurrent.SharedInputsVerifyIdenticallyOnEveryThread`, 1 of 1. Step 43 runs the rest of the unit and property tests under TSan (80 tests; the generator and replay executables are not built in this tree). Record the two results separately.
+Step 42 is the required one: `EvidenceIntegrity.VerificationConcurrent.SharedInputsVerifyIdenticallyOnEveryThread`, 1 of 1. Step 43 runs the rest of the unit and property tests under TSan (96 tests; the generator and replay executables are not built in this tree). Record the two results separately.
 
 ## 8. Sanitizer-backed fuzzing, 10 minutes per harness
 

@@ -6,7 +6,7 @@ The ForgeForensics evidence integrity engine (Phase 2A, [prompt 02a](../../promp
 - [ADR-0025](../../docs/adr/ADR-0025-evidence-signatures-keys-and-verification-policy.md): signatures, keys, verification policy v1.
 - [ADR-0026](../../docs/adr/ADR-0026-evidence-envelope-chains-and-checkpoints.md): envelope, source records, chains, checkpoints, anchors.
 
-**Status:** implemented on `feat/2a-evidence-envelope` and tested on macOS (ARM64) only, then reviewed on 2026-12-21, with eight findings corrected (evidence record, section 7). It has not been pushed, merged or run in hosted CI. The sanitizer runs are blocked on this Mac, and the clock fields are provisional (DEC-1D-120). Results are in [docs/evidence/phase-2a](../../docs/evidence/phase-2a/README.md).
+**Status:** implemented on `feat/2a-evidence-envelope` and tested on macOS (ARM64) only, then reviewed on 2026-12-21, with eight findings corrected (evidence record, section 7), and extended the same day after the owner's decisions DEC-1D-134 and DEC-1D-135 (section 8): stream ends, scoped verdicts, an unknown observed time, and a stronger TypeScript reference. It has not been pushed, merged, run on Linux or run in hosted CI, and Phase 2A is not accepted. The sanitizer runs are blocked on this Mac, and the clock fields are provisional (DEC-1D-120). Results are in [docs/evidence/phase-2a](../../docs/evidence/phase-2a/README.md).
 
 What the library does not do:
 
@@ -37,9 +37,9 @@ What the library does not do:
 | `merkle.hpp` | Roots, inclusion proofs and their verification (RFC 9162 shape) |
 | `signature.hpp`, `keys.hpp` | Ed25519 signing over framed messages; key records; key IDs; verification policy v1. `retire_key` takes its grace explicitly; 24 hours is a development-only constant |
 | `ids.hpp`, `time.hpp` | TypeID evidence, batch and tenant IDs; UTC time text |
-| `source_record.hpp`, `envelope.hpp` | Signed source records; checking an envelope against its record |
-| `manifest.hpp`, `chain.hpp`, `checkpoint.hpp` | Batch manifests, per-stream chains, checkpoint ledgers |
-| `verification.hpp` | Verification items, reports and verdicts |
+| `source_record.hpp`, `envelope.hpp` | Signed source records; checking an envelope against its record. `check_envelope_times` checks that the time fields of a sensor envelope state what the signed event states and nothing more; `uncertainty_ms_from_ns` converts a source bound without narrowing it |
+| `manifest.hpp`, `chain.hpp`, `checkpoint.hpp` | Batch manifests, per-stream chains, checkpoint ledgers. `verify_stream_ends` judges how a stream ended from a typed statement (`clean`, `unclean`, `unknown`, `not_reported`); `verify_streams` runs chains, links and ends together and gives a verdict per scope |
+| `verification.hpp` | Verification items, reports, verdicts and per-scope verdicts. An unclean end with an unknown tail and any gap give `incomplete` under every policy; a failure is never downgraded |
 
 ## Build and test
 
@@ -57,7 +57,7 @@ Regenerate the golden vectors and seed corpus after an intended change. Never ed
 build/dev/native/evidence-integrity/evidence_vectors --write packages/contracts native/evidence-integrity/fuzz/corpus
 ```
 
-The TypeScript cross-check in `packages/contracts/test/evidence-vectors.test.ts` recomputes every positive vector, and the chain and policy outcomes, independently: `pnpm --filter @agentforge/contracts exec vitest run`.
+The TypeScript cross-check in `packages/contracts/test/evidence-vectors.test.ts` recomputes every positive vector and the chain, stream, checkpoint and policy outcomes independently, checks the order of report items, and rejects every negative vector with a strict parser of its own: `pnpm --filter @agentforge/contracts exec vitest run`.
 
 The Linux run (plain, ASan with UBSan, TSan, and 10 minutes of sanitizer-backed fuzzing per harness) is described step by step in [docs/evidence/phase-2a/linux-validation-runbook.md](../../docs/evidence/phase-2a/linux-validation-runbook.md). It has not been executed.
 
@@ -70,4 +70,4 @@ setarch "$(uname -m)" -R build/fuzz/native/evidence-integrity/fuzz/fuzz_json_par
 
 ## Contracts
 
-The JSON Schemas live in [`packages/contracts/schemas/evidence/`](../../packages/contracts/schemas/evidence/) and the golden vectors in [`packages/contracts/fixtures/evidence/`](../../packages/contracts/fixtures/evidence/) (canonical, merkle, signing, envelope, chains, policy, negative). The released 1.0 snapshots are pinned in the contract drift check. Negative vectors that JSON parsers disagree on, such as duplicate keys or lone surrogates, are checked by the C++ side only.
+The JSON Schemas live in [`packages/contracts/schemas/evidence/`](../../packages/contracts/schemas/evidence/) and the golden vectors in [`packages/contracts/fixtures/evidence/`](../../packages/contracts/fixtures/evidence/) (canonical, merkle, signing, envelope, chains, streams, checkpoints, policy, report, negative): 162 files. The released 1.0 snapshots are pinned in the contract drift check. The reason codes are listed in order in `reason-codes.json`; the list is append-only and its first 49 entries are pinned. Negative vectors that JSON parsers disagree on, such as duplicate keys or lone surrogates, are checked on both sides: by the C++ parser and by the strict parser in the contract tests, which is test code and not an ingestion parser.

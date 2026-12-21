@@ -1,6 +1,6 @@
 # Phase 2A evidence: evidence envelope and integrity engine
 
-This file records what was run for Phase 2A, where it ran and what it returned. Every number is copied from real command output of 2026-12-21. Sections 1 to 6 are the record of the original implementation and are kept as written, with its commits and outcomes. Section 7 is the review of the same day: what it found, what it corrected, and what was rerun on which tree. Where the two differ, section 7 is the later statement. Everything here is a **portable test** on one Mac. Nothing ran on Linux, in the lab or in hosted CI, and nothing has been pushed (DEC-1D-116). Result labels: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE ([SESSION-PROTOCOL.md](../../../prompts/SESSION-PROTOCOL.md)).
+This file records what was run for Phase 2A, where it ran and what it returned. Every number is copied from real command output of 2026-12-21. Sections 1 to 6 are the record of the original implementation and are kept as written, with its commits and outcomes. Section 7 is the review of the same day: what it found, what it corrected, and what was rerun on which tree. Section 8 is the second round, after the owner's decisions of the same day (DEC-1D-134, DEC-1D-135). Where they differ, the later section is the later statement. Everything here is a **portable test** on one Mac. Nothing ran on Linux, in the lab or in hosted CI, and nothing has been pushed (DEC-1D-116). Result labels: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE ([SESSION-PROTOCOL.md](../../../prompts/SESSION-PROTOCOL.md)).
 
 **What this evidence shows and what it does not.** The library, the contracts and an independent TypeScript implementation agree byte for byte on every golden vector on this Mac. Every negative vector is rejected with its documented code, and the chain, checkpoint and policy scenarios give their documented outcomes. It does not show:
 
@@ -217,3 +217,89 @@ Tree: commit `a578dcf` (root tree `git rev-parse a578dcf^{tree}`; no source, sch
 
 None of these was repeated in the review, and none meets the gate's requirement, which is sanitizer-clean tests and 10 minutes of sanitizer-backed fuzzing per harness. Those run on Linux: in the lab by the runbook, when Session 1 schedules it, and in hosted CI after a push is authorized. Both are **NOT RUN**.
 
+## 8. Second round: the owner's decisions of 2026-12-21
+
+Daniel acknowledged the eight corrections, accepted the review within its demonstrated scope and kept formal Phase 2A acceptance open. He gave decisions on unclean stream ends, the time contract, signing and retirement, C5 and the TypeScript reference (recorded by the coordinator as DEC-1D-134 and DEC-1D-135). This section records what was implemented for them, on the same Mac and toolchain as section 1. **Phase 2A is not accepted**: Linux validation, sanitizers, integration and hosted CI are all still NOT RUN.
+
+### 8.1 A ninth finding
+
+| ID | Requirement | Where | Observable result at `06ca9fa` | Impact | Correction, commit |
+|---|---|---|---|---|---|
+| R9 | Absent data is not an integrity failure (prompt 9.11; ADR-0026 section 4) | `verify_manifest_chains`, epoch links | When the manifests supplied for the earlier epoch ended before the record that the next epoch's `previous_epoch` names, the link was reported failed `epoch_link_mismatch` | A lost or undelivered tail was reported as tampering, and the whole report failed | A gap in the earlier epoch on check `epoch_link`; a link the supplied manifests contradict still fails. `a2aeb85` |
+
+The test was written first and run before the correction: [review/failing-before-fix-round-2.txt](review/failing-before-fix-round-2.txt) (one test, failed, exit 1; commit `3761032`).
+
+### 8.2 What was implemented
+
+| Decision | Implemented | Tests and vectors |
+|---|---|---|
+| 1. An unclean end with an unknown tail gives `incomplete` for its scope; later healthy epochs stay assessable; a failure is never downgraded | `verify_stream_ends` over a typed statement per stream; `verify_streams` with one verdict per scope (`stream:` and `continuity:`); `stream_end_unclean` gives `incomplete` under every policy; six reason codes appended (49); optional `scopes` member in the report. `a2aeb85` | `StreamEnd.*` (6), `Scopes.*` (5), `ManifestChain.AMissingTailOfTheLinkedEpochIsAbsentDataNotAMismatch`; `fixtures/evidence/streams/` (11 scenarios) recomputed in TypeScript |
+| 2. `observed_time_utc` may be null; reason, provenance and monotonic time are kept; the two uncertainties are separate | Envelope schema: nullable `observed_time_utc`, new `observed_time_uncertainty_ms` and `observed_time_uncertainty_reason`, a null timestamp requires its `_time_unknown` reason; `uncertainty_ms_from_ns`; `check_envelope_times`. `441bfe8` | `Envelope.*` (4 new); two valid and seven invalid envelope vectors; TypeScript time checks |
+| 3. Ed25519 baseline; 24 hours for development only; production grace deferred | No code change. Recorded in ADR-0025. `82e6206` | The existing `Keys.*` and `PolicyTest.*` tests and the 13 policy scenarios, unchanged |
+| 4. C5 accepted as the design direction | No wire change. ADR-0026 sections 4B and 5 state the clean, unclean, unknown and legacy cases and map the future wire statements to the verifier's typed input. `82e6206` | The verifier's side is the `streams/` scenarios above |
+| 5. A stronger TypeScript reference | A strict parser for the profile, written in the test file; every negative vector rejected with its code; limits checked at their boundaries; checkpoint scenarios recomputed with a hand-written verdict table; report item order recomputed; the reason-code registry and its append-only pin. `7026f15` | `fixtures/evidence/checkpoints/` (9), `report/order.json`, `schemas/evidence/reason-codes.json` |
+
+Choices made here that the owner may want to review are listed in the round-2 handoff, "Decisions requested". The main ones: an end reported unclean whose final record is held is bounded and verifies; a stream with no end statement is an ordinary warning (it may still be running, and a 1.0 source cannot make one); a failed epoch link counts against the epoch that made the claim.
+
+### 8.3 Golden vectors: what changed and why
+
+The fixtures changed in this round, for contract reasons stated in the ADRs, and not to obtain a pass.
+
+| Change | Files |
+|---|---|
+| Every earlier golden envelope gained the two observed-bound members and nothing else | 18 files, 36 inserted lines |
+| New: `streams/` (11), `checkpoints/` (9), `report/order.json`, two valid envelope cases (6 files), seven invalid envelope variants | 34 files |
+| Byte-identical to the first round | The other 110 files, among them all 11 chain and 13 policy scenarios |
+
+| Path | Tree ID at the validation commit |
+|---|---|
+| `packages/contracts/fixtures/evidence` | `d29ce11a96ccdd1b7b5e3e47bc89b624bb4d6689` (162 generated files) |
+| `native/evidence-integrity/fuzz/corpus` | `c706a28fdbbef0e96b63daf2b503a780954fbf28` (68 inputs, unchanged since `c226440`) |
+
+Envelope 1.0 and verification report 1.0 were repinned before their first merge: `f8afc141…3437` and `37a57e3c…e808` (full values in `packages/contracts/test/contract-compat.test.ts`).
+
+### 8.4 Checks on the final tree
+
+Sources, schemas, fixtures and tests are those of `7026f15`; the commits after it change documents only. Run on 2026-12-21 at `82e6206` with the documents of this commit in the working tree.
+
+| Check | Command | Exit | Result |
+|---|---|---|---|
+| Native build and tests | `cmake --build build/dev --parallel 2 --target evidence_integrity_tests evidence_vectors evidence_replay_json_parser evidence_replay_merkle_proof`, `ctest --preset dev -R '^EvidenceIntegrity\.'` | 0, 0 | **PASS**, 99 of 99 (83 earlier and 16 new) |
+| Golden vectors | `evidence_vectors --check packages/contracts native/evidence-integrity/fuzz/corpus` | 0 | **PASS**: `162 fixture files and 68 corpus files match` |
+| Golden vectors, regenerated | `evidence_vectors --write` into a scratch tree, then per-file SHA-256 lists compared | 0 | **PASS**: 162 and 68 files identical. Digest of the fixture list `379e5b9c…f14a`, of the corpus list `b5a206af…cf75` (full values in the runbook, step 4) |
+| Contracts and TypeScript reference | `pnpm exec vitest run` in `packages/contracts` | 0 | **PASS**, 306 of 306 in 10 files (243 earlier and 63 new) |
+| Contracts typecheck | `pnpm run typecheck` | 0 | **PASS** |
+| Formatting | `node_modules/.bin/prettier --check .` | 0 | **PASS** |
+| Native formatting | `clang-format --dry-run --Werror` (18.1.8) on the 51 evidence C++ files | 0 | **PASS** |
+| Static analysis | `clang-tidy` (18.1.8, as in section 3) on the 5 translation units changed in this round | 0 each | **PASS**, no finding (`chain.cpp`, `verification.cpp`, `envelope.cpp`, `evidence_objects_test.cpp`, `evidence_vectors.cpp`). The other files were not re-analysed |
+| Portability script | `bash scripts/check-native-portability.sh` | 0 | **PASS** |
+| Licenses | `node scripts/check-licenses.mjs --pnpm <inventory>` and `--vcpkg-installed build/dev/vcpkg_installed` | 0, 0 | **PASS**; no dependency was added |
+| Secret scan | The CI pattern on tracked files | 1 (no match) | **PASS** |
+| Merge check | `git merge-tree --write-tree HEAD <branch>` against `feat/sensor-gate-prerequisites` (`f6ac3ef`), `feat/1d-p-0` (`773fe8f`), `feat/3a-api-foundation` (`6c1aee4`), `docs/phase-1d-closeout` (`7bf038b`) and `origin/main` (`ca951cc`) | 0 each | **PASS**: no conflict |
+| Intermediate commits | | | **NOT RUN** on their own. `a2aeb85`, `441bfe8` and `7026f15` were each built and tested when they were made (95, 99 and 99 native tests; 256, 269 and 306 contract tests) |
+| Benchmarks | | | **NOT RUN** in this round. Section 4's numbers are for `d23d9c1` and do not cover `verify_streams` |
+| Fuzzing | | | **NOT RUN** in this round. The parser and the Merkle code that the two harnesses reach did not change; the corpus is unchanged |
+| ASan, UBSan, TSan | | | **BLOCKED** on the Mac, as in 7.5 |
+| Linux lab, hosted CI | | | **NOT RUN**. The lab was closed (VM state `aborted`, Mac on battery), by Session 1's report |
+
+### 8.5 Acceptance criteria after this round
+
+Section 5 is kept as written. What changed:
+
+| Criterion | Status now |
+|---|---|
+| Golden vectors identical on macOS, Linux CI and TypeScript | **Partial**, as before: macOS and TypeScript PASS on 162 files; Linux **NOT RUN** |
+| Every negative vector rejected with its code | **PASS** on both sides: C++, and the strict parser in the contract tests |
+| Chain scenarios | **PASS**, now with stream-end, scope and checkpoint scenarios recomputed in TypeScript |
+| Fuzz targets, ASan, UBSan and TSan | **Open**, unchanged |
+| Shared docs updated; PR merged | **NOT RUN**. Publication is authorized only after Linux validation succeeds and the publication checks are clean (DEC-1D-134) |
+
+### 8.6 Limitations added or changed
+
+- The stream-end rules were written before any wire format carries a stream-end statement. Under the 1.0 contracts every stream is `not_reported`. The typed input and its eleven scenarios are tested; the derivation from signed records (ADR-0026 section 5.3A) is design, not code.
+- The two new envelope fields and the nullable observed time are provisional with the other time fields (DEC-1D-120, DC-SEN-049). Their names are not agreed with the conventions' owner.
+- `check_envelope_times` knows the time members of `sensor.` events only.
+- The sensor states no time bound today, so no real sensor envelope will carry an observed bound until DC-SEN-049 provides one.
+- The strict parser in the contract tests is test code. Section 6's statement that 3B needs a reviewed parser before TypeScript code accepts untrusted evidence stands.
+- The limits of the TypeScript reference's independence are stated at the top of `packages/contracts/test/evidence-vectors.test.ts`: both sides were written from the same documents by the same project; the hand-written tables fix verdicts and policy outcomes, not every item; item details are not recomputed; the inputs are the generator's.
+- Everything in this section is a portable result on one Mac.
