@@ -1,0 +1,145 @@
+# Handoff: 3E-1, 3E-2 and the preview part of 3E-3, staff console shell and fixture previews
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-21 (session end) |
+| Phase or subphase | 3E-1 (shell), 3E-2 (fixture previews) and the fixture part of 3E-3 (configuration), plus the further modules and the redesign Daniel approved for the preview (prompt: `prompts/03e-staff-administration-console.md`) |
+| Environment | macOS local (Apple M2, 8 GiB); no lab, no cloud |
+| Branch | `feat/3e-staff-console` (worktree `<3E worktree>`) |
+| Starting `main` SHA | `ca951cc` (`origin/main`); branch base `ce32d4a`, 20 local commits ahead of `origin/main` and unpublished |
+| Ending state | Local commits only, listed in section 8. Not pushed; no PR, no hosted CI, no merge (DEC-1D-116 and Daniel's instruction for this session) |
+| Model and effort used | `opus`, as launched; Claude Code 2.1.337. No model switch happened |
+
+Written for: Daniel and the coordinating session (Session 1).
+
+## 1. Scope executed and scope not executed
+
+- Executed:
+  - **3E-1:** `apps/admin` on the shared tokens and primitives. Staff environment band, a collapsible sidebar with an icon rail and grouped navigation, a mobile drawer, a top bar (breadcrumbs, Cmd+K / Ctrl+K command palette, notifications, profile menu), a centered, searchable settings dialog (profile, appearance, notifications, accessibility, language and region, shortcuts, security information) in which only settings that work can be changed; the rest are shown read-only with the reason, and a "Preview tools" menu (persona, data state, reset) that exists only in the fixture-preview build.
+  - **3E-2:** a distinct dashboard for each of the nine platform roles; approvals queue and decision workspace; staff and role grants; organizations; audit trail and detail; recovery; delegated access and break-glass. Every screen covers loading, empty, error, stale, unavailable and denial states.
+  - **3E-3, fixture part:** configuration registry, a per-key workspace (value, history, compare, audit), change with reason, approval by class, activation, rollback, protected controls that no setting can disable, secrets write or rotate only, open owner decisions that cannot be set.
+  - **Further modules (Daniel's approval; synthetic data under DEC-1D-140):** infrastructure (pools, workers, allocation, incidents, maintenance), security (events, tool registry, abuse cases, policy defaults, signing keys), finance (ledger, adjustments, plans without prices, subscriptions, invoices), AI operations (rollout, evaluations, models, agent manifests, provider credentials), releases, support with the consent flow, and staff authentication walkthroughs that collect no credential.
+  - **Redesign:** a semi-dark graphite and violet theme with light and system modes, Inter and JetBrains Mono, one data grid (search, filters, sorting, column visibility, pagination, row actions, empty and error states) used on every list, copyable truncated identifiers, tabbed detail workspaces, accessible charts with a table alternative.
+  - **Isolation:** two build modes, with fixture code absent from the integrated build (ADR-0036), enforced by unit and e2e tests.
+  - **Tests:** 114 unit tests run. The Playwright suites are written but not yet run (section 6).
+- Deliberately not executed:
+  - **3E-3** against the real 3A registry contract and 3C, and **3E-4** (staff sign-in, a real approved action, self-approval and wrong-realm access rejected, audit verified through the API). Both need 3C, which needs 3A and 3B.
+  - Any change to `packages/ui`, `apps/web`, `apps/website`, shared contracts, the backend or shared planning records.
+  - Push, PR, hosted CI and merge.
+  - Builds, Playwright and the gallery, held by the coordinating session for the DEC-1D-136 lab window (section 6).
+
+## 2. Starting state and discrepancies
+
+| Expected (prompt) | Actual | Reconciliation |
+|---|---|---|
+| Worktree `feat-3e-staff-console`, branch `feat/3e-staff-console`, base `ce32d4a`, after 3D-1 | Exactly that. The base carries 3D-1's unpublished commits (`c3edd9b`, `c9b0a7a`, `b277755`, `101f7b6`, `ce32d4a`) | None of them is published by this session. 3E's publication depends on 3D's (section 9) |
+| "No simulated monitoring, infrastructure, AI usage, billing or cost data" | Daniel allowed synthetic infrastructure, finance, AI usage, worker and operations metrics in the isolated preview only, labelled synthetic, with unavailable states in integrated builds and tests that enforce this | DEC-1D-140, recorded by the coordinator on `docs/phase-1d-closeout` (`bfc51e2`). Prompt 3E's boundary line has not been amended; amending it is the coordinator's |
+| "Excluded: panels for services of later phases ... until they supply real data" | Daniel asked for the remaining modules and role dashboards | Built in the preview only. In the integrated build every route is unavailable. 11C still owns the real panels (DC-ADM-008) |
+| 3E-3 over the 3A registry contract | No registry contract exists yet | Configuration keys are fixtures shaped after ADR-0018 (Proposed). They are replaced when 3A and 3C supply the registry |
+| Virtual WebAuthn authenticators in tests | No sign-in exists in 3E-1 to 3E-3 | NOT APPLICABLE until 3E-4. The walkthroughs collect nothing |
+| No prices | The first fixture set (`2b6ced7`) carried synthetic per-seat amounts in the XTS test currency | Removed in `ad08f8c` with Daniel's approval. They remain in `2b6ced7`'s history, so this branch must not be published commit by commit (section 9) |
+
+## 3. Files changed, decisions, ADRs and requirements
+
+- Files:
+  - `apps/admin/` (new package `@agentforge/admin`): routes, shell, screens, console components, domain rules, preview runtime and fixtures, unit tests, Playwright specs and configuration, README and a scoped `CLAUDE.md`.
+  - `pnpm-lock.yaml`: the `apps/admin` importer only (70 added lines, no version change).
+  - `docs/adr/ADR-0036-staff-console-foundation-and-preview-isolation.md` (Proposed). ADR-0037 and ADR-0038 of this session's block are unused.
+  - `docs/evidence/phase-3e/README.md`; this handoff.
+- Decisions and ADRs: ADR-0036 (Proposed; acceptance is Daniel's); DEC-1D-140 (recorded by the coordinator). Nothing else is decided here.
+- Requirements: the preview illustrates parts of FR-ADM-001 (separate application), FR-ADM-003 (the matrix), FR-ADM-005 (no self-approval; incompatible roles), FR-ADM-007 (action classes), FR-ADM-008 (no tenant content), FR-ADM-012 and FR-ADM-013 (delegated access, break-glass), FR-ADM-014 (organization suspension), FR-ADM-016 (versioned configuration) and FR-ADM-026 (approvals inbox). **No requirement is satisfied:** each needs server enforcement through 3C, and FR-ADM-025 needs real monitored signals. The traceability matrix is not changed by this session.
+
+## 4. Commands and results
+
+| Check | Environment | Commit | Command | Exit | Result | Notes |
+|---|---|---|---|---|---|---|
+| Lint | macOS | working tree on `245ad1b` | `pnpm --filter @agentforge/admin lint` | 0 | PASS | |
+| Typecheck | macOS | same | `pnpm exec tsc --noEmit` in `apps/admin` | 0 | PASS | includes the e2e specs |
+| Format | macOS | same | `{ git ls-files apps/admin; git ls-files --others --exclude-standard apps/admin; } \| xargs npx prettier --check --ignore-unknown` | 0 | PASS | |
+| Unit tests | macOS | same | `pnpm exec vitest run --maxWorkers=1` in `apps/admin` | 0 | PASS | 6 files, 114 tests |
+| Matrix mutation | macOS | `245ad1b` | row 3's Owner cell set to `X`, tests run, restored | 1, then 0 | PASS | the cell-by-cell test caught the change |
+| Preview build | macOS | | `pnpm --filter @agentforge/admin build:preview` | | NOT RUN | held (DEC-1D-136 lab window) |
+| Preview e2e | macOS | | `pnpm --filter @agentforge/admin test:e2e` | | NOT RUN | held |
+| Integrated build | macOS | | `pnpm --filter @agentforge/admin build` | | NOT RUN | held |
+| Integrated isolation e2e | macOS | | `pnpm --filter @agentforge/admin test:integrated` | | NOT RUN | held |
+| Private gallery | macOS | | `pnpm --filter @agentforge/admin gallery` | | NOT RUN | held |
+
+Evidence files: [docs/evidence/phase-3e/README.md](../../evidence/phase-3e/README.md).
+
+## 5. Security, privacy and evidence impact
+
+- New trust boundary: none in operation. `apps/admin` is a separate app with its own origin, shares no cookie, storage key or session with `apps/web` or `apps/website`, and connects to no other origin (`connect-src 'self'`).
+- Data handled: synthetic only. No credential, recovery code, secret or tenant content is collected, stored or displayed. Secrets appear only as write or rotate actions; their references are not rendered.
+- Preview decisions are simulations in browser state. They explain refusals and are never evidence of server enforcement. The integrated build contains none of them (ADR-0036).
+- Residual risks:
+  - The integrated build depends on a Turbopack alias. A build with another bundler would include fixture code. The integrated bundle search is the control, so it must pass before any integrated build is used.
+  - `'unsafe-inline'` scripts remain in the CSP until 3E-4.
+- Threat model: TH-14, TH-15 and TH-19 are unchanged. Nothing implemented here mitigates them, because the mitigations are server-side (3C).
+- Evidence produced: none (no forensic records).
+
+## 6. Known issues, BLOCKED and NOT RUN items
+
+| Item | Status | Missing prerequisite | Command to run later |
+|---|---|---|---|
+| Preview build, desktop and mobile e2e, axe | NOT RUN | The coordinator's go-ahead after the lab window | `pnpm --filter @agentforge/admin build:preview && pnpm --filter @agentforge/admin test:e2e` |
+| Integrated build and isolation e2e | NOT RUN | Same | `pnpm --filter @agentforge/admin build && pnpm --filter @agentforge/admin test:integrated` |
+| Private gallery (nine personas, dark and light, tablet and mobile, before and after) | NOT RUN | Same, after the preview build | `AF_ADMIN_GALLERY_DIR=<private folder> AF_ADMIN_GALLERY_BEFORE=<private folder>/before-ee3205b pnpm --filter @agentforge/admin gallery` |
+| 3E-3 over the registry, 3E-4 | BLOCKED | 3A registry contract, 3B, 3C | prompt 3E sections 2 and 5 |
+| Root `pnpm format:check` scans `apps/admin/.next-dev`, `.next-preview` and `.next-integrated` when they exist | Open (coordinator) | A root `.prettierignore` entry, which is a shared file | add `apps/admin/.next-*` |
+| Manual screen-reader pass; WebKit and Firefox; performance | NOT RUN | Manual session | |
+
+## 6A. Deferred capabilities review
+
+Register: [docs/planning/deferred-capabilities.md](../deferred-capabilities.md), read at the base `ce32d4a`. Not reconciled by this session, because the register is a shared record. The rows below are for the coordinator to apply.
+
+| Register ID | Change in this slice | Disposition | Record |
+|---|---|---|---|
+| DC-ADM-001 (dual control, single operator) | none; the preview shows the single-operator hold and the class C refusal | unchanged | ADR-0036 section 4 |
+| DC-ADM-006 (configuration proposals, OD-33) | none; keys without a matrix row stay read-only | unchanged | `src/domain/config.ts` |
+| DC-ADM-007 (Should-priority capabilities) | none; maintenance and governance views exist in the preview only | unchanged | this handoff |
+| DC-ADM-008 (panels without a port at 11C) | update suggested: in 3E every panel exists in the preview with synthetic data (DEC-1D-140) and is unavailable in the integrated build | deferred to 11C | DEC-1D-140; ADR-0036 |
+| DC-ADM-009 and DC-ADM-010 (thresholds, durations) | none; no value is used anywhere | unchanged | ADR-0036 section 5 |
+| New: promotion of console components to `packages/ui` | add suggested | deferred pending 3D's review | ADR-0036 section 7 |
+| New: 3E Playwright, integrated isolation and gallery runs | add suggested if still NOT RUN at the boundary | NOT RUN | section 6 |
+
+## 7. Lab cleanup checklist
+
+NOT APPLICABLE: no Linux work.
+
+## 8. Commit and PR status
+
+| PR | Head SHA | CI on head | Merge method | Merge SHA | State |
+|---|---|---|---|---|---|
+| none | local commits `2b6ced7`, `94da5ed`, `ad08f8c`, `ee3205b`, `91fbda1`, `fe3be09`, `ae95a9a`, `7aa37c0`, `a49b9c8`, `245ad1b` (and the documentation commit that adds this handoff) | not run | not applicable | none | local only, not pushed |
+
+## 9. Open owner decisions
+
+| Decision | Recommended option | Reason |
+|---|---|---|
+| ADR-0036 | Accept | It keeps fixture code out of integrated builds and ties the console to the permission matrix by test |
+| How 3E is published, after 3D | A squashed or reconstructed publication branch, not this branch's history | `2b6ced7` carries synthetic per-seat amounts that Daniel had removed; the base carries 3D's unpublished commits |
+| Promotion of the data grid, tabs, charts, tooltip, toast and copy control to `packages/ui` | Review with the 3D session after 3D is published | One shared visual system, owned by 3D |
+| Amend prompt 3E's "no simulated data" line to reference DEC-1D-140 | Yes, by the coordinator | The prompt and the decision record currently disagree |
+| Visual acceptance of the redesign | Daniel's, from the private gallery | Not claimed here |
+| OD-17, OD-18, OD-19, OD-21 | Decide before 3C as already planned | The console holds or refuses the affected flows until then |
+
+## 10. Model and effort
+
+`opus`, as launched; Claude Code 2.1.337. No escalation and no model switch.
+
+## 11. Recommended next model and effort
+
+- 3E-4 (staff sign-in, step-up, an approved action through the API): `opus` `high` (prompt 3E section 4). It needs 3C; run it in this worktree on a branch rebased by the coordinator onto the accepted `main`.
+- Presentational follow-ups on the preview: `sonnet` `medium`.
+- Per DEC-1D-118, no model switch or new session is started by this session.
+
+## 11A. Workstream ownership
+
+- This workstream: Session 5, Phase 3E, branch `feat/3e-staff-console`, worktree `<3E worktree>`, owned paths `apps/admin/`, `docs/evidence/phase-3e/`, this handoff and ADR-0036 (ADR block ADR-0036 to ADR-0038).
+- Shared files changed: `pnpm-lock.yaml` (the `apps/admin` importer only), flagged to the coordinator.
+- Shared files not changed, with changes suggested to the coordinator: root `.prettierignore` (`apps/admin/.next-*`); `docs/adr/README.md` index (ADR-0036); the deferred-capabilities register (section 6A); prompt 3E (DEC-1D-140).
+- Conflicts found: none with Session 4's `apps/web` or `packages/ui`. The dev server of this session runs on port 3300 only; tests use 3301 and 3302.
+
+## 12. Next-session instruction
+
+> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, apps/admin/CLAUDE.md, this handoff and ADR-0036. In `feat/3e-staff-console`, run the NOT RUN checks of section 6 one at a time when the coordinator confirms the Mac is free, fix real defects, capture the private gallery, update the evidence and this handoff with the actual results, commit locally and stop. Do not push.
