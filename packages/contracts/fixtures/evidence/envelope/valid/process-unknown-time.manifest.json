@@ -1,0 +1,33 @@
+{
+  "manifest": {
+    "alg": "ed25519",
+    "batch_id": "bat_01jg000000e00800000000009h",
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "collector_binary_digest": null,
+    "collector_id": "synthetic-collector-0001",
+    "collector_version": "0.0.0-synthetic",
+    "config_version": "test-config-1",
+    "created_monotonic_ns": "1000000305",
+    "created_utc_claimed": "2026-01-01T00:00:02Z",
+    "first_predecessor_hash": null,
+    "first_sequence": "1",
+    "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+    "last_record_hash": "sha256:2e624a3e1630c1c4345b7b458d5c1c9f471dc4df13d38b3d84697d3780506a1b",
+    "last_sequence": "1",
+    "loss_marker_count": 0,
+    "manifest_version": "1",
+    "merkle_root": "sha256:86753a276729ae6e689aec3b0348ce782710c2bfa1f02763718f9f8fb1d113e9",
+    "prev_manifest_hash": null,
+    "previous_epoch": null,
+    "previous_epoch_reason": "first_epoch_of_source",
+    "record_count": 1,
+    "source_id": "synthetic-collector-0001",
+    "source_type": "synthetic_fixture",
+    "stream_epoch": "1"
+  },
+  "signature": {
+    "alg": "ed25519",
+    "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+    "value": "9zKcscpNDvvlLqtRStkNt-ALaQr115qgz1lyg3lVw0AUQ8GMuTGEs7vVS6nnflHIf-0yDVNagx0F8e0GF152Aw"
+  }
+}

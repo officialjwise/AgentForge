@@ -843,5 +843,124 @@ TEST(Envelope, MetadataMustEqualTheSignedEvent) {
             Verdict::pass);
 }
 
+// ---- Envelope time fields (owner decision 2, 2026-12-21) ---------------------------------------
+
+TEST(Envelope, ASourceBoundIsNeverNarrowed) {
+  EXPECT_EQ(uncertainty_ms_from_ns(0), std::nullopt);  // zero is not a bound
+  EXPECT_EQ(uncertainty_ms_from_ns(1), 1U);            // at least 1
+  EXPECT_EQ(uncertainty_ms_from_ns(999'999), 1U);
+  EXPECT_EQ(uncertainty_ms_from_ns(1'000'000), 1U);
+  EXPECT_EQ(uncertainty_ms_from_ns(1'000'001), 2U);  // rounded up, never down
+  EXPECT_EQ(uncertainty_ms_from_ns(2'500'000), 3U);
+  EXPECT_EQ(uncertainty_ms_from_ns(UINT64_MAX), 18'446'744'073'710U);
+}
+
+// A sensor.process record whose event states the given times; nullptr leaves a member null.
+SourceRecord sensor_record(const JsonValue& observed, const JsonValue& bound_ns) {
+  testing::DeterministicRandom random("times");
+  RecordChainBuilder builder("sensor-1", 1, std::string(test::kBootId));
+  JsonValue event = test::process_event(1);
+  event.set("observed_time_utc", observed);
+  event.set("monotonic_ns", "1000050000");
+  event.set("time_uncertainty_ns", bound_ns);
+  return builder.append(1, "sensor.process", std::move(event), random).value();
+}
+
+JsonValue timed_envelope(const SourceRecord& record, const JsonValue& observed,
+                         const JsonValue& observed_bound) {
+  JsonValue envelope = envelope_for(record);
+  envelope.set("event_time_utc", nullptr);
+  envelope.set("observed_time_utc", observed);
+  envelope.set("ingest_time_utc", "2026-01-01T00:00:05Z");
+  envelope.set("monotonic_time_ns", "1000050000");
+  envelope.set("time_uncertainty_ms", nullptr);
+  envelope.set("observed_time_uncertainty_ms", observed_bound);
+  return envelope;
+}
+
+bool times_verify(const JsonValue& envelope, const SourceRecord& record) {
+  const auto items = check_envelope_times(envelope, record).value();
+  EXPECT_EQ(items.size(), 1U);
+  return has_item(items, Status::verified, ReasonCode::fields_match);
+}
+
+TEST(Envelope, TimeFieldsRepeatTheSignedEventAndNothingMore) {
+  const auto record = sensor_record("2026-01-01T00:00:01.000050000Z", "1500000");
+  const auto envelope = timed_envelope(record, "2026-01-01T00:00:01.00005Z", 2);
+  EXPECT_TRUE(times_verify(envelope, record));
+
+  // Ingestion may withdraw a bound (null with its own reason); it never narrows or widens one.
+  EXPECT_TRUE(times_verify(timed_envelope(record, "2026-01-01T00:00:01.00005Z", nullptr), record));
+  EXPECT_FALSE(times_verify(timed_envelope(record, "2026-01-01T00:00:01.00005Z", 1), record));
+  EXPECT_FALSE(times_verify(timed_envelope(record, "2026-01-01T00:00:01.00005Z", 3), record));
+
+  // Another observed time, for example the ingestion time, is not the source's statement.
+  EXPECT_FALSE(times_verify(timed_envelope(record, "2026-01-01T00:00:05Z", 2), record));
+  auto other_monotonic = envelope;
+  other_monotonic.set("monotonic_time_ns", "1");
+  EXPECT_FALSE(times_verify(other_monotonic, record));
+
+  // Sensor events state no separate event time: it is null, or the observed time itself, and a
+  // bound on it is the observed bound or nothing.
+  auto hook_time = envelope;
+  hook_time.set("event_time_utc", "2026-01-01T00:00:01.00005Z");
+  EXPECT_TRUE(times_verify(hook_time, record));
+  hook_time.set("time_uncertainty_ms", 2);
+  EXPECT_TRUE(times_verify(hook_time, record));
+  hook_time.set("time_uncertainty_ms", 1);
+  EXPECT_FALSE(times_verify(hook_time, record));
+  auto invented = envelope;
+  invented.set("event_time_utc", "2026-01-01T00:00:05Z");
+  EXPECT_FALSE(times_verify(invented, record));
+  auto bound_without_time = envelope;
+  bound_without_time.set("time_uncertainty_ms", 2);  // a bound on an event time that is null
+  EXPECT_FALSE(times_verify(bound_without_time, record));
+}
+
+TEST(Envelope, AnUnknownObservedTimeStaysUnknown) {
+  // The source could not establish UTC: the monotonic value is all it states.
+  const auto record = sensor_record(nullptr, nullptr);
+  EXPECT_TRUE(times_verify(timed_envelope(record, nullptr, nullptr), record));
+  // Filling the gap with the ingestion time, or with any time, fails.
+  const auto substituted = timed_envelope(record, "2026-01-01T00:00:05Z", nullptr);
+  const auto items = check_envelope_times(substituted, record).value();
+  EXPECT_TRUE(has_item(items, Status::failed, ReasonCode::field_mismatch)) << test::dump(items);
+  EXPECT_NE(items[0].detail.find("observed_time_utc"), std::string::npos);
+  // A bound without a time to bound fails as well.
+  EXPECT_FALSE(times_verify(timed_envelope(record, nullptr, 5), record));
+
+  // A source that states no bound, or a zero bound, gives no bound: missing information is never
+  // read as zero uncertainty, and zero is never rounded up to 1 ms.
+  for (const JsonValue& bound : {JsonValue(nullptr), JsonValue("0")}) {
+    const auto unbounded = sensor_record("2026-01-01T00:00:01Z", bound);
+    EXPECT_TRUE(
+        times_verify(timed_envelope(unbounded, "2026-01-01T00:00:01Z", nullptr), unbounded));
+    EXPECT_FALSE(times_verify(timed_envelope(unbounded, "2026-01-01T00:00:01Z", 1), unbounded));
+  }
+  // A bound stated for an unknown observed time bounds nothing.
+  const auto orphan = sensor_record(nullptr, "1500000");
+  EXPECT_FALSE(times_verify(timed_envelope(orphan, nullptr, 2), orphan));
+  EXPECT_TRUE(times_verify(timed_envelope(orphan, nullptr, nullptr), orphan));
+}
+
+TEST(Envelope, TimeChecksReadOnlyWhatTheyKnow) {
+  // Another event type: the layout of its event is not known here, so nothing is claimed.
+  SourceRecord synthetic = test::make_chain("source-1", 1, 1)[0];
+  synthetic.event_type = "synthetic.counter";
+  const auto envelope = timed_envelope(synthetic, "2026-01-01T00:00:05Z", nullptr);
+  EXPECT_TRUE(check_envelope_times(envelope, synthetic).value().empty());
+
+  // An unreadable time member of a sensor event is a failure, never a guess.
+  const auto unreadable = sensor_record("yesterday", nullptr);
+  EXPECT_TRUE(has_item(
+      check_envelope_times(timed_envelope(unreadable, nullptr, nullptr), unreadable).value(),
+      Status::failed, ReasonCode::malformed));
+
+  // An envelope without the time members cannot be checked.
+  const auto record = sensor_record("2026-01-01T00:00:01Z", nullptr);
+  EXPECT_EQ(check_envelope_times(envelope_for(record), record).error().code,
+            ErrorCode::invalid_record);
+}
+
 }  // namespace
 }  // namespace agentforge::evidence

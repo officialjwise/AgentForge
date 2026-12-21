@@ -1085,11 +1085,35 @@ void policy_vectors(Files& files) {
 
 constexpr std::string_view kTenant = "tnt_01h455vb4pex5vsknk084sn02q";
 
+// The observed time and its bound exactly as the signed event states them (owner decision 2 of
+// 2026-12-21): a null time stays null, a missing or zero bound stays null with a reason, and a
+// bound in nanoseconds becomes milliseconds rounded up.
+struct ObservedTime {
+  JsonValue time;
+  JsonValue bound_ms;
+  JsonValue bound_reason;
+};
+
+ObservedTime observed_time_of(const JsonValue& event) {
+  const auto* observed = event.find("observed_time_utc");
+  if (observed == nullptr || observed->is_null()) {
+    return {JsonValue(), JsonValue(), "observed_time_unknown"};
+  }
+  JsonValue time = format_utc(must(parse_utc(string_of(event, "observed_time_utc")), "observed"));
+  const auto* bound = event.find("time_uncertainty_ns");
+  if (bound != nullptr && bound->if_string() != nullptr) {
+    const auto nanoseconds = must(parse_decimal_u64(*bound->if_string()), "time_uncertainty_ns");
+    if (const auto milliseconds = uncertainty_ms_from_ns(nanoseconds); milliseconds.has_value()) {
+      return {std::move(time), static_cast<std::int64_t>(*milliseconds), JsonValue()};
+    }
+  }
+  return {std::move(time), JsonValue(), "source_states_no_uncertainty"};
+}
+
 JsonValue envelope_for(const SourceRecord& record, const std::string& evidence_id,
                        const SignedManifest& batch) {
   const auto& event = record.event;
-  const std::string observed =
-      format_utc(must(parse_utc(string_of(event, "observed_time_utc")), "observed"));
+  const ObservedTime observed = observed_time_of(event);
   return JsonValue::object({
       {"schema_version", "1.0"},
       {"evidence_id", evidence_id},
@@ -1109,13 +1133,15 @@ JsonValue envelope_for(const SourceRecord& record, const std::string& evidence_i
                                : JsonValue()},
       {"checkpoint_ref", nullptr},
       {"event_time_utc", nullptr},
-      {"observed_time_utc", observed},
+      {"observed_time_utc", observed.time},
       {"ingest_time_utc", "2026-01-01T00:00:05Z"},
       {"monotonic_time_ns", string_of(event, "monotonic_ns")},
       {"clock_source", "synthetic_fixture"},
       {"clock_sync_state", "unknown"},
       {"time_uncertainty_ms", nullptr},
       {"time_uncertainty_reason", "event_time_unknown"},
+      {"observed_time_uncertainty_ms", observed.bound_ms},
+      {"observed_time_uncertainty_reason", observed.bound_reason},
       {"actor", nullptr},
       {"workload", nullptr},
       {"identity_resolution_method", "unknown"},
@@ -1148,13 +1174,28 @@ JsonValue envelope_for(const SourceRecord& record, const std::string& evidence_i
   });
 }
 
+// The process record with other statements about time: the same event otherwise.
+SourceRecord with_times(const SourceRecord& process, const JsonValue& observed,
+                        const JsonValue& bound_ns, const std::string& seed) {
+  JsonValue event = process.event;
+  event.set("observed_time_utc", observed);
+  event.set("time_uncertainty_ns", bound_ns);
+  return record_from_sensor(event, process.event_type, std::nullopt, seed);
+}
+
 void envelope_vectors(Files& files, const SensorRecords& records) {
   testing::SequentialIdGenerator ids;
+  // The source could not establish UTC: only the monotonic clock is stated.
+  const SourceRecord unknown_time =
+      with_times(records.process, nullptr, nullptr, "golden/process-unknown-time");
+  // The source bounds its observed time: 1 500 001 ns becomes 2 ms, never 1.
+  const SourceRecord bounded_time =
+      with_times(records.process, *records.process.event.find("observed_time_utc"), "1500001",
+                 "golden/process-bounded-time");
   const std::vector<std::pair<std::string, const SourceRecord*>> cases{
-      {"process", &records.process},
-      {"file", &records.file},
-      {"network", &records.network},
-      {"lifecycle", &records.lifecycle}};
+      {"process", &records.process},           {"file", &records.file},
+      {"network", &records.network},           {"lifecycle", &records.lifecycle},
+      {"process-unknown-time", &unknown_time}, {"process-bounded-time", &bounded_time}};
   std::uint64_t number = 301;
   JsonValue process_envelope;
   for (const auto& [name, record] : cases) {
@@ -1162,8 +1203,10 @@ void envelope_vectors(Files& files, const SensorRecords& records) {
     const auto batch = golden_manifest(batch_records, number++, std::nullopt);
     const auto evidence_id = must(new_evidence_id(ids), "evidence id");
     const auto envelope = envelope_for(*record, evidence_id, batch);
-    const auto items = must(check_envelope_against_record(envelope, *record), "envelope check");
-    if (decide_verdict(items, false) != Verdict::pass) {
+    auto items = must(check_envelope_against_record(envelope, *record), "envelope check");
+    const auto time_items = must(check_envelope_times(envelope, *record), "envelope times");
+    items.insert(items.end(), time_items.begin(), time_items.end());
+    if (time_items.empty() || decide_verdict(items, false) != Verdict::pass) {
       die("envelope self-check " + name);
     }
     files.add("envelope/valid/" + name + ".envelope.json", sorted_pretty(envelope));
@@ -1224,6 +1267,30 @@ void envelope_vectors(Files& files, const SensorRecords& records) {
   });
   variant("uncertainty-null-without-reason", "a null uncertainty needs time_uncertainty_reason",
           [](JsonValue& e) { e.set("time_uncertainty_reason", nullptr); });
+  variant("event-null-wrong-reason",
+          "a null event_time_utc is explained by event_time_unknown and nothing else",
+          [](JsonValue& e) { e.set("time_uncertainty_reason", "source_clock_unsynchronized"); });
+  variant("observed-null-with-bound", "a null observed_time_utc has no error bound",
+          [](JsonValue& e) {
+            e.set("observed_time_utc", nullptr);
+            e.set("observed_time_uncertainty_ms", 5);
+            e.set("observed_time_uncertainty_reason", nullptr);
+          });
+  variant("observed-null-wrong-reason",
+          "a null observed_time_utc is explained by observed_time_unknown and nothing else",
+          [](JsonValue& e) { e.set("observed_time_utc", nullptr); });
+  variant("observed-known-marked-unknown", "a known observed_time_utc is not described as unknown",
+          [](JsonValue& e) { e.set("observed_time_uncertainty_reason", "observed_time_unknown"); });
+  variant("observed-zero-uncertainty", "observed_time_uncertainty_ms is never zero",
+          [](JsonValue& e) {
+            e.set("observed_time_uncertainty_ms", 0);
+            e.set("observed_time_uncertainty_reason", nullptr);
+          });
+  variant("observed-bound-with-reason", "a stated bound carries no reason for its absence",
+          [](JsonValue& e) { e.set("observed_time_uncertainty_ms", 5); });
+  variant("observed-uncertainty-null-without-reason",
+          "a null observed_time_uncertainty_ms needs observed_time_uncertainty_reason",
+          [](JsonValue& e) { e.set("observed_time_uncertainty_reason", nullptr); });
   variant("monotonic-without-boot", "monotonic_time_ns needs boot_id",
           [](JsonValue& e) { e.set("boot_id", nullptr); });
   variant("non-canonical-time", "times written by AgentForge use the shortest fraction",

@@ -28,6 +28,8 @@
     "clock_sync_state",
     "time_uncertainty_ms",
     "time_uncertainty_reason",
+    "observed_time_uncertainty_ms",
+    "observed_time_uncertainty_reason",
     "actor",
     "workload",
     "identity_resolution_method",
@@ -124,19 +126,19 @@
       "oneOf": [{ "$ref": "#/$defs/utc_time" }, { "type": "null" }]
     },
     "observed_time_utc": {
-      "description": "Source-asserted. Provisional (DEC-1D-120). When the producer observed or recorded the event, by its own wall clock, in the shortest canonical form.",
-      "$ref": "#/$defs/utc_time"
+      "description": "Source-asserted. Provisional (DEC-1D-120). When the producer observed or recorded the event, by its own wall clock, in the shortest canonical form; null when the source could not reliably establish UTC (DEC-1D-135). A null stays null: ingestion never fills it from ingest_time_utc, from a neighbouring record or from any estimate. clock_source, clock_sync_state and monotonic_time_ns are still stated, and observed_time_uncertainty_reason is then observed_time_unknown.",
+      "oneOf": [{ "$ref": "#/$defs/utc_time" }, { "type": "null" }]
     },
     "ingest_time_utc": {
       "description": "Ingestion-assigned. When ingestion accepted the record, by the server clock.",
       "$ref": "#/$defs/utc_time"
     },
     "monotonic_time_ns": {
-      "description": "Source-asserted. Provisional (DEC-1D-120). Monotonic clock value, comparable only within the same boot_id and source; not wall-clock time. Null when the source has none.",
+      "description": "Source-asserted. Provisional (DEC-1D-120). Monotonic clock value, comparable only within the same boot_id and source; not wall-clock time. Null when the source has none. It is kept when observed_time_utc is null, and is then the only time the source states; it is never converted to UTC by ingestion.",
       "oneOf": [{ "$ref": "#/$defs/decimal_u64" }, { "type": "null" }]
     },
     "clock_source": {
-      "description": "Source-asserted. Provisional (DEC-1D-120). Which clock gave the wall-clock times. synthetic_fixture: the times are fixture values, not observations.",
+      "description": "Source-asserted. Provisional (DEC-1D-120). Which clock gave the wall-clock times, or would have given them when observed_time_utc is null. synthetic_fixture: the times are fixture values, not observations.",
       "type": "string",
       "enum": [
         "kernel_monotonic",
@@ -154,13 +156,13 @@
       "enum": ["synced", "unsynced", "unknown"]
     },
     "time_uncertainty_ms": {
-      "description": "Source-asserted, except as stated. Provisional (DEC-1D-120). Estimated bound on the error of the event time in milliseconds, at least 1; null with time_uncertainty_reason when no defensible bound exists, for example after a detected clock discontinuity (DEC-1D-120 D1). Ingestion never narrows or invents a bound; it may replace a bound with null and an ingestion_ or external_reference_ reason when it holds evidence that the bound is unreliable.",
+      "description": "Source-asserted, except as stated. Provisional (DEC-1D-120). Estimated bound on the error of event_time_utc, and of that timestamp only, in milliseconds, at least 1 (a bound on observed_time_utc belongs in observed_time_uncertainty_ms and is never copied here); null with time_uncertainty_reason when no defensible bound exists, for example after a detected clock discontinuity (DEC-1D-120 D1). Ingestion never narrows or invents a bound; it may replace a bound with null and an ingestion_ or external_reference_ reason when it holds evidence that the bound is unreliable.",
       "type": ["integer", "null"],
       "minimum": 1,
       "maximum": 9007199254740991
     },
     "time_uncertainty_reason": {
-      "description": "Provisional (DEC-1D-120). Why time_uncertainty_ms is null; null when it is set. The value names who asserts it: the source_ values and event_time_unknown are source-asserted; ingestion_detected_clock_discontinuity and external_reference_detected_clock_discontinuity are ingestion-assigned. Detection by the source, by ingestion and by an external reference are kept distinct (DEC-1D-120 D2): ingestion does not always detect a host pause, so the absence of ingestion_detected_clock_discontinuity says nothing about one.",
+      "description": "Provisional (DEC-1D-120). Why time_uncertainty_ms is null; null when it is set. event_time_unknown is required when event_time_utc is null and is not allowed otherwise. The value names who asserts it: the source_ values and event_time_unknown are source-asserted; ingestion_detected_clock_discontinuity and external_reference_detected_clock_discontinuity are ingestion-assigned. Detection by the source, by ingestion and by an external reference are kept distinct (DEC-1D-120 D2): ingestion does not always detect a host pause, so the absence of ingestion_detected_clock_discontinuity says nothing about one.",
       "type": ["string", "null"],
       "enum": [
         "source_clock_unsynchronized",
@@ -169,6 +171,25 @@
         "external_reference_detected_clock_discontinuity",
         "source_states_no_uncertainty",
         "event_time_unknown",
+        null
+      ]
+    },
+    "observed_time_uncertainty_ms": {
+      "description": "Source-asserted, except as stated. Provisional (DEC-1D-120, DEC-1D-135). Estimated bound on the error of observed_time_utc, and of that timestamp only, in milliseconds, at least 1. A source bound in a finer unit is rounded up, never down. Null with observed_time_uncertainty_reason when no defensible bound exists: the source states none, the source states zero (zero is not a bound and is never read as 1), the clock is unreliable, or observed_time_utc is null. A missing bound is never read as no uncertainty. Ingestion never narrows or invents a bound; it may replace a bound with null and an ingestion_ or external_reference_ reason when it holds evidence that the bound is unreliable.",
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "observed_time_uncertainty_reason": {
+      "description": "Provisional (DEC-1D-120, DEC-1D-135). Why observed_time_uncertainty_ms is null; null when it is set. The value names who asserts it: the source_ values and observed_time_unknown are source-asserted; ingestion_detected_clock_discontinuity and external_reference_detected_clock_discontinuity are ingestion-assigned. observed_time_unknown is required when observed_time_utc is null and is not allowed otherwise.",
+      "type": ["string", "null"],
+      "enum": [
+        "source_clock_unsynchronized",
+        "source_detected_clock_discontinuity",
+        "ingestion_detected_clock_discontinuity",
+        "external_reference_detected_clock_discontinuity",
+        "source_states_no_uncertainty",
+        "observed_time_unknown",
         null
       ]
     },
@@ -337,9 +358,39 @@
         "required": ["event_time_utc"],
         "properties": { "event_time_utc": { "type": "null" } }
       },
-      "then": { "properties": { "time_uncertainty_ms": { "type": "null" } } },
+      "then": {
+        "properties": {
+          "time_uncertainty_ms": { "type": "null" },
+          "time_uncertainty_reason": { "const": "event_time_unknown" }
+        }
+      },
       "else": {
         "properties": { "time_uncertainty_reason": { "not": { "const": "event_time_unknown" } } }
+      }
+    },
+    {
+      "if": {
+        "required": ["observed_time_uncertainty_ms"],
+        "properties": { "observed_time_uncertainty_ms": { "type": "null" } }
+      },
+      "then": { "properties": { "observed_time_uncertainty_reason": { "type": "string" } } },
+      "else": { "properties": { "observed_time_uncertainty_reason": { "type": "null" } } }
+    },
+    {
+      "if": {
+        "required": ["observed_time_utc"],
+        "properties": { "observed_time_utc": { "type": "null" } }
+      },
+      "then": {
+        "properties": {
+          "observed_time_uncertainty_ms": { "type": "null" },
+          "observed_time_uncertainty_reason": { "const": "observed_time_unknown" }
+        }
+      },
+      "else": {
+        "properties": {
+          "observed_time_uncertainty_reason": { "not": { "const": "observed_time_unknown" } }
+        }
       }
     },
     {

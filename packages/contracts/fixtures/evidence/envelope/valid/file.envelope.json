@@ -78,6 +78,8 @@
     }
   },
   "monotonic_time_ns": "1100000000",
+  "observed_time_uncertainty_ms": null,
+  "observed_time_uncertainty_reason": "source_states_no_uncertainty",
   "observed_time_utc": "2026-01-01T00:00:01.1Z",
   "payload_classification": "c1",
   "policy_decision_id": null,

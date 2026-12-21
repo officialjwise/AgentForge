@@ -1301,8 +1301,47 @@ function evaluateSignature(
     : item("unverifiable", "key_validity_unproven");
 }
 
+// What a ForgeSensor event states about its observed time, as the envelope may repeat it:
+// the time in the shortest canonical form or null; the bound in milliseconds, rounded up, or
+// null with the reason. Written from the envelope schema's field descriptions.
+function sensorTimes(event: JsonObject): {
+  observed: string | null;
+  boundMs: number | null;
+  reason: string | null;
+} {
+  const text = event.observed_time_utc;
+  if (text === null || text === undefined) {
+    return { observed: null, boundMs: null, reason: "observed_time_unknown" };
+  }
+  // Shortest canonical form: no trailing zeros in the fraction, no fraction when it is zero.
+  const observed = asString(text)
+    .replace(/(\.[0-9]*?)0+Z$/, "$1Z")
+    .replace(/\.Z$/, "Z");
+  const bound = event.time_uncertainty_ns;
+  if (typeof bound === "string" && BigInt(bound) > 0n) {
+    const nanoseconds = BigInt(bound);
+    const milliseconds = (nanoseconds + 999_999n) / 1_000_000n;
+    return { observed, boundMs: Number(milliseconds), reason: null };
+  }
+  return { observed, boundMs: null, reason: "source_states_no_uncertainty" };
+}
+
 describe("envelope v1", () => {
-  const kinds = ["file", "lifecycle", "network", "process"];
+  const kinds = filesIn("envelope", "valid")
+    .filter((name) => name.endsWith(".envelope.json"))
+    .map((name) => name.slice(0, -".envelope.json".length))
+    .sort();
+
+  it("has the four sensor event types and the two time cases", () => {
+    expect(kinds).toEqual([
+      "file",
+      "lifecycle",
+      "network",
+      "process",
+      "process-bounded-time",
+      "process-unknown-time",
+    ]);
+  });
 
   it.each(kinds)("valid/%s: schema, metadata, record fields, content hash and batch", (kind) => {
     const envelope = fixture("envelope", "valid", `${kind}.envelope.json`);
@@ -1328,6 +1367,21 @@ describe("envelope v1", () => {
     expect(canonicalize(envelope.metadata ?? null)).toBe(canonicalize(record.event ?? null));
     expect(envelope.content_hash).toBe(contentHash(record));
 
+    // Time fields repeat what the signed event states and nothing more (DEC-1D-135): a null
+    // observed time stays null, the monotonic value is kept, and a bound in nanoseconds is
+    // rounded up to milliseconds or stays null with a reason. Recomputed here from the event.
+    const event = asObject(record.event);
+    const stated = sensorTimes(event);
+    expect(envelope.observed_time_utc).toBe(stated.observed);
+    expect(envelope.monotonic_time_ns).toBe(event.monotonic_ns ?? null);
+    expect(envelope.observed_time_uncertainty_ms).toBe(stated.boundMs);
+    expect(envelope.observed_time_uncertainty_reason).toBe(stated.reason);
+    expect(envelope.observed_time_utc).not.toBe(envelope.ingest_time_utc);
+    // Sensor events state no separate event time, so none is given and nothing bounds it.
+    expect(envelope.event_time_utc).toBeNull();
+    expect(envelope.time_uncertainty_ms).toBeNull();
+    expect(envelope.time_uncertainty_reason).toBe("event_time_unknown");
+
     // The batch covers the record: a one-record tree whose root is the record's leaf hash.
     const manifest = asObject(signed.manifest);
     expect(envelope.signed_batch_ref).toBe(manifest.batch_id);
@@ -1345,7 +1399,7 @@ describe("envelope v1", () => {
   const invalid = filesIn("envelope", "invalid");
 
   it("has invalid variants", () => {
-    expect(invalid.length).toBeGreaterThanOrEqual(14);
+    expect(invalid.length).toBeGreaterThanOrEqual(21);
   });
 
   it.each(invalid)("invalid/%s is rejected by the envelope schema", (file) => {
@@ -1471,6 +1525,105 @@ describe("envelope v1", () => {
     expect(withTime(250, null, null)).toBe(false);
     // A known event time is not described as unknown.
     expect(withTime(null, "event_time_unknown")).toBe(false);
+    // An unknown event time is explained by that and by nothing about a clock.
+    expect(withTime(null, "source_clock_unsynchronized", null)).toBe(false);
+  });
+
+  it("accepts an unknown observed time and keeps what the source did state", () => {
+    const envelope = fixture("envelope", "valid", "process-unknown-time.envelope.json");
+    const record = fixture("envelope", "valid", "process-unknown-time.record.json");
+    expect(asObject(record.event).observed_time_utc).toBeNull();
+    expect(envelope.observed_time_utc).toBeNull();
+    // The reason, the clock provenance and the monotonic value are all still there.
+    expect(envelope.observed_time_uncertainty_reason).toBe("observed_time_unknown");
+    expect(typeof envelope.clock_source).toBe("string");
+    expect(typeof envelope.clock_sync_state).toBe("string");
+    expect(envelope.monotonic_time_ns).toBe(asObject(record.event).monotonic_ns);
+    expect(typeof envelope.monotonic_time_ns).toBe("string");
+    // The ingestion time is a different field and was not put in its place.
+    expect(typeof envelope.ingest_time_utc).toBe("string");
+
+    const check = validator("envelope");
+    // The member may be null; it may not be left out.
+    for (const name of [
+      "observed_time_utc",
+      "observed_time_uncertainty_ms",
+      "observed_time_uncertainty_reason",
+    ]) {
+      const without: JsonObject = { ...envelope };
+      delete without[name];
+      expect(check(without), name).toBe(false);
+    }
+    // An empty string is not an unknown time.
+    expect(check({ ...envelope, observed_time_utc: "" })).toBe(false);
+  });
+
+  it("bounds each timestamp separately and only the one it describes", () => {
+    const envelope = fixture("envelope", "valid", "process-bounded-time.envelope.json");
+    const check = validator("envelope");
+    // The source bounded its observed time; the event time is unknown and has no bound.
+    expect(envelope.observed_time_uncertainty_ms).toBe(2);
+    expect(envelope.time_uncertainty_ms).toBeNull();
+    // The observed bound does not become a bound on the event time.
+    expect(check({ ...envelope, time_uncertainty_ms: 2, time_uncertainty_reason: null })).toBe(
+      false,
+    );
+    const observed = (time: Json, bound: Json, reason: Json) =>
+      check({
+        ...envelope,
+        observed_time_utc: time,
+        observed_time_uncertainty_ms: bound,
+        observed_time_uncertainty_reason: reason,
+      });
+    const known = "2026-01-01T00:00:01Z";
+    expect(observed(known, 5, null)).toBe(true);
+    for (const reason of [
+      "source_clock_unsynchronized",
+      "source_detected_clock_discontinuity",
+      "ingestion_detected_clock_discontinuity",
+      "external_reference_detected_clock_discontinuity",
+      "source_states_no_uncertainty",
+    ]) {
+      expect(observed(known, null, reason), reason).toBe(true);
+      expect(observed(known, 5, reason), reason).toBe(false);
+      // A reason about a clock does not explain a time that is not there.
+      expect(observed(null, null, reason), reason).toBe(false);
+    }
+    // Missing information is not zero uncertainty, and zero is not a bound.
+    expect(observed(known, null, null)).toBe(false);
+    expect(observed(known, 0, null)).toBe(false);
+    // An unknown observed time has no bound and says so; a known one is not called unknown.
+    expect(observed(null, null, "observed_time_unknown")).toBe(true);
+    expect(observed(null, 5, null)).toBe(false);
+    expect(observed(known, null, "observed_time_unknown")).toBe(false);
+    // Each reason belongs to its own timestamp.
+    expect(observed(null, null, "event_time_unknown")).toBe(false);
+    expect(check({ ...envelope, time_uncertainty_reason: "observed_time_unknown" })).toBe(false);
+  });
+
+  it("rounds a source bound up to milliseconds and never reads zero or absence as a bound", () => {
+    const at = (bound: Json | undefined): JsonObject => {
+      const event: JsonObject = { observed_time_utc: "2026-01-01T00:00:01Z" };
+      if (bound !== undefined) event.time_uncertainty_ns = bound;
+      return event;
+    };
+    expect(sensorTimes(at("1")).boundMs).toBe(1);
+    expect(sensorTimes(at("1000000")).boundMs).toBe(1);
+    expect(sensorTimes(at("1000001")).boundMs).toBe(2);
+    expect(sensorTimes(at("18446744073709551615")).boundMs).toBe(18446744073710);
+    for (const none of [undefined, null, "0"]) {
+      expect(sensorTimes(at(none))).toEqual({
+        observed: "2026-01-01T00:00:01Z",
+        boundMs: null,
+        reason: "source_states_no_uncertainty",
+      });
+    }
+    // A bound stated for a time that is unknown bounds nothing.
+    expect(sensorTimes({ observed_time_utc: null, time_uncertainty_ns: "5000000" })).toEqual({
+      observed: null,
+      boundMs: null,
+      reason: "observed_time_unknown",
+    });
   });
 
   it("pairs derived_from with transformation", () => {
