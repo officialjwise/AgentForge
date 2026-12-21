@@ -9,11 +9,11 @@
 | 3A merged on `main` | **Not met** | Pushed to `feat/3a-api-foundation` at `e283c46` only; no PR, no CI run, no merge. A remote branch does not satisfy the merge requirement |
 | 2A evidence contracts merged | **Not met** | Local only; its handoff records the 2A gate as open. Its branch also carries the unpublished coordination commits, so it needs a clean publication candidate, as 3A did |
 | 2B ingestion and custody | Not started | Needed only for 3B.4's live evidence queries |
-| Identity-provider ADR | **None** on `main` or any local branch | ADR numbers already used on unmerged branches: 0024–0026 (2A), 0027–0029 (3A), 0030 (3D). The next free number is 0031, if the coordinator reserves it |
+| Identity-provider ADR | **None** on `main` or any local branch | The coordinator has assigned ADR-0034 (identity provider) and ADR-0035 to 3B; 0031 and 0032 are reserved for 1E-2 |
 | Local identity-provider image | None present | `docker images` lists PostgreSQL and NATS only; a pull needs Daniel's approval |
 | JWT and JWKS library | None in the gateway | Would be a new dependency |
 | 3B worktree and owner | None | To be created from the merged `main` |
-| Merge enforcement on `main` | No branch protection and no rulesets | The all-jobs rule is DEC-OPS-03 policy. 3A's `ci.yml` adds a 14th job (`control-plane`), so the policy's "13 of 13" becomes 14 |
+| Merge enforcement on `main` | No branch protection and no rulesets | The all-jobs rule is DEC-OPS-03 policy: every CI job passes on the exact head SHA, with no fixed count. 3A's `ci.yml` adds a `control-plane` job; earlier "13 of 13" mentions record past runs |
 
 ## 2. Reconciling prompt 3B with 3A as built
 
@@ -54,7 +54,7 @@ Test identities: synthetic `.test` users and generated client secrets go into ig
 ## 6. Integration order
 
 1. A 3A PR to `main` with hosted CI on its exact head, followed by Daniel's merge decision. The feature history keeps its individual commits. The delivery policy prefers squash, so the merge method needs Daniel's choice.
-2. The coordinator reserves ADR-0031, and the identity-provider ADR is written as Proposed for Daniel's decision.
+2. The identity-provider ADR, ADR-0034 (assigned by the coordinator), is written as Proposed for Daniel's decision.
 3. A 3B worktree from the merged `main`, then the in-process slice of 3B.1, committed per functionality.
 4. The provider compose profile, realm and flow tests, once the image pull is approved.
 5. A review stop before 3B.2 (tenancy) and advance notice before 3B.3 (the authorization matrix, `opus` `xhigh`).
@@ -66,7 +66,7 @@ Test identities: synthetic `.test` users and generated client secrets go into ig
 | --- | --- | --- |
 | D1 | Open the 3A PR and run hosted CI on its head (14 jobs) | The 3A merge |
 | D2 | Confirm that 2A gates only 3B.4 | 3B.1 to 3B.3 before 2A merges |
-| D3 | Keycloak as the local development identity provider, recorded in ADR-0031 | The realm, profile and flow tests |
+| D3 | Keycloak as the local development identity provider, recorded in ADR-0034 | The realm, profile and flow tests |
 | D4 | Approve the `jose` and `openid-client` dependencies and one Keycloak image pull, pinned by digest | Implementation |
 | D5 | The 3B branch and worktree, owned by the backend session | Starting work |
 
