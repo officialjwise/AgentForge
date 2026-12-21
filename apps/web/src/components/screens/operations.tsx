@@ -172,7 +172,7 @@ export function Logs({ entryId }: ScreenProps) {
               <SearchBox label="Search messages" value={query} onChange={setQuery} placeholder="Text in the message" />
             </Toolbar>
             <ResultCount shown={Math.min(shown, rows.length)} total={lines.length} noun="lines" />
-            <p className="text-xs muted" style={{ margin: 0 }}>Fixture lines, newest first. Live tailing streams from ForgeObserve in Phase 10; this view does not update by itself.</p>
+            <p className="text-xs muted" style={{ margin: 0 }}>Sample lines, newest first. Live tailing is not available yet, so this view does not update by itself.</p>
           </PanelBody>
           {lines.length === 0 ? (
             <PanelBody><p className="muted">This environment has sent no logs in the retained window.</p></PanelBody>
@@ -268,9 +268,9 @@ export function Monitoring({ entryId }: ScreenProps) {
               <SegmentedControl name="range" legend="Time range" value={range} onChange={(r) => go(env.id, r)} options={[{ value: "1h", label: "1 hour" }, { value: "24h", label: "24 hours" }, { value: "7d", label: "7 days" }]} />
             </div>
           </div>
-          <div className="meta-line"><Status value={env.status} /><span>{env.name}</span><Sim>Fixture series, not measurements</Sim></div>
+          <div className="meta-line"><Status value={env.status} /><span>{env.name}</span><Sim>Sample series, not measurements</Sim></div>
           {panels.length === 0 ? (
-            <Panel><PanelBody><EmptyState icon={<Activity size={22} />} title="Monitoring unavailable for this environment">No collector reports metrics for {env.name}. Nothing is measured, so nothing is shown. Connect ForgeObserve (Phase 10) to start collecting.</EmptyState></PanelBody></Panel>
+            <Panel><PanelBody><EmptyState icon={<Activity size={22} />} title="Monitoring unavailable for this environment">No collector reports metrics for {env.name}. Nothing is measured, so nothing is shown. Metrics appear once a collector is connected.</EmptyState></PanelBody></Panel>
           ) : (
             <div className="metric-grid">{panels.map((p) => <MetricCard key={p.id} panel={p} range={range} />)}</div>
           )}

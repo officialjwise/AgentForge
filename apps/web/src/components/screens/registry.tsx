@@ -7,13 +7,10 @@ import { Alert, Skeleton } from "@agentforge/ui/react";
 import { Denied } from "@/components/workspace/ui";
 import { useOrgContext } from "@/preview/context";
 import { entryById, type ScreenKey } from "@/preview/routes";
-import * as billing from "./billing";
 import * as development from "./development";
 import * as ai from "./ai";
 import * as operations from "./operations";
-import * as organization from "./organization";
 import * as security from "./security";
-import { SettingsScreen } from "./settings";
 import * as workspace from "./workspace";
 
 export interface ScreenProps {
@@ -21,7 +18,8 @@ export interface ScreenProps {
   entryId: string;
 }
 
-const SCREENS: Record<ScreenKey, ComponentType<ScreenProps>> = {
+/** Workspace screens. Settings, people and billing routes open the Settings dialog instead (see the page). */
+const SCREENS: Partial<Record<ScreenKey, ComponentType<ScreenProps>>> = {
   home: workspace.Home,
   projects: workspace.Projects,
   "project-new": workspace.ProjectNew,
@@ -55,20 +53,6 @@ const SCREENS: Record<ScreenKey, ComponentType<ScreenProps>> = {
   deployment: operations.DeploymentDetail,
   logs: operations.Logs,
   monitoring: operations.Monitoring,
-  members: organization.Members,
-  member: organization.MemberDetail,
-  teams: organization.Teams,
-  team: organization.TeamDetail,
-  invitations: organization.Invitations,
-  integrations: organization.Integrations,
-  integration: organization.IntegrationDetail,
-  usage: billing.Usage,
-  subscription: billing.Subscription,
-  "plan-change": billing.PlanChange,
-  invoices: billing.Invoices,
-  invoice: billing.InvoiceDetail,
-  "payment-methods": billing.PaymentMethods,
-  settings: SettingsScreen,
 };
 
 /**
@@ -119,16 +103,14 @@ export function OrgScreen({ screen, entryId, params }: { screen: ScreenKey; entr
     return <Denied what={entry.label.toLowerCase()} need={deniedReason(entry.group)} />;
   }
   const Screen = SCREENS[screen];
-  return <Screen params={params} entryId={entryId} />;
+  return Screen ? <Screen params={params} entryId={entryId} /> : null;
 }
 
 function deniedReason(group: string): string {
   switch (group) {
-    case "billing":
-      return "Usage and billing are limited to owners, admins and billing managers.";
     case "security":
       return "Investigations and evidence are limited to owners, admins and security analysts.";
-    case "ai":
+    case "primary":
       return "Starting tasks needs a role that can build.";
     default:
       return "This page needs a role with more access.";

@@ -2,212 +2,33 @@
 
 import { Bot, CheckCircle2, CircleDashed, CircleDot, CircleSlash, MessagesSquare, RotateCcw, Send, SquarePen, Square, XCircle } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState, type FormEvent } from "react";
-import { Alert, Badge, Button, EmptyState, Panel, PanelBody, PanelHeader, SegmentedControl, SelectField, TextAreaField, TextField } from "@agentforge/ui/react";
-import { MODEL_PROFILES } from "@/data/preview";
+import { useSearchParams } from "next/navigation";
+import { useMemo, useState, type FormEvent } from "react";
+import { Alert, Badge, Button, EmptyState, Panel, PanelBody, PanelHeader, TextAreaField } from "@agentforge/ui/react";
 import { useOrgContext } from "@/preview/context";
 import { entryById } from "@/preview/routes";
 import { useStore } from "@/preview/store";
-import type { Effort, PermissionMode, Task, TaskStep } from "@/preview/types";
+import type { Task, TaskStep } from "@/preview/types";
 import { ConfirmDialog, DetailList, FilterSelect, NoResults, NotInOrg, PageHeader, ResultCount, SearchBox, Sim, Status, Time, Toolbar } from "@/components/workspace/ui";
 import type { ScreenProps } from "./registry";
+import { MODES, TaskComposer } from "@/components/workspace/TaskComposer";
 import { ListRow, Pager, TASK_ACTIVE, TaskRow, modelLabel, usePaged } from "./shared";
 
 /* New task ---------------------------------------------------------------------------------- */
 
-const MODES: readonly { value: PermissionMode; label: string; help: string }[] = [
-  { value: "ask", label: "Ask", help: "Answers questions about the code. Reads only; changes nothing." },
-  { value: "plan", label: "Plan", help: "Proposes a plan and waits for your approval before any edit." },
-  { value: "edit", label: "Edit", help: "Edits files in an isolated branch; every edit is reviewable." },
-  { value: "agent", label: "Agent", help: "Edits and runs tests on its own within the limits below. Merges and deployments still need approval." },
-];
-
-interface TaskDraft {
-  projectId: string;
-  repoId: string;
-  branch: string;
-  title: string;
-  prompt: string;
-  agentId: string;
-  model: string;
-  effort: Effort;
-  permissionMode: PermissionMode;
-}
-type TaskErrors = Partial<Record<keyof TaskDraft, string>>;
-
-export function validateTask(d: TaskDraft): TaskErrors {
-  const e: TaskErrors = {};
-  if (!d.projectId) e.projectId = "Choose a project.";
-  if (d.title.trim().length < 5) e.title = d.title.trim() ? "The title needs at least 5 characters." : "Enter a short title.";
-  else if (d.title.trim().length > 90) e.title = "The title can be at most 90 characters.";
-  if (d.prompt.trim().length < 20) e.prompt = d.prompt.trim() ? "Describe the task in at least 20 characters so the plan has something to work from." : "Describe what you want done.";
-  else if (d.prompt.length > 4000) e.prompt = "The description can be at most 4,000 characters.";
-  if ((d.permissionMode === "edit" || d.permissionMode === "agent") && !d.repoId) e.repoId = "Edit and Agent modes need a connected repository.";
-  return e;
-}
-
-export function TaskNew({ entryId }: ScreenProps) {
+export function TaskNew() {
   const ctx = useOrgContext();
-  const store = useStore();
-  const router = useRouter();
   const search = useSearchParams();
-  const orgSettings = ctx.org ? ctx.data.orgSettings[ctx.org.id] ?? {} : {};
-  const projects = ctx.scoped.projects.filter((p) => p.status !== "archived");
-  const initialProject = projects.find((p) => p.slug === search.get("project")) ?? null;
-  const initialRepo = ctx.scoped.repositories.find((r) => r.id === search.get("repo") && r.connection === "connected") ?? null;
-  const agents = ctx.data.agents;
-  const [draft, setDraft] = useState<TaskDraft>(() => ({
-    projectId: initialProject?.id ?? initialRepo?.projectId ?? "",
-    repoId: initialRepo?.id ?? "",
-    branch: search.get("branch") ?? initialRepo?.defaultBranch ?? "",
-    title: "",
-    prompt: "",
-    agentId: "software-engineer",
-    model: typeof orgSettings["models.default.profile"] === "string" ? (orgSettings["models.default.profile"] as string) : "anthropic-balanced",
-    effort: (["low", "medium", "high"] as const).find((v) => v === orgSettings["models.default.effort"]) ?? "medium",
-    permissionMode: "plan",
-  }));
-  const [submitted, setSubmitted] = useState(false);
-  const [pending, setPending] = useState(false);
-  const summaryRef = useRef<HTMLDivElement>(null);
-  const repos = ctx.scoped.repositories.filter((r) => r.projectId === draft.projectId);
-  const repo = repos.find((r) => r.id === draft.repoId) ?? null;
-  const errors = validateTask(draft);
-  const count = Object.keys(errors).length;
-  const show = (k: keyof TaskDraft) => (submitted ? errors[k] : undefined);
-  const maxRuns = orgSettings["agents.maxConcurrentRuns"];
-  const running = ctx.scoped.tasks.filter((t) => TASK_ACTIVE.has(t.status)).length;
-  const atLimit = typeof maxRuns === "number" && maxRuns > 0 && running >= maxRuns;
-
-  if (projects.length === 0) {
-    return (
-      <div className="stack">
-        <PageHeader title="New task" entry={entryById(entryId)} />
-        <Panel>
-          <PanelBody>
-            <EmptyState icon={<SquarePen size={22} />} title="Create a project first" actions={ctx.can("projects.create") ? <Link className="af-btn" data-variant="primary" href={ctx.href("projects/new")}>New project</Link> : undefined}>
-              A task always belongs to a project, so the agent knows which repositories and limits apply.
-            </EmptyState>
-          </PanelBody>
-        </Panel>
-      </div>
-    );
-  }
-
-  function set<K extends keyof TaskDraft>(k: K, v: TaskDraft[K]) {
-    setDraft((prev) => {
-      const next = { ...prev, [k]: v };
-      if (k === "projectId") {
-        const first = ctx.scoped.repositories.find((r) => r.projectId === v && r.connection === "connected");
-        next.repoId = first?.id ?? "";
-        next.branch = first?.defaultBranch ?? "";
-      }
-      if (k === "repoId") next.branch = ctx.scoped.repositories.find((r) => r.id === v)?.defaultBranch ?? "";
-      return next;
-    });
-  }
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (pending) return;
-    setSubmitted(true);
-    if (count > 0) {
-      queueMicrotask(() => summaryRef.current?.focus());
-      return;
-    }
-    setPending(true);
-    const task = store.createTask({ orgId: ctx.org!.id, projectId: draft.projectId, repoId: draft.repoId || null, branch: draft.branch || null, title: draft.title.trim(), prompt: draft.prompt.trim(), agentId: draft.agentId, model: draft.model, effort: draft.effort, permissionMode: draft.permissionMode });
-    router.push(ctx.href(`tasks/${task.id}`));
-  }
-
-  const mode = MODES.find((m) => m.value === draft.permissionMode)!;
+  const project = ctx.scoped.projects.find((p) => p.slug === search.get("project"));
+  const repo = ctx.scoped.repositories.find((r) => r.id === search.get("repo") && r.connection === "connected");
+  const initial = repo ? { projectId: repo.projectId, repoId: repo.id, branch: search.get("branch") ?? repo.defaultBranch } : project ? { projectId: project.id } : undefined;
   return (
-    <div className="stack" style={{ maxWidth: "52rem" }}>
-      <PageHeader title="New task" lede="Describe the change. You choose how much the agent may do; it shows a plan before acting." entry={entryById(entryId)} />
-      <Alert tone="info" title="Scripted preview">
-        Starting a task here runs a short scripted sequence in this tab. No model is called, no repository is read and no command runs. The agent runtime arrives in Phase 6.
-      </Alert>
-      {atLimit ? (
-        <Alert tone="warning" title="Concurrent run limit reached">
-          {running} tasks are active and the organization allows {String(maxRuns)}. A new task would wait in the queue until one finishes.
-        </Alert>
-      ) : null}
-      <form onSubmit={onSubmit} noValidate>
-        <div className="stack">
-          {submitted && count > 0 ? (
-            <div ref={summaryRef} tabIndex={-1} className="outline-none">
-              <Alert tone="danger" title={`Fix ${count} ${count === 1 ? "problem" : "problems"} to start the task`}>
-                <ul className="error-summary">
-                  {(Object.keys(errors) as (keyof TaskDraft)[]).map((k) => (
-                    <li key={k}>
-                      <a href={`#task-${k}`} onClick={(ev) => { ev.preventDefault(); document.getElementById(`task-${k}`)?.focus(); }}>{errors[k]}</a>
-                    </li>
-                  ))}
-                </ul>
-              </Alert>
-            </div>
-          ) : null}
-          <Panel>
-            <PanelHeader title="Where" description="The project and, for edits, the repository and branch." />
-            <PanelBody>
-              <div className="form-grid">
-                <SelectField id="task-projectId" label="Project" value={draft.projectId} error={show("projectId")} onChange={(e) => set("projectId", e.target.value)}>
-                  <option value="">Choose a project…</option>
-                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </SelectField>
-                <SelectField id="task-repoId" label="Repository" hint={draft.projectId && repos.length === 0 ? "This project has no repository yet." : "Only connected repositories can be used."} value={draft.repoId} error={show("repoId")} onChange={(e) => set("repoId", e.target.value)} disabled={!draft.projectId}>
-                  <option value="">No repository (questions and plans only)</option>
-                  {repos.map((r) => <option key={r.id} value={r.id} disabled={r.connection !== "connected"}>{r.fullName}{r.connection !== "connected" ? ` (${r.connection.replace("_", " ")})` : ""}</option>)}
-                </SelectField>
-                <SelectField id="task-branch" label="Base branch" value={draft.branch} onChange={(e) => set("branch", e.target.value)} disabled={!repo}>
-                  {repo ? repo.branches.map((b) => <option key={b.name} value={b.name}>{b.name}</option>) : <option value="">Choose a repository first</option>}
-                </SelectField>
-              </div>
-            </PanelBody>
-          </Panel>
-          <Panel>
-            <PanelHeader title="What" description="A short title and the full description." />
-            <PanelBody>
-              <div className="stack" style={{ gap: "1.25rem" }}>
-                <TextField id="task-title" label="Title" hint="Shown in task history. 5 to 90 characters." value={draft.title} error={show("title")} autoComplete="off" onChange={(e) => set("title", e.target.value)} />
-                <TextAreaField id="task-prompt" label="Description" hint={`What should change, and how you will know it worked. ${draft.prompt.length} of 4,000 characters.`} rows={6} value={draft.prompt} error={show("prompt")} onChange={(e) => set("prompt", e.target.value)} />
-              </div>
-            </PanelBody>
-          </Panel>
-          <Panel>
-            <PanelHeader title="How" description="Which agent, which model profile, and what it may do." />
-            <PanelBody>
-              <div className="stack" style={{ gap: "1.25rem" }}>
-                <div className="form-grid">
-                  <SelectField id="task-agentId" label="Agent" hint="Only the software engineer agent is in the first runtime." value={draft.agentId} onChange={(e) => set("agentId", e.target.value)}>
-                    {agents.map((a) => <option key={a.id} value={a.id} disabled={a.availability !== "first_runtime"}>{a.name}{a.availability !== "first_runtime" ? ` (${a.phase})` : ""}</option>)}
-                  </SelectField>
-                  <SelectField id="task-model" label="Model profile" hint="Default from Settings → Models. Sample profiles only." value={draft.model} onChange={(e) => set("model", e.target.value)}>
-                    {MODEL_PROFILES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  </SelectField>
-                </div>
-                <div className="af-field">
-                  <span className="af-label" id="effort-label">Effort</span>
-                  <p className="af-hint">More effort spends more tokens and time on planning and verification.</p>
-                  <SegmentedControl name="effort" legend="Effort" value={draft.effort} onChange={(v) => set("effort", v)} options={[{ value: "low", label: "Low" }, { value: "medium", label: "Medium" }, { value: "high", label: "High" }]} />
-                </div>
-                <div className="af-field">
-                  <span className="af-label">Permission mode</span>
-                  <SegmentedControl name="mode" legend="Permission mode" value={draft.permissionMode} onChange={(v) => set("permissionMode", v)} options={MODES} />
-                  <p className="af-hint" aria-live="polite">{mode.help}</p>
-                </div>
-              </div>
-            </PanelBody>
-            <div className="form-actions">
-              <Sim>Runs a scripted preview only</Sim>
-              <span style={{ flex: 1 }} />
-              <Link href={ctx.href("tasks")} className="af-btn" data-variant="ghost">Cancel</Link>
-              <Button type="submit" variant="primary" pending={pending}>{pending ? "Starting…" : "Start task"}</Button>
-            </div>
-          </Panel>
-        </div>
-      </form>
+    <div className="home">
+      <h1 id="new-task-title" className="page-title home-title">
+        New task
+      </h1>
+      <p className="home-lede">Describe the change. You choose how much the agent may do; it shows a plan before acting.</p>
+      <TaskComposer initial={initial} autoFocus labelledBy="new-task-title" />
     </div>
   );
 }
@@ -321,7 +142,7 @@ export function TaskDetail({ params }: ScreenProps) {
         <Status value={task.status} />
         <span>attempt {task.attempt}</span>
         <span>updated <Time iso={task.updatedAt} now={ctx.data.now} /></span>
-        {task.createdInPreview ? <Sim>Created in preview · scripted</Sim> : <Sim>Fixture record</Sim>}
+        {task.createdInPreview ? <Sim>Created in preview · scripted</Sim> : <Sim>Sample record</Sim>}
       </div>
       {task.status === "awaiting_approval" ? (
         <Alert
@@ -538,7 +359,7 @@ export function Agents({ entryId }: ScreenProps) {
             </span>
             <span className="text-sm muted">{a.summary}</span>
             <span className="meta-line">
-              {a.availability === "first_runtime" ? <Badge tone="accent">First runtime · {a.phase}</Badge> : <Badge tone="neutral">Planned · {a.phase}</Badge>}
+              {a.availability === "first_runtime" ? <Badge tone="accent">Available first</Badge> : <Badge tone="neutral">Planned</Badge>}
               <span>{ctx.scoped.tasks.filter((t) => t.agentId === a.id).length} tasks</span>
             </span>
           </Link>
@@ -560,7 +381,7 @@ export function AgentDetail({ params }: ScreenProps) {
         lede={agent.summary}
         actions={agent.availability === "first_runtime" && ctx.can("tasks.create") ? <Link className="af-btn" data-variant="primary" href={ctx.href("tasks/new")}><SquarePen size={16} aria-hidden="true" /> Start a task</Link> : null}
       />
-      {agent.availability !== "first_runtime" ? <Alert tone="info" title={`Planned for ${agent.phase}`}>This agent is described so you can see its boundaries. It cannot be selected for a task until it ships.</Alert> : null}
+      {agent.availability !== "first_runtime" ? <Alert tone="info" title="Planned">This agent is described so you can see its boundaries. It cannot be selected for a task until it ships.</Alert> : null}
       <div className="split">
         <Panel>
           <PanelHeader title="What it does" />
@@ -571,7 +392,7 @@ export function AgentDetail({ params }: ScreenProps) {
         <Panel>
           <PanelHeader title="Boundaries" />
           <PanelBody>
-            <DetailList items={[{ term: "Authority", value: agent.authority }, { term: "Tools", value: agent.tools.join(", ") }, { term: "Default model profile", value: modelLabel(agent.defaultModel) }, { term: "Availability", value: agent.availability === "first_runtime" ? `First runtime (${agent.phase})` : `Planned (${agent.phase})` }]} />
+            <DetailList items={[{ term: "Authority", value: agent.authority }, { term: "Tools", value: agent.tools.join(", ") }, { term: "Default model profile", value: modelLabel(agent.defaultModel) }, { term: "Availability", value: agent.availability === "first_runtime" ? "Available with the first agent runtime" : "Planned for a later release" }]} />
           </PanelBody>
         </Panel>
       </div>

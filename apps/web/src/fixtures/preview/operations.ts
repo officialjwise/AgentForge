@@ -137,10 +137,10 @@ export const metrics: MetricPanel[] = [
 /* Usage and billing (synthetic amounts only) ----------------------------------------------- */
 
 export const plans: Plan[] = [
-  { id: "free", name: "Free", samplePrice: "Sample price: 0", summary: "Try AgentForge on personal projects.", seats: "1 seat", features: ["Local execution", "1 project", "Community support"] },
-  { id: "pro", name: "Pro", samplePrice: "Sample price: 20 per seat / month", summary: "For individual engineers.", seats: "Up to 3 seats", features: ["Unlimited projects", "Managed model gateway", "Task history 90 days"] },
-  { id: "teams", name: "Teams", samplePrice: "Sample price: 40 per seat / month", summary: "For engineering teams.", seats: "Up to 50 seats", features: ["Everything in Pro", "Organization roles and teams", "Security findings and investigations", "Audit export"] },
-  { id: "enterprise", name: "Enterprise", samplePrice: "Sample price: by agreement", summary: "For regulated organizations.", seats: "Unlimited seats", features: ["Everything in Teams", "SSO and SCIM", "Evidence vault with retention controls", "Dedicated support"] },
+  { id: "free", name: "Free", samplePrice: "Sample price: 0", summary: "Try AgentForge on personal projects.", seats: "1 seat", seatLimit: 1, features: ["Local execution", "1 project", "Community support"] },
+  { id: "pro", name: "Pro", samplePrice: "Sample price: 20 per seat / month", summary: "For individual engineers.", seats: "Up to 3 seats", seatLimit: 3, features: ["Unlimited projects", "Managed model gateway", "Task history 90 days"] },
+  { id: "teams", name: "Teams", samplePrice: "Sample price: 40 per seat / month", summary: "For engineering teams.", seats: "Up to 50 seats", seatLimit: 50, features: ["Everything in Pro", "Organization roles and teams", "Security findings and investigations", "Audit export"] },
+  { id: "enterprise", name: "Enterprise", samplePrice: "Sample price: by agreement", summary: "For regulated organizations.", seats: "Unlimited seats", seatLimit: null, features: ["Everything in Teams", "SSO and SCIM", "Evidence vault with retention controls", "Dedicated support"] },
 ];
 
 export const subscriptions: Subscription[] = [
@@ -150,16 +150,19 @@ export const subscriptions: Subscription[] = [
   { orgId: "org-orbit", planId: "teams", status: "past_due", seatsIncluded: 5, renewsAt: ago(2 * D), pendingChange: null },
 ];
 
+/** Metered limits reset on the first of the month; the sample "now" is 21 December, so in 10 days. */
+const RESET_DAYS = 10;
+
 export const entitlements: Entitlement[] = [
-  { orgId: "org-northwind", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 2000, used: 1640, state: "near_limit" },
-  { orgId: "org-northwind", key: "model.tokens.monthly", label: "Model tokens this month", unit: "million tokens", limit: 50, used: 31.2, state: "ok" },
-  { orgId: "org-northwind", key: "compute.minutes.monthly", label: "Managed compute this month", unit: "minutes", limit: 6000, used: 6120, state: "exceeded" },
-  { orgId: "org-northwind", key: "seats", label: "Seats", unit: "seats", limit: 8, used: 6, state: "ok" },
-  { orgId: "org-northwind", key: "sso", label: "Single sign-on", unit: "", limit: null, used: null, state: "not_included" },
-  { orgId: "org-northwind", key: "evidence.retention", label: "Evidence retention", unit: "days", limit: null, used: null, state: "unknown" },
-  { orgId: "org-harbor", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 500, used: 120, state: "ok" },
-  { orgId: "org-harbor", key: "seats", label: "Seats", unit: "seats", limit: 3, used: 3, state: "near_limit" },
-  { orgId: "org-kestrel", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 50, used: 0, state: "ok" },
+  { orgId: "org-northwind", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 2000, used: 1640, state: "near_limit", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-northwind", key: "model.tokens.monthly", label: "Model tokens this month", unit: "million tokens", limit: 50, used: 31.2, state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-northwind", key: "compute.minutes.monthly", label: "Managed compute this month", unit: "minutes", limit: 6000, used: 6120, state: "exceeded", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-northwind", key: "seats", label: "Seats", unit: "seats", limit: 8, used: 6, state: "ok", kind: "allowance", resetsAt: null },
+  { orgId: "org-northwind", key: "sso", label: "Single sign-on", unit: "", limit: null, used: null, state: "not_included", kind: "feature", resetsAt: null },
+  { orgId: "org-northwind", key: "evidence.retention", label: "Evidence retention", unit: "days", limit: null, used: null, state: "unknown", kind: "allowance", resetsAt: null },
+  { orgId: "org-harbor", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 500, used: 120, state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-harbor", key: "seats", label: "Seats", unit: "seats", limit: 3, used: 3, state: "near_limit", kind: "allowance", resetsAt: null },
+  { orgId: "org-kestrel", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 50, used: 0, state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
 ];
 
 const usageRow = (period: string, projectId: string, model: string, k: number): UsageRecord => ({

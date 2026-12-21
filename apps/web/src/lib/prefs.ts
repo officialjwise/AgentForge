@@ -81,6 +81,22 @@ export function resolveTheme(pref: ThemePref, systemPrefersLight: boolean): "dar
   return pref;
 }
 
+/**
+ * The shell layout for a viewport width. Below 768 px there is no sidebar (a drawer opens from the menu
+ * button); from 768 to 1023 px the sidebar is an icon rail and expanding it opens the drawer, so the
+ * desktop preference is never overwritten by a narrow window; from 1024 px the personal preference
+ * decides between the full sidebar and the rail. ThemeScript computes the same value before paint.
+ */
+export type ShellLayout = "phone" | "rail" | "full";
+export const PHONE_MAX = 767.98;
+export const TABLET_MAX = 1023.98;
+
+export function shellLayout(width: number, collapsed: boolean): ShellLayout {
+  if (width <= PHONE_MAX) return "phone";
+  if (width <= TABLET_MAX) return "rail";
+  return collapsed ? "rail" : "full";
+}
+
 /** Applies effective prefs to the document root. The pre-paint script in ThemeScript does the same on first load. */
 export function applyPrefs(prefs: Prefs): void {
   const root = document.documentElement;
@@ -89,6 +105,7 @@ export function applyPrefs(prefs: Prefs): void {
   root.setAttribute("data-theme-pref", prefs["ui.theme"]);
   root.setAttribute("data-density", prefs["ui.density"]);
   root.setAttribute("data-sidebar", prefs["ui.sidebar.collapsed"] ? "collapsed" : "expanded");
+  root.setAttribute("data-layout", shellLayout(window.innerWidth, prefs["ui.sidebar.collapsed"]));
 }
 
 const SERVER_OVERRIDES: Overrides = Object.freeze({});

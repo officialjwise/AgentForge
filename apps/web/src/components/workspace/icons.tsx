@@ -84,13 +84,11 @@ export const ENTRY_ICONS: Record<string, LucideIcon> = {
 };
 
 export const GROUP_ICONS: Record<GroupId, LucideIcon> = {
-  workspace: Layers,
-  ai: Bot,
+  primary: Layers,
+  activity: History,
   development: ClipboardCheck,
   security: ShieldAlert,
   operations: Workflow,
-  organization: Users,
-  billing: Wallet,
   settings: Settings,
   account: UserRound,
 };

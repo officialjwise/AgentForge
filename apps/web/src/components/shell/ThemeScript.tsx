@@ -11,7 +11,8 @@ var p=o["ui.theme"];if(p!=="light"&&p!=="dark"&&p!=="system")p="dark";
 var t=p==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):p;
 d.setAttribute("data-theme",t);d.setAttribute("data-theme-pref",p);
 d.setAttribute("data-density",o["ui.density"]==="compact"?"compact":"comfortable");
-d.setAttribute("data-sidebar",o["ui.sidebar.collapsed"]===true?"collapsed":"expanded");d.setAttribute("data-js","")})()`;
+var c=o["ui.sidebar.collapsed"]===true,w=window.innerWidth;d.setAttribute("data-sidebar",c?"collapsed":"expanded");
+d.setAttribute("data-layout",w<=767.98?"phone":w<=1023.98?"rail":c?"rail":"full");d.setAttribute("data-js","")})()`;
 
 export function ThemeScript() {
   return <script dangerouslySetInnerHTML={{ __html: script }} />;

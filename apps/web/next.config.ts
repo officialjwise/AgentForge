@@ -61,6 +61,8 @@ const nextConfig: NextConfig = {
   typescript: { tsconfigPath: process.env.AF_WEB_TSCONFIG || "tsconfig.json" },
   pageExtensions: fixturePreview ? ["preview.tsx", "tsx", "ts"] : ["tsx", "ts"],
   env: { AF_WEB_FIXTURE_PREVIEW: fixturePreview ? "1" : "0" },
+  // Bottom right, clear of the sidebar toggle and the account area (bottom left).
+  devIndicators: { position: "bottom-right" },
   poweredByHeader: false,
   transpilePackages: ["@agentforge/ui"],
   // Guidance for this app lives in apps/web/CLAUDE.md; do not auto-generate AGENTS.md.

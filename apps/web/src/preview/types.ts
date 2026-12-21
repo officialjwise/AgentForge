@@ -414,6 +414,8 @@ export interface Plan {
   samplePrice: string;
   summary: string;
   seats: string;
+  /** Members the plan allows; null when unlimited. Read by plan-change checks, never hardcoded in a screen. */
+  seatLimit: number | null;
   features: string[];
 }
 export interface Subscription {
@@ -432,6 +434,10 @@ export interface Entitlement {
   limit: number | null;
   used: number | null;
   state: "ok" | "near_limit" | "exceeded" | "not_included" | "unknown";
+  /** `metered`: measured usage against a limit that resets. `allowance`: a fixed allowance such as seats. `feature`: included or not. */
+  kind: "metered" | "allowance" | "feature";
+  /** When a metered limit resets; null for allowances and features. */
+  resetsAt: IsoTime | null;
 }
 export interface UsageRecord {
   orgId: string;

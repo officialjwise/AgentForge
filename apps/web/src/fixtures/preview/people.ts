@@ -67,9 +67,9 @@ export const invitations: Invitation[] = [
 
 export const integrations: Integration[] = [
   { id: "int-github", orgId: "org-northwind", provider: "github", name: "GitHub", state: "connected", detail: "GitHub App installed on 6 of 8 repositories.", scopes: ["contents:read", "pull_requests:write", "checks:read"], account: "northwind-labs (sample)", connectedAt: ago(390 * D), connectedBy: "u-ada" },
-  { id: "int-slack", orgId: "org-northwind", provider: "slack", name: "Slack", state: "not_connected", detail: "Send approval requests and run summaries to a channel. Planned for Phase 10.", scopes: ["chat:write"], account: null, connectedAt: null, connectedBy: null },
+  { id: "int-slack", orgId: "org-northwind", provider: "slack", name: "Slack", state: "not_connected", detail: "Send approval requests and run summaries to a channel. Planned.", scopes: ["chat:write"], account: null, connectedAt: null, connectedBy: null },
   { id: "int-linear", orgId: "org-northwind", provider: "linear", name: "Linear", state: "error", detail: "Authorization expired. Reconnect to resume issue sync.", scopes: ["issues:read"], account: "northwind (sample)", connectedAt: ago(120 * D), connectedBy: "u-kwame" },
-  { id: "int-notion", orgId: "org-northwind", provider: "notion", name: "Notion", state: "not_connected", detail: "Link design documents to projects. Planned for Phase 10.", scopes: ["pages:read"], account: null, connectedAt: null, connectedBy: null },
+  { id: "int-notion", orgId: "org-northwind", provider: "notion", name: "Notion", state: "not_connected", detail: "Link design documents to projects. Planned.", scopes: ["pages:read"], account: null, connectedAt: null, connectedBy: null },
   { id: "int-github-h", orgId: "org-harbor", provider: "github", name: "GitHub", state: "connected", detail: "GitHub App installed on 2 repositories.", scopes: ["contents:read", "pull_requests:write"], account: "harbor-pine (sample)", connectedAt: ago(200 * D), connectedBy: "u-mei" },
   { id: "int-github-o", orgId: "org-orbit", provider: "github", name: "GitHub", state: "connected", detail: "GitHub App installed on 1 repository.", scopes: ["contents:read"], account: "orbit-freight (sample)", connectedAt: ago(290 * D), connectedBy: "u-ravi" },
 ];

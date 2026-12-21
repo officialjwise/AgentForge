@@ -40,17 +40,59 @@ export interface Notice {
   tone: "info" | "success" | "warning";
 }
 
+/** A sidebar item: `project:<slug>`, `task:<id>` or `conversation:<id>`. Always read with the organization it belongs to. */
+export type ItemRef = `${"project" | "task" | "conversation"}:${string}`;
+
+/** The task composer's unsaved draft. Kept per organization so a draft never follows you into another one. */
+export interface ComposerDraft {
+  prompt: string;
+  projectId: string;
+  repoId: string;
+  branch: string;
+  agentId: string;
+  model: string;
+  effort: Effort;
+  permissionMode: PermissionMode;
+  /** Whether the optional fields were revealed. */
+  expanded: boolean;
+}
+
+/** Per-person interface state of this tab: pins, recents, drafts and personal setting values. */
+export interface PreviewUi {
+  pins: Record<string, ItemRef[]>;
+  recents: Record<string, ItemRef[]>;
+  drafts: Record<string, ComposerDraft>;
+  /** Personal values of account-scope settings (simulated in this tab; the 3A API keeps them in the product). */
+  userSettings: Record<string, SettingValue>;
+}
+
 export interface PreviewState {
   data: PreviewData;
   session: PreviewSession;
+  ui: PreviewUi;
   notice: Notice | null;
   counter: number;
 }
 
 const INITIAL_SESSION: PreviewSession = { signedIn: true, role: "owner", lastOrgSlug: "northwind", endReason: null };
 
+const RECENT_LIMIT = 6;
+
+function initialUi(): PreviewUi {
+  return {
+    pins: { "org-northwind": ["project:inventory-sync"] },
+    recents: {
+      "org-northwind": ["task:t-142", "conversation:c-139", "project:billing-portal", "task:t-145"],
+      "org-harbor": ["project:booking-service"],
+      "org-orbit": ["project:fleet-tracker"],
+    },
+    drafts: {},
+    userSettings: {},
+  };
+}
+
 function initialState(): PreviewState {
-  return { data: loadPreviewSeed(), session: { ...INITIAL_SESSION }, notice: null, counter: 0 };
+  return { data: loadPreviewSeed(), session: { ...INITIAL_SESSION }, ui: initialUi(), notice: null, counter: 0 };
 }
 
 type Listener = () => void;
@@ -92,6 +134,51 @@ export class PreviewStore {
     this.emit({ ...this.state, notice: null });
   }
 
+  /* Sidebar, drafts and personal values ---------------------------------------------------- */
+
+  private setUi(fn: (ui: PreviewUi) => PreviewUi, notice?: Omit<Notice, "id">): void {
+    const counter = this.state.counter + 1;
+    this.emit({ ...this.state, ui: fn(this.state.ui), counter, notice: notice ? { ...notice, id: counter } : this.state.notice });
+  }
+
+  togglePin(orgId: string, ref: ItemRef, label: string): void {
+    const pinned = (this.state.ui.pins[orgId] ?? []).includes(ref);
+    this.setUi((ui) => ({ ...ui, pins: { ...ui.pins, [orgId]: pinned ? (ui.pins[orgId] ?? []).filter((r) => r !== ref) : [ref, ...(ui.pins[orgId] ?? [])] } }), { text: pinned ? `Unpinned ${label}.` : `Pinned ${label}.`, tone: "info" });
+  }
+
+  /** Records a visit to a project, task or conversation for the Recent list. */
+  visit(orgId: string, ref: ItemRef): void {
+    const list = this.state.ui.recents[orgId] ?? [];
+    if (list[0] === ref) return;
+    this.setUi((ui) => ({ ...ui, recents: { ...ui.recents, [orgId]: [ref, ...list.filter((r) => r !== ref)].slice(0, RECENT_LIMIT) } }));
+  }
+
+  saveDraft(orgId: string, draft: ComposerDraft | null): void {
+    this.setUi((ui) => {
+      const drafts = { ...ui.drafts };
+      if (draft) drafts[orgId] = draft;
+      else delete drafts[orgId];
+      return { ...ui, drafts };
+    });
+  }
+
+  /** Writes or clears a personal (account-scope) setting value, after the same checks the server will make. */
+  writeUserSetting(key: string, value: SettingValue | null, role: PreviewRole): { ok: true } | { ok: false; message: string; code: string } {
+    const def = settingRegistry.find((s) => s.key === key);
+    if (!def) return { ok: false, code: "unknown_key", message: "Unknown setting." };
+    if (value !== null) {
+      const result = evaluateChange({ def, role, scope: "user", value, currentValue: this.state.ui.userSettings[key] ?? def.default, expectedRevision: 0, currentRevision: 0 });
+      if (!result.ok) return { ok: false, code: result.code, message: result.message };
+    }
+    this.setUi((ui) => {
+      const userSettings = { ...ui.userSettings };
+      if (value === null) delete userSettings[key];
+      else userSettings[key] = value;
+      return { ...ui, userSettings };
+    });
+    return { ok: true };
+  }
+
   /* Session -------------------------------------------------------------------------------- */
 
   setRole(role: PreviewRole): void {
@@ -114,6 +201,8 @@ export class PreviewStore {
     this.clearAllTimers();
     const session = this.state.session;
     const fresh = initialState();
+    // Drafts are yours, not sample data: a reset keeps them.
+    fresh.ui.drafts = this.state.ui.drafts;
     this.emit({ ...fresh, session, counter: this.state.counter + 1, notice: { id: this.state.counter + 1, text: "Sample data reset to its starting state.", tone: "info" } });
   }
 
@@ -161,6 +250,8 @@ export class PreviewStore {
       d.conversations.unshift(conversation);
       d.activity.unshift({ id: this.nextId("act"), orgId: input.orgId, at: now, actor: "You", kind: "task", summary: `started task ${id.toUpperCase()}: ${input.title} (simulated)`, href: `/tasks/${id}`, projectId: input.projectId });
     }, { text: `Task ${id.toUpperCase()} created. It runs a scripted preview only.`, tone: "success" });
+    this.saveDraft(input.orgId, null);
+    this.visit(input.orgId, `task:${id}`);
     this.runScripted(id);
     return task;
   }

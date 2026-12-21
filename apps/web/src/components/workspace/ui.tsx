@@ -10,18 +10,13 @@ import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
 import type { EntryDef } from "@/preview/routes";
 
-/** Page title block. `source` names the service that will own the data, so a fixture never passes for live data. */
-export function PageHeader({ title, lede, actions, entry }: { title: ReactNode; lede?: ReactNode; actions?: ReactNode; entry?: EntryDef | null }) {
+/** Page title block. Where the data will come from is in the preview panel's notes, not in customer copy. */
+export function PageHeader({ title, lede, actions }: { title: ReactNode; lede?: ReactNode; actions?: ReactNode; entry?: EntryDef | null }) {
   return (
     <header className="page-header">
       <div className="min-w-0" style={{ flex: "1 1 22rem" }}>
         <h1 className="page-title break-anywhere">{title}</h1>
         {lede ? <p className="page-lede">{lede}</p> : null}
-        {entry ? (
-          <p className="page-source">
-            Fixture data · real data from {entry.apiOwner} · integration {entry.milestone}
-          </p>
-        ) : null}
       </div>
       {actions ? <div className="page-actions">{actions}</div> : null}
     </header>

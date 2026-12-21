@@ -44,6 +44,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       data-surface="workspace"
       data-density="comfortable"
       data-sidebar="expanded"
+      data-layout="full"
       suppressHydrationWarning
       className={`${inter.variable} ${jetbrains.variable}`}
     >

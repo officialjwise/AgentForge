@@ -8,13 +8,11 @@ import type { Capability } from "./capabilities";
  */
 
 export type GroupId =
-  | "workspace"
-  | "ai"
+  | "primary"
+  | "activity"
   | "development"
   | "security"
   | "operations"
-  | "organization"
-  | "billing"
   | "settings"
   | "account";
 
@@ -23,17 +21,23 @@ export interface NavGroupDef {
   label: string;
 }
 
+/**
+ * Navigation groups. "primary" entries are in the short sidebar (New task, Projects, Agents, and Home
+ * through the brand link); the activity, development, security and operations groups open from More
+ * or Search and have their own subnavigation; "settings" entries are sections of the Settings dialog.
+ */
 export const GROUPS: readonly NavGroupDef[] = [
-  { id: "workspace", label: "Workspace" },
-  { id: "ai", label: "AI Engineering" },
+  { id: "primary", label: "Workspace" },
+  { id: "activity", label: "Activity" },
   { id: "development", label: "Development" },
   { id: "security", label: "Security & Forensics" },
   { id: "operations", label: "Operations" },
-  { id: "organization", label: "Organization" },
-  { id: "billing", label: "Usage & Billing" },
   { id: "settings", label: "Settings" },
   { id: "account", label: "Account" },
 ];
+
+/** Groups listed in the More menu, in order. */
+export const MORE_GROUPS: readonly GroupId[] = ["activity", "development", "security", "operations"];
 
 export interface EntryDef {
   /** Stable id; also the key of the entry's icon. */
@@ -49,6 +53,8 @@ export interface EntryDef {
   /** The service that will own the real data, and the milestone that integrates it. */
   apiOwner: string;
   milestone: string;
+  /** For settings entries: the Settings dialog location that shows it (section, then optional anchor). */
+  settings?: string;
 }
 
 const E = (
@@ -62,17 +68,18 @@ const E = (
   milestone: string,
   scope: "org" | "account" = "org",
   kind: "page" | "action" = "page",
-): EntryDef => ({ number, id, group, label, path, capability, apiOwner, milestone, scope, kind });
+  settings?: string,
+): EntryDef => ({ number, id, group, label, path, capability, apiOwner, milestone, scope, kind, ...(settings ? { settings } : {}) });
 
 export const ENTRIES: readonly EntryDef[] = [
-  E(1, "home", "workspace", "Home", "", "workspace.view", "Control plane (3A) + identity (3B)", "3D-4"),
-  E(2, "projects", "workspace", "Projects", "projects", "workspace.view", "Control plane (3A)", "3D-4"),
-  E(3, "repositories", "workspace", "Repositories", "repositories", "workspace.view", "Git / MCP (Phase 5)", "Phase 11A"),
-  E(4, "activity", "workspace", "Recent Activity", "activity", "workspace.view", "Control plane audit (3A) + automation (Phase 10)", "Phase 11A"),
-  E(5, "new-task", "ai", "New Task", "tasks/new", "tasks.create", "Agent runtime (Phase 6)", "Phase 11A"),
-  E(6, "conversations", "ai", "Conversations", "conversations", "workspace.view", "Agent runtime (Phase 6)", "Phase 11A"),
-  E(7, "agents", "ai", "Agents", "agents", "workspace.view", "Agent runtime (Phases 6 to 7)", "Phase 11A"),
-  E(8, "task-history", "ai", "Task History", "tasks", "workspace.view", "Agent runtime (Phase 6)", "Phase 11A"),
+  E(1, "home", "primary", "Home", "", "workspace.view", "Control plane (3A) + identity (3B)", "3D-4"),
+  E(2, "projects", "primary", "Projects", "projects", "workspace.view", "Control plane (3A)", "3D-4"),
+  E(3, "repositories", "development", "Repositories", "repositories", "workspace.view", "Git / MCP (Phase 5)", "Phase 11A"),
+  E(4, "activity", "activity", "Recent Activity", "activity", "workspace.view", "Control plane audit (3A) + automation (Phase 10)", "Phase 11A"),
+  E(5, "new-task", "primary", "New Task", "tasks/new", "tasks.create", "Agent runtime (Phase 6)", "Phase 11A"),
+  E(6, "conversations", "activity", "Conversations", "conversations", "workspace.view", "Agent runtime (Phase 6)", "Phase 11A"),
+  E(7, "agents", "primary", "Agents", "agents", "workspace.view", "Agent runtime (Phases 6 to 7)", "Phase 11A"),
+  E(8, "task-history", "activity", "Task History", "tasks", "workspace.view", "Agent runtime (Phase 6)", "Phase 11A"),
   E(9, "changes", "development", "Code Changes", "changes", "workspace.view", "Git / MCP (Phase 5)", "Phase 11A"),
   E(10, "reviews", "development", "Reviews", "reviews", "workspace.view", "Git / MCP (Phase 5) + approvals (5A)", "Phase 11A"),
   E(11, "tests", "development", "Tests", "tests", "workspace.view", "ForgeTest (Phase 6)", "Phase 11A"),
@@ -84,23 +91,23 @@ export const ENTRIES: readonly EntryDef[] = [
   E(17, "deployments", "operations", "Deployments", "deployments", "deployments.view", "ForgeDeploy (Phase 9)", "Phase 11A"),
   E(18, "logs", "operations", "Logs", "logs", "operations.view", "ForgeObserve (Phase 10)", "Phase 11A"),
   E(19, "monitoring", "operations", "Monitoring", "monitoring", "operations.view", "ForgeObserve (Phase 10)", "Phase 11A"),
-  E(20, "members", "organization", "Members", "members", "members.view", "Identity and tenancy (3B)", "3D-4"),
-  E(21, "teams", "organization", "Teams", "teams", "members.view", "Identity and tenancy (3B)", "3D-4"),
-  E(22, "invitations", "organization", "Invitations", "invitations", "members.view", "Identity and tenancy (3B)", "3D-4"),
-  E(23, "integrations", "organization", "Integrations", "integrations", "integrations.view", "MCP gateway (Phase 5) + automation (Phase 10)", "Phase 11A"),
-  E(24, "usage", "billing", "Usage", "usage", "billing.view", "Metering (14C, Phase 10A)", "Phase 14C"),
-  E(25, "subscription", "billing", "Subscription", "billing/subscription", "billing.view", "Billing and entitlements (14C)", "Phase 14C"),
-  E(26, "invoices", "billing", "Invoices", "billing/invoices", "billing.view", "Billing (14C, provider-hosted)", "Phase 14C"),
-  E(27, "payment-methods", "billing", "Payment Methods", "billing/payment-methods", "billing.view", "Payment provider (14C, hosted)", "Phase 14C"),
-  E(28, "settings-general", "settings", "General", "settings", "settings.view", "Settings registry (3A)", "3D-3"),
-  E(29, "settings-models", "settings", "Models", "settings/models", "settings.view", "Model gateway (Phase 6) + registry (3A)", "3D-3 / Phase 6"),
-  E(30, "settings-notifications", "settings", "Notifications", "settings/notifications", "settings.view", "Notifications (Phase 10) + registry (3A)", "3D-3 / Phase 10"),
-  E(31, "settings-security", "settings", "Security", "settings/security", "settings.view", "Identity (3B) + registry (3A)", "3D-3"),
-  E(32, "settings-api", "settings", "API Access", "settings/api", "apikeys.view", "Identity service identities (3B)", "3D-4"),
-  E(33, "profile", "account", "Profile", "/account/profile", null, "Identity (3B) + identity provider", "3D-4", "account"),
-  E(34, "preferences", "account", "Preferences", "/account/preferences", null, "Settings registry (3A); browser storage today", "3D-3", "account"),
-  E(35, "sessions", "account", "Sessions", "/account/sessions", null, "Identity sessions (3B)", "3D-4", "account"),
-  E(36, "organizations", "account", "Organizations", "/account/organizations", null, "Identity and tenancy (3B)", "3D-4", "account"),
+  E(20, "members", "settings", "Members", "members", "members.view", "Identity and tenancy (3B)", "3D-4", "org", "page", "people.members"),
+  E(21, "teams", "settings", "Teams", "teams", "members.view", "Identity and tenancy (3B)", "3D-4", "org", "page", "people.teams"),
+  E(22, "invitations", "settings", "Invitations", "invitations", "members.view", "Identity and tenancy (3B)", "3D-4", "org", "page", "people.invitations"),
+  E(23, "integrations", "settings", "Integrations", "integrations", "integrations.view", "MCP gateway (Phase 5) + automation (Phase 10)", "Phase 11A", "org", "page", "integrations"),
+  E(24, "usage", "settings", "Usage", "usage", "billing.view", "Metering (14C, Phase 10A)", "Phase 14C", "org", "page", "usage"),
+  E(25, "subscription", "settings", "Subscription", "billing/subscription", "billing.view", "Billing and entitlements (14C)", "Phase 14C", "org", "page", "billing.subscription"),
+  E(26, "invoices", "settings", "Invoices", "billing/invoices", "billing.view", "Billing (14C, provider-hosted)", "Phase 14C", "org", "page", "billing.invoices"),
+  E(27, "payment-methods", "settings", "Payment Methods", "billing/payment-methods", "billing.view", "Payment provider (14C, hosted)", "Phase 14C", "org", "page", "billing.payment-methods"),
+  E(28, "settings-general", "settings", "General", "settings", "settings.view", "Settings registry (3A)", "3D-3", "org", "page", "general"),
+  E(29, "settings-models", "settings", "Models", "settings/models", "settings.view", "Model gateway (Phase 6) + registry (3A)", "3D-3 / Phase 6", "org", "page", "models"),
+  E(30, "settings-notifications", "settings", "Notifications", "settings/notifications", "settings.view", "Notifications (Phase 10) + registry (3A)", "3D-3 / Phase 10", "org", "page", "notifications"),
+  E(31, "settings-security", "settings", "Security policy", "settings/security", "settings.view", "Identity (3B) + registry (3A)", "3D-3", "org", "page", "general.security"),
+  E(32, "settings-api", "settings", "API Access", "settings/api", "apikeys.view", "Identity service identities (3B)", "3D-4", "org", "page", "api"),
+  E(33, "profile", "settings", "Profile", "/account/profile", null, "Identity (3B) + identity provider", "3D-4", "account", "page", "account.profile"),
+  E(34, "preferences", "settings", "Appearance", "/account/preferences", null, "Settings registry (3A); browser storage today", "3D-3", "account", "page", "appearance"),
+  E(35, "sessions", "settings", "Sessions", "/account/sessions", null, "Identity sessions (3B)", "3D-4", "account", "page", "login.sessions"),
+  E(36, "organizations", "settings", "Organizations", "/account/organizations", null, "Identity and tenancy (3B)", "3D-4", "account", "page", "account.organizations"),
   E(37, "sign-out", "account", "Sign out", "/auth/signed-out", null, "BFF session (11A) + identity provider", "3D-4", "account", "action"),
 ];
 

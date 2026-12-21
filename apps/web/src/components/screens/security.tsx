@@ -399,7 +399,7 @@ export function EvidenceDetail({ params }: ScreenProps) {
             <DetailList items={[
               { term: "Collected", value: ev.collectedAt ? <><time dateTime={ev.collectedAt}>{formatDate(ev.collectedAt)}</time> <span className="subtle">({uncertainty(ev.timeUncertaintyMs)})</span></> : <span className="subtle">Unknown: not collected</span> },
               { term: "Digest", value: <span className="af-mono break-anywhere">{ev.digest}</span> },
-              { term: "Integrity verification", value: <span>Unavailable: <span className="muted">the evidence service (Phase 2, 3B) is not connected, so no signature or hash chain can be checked.</span></span> },
+              { term: "Integrity verification", value: <span>Unavailable: <span className="muted">the evidence service is not connected, so no signature or hash chain can be checked.</span></span> },
               { term: "Redaction", value: ev.redaction },
             ]} />
           </PanelBody>

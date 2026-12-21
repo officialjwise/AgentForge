@@ -23,6 +23,7 @@ export function MenuButton({
   align = "start",
   placement = "below",
   menuLabel,
+  tip,
 }: {
   /**
    * Accessible name of the button, when its content does not give one. Prefer naming through the
@@ -37,6 +38,8 @@ export function MenuButton({
   align?: "start" | "end";
   placement?: "below" | "above";
   menuLabel?: string;
+  /** Tooltip text, shown on hover and focus when the label is hidden (the collapsed sidebar). */
+  tip?: string;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -95,6 +98,7 @@ export function MenuButton({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
+        data-tip={tip}
         onClick={() => setOpen((v) => !v)}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" && !open) {

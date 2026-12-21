@@ -8,7 +8,7 @@ import { Alert, Badge, Button, EmptyState, Panel, PanelBody, PanelHeader, Segmen
 import { useOrgContext } from "@/preview/context";
 import { entryById } from "@/preview/routes";
 import { useStore } from "@/preview/store";
-import type { Change, ChangedFile, TestRun } from "@/preview/types";
+import type { Change, ChangedFile, ReviewComment, TestRun } from "@/preview/types";
 import { ConfirmDialog, DetailList, FilterSelect, NoResults, NotInOrg, PageHeader, QueryTabs, ResultCount, SearchBox, Sim, Status, Time, Toolbar } from "@/components/workspace/ui";
 import type { ScreenProps } from "./registry";
 import { ListRow, Pager, usePaged } from "./shared";
@@ -58,17 +58,37 @@ export function Changes({ entryId }: ScreenProps) {
   );
 }
 
-function FileDiff({ file, defaultOpen }: { file: ChangedFile; defaultOpen: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const id = `diff-${file.path.replace(/[^a-z0-9]/gi, "-")}`;
+function fileId(path: string) {
+  return `diff-${path.replace(/[^a-z0-9]/gi, "-")}`;
+}
+
+function InlineComment({ c }: { c: ReviewComment }) {
+  const ctx = useOrgContext();
   return (
-    <section className="diff-file" aria-labelledby={`${id}-h`}>
+    <div className="diff-comment" data-resolved={c.resolved || undefined}>
+      <span className="diff-comment-head">
+        <span className="message-author">{c.author}</span>
+        <span className="text-xs subtle"><Time iso={c.at} now={ctx.data.now} /></span>
+        {c.resolved ? <Badge tone="success">Resolved</Badge> : null}
+      </span>
+      <span className="diff-comment-body">{c.body}</span>
+    </div>
+  );
+}
+
+function FileDiff({ file, open, onToggle, comments }: { file: ChangedFile; open: boolean; onToggle: () => void; comments: ReviewComment[] }) {
+  const id = fileId(file.path);
+  const lines = new Set(file.hunks.flatMap((h) => h.lines.map((l) => l.new).filter((n): n is number => typeof n === "number")));
+  const loose = comments.filter((c) => !c.line || !lines.has(c.line));
+  return (
+    <section className="diff-file" aria-labelledby={`${id}-h`} id={`${id}-file`}>
       <h2 id={`${id}-h`} className="diff-file-head">
-        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="diff-toggle">
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className="diff-toggle">
           <ChevronDown size={16} aria-hidden="true" className="nav-chevron" />
           <span className="af-mono break-anywhere">{file.path}</span>
         </button>
-        <span className="meta-line" style={{ margin: 0 }}>
+        <span className="diff-file-meta">
+          {comments.length ? <span className="text-xs muted">{comments.length} comment{comments.length === 1 ? "" : "s"}</span> : null}
           <Badge tone={file.status === "added" ? "success" : file.status === "deleted" ? "danger" : "neutral"}>{file.status}</Badge>
           <span className="diff-add">+{file.additions}</span>
           <span className="diff-del">−{file.deletions}</span>
@@ -76,18 +96,25 @@ function FileDiff({ file, defaultOpen }: { file: ChangedFile; defaultOpen: boole
       </h2>
       {open ? (
         <div id={id} className="diff-body" role="region" aria-label={`Diff of ${file.path}`} tabIndex={0}>
+          {loose.length ? <div className="diff-loose">{loose.map((c) => <InlineComment key={c.id} c={c} />)}</div> : null}
           {file.hunks.map((h, hi) => (
             <table key={hi} className="diff-table">
               <caption className="af-sr-only">{h.header}</caption>
               <thead><tr><th colSpan={3} className="diff-hunk">{h.header}</th></tr></thead>
               <tbody>
-                {h.lines.map((l, li) => (
-                  <tr key={li} data-kind={l.kind}>
-                    <td className="diff-num" aria-label={l.old ? `old line ${l.old}` : undefined}>{l.old ?? ""}</td>
-                    <td className="diff-num" aria-label={l.new ? `new line ${l.new}` : undefined}>{l.new ?? ""}</td>
-                    <td className="diff-code"><span className="af-sr-only">{l.kind === "add" ? "added: " : l.kind === "del" ? "removed: " : ""}</span><span aria-hidden="true" className="diff-sign">{l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}</span>{l.text}</td>
-                  </tr>
-                ))}
+                {h.lines.flatMap((l, li) => {
+                  const row = (
+                    <tr key={li} data-kind={l.kind}>
+                      <td className="diff-num" aria-label={l.old ? `old line ${l.old}` : undefined}>{l.old ?? ""}</td>
+                      <td className="diff-num" aria-label={l.new ? `new line ${l.new}` : undefined}>{l.new ?? ""}</td>
+                      <td className="diff-code"><span className="af-sr-only">{l.kind === "add" ? "added: " : l.kind === "del" ? "removed: " : ""}</span><span aria-hidden="true" className="diff-sign">{l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}</span>{l.text}</td>
+                    </tr>
+                  );
+                  const here = l.new ? comments.filter((c) => c.line === l.new) : [];
+                  return here.length
+                    ? [row, <tr key={`${li}-c`} className="diff-comment-row"><td colSpan={3}>{here.map((c) => <InlineComment key={c.id} c={c} />)}</td></tr>]
+                    : [row];
+                })}
               </tbody>
             </table>
           ))}
@@ -97,16 +124,110 @@ function FileDiff({ file, defaultOpen }: { file: ChangedFile; defaultOpen: boole
   );
 }
 
+/**
+ * The diff of a change: every file collapsible, line numbers on both sides, an optional wrap, and
+ * horizontal scrolling contained inside each file so the page never scrolls sideways. Review
+ * comments that point at a line appear under that line.
+ */
+function DiffView({ files, comments = [] }: { files: ChangedFile[]; comments?: ReviewComment[] }) {
+  const [wrap, setWrap] = useState(false);
+  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(files.map((f, i) => [f.path, i < 3])));
+  if (files.length === 0) return <Panel><PanelBody><p className="muted">This change has no file differences.</p></PanelBody></Panel>;
+  const add = files.reduce((n, f) => n + f.additions, 0);
+  const del = files.reduce((n, f) => n + f.deletions, 0);
+  const allOpen = files.every((f) => open[f.path]);
+  return (
+    <section className="diff-view" aria-label="Changed files" data-wrap={wrap || undefined}>
+      <div className="diff-toolbar">
+        <span className="diff-summary">{files.length} file{files.length === 1 ? "" : "s"} changed <span className="diff-add">+{add}</span> <span className="diff-del">−{del}</span></span>
+        <span className="diff-toolbar-actions">
+          <label className="check-row text-sm"><input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> Wrap lines</label>
+          <Button size="sm" variant="ghost" onClick={() => setOpen(Object.fromEntries(files.map((f) => [f.path, !allOpen])))}>{allOpen ? "Collapse all" : "Expand all"}</Button>
+        </span>
+      </div>
+      {files.map((f) => (
+        <FileDiff key={f.path} file={f} open={!!open[f.path]} onToggle={() => setOpen((o) => ({ ...o, [f.path]: !o[f.path] }))} comments={comments.filter((c) => c.path === f.path)} />
+      ))}
+    </section>
+  );
+}
+
+/** Test runs attached to a change: the latest result first, earlier attempts folded away. */
+function ChecksPanel({ runIds }: { runIds: string[] }) {
+  const ctx = useOrgContext();
+  const runs = runIds
+    .map((id) => ctx.scoped.testRuns.find((r) => r.id === id))
+    .filter((r): r is TestRun => !!r)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const [latest, ...earlier] = runs;
+  return (
+    <Panel>
+      <PanelHeader title="Checks" />
+      {!latest ? <PanelBody><p className="muted text-sm">No test runs yet.</p></PanelBody> : (
+        <>
+          <PanelBody>
+            <div className="check-latest">
+              <div className="meta-line" style={{ marginTop: 0 }}>
+                <Status value={latest.status} />
+                <span className="text-xs muted">Latest · <Time iso={latest.startedAt} now={ctx.data.now} /></span>
+              </div>
+              <Link href={ctx.href(`tests/${latest.id}`)} className="check-latest-title">{latest.label}</Link>
+              <RunCountsLine run={latest} />
+            </div>
+          </PanelBody>
+          {earlier.length ? (
+            <details className="check-earlier">
+              <summary>Earlier attempts ({earlier.length})</summary>
+              <ul className="row-list">
+                {earlier.map((r) => <ListRow key={r.id} href={ctx.href(`tests/${r.id}`)} title={r.label} aside={<Status value={r.status} />} meta={<><RunCountsLine run={r} /><span aria-hidden="true">·</span><Time iso={r.startedAt} now={ctx.data.now} /></>} />)}
+              </ul>
+            </details>
+          ) : null}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function RunCountsLine({ run }: { run: TestRun }) {
+  const c = runCounts(run);
+  return (
+    <span className="run-counts">
+      <span>{c.passed} passed</span>
+      {c.failed ? <span className="diff-del">{c.failed} failed</span> : null}
+      {c.skipped ? <span>{c.skipped} skipped</span> : null}
+      {run.simulated ? <Sim>Replayed</Sim> : null}
+    </span>
+  );
+}
+
+function AboutChange({ change }: { change: Change }) {
+  const ctx = useOrgContext();
+  const repo = ctx.scoped.repositories.find((r) => r.id === change.repoId);
+  const task = ctx.scoped.tasks.find((t) => t.id === change.taskId);
+  return (
+    <Panel>
+      <PanelHeader title="About this change" />
+      <PanelBody>
+        <DetailList items={[
+          { term: "Branch", value: <span className="af-mono break-anywhere">{change.branch} → {change.base}</span> },
+          { term: "Author", value: change.author },
+          { term: "Opened", value: <Time iso={change.createdAt} now={ctx.data.now} /> },
+          { term: "Repository", value: repo ? <Link className="af-mono break-anywhere" href={ctx.href(`repositories/${repo.id}`)}>{repo.fullName}</Link> : "Unknown" },
+          { term: "Task", value: task ? <Link href={ctx.href(`tasks/${task.id}`)}>{task.id.toUpperCase()} {task.title}</Link> : "Opened by a person" },
+        ]} />
+      </PanelBody>
+    </Panel>
+  );
+}
+
 export function ChangeDetail({ params }: ScreenProps) {
   const ctx = useOrgContext();
   const change = ctx.scoped.changes.find((c) => c.id === params.change);
   if (!change) return <NotInOrg kind="Code change" back="changes" backLabel="All changes" />;
-  const s = changeStats(change);
   const review = ctx.scoped.reviews.find((r) => r.id === change.reviewId);
-  const repo = ctx.scoped.repositories.find((r) => r.id === change.repoId);
-  const task = ctx.scoped.tasks.find((t) => t.id === change.taskId);
   return (
-    <div className="stack">
+    <div className="stack page-wide">
       <PageHeader
         title={<><span className="af-mono subtle">{change.id.toUpperCase()}</span> {change.title}</>}
         actions={review ? <Link href={ctx.href(`reviews/${review.id}`)} className="af-btn" data-variant="primary">{review.status === "awaiting" ? "Review this change" : "Open review"}</Link> : null}
@@ -115,37 +236,16 @@ export function ChangeDetail({ params }: ScreenProps) {
         <Status value={change.status} />
         {review ? <Status value={review.status} label={`Review: ${review.status.replace("_", " ")}`} /> : null}
         <span className="af-mono break-anywhere">{change.branch} → {change.base}</span>
-        <span>{change.files.length} files</span><span className="diff-add">+{s.add}</span><span className="diff-del">−{s.del}</span>
       </div>
-      <div className="split split-wide">
-        <div className="stack">
-          {change.files.length === 0 ? <Panel><PanelBody><p className="muted">This change has no file differences.</p></PanelBody></Panel> : change.files.map((f, i) => <FileDiff key={f.path} file={f} defaultOpen={i < 2} />)}
+      <div className="review-layout">
+        <div className="review-main">
+          <DiffView files={change.files} comments={review?.comments ?? []} />
         </div>
-        <div className="stack">
-          <Panel>
-            <PanelHeader title="About this change" />
-            <PanelBody>
-              <DetailList items={[
-                { term: "Author", value: change.author },
-                { term: "Opened", value: <Time iso={change.createdAt} now={ctx.data.now} /> },
-                { term: "Repository", value: repo ? <Link className="af-mono" href={ctx.href(`repositories/${repo.id}`)}>{repo.fullName}</Link> : "Unknown" },
-                { term: "Task", value: task ? <Link href={ctx.href(`tasks/${task.id}`)}>{task.id.toUpperCase()} {task.title}</Link> : "Opened by a person" },
-              ]} />
-            </PanelBody>
-          </Panel>
-          <Panel>
-            <PanelHeader title="Checks" description="Test runs attached to this change." />
-            {change.testRunIds.length ? (
-              <ul className="row-list">
-                {change.testRunIds.map((id) => {
-                  const run = ctx.scoped.testRuns.find((r) => r.id === id);
-                  return <ListRow key={id} href={ctx.href(`tests/${id}`)} title={run?.label ?? id.toUpperCase()} aside={run ? <Status value={run.status} /> : undefined} meta={run ? <Time iso={run.startedAt} now={ctx.data.now} /> : undefined} />;
-                })}
-              </ul>
-            ) : <PanelBody><p className="muted">No test runs yet.</p></PanelBody>}
-          </Panel>
-          <Alert tone="info" title="Merging is not part of this preview">A change merges through the repository’s own rules: required reviews and checks for the exact head commit. An agent cannot approve its own work.</Alert>
-        </div>
+        <aside className="review-side" aria-label="Change details">
+          <ChecksPanel runIds={change.testRunIds} />
+          <AboutChange change={change} />
+          <p className="text-sm muted">A change merges through the repository’s own rules: required reviews and checks for the exact head commit. An agent cannot approve its own work. Merging is not part of this preview.</p>
+        </aside>
       </div>
     </div>
   );
@@ -198,7 +298,9 @@ export function ReviewDetail({ params }: ScreenProps) {
   if (!review) return <NotInOrg kind="Review" back="reviews" backLabel="All reviews" />;
   const change = ctx.scoped.changes.find((c) => c.id === review.changeId);
   const canDecide = ctx.can("reviews.decide");
-  const failing = change?.testRunIds.map((id) => ctx.scoped.testRuns.find((r) => r.id === id)).filter((r): r is TestRun => !!r).at(-1)?.status === "failed";
+  const latestRun = change?.testRunIds.map((id) => ctx.scoped.testRuns.find((r) => r.id === id)).filter((r): r is TestRun => !!r).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  const failing = latestRun?.status === "failed";
+  const openComments = review.comments.filter((c) => !c.resolved).length;
 
   function submitDecision(e: FormEvent) {
     e.preventDefault();
@@ -223,27 +325,49 @@ export function ReviewDetail({ params }: ScreenProps) {
   }
 
   return (
-    <div className="stack">
+    <div className="stack page-wide">
       <PageHeader
         title={<><span className="af-mono subtle">{review.id.toUpperCase()}</span> {change?.title ?? review.changeId}</>}
-        actions={change ? <Link href={ctx.href(`changes/${change.id}`)} className="af-btn" data-variant="secondary"><FileCode2 size={16} aria-hidden="true" /> View diff</Link> : null}
+        actions={change ? <Link href={ctx.href(`changes/${change.id}`)} className="af-btn" data-variant="secondary"><FileCode2 size={16} aria-hidden="true" /> Open change</Link> : null}
       />
       <div className="meta-line" style={{ marginTop: "-0.5rem" }}>
         <Status value={review.status} />
-        <span>reviewers {review.reviewers.map((id) => ctx.userName(id)).join(", ")}</span>
-        <span>requested <Time iso={review.requestedAt} now={ctx.data.now} /></span>
+        <span>Reviewers {review.reviewers.map((id) => ctx.userName(id)).join(", ")}</span>
+        <span>Requested <Time iso={review.requestedAt} now={ctx.data.now} /></span>
+        <span>{openComments} open comment{openComments === 1 ? "" : "s"}</span>
       </div>
-      <div className="split">
-        <div className="stack">
+      <div className="review-layout">
+        <div className="review-main">
+          {change ? <DiffView files={change.files} comments={review.comments} /> : <Alert tone="warning" title="Change not found">The change for this review is no longer available.</Alert>}
+        </div>
+        <aside className="review-side" aria-label="Review details">
+          {canDecide ? (
+            <form onSubmit={submitDecision} noValidate>
+              <Panel>
+                <PanelHeader title="Your decision" description="Recorded in this preview only. Nothing merges." />
+                <PanelBody>
+                  <div className="stack" style={{ gap: "0.875rem" }}>
+                    {failing ? <Alert tone="warning" title="The latest test run failed">Approving does not override required checks; the change still cannot merge until they pass.</Alert> : null}
+                    <SegmentedControl name="decision" legend="Decision" value={decision} onChange={setDecision} options={[{ value: "approved", label: "Approve" }, { value: "changes_requested", label: "Request changes" }]} />
+                    <TextAreaField id="review-note" label={decision === "changes_requested" ? "What needs to change" : "Note (optional)"} rows={3} value={note} error={noteError} onChange={(e) => { setNote(e.target.value); if (noteError) setNoteError(undefined); }} />
+                    <div><Button type="submit" variant="primary">Submit decision</Button></div>
+                  </div>
+                </PanelBody>
+              </Panel>
+            </form>
+          ) : (
+            <Alert tone="info" title="Read-only">Your role can read reviews but not decide them.</Alert>
+          )}
+          {change ? <ChecksPanel runIds={change.testRunIds} /> : null}
           <Panel>
-            <PanelHeader title="Comments" description={`${review.comments.filter((c) => !c.resolved).length} open, ${review.comments.filter((c) => c.resolved).length} resolved`} />
-            {review.comments.length === 0 ? <PanelBody><p className="muted">No comments yet.</p></PanelBody> : (
+            <PanelHeader title="Comments" description={`${openComments} open, ${review.comments.length - openComments} resolved`} />
+            {review.comments.length === 0 ? <PanelBody><p className="muted text-sm">No comments yet.</p></PanelBody> : (
               <ul className="row-list">
                 {review.comments.map((c) => (
                   <li key={c.id} className="comment" data-resolved={c.resolved || undefined}>
                     <div className="message-head">
                       <span className="message-author">{c.author}</span>
-                      {c.path ? <span className="af-mono text-xs break-anywhere">{c.path}{c.line ? `:${c.line}` : ""}</span> : null}
+                      {c.path ? <a className="af-mono text-xs break-anywhere" href={`#${fileId(c.path)}-file`}>{c.path}{c.line ? `:${c.line}` : ""}</a> : null}
                       <span className="text-xs subtle"><Time iso={c.at} now={ctx.data.now} /></span>
                       {c.resolved ? <Badge tone="success">Resolved</Badge> : null}
                     </div>
@@ -255,20 +379,19 @@ export function ReviewDetail({ params }: ScreenProps) {
             )}
             {canDecide ? (
               <form onSubmit={submitComment} noValidate className="panel-form">
-                <div className="form-grid">
-                  <SelectField id="review-comment-file" label="File (optional)" value={commentFile} onChange={(e) => setCommentFile(e.target.value)}>
-                    <option value="">General comment</option>
-                    {change?.files.map((f) => <option key={f.path} value={f.path}>{f.path}</option>)}
-                  </SelectField>
-                </div>
+                <SelectField id="review-comment-file" label="File (optional)" value={commentFile} onChange={(e) => setCommentFile(e.target.value)}>
+                  <option value="">General comment</option>
+                  {change?.files.map((f) => <option key={f.path} value={f.path}>{f.path}</option>)}
+                </SelectField>
                 <TextAreaField id="review-comment" label="Comment" rows={3} value={comment} error={commentError} onChange={(e) => { setComment(e.target.value); if (commentError) setCommentError(undefined); }} />
                 <div><Button type="submit" variant="secondary">Add comment</Button></div>
               </form>
             ) : null}
           </Panel>
+          {change ? <AboutChange change={change} /> : null}
           <Panel>
             <PanelHeader title="Decision history" />
-            {review.decisions.length === 0 ? <PanelBody><p className="muted">No decisions yet.</p></PanelBody> : (
+            {review.decisions.length === 0 ? <PanelBody><p className="muted text-sm">No decisions yet.</p></PanelBody> : (
               <ul className="row-list">
                 {review.decisions.map((d, i) => (
                   <li key={i} className="list-row">
@@ -281,34 +404,7 @@ export function ReviewDetail({ params }: ScreenProps) {
               </ul>
             )}
           </Panel>
-        </div>
-        <div className="stack">
-          {canDecide ? (
-            <form onSubmit={submitDecision} noValidate>
-              <Panel>
-                <PanelHeader title="Your decision" description="Recorded in this preview only. Nothing merges." />
-                <PanelBody>
-                  <div className="stack" style={{ gap: "1rem" }}>
-                    {failing ? <Alert tone="warning" title="The latest test run failed">Approving does not override required checks; the change still cannot merge until they pass.</Alert> : null}
-                    <SegmentedControl name="decision" legend="Decision" value={decision} onChange={setDecision} options={[{ value: "approved", label: "Approve" }, { value: "changes_requested", label: "Request changes" }]} />
-                    <TextAreaField id="review-note" label={decision === "changes_requested" ? "What needs to change" : "Note (optional)"} rows={3} value={note} error={noteError} onChange={(e) => { setNote(e.target.value); if (noteError) setNoteError(undefined); }} />
-                  </div>
-                </PanelBody>
-                <div className="form-actions"><span style={{ flex: 1 }} /><Button type="submit" variant="primary">Submit decision</Button></div>
-              </Panel>
-            </form>
-          ) : (
-            <Alert tone="info" title="Read-only">Your role can read reviews but not decide them.</Alert>
-          )}
-          {change ? (
-            <Panel>
-              <PanelHeader title="Files" />
-              <ul className="row-list">
-                {change.files.map((f) => <li key={f.path} className="list-row"><span className="af-mono text-sm break-anywhere">{f.path}</span><span className="list-aside"><span className="diff-add">+{f.additions}</span> <span className="diff-del">−{f.deletions}</span></span></li>)}
-              </ul>
-            </Panel>
-          ) : null}
-        </div>
+        </aside>
       </div>
       <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} title={decision === "approved" ? "Approve this change?" : "Request changes?"} confirmLabel="Submit (simulated)" onConfirm={() => { store.decideReview(review.id, decision, note.trim()); setNote(""); }}>
         <p>{decision === "approved" ? "Your approval is bound to the current head of the branch. A new commit would need review again." : "The author sees your note and the review returns to them."}</p>
@@ -349,7 +445,7 @@ export function Tests({ entryId }: ScreenProps) {
             <ul className="row-list">
               {paged.rows.map((r) => {
                 const c = runCounts(r);
-                return <ListRow key={r.id} href={ctx.href(`tests/${r.id}`)} title={<><span className="af-mono subtle">{r.id.toUpperCase()}</span> {r.label}</>} aside={<Status value={r.status} />} meta={<><span>{c.passed} passed</span>{c.failed ? <span className="diff-del">{c.failed} failed</span> : null}{c.skipped ? <span>{c.skipped} skipped</span> : null}<span aria-hidden="true">·</span><span>{r.trigger}</span><span aria-hidden="true">·</span><Time iso={r.startedAt} now={ctx.data.now} />{r.simulated ? <Sim>Replayed fixture</Sim> : null}</>} />;
+                return <ListRow key={r.id} href={ctx.href(`tests/${r.id}`)} title={<><span className="af-mono subtle">{r.id.toUpperCase()}</span> {r.label}</>} aside={<Status value={r.status} />} meta={<><span>{c.passed} passed</span>{c.failed ? <span className="diff-del">{c.failed} failed</span> : null}{c.skipped ? <span>{c.skipped} skipped</span> : null}<span aria-hidden="true">·</span><span>{r.trigger}</span><span aria-hidden="true">·</span><Time iso={r.startedAt} now={ctx.data.now} />{r.simulated ? <Sim>Replayed sample</Sim> : null}</>} />;
               })}
             </ul>
           )}
@@ -384,7 +480,7 @@ export function TestRunDetail({ params }: ScreenProps) {
         {task ? <Link href={ctx.href(`tasks/${task.id}`)}>Task {task.id.toUpperCase()}</Link> : null}
         {run.changeId ? <Link href={ctx.href(`changes/${run.changeId}`)}>Change {run.changeId.toUpperCase()}</Link> : null}
       </div>
-      {run.simulated ? <Alert tone="info" title="Replayed from fixture">This rerun copies the recorded results. No test executed.</Alert> : null}
+      {run.simulated ? <Alert tone="info" title="Replayed sample result">This rerun copies the recorded results. No test executed.</Alert> : null}
       <QueryTabs label="Test cases" current={filter} tabs={[{ id: "all", label: "All", count: c.total }, { id: "failed", label: "Failed", count: c.failed }, { id: "skipped", label: "Skipped", count: c.skipped }]} />
       {run.suites.map((s) => {
         const cases = s.cases.filter((x) => filter === "all" || x.status === filter);

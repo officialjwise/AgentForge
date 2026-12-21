@@ -7,26 +7,34 @@ import { setPref } from "@/lib/prefs";
 import { can } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
 import { ENTRIES, GROUPS, orgHref } from "@/preview/routes";
+import { buildSearchIndex, searchSettings, sectionById } from "@/preview/settings-nav";
 import { usePreviewState, useStore } from "@/preview/store";
+import { useSettingsNav } from "@/components/settings/settings-context";
+
+const SETTINGS_INDEX = buildSearchIndex();
 
 interface Command {
   id: string;
   label: string;
   section: string;
   keywords: string;
+  /** Second label, such as where a setting lives. */
+  detail?: string;
   run: () => void;
 }
 
 /**
  * Searchable navigation (combobox pattern): type to filter, arrows to move, Enter to open, Escape to
  * close. It lists every destination the preview role can open, the organization's projects and
- * tasks, and a few actions. Built on the native <dialog> element for focus containment.
+ * tasks, settings (which open the Settings dialog over the current page, at the matching control)
+ * and a few actions. Built on the native <dialog> element for focus containment.
  */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ctx = useOrgContext();
   const { data } = usePreviewState();
   const store = useStore();
   const router = useRouter();
+  const settings = useSettingsNav();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -50,6 +58,11 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     for (const e of ENTRIES) {
       if (e.kind !== "page" || (e.capability && !can(ctx.role, e.capability))) continue;
       const group = GROUPS.find((g) => g.id === e.group)?.label ?? "";
+      if (e.settings !== undefined) {
+        const location = e.settings;
+        list.push({ id: `e-${e.id}`, label: e.label, section: "Settings", keywords: `settings ${group} ${e.label}`, run: () => settings.open(location) });
+        continue;
+      }
       list.push({ id: `e-${e.id}`, label: e.label, section: group, keywords: `${group} ${e.label}`, run: go(e.scope === "account" ? e.path : orgHref(ctx.slug, e.path)) });
     }
     for (const p of ctx.scoped.projects) list.push({ id: `p-${p.id}`, label: p.name, section: "Projects", keywords: `project ${p.slug}`, run: go(orgHref(ctx.slug, `projects/${p.slug}`)) });
@@ -59,7 +72,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     if (can(ctx.role, "projects.create")) list.push({ id: "a-project", label: "Create a project", section: "Actions", keywords: "new project", run: go(orgHref(ctx.slug, "projects/new")) });
     list.push({ id: "a-dark", label: "Use the dark theme", section: "Actions", keywords: "theme appearance", run: () => setPref("ui.theme", "dark") });
     list.push({ id: "a-light", label: "Use the light theme", section: "Actions", keywords: "theme appearance", run: () => setPref("ui.theme", "light") });
-    list.push({ id: "a-reset", label: "Reset sample data", section: "Actions", keywords: "preview fixture", run: () => store.resetData() });
+    list.push({ id: "a-settings", label: "Open settings", section: "Actions", keywords: "settings preferences account", run: () => settings.open("account") });
+    list.push({ id: "a-reset", label: "Reset sample data", section: "Preview", keywords: "preview sample", run: () => store.resetData() });
     list.push({
       id: "a-signout", label: "Sign out", section: "Actions", keywords: "log out leave",
       run: () => {
@@ -68,10 +82,22 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       },
     });
     return list;
-  }, [ctx, data, router, store]);
+  }, [ctx, data, router, store, settings]);
 
   const q = query.trim().toLowerCase();
-  const results = q ? commands.filter((c) => `${c.label} ${c.keywords}`.toLowerCase().includes(q)) : commands.filter((c) => c.id.startsWith("e-") || c.id.startsWith("a-")).slice(0, 14);
+  // Settings matches come from the same index as the dialog's own search, so "invoice" or "rows"
+  // land on the control itself rather than only on a section.
+  const settingMatches: Command[] = q
+    ? searchSettings(SETTINGS_INDEX, q, (id) => {
+        const cap = sectionById(id)?.capability ?? null;
+        return cap === null || can(ctx.role, cap);
+      })
+        .slice(0, 6)
+        .map((r) => ({ id: `s-${r.id}`, label: r.label, section: "Settings", keywords: r.trail, detail: r.trail, run: () => settings.open(r.location, r.target) }))
+    : [];
+  const pageMatches = q ? commands.filter((c) => `${c.label} ${c.keywords}`.toLowerCase().includes(q)) : commands.filter((c) => c.id.startsWith("e-") || c.id.startsWith("a-")).slice(0, 14);
+  const seen = new Set(settingMatches.map((c) => c.label));
+  const results = [...pageMatches.filter((c) => !(c.section === "Settings" && seen.has(c.label))), ...settingMatches];
   const activeIndex = Math.min(active, Math.max(results.length - 1, 0));
 
   // Closing goes through the parent's state; the effect above closes the dialog element.
@@ -106,8 +132,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           aria-controls={listId}
           aria-activedescendant={results[activeIndex] ? `cmd-${results[activeIndex]!.id}` : undefined}
           aria-autocomplete="list"
-          aria-label="Search pages, projects, tasks and actions"
-          placeholder="Search pages, projects, tasks and actions"
+          aria-label="Search pages, projects, tasks, settings and actions"
+          placeholder="Search pages, projects, tasks and settings"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -131,7 +157,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       <ul id={listId} role="listbox" aria-label="Results" className="palette-list">
         {results.length === 0 ? (
           <li role="presentation" className="palette-empty">
-            No page, project, task or action matches “{query}”.
+            No page, project, task, setting or action matches “{query}”.
           </li>
         ) : (
           results.map((c, i) => {
@@ -147,7 +173,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   onMouseMove={() => setActive(i)}
                   onClick={() => choose(c)}
                 >
-                  {c.label}
+                  <span className="truncate">{c.label}</span>
+                  {c.detail ? <span className="palette-detail">{c.detail}</span> : null}
                 </div>
               </li>
             );

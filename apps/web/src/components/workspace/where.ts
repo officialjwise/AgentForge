@@ -1,4 +1,4 @@
-import { ACCOUNT_SECTIONS, ENTRIES, GROUPS, matchOrgRoute, type EntryDef, type GroupId, type RouteMatch } from "@/preview/routes";
+import { ENTRIES, GROUPS, matchOrgRoute, type EntryDef, type GroupId, type RouteMatch } from "@/preview/routes";
 import type { PreviewData } from "@/preview/types";
 
 export interface Where {
@@ -12,11 +12,8 @@ export interface Where {
 /** Where a pathname is in the workspace: organization route, account section, or neither. */
 export function whereIs(pathname: string): Where {
   const segments = pathname.split("/").filter(Boolean);
-  if (segments[0] === "account") {
-    const section = segments[1] ?? "";
-    const entry = (ACCOUNT_SECTIONS as readonly string[]).includes(section) ? ENTRIES.find((e) => e.id === section) ?? null : null;
-    return { kind: "account", orgSlug: null, match: null, entry, group: "account" };
-  }
+  // Former account pages only redirect into the Settings dialog.
+  if (segments[0] === "account") return { kind: "account", orgSlug: null, match: null, entry: null, group: "account" };
   if (segments.length === 0 || segments[0] === "auth") return { kind: "other", orgSlug: null, match: null, entry: null, group: null };
   const match = matchOrgRoute(segments.slice(1));
   const entry = match ? ENTRIES.find((e) => e.id === match.route.entry) ?? null : null;

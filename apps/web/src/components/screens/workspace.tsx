@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, FolderKanban, GitBranch, Link2, Play, Plus, SquarePen, Unlink } from "lucide-react";
+import { ArrowRight, FolderKanban, GitBranch, Link2, Plus, SquarePen, Unlink } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -13,7 +13,8 @@ import type { ActivityItem, Project } from "@/preview/types";
 import { MenuButton } from "@/components/workspace/Menu";
 import { ConfirmDialog, DetailList, FilterSelect, NoResults, NotInOrg, PageHeader, QueryTabs, ResultCount, SearchBox, Status, Time, Toolbar } from "@/components/workspace/ui";
 import type { ScreenProps } from "./registry";
-import { ListRow, Pager, TASK_ACTIVE, TaskRow, plural, usePaged } from "./shared";
+import { TaskComposer } from "@/components/workspace/TaskComposer";
+import { ListRow, Pager, TaskRow, usePaged } from "./shared";
 
 /* Home -------------------------------------------------------------------------------------- */
 
@@ -61,249 +62,153 @@ function ActivityList({ items, limit }: { items: readonly ActivityItem[]; limit?
   );
 }
 
-export function Home({ entryId }: ScreenProps) {
+export function Home() {
   const ctx = useOrgContext();
   const { scoped, data } = ctx;
-  const [kind, setKind] = useState<(typeof ACTIVITY_KINDS)[number]["value"]>("all");
-  const first = data.profile.displayName || data.profile.name.split(" ")[0];
-  const myTasks = [...scoped.tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const resume = myTasks.find((t) => t.createdBy === data.currentUserId || t.createdInPreview) ?? myTasks[0];
-  const projects = [...scoped.projects].filter((p) => p.status !== "archived").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5);
-  const active = myTasks.filter((t) => TASK_ACTIVE.has(t.status));
-  const approvals = [
-    ...scoped.reviews.filter((r) => r.status === "awaiting").map((r) => ({ id: r.id, label: `Review ${r.changeId.toUpperCase()}: ${scoped.changes.find((c) => c.id === r.changeId)?.title ?? ""}`, href: `reviews/${r.id}`, tone: "warning" as const, tag: "Review" })),
-    ...scoped.tasks.filter((t) => t.status === "awaiting_approval").map((t) => ({ id: t.id, label: `${t.id.toUpperCase()} plan: ${t.title}`, href: `tasks/${t.id}`, tone: "warning" as const, tag: "Plan approval" })),
-  ];
-  const attention = [
-    ...scoped.tasks.filter((t) => t.status === "failed" || t.status === "needs_attention").map((t) => ({ id: t.id, label: `${t.id.toUpperCase()} ${t.status === "failed" ? "failed" : "needs attention"}: ${t.title}`, href: `tasks/${t.id}`, tag: "Task" })),
-    ...(ctx.can("findings.view") ? scoped.findings.filter((f) => (f.severity === "critical" || f.severity === "high") && (f.status === "open" || f.status === "triaged")).map((f) => ({ id: f.id, label: `${f.severity === "critical" ? "Critical" : "High"} finding: ${f.title}`, href: `findings/${f.id}`, tag: "Security" })) : []),
-    ...scoped.repositories.filter((r) => r.connection === "error").map((r) => ({ id: r.id, label: `${r.fullName}: ${r.connectionDetail}`, href: `repositories/${r.id}`, tag: "Repository" })),
-  ];
+  const tasks = [...scoped.tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const myInvites = data.invitations.filter((i) => i.email === data.profile.email && i.status === "pending");
-  const orgInvites = scoped.invitations.filter((i) => i.status === "pending");
-  const activity = scoped.activity.filter((a) => kind === "all" || a.kind === kind);
+
+  // What needs a decision or a look; each item appears once, here or under Continue, never both.
+  const decisions: { id: string; label: string; href: string; tag: string; tone: "warning" | "danger" | "accent" }[] = [
+    ...scoped.reviews.filter((r) => r.status === "awaiting").map((r) => ({ id: r.id, label: scoped.changes.find((c) => c.id === r.changeId)?.title ?? r.changeId.toUpperCase(), href: ctx.href(`reviews/${r.id}`), tag: "Review", tone: "warning" as const })),
+    ...tasks.filter((t) => t.status === "awaiting_approval").map((t) => ({ id: t.id, label: t.title, href: ctx.href(`tasks/${t.id}`), tag: "Approve plan", tone: "warning" as const })),
+    ...(ctx.can("findings.view") ? scoped.findings.filter((f) => (f.severity === "critical" || f.severity === "high") && (f.status === "open" || f.status === "triaged")).map((f) => ({ id: f.id, label: f.title, href: ctx.href(`findings/${f.id}`), tag: f.severity === "critical" ? "Critical finding" : "High finding", tone: "danger" as const })) : []),
+    ...scoped.repositories.filter((r) => r.connection === "error").map((r) => ({ id: r.id, label: `${r.fullName}: ${r.connectionDetail}`, href: ctx.href(`repositories/${r.id}`), tag: "Repository", tone: "danger" as const })),
+    ...myInvites.map((i) => ({ id: i.id, label: `Join ${data.organizations.find((o) => o.id === i.orgId)?.name ?? "an organization"}`, href: `/auth/invitation/${i.token ?? ""}`, tag: "Invitation", tone: "accent" as const })),
+  ];
+  const continueTasks = tasks.filter((t) => t.status !== "awaiting_approval" && t.status !== "cancelled").slice(0, 4);
 
   if (scoped.projects.length === 0) {
     return (
-      <div className="stack">
-        <PageHeader title={`Welcome to ${ctx.org?.name}`} lede="Nothing here yet. Start with a project; everything else hangs off it." entry={entryById(entryId)} />
-        <Panel>
-          <PanelBody>
-            <EmptyState
-              icon={<FolderKanban size={22} />}
-              title="Create your first project"
-              actions={
-                ctx.can("projects.create") ? (
-                  <Link href={ctx.href("projects/new")} className="af-btn" data-variant="primary">
-                    <Plus size={16} aria-hidden="true" /> New project
-                  </Link>
-                ) : undefined
-              }
-            >
-              A project groups repositories, tasks, reviews and deployments. After it exists you can connect a repository and start your first task.
-            </EmptyState>
-            <ol className="steps-list">
-              <li><strong>Create a project.</strong> Give it a name and an identifier.</li>
-              <li><strong>Connect a repository.</strong> The GitHub App reads only the repositories you choose.</li>
-              <li><strong>Start a task.</strong> Describe the change; you approve the plan before anything is edited.</li>
-            </ol>
-          </PanelBody>
-        </Panel>
-        {myInvites.length > 0 ? <InvitationsPanel invites={myInvites} /> : null}
+      <div className="home">
+        <h1 className="page-title home-title">Start with a project</h1>
+        <p className="home-lede">A task belongs to a project, so the agent knows which repositories and limits apply.</p>
+        <ol className="first-steps">
+          <li>
+            <span className="first-step-n">1</span>
+            <div>
+              <p className="font-medium">Create a project</p>
+              <p className="muted text-sm">A name and an identifier. Takes a minute.</p>
+            </div>
+            {ctx.can("projects.create") ? (
+              <Link href={ctx.href("projects/new")} className="af-btn" data-variant="primary">
+                <Plus size={16} aria-hidden="true" /> New project
+              </Link>
+            ) : (
+              <span className="text-sm subtle">Ask an owner or admin</span>
+            )}
+          </li>
+          <li>
+            <span className="first-step-n">2</span>
+            <div>
+              <p className="font-medium">Connect a repository</p>
+              <p className="muted text-sm">The GitHub App reads only the repositories you choose.</p>
+            </div>
+          </li>
+          <li>
+            <span className="first-step-n">3</span>
+            <div>
+              <p className="font-medium">Describe your first task</p>
+              <p className="muted text-sm">You approve the plan before anything is edited.</p>
+            </div>
+          </li>
+        </ol>
+        {decisions.length ? <DecisionList items={decisions} /> : null}
       </div>
     );
   }
 
   return (
-    <div className="stack">
-      <PageHeader
-        title={`Welcome back, ${first}`}
-        lede={`What you were working on in ${ctx.org?.name}, and what needs you.`}
-        entry={entryById(entryId)}
-        actions={
-          <>
-            {ctx.can("projects.create") ? (
-              <Link href={ctx.href("projects/new")} className="af-btn" data-variant="secondary">
-                <Plus size={16} aria-hidden="true" /> New project
-              </Link>
-            ) : null}
-            {ctx.can("tasks.create") ? (
-              <Link href={ctx.href("tasks/new")} className="af-btn" data-variant="primary">
-                <SquarePen size={16} aria-hidden="true" /> New task
-              </Link>
-            ) : null}
-          </>
-        }
-      />
-      <div className="home-grid">
-        <div className="stack home-lead">
-          {resume ? (
-            <Panel className="resume-panel">
-              <PanelHeader title="Resume work" description="Your most recent task." headingLevel={2} />
-              <PanelBody>
-                <div className="resume">
-                  <div className="min-w-0">
-                    <p className="resume-title break-anywhere">
-                      <span className="af-mono subtle">{resume.id.toUpperCase()}</span> {resume.title}
-                    </p>
-                    <div className="meta-line">
-                      <Status value={resume.status} />
-                      <span className="break-anywhere">{scoped.projects.find((p) => p.id === resume.projectId)?.name}</span>
-                      {resume.branch ? <span className="af-mono">{resume.branch}</span> : null}
-                      <span>
-                        updated <Time iso={resume.updatedAt} now={data.now} />
-                      </span>
-                    </div>
-                    <ol className="mini-steps" aria-label="Progress">
-                      {resume.steps.map((s, i) => (
-                        <li key={i} data-status={s.status}>
-                          {s.label}
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                  <div className="resume-actions">
-                    <Link href={ctx.href(`tasks/${resume.id}`)} className="af-btn" data-variant="primary">
-                      <Play size={16} aria-hidden="true" /> Open task
-                    </Link>
-                    {resume.changeId ? (
-                      <Link href={ctx.href(`changes/${resume.changeId}`)} className="af-btn" data-variant="secondary">
-                        View changes
+    <div className="home">
+      <h1 id="home-title" className="page-title home-title">
+        What do you want to work on?
+      </h1>
+      <TaskComposer labelledBy="home-title" autoFocus />
+      <div className="home-columns">
+        <section aria-labelledby="continue-title" className="home-section">
+          <div className="home-section-head">
+            <h2 id="continue-title" className="home-section-title">
+              Continue
+            </h2>
+            <Link href={ctx.href("tasks")} className="text-sm">
+              Task history
+            </Link>
+          </div>
+          {continueTasks.length === 0 ? (
+            <p className="muted text-sm">No tasks yet. Describe one above.</p>
+          ) : (
+            <ul className="home-list">
+              {continueTasks.map((t) => {
+                const unfinished = t.status !== "completed";
+                return (
+                  <li key={t.id} className="home-item">
+                    <div className="home-item-main">
+                      <Link href={ctx.href(`tasks/${t.id}`)} className="home-item-title">
+                        {t.title}
                       </Link>
-                    ) : null}
-                  </div>
-                </div>
-              </PanelBody>
-            </Panel>
-          ) : null}
-        </div>
-        <div className="stack home-side">
-          <Panel>
-            <PanelHeader title="Needs your decision" description={approvals.length ? `${approvals.length} waiting` : "Nothing waiting"} />
-            {approvals.length ? (
-              <ul className="row-list">
-                {approvals.map((a) => (
-                  <ListRow key={a.id} href={ctx.href(a.href)} title={a.label} meta={<Badge tone="warning">{a.tag}</Badge>} />
-                ))}
-              </ul>
-            ) : (
-              <PanelBody>
-                <p className="muted">No reviews or plans are waiting for you.</p>
-              </PanelBody>
-            )}
-          </Panel>
-          {attention.length ? (
-            <Panel>
-              <PanelHeader title="Needs attention" description="Failures and problems to look at." />
-              <ul className="row-list">
-                {attention.map((a) => (
-                  <ListRow key={a.id} href={ctx.href(a.href)} title={a.label} meta={<Badge tone="danger">{a.tag}</Badge>} />
-                ))}
-              </ul>
-            </Panel>
-          ) : null}
-          <Panel>
-            <PanelHeader title="Active tasks" description={active.length ? `${active.length} in progress` : "None running"} />
-            {active.length ? (
-              <ul className="row-list">
-                {active.map((t) => (
-                  <TaskRow key={t.id} task={t} />
-                ))}
-              </ul>
-            ) : (
-              <PanelBody>
-                <p className="muted">No task is running. Start one from a project.</p>
-              </PanelBody>
-            )}
-          </Panel>
-          {myInvites.length ? <InvitationsPanel invites={myInvites} /> : null}
-          {orgInvites.length && ctx.can("invitations.manage") ? (
-            <Panel>
-              <PanelHeader title="Pending invitations" description={`${orgInvites.length} people have not joined yet.`} />
-              <div className="panel-foot">
-                <Link href={ctx.href("invitations")} className="text-sm">
-                  Manage invitations
-                </Link>
-              </div>
-            </Panel>
-          ) : null}
-        </div>
-        <div className="stack home-main">
-          <Panel>
-            <PanelHeader
-              title="Recent projects"
-              description="Most recently updated first."
-              actions={
-                <Link href={ctx.href("projects")} className="text-sm">
-                  All projects
-                </Link>
-              }
-            />
-            <ul className="row-list">
-              {projects.map((p) => (
-                <ListRow
-                  key={p.id}
-                  href={ctx.href(`projects/${p.slug}`)}
-                  title={p.name}
-                  aside={p.status === "needs-attention" ? <Status value={p.status} /> : undefined}
-                  meta={
-                    <>
-                      <span>{plural(scoped.repositories.filter((r) => r.projectId === p.id).length, "repository", "repositories")}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{plural(scoped.tasks.filter((t) => t.projectId === p.id).length, "task")}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        updated <Time iso={p.updatedAt} now={data.now} />
-                      </span>
-                    </>
-                  }
-                />
-              ))}
+                      <p className="home-item-meta">
+                        <Status value={t.status} />
+                        <span className="home-item-project">{scoped.projects.find((p) => p.id === t.projectId)?.name}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="home-item-time"><Time iso={t.updatedAt} now={data.now} /></span>
+                      </p>
+                    </div>
+                    <div className="home-item-actions">
+                      {unfinished ? (
+                        <Link href={ctx.href(`tasks/${t.id}`)} className="af-btn" data-variant="secondary" data-size="sm">
+                          Resume<span className="af-sr-only"> {t.title}</span>
+                        </Link>
+                      ) : t.changeId ? (
+                        <Link href={ctx.href(`changes/${t.changeId}`)} className="af-btn" data-variant="secondary" data-size="sm">
+                          Review changes<span className="af-sr-only"> of {t.title}</span>
+                        </Link>
+                      ) : (
+                        <Link href={ctx.href(`tasks/${t.id}`)} className="af-btn" data-variant="secondary" data-size="sm">
+                          View result<span className="af-sr-only"> of {t.title}</span>
+                        </Link>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
-          </Panel>
-
-          <Panel>
-            <PanelHeader
-              title="Recent activity"
-              description="Each item opens its source."
-              actions={
-                <div className="flex items-end gap-3">
-                  <FilterSelect label="Show" value={kind} options={ACTIVITY_KINDS} onChange={setKind} />
-                </div>
-              }
-            />
-            {activity.length === 0 ? (
-              <PanelBody>
-                <p className="muted">No {ACTIVITY_KINDS.find((k) => k.value === kind)?.label.toLowerCase()} yet.</p>
-              </PanelBody>
-            ) : (
-              <ActivityList items={activity} limit={6} />
-            )}
-            <div className="panel-foot">
-              <Link href={ctx.href("activity")} className="text-sm">
-                All activity
-              </Link>
-            </div>
-          </Panel>
-        </div>
-
+          )}
+        </section>
+        <DecisionList items={decisions} />
       </div>
     </div>
   );
 }
 
-function InvitationsPanel({ invites }: { invites: readonly { id: string; orgId: string; token?: string; role: string }[] }) {
-  const ctx = useOrgContext();
+function DecisionList({ items }: { items: readonly { id: string; label: string; href: string; tag: string; tone: "warning" | "danger" | "accent" }[] }) {
   return (
-    <Panel>
-      <PanelHeader title="Invitations for you" description="Organizations that invited you." />
-      <ul className="row-list">
-        {invites.map((i) => {
-          const org = ctx.data.organizations.find((o) => o.id === i.orgId);
-          return <ListRow key={i.id} href={`/auth/invitation/${i.token ?? ""}`} title={`Join ${org?.name ?? "an organization"}`} meta={<span>as {i.role}</span>} />;
-        })}
-      </ul>
-    </Panel>
+    <section aria-labelledby="decisions-title" className="home-section">
+      <div className="home-section-head">
+        <h2 id="decisions-title" className="home-section-title">
+          Needs your attention
+        </h2>
+        <span className="text-sm subtle tabular">{items.length ? items.length : null}</span>
+      </div>
+      {items.length === 0 ? (
+        <p className="muted text-sm">Nothing is waiting for you.</p>
+      ) : (
+        <ul className="home-list">
+          {items.map((a) => (
+            <li key={a.id} className="home-item" data-link>
+              <div className="min-w-0">
+                <Link href={a.href} className="home-item-title home-item-stretch">
+                  {a.label}
+                </Link>
+                <p className="home-item-meta">
+                  <Badge tone={a.tone}>{a.tag}</Badge>
+                </p>
+              </div>
+              <ArrowRight size={15} aria-hidden="true" className="subtle flex-none" />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

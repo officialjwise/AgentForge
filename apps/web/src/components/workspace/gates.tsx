@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, LogIn, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Building2, ClipboardList, FileDiff, FlaskConical, GitPullRequest, LogIn, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -9,18 +9,67 @@ import { useOrgContext } from "@/preview/context";
 import { usePreviewState } from "@/preview/store";
 import { Mark } from "@/components/shell/Logo";
 
+/**
+ * The signed-out layout: a brand panel on the left and the form column on the right. Below 960 px
+ * the brand panel is hidden and a compact header leads, so the form comes first on phones.
+ */
 function Standalone({ children }: { children: ReactNode }) {
   return (
-    <main id="main" tabIndex={-1} className="auth-page outline-none">
-      <div className="auth-brand">
-        <Mark size={28} />
-        <span className="brand-name">AgentForge</span>
-      </div>
-      <div className="auth-card">{children}</div>
-      <p className="auth-foot">
-        <span className="af-fixture-label">Full-workspace preview · synthetic data</span>
-      </p>
-    </main>
+    <div className="auth-split">
+      <aside className="auth-aside" aria-label="About AgentForge">
+        <div className="auth-aside-brand">
+          <Mark size={26} />
+          <span className="brand-name">AgentForge</span>
+        </div>
+        <div className="auth-aside-copy">
+          <p className="auth-tagline">From task to reviewed code.</p>
+          <p className="auth-aside-lede">Describe the work, follow the changes, see the tests and review the result in one workspace.</p>
+        </div>
+        <FlowIllustration />
+      </aside>
+      <main id="main" tabIndex={-1} className="auth-main outline-none">
+        <header className="auth-compact-brand">
+          <Mark size={24} />
+          <span className="brand-name">AgentForge</span>
+        </header>
+        <div className="auth-panel">{children}</div>
+        <footer className="auth-foot">
+          <span className="preview-pill-static">Preview · Sample data</span>
+          <Link href="/northwind">
+            <ArrowLeft size={14} aria-hidden="true" /> Back to the workspace preview
+          </Link>
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+const FLOW = [
+  { icon: ClipboardList, label: "Task", detail: "Add rate limiting to the sign-in endpoint" },
+  { icon: FileDiff, label: "Changes", detail: "3 files · +42 −8" },
+  { icon: FlaskConical, label: "Tests", detail: "128 passed · 0 failed" },
+  { icon: GitPullRequest, label: "Review", detail: "Approved by a teammate" },
+] as const;
+
+/** An original, static illustration of the product's loop. Illustrative only: no real task or result. */
+function FlowIllustration() {
+  return (
+    <figure className="auth-flow">
+      <ol>
+        {FLOW.map(({ icon: Icon, label, detail }) => (
+          <li key={label} className="auth-flow-step">
+            <span className="auth-flow-icon" aria-hidden="true">
+              <Icon size={15} />
+            </span>
+            <span className="auth-flow-text">
+              <span className="auth-flow-label">{label}</span>
+              <span className="auth-flow-detail">{detail}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <figcaption>Illustrative example</figcaption>
+    </figure>
   );
 }
 
@@ -68,7 +117,7 @@ export function OrgGate({ children }: { children: ReactNode }) {
             icon={<Building2 size={22} />}
             title="Organization not found"
             actions={
-              <Link href="/account/organizations" className="af-btn" data-variant="primary">
+              <Link href="/auth/select-organization" className="af-btn" data-variant="primary">
                 Your organizations
               </Link>
             }
@@ -89,7 +138,7 @@ export function OrgGate({ children }: { children: ReactNode }) {
                     Review your invitation
                   </Link>
                 ) : null}
-                <Link href="/account/organizations" className="af-btn" data-variant="secondary">
+                <Link href="/auth/select-organization" className="af-btn" data-variant="secondary">
                   Your organizations
                 </Link>
               </>
