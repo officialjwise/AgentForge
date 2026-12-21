@@ -121,3 +121,10 @@ agentforge_add_ledger_test(
   NAME forge_sensor_lab_clock_guard_test
   SCENARIOS 1 2 3 4 5 6 7 8 9
   COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/clock-guard.test.sh")
+
+# The lab's toolchain record (tests/lab/toolchain-record.py; 1D-P plan section 14): the record's
+# form off the lab and its comparison on synthetic records (needs bash, jq, python3).
+agentforge_add_ledger_test(
+  NAME forge_sensor_lab_toolchain_record_test
+  SCENARIOS 1 2 3
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/toolchain-record.test.sh")

@@ -1,0 +1,568 @@
+{
+  "schema": "agentforge.lab.toolchain_record",
+  "schema_version": "1.0",
+  "label": "public template of the lab toolchain record of 2026-12-21: the two lab paths are placeholders; not the evidence record, which stays in the private evidence store",
+  "recorded_at_utc": "2026-12-21T14:06:55.115583Z",
+  "hostname": "agentforge-lab",
+  "boot_id": "1add4789-bc83-4902-bd80-c8d7e042c82b",
+  "kernel_release": "6.8.0-155-generic",
+  "architecture": "aarch64",
+  "btf_sha256": "4857c5b697efe8a7b4b32a82a73ad35c7b51ab2b3d3a49a41144cd5308e19f7c",
+  "packages": {
+    "gcc-13": "13.3.0-6ubuntu2~24.04.2",
+    "g++-13": "13.3.0-6ubuntu2~24.04.2",
+    "cpp-13": "13.3.0-6ubuntu2~24.04.2",
+    "libstdc++-13-dev": "13.3.0-6ubuntu2~24.04.2",
+    "gcc": "4:13.2.0-7ubuntu1",
+    "g++": "4:13.2.0-7ubuntu1",
+    "binutils": "2.42-4ubuntu2.12",
+    "libc6-dev": "2.39-0ubuntu8.13",
+    "libbpf-dev": "1:1.3.0-2ubuntu0.1",
+    "libbpf1": "1:1.3.0-2ubuntu0.1",
+    "libelf-dev": "0.190-1.1ubuntu0.2",
+    "libelf1t64": "0.190-1.1ubuntu0.2",
+    "zlib1g-dev": "1:1.3.dfsg-3.1ubuntu2.3",
+    "libssl-dev": "3.0.13-0ubuntu3.18",
+    "openssl": "3.0.13-0ubuntu3.18",
+    "clang-18": "1:18.1.3-1ubuntu1",
+    "llvm-18": "1:18.1.3-1ubuntu1",
+    "libclang-cpp18": "1:18.1.3-1ubuntu1",
+    "cmake": "3.28.3-1build7",
+    "ninja-build": "1.11.1-2",
+    "pkg-config": "1.8.1-2build1",
+    "linux-tools-common": "6.8.0-155.155",
+    "linux-tools-6.8.0-155": "6.8.0-155.155"
+  },
+  "tools": {
+    "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "g++": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "cmake": "cmake version 3.28.3",
+    "ninja": "1.11.1",
+    "bpftool": "bpftool v7.4.0",
+    "ld": "GNU ld (GNU Binutils for Ubuntu) 2.42"
+  },
+  "vcpkg_root": "<lab-home>/vcpkg",
+  "vcpkg_commit": "20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31",
+  "build_path": "<lab-home>/agentforge-lab-builds",
+  "repository": null,
+  "unattended_upgrades": {
+    "apt_daily_upgrade_timer": "enabled",
+    "unattended_upgrades_service": "enabled",
+    "next_run": "Tue 2026-12-22 06:47:34 UTC",
+    "last_trigger": "Mon 2026-12-21 06:26:05 UTC"
+  },
+  "dpkg_history": {
+    "path": "/var/log/dpkg.log",
+    "readable": true,
+    "last_entry": "2026-12-19 08:59:39 status installed libc-bin:arm64 2.39-0ubuntu8.13",
+    "since": "2026-12-19 00:00:00",
+    "installed_since": [
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "gcc-13-base:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "libgcc-13-dev:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "libobjc-13-dev:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "libstdc++-13-dev:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "cpp-13-aarch64-linux-gnu:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "gcc-13-aarch64-linux-gnu:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "g++-13-aarch64-linux-gnu:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "cpp-13:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "gcc-13:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:48",
+        "package": "g++-13:arm64",
+        "version": "13.3.0-6ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:46:49",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:47:15",
+        "package": "binutils-common:arm64",
+        "version": "2.42-4ubuntu2.12"
+      },
+      {
+        "time": "2026-12-19 08:47:15",
+        "package": "libctf-nobfd0:arm64",
+        "version": "2.42-4ubuntu2.12"
+      },
+      {
+        "time": "2026-12-19 08:47:15",
+        "package": "libsframe1:arm64",
+        "version": "2.42-4ubuntu2.12"
+      },
+      {
+        "time": "2026-12-19 08:47:15",
+        "package": "libbinutils:arm64",
+        "version": "2.42-4ubuntu2.12"
+      },
+      {
+        "time": "2026-12-19 08:47:15",
+        "package": "libctf0:arm64",
+        "version": "2.42-4ubuntu2.12"
+      },
+      {
+        "time": "2026-12-19 08:47:15",
+        "package": "libgprofng0:arm64",
+        "version": "2.42-4ubuntu2.12"
+      },
+      {
+        "time": "2026-12-19 08:47:15",
+        "package": "binutils-aarch64-linux-gnu:arm64",
+        "version": "2.42-4ubuntu2.12"
+      },
+      {
+        "time": "2026-12-19 08:47:15",
+        "package": "binutils:arm64",
+        "version": "2.42-4ubuntu2.12"
+      },
+      {
+        "time": "2026-12-19 08:47:15",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:47:17",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:47:57",
+        "package": "dpkg:arm64",
+        "version": "1.22.6ubuntu6.7"
+      },
+      {
+        "time": "2026-12-19 08:47:59",
+        "package": "libdpkg-perl:all",
+        "version": "1.22.6ubuntu6.7"
+      },
+      {
+        "time": "2026-12-19 08:47:59",
+        "package": "dpkg-dev:all",
+        "version": "1.22.6ubuntu6.7"
+      },
+      {
+        "time": "2026-12-19 08:48:03",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:48:19",
+        "package": "libcurl4t64:arm64",
+        "version": "8.5.0-2ubuntu10.17"
+      },
+      {
+        "time": "2026-12-19 08:48:19",
+        "package": "libcurl3t64-gnutls:arm64",
+        "version": "8.5.0-2ubuntu10.17"
+      },
+      {
+        "time": "2026-12-19 08:48:19",
+        "package": "curl:arm64",
+        "version": "8.5.0-2ubuntu10.17"
+      },
+      {
+        "time": "2026-12-19 08:48:20",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:48:20",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:48:40",
+        "package": "gcc-14-base:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:41",
+        "package": "libstdc++6:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libgcc-s1:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libobjc4:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libgomp1:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libatomic1:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libubsan1:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libhwasan0:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libasan8:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libtsan2:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libcc1-0:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "liblsan0:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libitm1:arm64",
+        "version": "14.2.0-4ubuntu2~24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:48:43",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:49:04",
+        "package": "login:arm64",
+        "version": "1:4.13+dfsg1-4ubuntu3.4"
+      },
+      {
+        "time": "2026-12-19 08:49:04",
+        "package": "passwd:arm64",
+        "version": "1:4.13+dfsg1-4ubuntu3.4"
+      },
+      {
+        "time": "2026-12-19 08:49:07",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:49:21",
+        "package": "libpython3.12-minimal:arm64",
+        "version": "3.12.3-1ubuntu0.19"
+      },
+      {
+        "time": "2026-12-19 08:49:21",
+        "package": "python3.12-minimal:arm64",
+        "version": "3.12.3-1ubuntu0.19"
+      },
+      {
+        "time": "2026-12-19 08:49:21",
+        "package": "libpython3.12-stdlib:arm64",
+        "version": "3.12.3-1ubuntu0.19"
+      },
+      {
+        "time": "2026-12-19 08:49:22",
+        "package": "python3.12:arm64",
+        "version": "3.12.3-1ubuntu0.19"
+      },
+      {
+        "time": "2026-12-19 08:49:22",
+        "package": "libpython3.12t64:arm64",
+        "version": "3.12.3-1ubuntu0.19"
+      },
+      {
+        "time": "2026-12-19 08:49:22",
+        "package": "systemd:arm64",
+        "version": "255.4-1ubuntu8.19"
+      },
+      {
+        "time": "2026-12-19 08:49:23",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:49:23",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:49:29",
+        "package": "sudo:arm64",
+        "version": "1.9.15p5-3ubuntu5.24.04.5"
+      },
+      {
+        "time": "2026-12-19 08:49:30",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:49:31",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:49:42",
+        "package": "xxd:arm64",
+        "version": "2:9.1.0016-1ubuntu7.22"
+      },
+      {
+        "time": "2026-12-19 08:49:42",
+        "package": "vim-common:all",
+        "version": "2:9.1.0016-1ubuntu7.22"
+      },
+      {
+        "time": "2026-12-19 08:49:42",
+        "package": "vim-runtime:all",
+        "version": "2:9.1.0016-1ubuntu7.22"
+      },
+      {
+        "time": "2026-12-19 08:49:42",
+        "package": "vim:arm64",
+        "version": "2:9.1.0016-1ubuntu7.22"
+      },
+      {
+        "time": "2026-12-19 08:49:42",
+        "package": "vim-tiny:arm64",
+        "version": "2:9.1.0016-1ubuntu7.22"
+      },
+      {
+        "time": "2026-12-19 08:49:44",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:51:19",
+        "package": "python3-pkg-resources:all",
+        "version": "68.1.2-2ubuntu1.3"
+      },
+      {
+        "time": "2026-12-19 08:51:22",
+        "package": "python3-setuptools:all",
+        "version": "68.1.2-2ubuntu1.3"
+      },
+      {
+        "time": "2026-12-19 08:52:39",
+        "package": "cloud-init:all",
+        "version": "26.2-0ubuntu1~24.04.3"
+      },
+      {
+        "time": "2026-12-19 08:52:42",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:52:43",
+        "package": "rsyslog:arm64",
+        "version": "8.2312.0-3ubuntu9.6"
+      },
+      {
+        "time": "2026-12-19 08:53:18",
+        "package": "libheif-plugin-aomdec:arm64",
+        "version": "1.17.6-1ubuntu4.11"
+      },
+      {
+        "time": "2026-12-19 08:53:18",
+        "package": "libheif1:arm64",
+        "version": "1.17.6-1ubuntu4.11"
+      },
+      {
+        "time": "2026-12-19 08:53:18",
+        "package": "libheif-plugin-aomenc:arm64",
+        "version": "1.17.6-1ubuntu4.11"
+      },
+      {
+        "time": "2026-12-19 08:53:18",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:53:54",
+        "package": "libpopt0:arm64",
+        "version": "1.19+dfsg-1ubuntu0.1"
+      },
+      {
+        "time": "2026-12-19 08:53:54",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:54:25",
+        "package": "patch:arm64",
+        "version": "2.7.6-7ubuntu0.24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:54:27",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:55:08",
+        "package": "rsync:arm64",
+        "version": "3.2.8-0ubuntu0.24.04.2"
+      },
+      {
+        "time": "2026-12-19 08:55:11",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:56:09",
+        "package": "perl-base:arm64",
+        "version": "5.38.2-3.2ubuntu0.9"
+      },
+      {
+        "time": "2026-12-19 08:56:13",
+        "package": "perl-modules-5.38:all",
+        "version": "5.38.2-3.2ubuntu0.9"
+      },
+      {
+        "time": "2026-12-19 08:56:13",
+        "package": "libperl5.38t64:arm64",
+        "version": "5.38.2-3.2ubuntu0.9"
+      },
+      {
+        "time": "2026-12-19 08:56:13",
+        "package": "perl:arm64",
+        "version": "5.38.2-3.2ubuntu0.9"
+      },
+      {
+        "time": "2026-12-19 08:56:15",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:56:15",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:56:57",
+        "package": "rsyslog:arm64",
+        "version": "8.2312.0-3ubuntu9.7"
+      },
+      {
+        "time": "2026-12-19 08:56:59",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:57:29",
+        "package": "libgd3:arm64",
+        "version": "2.3.3-9ubuntu5.1"
+      },
+      {
+        "time": "2026-12-19 08:57:29",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:57:56",
+        "package": "wget:arm64",
+        "version": "1.21.4-1ubuntu4.6"
+      },
+      {
+        "time": "2026-12-19 08:57:56",
+        "package": "install-info:arm64",
+        "version": "7.1-3build2"
+      },
+      {
+        "time": "2026-12-19 08:57:58",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:58:22",
+        "package": "libgstreamer1.0-0:arm64",
+        "version": "1.24.2-1ubuntu0.3"
+      },
+      {
+        "time": "2026-12-19 08:58:22",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:58:50",
+        "package": "tar:arm64",
+        "version": "1.35+dfsg-3ubuntu0.5"
+      },
+      {
+        "time": "2026-12-19 08:58:53",
+        "package": "man-db:arm64",
+        "version": "2.12.0-4build2"
+      },
+      {
+        "time": "2026-12-19 08:59:17",
+        "package": "libbpf1:arm64",
+        "version": "1:1.3.0-2ubuntu0.1"
+      },
+      {
+        "time": "2026-12-19 08:59:17",
+        "package": "libbpf-dev:arm64",
+        "version": "1:1.3.0-2ubuntu0.1"
+      },
+      {
+        "time": "2026-12-19 08:59:18",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      },
+      {
+        "time": "2026-12-19 08:59:39",
+        "package": "libarchive13t64:arm64",
+        "version": "3.7.2-2ubuntu0.10"
+      },
+      {
+        "time": "2026-12-19 08:59:39",
+        "package": "libc-bin:arm64",
+        "version": "2.39-0ubuntu8.13"
+      }
+    ]
+  }
+}
