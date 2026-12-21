@@ -74,6 +74,23 @@ The app serves `default-src 'self'`, `connect-src 'self'` and `frame-ancestors '
 - The workspace palette and primitives are provisional until Daniel's visual review. Brand approval (OD-02) is not closed by this ADR.
 - `packages/ui` now has a React peer dependency on one subpath; a bundler that tree-shakes poorly could pull it into a token-only consumer. The website does not import the subpath, and its build is checked after every `packages/ui` change.
 
+## Revision note, 2026-12-21: navigation, Settings dialog and sign-in design
+
+Written by the Phase 3D session after Daniel's browser review. It changes presentation inside
+`apps/web` only; the decisions above stand, and the status stays Proposed.
+
+- The sidebar has five primary entries (New task, Search, Projects, Agents, More), a grouped More
+  menu, pinned and recent lists and one account area. A persistent top-left toggle collapses it to
+  a rail; the choice is a device preference (`ui.sidebar.collapsed`).
+- Settings, people, usage and billing open in one Settings dialog over the current page, addressed
+  by `?settings=` in the URL; the former routes redirect to it. Organization rows keep the
+  inherited, overridden and locked states of section 5.
+- Sign in and account screens use a full-page split layout. Identity providers come from typed
+  configuration; none is live, and providers without an approved brand asset show text only.
+- `packages/ui` tokens are unchanged; the overrides live in `apps/web/src/app/globals.css`.
+
+Details: [apps/web/docs/workspace-preview.md](../../apps/web/docs/workspace-preview.md).
+
 ## Verification
 
 `pnpm --filter @agentforge/ui test` and `typecheck`; `pnpm --filter @agentforge/web lint`, `typecheck`, `test`, `build`; Playwright navigation, interaction, responsive and axe specs in both themes; the website's own lint, typecheck, test and build. The results are in [docs/evidence/phase-3d/README.md](../evidence/phase-3d/README.md).
