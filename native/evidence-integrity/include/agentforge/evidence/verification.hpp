@@ -138,8 +138,9 @@ enum class Verdict : std::uint8_t { pass, fail, incomplete };
 [[nodiscard]] std::string_view to_string(Verdict verdict) noexcept;
 
 /// Verdict rules (verification report v1): `fail` when any item failed; otherwise `incomplete`
-/// when any item is unverifiable, when warnings are present and not explicitly allowed, or when
-/// there are no items at all; otherwise `pass`.
+/// when any item is unverifiable, when any item reports a sequence gap (declared or undeclared:
+/// allowing warnings never turns absent records into a pass), when other warnings are present and
+/// not explicitly allowed, or when there are no items at all; otherwise `pass`.
 [[nodiscard]] Verdict decide_verdict(const std::vector<VerificationItem>& items,
                                      bool allow_warnings) noexcept;
 

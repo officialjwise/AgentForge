@@ -466,6 +466,22 @@ TEST_F(PolicyTest, RevocationTakesPrecedenceAndNeverImprovesAnOutcome) {
   EXPECT_EQ(before_expiry.reason, ReasonCode::key_revoked_later);
 }
 
+// Report v1: a gap is never a pass (prompt 2A section 9 item 11), whether or not the source
+// declared it and whether or not the caller allows warnings.
+TEST(Verdict, AGapIsNeverAPass) {
+  const VerificationItem ok{"s", "c", Status::verified, ReasonCode::link_verified, ""};
+  const VerificationItem declared{"s", "record_chain", Status::warning,
+                                  ReasonCode::sequence_gap_declared, ""};
+  const VerificationItem undeclared{"s", "record_chain", Status::unverifiable,
+                                    ReasonCode::sequence_gap_undeclared, ""};
+  const VerificationItem duplicate{"s", "record_chain", Status::warning, ReasonCode::duplicate, ""};
+  EXPECT_EQ(decide_verdict({ok, declared}, false), Verdict::incomplete);
+  EXPECT_EQ(decide_verdict({ok, declared}, true), Verdict::incomplete);
+  EXPECT_EQ(decide_verdict({ok, undeclared}, true), Verdict::incomplete);
+  // Other warnings still pass when the caller allows warnings.
+  EXPECT_EQ(decide_verdict({ok, duplicate}, true), Verdict::pass);
+}
+
 TEST(Verdict, RulesOfReportV1) {
   const VerificationItem ok{"s", "c", Status::verified, ReasonCode::signature_valid, ""};
   const VerificationItem warn{"s", "c", Status::warning, ReasonCode::duplicate, ""};

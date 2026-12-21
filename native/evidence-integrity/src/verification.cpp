@@ -40,7 +40,10 @@ Verdict decide_verdict(const std::vector<VerificationItem>& items, bool allow_wa
   }
   bool unverifiable = false;
   bool warning = false;
+  bool gap = false;
   for (const auto& item : items) {
+    gap = gap || item.reason == ReasonCode::sequence_gap_declared ||
+          item.reason == ReasonCode::sequence_gap_undeclared;
     switch (item.status) {
       case VerificationStatus::failed:
         return Verdict::fail;
@@ -54,7 +57,8 @@ Verdict decide_verdict(const std::vector<VerificationItem>& items, bool allow_wa
         break;
     }
   }
-  if (unverifiable || (warning && !allow_warnings)) {
+  // A gap, declared or not, means records are absent: never a pass, whatever the caller allows.
+  if (gap || unverifiable || (warning && !allow_warnings)) {
     return Verdict::incomplete;
   }
   return Verdict::pass;
