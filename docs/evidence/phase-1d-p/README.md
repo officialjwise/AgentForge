@@ -4,7 +4,7 @@ Records cited: decisions above DEC-1D-95, and register entries that the publishe
 
 | Field | Value |
 | --- | --- |
-| Status | **Prerequisite records only.** 1D-P has not started (DEC-1D-116: 1D-P.0 waits for the historical backup); nothing here is a measurement, a trial or sensor evidence |
+| Status | **Prerequisite records only.** 1D-P.0 is active (methodology revision 2, DEC-1D-124); nothing here is a measurement, a trial or sensor evidence |
 | Plan | [1D-P plan](../../planning/phase-1d-p-plan.md) section 14 (DEC-1D-89) |
 
 ## 1. Lab toolchain baseline, 2026-12-21
@@ -26,3 +26,7 @@ The lab baseline record of 2026-12-21, kept in the private evidence store ([publ
   - `build_path` names the builds root, not a build: this record describes the toolchain, not an artifact.
   - No repository checkout was recorded.
   - Pinning stays an open decision (plan section 14 requirement 7).
+
+## 2. Generator build on the lab (DEC-1D-125): prepared, not run
+
+[generator-build-runbook.md](generator-build-runbook.md) gives the guarded non-root build of `af_capacity_workload` and `af_exit0` and its checks. On 2026-12-21 the VM was in state `aborted`, so the build waits for Daniel to start it. One check needed no VM, and ran: the private Mac copy of the historical evidence, 1,511 of 1,511 files OK against `SHA256SUMS.copy` (16:42:08 to 16:42:27 UTC, exit 0).

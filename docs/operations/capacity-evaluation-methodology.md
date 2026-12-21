@@ -211,7 +211,7 @@ Results from the two environments are **never pooled or compared as one curve**.
 | P-h | A recorded lab toolchain baseline (plan section 14) | Comparisons across a toolchain change. **Done locally:** the private baseline record of 2026-12-21 (public template `toolchain-baseline-20261221.template.json`) on `feat/sensor-gate-prerequisites` |
 | P-i | The pause and clock guard (section 5) | Invalid trials. **Done locally:** `clock-guard.py`, with its test |
 | P-j | Workload attribution checked in every harness mode (DC-VAL-004) | Attribution. **Done locally** |
-| P-k | The W-exec, W-net and W-mix generators with manifests (section 3) | The record mix beyond files |
+| P-k | The W-exec, W-net and W-mix generators with manifests (section 3) | The record mix beyond files. **Done locally, portable:** `af_capacity_workload` (W-file, W-exec, W-net; W-mix as three instances) and `af_exit0`, tested on macOS without a sensor; the lab build is prepared, not run; the harness integration is 1D-P.2 |
 
 Each prerequisite is engineering work that Daniel schedules. None is done by this document; the "done locally" notes record work on unpushed branches (DEC-1D-116).
 
