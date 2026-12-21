@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { controlPlane } from "@agentforge/sdk-typescript";
 import { cfg, worker, quiet, setup } from "./setup";
-import { withTenantTransaction } from "../../src/db/transaction";
+import { pool, withTenantTransaction } from "../../src/db/transaction";
 import { verify } from "../../src/db/audit";
 import { current, migrate } from "../../src/db/migrate";
 import { internal, uuid } from "../../src/common/ids";
@@ -64,6 +64,32 @@ test("control plane with disposable dependencies", async (t) => {
   ids.push(id);
   assert.deepEqual((await read()).data, create.data);
   const other = await f.create("tenant-beta-" + key);
+  await t.test("one af_app backend loses tenant context after commit and rollback", async (t) => {
+    const single = pool({ ...cfg, db: { ...cfg.db, max: 1 } });
+    t.after(() => single.end());
+    const pid = (await single.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
+    const unscoped = async () => {
+      const result = await single.query(
+        `SELECT pg_backend_pid() AS pid, current_user AS role, control.scope() AS scope,
+         (SELECT count(*)::int FROM control.tenants) AS tenants,
+         (SELECT count(*)::int FROM control.audit_events) AS audit`,
+      );
+      assert.deepEqual(result.rows, [{ pid, role: "af_app", scope: null, tenants: 0, audit: 0 }]);
+    };
+    const scoped = (tenant: string, abort = false) =>
+      withTenantTransaction(single, cfg, tenant, async (tx) => {
+        const rows = await tx.query("SELECT pg_backend_pid() AS pid, id FROM control.tenants");
+        assert.deepEqual(rows.rows, [{ pid, id: tenant }]);
+        if (abort) throw Error("abort scope");
+      });
+    await unscoped();
+    await scoped(id);
+    await unscoped();
+    await assert.rejects(scoped(other, true), /abort scope/);
+    await unscoped();
+    await scoped(other);
+    await unscoped();
+  });
   const page = await sdk.GET("/v1/tenants", { params: { query: { limit: 1 } } });
   assert.ok(page.data?.page.next_cursor);
   const next = await sdk.GET("/v1/tenants", {
@@ -189,8 +215,21 @@ test("control plane with disposable dependencies", async (t) => {
         if (fail) throw Error("rollback");
       });
     assert.equal(await apply(other), "rejected");
+    const checkCommitted = (expected: number) =>
+      withTenantTransaction(db, cfg, id, async (tx) => {
+        const result = await tx.query(
+          `SELECT (SELECT count(*)::int FROM control.inbox_processed
+                    WHERE consumer='fixture' AND event_id=$1) AS markers,
+                  (SELECT count(*)::int FROM control.audit_events
+                    WHERE action='inbox.applied') AS effects`,
+          [internal("evt", event.event_id)],
+        );
+        assert.deepEqual(result.rows, [{ markers: expected, effects: expected }]);
+      });
     await assert.rejects(apply(id, true), /rollback/);
+    await checkCommitted(0);
     assert.equal(await apply(id), "processed");
     assert.equal(await apply(id), "duplicate");
+    await checkCommitted(1);
   });
 });

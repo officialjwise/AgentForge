@@ -5,6 +5,7 @@ import { createApp } from "../../src/app.module";
 import { authenticator, fixture } from "../fixtures";
 import { context, parseParent } from "../../src/common/correlation/context";
 import { randomUUID } from "node:crypto";
+import { external } from "../../src/common/ids";
 import { Writable } from "node:stream";
 import { logger } from "../../src/common/logging";
 import { spawnSync } from "node:child_process";
@@ -12,6 +13,8 @@ import { spawnSync } from "node:child_process";
 test("bad config fails closed without values, production excludes test auth", () => {
   assert.throws(() => configuration({ ...fixture, API_PORT: "65536" }), /API_PORT/);
   assert.throws(() => configuration({ ...fixture, CURSOR_SECRET: "private" }), /CURSOR_SECRET$/);
+  assert.throws(() => configuration({ ...fixture, AF_STAGE: "production" }), /AF_STAGE/);
+  assert.throws(() => configuration({ ...fixture, NODE_ENV: "production" }), /TEST_AUTH/);
   assert.throws(() => authenticator({ ...fixture, NODE_ENV: "development" }));
   assert.throws(() => authenticator({ ...fixture, TEST_AUTH: "0" }));
   const child = spawnSync(process.execPath, ["coverage/src/main.js"], {
@@ -21,6 +24,39 @@ test("bad config fails closed without values, production excludes test auth", ()
   assert.equal(child.status, 1);
   assert.match(child.stderr, /TEST_AUTH/);
   assert.ok(!child.stderr.includes(fixture.CURSOR_SECRET));
+});
+test("client claims cannot grant provisioning or tenant membership", async (t) => {
+  const log = logger();
+  log.level = "silent";
+  const app = await createApp(
+    configuration(fixture),
+    { authenticate: async () => ({ id: "reader", tenants: [], provision: false }) },
+    log,
+  );
+  t.after(() => app.close());
+  const tenant = external("tnt");
+  const headers = {
+    "x-tenant-id": tenant,
+    "x-role": "admin",
+    "x-actor-id": "owner",
+    "x-provision": "true",
+    "idempotency-key": randomUUID(),
+  };
+  const payload = { slug: "valid", display_name: "Synthetic" };
+  for (const url of ["/v1/tenants", "/api/v1/tenants"]) {
+    const request = { url, method: "POST" as const, headers, payload };
+    const denied = await app.inject(request);
+    assert.equal(denied.statusCode, 403);
+    assert.equal(denied.json().code, "auth.forbidden");
+    const fields = await app.inject({
+      ...request,
+      payload: { ...payload, role: "owner", provision: true, tenant_id: tenant },
+    });
+    assert.equal(fields.statusCode, 422);
+    assert.equal((await app.inject({ ...request, url: url + "?role=owner" })).statusCode, 400);
+    assert.equal((await app.inject({ url: url + "/" + tenant, headers })).statusCode, 404);
+    assert.deepEqual((await app.inject({ url, headers })).json().data, []);
+  }
 });
 test("traceparent v00 rejects invalid flags width, version and zero ids", () => {
   const valid = "00-" + "1".repeat(32) + "-" + "2".repeat(16) + "-01";
