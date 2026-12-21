@@ -308,7 +308,8 @@ struct Stream {
 
 // Records 1..total of one epoch in batches of `size`, chained.
 Stream batched_stream(std::uint64_t epoch, std::uint64_t total, std::uint64_t size,
-                      std::optional<PreviousEpoch> previous_epoch = std::nullopt) {
+                      std::optional<PreviousEpoch> previous_epoch = std::nullopt,
+                      std::string_view no_link_reason = kFirstEpochOfSource) {
   Stream stream;
   stream.records = test::make_chain("sensor-1", epoch, total, "epoch" + std::to_string(epoch));
   std::optional<Sha256Digest> previous;
@@ -326,7 +327,7 @@ Stream batched_stream(std::uint64_t epoch, std::uint64_t total, std::uint64_t si
       if (previous_epoch.has_value()) {
         parameters.previous_epoch = previous_epoch;
       } else {
-        parameters.previous_epoch_reason = std::string(kFirstEpochOfSource);
+        parameters.previous_epoch_reason = std::string(no_link_reason);
       }
     }
     parameters.key_id = derive_key_id(kAlgEd25519, key.public_key().value()).value();
@@ -382,6 +383,332 @@ TEST(ManifestChain, EpochLinkMismatchAndLostState) {
   const auto missing = batched_stream(3, 2, 2, PreviousEpoch{2, 9, Sha256Digest{}});
   EXPECT_TRUE(has_item(verify_manifest_chains(missing.manifests, {}).value(), Status::unverifiable,
                        ReasonCode::epoch_link_missing));
+}
+
+// Owner decision 1 (2026-12-21): absent data is never reported as an integrity failure. When the
+// last manifest of the linked epoch has not arrived, the link names a record beyond the manifests
+// supplied; that is a missing range, not a contradiction.
+TEST(ManifestChain, AMissingTailOfTheLinkedEpochIsAbsentDataNotAMismatch) {
+  const auto first = batched_stream(1, 6, 2);  // manifests over 1-2, 3-4 and 5-6
+  const auto& end = first.manifests.back().manifest;
+  const auto second =
+      batched_stream(2, 2, 2, PreviousEpoch{1, end.last_sequence, end.last_record_hash});
+
+  std::vector<SignedManifest> manifests(first.manifests.begin(), first.manifests.end() - 1);
+  manifests.insert(manifests.end(), second.manifests.begin(), second.manifests.end());
+  const auto items = verify_manifest_chains(manifests, {}).value();
+  EXPECT_FALSE(has_item(items, Status::failed, ReasonCode::epoch_link_mismatch))
+      << test::dump(items);
+  EXPECT_TRUE(has_item(items, Status::unverifiable, ReasonCode::sequence_gap_undeclared))
+      << test::dump(items);
+  EXPECT_EQ(decide_verdict(items, true), Verdict::incomplete);
+
+  // A loss the earlier stream declared for exactly that range is a declared gap: still incomplete.
+  const DeclaredLosses declared{{StreamKey{"sensor-1", 1}, {LossRange{5, 6}}}};
+  const auto declared_items = verify_manifest_chains(manifests, declared).value();
+  EXPECT_TRUE(has_item(declared_items, Status::warning, ReasonCode::sequence_gap_declared))
+      << test::dump(declared_items);
+  EXPECT_EQ(decide_verdict(declared_items, true), Verdict::incomplete);
+
+  // Once the tail arrives the same link verifies, and nothing signed was rewritten.
+  manifests.push_back(first.manifests.back());
+  const auto whole = verify_manifest_chains(manifests, {}).value();
+  EXPECT_TRUE(has_item(whole, Status::verified, ReasonCode::epoch_link_verified))
+      << test::dump(whole);
+  EXPECT_EQ(decide_verdict(whole, false), Verdict::pass);
+
+  // The opposite case stays a failure: the link calls sequence 4 the last record of an epoch whose
+  // signed manifests reach sequence 6.
+  const auto contradicted =
+      batched_stream(2, 2, 2, PreviousEpoch{1, 4, first.manifests[1].manifest.last_record_hash});
+  auto all = first.manifests;
+  all.insert(all.end(), contradicted.manifests.begin(), contradicted.manifests.end());
+  EXPECT_TRUE(has_item(verify_manifest_chains(all, {}).value(), Status::failed,
+                       ReasonCode::epoch_link_mismatch));
+}
+
+// ---- Stream ends and scoped verdicts (owner decision 1, 2026-12-21) ---------------------------
+
+StreamKey stream_key(std::uint64_t epoch) { return StreamKey{"sensor-1", epoch}; }
+
+FinalRecord final_record_of(const Stream& stream) {
+  return FinalRecord{stream.records.back().ordering.source_sequence,
+                     source_record_hash(stream.records.back()).value()};
+}
+
+Verdict scope_of(const StreamVerification& result, std::string_view scope) {
+  const auto found = std::ranges::find_if(
+      result.scopes, [&](const ScopeVerdict& entry) { return entry.scope == scope; });
+  EXPECT_NE(found, result.scopes.end()) << "no scope " << scope;
+  return found == result.scopes.end() ? Verdict::fail : found->verdict;
+}
+
+TEST(StreamEnd, ACleanEndWithItsFinalRecordVerifies) {
+  const auto stream = batched_stream(1, 4, 2);
+  const DeclaredStreamEnds ends{
+      {stream_key(1), StreamEnd{StreamEndState::clean, final_record_of(stream)}}};
+  const auto items = verify_stream_ends(stream.records, stream.manifests, ends, {}).value();
+  ASSERT_EQ(items.size(), 1U) << test::dump(items);
+  EXPECT_EQ(items[0].subject, "stream:sensor-1/1");
+  EXPECT_EQ(items[0].check, "stream_end");
+  EXPECT_TRUE(has_item(items, Status::verified, ReasonCode::stream_end_verified));
+  EXPECT_EQ(decide_verdict(items, false), Verdict::pass);
+
+  // Manifests alone can hold the end: the last one names the final record.
+  const auto from_manifests = verify_stream_ends({}, stream.manifests, ends, {}).value();
+  EXPECT_TRUE(has_item(from_manifests, Status::verified, ReasonCode::stream_end_verified))
+      << test::dump(from_manifests);
+}
+
+TEST(StreamEnd, AnUncleanEndIsIncompleteWhateverThePolicyAllows) {
+  const auto stream = batched_stream(1, 4, 2);
+  const DeclaredStreamEnds ends{{stream_key(1), StreamEnd{StreamEndState::unclean, std::nullopt}}};
+  const auto items = verify_stream_ends(stream.records, stream.manifests, ends, {}).value();
+  ASSERT_EQ(items.size(), 1U) << test::dump(items);
+  EXPECT_TRUE(has_item(items, Status::warning, ReasonCode::stream_end_unclean));
+  // Every sequence is present and nothing failed, and still it is not a pass.
+  EXPECT_EQ(decide_verdict(items, false), Verdict::incomplete);
+  EXPECT_EQ(decide_verdict(items, true), Verdict::incomplete);
+  // An unclean end is never turned into a range: no gap item appears.
+  EXPECT_FALSE(has_item(items, Status::unverifiable, ReasonCode::sequence_gap_undeclared));
+  EXPECT_FALSE(has_item(items, Status::warning, ReasonCode::sequence_gap_declared));
+}
+
+TEST(StreamEnd, UnknownLegacyAndOpenStreamsAreDistinct) {
+  const auto stream = batched_stream(1, 4, 2);
+  const auto with = [&](const DeclaredStreamEnds& ends) {
+    return verify_stream_ends(stream.records, stream.manifests, ends, {}).value();
+  };
+  const auto unknown = with({{stream_key(1), StreamEnd{StreamEndState::unknown, std::nullopt}}});
+  EXPECT_TRUE(has_item(unknown, Status::unverifiable, ReasonCode::stream_end_unknown));
+  EXPECT_EQ(decide_verdict(unknown, true), Verdict::incomplete);
+
+  // No statement at all: the stream may still be running. A caveat, and never proof of a loss.
+  const auto open = with({});
+  ASSERT_EQ(open.size(), 1U);
+  EXPECT_TRUE(has_item(open, Status::warning, ReasonCode::stream_end_not_reported));
+  EXPECT_EQ(decide_verdict(open, false), Verdict::incomplete);
+  EXPECT_EQ(decide_verdict(open, true), Verdict::pass);
+
+  // A legacy source, and a clean shutdown that names no final record, are the same caveat with
+  // their own detail.
+  const auto legacy =
+      with({{stream_key(1), StreamEnd{StreamEndState::not_reported, std::nullopt}}});
+  const auto clean = with({{stream_key(1), StreamEnd{StreamEndState::clean, std::nullopt}}});
+  EXPECT_TRUE(has_item(legacy, Status::warning, ReasonCode::stream_end_not_reported));
+  EXPECT_TRUE(has_item(clean, Status::warning, ReasonCode::stream_end_not_reported));
+  EXPECT_NE(open[0].detail, legacy[0].detail);
+  EXPECT_NE(legacy[0].detail, clean[0].detail);
+  EXPECT_EQ(decide_verdict(clean, true), Verdict::pass);
+}
+
+TEST(StreamEnd, RecordsMissingBelowTheFinalRecordAreAGap) {
+  const auto stream = batched_stream(1, 6, 2);
+  const DeclaredStreamEnds ends{
+      {stream_key(1), StreamEnd{StreamEndState::clean, final_record_of(stream)}}};
+  // Records 5 and 6 and their manifest have not arrived (for example a drain that timed out).
+  const std::span held_records(stream.records.data(), 4);
+  const std::span held_manifests(stream.manifests.data(), 2);
+  const auto items = verify_stream_ends(held_records, held_manifests, ends, {}).value();
+  ASSERT_EQ(items.size(), 1U) << test::dump(items);
+  EXPECT_TRUE(has_item(items, Status::unverifiable, ReasonCode::sequence_gap_undeclared));
+  EXPECT_NE(items[0].detail.find("sequences 5 to 6 absent"), std::string::npos) << items[0].detail;
+  EXPECT_EQ(decide_verdict(items, true), Verdict::incomplete);
+
+  const DeclaredLosses declared{{stream_key(1), {LossRange{5, 6}}}};
+  const auto covered = verify_stream_ends(held_records, held_manifests, ends, declared).value();
+  EXPECT_TRUE(has_item(covered, Status::warning, ReasonCode::sequence_gap_declared));
+  EXPECT_EQ(decide_verdict(covered, true), Verdict::incomplete);
+
+  // An unclean run that still named its final record is bounded by it in the same way.
+  const DeclaredStreamEnds unclean{
+      {stream_key(1), StreamEnd{StreamEndState::unclean, final_record_of(stream)}}};
+  EXPECT_TRUE(has_item(verify_stream_ends(held_records, held_manifests, unclean, {}).value(),
+                       Status::unverifiable, ReasonCode::sequence_gap_undeclared));
+  const auto whole = verify_stream_ends(stream.records, stream.manifests, unclean, {}).value();
+  EXPECT_TRUE(has_item(whole, Status::verified, ReasonCode::stream_end_verified))
+      << test::dump(whole);
+  EXPECT_FALSE(whole[0].detail.empty());
+}
+
+TEST(StreamEnd, ContradictingTheFinalRecordFails) {
+  const auto stream = batched_stream(1, 6, 2);
+  // The source named record 4 as final; records and a manifest above it are held.
+  const FinalRecord fourth{4, source_record_hash(stream.records[3]).value()};
+  const DeclaredStreamEnds early{{stream_key(1), StreamEnd{StreamEndState::clean, fourth}}};
+  const auto above = verify_stream_ends(stream.records, stream.manifests, early, {}).value();
+  EXPECT_TRUE(has_item(above, Status::failed, ReasonCode::record_after_stream_end))
+      << test::dump(above);
+  EXPECT_FALSE(has_item(above, Status::verified, ReasonCode::stream_end_verified));
+  EXPECT_EQ(decide_verdict(above, true), Verdict::fail);
+
+  // Another record at the final sequence.
+  const FinalRecord other{6, source_record_hash(stream.records[0]).value()};
+  const DeclaredStreamEnds wrong{{stream_key(1), StreamEnd{StreamEndState::clean, other}}};
+  const auto mismatch = verify_stream_ends(stream.records, stream.manifests, wrong, {}).value();
+  EXPECT_TRUE(has_item(mismatch, Status::failed, ReasonCode::stream_end_mismatch))
+      << test::dump(mismatch);
+  EXPECT_EQ(decide_verdict(mismatch, true), Verdict::fail);
+
+  // A failure is never downgraded: an unclean statement next to a contradiction is still a fail.
+  const DeclaredStreamEnds unclean{{stream_key(1), StreamEnd{StreamEndState::unclean, fourth}}};
+  EXPECT_EQ(decide_verdict(
+                verify_stream_ends(stream.records, stream.manifests, unclean, {}).value(), true),
+            Verdict::fail);
+}
+
+TEST(StreamEnd, RejectsStatementsThatCannotBeRead) {
+  const auto stream = batched_stream(1, 2, 2);
+  const DeclaredStreamEnds zero{
+      {stream_key(1), StreamEnd{StreamEndState::clean, FinalRecord{0, Sha256Digest{}}}}};
+  const auto rejected = verify_stream_ends(stream.records, stream.manifests, zero, {});
+  ASSERT_FALSE(rejected.has_value());
+  EXPECT_EQ(rejected.error().code, ErrorCode::invalid_argument);
+
+  const DeclaredStreamEnds legacy_with_record{
+      {stream_key(1), StreamEnd{StreamEndState::not_reported, final_record_of(stream)}}};
+  const auto scoped =
+      verify_streams(stream.records, stream.manifests, {}, legacy_with_record, true);
+  ASSERT_FALSE(scoped.has_value());
+  EXPECT_EQ(scoped.error().code, ErrorCode::invalid_argument);
+}
+
+// Two epochs of one source; the first crashed, the second closed in order and links to the first.
+struct TwoEpochs {
+  Stream first;
+  Stream second;
+  std::vector<SourceRecord> records;
+  std::vector<SignedManifest> manifests;
+  DeclaredStreamEnds ends;
+};
+
+TwoEpochs crashed_then_healthy() {
+  TwoEpochs two;
+  two.first = batched_stream(1, 6, 2);
+  const auto& end = two.first.manifests.back().manifest;
+  two.second = batched_stream(2, 4, 2, PreviousEpoch{1, end.last_sequence, end.last_record_hash});
+  two.records = two.first.records;
+  two.records.insert(two.records.end(), two.second.records.begin(), two.second.records.end());
+  two.manifests = two.first.manifests;
+  two.manifests.insert(two.manifests.end(), two.second.manifests.begin(),
+                       two.second.manifests.end());
+  two.ends = {{stream_key(1), StreamEnd{StreamEndState::unclean, std::nullopt}},
+              {stream_key(2), StreamEnd{StreamEndState::clean, final_record_of(two.second)}}};
+  return two;
+}
+
+TEST(Scopes, AnIncompleteEpochDoesNotLowerALaterHealthyEpoch) {
+  const auto two = crashed_then_healthy();
+  const auto result = verify_streams(two.records, two.manifests, {}, two.ends, true).value();
+  EXPECT_EQ(scope_of(result, "stream:sensor-1/1"), Verdict::incomplete) << test::dump(result.items);
+  EXPECT_EQ(scope_of(result, "stream:sensor-1/2"), Verdict::pass) << test::dump(result.items);
+  EXPECT_EQ(scope_of(result, "continuity:sensor-1/1"), Verdict::pass);
+  EXPECT_EQ(scope_of(result, "continuity:sensor-1/2"), Verdict::pass);
+  ASSERT_EQ(result.scopes.size(), 4U);
+  EXPECT_TRUE(std::ranges::is_sorted(result.scopes, {}, &ScopeVerdict::scope));
+  // The set as a whole holds an epoch with an unknown tail.
+  EXPECT_EQ(decide_verdict(result.items, true), Verdict::incomplete);
+
+  // Strict policy: the later epoch still passes, because it has no caveat of its own.
+  const auto strict = verify_streams(two.records, two.manifests, {}, two.ends, false).value();
+  EXPECT_EQ(scope_of(strict, "stream:sensor-1/2"), Verdict::pass);
+  EXPECT_EQ(scope_of(strict, "stream:sensor-1/1"), Verdict::incomplete);
+}
+
+TEST(Scopes, LostStateLeavesTheLaterEpochAssessable) {
+  auto two = crashed_then_healthy();
+  two.second = batched_stream(2, 4, 2, std::nullopt, kSourceStateLost);
+  two.records = two.first.records;
+  two.records.insert(two.records.end(), two.second.records.begin(), two.second.records.end());
+  two.manifests = two.first.manifests;
+  two.manifests.insert(two.manifests.end(), two.second.manifests.begin(),
+                       two.second.manifests.end());
+  two.ends[stream_key(1)] = StreamEnd{StreamEndState::unknown, std::nullopt};
+  two.ends[stream_key(2)] = StreamEnd{StreamEndState::clean, final_record_of(two.second)};
+  const auto result = verify_streams(two.records, two.manifests, {}, two.ends, true).value();
+  EXPECT_TRUE(has_item(result.items, Status::unverifiable, ReasonCode::epoch_link_missing));
+  EXPECT_EQ(scope_of(result, "continuity:sensor-1/2"), Verdict::incomplete);
+  EXPECT_EQ(scope_of(result, "stream:sensor-1/1"), Verdict::incomplete);
+  EXPECT_EQ(scope_of(result, "stream:sensor-1/2"), Verdict::pass) << test::dump(result.items);
+  EXPECT_EQ(decide_verdict(result.items, true), Verdict::incomplete);
+}
+
+TEST(Scopes, AKnownFailureIsNeverDowngraded) {
+  // A broken chain in the later epoch, next to an unclean earlier epoch.
+  auto broken = crashed_then_healthy();
+  const std::size_t altered = broken.first.records.size() + 1;  // epoch 2, sequence 2
+  broken.records[altered].predecessor_hash = source_record_hash(broken.records[0]).value();
+  const auto result =
+      verify_streams(broken.records, broken.manifests, {}, broken.ends, true).value();
+  EXPECT_EQ(scope_of(result, "stream:sensor-1/2"), Verdict::fail) << test::dump(result.items);
+  EXPECT_EQ(scope_of(result, "stream:sensor-1/1"), Verdict::incomplete);
+  EXPECT_EQ(decide_verdict(result.items, true), Verdict::fail);
+
+  // A contradicted epoch link is a failure of the epoch whose manifest makes the claim, and of
+  // the continuity; the earlier epoch keeps the verdict of its own evidence.
+  auto two = crashed_then_healthy();
+  two.second = batched_stream(
+      2, 4, 2, PreviousEpoch{1, 4, two.first.manifests[1].manifest.last_record_hash});
+  two.records = two.first.records;
+  two.records.insert(two.records.end(), two.second.records.begin(), two.second.records.end());
+  two.manifests = two.first.manifests;
+  two.manifests.insert(two.manifests.end(), two.second.manifests.begin(),
+                       two.second.manifests.end());
+  two.ends[stream_key(1)] = StreamEnd{StreamEndState::clean, final_record_of(two.first)};
+  two.ends[stream_key(2)] = StreamEnd{StreamEndState::clean, final_record_of(two.second)};
+  const auto linked = verify_streams(two.records, two.manifests, {}, two.ends, true).value();
+  EXPECT_TRUE(has_item(linked.items, Status::failed, ReasonCode::epoch_link_mismatch));
+  EXPECT_EQ(scope_of(linked, "continuity:sensor-1/2"), Verdict::fail);
+  EXPECT_EQ(scope_of(linked, "stream:sensor-1/2"), Verdict::fail);
+  EXPECT_EQ(scope_of(linked, "stream:sensor-1/1"), Verdict::pass) << test::dump(linked.items);
+  EXPECT_EQ(decide_verdict(linked.items, true), Verdict::fail);
+}
+
+TEST(Scopes, ATailShownAbsentByTheNextEpochBelongsToTheEarlierEpoch) {
+  auto two = crashed_then_healthy();
+  // The last manifest and the last two records of epoch 1 have not arrived.
+  std::vector<SourceRecord> records(two.first.records.begin(), two.first.records.end() - 2);
+  records.insert(records.end(), two.second.records.begin(), two.second.records.end());
+  std::vector<SignedManifest> manifests(two.first.manifests.begin(), two.first.manifests.end() - 1);
+  manifests.insert(manifests.end(), two.second.manifests.begin(), two.second.manifests.end());
+  // Legacy statement for epoch 1: only the link of epoch 2 bounds it.
+  two.ends.erase(stream_key(1));
+  const auto result = verify_streams(records, manifests, {}, two.ends, true).value();
+  EXPECT_FALSE(has_item(result.items, Status::failed, ReasonCode::epoch_link_mismatch))
+      << test::dump(result.items);
+  EXPECT_EQ(scope_of(result, "stream:sensor-1/1"), Verdict::incomplete);
+  EXPECT_EQ(scope_of(result, "continuity:sensor-1/2"), Verdict::incomplete);
+  EXPECT_EQ(scope_of(result, "stream:sensor-1/2"), Verdict::pass) << test::dump(result.items);
+  // The gap is reported once, though it counts in two scopes.
+  EXPECT_EQ(std::ranges::count_if(result.items,
+                                  [](const VerificationItem& item) {
+                                    return item.reason == ReasonCode::sequence_gap_undeclared;
+                                  }),
+            1);
+}
+
+TEST(Scopes, TheReportCarriesScopesOnlyWhenTheVerificationWasScoped) {
+  const auto two = crashed_then_healthy();
+  ReportContext context;
+  context.policy_version = "1";
+  context.unknown_key_outcome = "failed";
+  context.allow_warnings = true;
+  context.mode = "historical";
+  auto result = verify_streams(two.records, two.manifests, {}, two.ends, true).value();
+  const auto items = result.items;
+  const auto scoped = make_report(context, std::move(result.items), std::move(result.scopes));
+  EXPECT_EQ(scoped.verdict, Verdict::incomplete);
+  const auto json = report_to_json(scoped);
+  const auto* scopes = json.find("scopes");
+  ASSERT_NE(scopes, nullptr);
+  ASSERT_NE(scopes->if_array(), nullptr);
+  ASSERT_EQ(scopes->if_array()->size(), 4U);
+  const auto& first = scopes->if_array()->front();
+  EXPECT_EQ(*first.find("scope")->if_string(), "continuity:sensor-1/1");
+  EXPECT_EQ(*first.find("verdict")->if_string(), "pass");
+  EXPECT_NE(first.find("summary"), nullptr);
+
+  EXPECT_EQ(report_to_json(make_report(context, items)).find("scopes"), nullptr);
 }
 
 // ---- Checkpoints and anchors ----------------------------------------------------------------

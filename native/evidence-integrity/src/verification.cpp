@@ -1,6 +1,7 @@
 #include "agentforge/evidence/verification.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -40,10 +41,11 @@ Verdict decide_verdict(const std::vector<VerificationItem>& items, bool allow_wa
   }
   bool unverifiable = false;
   bool warning = false;
-  bool gap = false;
+  bool absent = false;  // records known to be absent, or possibly absent after an unclean end
   for (const auto& item : items) {
-    gap = gap || item.reason == ReasonCode::sequence_gap_declared ||
-          item.reason == ReasonCode::sequence_gap_undeclared;
+    absent = absent || item.reason == ReasonCode::sequence_gap_declared ||
+             item.reason == ReasonCode::sequence_gap_undeclared ||
+             item.reason == ReasonCode::stream_end_unclean;
     switch (item.status) {
       case VerificationStatus::failed:
         return Verdict::fail;
@@ -57,8 +59,9 @@ Verdict decide_verdict(const std::vector<VerificationItem>& items, bool allow_wa
         break;
     }
   }
-  // A gap, declared or not, means records are absent: never a pass, whatever the caller allows.
-  if (gap || unverifiable || (warning && !allow_warnings)) {
+  // A gap, declared or not, means records are absent, and an unclean end means the tail is
+  // unknown: never a pass, whatever the caller allows.
+  if (absent || unverifiable || (warning && !allow_warnings)) {
     return Verdict::incomplete;
   }
   return Verdict::pass;
@@ -77,6 +80,29 @@ VerificationReport make_report(ReportContext context, std::vector<VerificationIt
   return report;
 }
 
+VerificationReport make_report(ReportContext context, std::vector<VerificationItem> items,
+                               std::vector<ScopeVerdict> scopes) {
+  VerificationReport report = make_report(std::move(context), std::move(items));
+  std::sort(scopes.begin(), scopes.end(), [](const ScopeVerdict& left, const ScopeVerdict& right) {
+    return left.scope < right.scope;
+  });
+  report.scopes = std::move(scopes);
+  return report;
+}
+
+namespace {
+
+JsonValue counts_to_json(const std::array<std::int64_t, 4>& counts) {
+  return JsonValue::object({
+      {"verified", counts[0]},
+      {"warning", counts[1]},
+      {"unverifiable", counts[2]},
+      {"failed", counts[3]},
+  });
+}
+
+}  // namespace
+
 JsonValue report_to_json(const VerificationReport& report) {
   std::array<std::int64_t, 4> counts{};
   JsonArray items;
@@ -92,7 +118,7 @@ JsonValue report_to_json(const VerificationReport& report) {
     }));
   }
   const auto& context = report.context;
-  return JsonValue::object({
+  JsonValue json = JsonValue::object({
       {"report_version", "1"},
       {"profile", kCanonicalProfileId},
       {"policy", JsonValue::object({
@@ -109,14 +135,22 @@ JsonValue report_to_json(const VerificationReport& report) {
                                                    : JsonValue(nullptr)},
                  })},
       {"items", JsonValue(std::move(items))},
-      {"summary", JsonValue::object({
-                      {"verified", counts[0]},
-                      {"warning", counts[1]},
-                      {"unverifiable", counts[2]},
-                      {"failed", counts[3]},
-                  })},
+      {"summary", counts_to_json(counts)},
       {"verdict", to_string(report.verdict)},
   });
+  if (report.scopes.has_value()) {
+    JsonArray scopes;
+    scopes.reserve(report.scopes->size());
+    for (const auto& scope : *report.scopes) {
+      scopes.push_back(JsonValue::object({
+          {"scope", scope.scope},
+          {"verdict", to_string(scope.verdict)},
+          {"summary", counts_to_json(scope.counts)},
+      }));
+    }
+    json.set("scopes", JsonValue(std::move(scopes)));
+  }
+  return json;
 }
 
 Result<std::string> canonical_report(const VerificationReport& report) {

@@ -70,9 +70,16 @@ enum class ReasonCode : std::uint8_t {
   checkpoint_inconsistent,
   anchor_mismatch,
   anchor_not_independent,
+  // Stream ends (appended 2026-12-21; ADR-0026 section 5).
+  stream_end_verified,
+  stream_end_mismatch,
+  record_after_stream_end,
+  stream_end_unclean,
+  stream_end_unknown,
+  stream_end_not_reported,
 };
 
-inline constexpr std::array<std::string_view, 43> kReasonCodeNames{
+inline constexpr std::array<std::string_view, 49> kReasonCodeNames{
     "signature_valid",
     "key_retired_within_grace",
     "key_retired_proven_before",
@@ -116,6 +123,12 @@ inline constexpr std::array<std::string_view, 43> kReasonCodeNames{
     "checkpoint_inconsistent",
     "anchor_mismatch",
     "anchor_not_independent",
+    "stream_end_verified",
+    "stream_end_mismatch",
+    "record_after_stream_end",
+    "stream_end_unclean",
+    "stream_end_unknown",
+    "stream_end_not_reported",
 };
 
 [[nodiscard]] std::string_view to_string(VerificationStatus status) noexcept;
@@ -138,11 +151,23 @@ enum class Verdict : std::uint8_t { pass, fail, incomplete };
 [[nodiscard]] std::string_view to_string(Verdict verdict) noexcept;
 
 /// Verdict rules (verification report v1): `fail` when any item failed; otherwise `incomplete`
-/// when any item is unverifiable, when any item reports a sequence gap (declared or undeclared:
-/// allowing warnings never turns absent records into a pass), when other warnings are present and
-/// not explicitly allowed, or when there are no items at all; otherwise `pass`.
+/// when any item is unverifiable, when any item reports a sequence gap (declared or undeclared)
+/// or an unclean stream end (allowing warnings never turns absent or possibly absent records into
+/// a pass), when other warnings are present and not explicitly allowed, or when there are no items
+/// at all; otherwise `pass`. A failed item is never outweighed: no rule turns `fail` into
+/// `incomplete`.
 [[nodiscard]] Verdict decide_verdict(const std::vector<VerificationItem>& items,
                                      bool allow_warnings) noexcept;
+
+/// The verdict of one verification scope (chain.hpp, verify_streams) and its item counts per
+/// status, in the order of VerificationStatus.
+struct ScopeVerdict {
+  std::string scope;
+  Verdict verdict = Verdict::incomplete;
+  std::array<std::int64_t, 4> counts{};
+
+  friend bool operator==(const ScopeVerdict&, const ScopeVerdict&) = default;
+};
 
 /// What the report records about the policy and inputs that produced it (never run time).
 struct ReportContext {
@@ -163,10 +188,18 @@ struct VerificationReport {
   ReportContext context;
   std::vector<VerificationItem> items;
   Verdict verdict = Verdict::incomplete;
+  /// Per-scope verdicts, sorted by scope name; absent when the verification was not scoped (the
+  /// report then has no `scopes` member).
+  std::optional<std::vector<ScopeVerdict>> scopes;
 };
 
 [[nodiscard]] VerificationReport make_report(ReportContext context,
                                              std::vector<VerificationItem> items);
+/// The same, with the scope verdicts of a scoped verification. The scopes must have been decided
+/// under the context's allow_warnings.
+[[nodiscard]] VerificationReport make_report(ReportContext context,
+                                             std::vector<VerificationItem> items,
+                                             std::vector<ScopeVerdict> scopes);
 [[nodiscard]] JsonValue report_to_json(const VerificationReport& report);
 /// canonicalize_unbounded(report_to_json(report)): a report is an output, not a signed evidence
 /// object, and may exceed the profile's 1 MiB document size when it has many items.

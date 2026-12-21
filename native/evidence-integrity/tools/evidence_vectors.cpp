@@ -740,6 +740,240 @@ void chain_vectors(Files& files) {
                  {}, {m1, m_last}, Verdict::incomplete);
 }
 
+// ---- Stream ends and scoped verdicts (ADR-0026 section 5; owner decision 1 of 2026-12-21) ----
+
+std::string_view state_name(StreamEndState state) {
+  switch (state) {
+    case StreamEndState::clean:
+      return "clean";
+    case StreamEndState::unclean:
+      return "unclean";
+    case StreamEndState::unknown:
+      return "unknown";
+    case StreamEndState::not_reported:
+      break;
+  }
+  return "not_reported";
+}
+
+// The statements as the vector file carries them. This is the format of the test vectors, not a
+// wire contract: no released schema carries a stream end yet.
+JsonValue stream_ends_json(const DeclaredStreamEnds& ends) {
+  JsonArray out;
+  for (const auto& [stream, end] : ends) {
+    out.push_back(JsonValue::object(
+        {{"source_id", stream.source_id},
+         {"stream_epoch", to_decimal(stream.stream_epoch)},
+         {"state", state_name(end.state)},
+         {"final_record",
+          end.final_record.has_value()
+              ? JsonValue::object({{"sequence", to_decimal(end.final_record->sequence)},
+                                   {"record_hash", end.final_record->record_hash.to_string()}})
+              : JsonValue()}}));
+  }
+  JsonValue statements(std::move(out));
+  return statements;
+}
+
+FinalRecord final_record_at(const std::vector<SourceRecord>& records, std::size_t index) {
+  return {records.at(index).ordering.source_sequence,
+          must(source_record_hash(records.at(index)), "final record hash")};
+}
+
+struct StreamScenario {
+  std::string name;
+  std::string description;
+  std::vector<SourceRecord> records;
+  std::vector<SignedManifest> manifests;
+  DeclaredStreamEnds ends;
+  bool allow_warnings = true;
+  Verdict expected = Verdict::incomplete;
+  /// Scope verdicts the scenario exists to show, checked before the file is written.
+  std::vector<std::pair<std::string, Verdict>> expected_scopes;
+};
+
+void stream_scenario(Files& files, const StreamScenario& scenario) {
+  const auto declared = sensor_loss_ranges(scenario.records);
+  auto result = must(verify_streams(scenario.records, scenario.manifests, declared, scenario.ends,
+                                    scenario.allow_warnings),
+                     "streams");
+  for (const auto& [scope, verdict] : scenario.expected_scopes) {
+    const auto found =
+        std::find_if(result.scopes.begin(), result.scopes.end(),
+                     [&](const ScopeVerdict& entry) { return entry.scope == scope; });
+    if (found == result.scopes.end() || found->verdict != verdict) {
+      die("stream scenario " + scenario.name + ": scope " + scope);
+    }
+  }
+  VerificationPolicy policy = fixture_policy();
+  policy.allow_warnings = scenario.allow_warnings;
+  SignatureContext context;  // historical, no trusted time: these checks use no key
+  const auto report = make_report(report_context(policy, context), std::move(result.items),
+                                  std::move(result.scopes));
+  if (report.verdict != scenario.expected) {
+    die("stream scenario " + scenario.name + ": verdict " + std::string(to_string(report.verdict)));
+  }
+  JsonArray record_json;
+  for (const auto& record : scenario.records) {
+    record_json.push_back(source_record_to_json(record));
+  }
+  JsonArray manifest_json;
+  for (const auto& manifest : scenario.manifests) {
+    manifest_json.push_back(signed_manifest_to_json(manifest));
+  }
+  files.add("streams/" + scenario.name + ".json",
+            sorted_pretty(JsonValue::object({{"vector_version", "1"},
+                                             {"description", scenario.description},
+                                             {"records", JsonValue(std::move(record_json))},
+                                             {"manifests", JsonValue(std::move(manifest_json))},
+                                             {"stream_ends", stream_ends_json(scenario.ends)},
+                                             {"allow_warnings", scenario.allow_warnings},
+                                             {"expected_report", report_to_json(report)}})));
+}
+
+std::vector<SourceRecord> joined(const std::vector<SourceRecord>& left,
+                                 const std::vector<SourceRecord>& right) {
+  std::vector<SourceRecord> all = left;
+  all.insert(all.end(), right.begin(), right.end());
+  return all;
+}
+
+void stream_vectors(Files& files) {
+  const std::string source = "golden-source";
+  const StreamKey epoch1{source, 1};
+  const StreamKey epoch2{source, 2};
+  const std::string s1 = "stream:golden-source/1";
+  const std::string s2 = "stream:golden-source/2";
+  const std::string c2 = "continuity:golden-source/2";
+
+  const auto first = golden_chain(source, 1, 6, "streams/epoch1");
+  const std::vector<SourceRecord> first_a(first.begin(), first.begin() + 3);
+  const std::vector<SourceRecord> first_b(first.begin() + 3, first.end());
+  const auto m1 = golden_manifest(first_a, 401, std::nullopt);
+  const auto m2 = golden_manifest(first_b, 402, must(manifest_hash(m1.manifest), "hash"));
+  const auto second = golden_chain(source, 2, 3, "streams/epoch2");
+  const auto m3 =
+      golden_manifest(second, 403, std::nullopt,
+                      PreviousEpoch{1, m2.manifest.last_sequence, m2.manifest.last_record_hash});
+  const auto m3_lost = golden_manifest(second, 404, std::nullopt, std::nullopt, kSourceStateLost);
+
+  const StreamEnd clean1{StreamEndState::clean, final_record_at(first, 5)};
+  const StreamEnd clean2{StreamEndState::clean, final_record_at(second, 2)};
+  const StreamEnd unclean{StreamEndState::unclean, std::nullopt};
+
+  stream_scenario(files, {"clean-end",
+                          "one epoch whose source named its final record, which is held",
+                          first,
+                          {m1, m2},
+                          {{epoch1, clean1}},
+                          false,
+                          Verdict::pass,
+                          {{s1, Verdict::pass}}});
+
+  stream_scenario(files, {"unclean-end",
+                          "every sequence held, but the source reports the run as unclean: the "
+                          "tail is unknown, with no range and no count",
+                          first,
+                          {m1, m2},
+                          {{epoch1, unclean}},
+                          true,
+                          Verdict::incomplete,
+                          {{s1, Verdict::incomplete}}});
+
+  stream_scenario(files, {"unclean-then-healthy",
+                          "epoch 1 ended unclean; epoch 2 links to it and closed in order: epoch 2 "
+                          "passes in its own scope and the set stays incomplete",
+                          joined(first, second),
+                          {m1, m2, m3},
+                          {{epoch1, unclean}, {epoch2, clean2}},
+                          true,
+                          Verdict::incomplete,
+                          {{s1, Verdict::incomplete}, {s2, Verdict::pass}, {c2, Verdict::pass}}});
+
+  stream_scenario(files,
+                  {"state-lost-then-healthy",
+                   "epoch 2 declares that the source lost its state: the link is "
+                   "unverifiable, and epoch 2 is still assessed on its own evidence",
+                   joined(first, second),
+                   {m1, m2, m3_lost},
+                   {{epoch1, StreamEnd{StreamEndState::unknown, std::nullopt}}, {epoch2, clean2}},
+                   true,
+                   Verdict::incomplete,
+                   {{s1, Verdict::incomplete}, {s2, Verdict::pass}, {c2, Verdict::incomplete}}});
+
+  stream_scenario(files, {"drain-incomplete",
+                          "the source named record 6 as final; records 4 to 6 and their manifest "
+                          "have not arrived: a missing range below a signed upper bound",
+                          first_a,
+                          {m1},
+                          {{epoch1, clean1}},
+                          true,
+                          Verdict::incomplete,
+                          {{s1, Verdict::incomplete}}});
+
+  stream_scenario(files, {"record-after-end",
+                          "the source named record 3 as final, and records up to 6 are held",
+                          first,
+                          {m1, m2},
+                          {{epoch1, StreamEnd{StreamEndState::clean, final_record_at(first, 2)}}},
+                          true,
+                          Verdict::fail,
+                          {{s1, Verdict::fail}}});
+
+  stream_scenario(
+      files, {"end-mismatch",
+              "the record held at the final sequence is not the one the source named",
+              first,
+              {m1, m2},
+              {{epoch1, StreamEnd{StreamEndState::clean,
+                                  FinalRecord{6, must(source_record_hash(first[0]), "hash")}}}},
+              true,
+              Verdict::fail,
+              {{s1, Verdict::fail}}});
+
+  stream_scenario(files, {"legacy-allowed",
+                          "no statement says how the stream ended (1.0 contracts); a policy that "
+                          "allows warnings accepts the caveat",
+                          first,
+                          {m1, m2},
+                          {},
+                          true,
+                          Verdict::pass,
+                          {{s1, Verdict::pass}}});
+
+  stream_scenario(files, {"legacy-strict",
+                          "the same stream under a policy that allows no warning",
+                          first,
+                          {m1, m2},
+                          {},
+                          false,
+                          Verdict::incomplete,
+                          {{s1, Verdict::incomplete}}});
+
+  stream_scenario(files,
+                  {"link-tail-absent",
+                   "the last manifest of epoch 1 has not arrived and epoch 2 names record "
+                   "6: a gap in epoch 1, never a mismatch",
+                   joined(first_a, second),
+                   {m1, m3},
+                   {{epoch2, clean2}},
+                   true,
+                   Verdict::incomplete,
+                   {{s1, Verdict::incomplete}, {s2, Verdict::pass}, {c2, Verdict::incomplete}}});
+
+  auto broken = joined(first, second);
+  broken[7].event.set("n", 99);  // epoch 2, sequence 2, altered after sequence 3 linked to it
+  stream_scenario(files, {"failure-not-downgraded",
+                          "an unclean epoch 1 next to a broken chain in epoch 2: the failure "
+                          "stands in its scope and in the whole report",
+                          broken,
+                          {m1, m2},
+                          {{epoch1, unclean}, {epoch2, clean2}},
+                          true,
+                          Verdict::fail,
+                          {{s1, Verdict::incomplete}, {s2, Verdict::fail}}});
+}
+
 void policy_scenario(Files& files, const std::string& name, const std::string& description,
                      const VerificationPolicy& policy, const SignatureContext& context,
                      const std::vector<KeyRecord>& trust, const SignedManifest& manifest,
@@ -1119,6 +1353,7 @@ int run(int argc, char** argv) {
   merkle_vectors(fixtures, proof_corpus);
   signing_vectors(fixtures, records);
   chain_vectors(fixtures);
+  stream_vectors(fixtures);
   policy_vectors(fixtures);
   envelope_vectors(fixtures, records);
   Files corpus;

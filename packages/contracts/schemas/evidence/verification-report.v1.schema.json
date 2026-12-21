@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:evidence:verification-report:v1",
   "title": "AgentForge evidence verification report v1 (draft)",
-  "description": "The outcome of verifying a set of evidence objects under a policy: one item per check of one subject, the counts per status and a verdict. Verdict rules: fail when any item failed; otherwise incomplete when any item is unverifiable, when any item reports a sequence gap (sequence_gap_declared or sequence_gap_undeclared, whatever the policy allows for other warnings), when other warnings are present and the policy does not allow them, or when there are no items; otherwise pass. A pass says the supplied objects are consistent with each other and with the trusted keys; it never says a source was truthful or complete. The same inputs give byte-identical canonical reports. Readers also enforce: the summary counts equal the item counts per status; the verdict follows the rules above.",
+  "description": "The outcome of verifying a set of evidence objects under a policy: one item per check of one subject, the counts per status and a verdict. Verdict rules: fail when any item failed; otherwise incomplete when any item is unverifiable, when any item reports a sequence gap or an unclean stream end (sequence_gap_declared, sequence_gap_undeclared or stream_end_unclean, whatever the policy allows for other warnings), when other warnings are present and the policy does not allow them, or when there are no items; otherwise pass. No rule turns fail into incomplete. A pass says the supplied objects are consistent with each other and with the trusted keys; it never says a source was truthful or complete. The same inputs give byte-identical canonical reports. Readers also enforce: the summary counts equal the item counts per status; the verdict follows the rules above; when scopes is present, each scope verdict follows the same rules over the items of that scope.",
   "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. check and reason are open snake_case sets: reason codes are appended, never renamed (the current list is in native/evidence-integrity/include/agentforge/evidence/verification.hpp and ADR-0025).",
   "type": "object",
   "required": ["report_version", "profile", "policy", "inputs", "items", "summary", "verdict"],
@@ -89,6 +89,34 @@
         "failed": { "type": "integer", "minimum": 0 }
       }
     },
-    "verdict": { "type": "string", "enum": ["pass", "fail", "incomplete"] }
+    "verdict": { "type": "string", "enum": ["pass", "fail", "incomplete"] },
+    "scopes": {
+      "description": "Present only when the verification was scoped: one verdict per scope, sorted by scope name. stream:<source_id>/<epoch> covers that stream's record_chain, manifest_chain and stream_end items, a failed epoch_link item of its own first manifest, and an epoch_link gap item of a later epoch that shows records of this epoch absent. continuity:<source_id>/<epoch> covers the epoch_link item into that epoch. An unverifiable or incomplete link stays in its continuity scope, so an epoch that cannot be tied to its predecessor is still assessed on its own evidence. An item can belong to two scopes: scope summaries are not a partition of summary. The top-level verdict is decided over every item, so a failure in any scope gives fail and an incomplete scope gives incomplete for the whole report.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["scope", "verdict", "summary"],
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^(stream|continuity):.+/[1-9][0-9]{0,19}$",
+            "maxLength": 512
+          },
+          "verdict": { "type": "string", "enum": ["pass", "fail", "incomplete"] },
+          "summary": {
+            "type": "object",
+            "required": ["verified", "warning", "unverifiable", "failed"],
+            "additionalProperties": false,
+            "properties": {
+              "verified": { "type": "integer", "minimum": 0 },
+              "warning": { "type": "integer", "minimum": 0 },
+              "unverifiable": { "type": "integer", "minimum": 0 },
+              "failed": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    }
   }
 }

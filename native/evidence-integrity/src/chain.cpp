@@ -1,7 +1,9 @@
 #include "agentforge/evidence/chain.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -72,6 +74,20 @@ struct RecordEntry {
   Sha256Digest hash;
 };
 
+std::string stream_subject(const StreamKey& stream) {
+  return "stream:" + stream.source_id + "/" + to_decimal(stream.stream_epoch);
+}
+
+using ItemsByStream = std::map<StreamKey, std::vector<VerificationItem>>;
+
+std::vector<VerificationItem> flatten(ItemsByStream by_stream) {
+  std::vector<VerificationItem> items;
+  for (auto& [stream, stream_items] : by_stream) {
+    std::move(stream_items.begin(), stream_items.end(), std::back_inserter(items));
+  }
+  return items;
+}
+
 }  // namespace
 
 DeclaredLosses sensor_loss_ranges(std::span<const SourceRecord> records) {
@@ -107,16 +123,15 @@ namespace {
 using RecordStreams = std::map<StreamKey, std::map<std::uint64_t, std::vector<RecordEntry>>>;
 
 // Records grouped by stream and sequence; a record that cannot be hashed becomes a failed item.
-RecordStreams group_records(std::span<const SourceRecord> records,
-                            std::vector<VerificationItem>& items) {
+RecordStreams group_records(std::span<const SourceRecord> records, ItemsByStream& items) {
   RecordStreams streams;
   for (const auto& record : records) {
     const StreamKey stream = stream_of(record);
     auto digest = source_record_hash(record);
     if (!digest) {
-      items.push_back(VerificationItem{record_subject(stream, record.ordering.source_sequence),
-                                       "record_chain", Status::failed, ReasonCode::malformed,
-                                       std::string(to_string(digest.error().code))});
+      items[stream].push_back(VerificationItem{
+          record_subject(stream, record.ordering.source_sequence), "record_chain", Status::failed,
+          ReasonCode::malformed, std::string(to_string(digest.error().code))});
       continue;
     }
     streams[stream][record.ordering.source_sequence].push_back(
@@ -136,9 +151,8 @@ std::optional<VerificationItem> boot_consistency_item(
   if (boot_ids.size() <= 1) {
     return std::nullopt;
   }
-  return VerificationItem{"stream:" + stream.source_id + "/" + to_decimal(stream.stream_epoch),
-                          "record_chain", Status::failed, ReasonCode::ordering_inconsistent,
-                          "more than one boot_id in one stream"};
+  return VerificationItem{stream_subject(stream), "record_chain", Status::failed,
+                          ReasonCode::ordering_inconsistent, "more than one boot_id in one stream"};
 }
 
 // Walks one stream's sequences in order, keeping the hashes of the previous sequence's versions.
@@ -239,7 +253,7 @@ struct ManifestEntry {
 };
 
 using ManifestStreams = std::map<StreamKey, std::vector<ManifestEntry>>;
-using StreamEnds = std::map<StreamKey, const ManifestEntry*>;
+using ChainEnds = std::map<StreamKey, const ManifestEntry*>;
 
 std::string manifest_subject(const Sha256Digest& hash) { return "manifest:" + hash.to_string(); }
 
@@ -341,7 +355,7 @@ const ManifestEntry* verify_manifest_stream(const StreamKey& stream,
 }
 
 // The latest earlier epoch of this source among the manifests supplied.
-std::optional<std::uint64_t> latest_earlier_epoch(const StreamKey& stream, const StreamEnds& ends) {
+std::optional<std::uint64_t> latest_earlier_epoch(const StreamKey& stream, const ChainEnds& ends) {
   std::optional<std::uint64_t> latest;
   for (const auto& [other, ignored] : ends) {
     if (other.source_id == stream.source_id && other.stream_epoch < stream.stream_epoch &&
@@ -352,11 +366,20 @@ std::optional<std::uint64_t> latest_earlier_epoch(const StreamKey& stream, const
   return latest;
 }
 
-VerificationItem epoch_link_item(const std::string& subject, const StreamKey& stream,
-                                 const BatchManifest& m, const StreamEnds& ends) {
+// An epoch-link item. `absent_in` names the earlier epoch when the item reports records of that
+// epoch as absent: the finding then also belongs to that epoch's own scope.
+struct LinkItem {
+  VerificationItem item;
+  std::optional<StreamKey> absent_in;
+};
+
+LinkItem epoch_link_item(const std::string& subject, const StreamKey& stream,
+                         const BatchManifest& m, const ChainEnds& ends,
+                         const DeclaredLosses& declared) {
   const auto latest_earlier = latest_earlier_epoch(stream, ends);
   const auto item = [&](Status status, ReasonCode reason, std::string detail) {
-    return VerificationItem{subject, "epoch_link", status, reason, std::move(detail)};
+    return LinkItem{VerificationItem{subject, "epoch_link", status, reason, std::move(detail)},
+                    std::nullopt};
   };
   if (!m.previous_epoch.has_value()) {
     const bool first_epoch =
@@ -381,6 +404,17 @@ VerificationItem epoch_link_item(const std::string& subject, const StreamKey& st
     return item(Status::failed, ReasonCode::epoch_link_mismatch,
                 "a later epoch than the one linked exists");
   }
+  if (end.last_sequence < link.last_sequence) {
+    // The link names a record beyond the manifests supplied: the tail of the earlier epoch is
+    // absent, which is missing data and not a contradiction. A link that names an earlier record
+    // than the manifests reach, or another hash at the same sequence, is contradicted below.
+    const StreamKey earlier{stream.source_id, link.stream_epoch};
+    return LinkItem{gap_item(subject, "epoch_link", declared, earlier, end.last_sequence + 1,
+                             link.last_sequence,
+                             "epoch " + to_decimal(link.stream_epoch) +
+                                 " ends before the record previous_epoch names"),
+                    earlier};
+  }
   if (end.last_sequence != link.last_sequence || end.last_record_hash != link.last_record_hash) {
     return item(Status::failed, ReasonCode::epoch_link_mismatch,
                 "previous_epoch differs from that epoch's last manifest");
@@ -388,41 +422,240 @@ VerificationItem epoch_link_item(const std::string& subject, const StreamKey& st
   return item(Status::verified, ReasonCode::epoch_link_verified, "");
 }
 
-}  // namespace
+// ---- Stream ends ------------------------------------------------------------------------------
 
-Result<std::vector<VerificationItem>> verify_record_chains(std::span<const SourceRecord> records,
-                                                           const DeclaredLosses& declared) {
-  std::vector<VerificationItem> items;
-  const RecordStreams streams = group_records(records, items);
-  for (const auto& [stream, by_sequence] : streams) {
-    if (auto boot = boot_consistency_item(stream, by_sequence); boot.has_value()) {
-      items.push_back(std::move(*boot));
+struct ManifestEndPoint {
+  std::uint64_t last_sequence;
+  Sha256Digest last_record_hash;
+};
+
+using RecordsBySequence = std::map<std::uint64_t, std::vector<RecordEntry>>;
+
+// What is held of one stream relative to the final record its source named.
+struct HeldAgainstFinal {
+  std::uint64_t highest_record_above = 0;    // 0: no record above the final sequence
+  std::uint64_t highest_manifest_above = 0;  // 0: no manifest reaches beyond it
+  std::uint64_t highest_at_or_below = 0;     // the highest position held up to the final sequence
+  bool held = false;                         // the named record, or a manifest ending on it
+  bool record_differs = false;
+  bool manifest_differs = false;
+};
+
+void note_records(const FinalRecord& final_record, const RecordsBySequence& records,
+                  HeldAgainstFinal& held) {
+  for (const auto& [sequence, entries] : records) {
+    if (sequence > final_record.sequence) {
+      held.highest_record_above = std::max(held.highest_record_above, sequence);
+      continue;
     }
-    RecordStreamWalk walk(stream, declared, items);
+    held.highest_at_or_below = std::max(held.highest_at_or_below, sequence);
+    if (sequence != final_record.sequence) {
+      continue;
+    }
+    for (const auto& entry : entries) {
+      (entry.hash == final_record.record_hash ? held.held : held.record_differs) = true;
+    }
+  }
+}
+
+void note_manifests(const FinalRecord& final_record, const std::vector<ManifestEndPoint>& manifests,
+                    HeldAgainstFinal& held) {
+  for (const auto& end : manifests) {
+    if (end.last_sequence > final_record.sequence) {
+      held.highest_manifest_above = std::max(held.highest_manifest_above, end.last_sequence);
+      continue;
+    }
+    held.highest_at_or_below = std::max(held.highest_at_or_below, end.last_sequence);
+    if (end.last_sequence == final_record.sequence) {
+      (end.last_record_hash == final_record.record_hash ? held.held : held.manifest_differs) = true;
+    }
+  }
+}
+
+HeldAgainstFinal held_against(const FinalRecord& final_record, const RecordsBySequence* records,
+                              const std::vector<ManifestEndPoint>* manifests) {
+  HeldAgainstFinal held;
+  if (records != nullptr) {
+    note_records(final_record, *records, held);
+  }
+  if (manifests != nullptr) {
+    note_manifests(final_record, *manifests, held);
+  }
+  return held;
+}
+
+// A stream whose source named its final record: a signed upper bound of the epoch.
+void bounded_end_items(const StreamKey& stream, StreamEndState state,
+                       const FinalRecord& final_record, const RecordsBySequence* records,
+                       const std::vector<ManifestEndPoint>* manifests,
+                       const DeclaredLosses& declared, std::vector<VerificationItem>& out) {
+  const std::string subject = stream_subject(stream);
+  const std::string named =
+      "the source named sequence " + to_decimal(final_record.sequence) + " as final; ";
+  const auto failed = [&](ReasonCode reason, std::string detail) {
+    out.push_back(
+        VerificationItem{subject, "stream_end", Status::failed, reason, std::move(detail)});
+  };
+  const HeldAgainstFinal held = held_against(final_record, records, manifests);
+  if (held.highest_record_above > 0) {
+    failed(ReasonCode::record_after_stream_end,
+           named + "records are held up to sequence " + to_decimal(held.highest_record_above));
+  }
+  if (held.highest_manifest_above > 0) {
+    failed(ReasonCode::record_after_stream_end,
+           named + "a manifest reaches sequence " + to_decimal(held.highest_manifest_above));
+  }
+  if (held.record_differs) {
+    failed(ReasonCode::stream_end_mismatch,
+           "the record held at the final sequence differs from the one the source named");
+  }
+  if (held.manifest_differs) {
+    failed(ReasonCode::stream_end_mismatch,
+           "a manifest ending at the final sequence names a different last record");
+  }
+  if (held.record_differs || held.manifest_differs) {
+    return;
+  }
+  if (!held.held) {
+    out.push_back(gap_item(subject, "stream_end", declared, stream, held.highest_at_or_below + 1,
+                           final_record.sequence, "up to the final record the source named"));
+    return;
+  }
+  if (held.highest_record_above > 0 || held.highest_manifest_above > 0) {
+    return;
+  }
+  std::string detail;
+  if (state == StreamEndState::unclean) {
+    detail = "the run was reported unclean; the final record bounds the stream";
+  } else if (state == StreamEndState::unknown) {
+    detail = "the shutdown state is unknown; the final record bounds the stream";
+  }
+  out.push_back(VerificationItem{subject, "stream_end", Status::verified,
+                                 ReasonCode::stream_end_verified, std::move(detail)});
+}
+
+// A stream with no final record: the tail is not bounded by anything the source signed.
+VerificationItem unbounded_end_item(const StreamKey& stream, const StreamEnd* end) {
+  const auto item = [&](Status status, ReasonCode reason, const char* detail) {
+    return VerificationItem{stream_subject(stream), "stream_end", status, reason, detail};
+  };
+  if (end == nullptr) {
+    return item(Status::warning, ReasonCode::stream_end_not_reported,
+                "no statement says how this stream ended; it may still be running");
+  }
+  switch (end->state) {
+    case StreamEndState::clean:
+      return item(Status::warning, ReasonCode::stream_end_not_reported,
+                  "a clean shutdown was reported without a final record");
+    case StreamEndState::unclean:
+      return item(Status::warning, ReasonCode::stream_end_unclean,
+                  "the run did not close cleanly; records may be missing after the last one "
+                  "held, with no range and no count");
+    case StreamEndState::unknown:
+      return item(Status::unverifiable, ReasonCode::stream_end_unknown,
+                  "the source cannot establish how this stream ended");
+    case StreamEndState::not_reported:
+      break;
+  }
+  return item(Status::warning, ReasonCode::stream_end_not_reported,
+              "the source's contract version does not report how a stream ends");
+}
+
+Result<void> check_stream_ends(const DeclaredStreamEnds& ends) {
+  for (const auto& [stream, end] : ends) {
+    if (!end.final_record.has_value()) {
+      continue;
+    }
+    if (end.final_record->sequence == 0) {
+      return Result<void>::failure(
+          Error{ErrorCode::invalid_argument, "a final record needs a sequence of at least 1"});
+    }
+    if (end.state == StreamEndState::not_reported) {
+      return Result<void>::failure(
+          Error{ErrorCode::invalid_argument, "a final record without a reported end state"});
+    }
+  }
+  return Result<void>::success();
+}
+
+ItemsByStream stream_end_items(const RecordStreams& records,
+                               std::span<const SignedManifest> manifests,
+                               const DeclaredStreamEnds& ends, const DeclaredLosses& declared) {
+  std::map<StreamKey, std::vector<ManifestEndPoint>> manifest_ends;
+  for (const auto& signed_manifest : manifests) {
+    const auto& m = signed_manifest.manifest;
+    manifest_ends[StreamKey{m.source_id, m.stream_epoch}].push_back(
+        ManifestEndPoint{m.last_sequence, m.last_record_hash});
+  }
+  std::set<StreamKey> streams;
+  for (const auto& [stream, ignored] : records) {
+    streams.insert(stream);
+  }
+  for (const auto& [stream, ignored] : manifest_ends) {
+    streams.insert(stream);
+  }
+  for (const auto& [stream, ignored] : ends) {
+    streams.insert(stream);
+  }
+
+  ItemsByStream items;
+  for (const auto& stream : streams) {
+    const auto end = ends.find(stream);
+    const StreamEnd* declared_end = end == ends.end() ? nullptr : &end->second;
+    if (declared_end == nullptr || !declared_end->final_record.has_value()) {
+      items[stream].push_back(unbounded_end_item(stream, declared_end));
+      continue;
+    }
+    const auto held_records = records.find(stream);
+    const auto held_manifests = manifest_ends.find(stream);
+    bounded_end_items(stream, declared_end->state, *declared_end->final_record,
+                      held_records == records.end() ? nullptr : &held_records->second,
+                      held_manifests == manifest_ends.end() ? nullptr : &held_manifests->second,
+                      declared, items[stream]);
+  }
+  return items;
+}
+
+// ---- Per-stream results -------------------------------------------------------------------------
+
+ItemsByStream record_chain_items(const RecordStreams& streams, const DeclaredLosses& declared,
+                                 ItemsByStream items) {
+  for (const auto& [stream, by_sequence] : streams) {
+    auto& out = items[stream];
+    if (auto boot = boot_consistency_item(stream, by_sequence); boot.has_value()) {
+      out.push_back(std::move(*boot));
+    }
+    RecordStreamWalk walk(stream, declared, out);
     for (const auto& [sequence, entries] : by_sequence) {
       walk.visit(sequence, entries);
     }
   }
-  return Result<std::vector<VerificationItem>>::success(std::move(items));
+  return items;
 }
 
-Result<std::vector<VerificationItem>> verify_manifest_chains(
-    std::span<const SignedManifest> manifests, const DeclaredLosses& declared) {
-  std::vector<VerificationItem> items;
+struct ManifestChainItems {
+  ItemsByStream chain;
+  std::map<StreamKey, LinkItem> links;  // the link into each epoch whose first manifest is held
+};
+
+Result<ManifestChainItems> manifest_chain_items(std::span<const SignedManifest> manifests,
+                                                const DeclaredLosses& declared) {
+  ManifestChainItems out;
   ManifestStreams streams;
   for (const auto& signed_manifest : manifests) {
     auto digest = manifest_hash(signed_manifest.manifest);
     if (!digest) {
-      return Result<std::vector<VerificationItem>>::failure(std::move(digest).error());
+      return Result<ManifestChainItems>::failure(std::move(digest).error());
     }
     const auto& m = signed_manifest.manifest;
     streams[StreamKey{m.source_id, m.stream_epoch}].push_back(ManifestEntry{&m, digest.value()});
   }
 
   // The end of each stream's chain, for epoch links: the last distinct manifest.
-  StreamEnds ends;
+  ChainEnds ends;
   for (auto& [stream, entries] : streams) {
-    if (const ManifestEntry* last = verify_manifest_stream(stream, entries, declared, items);
+    if (const ManifestEntry* last =
+            verify_manifest_stream(stream, entries, declared, out.chain[stream]);
         last != nullptr) {
       ends[stream] = last;
     }
@@ -435,11 +668,114 @@ Result<std::vector<VerificationItem>> verify_manifest_chains(
       return !entry.manifest->prev_manifest_hash.has_value();
     });
     if (first != entries.end()) {
-      items.push_back(
-          epoch_link_item(manifest_subject(first->hash), stream, *first->manifest, ends));
+      out.links.emplace(stream, epoch_link_item(manifest_subject(first->hash), stream,
+                                                *first->manifest, ends, declared));
     }
   }
+  return Result<ManifestChainItems>::success(std::move(out));
+}
+
+ScopeVerdict scope_verdict(std::string scope, const std::vector<VerificationItem>& items,
+                           bool allow_warnings) {
+  ScopeVerdict result;
+  result.scope = std::move(scope);
+  result.verdict = decide_verdict(items, allow_warnings);
+  for (const auto& item : items) {
+    result.counts.at(static_cast<std::size_t>(item.status)) += 1;
+  }
+  return result;
+}
+
+}  // namespace
+
+Result<std::vector<VerificationItem>> verify_record_chains(std::span<const SourceRecord> records,
+                                                           const DeclaredLosses& declared) {
+  ItemsByStream malformed;
+  const RecordStreams streams = group_records(records, malformed);
+  return Result<std::vector<VerificationItem>>::success(
+      flatten(record_chain_items(streams, declared, std::move(malformed))));
+}
+
+Result<std::vector<VerificationItem>> verify_manifest_chains(
+    std::span<const SignedManifest> manifests, const DeclaredLosses& declared) {
+  auto chains = manifest_chain_items(manifests, declared);
+  if (!chains) {
+    return Result<std::vector<VerificationItem>>::failure(std::move(chains).error());
+  }
+  std::vector<VerificationItem> items = flatten(std::move(chains.value().chain));
+  for (auto& [stream, link] : chains.value().links) {
+    items.push_back(std::move(link.item));
+  }
   return Result<std::vector<VerificationItem>>::success(std::move(items));
+}
+
+Result<std::vector<VerificationItem>> verify_stream_ends(std::span<const SourceRecord> records,
+                                                         std::span<const SignedManifest> manifests,
+                                                         const DeclaredStreamEnds& ends,
+                                                         const DeclaredLosses& declared) {
+  if (auto checked = check_stream_ends(ends); !checked) {
+    return Result<std::vector<VerificationItem>>::failure(std::move(checked).error());
+  }
+  ItemsByStream malformed;  // Reported by verify_record_chains, not here.
+  const RecordStreams streams = group_records(records, malformed);
+  return Result<std::vector<VerificationItem>>::success(
+      flatten(stream_end_items(streams, manifests, ends, declared)));
+}
+
+Result<StreamVerification> verify_streams(std::span<const SourceRecord> records,
+                                          std::span<const SignedManifest> manifests,
+                                          const DeclaredLosses& declared,
+                                          const DeclaredStreamEnds& ends, bool allow_warnings) {
+  if (auto checked = check_stream_ends(ends); !checked) {
+    return Result<StreamVerification>::failure(std::move(checked).error());
+  }
+  auto chains = manifest_chain_items(manifests, declared);
+  if (!chains) {
+    return Result<StreamVerification>::failure(std::move(chains).error());
+  }
+  ItemsByStream malformed;
+  const RecordStreams streams = group_records(records, malformed);
+  ItemsByStream by_stream = record_chain_items(streams, declared, std::move(malformed));
+  for (auto& [stream, items] : chains.value().chain) {
+    std::move(items.begin(), items.end(), std::back_inserter(by_stream[stream]));
+  }
+  for (auto& [stream, items] : stream_end_items(streams, manifests, ends, declared)) {
+    std::move(items.begin(), items.end(), std::back_inserter(by_stream[stream]));
+  }
+
+  StreamVerification result;
+  const auto& links = chains.value().links;
+  // A stream's own scope: its record chain, manifest chain and end; a failed link carried by its
+  // first manifest (the claim is that manifest's); and records another epoch's link shows absent
+  // from it. An unverifiable or incomplete link into an epoch stays in the continuity scope, so
+  // an epoch that cannot be tied to its predecessor is still assessed on its own evidence.
+  for (const auto& [stream, items] : by_stream) {
+    std::vector<VerificationItem> scope_items = items;
+    if (const auto own = links.find(stream);
+        own != links.end() && own->second.item.status == Status::failed) {
+      scope_items.push_back(own->second.item);
+    }
+    for (const auto& [later, link] : links) {
+      if (link.absent_in == std::optional<StreamKey>(stream)) {
+        scope_items.push_back(link.item);
+      }
+    }
+    result.scopes.push_back(scope_verdict(stream_subject(stream), scope_items, allow_warnings));
+  }
+  for (const auto& [stream, link] : links) {
+    result.scopes.push_back(
+        scope_verdict("continuity:" + stream.source_id + "/" + to_decimal(stream.stream_epoch),
+                      {link.item}, allow_warnings));
+  }
+  std::sort(
+      result.scopes.begin(), result.scopes.end(),
+      [](const ScopeVerdict& left, const ScopeVerdict& right) { return left.scope < right.scope; });
+
+  result.items = flatten(std::move(by_stream));
+  for (const auto& [stream, link] : links) {
+    result.items.push_back(link.item);
+  }
+  return Result<StreamVerification>::success(std::move(result));
 }
 
 }  // namespace agentforge::evidence

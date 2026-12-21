@@ -539,6 +539,103 @@ describe("chain and policy scenarios", () => {
     expect(Object.keys(CHAIN_VERDICTS).sort()).toEqual(filesIn("chains"));
   });
 
+  it.each(filesIn("streams"))("streams/%s: stream ends, scopes and expected report", (file) => {
+    const scenario = fixture("streams", file);
+    for (const record of asArray(scenario.records)) {
+      expectValid("source-record", record, `${file} record`);
+    }
+    for (const manifest of asArray(scenario.manifests)) {
+      expectValid("batch-manifest", manifest, `${file} manifest`);
+    }
+    expectValid("verification-report", scenario.expected_report ?? null, `${file} report`);
+    const report = asObject(scenario.expected_report);
+    checkReportCounts(report);
+    const allowWarnings = scenario.allow_warnings === true;
+    expect(asObject(report.policy).allow_warnings).toBe(allowWarnings);
+
+    // Recomputed here: every item, the verdict of the whole, and the verdict of each scope.
+    const records = asArray(scenario.records);
+    const manifests = asArray(scenario.manifests).map(
+      (signed) => asObject(signed).manifest ?? null,
+    );
+    const declared = declaredLosses(records);
+    const walked = [
+      ...walkRecordChains(records, declared),
+      ...walkManifestChains(manifests, declared),
+      ...walkStreamEnds(records, manifests, streamEnds(asArray(scenario.stream_ends)), declared),
+    ];
+    expect(itemKeys(walked)).toEqual(itemKeys(reportItems(report)));
+    expect(verdictOf(walked, allowWarnings)).toBe(report.verdict);
+    const scopes = scopesOf(walked, allowWarnings);
+    expect(scopes).toEqual(report.scopes);
+
+    const oracle = STREAM_VERDICTS[file];
+    expect(oracle, `${file} has no hand-written verdict`).toBeDefined();
+    if (oracle === undefined) return;
+    expect(report.verdict, `${file} oracle`).toBe(oracle[0]);
+    const verdicts = Object.fromEntries(scopes.map((scope) => [scope.scope, scope.verdict]));
+    for (const [scope, verdict] of Object.entries(oracle[1])) {
+      expect(verdicts[scope], `${file} ${scope}`).toBe(verdict);
+    }
+    // A scope the oracle does not list is the declared first epoch's link, which passes.
+    for (const scope of scopes) {
+      if (!(scope.scope in oracle[1])) {
+        expect([scope.scope, scope.verdict]).toEqual(["continuity:golden-source/1", "pass"]);
+      }
+    }
+  });
+
+  it("has a hand-written verdict for every stream scenario and no other", () => {
+    expect(Object.keys(STREAM_VERDICTS).sort()).toEqual(filesIn("streams"));
+  });
+
+  it("never lets an incomplete epoch lower a healthy one, or a failure become incomplete", () => {
+    const ok = (stream: string): Item => ({
+      check: "record_chain",
+      subject: `record:${stream}/1`,
+      status: "verified",
+      reason: "first_record_of_epoch",
+      stream,
+    });
+    const unclean: Item = {
+      check: "stream_end",
+      subject: "stream:s/1",
+      status: "warning",
+      reason: "stream_end_unclean",
+      stream: "s/1",
+    };
+    const lost: Item = {
+      check: "epoch_link",
+      subject: "manifest:x",
+      status: "unverifiable",
+      reason: "epoch_link_missing",
+      stream: "s/2",
+    };
+    const broken: Item = { ...ok("s/2"), status: "failed", reason: "chain_break" };
+    // An unclean end is incomplete under either policy.
+    expect(verdictOf([ok("s/1"), unclean], true)).toBe("incomplete");
+    expect(verdictOf([ok("s/1"), unclean], false)).toBe("incomplete");
+    const verdicts = (items: Item[]) =>
+      Object.fromEntries(scopesOf(items, true).map((scope) => [scope.scope, scope.verdict]));
+    expect(verdicts([ok("s/1"), unclean, ok("s/2"), lost])).toEqual({
+      "continuity:s/2": "incomplete",
+      "stream:s/1": "incomplete",
+      "stream:s/2": "pass",
+    });
+    expect(verdicts([ok("s/1"), unclean, broken])).toEqual({
+      "stream:s/1": "incomplete",
+      "stream:s/2": "fail",
+    });
+    expect(verdictOf([ok("s/1"), unclean, broken], true)).toBe("fail");
+    // A failed link counts against the epoch whose manifest makes the claim.
+    const mismatch: Item = { ...lost, status: "failed", reason: "epoch_link_mismatch" };
+    expect(verdicts([ok("s/1"), ok("s/2"), mismatch])).toEqual({
+      "continuity:s/2": "fail",
+      "stream:s/1": "pass",
+      "stream:s/2": "fail",
+    });
+  });
+
   it.each(filesIn("policy"))("policy/%s: trust, manifest and expected report", (file) => {
     const scenario = fixture("policy", file);
     for (const keyRecord of asArray(scenario.trust)) {
@@ -650,19 +747,31 @@ describe("chain and policy scenarios", () => {
 
 // ---- Independent verification: verdict, chains and policy v1 --------------------------------
 
-type Item = { check: string; subject: string; status: string; reason: string };
+// `stream` is the stream ("<source_id>/<epoch>") the item was found in; `absentIn` is set on an
+// epoch-link item that shows records of an earlier epoch absent. Both are this file's own
+// bookkeeping for scopes and are not part of a report item.
+type Item = {
+  check: string;
+  subject: string;
+  status: string;
+  reason: string;
+  stream?: string | undefined;
+  absentIn?: string | undefined;
+};
 
 const GAP_REASONS = new Set(["sequence_gap_declared", "sequence_gap_undeclared"]);
+// Records known to be absent, or possibly absent after an unclean end: never a pass.
+const ABSENCE_REASONS = new Set([...GAP_REASONS, "stream_end_unclean"]);
 
 // Verdict rules of the verification report: fail when anything failed; otherwise incomplete
-// when anything is unverifiable, when any item reports a sequence gap (declared or not,
-// whatever the policy allows for other warnings), when warnings are present and not allowed, or
-// when there are no items; otherwise pass.
+// when anything is unverifiable, when any item reports a sequence gap or an unclean stream end
+// (whatever the policy allows for other warnings), when warnings are present and not allowed,
+// or when there are no items; otherwise pass. Nothing turns a fail into incomplete.
 function verdictOf(items: Item[], allowWarnings: boolean): string {
   if (items.some((item) => item.status === "failed")) return "fail";
   if (items.length === 0) return "incomplete";
   if (items.some((item) => item.status === "unverifiable")) return "incomplete";
-  if (items.some((item) => GAP_REASONS.has(item.reason))) return "incomplete";
+  if (items.some((item) => ABSENCE_REASONS.has(item.reason))) return "incomplete";
   if (items.some((item) => item.status === "warning") && !allowWarnings) return "incomplete";
   return "pass";
 }
@@ -808,7 +917,7 @@ function walkRecordChains(records: Json[], declared: Map<string, Range[]>): Item
       const entries = stream.bySequence.get(sequence) ?? [];
       const subject = `record:${key}/${sequence.toString()}`;
       const add = (status: string, reason: string) =>
-        items.push({ check: "record_chain", subject, status, reason });
+        items.push({ check: "record_chain", subject, status, reason, stream: key });
       for (const entry of entries) {
         if (sequence === 1n) {
           if (entry.predecessor === null) add("verified", "first_record_of_epoch");
@@ -860,8 +969,8 @@ function walkManifestChains(manifests: Json[], declared: Map<string, Range[]>): 
     const ranges = declared.get(key) ?? [];
     entries.forEach((entry, index) => {
       const subject = `manifest:${entry.hash}`;
-      const add = (check: string, status: string, reason: string) =>
-        items.push({ check, subject, status, reason });
+      const add = (check: string, status: string, reason: string, absentIn?: string) =>
+        items.push({ check, subject, status, reason, stream: key, absentIn });
       const previous = index === 0 ? undefined : entries[index - 1];
       if (previous === undefined) {
         // The first manifest of the epoch: no predecessor manifest, and it carries the epoch link.
@@ -879,14 +988,21 @@ function walkManifestChains(manifests: Json[], declared: Map<string, Range[]>): 
           return;
         }
         const named = asObject(link);
-        const earlier = streams.get(
-          `${asString(entry.manifest.source_id)}/${asString(named.stream_epoch)}`,
-        );
+        const earlierKey = `${asString(entry.manifest.source_id)}/${asString(named.stream_epoch)}`;
+        const earlier = streams.get(earlierKey);
         if (earlier === undefined || earlier.length === 0) {
           add("epoch_link", "unverifiable", "epoch_link_missing");
           return;
         }
         const end = earlier.reduce((a, b) => (b.last > a.last ? b : a));
+        const namedLast = BigInt(asString(named.last_sequence));
+        if (end.last < namedLast) {
+          // The link names a record beyond the manifests supplied: the tail of the earlier epoch
+          // is absent. Missing data, never a mismatch (owner decision 1 of 2026-12-21).
+          const earlierRanges = declared.get(earlierKey) ?? [];
+          add("epoch_link", ...gapItem(earlierRanges, end.last + 1n, namedLast), earlierKey);
+          return;
+        }
         const matches =
           end.manifest.last_sequence === named.last_sequence &&
           end.manifest.last_record_hash === named.last_record_hash;
@@ -914,6 +1030,192 @@ function walkManifestChains(manifests: Json[], declared: Map<string, Range[]>): 
 }
 
 // Canonical UTC text (seconds, with up to nine fractional digits) as nanoseconds since the epoch.
+// ---- Stream ends and scopes (ADR-0026 section 5; owner decision 1 of 2026-12-21) -------------
+
+type StreamEnd = { state: string; final: { sequence: bigint; hash: string } | undefined };
+
+// The statements of a streams/ vector. This is the vector format, not a wire contract.
+function streamEnds(values: Json[]): Map<string, StreamEnd> {
+  const ends = new Map<string, StreamEnd>();
+  for (const value of values) {
+    const statement = asObject(value);
+    const key = streamOf(statement);
+    if (ends.has(key)) throw new Error(`two end statements for ${key}`);
+    const final = statement.final_record;
+    ends.set(key, {
+      state: asString(statement.state),
+      final:
+        final === null || final === undefined
+          ? undefined
+          : {
+              sequence: BigInt(asString(asObject(final).sequence)),
+              hash: asString(asObject(final).record_hash),
+            },
+    });
+  }
+  return ends;
+}
+
+// How each stream ended, for every stream among the records, the manifests and the statements.
+function walkStreamEnds(
+  records: Json[],
+  manifests: Json[],
+  ends: Map<string, StreamEnd>,
+  declared: Map<string, Range[]>,
+): Item[] {
+  type Held = { records: Map<bigint, Set<string>>; manifestEnds: [bigint, string][] };
+  const held = new Map<string, Held>();
+  const heldOf = (key: string): Held => {
+    const entry = held.get(key) ?? { records: new Map(), manifestEnds: [] };
+    held.set(key, entry);
+    return entry;
+  };
+  for (const value of records) {
+    const record = asObject(value);
+    const ordering = asObject(record.ordering);
+    const sequence = BigInt(asString(ordering.source_sequence));
+    const byHash = heldOf(streamOf(ordering)).records;
+    byHash.set(sequence, (byHash.get(sequence) ?? new Set()).add(contentHash(record)));
+  }
+  for (const value of manifests) {
+    const manifest = asObject(value);
+    heldOf(streamOf(manifest)).manifestEnds.push([
+      BigInt(asString(manifest.last_sequence)),
+      asString(manifest.last_record_hash),
+    ]);
+  }
+  for (const key of ends.keys()) heldOf(key);
+
+  const items: Item[] = [];
+  for (const [key, stream] of held) {
+    const add = (status: string, reason: string) =>
+      items.push({ check: "stream_end", subject: `stream:${key}`, status, reason, stream: key });
+    const end = ends.get(key);
+    if (end?.final === undefined) {
+      // Nothing the source signed bounds the tail.
+      if (end === undefined || end.state === "not_reported" || end.state === "clean")
+        add("warning", "stream_end_not_reported");
+      else if (end.state === "unclean") add("warning", "stream_end_unclean");
+      else if (end.state === "unknown") add("unverifiable", "stream_end_unknown");
+      else notExercised(`stream end state ${end.state}`);
+      continue;
+    }
+    if (end.state === "not_reported") notExercised("a final record without a reported state");
+    const final = end.final;
+    let highestAtOrBelow = 0n;
+    let present = false;
+    let failed = false;
+    let differs = false;
+    const recordsAbove = [...stream.records.keys()].some((sequence) => sequence > final.sequence);
+    const manifestAbove = stream.manifestEnds.some(([last]) => last > final.sequence);
+    if (recordsAbove) add("failed", "record_after_stream_end");
+    if (manifestAbove) add("failed", "record_after_stream_end");
+    failed = recordsAbove || manifestAbove;
+    for (const [sequence, hashes] of stream.records) {
+      if (sequence > final.sequence) continue;
+      if (sequence > highestAtOrBelow) highestAtOrBelow = sequence;
+      if (sequence !== final.sequence) continue;
+      if (hashes.has(final.hash)) present = true;
+      if ([...hashes].some((hash) => hash !== final.hash)) {
+        add("failed", "stream_end_mismatch");
+        differs = true;
+      }
+    }
+    let manifestDiffers = false;
+    for (const [last, hash] of stream.manifestEnds) {
+      if (last > final.sequence) continue;
+      if (last > highestAtOrBelow) highestAtOrBelow = last;
+      if (last !== final.sequence) continue;
+      if (hash === final.hash) present = true;
+      else manifestDiffers = true;
+    }
+    if (manifestDiffers) add("failed", "stream_end_mismatch");
+    if (differs || manifestDiffers) continue;
+    if (!present) {
+      add(...gapItem(declared.get(key) ?? [], highestAtOrBelow + 1n, final.sequence));
+    } else if (!failed) {
+      add("verified", "stream_end_verified");
+    }
+  }
+  return items;
+}
+
+type Scope = { scope: string; verdict: string; summary: Record<string, number> };
+
+// One verdict per scope. A stream's scope: its own record_chain, manifest_chain and stream_end
+// items, a failed epoch_link item of its own first manifest, and an epoch_link gap item of a
+// later epoch that shows this epoch's records absent. A continuity scope: the epoch_link item
+// into that epoch. Sorted by scope name.
+function scopesOf(items: Item[], allowWarnings: boolean): Scope[] {
+  const members = new Map<string, Item[]>();
+  const put = (scope: string, item: Item) => {
+    members.set(scope, [...(members.get(scope) ?? []), item]);
+  };
+  for (const item of items) {
+    if (item.stream === undefined) throw new Error(`an item without a stream: ${item.subject}`);
+    if (item.check !== "epoch_link") {
+      put(`stream:${item.stream}`, item);
+      continue;
+    }
+    put(`continuity:${item.stream}`, item);
+    if (item.status === "failed") put(`stream:${item.stream}`, item);
+    if (item.absentIn !== undefined) put(`stream:${item.absentIn}`, item);
+  }
+  return [...members.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([scope, scoped]) => {
+      const summary: Record<string, number> = {
+        verified: 0,
+        warning: 0,
+        unverifiable: 0,
+        failed: 0,
+      };
+      for (const item of scoped) summary[item.status] = (summary[item.status] ?? 0) + 1;
+      return { scope, verdict: verdictOf(scoped, allowWarnings), summary };
+    });
+}
+
+// Written by hand from owner decision 1 of 2026-12-21 and ADR-0026 section 5, not from any
+// output: the verdict of the whole report, then the verdict of each stream and of each
+// continuity the scenario is about. (The link of a first epoch is not listed: it always passes.)
+const STREAM_VERDICTS: Record<string, [string, Record<string, string>]> = {
+  "clean-end.json": ["pass", { "stream:golden-source/1": "pass" }],
+  "drain-incomplete.json": ["incomplete", { "stream:golden-source/1": "incomplete" }],
+  "end-mismatch.json": ["fail", { "stream:golden-source/1": "fail" }],
+  "failure-not-downgraded.json": [
+    "fail",
+    { "stream:golden-source/1": "incomplete", "stream:golden-source/2": "fail" },
+  ],
+  "legacy-allowed.json": ["pass", { "stream:golden-source/1": "pass" }],
+  "legacy-strict.json": ["incomplete", { "stream:golden-source/1": "incomplete" }],
+  "link-tail-absent.json": [
+    "incomplete",
+    {
+      "continuity:golden-source/2": "incomplete",
+      "stream:golden-source/1": "incomplete",
+      "stream:golden-source/2": "pass",
+    },
+  ],
+  "record-after-end.json": ["fail", { "stream:golden-source/1": "fail" }],
+  "state-lost-then-healthy.json": [
+    "incomplete",
+    {
+      "continuity:golden-source/2": "incomplete",
+      "stream:golden-source/1": "incomplete",
+      "stream:golden-source/2": "pass",
+    },
+  ],
+  "unclean-end.json": ["incomplete", { "stream:golden-source/1": "incomplete" }],
+  "unclean-then-healthy.json": [
+    "incomplete",
+    {
+      "continuity:golden-source/2": "pass",
+      "stream:golden-source/1": "incomplete",
+      "stream:golden-source/2": "pass",
+    },
+  ],
+};
+
 function utcNanos(text: string): bigint {
   const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(text);
   if (!match) throw new Error(`not a canonical UTC time: ${text}`);
