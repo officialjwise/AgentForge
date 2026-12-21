@@ -2,29 +2,32 @@
 
 The AgentForge customer workspace (Phase 3D). **Status: a local workspace preview on sample data.**
 All 37 destinations and actions, the Settings dialog and the signed-out screens run on typed sample
-data in the browser tab, under a visible **Preview · Sample data** indicator. There is no sign-in,
+data in the browser tab, under a visible **Preview** indicator. It opens as a new, empty account;
+**Preview → Sample data** loads the sample organizations. There is no sign-in,
 no backend call, no saved server state, no payment and no provider contact. Nothing here is an
 integration test. Integration with the real API is 3D-4 and needs 3A and 3B.
 
 It is not the public website (`apps/website`) and not the staff console (`apps/admin`, 3E).
 
-Route inventory, the 37-entry checklist, the auth-state table and the design decisions:
+Route inventory, the 37-entry checklist, the design checklist (More, sidebar, Home and inbox,
+composer, search, providers, voice, new account), the auth-state table and the design decisions:
 [docs/workspace-preview.md](docs/workspace-preview.md).
 
 ## Run
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm --filter @agentforge/web dev            # http://localhost:3200/northwind (preview included in dev)
+pnpm --filter @agentforge/web dev            # http://localhost:3200 → /my-org (preview included in dev)
 # production build with the preview:
 pnpm --filter @agentforge/web build:preview && pnpm --filter @agentforge/web start:preview   # 127.0.0.1:3201
 # production build without it (what ships until 3D-4):
 pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web start:integrated   # 127.0.0.1:3202
 ```
 
-Useful entry points: `/northwind` (Home), `/northwind?settings=account` (Settings),
-`/northwind/reviews/r-51` (a review), `/auth/sign-in`, `/auth/select-organization`,
-`/kestrel` (an organization with no projects).
+Useful entry points: `/my-org` (your own organization, empty in a new account), `/auth/sign-in`,
+`/auth/select-organization`. With **Sample data** on: `/northwind` (Home), `/northwind?settings=account`
+(Settings), `/northwind/reviews/r-51` (a review). The browser tests turn Sample data on
+(`playwright.config.ts`); a test about the new account uses `NEW_ACCOUNT` from `e2e/helpers.ts`.
 
 Preview parameters (`?as=owner|admin|member|billing|security`, `?state=populated|empty|loading|error|stress`)
 pick the sample role and data state, so a link reproduces a state. The same controls sit in the
@@ -35,7 +38,8 @@ preview panel. They are not authorization.
 | Path | Purpose |
 |---|---|
 | `src/app/(preview)` | Preview routes (`*.preview.tsx`, compiled only in dev or with `AF_WEB_FIXTURE_PREVIEW=1`): the organization catch-all, legacy account redirects, the auth screens |
-| `src/components/workspace` | Shell: sidebar, account menu, search palette, task composer, preview panel, gates |
+| `src/components/workspace` | Shell: sidebar, More overlay, account menu, search, inbox, task composer, voice (dictation and Talk to AgentForge), preview panel, gates |
+| `public/brand` | Official GitHub and Google marks for the sign-in buttons ([provenance](docs/brand-assets.md)) |
 | `src/components/settings` | The Settings dialog and its panels (Personal, Workspace, Plan, Engineering) |
 | `src/components/screens` | Work screens and the auth screens |
 | `src/preview` | Route records, settings locations and search, providers, the per-tab preview store |
@@ -77,8 +81,12 @@ folder is outside Git and holds sample data only. Visual acceptance is the owner
 
 - Preview state lives in the tab and resets on reload; device preferences live in this browser's
   storage until the 3A settings API exists.
-- No approved GitHub, Google, Microsoft or Apple brand mark is in the repository, so provider buttons
-  show text only.
+- Sign-in shows GitHub and Google only, with their official marks; neither is a working
+  integration (sample hand-off only).
+- Voice uses the browser's on-device speech recognition only; browsers without it show "not
+  available". Browser tests use stand-ins for recognition and the microphone, so real speech,
+  on-device accuracy and real-browser permission prompts are not verified. Replies in Talk to
+  AgentForge are scripted samples. Production voice is open (ADR-0039, Proposed).
 - The inline pre-paint theme script needs `'unsafe-inline'` in the CSP until 3D-4 introduces nonces.
 - Automated accessibility checks cover a subset of WCAG 2.2 AA. No manual screen-reader pass.
 - Chromium only in the browser checks. English only.

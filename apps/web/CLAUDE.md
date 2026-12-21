@@ -8,7 +8,9 @@ record: `docs/adr/ADR-0030-customer-web-workspace-foundation.md`.
 
 - The customer workspace (Forge Web foundation). It is not the public website (`apps/website`) and not
   the staff console (`apps/admin`, 3E). No import from either, and no shared runtime.
-- Today every screen runs on typed sample data under the **Preview · Sample data** indicator. A
+- Today every screen runs on typed sample data under the **Preview** indicator. The preview opens as
+  a new, empty account (`/my-org`); the **Sample data** switch loads the sample organizations, and
+  the browser tests run with it on. A
   fixture never counts as an integration test. 3D-4 (needs 3A and 3B, and `opus`) replaces the
   preview store with the backend-for-frontend. The preview compiles only from `*.preview.tsx` files,
   in dev or with `AF_WEB_FIXTURE_PREVIEW=1`; the integrated build must contain none of it
@@ -16,7 +18,10 @@ record: `docs/adr/ADR-0030-customer-web-workspace-foundation.md`.
 - The navigation, Settings dialog and auth design is recorded in `docs/workspace-preview.md`. Keep
   exactly five primary sidebar entries, keep Settings a dialog addressed by `?settings=`, and keep
   all 37 destinations and actions reachable (the checklist there is generated from
-  `src/preview/routes.ts`; regenerate it when that changes).
+  `src/preview/routes.ts`; regenerate it when that changes). The design checklist (D1 onwards) in
+  the same file covers More, the sidebar, Home and the inbox, the composer, search, providers, voice
+  and the new account; extend it with every new design behaviour.
+- Home belongs to the composer: lists that need a decision go in the inbox drawer, not beside it.
 
 ## Rules
 
@@ -33,7 +38,10 @@ record: `docs/adr/ADR-0030-customer-web-workspace-foundation.md`.
   functions. No `setState` inside effects (React Compiler lint).
 - No phase numbers, "fixture" or "synthetic" wording in screen copy; say "Planned" and what will
   provide it. No password, recovery code or OAuth token is ever collected, and no provider is
-  contacted; an identity provider with no approved brand asset shows text only, never a stand-in glyph.
+  contacted. Sign-in offers GitHub and Google only, with the official marks in `public/brand`
+  (`docs/brand-assets.md`); a provider without an approved asset shows text only, never a stand-in glyph.
+- Voice runs on the device only: on-device speech recognition, local voices, no recording and no
+  upload, never a cloud fallback. Server-side speech needs the owner's decision (ADR-0039) first.
 - Presentation overrides go in `src/app/globals.css`; do not change `packages/ui` tokens from here.
 - Screenshots go to the private gallery outside Git (`pnpm gallery`), never into the repository.
 

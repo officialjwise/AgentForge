@@ -5,6 +5,13 @@ in the browser tab. Nothing here talks to a backend, signs anyone in, stores a c
 money. The real data arrives in 3D-4 (control plane and identity) and in the later phases named in
 the checklist. Visual acceptance is Daniel's.
 
+**Data:** the preview opens as a brand-new account: one organization of your own (`/my-org`, "My
+organization", Free plan) with no projects, tasks, history, members or invoices, so every screen
+shows its real empty state. **Preview → Sample data** loads the sample organizations (Northwind
+Labs, Harbor & Pine Studio, Orbit Freight) for review and tests; the choice is kept on the device in
+`af-web-preview-sample` and is applied after the first render, so the server and client agree. The
+root `/` always opens `/my-org`.
+
 The preview is compiled only in development or with `AF_WEB_FIXTURE_PREVIEW=1`
 (`pageExtensions` picks up `*.preview.tsx`). The integrated build leaves it out, and the
 `isolation` Playwright project checks that no preview text reaches that build.
@@ -14,12 +21,14 @@ The preview is compiled only in development or with `AF_WEB_FIXTURE_PREVIEW=1`
 | Area | What it holds |
 |---|---|
 | Sidebar top | The toggle (**Collapse sidebar** / **Expand sidebar**, with a tooltip, `aria-expanded` and `aria-controls`) at the top left, then the brand, which is the **Home** link |
-| Primary | Exactly five entries: **New task**, **Search** (⌘K / Ctrl K), **Projects**, **Agents**, **More** |
-| More | A grouped menu: Activity (Conversations, Task History, Recent Activity), Development (Repositories, Code Changes, Reviews, Tests, Environments), Security & Forensics (Findings, Investigations, Evidence, Timeline), Operations (Deployments, Logs, Monitoring). When the current page is in More, the button says so to assistive technology |
+| Primary | Exactly five entries: **New task**, **Search** (⌘K / Ctrl K), **Projects**, **Agents**, **More**. 20 px icons, 15 px medium labels, 40 px rows (44 px on the rail); the sidebar width is unchanged (15.5 rem; rail 4.5 rem) |
+| More | A modal overlay beside the sidebar over a blurred backdrop (a bottom sheet on phones): Activity (Conversations, Task History, Recent Activity), Development (Repositories, Code Changes, Reviews, Tests, Environments), Security & Forensics (Findings, Investigations, Evidence, Timeline), Operations (Deployments, Logs, Monitoring), each group a column of tiles with an icon, the label and a one-line description (the accessible description). Arrow keys move (Up and Down in reading order, Left and Right to the neighbouring group, Home and End); Escape, a click outside and Close shut it and return focus to More. When the current page is in More, the button says so to assistive technology |
+| Projects | Up to six active projects with a coloured initial, or "Create a project" when there are none |
 | Pinned, Recent | Collapsible lists with pin and unpin; kept per organization in the tab |
 | Account area | One button with the avatar, the name, the organization and the role. Its menu: the identity row (opens Profile), Switch organization, Create organization, Settings, Sign out. It stays at the foot of the sidebar and reachable on short screens |
 | Page header | Title and breadcrumb from the same route record as the selected sidebar entry; a section's subnavigation appears only inside that section |
-| Preview indicator | A small **Preview · Sample data** button in the top bar; it opens the preview controls (role, data state, session expiry, reset), closed by default |
+| Inbox | A button in the top bar with a count; it opens a drawer from the right with **Needs your attention** (reviews awaiting a decision, plans to approve, high and critical findings the role may see, repositories in error, your invitations) and **Recent tasks** (Resume, Review changes or View result), and a link to Task History |
+| Preview indicator | A small **Preview · New account** or **Preview · Sample data** button in the top bar; it opens the preview controls (Sample data switch, role, data state, session expiry, reset), closed by default |
 
 Layout modes, written to `html[data-layout]`:
 
@@ -57,7 +66,8 @@ or from a link. The page behind it is inert and keeps its draft, scroll position
 
 | Screen | Behaviour |
 |---|---|
-| Home | "What do you want to work on?" with a focused composer; project, agent and options appear progressively; the draft is kept per organization. Continue shows **Resume** only for unfinished tasks and **View result** or **Review changes** for finished work. An organization with no projects gets one first step |
+| Home | "What do you want to work on?" over the composer, nothing else competing with it: a one-line notice ("3 items need your attention · …", **Open inbox**, hide) when something waits, four suggestions that fill the text box, and a **Recent tasks** link to the inbox. The lists live in the inbox drawer, not on the page. An organization with no projects gets three first steps |
+| Composer | A card with the text box (it grows with the text), the permission-mode chip, **Dictate**, **Talk to AgentForge** and **Start task**. Under it, menu pickers: project (with New project), repository and base branch (once a project is chosen; repositories in error link to their page), **Runs on** (the sample cloud sandbox; This computer and Your own machines are marked planned) and model · effort · agent. Validation moves focus to the first problem. The draft is kept per organization. ⌘ Enter starts; search's ⌘ Enter hands its text to New task |
 | Reviews and code changes | A wide diff with line numbers, collapsible files, a **Wrap lines** switch, **Expand all** / **Collapse all**, and its own horizontal scroll; the side pane holds the decision, the latest test run first with earlier attempts behind a disclosure, comments and the change details |
 | Usage | Meter rows. An unknown value reads "Unknown, not zero: no measurement reported" and is never drawn as an empty meter |
 | Billing | Plan, then payment methods, then invoices. No currency is shown and no card is collected: payment details belong to the provider's hosted page (14C) |
@@ -68,13 +78,12 @@ Full-page split: a brand panel (navy to graphite, violet accent, "From task to r
 an illustrative task → changes → tests → review figure) and a 400 to 440 px form. On phones the
 form comes first under a compact header.
 
-Providers come from typed configuration (`src/preview/identity-providers.ts`): GitHub and Google
-prominent, then Microsoft and Apple, in two columns on desktop. None is configured for live
-authentication; every button runs the sample hand-off, which collects nothing.
-
-**Missing approved brand assets:** the repository has no approved GitHub, Google, Microsoft or
-Apple mark. The buttons show text only, and no generic glyph stands in for a brand. Adding an
-approved asset under `public/brand/` and setting `mark` is all that is needed.
+Providers come from typed configuration (`src/preview/identity-providers.ts`): **GitHub** and
+**Google** only, side by side on desktop, each with its official mark from the owner's brand
+resources (provenance, checksums and usage notes in [brand-assets.md](brand-assets.md)). GitHub's
+Invertocat is white on the dark theme and black on the light theme; Google's G is the full-colour
+mark in both. Neither provider is configured for live authentication: every button runs the sample
+hand-off, which collects nothing, contacts no provider and says so ("Not a real GitHub page").
 
 ### Auth states
 
@@ -144,12 +153,80 @@ and from search. `e2e/navigation.spec.ts` asserts each one. Generated from `src/
 | 36 | Organizations | Settings dialog | `?settings=account.organizations` | `none (personal)` | Identity and tenancy (3B) | 3D-4 |
 | 37 | Sign out | Account menu | action → `/auth/signed-out` | `none (personal)` | BFF session (11A) + identity provider | 3D-4 |
 
+## Voice
+
+Two ways to speak, both on the device only; the decision record is
+[ADR-0039](../../../docs/adr/ADR-0039-voice-interaction-customer-workspace.md) (Proposed, number provisional).
+
+- **Dictate** (microphone in the composer): speech becomes text in the task box as each phrase is
+  recognised; the phrase in progress shows in a strip with a level meter, a timer, **Cancel** and
+  **Done**. The text stays editable and nothing starts until you send. Stops by itself after two minutes.
+- **Talk to AgentForge**: a full-screen conversation (listening, thinking, speaking, muted) with a
+  transcript, **Mute**, **Use as task draft** and **End**. The replies are scripted samples, labelled
+  "AgentForge (sample)"; no model is called. A reply is spoken only with an on-device voice, and
+  shown as text when there is none.
+- **Privacy:** recognition uses the browser's on-device mode (`processLocally`, or the older
+  `ondevice-only`). A browser that cannot promise on-device recognition gets "not available"
+  rather than a cloud fallback. No audio is recorded, uploaded or stored; the level meter reads the
+  stream in the tab. A missing language pack is fetched by the browser only when you choose
+  **Download speech pack**.
+- **States shown:** checking, unsupported, speech pack needed, downloading, asking for the
+  microphone, listening, finishing, microphone blocked, no microphone and error (with Try again).
+  Browser tests replace recognition and the microphone with stand-ins; real-browser behaviour,
+  real speech and on-device accuracy are not verified.
+
+## Search
+
+A dialog titled **Search** with Close; the box searches pages, projects, tasks, settings and actions;
+type filters **All, Pages, Projects, Tasks, Settings, Actions** (← and → while the box is empty);
+**Recent** first when the box is empty; each row has its icon, name, where it lives and an Enter
+badge; the footer lists the keys (Esc, ←→, ↵, ⌘↵ "New task with this text"). Phones get it full screen.
+
+## Design checklist (beyond the 37 entries)
+
+Status words: **Built** (code in this branch), **Simulated** (works on sample data in the tab only),
+**Tested** (an automated check exists; it is verified only when the final run passes; see the
+handoff). Visual acceptance of every item is Daniel's.
+
+| # | Item | Status | Check |
+|---|---|---|---|
+| D1 | More opens as a modal overlay with a blurred backdrop, grouped in a grid | Built | `voice.spec` More overlay, gallery "More and search" |
+| D2 | More: arrow keys, Home/End, Escape, outside click, focus return | Built | `voice.spec` More overlay |
+| D3 | More tiles named by label, described by a summary | Built | `voice.spec` (`toHaveAccessibleDescription`) |
+| D4 | Larger sidebar icons, labels and rows, width unchanged; rail and expanded both deliberate | Built | gallery sidebar pair, `navigation.spec` rail tests |
+| D5 | Sidebar Projects list with an empty-state link | Built | gallery |
+| D6 | Home keeps the composer as the focus; no lists under it | Built | `responsive.spec` Home at five widths, `interactions.spec` inbox |
+| D7 | Attention notice with Open inbox and hide | Built | `interactions.spec` inbox |
+| D8 | Inbox drawer: two views, Escape, outside click, focus return, fits a phone | Built | `interactions.spec`, `responsive.spec` |
+| D9 | Recent tasks offer Resume only for unfinished work | Built | `interactions.spec` (regression kept) |
+| D10 | Composer pickers: project, repository and branch, runs on, model · effort · agent, mode | Built; Runs on other than the sample sandbox is Planned | `interactions.spec` composer |
+| D11 | Suggestions fill the box and start nothing | Built | `interactions.spec` |
+| D12 | Search: title, close, type filters, Recent, Enter badges, key hints | Built | `voice.spec` search, gallery |
+| D13 | Search ⌘ Enter hands the text to New task | Built | `voice.spec` search |
+| D14 | Only GitHub and Google, with their official marks, theme-aware | Built | `auth.spec` marks |
+| D15 | Simulated OAuth never presented as working | Simulated | `auth.spec`, isolation needles |
+| D16 | Dictation into editable text; nothing sent | Built (on-device API) | `voice.spec` dictation, stand-in recognition |
+| D17 | Dictation states: blocked, unsupported, speech pack, cancel | Built | `voice.spec`, gallery "Voice" |
+| D18 | Talk to AgentForge: listening, sample reply, mute, use as draft, Escape | Built; replies Simulated | `voice.spec`, gallery |
+| D19 | Talk: blocked and unsupported explained | Built | `voice.spec` |
+| D20 | Voice makes no request beyond the origin | Built | `voice.spec` (`watchPage`) |
+| D21 | New account by default; every list empty; no sample names | Built | `navigation.spec` new account, unit tests |
+| D22 | Sample data switch, kept on the device, no flash of "not found" | Built | `navigation.spec`, unit tests |
+| D23 | Light and dark for every new surface | Built | gallery light/dark pairs |
+| D24 | Reduced motion: overlays, recording dot, level bars, orb | Built | CSS `prefers-reduced-motion`; Playwright runs with reduced motion |
+| D25 | axe on More, inbox, picker, dictation, conversation and blocked states | Built | `accessibility.spec` |
+| D26 | No horizontal overflow on Home at 1440, 1024, 768, 390, 320 | Built | `responsive.spec` |
+
 ## Decisions
 
 - **Settings is a dialog, not a page.** It opens over the work so the work survives; its location
   lives in the URL so it still behaves like navigation.
 - **Five primary entries.** The rest is one click away in More, grouped as the brief sets out; the
   current section is announced on the More button.
+- **The composer owns Home.** What waits for you is one notice and one drawer away, never a column
+  beside the text box.
+- **Voice never leaves the device in the preview.** Production voice is an open decision (ADR-0039).
+- **A new account by default.** Sample records are opt-in, so empty states are what a first visit sees.
 - **Preview controls are closed by default.** The indicator stays visible, so no screenshot can be
   mistaken for real data.
 - **No phase numbers or fixture wording in the screens.** Planned capabilities say "Planned" and
@@ -165,4 +242,4 @@ Every one of these says on screen that nothing happened outside the tab: creatin
 task or an organization; inviting, changing roles, removing members; review decisions and comments;
 creating and revoking API keys; changing plan, cancelling, adding a payment method; provider sign-in,
 MFA, email verification and recovery; sign out and session expiry; another administrator's
-concurrent save.
+concurrent save; the voice conversation's replies; choosing where a task runs.

@@ -91,6 +91,27 @@ Written by the Phase 3D session after Daniel's browser review. It changes presen
 
 Details: [apps/web/docs/workspace-preview.md](../../apps/web/docs/workspace-preview.md).
 
+## Revision note, 2026-12-21 (second): More overlay, Home, voice, providers and a new account
+
+Written by the Phase 3D session after Daniel's second design review. Presentation and preview
+behaviour inside `apps/web` only; the decisions above stand, and the status stays Proposed.
+
+- More is a modal overlay (native `<dialog>`, blurred backdrop) with the four groups in a grid,
+  instead of a menu. Sidebar icons, labels and rows are larger; the width tokens are unchanged.
+- Home keeps only the composer. What needs attention and the recent tasks move to an inbox drawer
+  opened from the top bar or from a one-line notice. The composer's options become menu pickers.
+- Search is a titled dialog with type filters, recents and key hints.
+- Identity providers are GitHub and Google only, with their official marks in `apps/web/public/brand`
+  ([provenance](../../apps/web/docs/brand-assets.md)). Neither is live.
+- Voice (dictation and a sample conversation) runs on the device only; the production decision is
+  [ADR-0039](ADR-0039-voice-interaction-customer-workspace.md) (Proposed, number provisional).
+- The preview opens as a new, empty account. A device-level **Sample data** switch loads the sample
+  organizations; the browser tests run with it on. A new organization is no longer forced into the
+  empty data state, so what you create in it appears.
+- `packages/ui` is unchanged. Shared components are coordinated with the staff console under
+  DC-WEB-002 ([review](../../apps/web/docs/shared-components-review.md)); nothing moved into
+  `packages/ui` in this revision.
+
 ## Verification
 
 `pnpm --filter @agentforge/ui test` and `typecheck`; `pnpm --filter @agentforge/web lint`, `typecheck`, `test`, `build`; Playwright navigation, interaction, responsive and axe specs in both themes; the website's own lint, typecheck, test and build. The results are in [docs/evidence/phase-3d/README.md](../evidence/phase-3d/README.md).
