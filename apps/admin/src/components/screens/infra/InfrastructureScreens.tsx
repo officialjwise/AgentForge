@@ -498,7 +498,7 @@ export function InfrastructureScreen() {
           id="mnt-t"
           title="Maintenance"
           description="Turning maintenance on is class A (row 45); turning it off is routine (row 46)."
-          actions={<MaintenanceButton s={s} scope="pool-arm64-std-a" />}
+          actions={s.pools[0] ? <MaintenanceButton s={s} scope={s.pools[0].id} /> : undefined}
         />
         {s.maintenance.length === 0 ? (
           <EmptyState icon={<Wrench size={20} />} title="No maintenance windows" headingLevel={3}>

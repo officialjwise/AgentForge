@@ -10,8 +10,12 @@ export function formatDate(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toISOString().slice(0, 10);
 }
 
-/** Synthetic amounts are strings or numbers in XTS (ISO 4217 test code); two decimals, grouped. */
-export function formatAmount(value: number | string, currency = "XTS"): string {
+/**
+ * Amounts with two decimals, grouped, followed by the currency code. The preview passes its test
+ * currency (ISO 4217 "XTS", from the dataset); the code is required so no default currency is
+ * written outside the dataset.
+ */
+export function formatAmount(value: number | string, currency: string): string {
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return String(value);
   return `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;

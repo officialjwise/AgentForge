@@ -28,6 +28,7 @@ import {
   PERIODS,
   SECURITY_TREND,
   SUBSCRIPTIONS,
+  TEST_CURRENCY,
   TICKET_TREND,
   WORKERS,
   type PreviewState,
@@ -179,8 +180,8 @@ export function OwnerDashboard({ s }: { s: PreviewState }) {
           <Kpi
             icon={CircleDollarSign}
             label={`Revenue ${p.period}`}
-            value={formatAmount(p.revenue)}
-            note={`Margin ${margin(p)}% · synthetic XTS`}
+            value={formatAmount(p.revenue, TEST_CURRENCY)}
+            note={`Margin ${margin(p)}% · synthetic ${TEST_CURRENCY}`}
             href="/finance"
           />
         ) : null}
@@ -200,17 +201,17 @@ export function OwnerDashboard({ s }: { s: PreviewState }) {
           <ChartPanel
             id="own-rev"
             title="Revenue and cost by period"
-            description="Test currency XTS. Margin is revenue less infrastructure, model and other cost."
+            description={`Test currency ${TEST_CURRENCY}. Margin is revenue less infrastructure, model and other cost.`}
           >
             <ColumnChart
-              caption="Revenue and cost by period, synthetic XTS"
+              caption={`Revenue and cost by period, synthetic ${TEST_CURRENCY}`}
               categories={PERIODS.map((x) => x.period)}
               series={[
                 { label: "Revenue", values: PERIODS.map((x) => x.revenue) },
                 { label: "Infrastructure", values: PERIODS.map((x) => x.infraCost) },
                 { label: "Model", values: PERIODS.map((x) => x.modelCost) },
               ]}
-              unit="XTS"
+              unit={TEST_CURRENCY}
               format={(v) => v.toLocaleString("en-US")}
             />
           </ChartPanel>
@@ -792,7 +793,7 @@ export function FinanceDashboard({ s }: { s: PreviewState }) {
         lede={
           <Lede
             s={s}
-            text="Finance Administrator. Plans, entitlements, adjustments, reconciliation, cost and margin. Synthetic figures in test currency XTS; no price is recorded."
+            text="Finance Administrator. Plans, entitlements, adjustments, reconciliation, cost and margin. Synthetic figures in a test currency; no price is recorded."
           />
         }
         actions={
@@ -806,7 +807,7 @@ export function FinanceDashboard({ s }: { s: PreviewState }) {
           <Kpi
             icon={CircleDollarSign}
             label={`Revenue ${p.period}`}
-            value={formatAmount(p.revenue)}
+            value={formatAmount(p.revenue, TEST_CURRENCY)}
             note={
               prev
                 ? `${p.revenue >= prev.revenue ? "+" : ""}${pct(p.revenue - prev.revenue, prev.revenue)}% on ${prev.period}`
@@ -848,10 +849,10 @@ export function FinanceDashboard({ s }: { s: PreviewState }) {
         <ChartPanel
           id="fin-chart"
           title="Revenue and cost by period"
-          description="Last three periods, synthetic XTS."
+          description={`Last three periods, synthetic ${TEST_CURRENCY}.`}
         >
           <ColumnChart
-            caption="Revenue and cost by period, synthetic XTS"
+            caption={`Revenue and cost by period, synthetic ${TEST_CURRENCY}`}
             categories={PERIODS.map((x) => x.period)}
             series={[
               { label: "Revenue", values: PERIODS.map((x) => x.revenue) },
@@ -859,7 +860,7 @@ export function FinanceDashboard({ s }: { s: PreviewState }) {
               { label: "Model", values: PERIODS.map((x) => x.modelCost) },
               { label: "Other", values: PERIODS.map((x) => x.otherCost) },
             ]}
-            unit="XTS"
+            unit={TEST_CURRENCY}
             format={(v) => v.toLocaleString("en-US")}
             height={210}
           />
@@ -872,7 +873,7 @@ export function FinanceDashboard({ s }: { s: PreviewState }) {
           items={[
             ...failed.map((i) => ({
               key: i.id,
-              title: `${orgName(s, i.org)} · ${formatAmount(i.amount)}`,
+              title: `${orgName(s, i.org)} · ${formatAmount(i.amount, TEST_CURRENCY)}`,
               sub: (
                 <>
                   Payment failed · <span className="mono">{i.id}</span> · period {i.period}
@@ -904,7 +905,7 @@ export function FinanceDashboard({ s }: { s: PreviewState }) {
           description="Credits and refunds; amounts over the threshold (OD-21) need an independent approver."
           items={s.adjustments.map((a) => ({
             key: a.id,
-            title: `${a.kind === "credit" ? "Credit" : "Refund"} ${formatAmount(a.amount)} · ${orgName(s, a.org)}`,
+            title: `${a.kind === "credit" ? "Credit" : "Refund"} ${formatAmount(a.amount, TEST_CURRENCY)} · ${orgName(s, a.org)}`,
             sub: (
               <>
                 <span className="mono">{a.id}</span>
