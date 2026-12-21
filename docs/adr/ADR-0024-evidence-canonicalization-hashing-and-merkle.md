@@ -31,8 +31,10 @@ RFC 8785 serialization over a restricted data model:
 | Strings | Escapes decoded strictly; a lone surrogate, raw or escaped (`\ud800` without its pair), rejected (`json_lone_surrogate`); unescaped control characters rejected |
 | Objects | Duplicate member names rejected after unescaping (`json_duplicate_key`); members sorted by the UTF-16 code units of their names (RFC 8785 section 3.2.3), which differs from code point order for astral-plane names |
 | Numbers | Integers only, within plus or minus (2^53 - 1); fractions (`json_number_fraction`), exponents (`json_number_exponent`), leading zeros and out-of-range values rejected. `-0` is accepted and written as `0`, as RFC 8785 specifies |
-| Limits | Nesting depth 32 (the top-level array or object counts as 1), string 65,536 bytes, document 1 MiB, each configurable lower per caller |
+| Limits | Nesting depth 32 (the top-level array or object counts as 1), string 65,536 bytes, document 1 MiB, each configurable lower per caller. The limits apply in both directions: the parser rejects a larger input, and `canonicalize` rejects a value built in memory whose canonical form is larger (`json_document_too_large`), so nothing can be hashed or signed that a strict reader would refuse |
 | Output | No insignificant whitespace; strings escaped as RFC 8785 section 3.2.2.2 (only `"`, `\` and U+0000 to U+001F; `\b \t \n \f \r` in short form, others `\u00hh` in lowercase hex) |
+
+A verification report is the one exception to the document size. It is an output, not an evidence object: it is never signed or hashed into a chain, and it grows with the number of items checked. `canonical_report` therefore uses `canonicalize_unbounded`, which applies every rule of the profile except the 1 MiB size. Nothing else may use it.
 
 The profile identifier is recorded in every verification report (`profile`). Any change in meaning is a new identifier; old evidence stays verifiable under `agentforge-jcs-1`.
 
@@ -99,12 +101,16 @@ The library defines its own `Result<T>` with the same design as the sensor's, ra
 
 ## Follow-ups
 
-- 3B: a strict parser on the TypeScript ingestion path (duplicate keys, lone surrogates, safe range), or a reviewed library, before evidence is accepted through the API.
+- 3B: a strict parser on the TypeScript ingestion path (duplicate keys, lone surrogates, safe range), or a reviewed library, before evidence is accepted through the API. A TypeScript reader of reports must not apply the 1 MiB document limit to a report.
 - Coordinator: ADR-0007 section 3 records these choices; conventions section 5 records lowercase-only evidence IDs.
 
 ## Implementation record (Phase 2A)
 
 `native/evidence-integrity`: `json.hpp`, `canonical.hpp`, `hash.hpp`, `merkle.hpp`, `ids.hpp`, `encoding.hpp`. Golden vectors in `packages/contracts/fixtures/evidence/{canonical,negative,merkle}`; generator `tools/evidence_vectors.cpp`, checked by the test `EvidenceIntegrity.GoldenVectors.MatchGenerator`. Results are in [docs/evidence/phase-2a/README.md](../evidence/phase-2a/README.md).
+
+## Review record (2026-12-21)
+
+The Phase 2A review found that `canonicalize` accepted built values above 1 MiB although the header promised the same guarantees as for parsed input. The limit now applies to built values, and reports are exempt as described in section 1. The test `Canonical.RejectsBuiltValuesAboveTheDocumentLimit` failed before the correction (`docs/evidence/phase-2a/review/failing-before-fix.txt`). No canonical byte of any golden vector changed.
 
 ## References
 
