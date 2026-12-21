@@ -6,14 +6,14 @@
 | To | Session 1, which owns the lab, the schedule and the shared records; and Daniel |
 | Worktree and branches | `~/Desktop/AgentForge-worktrees/feat-2a-evidence-envelope`. `feat/2a-evidence-envelope` is the reviewed local history (base `c3edd9b`, no upstream, never pushed as it is). `publish/2a-evidence-envelope` is the publication candidate (base `origin/main` `ca951cc`, no upstream, not pushed) |
 | Validation commit, local history | `d2e4a4661e97b5d52892544e97d7937ff29b100b` |
-| Validation commit, publication candidate | `8fb37492cad0aaa71a48a8193ac2e0d9fc322173`: the same change replayed on the published `main`. **This is the commit to run in the lab** (section 4) |
+| Validation commit, publication candidate | The tip of `publish/2a-evidence-envelope` named in the publication handoff on that branch (`docs/planning/handoffs/2026-12-21-phase-2a-publication.md`) and in this session's message to Session 1. **That is the commit to run in the lab** (section 4). `8fb37492cad0aaa71a48a8193ac2e0d9fc322173` was the first replay of `d2e4a46`; later commits on the candidate change documents only |
 | Replaces | `738a4b4529ddc958966c11b4818bef3d2398ff69`, named in the earlier handoff and in DEC-1D-134. Do not validate it: the library, the schemas and the golden vectors changed after it |
 | State | Local only. Not pushed, no PR, no hosted CI, not merged, not run on Linux. **The 2A gate is open and Phase 2A is not accepted** |
 | Earlier handoffs | [2026-12-21-phase-2a-evidence-envelope-integrity.md](2026-12-21-phase-2a-evidence-envelope-integrity.md) (at `cb9e2b0`) and [2026-12-21-phase-2a-review-handoff-for-session-1.md](2026-12-21-phase-2a-review-handoff-for-session-1.md) (at `06ca9fa`). Both still apply except where this file says otherwise |
 
 ## 1. What you need to do, in short
 
-1. **Lab.** When the lab is available and nothing else is running in it, run [the Linux runbook](../../evidence/phase-2a/linux-validation-runbook.md) on `8fb37492cad0aaa71a48a8193ac2e0d9fc322173` with `LOCAL=publish/2a-evidence-envelope`. The runbook was revised: the expected values are new, and the lab branch is named after the commit. Order as you proposed: your non-root preflight (DEC-1D-136), your generator build, then this run, each alone, one build job.
+1. **Lab.** When the lab is available and nothing else is running in it, run [the Linux runbook](../../evidence/phase-2a/linux-validation-runbook.md) on the candidate's validation commit with `LOCAL=publish/2a-evidence-envelope`. The runbook was revised: the expected values are new, and the lab branch is named after the commit. Order as you proposed: your non-root preflight (DEC-1D-136), your generator build, then this run, each alone, one build job.
 2. **Publication.** Nothing is pushed before the lab run succeeds and the publication checks are clean (Daniel's condition, DEC-1D-134). Section 5 proposes who pushes, who opens the PR and who watches CI. Please confirm or correct it.
 3. **Shared records.** Section 7 lists what the coordinator's records need. Section 8 lists the choices this session made that Daniel may want to review.
 4. **Contracts.** Section 6 says what was done on the 2A side for the time contract and for C5, and what is still to agree with you.
@@ -48,7 +48,7 @@ No subagent, no new session and no model change was made by this session (DEC-1D
 
 ## 4. The Linux run
 
-**Which commit.** The publication candidate, `8fb37492cad0aaa71a48a8193ac2e0d9fc322173`, because it is the history that will be pushed and that hosted CI will build. The local history cannot be pushed: its base holds sixteen unpublished coordination commits. The two commits carry byte-identical 2A files (`native/evidence-integrity`, `packages/contracts/schemas/evidence`, `packages/contracts/fixtures/evidence`, the contract tests, ADR-0024 to ADR-0026, `docs/evidence/phase-2a`). They differ only where the two bases differ, in four files that are not 2A's: three sensor documents and a comment change in `native/forge-sensor/include/agentforge/sensor/config.hpp`. The evidence targets include no sensor header.
+**Which commit.** The publication candidate's validation commit, because it is the history that will be pushed and that hosted CI will build. The local history cannot be pushed: its base holds sixteen unpublished coordination commits. Session 1 asked on 2026-12-21 that the validated commit be exactly the one that is pushed, so the candidate is completed first (handoffs, link corrections, the publication record) and its tip is then the commit to validate. The candidate and the local history carry byte-identical 2A files (`native/evidence-integrity`, `packages/contracts/schemas/evidence`, `packages/contracts/fixtures/evidence`, the contract tests, ADR-0024 to ADR-0026, `docs/evidence/phase-2a`). They differ only where the two bases differ, in four files that are not 2A's: three sensor documents and a comment change in `native/forge-sensor/include/agentforge/sensor/config.hpp`. The evidence targets include no sensor header.
 
 Check it yourself before the run:
 
