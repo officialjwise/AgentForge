@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -16,7 +17,9 @@
 // NOLINTNEXTLINE(readability-identifier-naming): defined by the linked harness.
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size);
 
-int main(int argc, char** argv) {
+namespace {
+
+int replay(int argc, char** argv) {
   constexpr std::uintmax_t kMaxInputBytes = std::uintmax_t{2} * 1024 * 1024;
   if (argc != 2) {
     std::cerr << "usage: corpus_replay <corpus-directory>\n";
@@ -55,4 +58,17 @@ int main(int argc, char** argv) {
   }
   std::cout << "replayed " << files.size() << " inputs from " << directory.filename() << '\n';
   return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    return replay(argc, argv);
+  } catch (const std::exception& error) {
+    std::cerr << "corpus_replay: " << error.what() << '\n';
+  } catch (...) {
+    std::cerr << "corpus_replay: unknown exception\n";
+  }
+  return 2;
 }

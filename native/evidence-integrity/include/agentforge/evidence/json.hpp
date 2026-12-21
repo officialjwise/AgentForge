@@ -98,6 +98,9 @@ struct JsonMember {
   friend bool operator==(const JsonMember&, const JsonMember&) = default;
 };
 
+// Defaulted outside the class, so not implicitly inline: without `inline` every translation unit
+// would define the constructor (clang-tidy 18 reports the specifier as redundant regardless).
+// NOLINTNEXTLINE(readability-redundant-inline-specifier)
 inline JsonValue::JsonValue() noexcept = default;
 inline JsonValue::JsonValue(std::nullptr_t) noexcept {}
 inline JsonValue::JsonValue(bool value) noexcept : storage_(value) {}

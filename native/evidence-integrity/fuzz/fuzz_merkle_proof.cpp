@@ -18,6 +18,7 @@ namespace {
 const std::vector<agentforge::evidence::Sha256Digest>& leaves() {
   static const auto hashes = [] {
     std::vector<agentforge::evidence::Sha256Digest> out;
+    out.reserve(8);
     for (int index = 0; index < 8; ++index) {
       out.push_back(agentforge::evidence::tagged_hash(agentforge::evidence::HashTag::raw_object,
                                                       "fuzz-leaf-" + std::to_string(index))

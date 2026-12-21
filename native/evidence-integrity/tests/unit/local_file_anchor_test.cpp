@@ -43,7 +43,9 @@ class LocalFileAnchorTest : public ::testing::Test {
     return sign_checkpoint(std::move(c), key).value();
   }
 
-  fs::path root_;
+  // Shared with the TEST_F bodies, which GoogleTest derives from this fixture.
+  fs::path root_;  // NOLINT(cppcoreguidelines-non-private-member-variables-in-classes)
+  // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes)
   testing::FixedClock clock_{testing::utc("2026-06-01T00:00:00Z")};
 };
 

@@ -1,5 +1,6 @@
 #include "agentforge/evidence/source_record.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -14,13 +15,12 @@
 namespace agentforge::evidence {
 namespace {
 
+constexpr bool is_lower_hex_digit(char c) noexcept {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+}
+
 bool is_lower_hex(std::string_view text) noexcept {
-  for (const char c : text) {
-    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
-      return false;
-    }
-  }
-  return true;
+  return std::ranges::all_of(text, is_lower_hex_digit);
 }
 
 bool is_boot_id(std::string_view text) noexcept {
@@ -30,11 +30,8 @@ bool is_boot_id(std::string_view text) noexcept {
   }
   for (std::size_t index = 0; index < text.size(); ++index) {
     const char c = text[index];
-    if (index == 8 || index == 13 || index == 18 || index == 23) {
-      if (c != '-') {
-        return false;
-      }
-    } else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+    const bool dash = index == 8 || index == 13 || index == 18 || index == 23;
+    if (dash ? c != '-' : !is_lower_hex_digit(c)) {
       return false;
     }
   }
@@ -91,39 +88,31 @@ bool is_valid_event_type(std::string_view text) noexcept {
     return false;
   }
   std::size_t parts = 0;
-  std::size_t start = 0;
-  while (start <= text.size()) {
-    const std::size_t dot = text.find('.', start);
-    const std::string_view part =
-        text.substr(start, dot == std::string_view::npos ? std::string_view::npos : dot - start);
-    if (!detail::is_snake_name(part)) {
+  std::string_view rest = text;
+  while (true) {
+    const std::size_t dot = rest.find('.');
+    const bool last = dot == std::string_view::npos;
+    if (!detail::is_snake_name(last ? rest : std::string_view(rest.data(), dot))) {
       return false;
     }
     ++parts;
-    if (dot == std::string_view::npos) {
-      break;
+    if (last) {
+      return parts >= 2;
     }
-    start = dot + 1;
+    rest.remove_prefix(dot + 1);
   }
-  return parts >= 2;
 }
 
 bool contains_tenant_field(const JsonValue& value) noexcept {
   if (const auto* object = value.if_object(); object != nullptr) {
-    for (const auto& member : *object) {
-      if (member.name == "tenant_id" || member.name == "tenant" ||
-          contains_tenant_field(member.value)) {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::any_of(*object, [](const JsonMember& member) {
+      return member.name == "tenant_id" || member.name == "tenant" ||
+             contains_tenant_field(member.value);
+    });
   }
   if (const auto* array = value.if_array(); array != nullptr) {
-    for (const auto& item : *array) {
-      if (contains_tenant_field(item)) {
-        return true;
-      }
-    }
+    return std::ranges::any_of(*array,
+                               [](const JsonValue& item) { return contains_tenant_field(item); });
   }
   return false;
 }

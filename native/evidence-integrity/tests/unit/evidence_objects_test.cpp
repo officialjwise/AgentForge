@@ -285,6 +285,7 @@ TEST(Batch, RecordInclusionIsBoundToTheSignedRecordCount) {
   const auto records = test::make_chain("sensor-1", 1, 7);
   const auto batch = test::signed_batch(records, kKey, 1);
   std::vector<Sha256Digest> hashes;
+  hashes.reserve(records.size());
   for (const auto& record : records) {
     hashes.push_back(source_record_hash(record).value());
   }

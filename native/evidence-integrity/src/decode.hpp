@@ -5,6 +5,7 @@
 // only checks the member's type. Errors are invalid_record with "<context>.<member>" and never
 // echo values.
 
+#include <algorithm>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -22,11 +23,11 @@ namespace agentforge::evidence::detail {
 class ObjectReader {
  public:
   ObjectReader(const JsonValue& value, std::string context)
-      : value_(value), context_(std::move(context)) {}
+      : value_(&value), context_(std::move(context)) {}
 
   /// The value is an object with exactly these member names.
   [[nodiscard]] Result<void> expect_members(std::initializer_list<std::string_view> names) const {
-    const auto* object = value_.if_object();
+    const auto* object = value_->if_object();
     if (object == nullptr) {
       return Result<void>::failure(Error{ErrorCode::invalid_record, context_ + ": not an object"});
     }
@@ -41,7 +42,7 @@ class ObjectReader {
       }
     }
     for (const auto name : names) {
-      if (value_.find(name) == nullptr) {
+      if (value_->find(name) == nullptr) {
         return Result<void>::failure(
             Error{ErrorCode::invalid_record, context_ + "." + std::string(name) + ": missing"});
       }
@@ -50,7 +51,7 @@ class ObjectReader {
   }
 
   [[nodiscard]] const JsonValue& member(std::string_view name) const {
-    const auto* found = value_.find(name);
+    const auto* found = value_->find(name);
     static const JsonValue kNull;
     return found != nullptr ? *found : kNull;
   }
@@ -177,7 +178,7 @@ class ObjectReader {
   [[nodiscard]] const std::string& context() const noexcept { return context_; }
 
  private:
-  const JsonValue& value_;
+  const JsonValue* value_;  // not owned; the reader is a short-lived view of the value
   std::string context_;
 };
 
@@ -186,14 +187,10 @@ class ObjectReader {
   if (text.empty() || text.size() > 128) {
     return false;
   }
-  for (const char c : text) {
-    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-                    c == '.' || c == '_' || c == ':' || c == '-';
-    if (!ok) {
-      return false;
-    }
-  }
-  return true;
+  return std::ranges::all_of(text, [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' ||
+           c == '_' || c == ':' || c == '-';
+  });
 }
 
 /// A snake_case name: [a-z][a-z0-9_]{0,63}.
@@ -201,12 +198,8 @@ class ObjectReader {
   if (text.empty() || text.size() > 64 || text.front() < 'a' || text.front() > 'z') {
     return false;
   }
-  for (const char c : text) {
-    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
-      return false;
-    }
-  }
-  return true;
+  return std::ranges::all_of(
+      text, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
 }
 
 [[nodiscard]] inline JsonValue nullable(const std::optional<std::string>& value) {

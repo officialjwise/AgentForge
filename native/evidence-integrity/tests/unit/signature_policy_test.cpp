@@ -162,7 +162,8 @@ class PolicyTest : public ::testing::Test {
  protected:
   static constexpr std::string_view kCanonical = R"({"object":"signed"})";
 
-  SignatureValue sign(std::string_view label, SignatureTag tag = SignatureTag::batch_manifest) {
+  static SignatureValue sign(std::string_view label,
+                             SignatureTag tag = SignatureTag::batch_manifest) {
     const auto key = testing::test_key(label);
     SignatureValue out;
     out.key_id = derive_key_id(kAlgEd25519, key.public_key().value()).value();
@@ -171,9 +172,9 @@ class PolicyTest : public ::testing::Test {
     return out;
   }
 
-  VerificationItem check(const VerificationPolicy& policy, const KeyRegistry& trust,
-                         const SignatureValue& signature, const SignatureContext& context,
-                         KeyPurpose purpose = KeyPurpose::batch_signing) {
+  static VerificationItem check(const VerificationPolicy& policy, const KeyRegistry& trust,
+                                const SignatureValue& signature, const SignatureContext& context,
+                                KeyPurpose purpose = KeyPurpose::batch_signing) {
     auto item = verify_signature(policy, trust, signature, purpose, SignatureTag::batch_manifest,
                                  kCanonical, context, "subject");
     EXPECT_TRUE(item.has_value());

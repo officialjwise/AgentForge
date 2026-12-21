@@ -20,12 +20,10 @@ JsonValue JsonValue::object(std::initializer_list<std::pair<std::string_view, Js
   for (const auto& [name, value] : members) {
     object.push_back(JsonMember{std::string(name), value});
   }
-  return JsonValue(std::move(object));
+  return {std::move(object)};
 }
 
-JsonValue JsonValue::array(std::initializer_list<JsonValue> items) {
-  return JsonValue(JsonArray(items));
-}
+JsonValue JsonValue::array(std::initializer_list<JsonValue> items) { return {JsonArray(items)}; }
 
 const JsonValue* JsonValue::find(std::string_view name) const noexcept {
   const auto* object = if_object();

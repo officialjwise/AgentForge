@@ -154,15 +154,96 @@ Result<SignedCheckpoint> decode_signed_checkpoint(const JsonValue& value) {
       SignedCheckpoint{std::move(checkpoint).value(), std::move(signature).value()});
 }
 
+namespace {
+
+struct CheckpointEntry {
+  const Checkpoint* checkpoint;
+  Sha256Digest hash;
+};
+
+// The signature item of one checkpoint.
+Result<VerificationItem> checkpoint_signature_item(const SignedCheckpoint& signed_checkpoint,
+                                                   std::string_view canonical,
+                                                   const std::string& subject,
+                                                   const VerificationPolicy& policy,
+                                                   const KeyRegistry& trust,
+                                                   const SignatureContext& context) {
+  const Checkpoint& c = signed_checkpoint.checkpoint;
+  if (signed_checkpoint.signature.key_id != c.key_id || signed_checkpoint.signature.alg != c.alg) {
+    return Result<VerificationItem>::success(
+        VerificationItem{subject, "signature", Status::failed, ReasonCode::field_mismatch,
+                         "signature key_id or alg differs from the checkpoint's"});
+  }
+  return verify_signature(policy, trust, signed_checkpoint.signature,
+                          KeyPurpose::checkpoint_signing, SignatureTag::checkpoint, canonical,
+                          context, subject);
+}
+
+// The link of a checkpoint to the previous distinct position of its ledger (nullptr: none).
+VerificationItem checkpoint_link_item(const std::string& subject, const Checkpoint& c,
+                                      const CheckpointEntry* previous,
+                                      const std::set<Sha256Digest>& supplied) {
+  const auto item = [&](Status status, ReasonCode reason, const char* detail) {
+    return VerificationItem{subject, "checkpoint_chain", status, reason, detail};
+  };
+  constexpr const char* kNotSupplied = "the previous checkpoint is not among those supplied";
+  if (previous == nullptr) {
+    return c.prev_checkpoint_hash.has_value()
+               ? item(Status::unverifiable, ReasonCode::checkpoint_inconsistent, kNotSupplied)
+               : item(Status::verified, ReasonCode::checkpoint_consistent,
+                      "first checkpoint of the ledger");
+  }
+  if (!c.prev_checkpoint_hash.has_value()) {
+    return item(Status::failed, ReasonCode::checkpoint_inconsistent,
+                "a later checkpoint without prev_checkpoint_hash");
+  }
+  if (*c.prev_checkpoint_hash == previous->hash) {
+    return item(Status::verified, ReasonCode::checkpoint_consistent, "");
+  }
+  // Naming another supplied checkpoint is a fork; naming one not supplied may be a checkpoint
+  // that was left out.
+  return supplied.contains(*c.prev_checkpoint_hash)
+             ? item(Status::failed, ReasonCode::checkpoint_inconsistent,
+                    "prev_checkpoint_hash names a checkpoint other than the previous one")
+             : item(Status::unverifiable, ReasonCode::checkpoint_inconsistent, kNotSupplied);
+}
+
+void verify_ledger(std::vector<CheckpointEntry>& entries, std::vector<VerificationItem>& items) {
+  std::sort(entries.begin(), entries.end(),
+            [](const CheckpointEntry& left, const CheckpointEntry& right) {
+              return std::tie(left.checkpoint->position, left.hash) <
+                     std::tie(right.checkpoint->position, right.hash);
+            });
+  std::set<Sha256Digest> supplied;
+  for (const auto& entry : entries) {
+    supplied.insert(entry.hash);
+  }
+  const CheckpointEntry* previous = nullptr;
+  for (const auto& entry : entries) {
+    const Checkpoint& c = *entry.checkpoint;
+    const std::string subject = "checkpoint:" + entry.hash.to_string();
+    if (previous != nullptr && previous->checkpoint->position == c.position) {
+      items.push_back(previous->hash != entry.hash
+                          ? VerificationItem{subject, "checkpoint_chain", Status::failed,
+                                             ReasonCode::checkpoint_inconsistent,
+                                             "two different checkpoints at one position"}
+                          : VerificationItem{subject, "checkpoint_chain", Status::warning,
+                                             ReasonCode::duplicate,
+                                             "the same checkpoint more than once"});
+      continue;
+    }
+    items.push_back(checkpoint_link_item(subject, c, previous, supplied));
+    previous = &entry;
+  }
+}
+
+}  // namespace
+
 Result<std::vector<VerificationItem>> verify_checkpoints(
     std::span<const SignedCheckpoint> checkpoints, const VerificationPolicy& policy,
     const KeyRegistry& trust, const SignatureContext& context) {
-  struct Entry {
-    const Checkpoint* checkpoint;
-    Sha256Digest hash;
-  };
   std::vector<VerificationItem> items;
-  std::map<std::string, std::vector<Entry>> ledgers;
+  std::map<std::string, std::vector<CheckpointEntry>> ledgers;
   for (const auto& signed_checkpoint : checkpoints) {
     const Checkpoint& c = signed_checkpoint.checkpoint;
     auto canonical = canonical_checkpoint(c);
@@ -174,78 +255,16 @@ Result<std::vector<VerificationItem>> verify_checkpoints(
       return Result<std::vector<VerificationItem>>::failure(std::move(digest).error());
     }
     const std::string subject = "checkpoint:" + digest.value().to_string();
-    if (signed_checkpoint.signature.key_id != c.key_id ||
-        signed_checkpoint.signature.alg != c.alg) {
-      items.push_back(VerificationItem{subject, "signature", Status::failed,
-                                       ReasonCode::field_mismatch,
-                                       "signature key_id or alg differs from the checkpoint's"});
-    } else {
-      auto signature = verify_signature(policy, trust, signed_checkpoint.signature,
-                                        KeyPurpose::checkpoint_signing, SignatureTag::checkpoint,
-                                        canonical.value(), context, subject);
-      if (!signature) {
-        return Result<std::vector<VerificationItem>>::failure(std::move(signature).error());
-      }
-      items.push_back(std::move(signature).value());
+    auto signature = checkpoint_signature_item(signed_checkpoint, canonical.value(), subject,
+                                               policy, trust, context);
+    if (!signature) {
+      return Result<std::vector<VerificationItem>>::failure(std::move(signature).error());
     }
-    ledgers[c.ledger_id].push_back(Entry{&c, digest.value()});
+    items.push_back(std::move(signature).value());
+    ledgers[c.ledger_id].push_back(CheckpointEntry{&c, digest.value()});
   }
   for (auto& [ledger, entries] : ledgers) {
-    std::sort(entries.begin(), entries.end(), [](const Entry& left, const Entry& right) {
-      return std::tie(left.checkpoint->position, left.hash) <
-             std::tie(right.checkpoint->position, right.hash);
-    });
-    std::set<Sha256Digest> supplied;
-    for (const auto& entry : entries) {
-      supplied.insert(entry.hash);
-    }
-    const Entry* previous = nullptr;
-    for (const auto& entry : entries) {
-      const Checkpoint& c = *entry.checkpoint;
-      const std::string subject = "checkpoint:" + entry.hash.to_string();
-      if (previous != nullptr && previous->checkpoint->position == c.position) {
-        if (previous->hash != entry.hash) {
-          items.push_back(VerificationItem{subject, "checkpoint_chain", Status::failed,
-                                           ReasonCode::checkpoint_inconsistent,
-                                           "two different checkpoints at one position"});
-        } else {
-          items.push_back(VerificationItem{subject, "checkpoint_chain", Status::warning,
-                                           ReasonCode::duplicate,
-                                           "the same checkpoint more than once"});
-        }
-        continue;
-      }
-      if (previous == nullptr) {
-        items.push_back(
-            c.prev_checkpoint_hash.has_value()
-                ? VerificationItem{subject, "checkpoint_chain", Status::unverifiable,
-                                   ReasonCode::checkpoint_inconsistent,
-                                   "the previous checkpoint is not among those supplied"}
-                : VerificationItem{subject, "checkpoint_chain", Status::verified,
-                                   ReasonCode::checkpoint_consistent,
-                                   "first checkpoint of the ledger"});
-      } else if (!c.prev_checkpoint_hash.has_value()) {
-        items.push_back(VerificationItem{subject, "checkpoint_chain", Status::failed,
-                                         ReasonCode::checkpoint_inconsistent,
-                                         "a later checkpoint without prev_checkpoint_hash"});
-      } else if (*c.prev_checkpoint_hash != previous->hash) {
-        // Naming another supplied checkpoint is a fork; naming one not supplied may be a checkpoint
-        // that was left out.
-        items.push_back(
-            supplied.count(*c.prev_checkpoint_hash) > 0
-                ? VerificationItem{subject, "checkpoint_chain", Status::failed,
-                                   ReasonCode::checkpoint_inconsistent,
-                                   "prev_checkpoint_hash names a checkpoint other than the "
-                                   "previous one"}
-                : VerificationItem{subject, "checkpoint_chain", Status::unverifiable,
-                                   ReasonCode::checkpoint_inconsistent,
-                                   "the previous checkpoint is not among those supplied"});
-      } else {
-        items.push_back(VerificationItem{subject, "checkpoint_chain", Status::verified,
-                                         ReasonCode::checkpoint_consistent, ""});
-      }
-      previous = &entry;
-    }
+    verify_ledger(entries, items);
   }
   return Result<std::vector<VerificationItem>>::success(std::move(items));
 }

@@ -3,6 +3,7 @@
 // Shared helpers for the evidence-integrity tests: synthetic sensor events, record chains, signed
 // manifests and a trust set built from public test keys. All data is synthetic.
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -109,12 +110,9 @@ inline SignedManifest signed_batch(std::span<const SourceRecord> records,
 
 inline bool has_item(const std::vector<VerificationItem>& items, VerificationStatus status,
                      ReasonCode reason) {
-  for (const auto& item : items) {
-    if (item.status == status && item.reason == reason) {
-      return true;
-    }
-  }
-  return false;
+  return std::ranges::any_of(items, [&](const VerificationItem& item) {
+    return item.status == status && item.reason == reason;
+  });
 }
 
 inline std::string dump(const std::vector<VerificationItem>& items) {

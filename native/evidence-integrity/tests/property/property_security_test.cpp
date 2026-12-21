@@ -34,20 +34,20 @@ JsonValue random_value(std::mt19937& random, std::size_t depth) {
       "quote\"", "back\\slash", "\x01\x1f", "\xe2\x82\xac"};
   switch (kind(random)) {
     case 0:
-      return JsonValue();
+      return {};
     case 1:
-      return JsonValue(random() % 2 == 0);
+      return {random() % 2 == 0};
     case 2:
-      return JsonValue(number(random));
+      return {number(random)};
     case 3:
-      return JsonValue(texts[random() % texts.size()] + std::to_string(random() % 100));
+      return {texts[random() % texts.size()] + std::to_string(random() % 100)};
     case 4: {
       JsonArray items;
       const auto count = random() % 5;
       for (std::uint32_t index = 0; index < count; ++index) {
         items.push_back(random_value(random, depth + 1));
       }
-      return JsonValue(std::move(items));
+      return {std::move(items)};
     }
     default: {
       JsonObject members;
@@ -59,7 +59,7 @@ JsonValue random_value(std::mt19937& random, std::size_t depth) {
           members.push_back(JsonMember{name, random_value(random, depth + 1)});
         }
       }
-      return JsonValue(std::move(members));
+      return {std::move(members)};
     }
   }
 }
@@ -72,20 +72,20 @@ JsonValue permuted(const JsonValue& value, std::mt19937& random) {
       members.push_back(JsonMember{member.name, permuted(member.value, random)});
     }
     std::shuffle(members.begin(), members.end(), random);
-    return JsonValue(std::move(members));
+    return {std::move(members)};
   }
   if (const auto* array = value.if_array(); array != nullptr) {
     JsonArray items;
     for (const auto& item : *array) {
       items.push_back(permuted(item, random));
     }
-    return JsonValue(std::move(items));
+    return {std::move(items)};
   }
   return value;
 }
 
 TEST(Property, CanonicalizationIsIdempotentAndMemberOrderIndependent) {
-  std::mt19937 random(kSeed);
+  std::mt19937 random(kSeed);  // NOLINT(cert-msc32-c,cert-msc51-cpp): fixed, recorded seed
   RecordProperty("seed", static_cast<int>(kSeed));
   std::printf("property seed %u\n", kSeed);  // NOLINT(cppcoreguidelines-pro-type-vararg)
   for (int round = 0; round < 500; ++round) {
@@ -100,7 +100,7 @@ TEST(Property, CanonicalizationIsIdempotentAndMemberOrderIndependent) {
 }
 
 TEST(Property, MerkleProofsVerifyForRandomSizesUpTo4096) {
-  std::mt19937 random(kSeed);
+  std::mt19937 random(kSeed);  // NOLINT(cert-msc32-c,cert-msc51-cpp): fixed, recorded seed
   RecordProperty("seed", static_cast<int>(kSeed));
   std::printf("property seed %u\n", kSeed);  // NOLINT(cppcoreguidelines-pro-type-vararg)
   std::uniform_int_distribution<std::uint64_t> sizes(1, 4096);

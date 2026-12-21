@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -183,7 +184,7 @@ SourceRecord record_from_sensor(const JsonValue& event, std::string event_type,
       must(parse_decimal_u64(string_of(event, "sequence")), "sequence");
   record.ordering.boot_id = string_of(event, "boot_id");
   record.salt = must(generate_salt(random), "salt");
-  record.predecessor_hash = std::move(predecessor);
+  record.predecessor_hash = predecessor;
   record.event_type = std::move(event_type);
   record.event = event;
   must(source_record_hash(record), "golden record");
@@ -480,7 +481,7 @@ SignedCheckpoint golden_checkpoint(std::uint64_t position, std::optional<Sha256D
   checkpoint.ledger_id = "ledger-golden";
   checkpoint.position = position;
   checkpoint.head_hash = must(tagged_hash(HashTag::ledger_entry, head), "head");
-  checkpoint.prev_checkpoint_hash = std::move(previous);
+  checkpoint.prev_checkpoint_hash = previous;
   checkpoint.created_utc_claimed = "2026-01-01T00:10:00Z";
   checkpoint.key_id = key_id_of(kVaultKey);
   checkpoint.alg = std::string(kAlgEd25519);
@@ -864,7 +865,8 @@ JsonValue envelope_for(const SourceRecord& record, const std::string& evidence_i
       {"collector_binary_digest", nullptr},
       {"event_type", record.event_type},
       {"source_sequence", to_decimal(record.ordering.source_sequence)},
-      {"boot_id", *record.ordering.boot_id},
+      {"boot_id",
+       record.ordering.boot_id.has_value() ? JsonValue(*record.ordering.boot_id) : JsonValue()},
       {"stream_epoch", to_decimal(record.ordering.stream_epoch)},
       {"predecessor_hash", record.predecessor_hash.has_value()
                                ? JsonValue(record.predecessor_hash->to_string())
@@ -1021,22 +1023,26 @@ void corpus_files(Files& corpus, const std::vector<std::string>& json_inputs,
 
 // ---- Write and check --------------------------------------------------------------------------
 
-int write_or_check(bool write, const fs::path& root, const Files& files) {
-  std::set<std::string> expected;
+// Writes every file; 2 when one cannot be written.
+int write_files(const fs::path& root, const Files& files) {
+  for (const auto& [path, bytes] : files.all()) {
+    const fs::path target = root / path;
+    fs::create_directories(target.parent_path());
+    std::ofstream out(target, std::ios::binary | std::ios::trunc);
+    out << bytes;
+    if (!out) {
+      std::cerr << "evidence_vectors: cannot write " << target << '\n';
+      return 2;
+    }
+  }
+  return 0;
+}
+
+// 1 when a file is missing or differs.
+int check_files(const fs::path& root, const Files& files) {
   int drift = 0;
   for (const auto& [path, bytes] : files.all()) {
-    expected.insert(path);
     const fs::path target = root / path;
-    if (write) {
-      fs::create_directories(target.parent_path());
-      std::ofstream out(target, std::ios::binary | std::ios::trunc);
-      out << bytes;
-      if (!out) {
-        std::cerr << "evidence_vectors: cannot write " << target << '\n';
-        return 2;
-      }
-      continue;
-    }
     std::error_code error;
     if (!fs::is_regular_file(target, error)) {
       std::cerr << "missing: " << path << '\n';
@@ -1046,32 +1052,52 @@ int write_or_check(bool write, const fs::path& root, const Files& files) {
       drift = 1;
     }
   }
+  return drift;
+}
+
+// Files under root that the generator does not produce: removed when writing, reported (1) when
+// checking. The hand-written attribute files and README are kept.
+int sweep_unexpected(bool write, const fs::path& root, const Files& files) {
+  std::set<std::string> expected;
+  for (const auto& [path, bytes] : files.all()) {
+    expected.insert(path);
+  }
+  int drift = 0;
   std::error_code error;
-  if (fs::is_directory(root, error)) {
-    for (const auto& entry : fs::recursive_directory_iterator(root)) {
-      if (!entry.is_regular_file()) {
-        continue;
-      }
-      const std::string relative = fs::relative(entry.path(), root).generic_string();
-      if (relative == ".gitattributes" || relative == ".editorconfig" || relative == "README.md") {
-        continue;  // hand-written, not generated
-      }
-      if (expected.count(relative) == 0) {
-        if (write) {
-          fs::remove(entry.path());
-        } else {
-          std::cerr << "unexpected: " << relative << '\n';
-          drift = 1;
-        }
-      }
+  if (!fs::is_directory(root, error)) {
+    return drift;
+  }
+  for (const auto& entry : fs::recursive_directory_iterator(root)) {
+    if (!entry.is_regular_file()) {
+      continue;
+    }
+    const std::string relative = fs::relative(entry.path(), root).generic_string();
+    if (relative == ".gitattributes" || relative == ".editorconfig" || relative == "README.md" ||
+        expected.contains(relative)) {
+      continue;
+    }
+    if (write) {
+      fs::remove(entry.path());
+    } else {
+      std::cerr << "unexpected: " << relative << '\n';
+      drift = 1;
     }
   }
   return drift;
 }
 
+int write_or_check(bool write, const fs::path& root, const Files& files) {
+  const int status = write ? write_files(root, files) : check_files(root, files);
+  if (status == 2) {
+    return status;
+  }
+  const int unexpected = sweep_unexpected(write, root, files);
+  return status != 0 ? status : unexpected;
+}
+
 }  // namespace
 
-int main(int argc, char** argv) {
+int run(int argc, char** argv) {
   const std::vector<std::string> args(
       argv + 1, argv + argc);  // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
   if (args.size() != 3 || (args[0] != "--write" && args[0] != "--check")) {
@@ -1109,4 +1135,15 @@ int main(int argc, char** argv) {
   std::cout << "evidence_vectors: " << fixtures.all().size() << " fixture files and "
             << corpus.all().size() << " corpus files " << (write ? "written" : "match") << '\n';
   return 0;
+}
+
+int main(int argc, char** argv) {
+  try {
+    return run(argc, argv);
+  } catch (const std::exception& error) {
+    std::cerr << "evidence_vectors: " << error.what() << '\n';
+  } catch (...) {
+    std::cerr << "evidence_vectors: unknown exception\n";
+  }
+  return 2;
 }

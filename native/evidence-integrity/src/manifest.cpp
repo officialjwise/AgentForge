@@ -1,5 +1,6 @@
 #include "agentforge/evidence/manifest.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -22,14 +23,30 @@ bool is_version_text(std::string_view text) noexcept {
   if (text.empty() || text.size() > 128) {
     return false;
   }
-  for (const char c : text) {
-    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-                    c == '.' || c == '_' || c == ':' || c == '-' || c == '+';
-    if (!ok) {
-      return false;
-    }
+  return std::ranges::all_of(text, [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' ||
+           c == '_' || c == ':' || c == '-' || c == '+';
+  });
+}
+
+// The previous_epoch rules: nullptr when they hold, otherwise the error detail.
+const char* epoch_link_problem(const BatchManifest& m) {
+  if (m.prev_manifest_hash.has_value()) {
+    return m.previous_epoch.has_value() || m.previous_epoch_reason.has_value()
+               ? "batch_manifest: only the first manifest of an epoch carries previous_epoch"
+               : nullptr;
   }
-  return true;
+  const bool linked = m.previous_epoch.has_value() && !m.previous_epoch_reason.has_value();
+  const bool unlinked = !m.previous_epoch.has_value() && m.previous_epoch_reason.has_value() &&
+                        (*m.previous_epoch_reason == kFirstEpochOfSource ||
+                         *m.previous_epoch_reason == kSourceStateLost);
+  if (!linked && !unlinked) {
+    return "batch_manifest: the first manifest of an epoch needs previous_epoch or a reason";
+  }
+  if (linked && m.previous_epoch->stream_epoch >= m.stream_epoch) {
+    return "batch_manifest.previous_epoch: not an earlier epoch";
+  }
+  return nullptr;
 }
 
 Result<void> check_manifest(const BatchManifest& m) {
@@ -55,20 +72,8 @@ Result<void> check_manifest(const BatchManifest& m) {
   if (m.loss_marker_count < 0 || m.loss_marker_count > m.record_count) {
     return bad("batch_manifest.loss_marker_count: outside 0 and record_count");
   }
-  const bool first_of_epoch = !m.prev_manifest_hash.has_value();
-  if (first_of_epoch) {
-    const bool linked = m.previous_epoch.has_value() && !m.previous_epoch_reason.has_value();
-    const bool unlinked = !m.previous_epoch.has_value() && m.previous_epoch_reason.has_value() &&
-                          (*m.previous_epoch_reason == kFirstEpochOfSource ||
-                           *m.previous_epoch_reason == kSourceStateLost);
-    if (!linked && !unlinked) {
-      return bad("batch_manifest: the first manifest of an epoch needs previous_epoch or a reason");
-    }
-    if (linked && m.previous_epoch->stream_epoch >= m.stream_epoch) {
-      return bad("batch_manifest.previous_epoch: not an earlier epoch");
-    }
-  } else if (m.previous_epoch.has_value() || m.previous_epoch_reason.has_value()) {
-    return bad("batch_manifest: only the first manifest of an epoch carries previous_epoch");
+  if (const char* problem = epoch_link_problem(m); problem != nullptr) {
+    return bad(problem);
   }
   if (m.created_utc_claimed.has_value() && !parse_utc(*m.created_utc_claimed)) {
     return bad("batch_manifest.created_utc_claimed: not RFC 3339 UTC");
@@ -86,6 +91,40 @@ Result<void> check_manifest(const BatchManifest& m) {
 VerificationItem batch_item(const std::string& subject, std::string check,
                             VerificationStatus status, ReasonCode reason, std::string detail) {
   return VerificationItem{subject, std::move(check), status, reason, std::move(detail)};
+}
+
+// The manifest fields that follow from the records: the detail of the mismatch found, or nullopt.
+// Within the records the last mismatch is reported; the manifest-wide fields are checked only when
+// the records agree with each other.
+std::optional<std::string> batch_field_mismatch(const BatchManifest& m,
+                                                std::span<const SourceRecord> records,
+                                                const std::vector<Sha256Digest>& hashes) {
+  std::optional<std::string> mismatch;
+  for (std::size_t index = 0; index < records.size(); ++index) {
+    const SourceOrdering& ordering = records[index].ordering;
+    if (ordering.source_id != m.source_id || ordering.stream_epoch != m.stream_epoch ||
+        ordering.boot_id != m.boot_id) {
+      mismatch = "record " + std::to_string(index) + " belongs to another stream or boot";
+    }
+    if (index > 0 && ordering.source_sequence <= records[index - 1].ordering.source_sequence) {
+      mismatch = "record sequences do not increase";
+    }
+  }
+  if (mismatch.has_value()) {
+    return mismatch;
+  }
+  if (static_cast<std::int64_t>(records.size()) != m.record_count) {
+    return "record_count differs from the records supplied";
+  }
+  if (records.front().ordering.source_sequence != m.first_sequence ||
+      records.back().ordering.source_sequence != m.last_sequence) {
+    return "first_sequence or last_sequence differs";
+  }
+  if (records.front().predecessor_hash != m.first_predecessor_hash ||
+      hashes.back() != m.last_record_hash) {
+    return "first_predecessor_hash or last_record_hash differs";
+  }
+  return std::nullopt;
 }
 
 }  // namespace
@@ -397,11 +436,8 @@ Result<std::vector<VerificationItem>> verify_batch(const SignedManifest& signed_
   }
   std::vector<Sha256Digest> hashes;
   hashes.reserve(records.size());
-  bool fields_ok = true;
-  std::string mismatch;
   for (std::size_t index = 0; index < records.size(); ++index) {
-    const SourceRecord& record = records[index];
-    auto record_digest = source_record_hash(record);
+    auto record_digest = source_record_hash(records[index]);
     if (!record_digest) {
       items.push_back(
           batch_item(subject, "batch_records", Status::failed, ReasonCode::malformed,
@@ -409,35 +445,12 @@ Result<std::vector<VerificationItem>> verify_batch(const SignedManifest& signed_
       return Result<std::vector<VerificationItem>>::success(std::move(items));
     }
     hashes.push_back(record_digest.value());
-    if (record.ordering.source_id != m.source_id ||
-        record.ordering.stream_epoch != m.stream_epoch || record.ordering.boot_id != m.boot_id) {
-      fields_ok = false;
-      mismatch = "record " + std::to_string(index) + " belongs to another stream or boot";
-    }
-    if (index > 0 &&
-        record.ordering.source_sequence <= records[index - 1].ordering.source_sequence) {
-      fields_ok = false;
-      mismatch = "record sequences do not increase";
-    }
   }
-  if (fields_ok && static_cast<std::int64_t>(records.size()) != m.record_count) {
-    fields_ok = false;
-    mismatch = "record_count differs from the records supplied";
-  }
-  if (fields_ok && (records.front().ordering.source_sequence != m.first_sequence ||
-                    records.back().ordering.source_sequence != m.last_sequence)) {
-    fields_ok = false;
-    mismatch = "first_sequence or last_sequence differs";
-  }
-  if (fields_ok && (records.front().predecessor_hash != m.first_predecessor_hash ||
-                    hashes.back() != m.last_record_hash)) {
-    fields_ok = false;
-    mismatch = "first_predecessor_hash or last_record_hash differs";
-  }
-  items.push_back(fields_ok ? batch_item(subject, "batch_fields", Status::verified,
-                                         ReasonCode::fields_match, "")
-                            : batch_item(subject, "batch_fields", Status::failed,
-                                         ReasonCode::field_mismatch, mismatch));
+  const auto mismatch = batch_field_mismatch(m, records, hashes);
+  items.push_back(mismatch.has_value() ? batch_item(subject, "batch_fields", Status::failed,
+                                                    ReasonCode::field_mismatch, *mismatch)
+                                       : batch_item(subject, "batch_fields", Status::verified,
+                                                    ReasonCode::fields_match, ""));
   auto root = merkle_root(hashes);
   if (!root) {
     return Result<std::vector<VerificationItem>>::failure(std::move(root).error());

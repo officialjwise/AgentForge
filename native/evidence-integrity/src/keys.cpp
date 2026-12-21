@@ -194,6 +194,47 @@ JsonValue key_record_to_json(const KeyRecord& record) {
   });
 }
 
+namespace {
+
+Result<std::optional<KeyRetirement>> decode_retirement(const JsonValue& value) {
+  using Out = Result<std::optional<KeyRetirement>>;
+  if (value.is_null()) {
+    return Out::success(std::nullopt);
+  }
+  const detail::ObjectReader retirement(value, "key_record.retirement");
+  if (auto ok = retirement.expect_members({"retired_at_utc", "accept_until_utc"}); !ok) {
+    return Out::failure(std::move(ok).error());
+  }
+  auto retired_at = retirement.time("retired_at_utc");
+  auto accept_until = retirement.time("accept_until_utc");
+  if (!retired_at || !accept_until) {
+    return Out::failure(Error{ErrorCode::invalid_record, "key_record.retirement: invalid time"});
+  }
+  return Out::success(KeyRetirement{retired_at.value(), accept_until.value()});
+}
+
+Result<std::optional<KeyRevocation>> decode_revocation(const JsonValue& value) {
+  using Out = Result<std::optional<KeyRevocation>>;
+  if (value.is_null()) {
+    return Out::success(std::nullopt);
+  }
+  const detail::ObjectReader revocation(value, "key_record.revocation");
+  if (auto ok = revocation.expect_members({"revoked_at_utc", "effective_from_utc", "reason"});
+      !ok) {
+    return Out::failure(std::move(ok).error());
+  }
+  auto revoked_at = revocation.time("revoked_at_utc");
+  auto effective_from = revocation.time("effective_from_utc");
+  auto reason = revocation.string("reason");
+  if (!revoked_at || !effective_from || !reason) {
+    return Out::failure(Error{ErrorCode::invalid_record, "key_record.revocation: invalid member"});
+  }
+  return Out::success(
+      KeyRevocation{revoked_at.value(), effective_from.value(), std::move(reason).value()});
+}
+
+}  // namespace
+
 Result<KeyRecord> decode_key_record(const JsonValue& value) {
   const detail::ObjectReader reader(value, "key_record");
   if (auto ok = reader.expect_members({"key_record_version", "key_id", "alg", "public_key",
@@ -245,33 +286,16 @@ Result<KeyRecord> decode_key_record(const JsonValue& value) {
   if (!public_key) {
     return Result<KeyRecord>::failure(std::move(public_key).error());
   }
-  if (!reader.member("retirement").is_null()) {
-    const detail::ObjectReader retirement(reader.member("retirement"), "key_record.retirement");
-    if (auto ok = retirement.expect_members({"retired_at_utc", "accept_until_utc"}); !ok) {
-      return Result<KeyRecord>::failure(std::move(ok).error());
-    }
-    auto retired_at = retirement.time("retired_at_utc");
-    auto accept_until = retirement.time("accept_until_utc");
-    if (!retired_at || !accept_until) {
-      return fail<KeyRecord>(ErrorCode::invalid_record, "key_record.retirement: invalid time");
-    }
-    record.retirement = KeyRetirement{retired_at.value(), accept_until.value()};
+  auto retirement = decode_retirement(reader.member("retirement"));
+  if (!retirement) {
+    return Result<KeyRecord>::failure(std::move(retirement).error());
   }
-  if (!reader.member("revocation").is_null()) {
-    const detail::ObjectReader revocation(reader.member("revocation"), "key_record.revocation");
-    if (auto ok = revocation.expect_members({"revoked_at_utc", "effective_from_utc", "reason"});
-        !ok) {
-      return Result<KeyRecord>::failure(std::move(ok).error());
-    }
-    auto revoked_at = revocation.time("revoked_at_utc");
-    auto effective_from = revocation.time("effective_from_utc");
-    auto reason = revocation.string("reason");
-    if (!revoked_at || !effective_from || !reason) {
-      return fail<KeyRecord>(ErrorCode::invalid_record, "key_record.revocation: invalid member");
-    }
-    record.revocation =
-        KeyRevocation{revoked_at.value(), effective_from.value(), std::move(reason).value()};
+  record.retirement = std::move(retirement).value();
+  auto revocation = decode_revocation(reader.member("revocation"));
+  if (!revocation) {
+    return Result<KeyRecord>::failure(std::move(revocation).error());
   }
+  record.revocation = std::move(revocation).value();
   record.key_id = std::move(key_id).value();
   record.alg = std::move(alg).value();
   record.public_key = public_key.value();
@@ -338,6 +362,112 @@ Result<SignatureValue> decode_signature(const JsonValue& value) {
       SignatureValue{std::move(key_id).value(), std::move(alg).value(), std::move(text).value()});
 }
 
+namespace {
+
+// The outcome of one signature check, before it becomes a verification item.
+struct Outcome {
+  VerificationStatus status;
+  ReasonCode reason;
+  std::string detail;
+};
+
+// Steps 3 to 5 of verify_signature: the key record's algorithm, purpose and test-only status.
+std::optional<Outcome> key_record_problem(const VerificationPolicy& policy, const KeyRecord& key,
+                                          const SignatureValue& signature, KeyPurpose purpose) {
+  using Status = VerificationStatus;
+  if (key.alg != signature.alg) {
+    return Outcome{Status::failed, ReasonCode::algorithm_mismatch,
+                   "signature alg differs from the key record"};
+  }
+  if (key.purpose != purpose) {
+    return Outcome{Status::failed, ReasonCode::key_purpose_mismatch,
+                   "key purpose " + std::string(to_string(key.purpose)) + ", required " +
+                       std::string(to_string(purpose))};
+  }
+  if (key.test_only && !policy.allow_test_keys) {
+    return Outcome{Status::failed, ReasonCode::test_key_rejected,
+                   "test_only key under a policy without test keys"};
+  }
+  return std::nullopt;
+}
+
+// Step 7 in submission mode: the key's status and validity at the verifier's trusted time.
+Outcome submission_outcome(const KeyRecord& key, UtcTime now) {
+  using Status = VerificationStatus;
+  if (key.revocation.has_value()) {
+    return {Status::failed, ReasonCode::key_revoked, "revoked keys accept no new submissions"};
+  }
+  if (now < key.valid_from_utc) {
+    return {Status::failed, ReasonCode::key_not_yet_valid, "before valid_from_utc"};
+  }
+  if (key.valid_until_utc.has_value() && now > *key.valid_until_utc) {
+    return {Status::failed, ReasonCode::key_expired, "after valid_until_utc"};
+  }
+  if (key.retirement.has_value()) {
+    if (now <= key.retirement->accept_until_utc) {
+      return {Status::verified, ReasonCode::key_retired_within_grace,
+              "retired key within accept_until_utc"};
+    }
+    return {Status::failed, ReasonCode::key_retired, "after accept_until_utc"};
+  }
+  return {Status::verified, ReasonCode::signature_valid, ""};
+}
+
+// Step 7 in historical mode: only a usable existence proof says when the object existed.
+Outcome historical_outcome(const VerificationPolicy& policy, const KeyRecord& key,
+                           const SignatureContext& context) {
+  using Status = VerificationStatus;
+  const bool usable = context.existence.has_value() &&
+                      (context.existence->independent || policy.allow_non_independent_anchors);
+  std::string anchor_note;
+  if (!context.existence.has_value()) {
+    anchor_note = "no anchored existence proof";
+  } else if (!usable) {
+    anchor_note = "the existence proof's anchor is not independent";
+  }
+  const auto anchored_before = [&](UtcTime limit) {
+    return usable && context.existence->anchored_utc < limit;
+  };
+  if (anchored_before(key.valid_from_utc)) {
+    return {Status::failed, ReasonCode::key_not_yet_valid, "anchored before valid_from_utc"};
+  }
+  if (key.revocation.has_value()) {
+    if (anchored_before(key.revocation->effective_from_utc)) {
+      return {Status::warning, ReasonCode::key_revoked_later,
+              "anchored before the revocation's effective_from_utc"};
+    }
+    return {Status::failed, ReasonCode::key_revoked,
+            anchor_note.empty() ? "not proven to predate effective_from_utc" : anchor_note};
+  }
+  // The latest time at which the object must provably have existed: valid_until_utc when the key
+  // may have expired (no trusted time, or a trusted time after it), accept_until_utc when the key
+  // is retired; the earlier of the two when both apply.
+  std::optional<UtcTime> deadline;
+  ReasonCode proven = ReasonCode::signature_valid;
+  if (key.valid_until_utc.has_value() && (!context.verification_time_utc.has_value() ||
+                                          *context.verification_time_utc > *key.valid_until_utc)) {
+    deadline = key.valid_until_utc;
+    proven = ReasonCode::key_expired_proven_before;
+  }
+  if (key.retirement.has_value() &&
+      (!deadline.has_value() || key.retirement->accept_until_utc < *deadline)) {
+    deadline = key.retirement->accept_until_utc;
+    proven = ReasonCode::key_retired_proven_before;
+  }
+  if (!deadline.has_value()) {
+    return {Status::verified, ReasonCode::signature_valid, ""};
+  }
+  if (usable && context.existence->anchored_utc <= *deadline) {
+    return {Status::verified, proven,
+            proven == ReasonCode::key_retired_proven_before ? "anchored before accept_until_utc"
+                                                            : "anchored before valid_until_utc"};
+  }
+  return {Status::unverifiable, ReasonCode::key_validity_unproven,
+          anchor_note.empty() ? "anchored after the key stopped being acceptable" : anchor_note};
+}
+
+}  // namespace
+
 Result<VerificationItem> verify_signature(const VerificationPolicy& policy,
                                           const KeyRegistry& trust, const SignatureValue& signature,
                                           KeyPurpose purpose, SignatureTag tag,
@@ -348,116 +478,44 @@ Result<VerificationItem> verify_signature(const VerificationPolicy& policy,
     return fail<VerificationItem>(ErrorCode::invalid_argument,
                                   "submission mode needs the verifier's trusted time");
   }
-  const auto done = [&](Status status, ReasonCode reason, std::string detail) {
+  const auto done = [&](Outcome outcome) {
     return Result<VerificationItem>::success(
-        item(std::move(subject), status, reason, std::move(detail)));
+        item(std::move(subject), outcome.status, outcome.reason, std::move(outcome.detail)));
   };
   // 1. Algorithm allowlist of policy v1. Unknown algorithms are rejected, never ignored.
   if (signature.alg != kAlgEd25519) {
-    return done(Status::failed, ReasonCode::algorithm_not_allowed, "policy v1 allows ed25519 only");
+    return done(
+        {Status::failed, ReasonCode::algorithm_not_allowed, "policy v1 allows ed25519 only"});
   }
   // 2. Trust set lookup. The evidence never vouches for its own key.
   const KeyRecord* key = trust.find(signature.key_id);
   if (key == nullptr) {
     return done(
-        policy.unknown_key == UnknownKeyOutcome::failed ? Status::failed : Status::unverifiable,
-        ReasonCode::key_untrusted, "key_id not in the supplied trust set");
+        {policy.unknown_key == UnknownKeyOutcome::failed ? Status::failed : Status::unverifiable,
+         ReasonCode::key_untrusted, "key_id not in the supplied trust set"});
   }
   // 3. to 5. Algorithm, purpose and test-only status of the key record.
-  if (key->alg != signature.alg) {
-    return done(Status::failed, ReasonCode::algorithm_mismatch,
-                "signature alg differs from the key record");
-  }
-  if (key->purpose != purpose) {
-    return done(Status::failed, ReasonCode::key_purpose_mismatch,
-                "key purpose " + std::string(to_string(key->purpose)) + ", required " +
-                    std::string(to_string(purpose)));
-  }
-  if (key->test_only && !policy.allow_test_keys) {
-    return done(Status::failed, ReasonCode::test_key_rejected,
-                "test_only key under a policy without test keys");
+  if (auto problem = key_record_problem(policy, *key, signature, purpose); problem.has_value()) {
+    return done(std::move(*problem));
   }
   // 6. Encoding and cryptographic validity.
   auto raw = from_base64url(signature.value);
   if (!raw || raw.value().size() != kEd25519SignatureSize) {
-    return done(Status::failed, ReasonCode::signature_malformed,
-                "signature value is not 64 bytes of base64url");
+    return done({Status::failed, ReasonCode::signature_malformed,
+                 "signature value is not 64 bytes of base64url"});
   }
   auto valid = verify_in_domain(key->public_key, tag, canonical, raw.value());
   if (!valid) {
     return Result<VerificationItem>::failure(std::move(valid).error());
   }
   if (!valid.value()) {
-    return done(Status::failed, ReasonCode::signature_invalid, "signature does not verify");
+    return done({Status::failed, ReasonCode::signature_invalid, "signature does not verify"});
   }
   // 7. Status and validity, against trusted times only.
   if (context.mode == VerificationMode::submission) {
-    const UtcTime now = *context.verification_time_utc;
-    if (key->revocation.has_value()) {
-      return done(Status::failed, ReasonCode::key_revoked,
-                  "revoked keys accept no new submissions");
-    }
-    if (now < key->valid_from_utc) {
-      return done(Status::failed, ReasonCode::key_not_yet_valid, "before valid_from_utc");
-    }
-    if (key->valid_until_utc.has_value() && now > *key->valid_until_utc) {
-      return done(Status::failed, ReasonCode::key_expired, "after valid_until_utc");
-    }
-    if (key->retirement.has_value()) {
-      if (now <= key->retirement->accept_until_utc) {
-        return done(Status::verified, ReasonCode::key_retired_within_grace,
-                    "retired key within accept_until_utc");
-      }
-      return done(Status::failed, ReasonCode::key_retired, "after accept_until_utc");
-    }
-    return done(Status::verified, ReasonCode::signature_valid, "");
+    return done(submission_outcome(*key, *context.verification_time_utc));
   }
-  // Historical mode: only a usable existence proof says when the object existed.
-  const bool usable = context.existence.has_value() &&
-                      (context.existence->independent || policy.allow_non_independent_anchors);
-  const std::string anchor_note =
-      !context.existence.has_value()
-          ? "no anchored existence proof"
-          : (usable ? "" : "the existence proof's anchor is not independent");
-  if (usable && context.existence->anchored_utc < key->valid_from_utc) {
-    return done(Status::failed, ReasonCode::key_not_yet_valid, "anchored before valid_from_utc");
-  }
-  if (key->revocation.has_value()) {
-    if (usable && context.existence->anchored_utc < key->revocation->effective_from_utc) {
-      return done(Status::warning, ReasonCode::key_revoked_later,
-                  "anchored before the revocation's effective_from_utc");
-    }
-    return done(Status::failed, ReasonCode::key_revoked,
-                anchor_note.empty() ? "not proven to predate effective_from_utc" : anchor_note);
-  }
-  // The latest time at which the object must provably have existed: valid_until_utc when the key
-  // may have expired (no trusted time, or a trusted time after it), accept_until_utc when the key
-  // is retired; the earlier of the two when both apply.
-  std::optional<UtcTime> deadline;
-  ReasonCode proven = ReasonCode::signature_valid;
-  if (key->valid_until_utc.has_value() &&
-      (!context.verification_time_utc.has_value() ||
-       *context.verification_time_utc > *key->valid_until_utc)) {
-    deadline = key->valid_until_utc;
-    proven = ReasonCode::key_expired_proven_before;
-  }
-  if (key->retirement.has_value() &&
-      (!deadline.has_value() || key->retirement->accept_until_utc < *deadline)) {
-    deadline = key->retirement->accept_until_utc;
-    proven = ReasonCode::key_retired_proven_before;
-  }
-  if (deadline.has_value()) {
-    if (usable && context.existence->anchored_utc <= *deadline) {
-      return done(Status::verified, proven,
-                  proven == ReasonCode::key_retired_proven_before
-                      ? "anchored before accept_until_utc"
-                      : "anchored before valid_until_utc");
-    }
-    return done(
-        Status::unverifiable, ReasonCode::key_validity_unproven,
-        anchor_note.empty() ? "anchored after the key stopped being acceptable" : anchor_note);
-  }
-  return done(Status::verified, ReasonCode::signature_valid, "");
+  return done(historical_outcome(policy, *key, context));
 }
 
 ReportContext report_context(const VerificationPolicy& policy, const SignatureContext& context) {
