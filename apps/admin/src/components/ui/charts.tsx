@@ -29,6 +29,32 @@ function useWidth(initial: number) {
   return [ref, width] as const;
 }
 
+/** Round tick values (steps of 1, 2 or 5 × 10ⁿ) covering 0 to at least the largest value. */
+export function niceTicks(maxValue: number, count = 4): number[] {
+  const m = Math.max(maxValue, 1);
+  const raw = m / count;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / p;
+  const step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  const top = Math.ceil(m / step) * step;
+  const out: number[] = [];
+  for (let i = 0; i * step <= top + step / 2; i++) out.push(Math.round(i * step * 1e6) / 1e6);
+  return out;
+}
+
+/** Short axis labels: 15k, 2.5M. Exact values stay in tooltips and the table alternative. */
+export function compactNumber(v: number): string {
+  const a = Math.abs(v);
+  if (a >= 1e6) return `${+(v / 1e6).toFixed(1)}M`;
+  if (a >= 1e3) return `${+(v / 1e3).toFixed(1)}k`;
+  return String(+v.toFixed(2));
+}
+
+/** Left padding that fits the longest tick label at the chart's tick font size. */
+function axisPad(labels: string[]): number {
+  return Math.max(28, Math.ceil(Math.max(...labels.map((l) => l.length)) * 6.4) + 12);
+}
+
 const SERIES_COLORS = ["var(--af-color-accent)", "var(--af-color-info)", "var(--af-color-text-subtle)", "var(--af-color-warning)"];
 
 function TableAlternative({ caption, headers, rows }: { caption: string; headers: string[]; rows: (string | number)[][] }) {
@@ -73,19 +99,20 @@ export interface LineSeries {
 }
 
 /** A time series over shared x labels. Arrow keys move the highlighted point. */
-export function LineChart({ caption, xLabels, series, unit, yMax, height = 180, format = (v) => String(v) }: { caption: string; xLabels: string[]; series: LineSeries[]; unit: string; yMax?: number; height?: number; format?: (v: number) => string }) {
+export function LineChart({ caption, xLabels, series, unit, yMax, height = 180, format = (v) => String(v), axisFormat }: { caption: string; xLabels: string[]; series: LineSeries[]; unit: string; yMax?: number; height?: number; format?: (v: number) => string; axisFormat?: (v: number) => string }) {
   const id = useId();
   const [active, setActive] = useState<number | null>(null);
   const [boxRef, w] = useWidth(640);
   const h = height;
-  const padL = 40;
+  const ticks = yMax ? [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(yMax * t)) : niceTicks(Math.max(0, ...series.flatMap((s) => s.values)));
+  const max = ticks[ticks.length - 1]!;
+  const tickLabel = axisFormat ?? format;
+  const padL = axisPad(ticks.map(tickLabel));
   const padR = 12;
   const padT = 12;
   const padB = 24;
-  const max = yMax ?? Math.max(1, ...series.flatMap((s) => s.values)) * 1.1;
   const x = (i: number) => padL + (i * (w - padL - padR)) / Math.max(1, xLabels.length - 1);
   const y = (v: number) => h - padB - (v / max) * (h - padT - padB);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(max * t));
   const onKey = (e: KeyboardEvent<SVGSVGElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     e.preventDefault();
@@ -121,7 +148,7 @@ export function LineChart({ caption, xLabels, series, unit, yMax, height = 180, 
           {ticks.map((t) => (
             <g key={t}>
               <line className="chart-grid" x1={padL} x2={w - padR} y1={y(t)} y2={y(t)} />
-              <text className="chart-tick" x={padL - 6} y={y(t) + 3} textAnchor="end">{format(t)}</text>
+              <text className="chart-tick" x={padL - 6} y={y(t) + 3} textAnchor="end">{tickLabel(t)}</text>
             </g>
           ))}
           {xLabels.map((l, i) => (i % step === 0 || i === xLabels.length - 1 ? <text key={l} className="chart-tick" x={x(i)} y={h - 6} textAnchor="middle">{l}</text> : null))}
@@ -161,19 +188,19 @@ export function LineChart({ caption, xLabels, series, unit, yMax, height = 180, 
 }
 
 /** Grouped vertical columns over categories (periods, weeks). */
-export function ColumnChart({ caption, categories, series, unit, height = 180, format = (v) => String(v) }: { caption: string; categories: string[]; series: { label: string; values: number[] }[]; unit: string; height?: number; format?: (v: number) => string }) {
+export function ColumnChart({ caption, categories, series, unit, height = 180, format = (v) => String(v), axisFormat = compactNumber }: { caption: string; categories: string[]; series: { label: string; values: number[] }[]; unit: string; height?: number; format?: (v: number) => string; axisFormat?: (v: number) => string }) {
   const id = useId();
   const [active, setActive] = useState<string | null>(null);
   const [boxRef, w] = useWidth(640);
   const h = height;
-  const padL = 44;
+  const ticks = niceTicks(Math.max(0, ...series.flatMap((s) => s.values)), 3);
+  const max = ticks[ticks.length - 1]!;
+  const padL = axisPad(ticks.map(axisFormat));
   const padB = 24;
   const padT = 10;
-  const max = Math.max(1, ...series.flatMap((s) => s.values)) * 1.1;
   const band = (w - padL - 8) / categories.length;
   const barW = Math.min(28, (band * 0.7) / series.length);
   const y = (v: number) => h - padB - (v / max) * (h - padT - padB);
-  const ticks = [0, 0.5, 1].map((t) => Math.round(max * t));
   return (
     <figure className="chart">
       <figcaption id={`${id}-cap`} className="chart-caption">{caption}</figcaption>
@@ -183,7 +210,7 @@ export function ColumnChart({ caption, categories, series, unit, height = 180, f
           {ticks.map((t) => (
             <g key={t}>
               <line className="chart-grid" x1={padL} x2={w - 8} y1={y(t)} y2={y(t)} />
-              <text className="chart-tick" x={padL - 6} y={y(t) + 3} textAnchor="end">{format(t)}</text>
+              <text className="chart-tick" x={padL - 6} y={y(t) + 3} textAnchor="end">{axisFormat(t)}</text>
             </g>
           ))}
           {categories.map((c, ci) => {

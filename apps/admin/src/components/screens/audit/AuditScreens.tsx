@@ -2,18 +2,20 @@
 
 import { FileDown, Link2Off, PenOff } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { Alert, Button, DataTable, EmptyState, Panel, PanelBody, PanelHeader, SelectField, TextField } from "@agentforge/ui/react";
+import { Alert, Button, EmptyState, Panel, PanelBody, PanelHeader } from "@agentforge/ui/react";
 import { decideInitiate } from "@/domain/decide";
 import { CLASS_LABEL, matrixRow } from "@/domain/matrix";
+import type { AuditEntry } from "@/domain/types";
 import { formatUtc } from "@/lib/format";
 import { actions, actorOf, auditScope, usePreviewState, type PreviewState } from "@/preview/runtime";
 import { useActionDialog } from "../../ui/ActionDialog";
 import { GuardedButton } from "../../ui/Guarded";
-import { ClassChip, PageHeader, StateBadge, StateGate } from "../../ui/kit";
+import { CopyValue } from "../../ui/CopyValue";
+import { DataGrid, type GridColumn } from "../../ui/DataGrid";
+import { ClassChip, PageHeader, StateBadge } from "../../ui/kit";
 import { staffName, visibleAudit } from "../common";
-
-const PAGE = 10;
 
 function ExportButton({ s, scope }: { s: PreviewState; scope: string }) {
   const me = actorOf(s);
@@ -44,25 +46,32 @@ function ExportButton({ s, scope }: { s: PreviewState; scope: string }) {
 
 export function AuditList() {
   const s = usePreviewState();
-  const [q, setQ] = useState("");
-  const [outcome, setOutcome] = useState("any");
-  const [actor, setActor] = useState("any");
-  const [cls, setCls] = useState("any");
-  const [page, setPage] = useState(0);
+  const params = useSearchParams();
   if (!s) return null;
   const scope = auditScope(s);
   const all = visibleAudit(s);
-  const rows = all.filter(
-    (e) =>
-      (outcome === "any" || e.outcome === outcome) &&
-      (actor === "any" || e.actorId === actor) &&
-      (cls === "any" || e.cls === cls) &&
-      `${e.id} ${e.action} ${e.target} ${e.code} ${e.reason ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()),
-  );
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
-  const current = Math.min(page, pages - 1);
-  const shown = rows.slice(current * PAGE, current * PAGE + PAGE);
   const actors = Array.from(new Set(all.map((e) => e.actorId)));
+  const actorParam = params.get("actor");
+  const columns: GridColumn<AuditEntry>[] = [
+    {
+      id: "record",
+      header: "Record",
+      minWidth: "18rem",
+      sort: (e) => e.action,
+      cell: (e) => (
+        <span className="block">
+          <Link href={`/audit/${e.id}`} className="font-medium">{e.action}</Link>
+          <span className="block subtle break-anywhere" style={{ fontSize: "var(--af-text-xs)" }}><span className="mono">{e.id}</span> · {e.target}</span>
+        </span>
+      ),
+    },
+    { id: "actor", header: "Actor and role", sort: (e) => staffName(s, e.actorId), cell: (e) => <span className="block">{staffName(s, e.actorId)}<span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}>{e.roleInEffect}</span></span> },
+    { id: "class", header: "Class", sort: (e) => e.cls, cell: (e) => <ClassChip cls={e.cls} /> },
+    { id: "code", header: "Code", defaultHidden: true, sort: (e) => e.code, cell: (e) => <span className="mono subtle">{e.code}</span>, nowrap: true },
+    { id: "correlation", header: "Correlation", defaultHidden: true, cell: (e) => <CopyValue value={e.correlationId} max="8rem" /> },
+    { id: "outcome", header: "Outcome", sort: (e) => e.outcome, cell: (e) => <StateBadge state={e.outcome} /> },
+    { id: "time", header: "Time", sort: (e) => e.seq, nowrap: true, cell: (e) => <span className="mono subtle">{formatUtc(e.at)}</span> },
+  ];
   return (
     <div className="stack">
       <PageHeader
@@ -71,72 +80,35 @@ export function AuditList() {
         lede="Every administration decision, allowed or denied: actor, role in effect, class, reason, target, before and after (never content), correlation ID and outcome."
         actions={<ExportButton s={s} scope={scope === "all" ? "filtered platform records" : "my records"} />}
       />
-      <Alert tone="info" title="Chain and anchor status: not available">
-        The platform trail is hash-chained and its heads are anchored outside the administration plane (3C). The preview has no chain;
-        records here are a local fixture and prove nothing about integrity.
-      </Alert>
-      <Panel aria-labelledby="audit-t">
-        <PanelHeader id="audit-t" title={scope === "all" ? "All records" : "Your records"} description={scope === "all" ? `${rows.length} of ${all.length} records match.` : "Your role reads only its own records (matrix row 49)."} />
-        <div className="toolbar" style={{ padding: "0 var(--af-panel-padding) var(--af-space-4)" }}>
-          <TextField label="Search" type="search" placeholder="Action, target, code, ID" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
-          <SelectField label="Outcome" value={outcome} onChange={(e) => { setOutcome(e.target.value); setPage(0); }}>
-            <option value="any">Any outcome</option>
-            {["executed", "proposed", "approved", "rejected", "denied", "refused", "cancelled", "allowed", "viewed"].map((o) => <option key={o} value={o}>{o}</option>)}
-          </SelectField>
-          <SelectField label="Class" value={cls} onChange={(e) => { setCls(e.target.value); setPage(0); }}>
-            <option value="any">Any class</option>
-            {["routine", "A", "B", "C", "D", "consent", "ceremony"].map((c) => <option key={c} value={c}>{c}</option>)}
-          </SelectField>
-          {scope === "all" ? (
-            <SelectField label="Actor" value={actor} onChange={(e) => { setActor(e.target.value); setPage(0); }}>
-              <option value="any">Anyone</option>
-              {actors.map((a) => <option key={a} value={a}>{staffName(s, a)}</option>)}
-            </SelectField>
-          ) : null}
-        </div>
-        <StateGate label="the audit trail" emptyTitle="No records" emptyBody="Nothing has been recorded yet.">
-          {shown.length === 0 ? (
-            <EmptyState title="No record matches" headingLevel={3}>Clear a filter to see more.</EmptyState>
-          ) : (
-            <>
-              <DataTable caption="Audit records">
-                <thead>
-                  <tr>
-                    <th scope="col">Record</th>
-                    <th scope="col">Actor and role</th>
-                    <th scope="col">Class</th>
-                    <th scope="col">Outcome</th>
-                    <th scope="col">Time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((e) => (
-                    <tr key={e.id}>
-                      <td style={{ minWidth: "16rem" }}>
-                        <Link href={`/audit/${e.id}`} className="font-medium">{e.action}</Link>
-                        <span className="block subtle break-anywhere" style={{ fontSize: "var(--af-text-xs)" }}><span className="mono">{e.id}</span> · {e.target}</span>
-                      </td>
-                      <td>
-                        {staffName(s, e.actorId)}
-                        <span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}>{e.roleInEffect}</span>
-                      </td>
-                      <td><ClassChip cls={e.cls} /></td>
-                      <td><StateBadge state={e.outcome} /></td>
-                      <td className="tabular" style={{ whiteSpace: "nowrap" }}>{formatUtc(e.at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </DataTable>
-              <nav aria-label="Pagination" className="flex items-center justify-between gap-3" style={{ padding: "var(--af-space-3) var(--af-panel-padding)" }}>
-                <span className="muted tabular">Page {current + 1} of {pages}</span>
-                <span className="actions">
-                  <Button size="sm" disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</Button>
-                  <Button size="sm" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Next</Button>
-                </span>
-              </nav>
-            </>
-          )}
-        </StateGate>
+      <p className="notice-line" role="note">
+        <Link2Off size={14} aria-hidden="true" />
+        <span><strong>Chain and anchor status: not available.</strong> The platform trail is hash-chained with heads anchored outside the administration plane (3C). These fixture records prove nothing about integrity.</span>
+      </p>
+      <Panel aria-labelledby="audit-t" className="panel-flush">
+        <PanelHeader id="audit-t" title={scope === "all" ? "All records" : "Your records"} description={scope === "all" ? `${all.length} records, newest first.` : "Your role reads only its own records (matrix row 49)."} />
+        <DataGrid
+          caption="Audit records"
+          rows={all}
+          columns={columns}
+          rowKey={(e) => e.id}
+          searchText={(e) => `${e.id} ${e.action} ${e.target} ${e.code} ${e.reason ?? ""} ${e.correlationId}`}
+          searchPlaceholder="Action, target, code or ID"
+          initialSort={{ id: "time", dir: "desc" }}
+          initialFilters={actorParam && scope === "all" ? { actor: actorParam } : undefined}
+          pageSize={25}
+          filters={[
+            { id: "outcome", label: "Outcome", options: Array.from(new Set(all.map((e) => e.outcome))).map((o) => ({ value: o, label: o })), test: (e, v) => e.outcome === v },
+            { id: "class", label: "Class", options: Array.from(new Set(all.map((e) => e.cls))).map((c) => ({ value: c, label: c })), test: (e, v) => e.cls === v },
+            ...(scope === "all" ? [{ id: "actor", label: "Actor", options: actors.map((a) => ({ value: a, label: staffName(s, a) })), test: (e: AuditEntry, v: string) => e.actorId === v }] : []),
+          ]}
+          rowActions={(e) => [
+            { label: "Open record", href: `/audit/${e.id}` },
+            ...(e.approvalId ? [{ label: `Open approval ${e.approvalId}`, href: `/approvals/${e.approvalId}` }] : []),
+          ]}
+          rowTone={(e) => (e.outcome === "denied" || e.outcome === "refused" ? "warning" : undefined)}
+          stateLabel="the audit trail"
+          empty={{ title: "No record matches", body: "Clear a filter to see more." }}
+        />
       </Panel>
     </div>
   );

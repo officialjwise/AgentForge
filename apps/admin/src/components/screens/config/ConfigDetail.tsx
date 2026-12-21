@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, DataTable, EmptyState, Panel, PanelBody, PanelHeader, SelectField, TextField } from "@agentforge/ui/react";
 import { activeRevision, direction, effectiveValue, governingRow, validateValue, type ConfigEntry } from "@/domain/config";
@@ -12,8 +13,12 @@ import { actions, actorOf, usePreviewState, type PreviewState } from "@/preview/
 import { useActionDialog } from "../../ui/ActionDialog";
 import { GuardedButton } from "../../ui/Guarded";
 import { ClassChip, PageHeader, RowRef, StateBadge, UnavailableReason } from "../../ui/kit";
+import { TabPanel, Tabs, type TabSpec } from "../../ui/Tabs";
 import { RecentAudit, staffName } from "../common";
 import { displayValue, sourceText } from "./ConfigList";
+
+type DetailTab = "value" | "history" | "compare" | "audit";
+const DETAIL_TABS: readonly DetailTab[] = ["value", "history", "compare", "audit"];
 
 const EFFECT: Record<ConfigEntry["changeEffect"], string> = {
   immediate: "Applies immediately",
@@ -240,6 +245,12 @@ function History({ s, e }: { s: PreviewState; e: ConfigEntry }) {
 
 export function ConfigDetail({ configKey }: { configKey: string }) {
   const s = usePreviewState();
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const requested = params.get("tab") as DetailTab | null;
+  const tab: DetailTab = requested && DETAIL_TABS.includes(requested) ? requested : "value";
+  const setTab = (next: DetailTab) => router.replace(next === "value" ? pathname : `${pathname}?tab=${next}`, { scroll: false });
   if (!s) return null;
   const e = s.config.find((c) => c.key === configKey);
   if (!e) {
@@ -250,39 +261,55 @@ export function ConfigDetail({ configKey }: { configKey: string }) {
     );
   }
   const pending = e.revisions.filter((r) => r.state === "proposed");
+  const audits = s.audit.filter((a) => a.target === e.key || a.target.startsWith(`${e.key} `)).length;
+  const tabs: TabSpec<DetailTab>[] = [
+    { id: "value", label: "Value", count: pending.length || undefined },
+    { id: "history", label: "History", count: e.revisions.length },
+    { id: "compare", label: "Compare" },
+    { id: "audit", label: "Audit", count: audits },
+  ];
   const rows = Array.from(new Set([e.tightenRow, e.broadenRow, e.row].filter((r): r is number => typeof r === "number")));
   return (
     <div className="stack">
       <PageHeader panelId="configuration" title={<span className="mono break-anywhere">{e.key}</span>} lede={e.description} eyebrow={<Badge tone="neutral">{e.group}</Badge>} />
       <div className="split">
         <div className="stack">
-          <Panel aria-labelledby="edit">
-            <PanelHeader id="edit" title="Change value" description="Validated here, enforced by the server. Approval classes come from the permission matrix." />
-            <PanelBody>
-              {pending.length ? (
-                <div style={{ marginBottom: "1rem" }}>
-                  <Alert tone="warning" title={`${pending.length} proposed revision${pending.length > 1 ? "s" : ""} awaiting approval`}>
-                    {pending.map((r) => {
-                      const apr = s.approvals.find((a) => a.ref?.key === e.key && a.ref?.rev === String(r.rev));
-                      return <span key={r.rev} className="block">Revision {r.rev} → <span className="mono">{String(r.value)}</span>{apr ? <> · <Link href={`/approvals/${apr.id}`}>{apr.id}</Link></> : null}</span>;
-                    })}
-                  </Alert>
-                </div>
-              ) : null}
-              <Editor key={`${e.key}-${activeRevision(e)?.rev ?? "none"}`} s={s} e={e} />
-            </PanelBody>
-          </Panel>
-          <Panel aria-labelledby="hist">
-            <PanelHeader id="hist" title="Revision history" description="Every revision is kept. A rollback is a new revision with an earlier value." />
-            <History s={s} e={e} />
-          </Panel>
-          <Panel aria-labelledby="cmp">
-            <PanelHeader id="cmp" title="Compare revisions" />
-            <PanelBody>
-              <Compare e={e} />
-            </PanelBody>
-          </Panel>
-          <RecentAudit s={s} title="Audit history for this key" filter={(a) => a.target === e.key || a.target.startsWith(`${e.key} `)} limit={10} />
+          <Tabs idBase="cfgd" label="Key sections" tabs={tabs} value={tab} onChange={setTab} />
+          <TabPanel idBase="cfgd" id="value" value={tab}>
+            <Panel aria-labelledby="edit">
+              <PanelHeader id="edit" title="Change value" description="Validated here, enforced by the server. Approval classes come from the permission matrix." />
+              <PanelBody>
+                {pending.length ? (
+                  <div style={{ marginBottom: "1rem" }}>
+                    <Alert tone="warning" title={`${pending.length} proposed revision${pending.length > 1 ? "s" : ""} awaiting approval`}>
+                      {pending.map((r) => {
+                        const apr = s.approvals.find((a) => a.ref?.key === e.key && a.ref?.rev === String(r.rev));
+                        return <span key={r.rev} className="block">Revision {r.rev} → <span className="mono">{String(r.value)}</span>{apr ? <> · <Link href={`/approvals/${apr.id}`}>{apr.id}</Link></> : null}</span>;
+                      })}
+                    </Alert>
+                  </div>
+                ) : null}
+                <Editor key={`${e.key}-${activeRevision(e)?.rev ?? "none"}`} s={s} e={e} />
+              </PanelBody>
+            </Panel>
+          </TabPanel>
+          <TabPanel idBase="cfgd" id="history" value={tab}>
+            <Panel aria-labelledby="hist">
+              <PanelHeader id="hist" title="Revision history" description="Every revision is kept. A rollback is a new revision with an earlier value." />
+              <History s={s} e={e} />
+            </Panel>
+          </TabPanel>
+          <TabPanel idBase="cfgd" id="compare" value={tab}>
+            <Panel aria-labelledby="cmp">
+              <PanelHeader id="cmp" title="Compare revisions" />
+              <PanelBody>
+                <Compare e={e} />
+              </PanelBody>
+            </Panel>
+          </TabPanel>
+          <TabPanel idBase="cfgd" id="audit" value={tab}>
+            <RecentAudit s={s} title="Audit history for this key" filter={(a) => a.target === e.key || a.target.startsWith(`${e.key} `)} limit={20} />
+          </TabPanel>
         </div>
         <Panel aria-labelledby="meta">
           <PanelHeader id="meta" title="Definition" />

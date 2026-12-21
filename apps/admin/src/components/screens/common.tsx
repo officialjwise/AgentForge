@@ -2,6 +2,7 @@
 
 import { CheckCircle2 } from "lucide-react";
 import Link from "next/link";
+import { useId } from "react";
 import { Badge, EmptyState, Panel, PanelHeader } from "@agentforge/ui/react";
 import { ROLES } from "@/domain/roles";
 import type { AuditEntry } from "@/domain/types";
@@ -69,10 +70,11 @@ export function visibleAudit(s: PreviewState): AuditEntry[] {
 export function RecentAudit({ s, limit = 6, title = "Recent audited changes", filter }: { s: PreviewState; limit?: number; title?: string; filter?: (e: AuditEntry) => boolean }) {
   const scope = auditScope(s);
   const entries = visibleAudit(s).filter(filter ?? (() => true)).slice(0, limit);
+  const headingId = `recent-audit-${useId().replace(/:/g, "")}`;
   return (
-    <Panel aria-labelledby="recent-audit">
+    <Panel aria-labelledby={headingId}>
       <PanelHeader
-        id="recent-audit"
+        id={headingId}
         title={title}
         description={scope === "all" ? "Every administration decision, allowed or denied." : "Your own records only (matrix row 49: own)."}
         actions={<Link href="/audit">Audit trail</Link>}

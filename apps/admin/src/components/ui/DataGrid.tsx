@@ -54,6 +54,10 @@ interface Props<T> {
   /** Label for StateGate (the ?state= preview states). */
   stateLabel?: string;
   rowTone?: (row: T) => "danger" | "warning" | undefined;
+  /** Initial search text, for example from a link. */
+  initialQuery?: string;
+  /** Initial filter values by filter id, for example from a link. */
+  initialFilters?: Record<string, string>;
 }
 
 const SIZES = [10, 25, 50];
@@ -79,11 +83,13 @@ export function DataGrid<T>({
   maxHeight,
   stateLabel,
   rowTone,
+  initialQuery,
+  initialFilters,
 }: Props<T>) {
   const prefs = usePrefs();
   const capId = useId();
-  const [q, setQ] = useState("");
-  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+  const [q, setQ] = useState(initialQuery ?? "");
+  const [filterValues, setFilterValues] = useState<Record<string, string>>(initialFilters ?? {});
   const [sort, setSort] = useState(initialSort ?? null);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(pageSize);

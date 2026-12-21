@@ -4,14 +4,17 @@ import { MailPlus, UserMinus, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
-import { Alert, Avatar, Badge, Button, DataTable, Dialog, Panel, PanelBody, PanelHeader, TextField } from "@agentforge/ui/react";
+import { Alert, Avatar, Badge, Button, Dialog, Panel, PanelBody, PanelHeader, TextField } from "@agentforge/ui/react";
 import { decideGrant, decideInitiate, grantRow } from "@/domain/decide";
 import { ROLE_IDS, ROLES, type RoleId } from "@/domain/roles";
 import { formatDate, formatUtc } from "@/lib/format";
 import { actions, actorOf, usePreviewState, type PreviewState } from "@/preview/runtime";
 import { useActionDialog } from "../../ui/ActionDialog";
 import { GuardedButton } from "../../ui/Guarded";
-import { ClassChip, PageHeader, StateBadge, StateGate } from "../../ui/kit";
+import { CopyValue } from "../../ui/CopyValue";
+import { DataGrid } from "../../ui/DataGrid";
+import { toast } from "../../ui/Toaster";
+import { ClassChip, PageHeader, StateBadge } from "../../ui/kit";
 import { staffName } from "../common";
 
 function InvitePreview() {
@@ -157,51 +160,67 @@ export function StaffScreen() {
         }
       />
 
-      <Panel aria-labelledby="dir">
+      <Panel aria-labelledby="dir" className="panel-flush">
         <PanelHeader id="dir" title="Staff directory" description={`${s.staff.length} synthetic principals on the staff domain. Authenticators are virtual in the preview.`} />
-        <StateGate label="the staff directory" emptyTitle="No staff principals" emptyBody="Only the bootstrap ceremony creates the first one.">
-          <DataTable caption="Staff directory">
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Roles</th>
-                <th scope="col">Status</th>
-                <th scope="col">Origin</th>
-                <th scope="col">Last active</th>
-                <th scope="col"><span className="af-sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.staff.map((p) => (
-                <tr key={p.id} id={`staff-${p.id}`} style={focus === p.id ? { background: "var(--af-color-accent-soft)" } : undefined}>
-                  <td style={{ minWidth: "14rem" }}>
-                    <span className="flex items-center gap-2">
-                      <Avatar name={p.name} size="sm" />
-                      <span className="min-w-0">
-                        <span className="block font-medium">{p.name}{p.id === me.id ? <span className="subtle"> (you)</span> : null}</span>
-                        <span className="block subtle mono" style={{ fontSize: "var(--af-text-xs)", whiteSpace: "nowrap" }}>{p.email}</span>
-                      </span>
-                    </span>
-                  </td>
-                  <td>
-                    <span className="chip-list">
-                      {p.roles.length ? p.roles.map((r) => (
-                        <Badge key={r} tone="neutral">
-                          {ROLES[r].label}
-                          {p.grantExpiry?.[r] ? ` · until ${formatDate(p.grantExpiry[r]!)}` : ""}
-                        </Badge>
-                      )) : <span className="subtle">No role</span>}
-                    </span>
-                  </td>
-                  <td><StateBadge state={p.status} /></td>
-                  <td>{p.origin}</td>
-                  <td className="tabular" style={{ whiteSpace: "nowrap" }}>{p.lastActive ? formatUtc(p.lastActive) : "Never"}</td>
-                  <td>{p.status === "active" ? <SuspendPreview s={s} id={p.id} /> : null}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        </StateGate>
+        <DataGrid
+          caption="Staff directory"
+          rows={s.staff}
+          rowKey={(p) => p.id}
+          initialQuery={focus ? s.staff.find((p) => p.id === focus)?.name : undefined}
+          searchText={(p) => `${p.name} ${p.email} ${p.id} ${p.roles.map((r) => ROLES[r].label).join(" ")}`}
+          searchPlaceholder="Search name, email or role"
+          filters={[
+            { id: "status", label: "Status", options: ["active", "invited", "suspended"].map((v) => ({ value: v, label: v })), test: (p, v) => p.status === v },
+            { id: "role", label: "Role", options: ROLE_IDS.map((r) => ({ value: r, label: ROLES[r].label })), test: (p, v) => p.roles.includes(v as RoleId) },
+          ]}
+          columns={[
+            {
+              id: "name",
+              header: "Name",
+              minWidth: "15rem",
+              sort: (p) => p.name,
+              cell: (p) => (
+                <span className="flex items-center gap-2" id={`staff-${p.id}`}>
+                  <Avatar name={p.name} size="sm" />
+                  <span className="min-w-0">
+                    <span className="block font-medium">{p.name}{p.id === me.id ? <span className="subtle"> (you)</span> : null}</span>
+                    <span className="block subtle mono" style={{ fontSize: "var(--af-text-xs)", whiteSpace: "nowrap" }}>{p.email}</span>
+                  </span>
+                </span>
+              ),
+            },
+            {
+              id: "roles",
+              header: "Roles",
+              minWidth: "12rem",
+              sort: (p) => p.roles.length,
+              cell: (p) => (
+                <span className="chip-list">
+                  {p.roles.length ? p.roles.map((r) => (
+                    <Badge key={r} tone="neutral">
+                      {ROLES[r].label}
+                      {p.grantExpiry?.[r] ? ` · until ${formatDate(p.grantExpiry[r]!)}` : ""}
+                    </Badge>
+                  )) : <span className="subtle">No role</span>}
+                </span>
+              ),
+            },
+            { id: "status", header: "Status", sort: (p) => p.status, cell: (p) => <StateBadge state={p.status} /> },
+            { id: "id", header: "Principal", defaultHidden: true, cell: (p) => <CopyValue value={p.id} /> },
+            { id: "auth", header: "Authenticator", defaultHidden: true, cell: (p) => <span className="muted">{p.authenticator}</span>, nowrap: true },
+            { id: "origin", header: "Origin", sort: (p) => p.origin, cell: (p) => p.origin },
+            { id: "last", header: "Last active", sort: (p) => p.lastActive ?? "", nowrap: true, cell: (p) => <span className="mono subtle">{p.lastActive ? formatUtc(p.lastActive) : "Never"}</span> },
+            { id: "actions", header: "Suspend", hideable: false, cell: (p) => (p.status === "active" ? <SuspendPreview s={s} id={p.id} /> : null) },
+          ]}
+          rowActions={(p) => [
+            { label: "Copy principal ID", onSelect: () => { void navigator.clipboard?.writeText(p.id); toast({ tone: "info", title: "Copied", body: p.id }); } },
+            { label: "Role proposals for this person", href: `/approvals?view=all` },
+            { label: "Audit records", href: `/audit?actor=${p.id}` },
+          ]}
+          rowTone={(p) => (p.status === "suspended" ? "warning" : undefined)}
+          stateLabel="the staff directory"
+          empty={{ title: "No staff principals", body: "Only the bootstrap ceremony creates the first one." }}
+        />
       </Panel>
 
       <div className="split">

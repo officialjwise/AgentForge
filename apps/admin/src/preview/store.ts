@@ -84,7 +84,9 @@ function load(): PreviewState {
     const raw = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as PreviewState;
-      if (parsed && parsed.version === VERSION) {
+      // A stored value from another version, or with a persona that is not one of the nine roles,
+      // falls back to the seed rather than reaching the shell.
+      if (parsed && parsed.version === VERSION && PERSONAS.some((p) => p.role === parsed.personaRole)) {
         state = parsed;
         return state;
       }

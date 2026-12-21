@@ -1,16 +1,22 @@
 "use client";
 
-import { Check, KeyRound, PowerOff, RotateCcw, Rocket } from "lucide-react";
+import { Check, ClipboardCheck, Cpu, FlaskConical, KeyRound, RotateCcw, Rocket, Route } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { Alert, DataTable, Panel, PanelBody, PanelHeader } from "@agentforge/ui/react";
+import { Fragment } from "react";
+import { Alert, Panel, PanelBody, PanelHeader } from "@agentforge/ui/react";
 import { decideInitiate, type Decision } from "@/domain/decide";
 import { formatUtc } from "@/lib/format";
-import { actions, actorOf, MODEL_USAGE, usePreviewState, type Outcome } from "@/preview/runtime";
+import { actions, actorOf, MODEL_USAGE, usePreviewState, type PreviewState } from "@/preview/runtime";
 import { useActionDialog } from "../../ui/ActionDialog";
+import { BarList } from "../../ui/charts";
+import { DataGrid, type GridColumn } from "../../ui/DataGrid";
 import { GuardedButton } from "../../ui/Guarded";
-import { ClassChip, Figure, Freshness, OutcomeAlert, PageHeader, RowRef, ServiceNotice, StateBadge, StateGate, UnavailableReason } from "../../ui/kit";
+import { toastOutcome } from "../../ui/Toaster";
+import { ClassChip, Freshness, Kpi, KpiStrip, PageHeader, RowRef, ServiceNotice, StateBadge, StateGate, SyntheticTag, UnavailableReason } from "../../ui/kit";
 import { staffName } from "../common";
+
+type Evaluation = PreviewState["evaluations"][number];
+type Model = PreviewState["models"][number];
 
 const STAGES = [
   { id: "draft", label: "Draft" },
@@ -29,7 +35,6 @@ function stageIndex(stage: string): number {
 export function AiOperationsScreen() {
   const s = usePreviewState();
   const dlg = useActionDialog();
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
   if (!s) return null;
   const me = actorOf(s);
   const isAiOps = me.roles.includes("ai_ops_admin");
@@ -43,6 +48,46 @@ export function AiOperationsScreen() {
   const ro = s.rollouts[0];
   const ev = ro ? s.evaluations.find((e) => e.id === ro.evaluationId) : undefined;
   const pendingRollout = ro ? s.approvals.find((a) => a.ref?.rolloutId === ro.id && (a.state === "proposed" || a.state === "cooling_off")) : undefined;
+
+  const unreviewed = s.evaluations.filter((e) => !e.reviewedBy).length;
+  const pendingReenable = (m: Model) => s.approvals.find((a) => a.kind === "model_reenable" && a.ref?.modelId === m.id && (a.state === "proposed" || a.state === "cooling_off"));
+  const openDisable = (m: Model) =>
+    dlg.open({ title: `Disable ${m.model} now`, cls: "A", row: 12, destructive: true, summary: <p>New runs stop using this model immediately. Running steps finish or fail according to their own policy. Re-enabling needs a second approver.</p>, change: [{ field: "State", before: "active", after: "disabled" }], confirmLabel: "Disable model", run: (reason) => actions.disableModel(m.id, reason) });
+  const openReenable = (m: Model) =>
+    dlg.open({ title: `Propose re-enabling ${m.model}`, cls: "B", row: 13, summary: <p>The model was disabled for cause. A Security Administrator approves its return.</p>, change: [{ field: "State", before: "disabled", after: "active" }], confirmLabel: "Propose re-enable", run: (reason) => actions.propose({ kind: "model_reenable", row: 13, title: `Re-enable ${m.model}`, summary: "Re-enable after a disable for cause.", reason, target: { kind: "model", id: m.id, label: m.model }, change: [{ field: "State", before: "disabled", after: "active" }], ref: { modelId: m.id } }) });
+
+  const evalColumns: GridColumn<Evaluation>[] = [
+    {
+      id: "id",
+      header: "Evaluation",
+      sort: (e) => e.id,
+      cell: (e) => (
+        <span className="block">
+          <span className="mono">{e.id}</span>
+          <span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}>{e.subject} · {e.suite}</span>
+        </span>
+      ),
+    },
+    { id: "passed", header: "Passed", sort: (e) => e.passed, align: "end", cell: (e) => <span className="tabular">{e.passed}</span> },
+    { id: "failed", header: "Failed", sort: (e) => e.failed, align: "end", cell: (e) => <span className="tabular">{e.failed}</span> },
+    { id: "policy", header: "Policy violations", sort: (e) => e.policyViolations, align: "end", cell: (e) => <span className="tabular">{e.policyViolations}</span> },
+    { id: "review", header: "Review", sort: (e) => (e.reviewedBy ? 1 : 0), cell: (e) => (e.reviewedBy ? <span className="subtle">{staffName(s, e.reviewedBy)}</span> : <StateBadge state="pending" />) },
+  ];
+  const modelColumns: GridColumn<Model>[] = [
+    { id: "model", header: "Model", sort: (m) => m.model, nowrap: true, cell: (m) => <span className="mono">{m.model}</span> },
+    { id: "provider", header: "Provider", sort: (m) => m.provider, cell: (m) => m.provider },
+    { id: "region", header: "Data region", sort: (m) => m.dataRegion, nowrap: true, cell: (m) => <span className="mono" style={{ fontSize: "var(--af-text-xs)" }}>{m.dataRegion}</span> },
+    { id: "state", header: "State", sort: (m) => m.state, cell: (m) => <StateBadge state={m.state} /> },
+    {
+      id: "approval",
+      header: "Approval",
+      nowrap: true,
+      cell: (m) => {
+        const p = pendingReenable(m);
+        return p ? <Link href={`/approvals/${p.id}`} className="mono">{p.id}</Link> : <span className="subtle">—</span>;
+      },
+    },
+  ];
 
   const step = (kind: "stage" | "activate" | "rollback", label: string) =>
     ro
@@ -66,15 +111,13 @@ export function AiOperationsScreen() {
       />
       <ServiceNotice panelId="ai_operations" />
 
-      <Panel aria-labelledby="ai-sum">
-        <PanelHeader id="ai-sum" title="Current state" />
-        <div className="figures">
-          <Figure label="Active routing version" value={active?.version ?? "none"} note={active?.digest} />
-          <Figure label="Candidate" value={candidate?.version ?? "none"} note={candidate ? `evaluation ${candidate.reviewed}` : undefined} />
-          <Figure label="Models enabled" value={`${s.models.filter((m) => m.state === "active").length} of ${s.models.length}`} />
-          <Figure label="Rollouts in progress" value={s.rollouts.filter((r) => !["active", "rolled_back"].includes(r.stage)).length} />
-        </div>
-      </Panel>
+      <KpiStrip label="AI operations summary (synthetic)">
+        <Kpi icon={Route} label="Active routing" value={active?.version ?? "none"} note={active?.digest} />
+        <Kpi icon={FlaskConical} label="Candidate" value={candidate?.version ?? "none"} note={candidate ? `evaluation ${candidate.reviewed}` : "nothing staged"} />
+        <Kpi icon={Cpu} label="Models enabled" value={`${s.models.filter((m) => m.state === "active").length} / ${s.models.length}`} note={s.models.some((m) => m.state !== "active") ? "one or more disabled" : "all enabled"} tone={s.models.some((m) => m.state !== "active") ? "warning" : undefined} />
+        <Kpi icon={Rocket} label="Rollouts in progress" value={s.rollouts.filter((r) => !["active", "rolled_back"].includes(r.stage)).length} />
+        <Kpi icon={ClipboardCheck} label="Evaluations to review" value={unreviewed} tone={unreviewed ? "warning" : undefined} />
+      </KpiStrip>
 
       {ro ? (
         <Panel aria-labelledby="ro-t">
@@ -130,122 +173,68 @@ export function AiOperationsScreen() {
         </Panel>
       ) : null}
 
-      <div className="split" data-even="true">
-        <Panel aria-labelledby="ev-t">
-          <PanelHeader id="ev-t" title="Evaluations" description="Results from synthetic repositories. Policy adherence and test outcomes, not model self-assessment." />
-          <DataTable caption="Evaluations">
-            <thead>
-              <tr>
-                <th scope="col">Evaluation</th>
-                <th scope="col">Passed</th>
-                <th scope="col">Failed</th>
-                <th scope="col">Policy violations</th>
-                <th scope="col">Review</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.evaluations.map((e) => (
-                <tr key={e.id}>
-                  <td><span className="mono">{e.id}</span><span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}>{e.subject} · {e.suite}</span></td>
-                  <td className="tabular">{e.passed}</td>
-                  <td className="tabular">{e.failed}</td>
-                  <td className="tabular">{e.policyViolations}</td>
-                  <td>
-                    {e.reviewedBy ? (
-                      <span className="subtle">{staffName(s, e.reviewedBy)}</span>
-                    ) : (
-                      <GuardedButton showReason={false} decision={reviewDecision} attempt={() => actions.reviewEvaluation(e.id)} onAllowed={() => setOutcome(actions.reviewEvaluation(e.id))}>
-                        Mark reviewed
-                      </GuardedButton>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-          {outcome ? <div style={{ padding: "var(--af-space-3) var(--af-panel-padding)" }}><OutcomeAlert outcome={outcome} /></div> : null}
+      <div className="split">
+        <Panel aria-labelledby="ev-t" className="panel-flush">
+          <PanelHeader id="ev-t" title="Evaluations" description="Results from synthetic repositories: policy adherence and test outcomes, not model self-assessment." actions={<SyntheticTag />} />
+          {!isAiOps ? <div style={{ padding: "0 var(--af-panel-padding) var(--af-space-3)" }}><UnavailableReason id="rev-why">{reviewDecision.message} Choosing it records the refused attempt.</UnavailableReason></div> : null}
+          <DataGrid
+            caption="Evaluations"
+            rows={s.evaluations}
+            columns={evalColumns}
+            rowKey={(e) => e.id}
+            searchText={(e) => `${e.id} ${e.subject} ${e.suite}`}
+            searchPlaceholder="Search evaluations"
+            filters={[{ id: "review", label: "Review", options: [{ value: "pending", label: "not reviewed" }, { value: "done", label: "reviewed" }], test: (e, v) => (v === "done" ? Boolean(e.reviewedBy) : !e.reviewedBy) }]}
+            rowActions={(e) => (e.reviewedBy ? [] : [{ label: isAiOps ? "Mark reviewed" : "Mark reviewed (not permitted)", onSelect: () => toastOutcome(actions.reviewEvaluation(e.id)) }])}
+            rowTone={(e) => (e.policyViolations > 0 ? "danger" : !e.reviewedBy ? "warning" : undefined)}
+            stateLabel="evaluations"
+            empty={{ title: "No evaluations", body: "No suite has run against a candidate." }}
+          />
         </Panel>
 
         <Panel aria-labelledby="use-t">
-          <PanelHeader id="use-t" title="Model usage, last 24 h" description="Synthetic. Real usage comes from the model gateway (6A) with its own freshness." />
-          <StateGate label="model usage" emptyTitle="No usage in this window" emptyBody="No run called a model in the last 24 hours.">
-            <DataTable caption="Model usage">
-              <thead>
-                <tr>
-                  <th scope="col">Model</th>
-                  <th scope="col">Runs</th>
-                  <th scope="col">Input (M tokens)</th>
-                  <th scope="col">Output (M tokens)</th>
-                  <th scope="col">Errors</th>
-                </tr>
-              </thead>
-              <tbody>
+          <PanelHeader id="use-t" title="Model usage, last 24 h" description="Real usage comes from the model gateway (6A) with its own freshness." actions={<SyntheticTag />} />
+          <div className="chart-body">
+            <StateGate label="model usage" emptyTitle="No usage in this window" emptyBody="No run called a model in the last 24 hours.">
+              <BarList caption="Runs per model, last 24 h (synthetic)" items={MODEL_USAGE.map((u) => ({ label: u.model, value: u.runs, tone: "accent" }))} unit="runs" />
+              <dl className="kv" style={{ marginTop: "var(--af-space-3)" }}>
                 {MODEL_USAGE.map((u) => (
-                  <tr key={u.model}>
-                    <td className="mono">{u.model}</td>
-                    <td className="tabular">{u.runs}</td>
-                    <td className="tabular">{u.inputMTokens.toFixed(1)}</td>
-                    <td className="tabular">{u.outputMTokens.toFixed(1)}</td>
-                    <td className="tabular">{u.errors}</td>
-                  </tr>
+                  <Fragment key={u.model}>
+                    <dt className="mono">{u.model}</dt>
+                    <dd className="tabular">{u.inputMTokens.toFixed(1)} M in · {u.outputMTokens.toFixed(1)} M out · {u.errors} error{u.errors === 1 ? "" : "s"}</dd>
+                  </Fragment>
                 ))}
-              </tbody>
-            </DataTable>
-            <PanelBody><Freshness window="24 h, UTC" /></PanelBody>
-          </StateGate>
+              </dl>
+              <div style={{ marginTop: "var(--af-space-3)" }}><Freshness window="24 h, UTC" /></div>
+            </StateGate>
+          </div>
         </Panel>
       </div>
 
-      <Panel aria-labelledby="models-t">
+      <Panel aria-labelledby="models-t" className="panel-flush">
         <PanelHeader id="models-t" title="Model catalogue" description="Emergency disable is class A (row 12). Re-enabling a model disabled for cause is class B (row 13)." />
-        {!disable.ok ? <div style={{ padding: "0 var(--af-panel-padding) var(--af-space-3)" }}><UnavailableReason id="dis-why">{disable.message}</UnavailableReason></div> : null}
-        <DataTable caption="Models">
-          <thead>
-            <tr>
-              <th scope="col">Model</th>
-              <th scope="col">Provider</th>
-              <th scope="col">Data region</th>
-              <th scope="col">State</th>
-              <th scope="col"><span className="af-sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {s.models.map((m) => {
-              const pending = s.approvals.find((a) => a.kind === "model_reenable" && a.ref?.modelId === m.id && (a.state === "proposed" || a.state === "cooling_off"));
-              return (
-                <tr key={m.id}>
-                  <td className="mono">{m.model}</td>
-                  <td>{m.provider}</td>
-                  <td className="mono">{m.dataRegion}</td>
-                  <td><StateBadge state={m.state} /></td>
-                  <td>
-                    {m.state === "active" ? (
-                      <GuardedButton
-                        showReason={false}
-                        decision={disable}
-                        attempt={() => actions.attempt(`Disable ${m.model}`, 12, m.id)}
-                        onAllowed={() => dlg.open({ title: `Disable ${m.model} now`, cls: "A", row: 12, destructive: true, summary: <p>New runs stop using this model immediately. Running steps finish or fail according to their own policy. Re-enabling needs a second approver.</p>, change: [{ field: "State", before: "active", after: "disabled" }], confirmLabel: "Disable model", run: (reason) => actions.disableModel(m.id, reason) })}
-                      >
-                        <PowerOff size={14} aria-hidden="true" /> Disable
-                      </GuardedButton>
-                    ) : pending ? (
-                      <Link href={`/approvals/${pending.id}`} className="mono">{pending.id}</Link>
-                    ) : (
-                      <GuardedButton
-                        showReason={false}
-                        decision={reenable}
-                        attempt={() => actions.attempt(`Re-enable ${m.model}`, 13, m.id)}
-                        onAllowed={() => dlg.open({ title: `Propose re-enabling ${m.model}`, cls: "B", row: 13, summary: <p>The model was disabled for cause. A Security Administrator approves its return.</p>, change: [{ field: "State", before: "disabled", after: "active" }], confirmLabel: "Propose re-enable", run: (reason) => actions.propose({ kind: "model_reenable", row: 13, title: `Re-enable ${m.model}`, summary: "Re-enable after a disable for cause.", reason, target: { kind: "model", id: m.id, label: m.model }, change: [{ field: "State", before: "disabled", after: "active" }], ref: { modelId: m.id } }) })}
-                      >
-                        Propose re-enable
-                      </GuardedButton>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </DataTable>
+        {!disable.ok ? <div style={{ padding: "0 var(--af-panel-padding) var(--af-space-3)" }}><UnavailableReason id="dis-why">{disable.message} Choosing it records the refused attempt.</UnavailableReason></div> : null}
+        <DataGrid
+          caption="Models"
+          rows={s.models}
+          columns={modelColumns}
+          rowKey={(m) => m.id}
+          searchText={(m) => `${m.model} ${m.provider} ${m.dataRegion}`}
+          searchPlaceholder="Search models"
+          filters={[
+            { id: "provider", label: "Provider", options: Array.from(new Set(s.models.map((m) => m.provider))).map((v) => ({ value: v, label: v })), test: (m, v) => m.provider === v },
+            { id: "state", label: "State", options: Array.from(new Set(s.models.map((m) => m.state))).map((v) => ({ value: v, label: v })), test: (m, v) => m.state === v },
+          ]}
+          rowActions={(m) => {
+            const pending = pendingReenable(m);
+            if (m.state === "active") return [{ label: disable.ok ? "Disable now" : "Disable now (not permitted)", danger: true, onSelect: () => (disable.ok ? openDisable(m) : toastOutcome(actions.attempt(`Disable ${m.model}`, 12, m.id), "Refused")) }];
+            if (pending) return [{ label: "Open the pending approval", href: `/approvals/${pending.id}` }];
+            return [{ label: reenable.ok ? "Propose re-enable" : "Propose re-enable (not permitted)", onSelect: () => (reenable.ok ? openReenable(m) : toastOutcome(actions.attempt(`Re-enable ${m.model}`, 13, m.id), "Refused")) }];
+          }}
+          rowTone={(m) => (m.state !== "active" ? "warning" : undefined)}
+          stateLabel="the model catalogue"
+          empty={{ title: "No models", body: "No model is registered in the catalogue." }}
+        />
       </Panel>
 
       <div className="split" data-even="true">

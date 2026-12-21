@@ -1,73 +1,24 @@
 "use client";
 
-import { Construction, Pause, Play, Wrench } from "lucide-react";
+import { Activity, Construction, Gauge, Server, Siren, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Alert, Button, DataTable, EmptyState, Panel, PanelBody, PanelHeader, TextAreaField } from "@agentforge/ui/react";
+import { Alert, Button, EmptyState, Panel, PanelBody, PanelHeader, TextAreaField } from "@agentforge/ui/react";
 import { decideInitiate } from "@/domain/decide";
 import { formatUtc } from "@/lib/format";
 import { actions, actorOf, ALLOCATION_SERIES, usePreviewState, WORKERS, type Outcome, type PreviewState } from "@/preview/runtime";
 import { useActionDialog } from "../../ui/ActionDialog";
+import { LineChart } from "../../ui/charts";
+import { CopyValue } from "../../ui/CopyValue";
+import { DataGrid, type GridColumn } from "../../ui/DataGrid";
 import { GuardedButton } from "../../ui/Guarded";
-import { Freshness, OutcomeAlert, PageHeader, ServiceNotice, StateBadge, StateGate, UnavailableReason } from "../../ui/kit";
+import { toastOutcome } from "../../ui/Toaster";
+import { Freshness, Kpi, KpiStrip, OutcomeAlert, PageHeader, ServiceNotice, StateBadge, StateGate, SyntheticTag, UnavailableReason } from "../../ui/kit";
 import { staffName } from "../common";
+import { Meter } from "../home/parts";
 
-/** A small synthetic line chart with a data table alternative. Values are fixtures, not measurements. */
-function AllocationChart() {
-  const w = 560;
-  const h = 160;
-  const pad = 24;
-  const max = 100;
-  const pts = ALLOCATION_SERIES.map((p, i) => {
-    const x = pad + (i * (w - pad * 2)) / (ALLOCATION_SERIES.length - 1);
-    const y = h - pad - (p.value / max) * (h - pad * 2);
-    return { ...p, x, y };
-  });
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-  const area = `${line} L${pts[pts.length - 1]!.x.toFixed(1)},${h - pad} L${pts[0]!.x.toFixed(1)},${h - pad} Z`;
-  return (
-    <figure style={{ margin: 0 }}>
-      <svg className="chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-labelledby="alloc-cap">
-        {[0, 25, 50, 75, 100].map((v) => {
-          const y = h - pad - (v / max) * (h - pad * 2);
-          return (
-            <g key={v}>
-              <line className="grid-line" x1={pad} x2={w - pad} y1={y} y2={y} />
-              <text x={2} y={y + 3}>{v}</text>
-            </g>
-          );
-        })}
-        <path className="area" d={area} />
-        <path className="series" d={line} />
-        {pts.filter((_, i) => i % 2 === 0).map((p) => (
-          <text key={p.hour} x={p.x - 12} y={h - 6}>{p.hour}</text>
-        ))}
-      </svg>
-      <figcaption id="alloc-cap" className="subtle" style={{ fontSize: "var(--af-text-xs)" }}>
-        Allocated share of pool capacity, percent, 2-hour buckets over 24 h (UTC). Synthetic series, not a measurement.
-      </figcaption>
-      <details style={{ marginTop: "0.5rem" }}>
-        <summary className="muted">Show the values as a table</summary>
-        <DataTable caption="Synthetic allocation series">
-          <thead>
-            <tr>
-              <th scope="col">Bucket (UTC)</th>
-              <th scope="col">Allocated (%)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ALLOCATION_SERIES.map((p) => (
-              <tr key={p.hour}>
-                <td className="tabular">{p.hour}</td>
-                <td className="tabular">{p.value}</td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
-      </details>
-    </figure>
-  );
-}
+type Pool = PreviewState["pools"][number];
+type Worker = (typeof WORKERS)[number];
 
 function MaintenanceButton({ s, scope, incidentId }: { s: PreviewState; scope: string; incidentId?: string }) {
   const me = actorOf(s);
@@ -97,6 +48,10 @@ function MaintenanceButton({ s, scope, incidentId }: { s: PreviewState; scope: s
   );
 }
 
+function poolState(p: Pool) {
+  return p.cordoned ? "cordoned" : p.draining ? "draining" : "active";
+}
+
 export function InfrastructureScreen() {
   const s = usePreviewState();
   const dlg = useActionDialog();
@@ -106,110 +61,124 @@ export function InfrastructureScreen() {
   const cordon = decideInitiate(me, 17);
   const uncordon = decideInitiate(me, 18);
   const endMaint = decideInitiate(me, 46);
+  const ready = s.pools.reduce((n, p) => n + p.ready, 0);
+  const total = s.pools.reduce((n, p) => n + p.workers, 0);
+  const ceiling = s.pools.reduce((n, p) => n + p.ceiling, 0);
+  const cordoned = s.pools.filter((p) => p.cordoned).length;
+  const openIncidents = s.incidents.filter((i) => i.state !== "resolved");
+  const activeMaint = s.maintenance.filter((m) => m.state === "active").length;
+  const noHeartbeat = WORKERS.filter((w) => w.collector === "unknown" || w.collector === "degraded").length;
+  const now = ALLOCATION_SERIES[ALLOCATION_SERIES.length - 1]!;
+
+  const openCordon = (p: Pool) =>
+    dlg.open({ title: `Cordon ${p.id}`, cls: "A", row: 17, destructive: true, summary: <p>No new work is scheduled on this pool. Running work continues; draining is a separate step.</p>, change: [{ field: "Cordon", before: "off", after: "on" }], confirmLabel: "Cordon pool", run: (reason) => actions.cordonPool(p.id, reason) });
+  const openUncordon = (p: Pool) =>
+    dlg.open({ title: `Remove the cordon from ${p.id}`, cls: "routine", row: 18, summary: <p>Scheduling resumes within the approved ceiling.</p>, change: [{ field: "Cordon", before: "on", after: "off" }], confirmLabel: "Remove cordon", run: (reason) => actions.uncordonPool(p.id, reason || "Cordon no longer needed.") });
+
+  const poolColumns: GridColumn<Pool>[] = [
+    {
+      id: "pool",
+      header: "Pool",
+      sort: (p) => p.id,
+      nowrap: true,
+      cell: (p) => (
+        <span className="block">
+          <span className="mono">{p.id}</span>
+          <span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}>{p.region}</span>
+        </span>
+      ),
+    },
+    { id: "profile", header: "Architecture and profile", sort: (p) => `${p.arch} ${p.profile}`, cell: (p) => `${p.arch} · ${p.profile}` },
+    {
+      id: "workers",
+      header: "Ready / total",
+      sort: (p) => p.workers,
+      minWidth: "9rem",
+      cell: (p) => (
+        <span className="block tabular">
+          {p.ready} / {p.workers}
+          <span className="block" style={{ marginTop: 4 }}>
+            <Meter value={p.workers} max={p.ceiling} label={`${p.id}: ${p.workers} of ${p.ceiling} workers`} tone={p.ceiling && p.workers / p.ceiling > 0.85 ? "warning" : undefined} />
+          </span>
+          {p.workers === 0 ? <span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}>zero workers (a real value, not missing)</span> : null}
+        </span>
+      ),
+    },
+    { id: "ceiling", header: "Ceiling", sort: (p) => p.ceiling, align: "end", nowrap: true, cell: (p) => <span className="tabular">{p.ceiling} workers</span> },
+    { id: "state", header: "State", sort: (p) => poolState(p), cell: (p) => <StateBadge state={poolState(p)} /> },
+  ];
+
+  const workerColumns: GridColumn<Worker>[] = [
+    { id: "id", header: "Worker", sort: (w) => w.id, nowrap: true, cell: (w) => <CopyValue value={w.id} label="worker ID" /> },
+    { id: "pool", header: "Pool", sort: (w) => w.pool, nowrap: true, cell: (w) => <span className="mono" style={{ fontSize: "var(--af-text-xs)" }}>{w.pool}</span> },
+    { id: "enrollment", header: "Enrollment", sort: (w) => w.enrollment, cell: (w) => <StateBadge state={w.enrollment} /> },
+    { id: "collector", header: "Collector", sort: (w) => w.collector, cell: (w) => <StateBadge state={w.collector} /> },
+    { id: "heartbeat", header: "Heartbeat", nowrap: true, cell: (w) => <span className="tabular">{w.heartbeat}</span> },
+    { id: "state", header: "State", sort: (w) => w.state, cell: (w) => <StateBadge state={w.collector === "unknown" ? "unknown" : w.state} /> },
+  ];
+
   return (
     <div className="stack">
       <PageHeader
         panelId="infrastructure"
         title="Infrastructure"
-        lede="Pools, workers, incidents and maintenance for managed execution. Capacity changes follow the matrix: lowering is protective (class A), raising needs a second approver (class B)."
+        lede="Pools, workers, incidents and maintenance for managed execution. Lowering capacity is protective (class A); raising it needs a second approver (class B)."
         actions={<Link href="/configuration/managed.spending.limit.platform">Spending limit and ceilings</Link>}
       />
       <ServiceNotice panelId="infrastructure" />
 
-      <Panel aria-labelledby="pools-t">
-        <PanelHeader id="pools-t" title="Pools" description="Advertised allocation only; host overhead is not shown. CPU is not overcommitted; memory never is." />
+      <KpiStrip label="Infrastructure summary (synthetic)">
+        <Kpi icon={Server} label="Workers ready" value={`${ready} / ${total}`} note={`ceilings total ${ceiling}`} />
+        <Kpi icon={Gauge} label="Allocated now" value={now.value} unit="%" note={`bucket ${now.hour} UTC`} />
+        <Kpi icon={Activity} label="Collector gaps" value={noHeartbeat} note="degraded or no heartbeat" tone={noHeartbeat ? "warning" : undefined} />
+        <Kpi icon={Siren} label="Open incidents" value={openIncidents.length} note={openIncidents.some((i) => i.severity === "sev1") ? "includes sev1" : "no sev1"} tone={openIncidents.some((i) => i.severity === "sev1") ? "danger" : openIncidents.length ? "warning" : undefined} />
+        <Kpi icon={Wrench} label="Maintenance" value={activeMaint} note={cordoned ? `${cordoned} pool${cordoned > 1 ? "s" : ""} cordoned` : "no pool cordoned"} />
+      </KpiStrip>
+
+      <Panel aria-labelledby="pools-t" className="panel-flush">
+        <PanelHeader id="pools-t" title="Pools" description="Advertised allocation only; host overhead is not shown. CPU is not overcommitted; memory never is." actions={<SyntheticTag />} />
         {!cordon.ok || !uncordon.ok ? (
           <div style={{ padding: "0 var(--af-panel-padding) var(--af-space-3)" }}>
             <UnavailableReason id="pool-reason">
-              {[!cordon.ok ? cordon.message : null, !uncordon.ok ? uncordon.message : null].filter(Boolean).join(" ")} Pressing a locked control records the refused attempt.
+              {[!cordon.ok ? cordon.message : null, !uncordon.ok ? uncordon.message : null].filter(Boolean).join(" ")} Choosing a locked action records the refused attempt.
             </UnavailableReason>
           </div>
         ) : null}
-        <StateGate label="pools" emptyTitle="No pools" emptyBody="No pool is registered. Managed execution has no capacity.">
-          <DataTable caption="Worker pools">
-            <thead>
-              <tr>
-                <th scope="col">Pool</th>
-                <th scope="col">Architecture and profile</th>
-                <th scope="col">Workers (ready / total)</th>
-                <th scope="col">Ceiling</th>
-                <th scope="col">State</th>
-                <th scope="col"><span className="af-sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.pools.map((p) => (
-                <tr key={p.id}>
-                  <td className="mono" style={{ whiteSpace: "nowrap" }}>{p.id}<span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}>{p.region}</span></td>
-                  <td>{p.arch} · {p.profile}</td>
-                  <td className="tabular" style={{ minWidth: "9rem" }}>
-                    {p.ready} / {p.workers}
-                    <span className="meter" style={{ marginTop: 4 }} aria-hidden="true"><span style={{ width: `${p.ceiling ? (p.workers / p.ceiling) * 100 : 0}%` }} /></span>
-                    {p.workers === 0 ? <span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}>zero workers (a real value, not missing)</span> : null}
-                  </td>
-                  <td className="tabular" style={{ whiteSpace: "nowrap" }}>{p.ceiling} workers</td>
-                  <td><StateBadge state={p.cordoned ? "cordoned" : p.draining ? "draining" : "active"} /></td>
-                  <td>
-                    {p.cordoned ? (
-                      <GuardedButton
-                        showReason={false}
-                        decision={uncordon}
-                        attempt={() => actions.attempt(`Remove cordon from ${p.id}`, 18, p.id)}
-                        onAllowed={() =>
-                          dlg.open({ title: `Remove the cordon from ${p.id}`, cls: "routine", row: 18, summary: <p>Scheduling resumes within the approved ceiling.</p>, change: [{ field: "Cordon", before: "on", after: "off" }], confirmLabel: "Remove cordon", run: (reason) => actions.uncordonPool(p.id, reason || "Cordon no longer needed.") })
-                        }
-                      >
-                        <Play size={14} aria-hidden="true" /> Uncordon
-                      </GuardedButton>
-                    ) : (
-                      <GuardedButton
-                        showReason={false}
-                        decision={cordon}
-                        attempt={() => actions.attempt(`Cordon ${p.id}`, 17, p.id)}
-                        onAllowed={() =>
-                          dlg.open({ title: `Cordon ${p.id}`, cls: "A", row: 17, destructive: true, summary: <p>No new work is scheduled on this pool. Running work continues; draining is a separate step.</p>, change: [{ field: "Cordon", before: "off", after: "on" }], confirmLabel: "Cordon pool", run: (reason) => actions.cordonPool(p.id, reason) })
-                        }
-                      >
-                        <Pause size={14} aria-hidden="true" /> Cordon
-                      </GuardedButton>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        </StateGate>
+        <DataGrid
+          caption="Worker pools"
+          rows={s.pools}
+          columns={poolColumns}
+          rowKey={(p) => p.id}
+          searchText={(p) => `${p.id} ${p.region} ${p.arch} ${p.profile}`}
+          searchPlaceholder="Search pools"
+          filters={[
+            { id: "state", label: "State", options: ["active", "cordoned", "draining"].map((v) => ({ value: v, label: v })), test: (p, v) => poolState(p) === v },
+            { id: "arch", label: "Architecture", options: Array.from(new Set(s.pools.map((p) => p.arch))).map((v) => ({ value: v, label: v })), test: (p, v) => p.arch === v },
+          ]}
+          rowActions={(p) => [
+            p.cordoned
+              ? { label: uncordon.ok ? "Remove cordon" : "Remove cordon (not permitted)", onSelect: () => (uncordon.ok ? openUncordon(p) : toastOutcome(actions.attempt(`Remove cordon from ${p.id}`, 18, p.id), "Refused")) }
+              : { label: cordon.ok ? "Cordon" : "Cordon (not permitted)", danger: true, onSelect: () => (cordon.ok ? openCordon(p) : toastOutcome(actions.attempt(`Cordon ${p.id}`, 17, p.id), "Refused")) },
+            { label: "Change ceiling", href: "/configuration?q=ceiling" },
+          ]}
+          rowTone={(p) => (p.cordoned ? "warning" : undefined)}
+          stateLabel="pools"
+          empty={{ title: "No pools", body: "No pool is registered. Managed execution has no capacity." }}
+        />
       </Panel>
 
       <div className="split">
         <Panel aria-labelledby="alloc-t">
-          <PanelHeader id="alloc-t" title="Allocation, last 24 h" description="Synthetic. The integrated console reads this from monitoring (Phase 10A) and shows its freshness." />
-          <PanelBody>
-            <StateGate label="the allocation series" emptyTitle="No samples in this window" emptyBody="Nothing was allocated, or no sample was collected; the two are distinguished by the monitoring source.">
-              <AllocationChart />
+          <PanelHeader id="alloc-t" title="Allocation, last 24 h" description="The integrated console reads this from monitoring (Phase 10A) and shows its freshness." actions={<SyntheticTag />} />
+          <div className="chart-body">
+            <StateGate label="the allocation series" emptyTitle="No samples in this window" emptyBody="Nothing was allocated, or no sample was collected; the monitoring source distinguishes the two.">
+              <LineChart caption="Allocated share of pool ceilings, percent, 2-hour buckets over 24 h, UTC (synthetic, not a measurement)" xLabels={ALLOCATION_SERIES.map((x) => x.hour)} series={[{ label: "Allocated", values: ALLOCATION_SERIES.map((x) => x.value) }]} unit="%" yMax={100} format={(v) => `${v}%`} />
               <Freshness window="24 h, 2 h buckets" />
             </StateGate>
-          </PanelBody>
+          </div>
         </Panel>
-        <Panel aria-labelledby="workers-t">
-          <PanelHeader id="workers-t" title="Workers" description="Identity comes from verified enrollment, never from what a worker reports about itself." />
-          <ul className="row-list" aria-label="Workers">
-            {WORKERS.map((w) => (
-              <li key={w.id} className="row-link" style={{ cursor: "default" }}>
-                <span className="row-main">
-                  <span className="row-title block mono">{w.id}</span>
-                  <span className="row-sub block">enrollment {w.enrollment} · collector {w.collector} · heartbeat {w.heartbeat}</span>
-                </span>
-                <StateBadge state={w.collector === "unknown" ? "unknown" : w.state} />
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
-
-      <div className="split" data-even="true">
         <Panel aria-labelledby="inc-t">
-          <PanelHeader id="inc-t" title="Operational incidents" description="Timeline, notes and status. Status incidents are routine (row 46)." />
+          <PanelHeader id="inc-t" title="Operational incidents" description="Status, notes and resolution are routine (row 46)." />
           {s.incidents.length === 0 ? (
             <EmptyState title="No incidents" headingLevel={3}>Nothing is open.</EmptyState>
           ) : (
@@ -230,31 +199,51 @@ export function InfrastructureScreen() {
             </ul>
           )}
         </Panel>
-        <Panel aria-labelledby="mnt-t">
-          <PanelHeader id="mnt-t" title="Maintenance" description="Turning maintenance on is class A (row 45); turning it off is routine (row 46)." actions={<MaintenanceButton s={s} scope="pool-arm64-std-a" />} />
-          {s.maintenance.length === 0 ? (
-            <EmptyState icon={<Wrench size={20} />} title="No maintenance windows" headingLevel={3}>None requested.</EmptyState>
-          ) : (
-            <ul className="row-list" aria-label="Maintenance windows">
-              {[...s.maintenance].reverse().map((m) => (
-                <li key={m.id} className="row-link" style={{ cursor: "default" }}>
-                  <span className="row-main">
-                    <span className="row-title block"><span className="mono">{m.id}</span> · {m.scope}</span>
-                    <span className="row-sub block">{staffName(s, m.requestedBy)} · {formatUtc(m.at)} · {m.reason}</span>
-                  </span>
-                  <StateBadge state={m.state} />
-                  {m.state === "active" ? (
-                    <GuardedButton decision={endMaint} attempt={() => actions.attempt(`Maintenance mode off (${m.id})`, 46, m.id)} onAllowed={() => setEnded(actions.endMaintenance(m.id))}>
-                      End
-                    </GuardedButton>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-          {ended ? <div style={{ padding: "0 var(--af-panel-padding) var(--af-panel-padding)" }}><OutcomeAlert outcome={ended} /></div> : null}
-        </Panel>
       </div>
+
+      <Panel aria-labelledby="workers-t" className="panel-flush">
+        <PanelHeader id="workers-t" title="Workers" description="Identity comes from verified enrollment, never from what a worker reports about itself." actions={<SyntheticTag />} />
+        <DataGrid
+          caption="Workers"
+          rows={WORKERS}
+          columns={workerColumns}
+          rowKey={(w) => w.id}
+          searchText={(w) => `${w.id} ${w.pool}`}
+          searchPlaceholder="Search workers"
+          filters={[
+            { id: "pool", label: "Pool", options: Array.from(new Set(WORKERS.map((w) => w.pool))).map((v) => ({ value: v, label: v })), test: (w, v) => w.pool === v },
+            { id: "collector", label: "Collector", options: Array.from(new Set(WORKERS.map((w) => w.collector))).map((v) => ({ value: v, label: v })), test: (w, v) => w.collector === v },
+          ]}
+          rowTone={(w) => (w.collector === "unknown" ? "danger" : w.collector === "degraded" || w.enrollment !== "verified" ? "warning" : undefined)}
+          stateLabel="workers"
+          empty={{ title: "No workers", body: "No worker is enrolled. Warm capacity starts at zero." }}
+        />
+      </Panel>
+
+      <Panel aria-labelledby="mnt-t">
+        <PanelHeader id="mnt-t" title="Maintenance" description="Turning maintenance on is class A (row 45); turning it off is routine (row 46)." actions={<MaintenanceButton s={s} scope="pool-arm64-std-a" />} />
+        {s.maintenance.length === 0 ? (
+          <EmptyState icon={<Wrench size={20} />} title="No maintenance windows" headingLevel={3}>None requested.</EmptyState>
+        ) : (
+          <ul className="row-list" aria-label="Maintenance windows">
+            {[...s.maintenance].reverse().map((m) => (
+              <li key={m.id} className="row-link" style={{ cursor: "default" }}>
+                <span className="row-main">
+                  <span className="row-title block"><span className="mono">{m.id}</span> · {m.scope}</span>
+                  <span className="row-sub block">{staffName(s, m.requestedBy)} · {formatUtc(m.at)} · {m.reason}</span>
+                </span>
+                <StateBadge state={m.state} />
+                {m.state === "active" ? (
+                  <GuardedButton decision={endMaint} attempt={() => actions.attempt(`Maintenance mode off (${m.id})`, 46, m.id)} onAllowed={() => setEnded(actions.endMaintenance(m.id))}>
+                    End
+                  </GuardedButton>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {ended ? <div style={{ padding: "0 var(--af-panel-padding) var(--af-panel-padding)" }}><OutcomeAlert outcome={ended} /></div> : null}
+      </Panel>
       {dlg.element}
     </div>
   );
@@ -281,7 +270,7 @@ export function IncidentDetail({ id }: { id: string }) {
     <div className="stack">
       <PageHeader
         panelId="infrastructure"
-        eyebrow={<span className="mono">{inc.id}</span>}
+        eyebrow={<CopyValue value={inc.id} label="incident ID" />}
         title={inc.title}
         lede={`Opened ${formatUtc(inc.openedAt)} on ${inc.pool}.`}
         actions={<><StateBadge state={inc.severity} /> <StateBadge state={inc.state} /></>}
