@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:verification-report:v1",
+  "title": "AgentForge evidence verification report v1 (draft)",
+  "description": "The outcome of verifying a set of evidence objects under a policy: one item per check of one subject, the counts per status and a verdict. Verdict rules: fail when any item failed; otherwise incomplete when any item is unverifiable, when warnings are present and the policy does not allow them, or when there are no items; otherwise pass. A pass says the supplied objects are consistent with each other and with the trusted keys; it never says a source was truthful or complete. The same inputs give byte-identical canonical reports. Readers also enforce: the summary counts equal the item counts per status; the verdict follows the rules above.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. check and reason are open snake_case sets: reason codes are appended, never renamed (the current list is in native/evidence-integrity/include/agentforge/evidence/verification.hpp and ADR-0025).",
+  "type": "object",
+  "required": ["report_version", "profile", "policy", "inputs", "items", "summary", "verdict"],
+  "additionalProperties": false,
+  "properties": {
+    "report_version": { "const": "1" },
+    "profile": {
+      "description": "Canonicalization profile of every hash in the report.",
+      "const": "agentforge-jcs-1"
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "policy_version",
+        "allow_test_keys",
+        "unknown_key_outcome",
+        "allow_non_independent_anchors",
+        "allow_warnings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "policy_version": { "const": "1" },
+        "allow_test_keys": { "type": "boolean" },
+        "unknown_key_outcome": { "type": "string", "enum": ["failed", "unverifiable"] },
+        "allow_non_independent_anchors": { "type": "boolean" },
+        "allow_warnings": { "type": "boolean" }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "required": ["mode", "verification_time_utc"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "submission: a new submission checked at verification_time_utc. historical: stored evidence checked against the trusted time of its anchored proofs.",
+          "type": "string",
+          "enum": ["submission", "historical"]
+        },
+        "verification_time_utc": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["subject", "check", "status", "reason", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "description": "What was checked, for example manifest:<hash>, record:<source_id>/<epoch>/<sequence>, key:<key_id>.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "check": {
+            "description": "The property checked, for example signature, merkle_root, record_chain.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["verified", "warning", "unverifiable", "failed"]
+          },
+          "reason": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+          "detail": {
+            "description": "Bounded and redacted; never key material or payload content.",
+            "type": "string",
+            "maxLength": 1024
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["verified", "warning", "unverifiable", "failed"],
+      "additionalProperties": false,
+      "properties": {
+        "verified": { "type": "integer", "minimum": 0 },
+        "warning": { "type": "integer", "minimum": 0 },
+        "unverifiable": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "verdict": { "type": "string", "enum": ["pass", "fail", "incomplete"] }
+  }
+}
