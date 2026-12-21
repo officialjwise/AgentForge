@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { configuration } from "../../src/config/config";
 import { createApp } from "../../src/app.module";
 import { authenticator, fixture } from "../fixtures";
-import { parseParent } from "../../src/common/correlation/context";
+import { context, parseParent } from "../../src/common/correlation/context";
 import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { logger } from "../../src/common/logging";
@@ -25,6 +25,9 @@ test("bad config fails closed without values, production excludes test auth", ()
 test("traceparent v00 rejects invalid flags width, version and zero ids", () => {
   const valid = "00-" + "1".repeat(32) + "-" + "2".repeat(16) + "-01";
   assert.equal(parseParent(valid), valid);
+  const linked = context({ traceparent: valid });
+  assert.equal(linked.remote_parent, valid);
+  assert.notEqual(linked.traceparent, valid);
   for (const v of [valid + "0", valid.replaceAll("2", "0"), valid.replace(/^00/, "ff"), undefined])
     assert.equal(parseParent(v), undefined);
 });
@@ -54,6 +57,9 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
     assert.match(String(r.headers["x-request-id"]), /^req_[0-7][a-z0-9]{25}$/);
     if (r.statusCode > 299) {
       assert.equal(r.json().correlation_id, r.headers["x-request-id"]);
+      assert.equal(r.json().code, url === "/readyz" ? "service.unavailable" : "resource.not_found");
+      if (url === "/readyz")
+        assert.deepEqual(r.json().failed, ["postgres", "migrations", "jetstream"]);
       assert.match(String(r.headers["content-type"]), /application\/problem\+json/);
       assert.ok(!r.body.includes("127.0.0.1"));
     }
@@ -76,6 +82,18 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
   });
   assert.equal(r.statusCode, 422);
   assert.equal(r.json().errors.length, 6);
+  assert.deepEqual(
+    r
+      .json()
+      .errors.map((e: { pointer: string }) => e.pointer)
+      .sort(),
+    ["/client_secret", "/display_name", "/password", "/secret", "/slug", "/token"],
+  );
+  assert.equal(r.json().type, "about:blank");
+  assert.equal(r.json().status, 422);
+  assert.equal(r.json().retryable, false);
+  assert.ok(r.json().title);
+  assert.equal(r.json().correlation_id, r.headers["x-request-id"]);
   assert.equal(
     (await app.inject({ ...req, payload: { display_name: "x".repeat(1048577) } })).statusCode,
     413,

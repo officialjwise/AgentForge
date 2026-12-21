@@ -26,9 +26,30 @@ test("control plane with disposable dependencies", async (t) => {
   const key = randomUUID();
   const params = { header: { "Idempotency-Key": key } };
   const body = { slug: "tenant-alpha-" + key, display_name: "Synthetic" };
-  const create = await sdk.POST("/api/v1/tenants", { params, body });
+  const parent = "00-" + "1".repeat(32) + "-" + "2".repeat(16) + "-01";
+  await t.test("HTTP conflict while a transaction holds the same replay key", async () => {
+    const scope = JSON.stringify(["platform", "fixture", "POST /api/v1/tenants"]);
+    await assert.rejects(
+      withTenantTransaction(db, cfg, uuid(), (tx) =>
+        once(tx, scope, key, fingerprint(body), cfg.retention, async () => {
+          const duplicate = await sdk.POST("/v1/tenants", { params, body });
+          assert.equal(duplicate.response.status, 409);
+          assert.equal(duplicate.error?.code, "idempotency.in_progress");
+          throw Error("roll back held key");
+        }),
+      ),
+      /roll back held key/,
+    );
+  });
+  const create = await sdk.POST("/api/v1/tenants", {
+    params,
+    body,
+    headers: { traceparent: parent },
+  });
   assert.equal(create.response.status, 201);
   assert.ok(create.data);
+  assert.ok(create.response.headers.get("traceparent"));
+  assert.notEqual(create.response.headers.get("traceparent"), parent);
   const tenant_id = create.data.id;
   const id = internal("tnt", tenant_id)!;
   const replay = await sdk.POST("/v1/tenants", { params, body });
@@ -52,9 +73,19 @@ test("control plane with disposable dependencies", async (t) => {
   assert.notEqual(next.data?.data[0]?.id, page.data.data[0]?.id);
   await t.test("application role cannot bypass policies or truncate audit", async () => {
     const { rows } = await db.query(
-      "SELECT rolsuper, rolbypassrls, has_table_privilege('control.audit_events','TRUNCATE') AS truncate_audit FROM pg_roles WHERE rolname=current_user",
+      "SELECT current_user AS role_name,pg_get_userbyid(relowner) AS owner_name,relrowsecurity,relforcerowsecurity,rolsuper, rolbypassrls, has_table_privilege('control.audit_events','TRUNCATE') AS truncate_audit FROM pg_roles CROSS JOIN pg_class WHERE rolname=current_user AND pg_class.oid='control.tenants'::regclass",
     );
-    assert.deepEqual(rows, [{ rolsuper: false, rolbypassrls: false, truncate_audit: false }]);
+    assert.deepEqual(rows, [
+      {
+        role_name: "af_app",
+        owner_name: "af_owner",
+        relrowsecurity: true,
+        relforcerowsecurity: true,
+        rolsuper: false,
+        rolbypassrls: false,
+        truncate_audit: false,
+      },
+    ]);
   });
   await t.test("expired keys can be reused within the same caller scope", async () => {
     const run = (value: string) =>
@@ -71,6 +102,7 @@ test("control plane with disposable dependencies", async (t) => {
         (await tx.query("SELECT * FROM control.tenants WHERE id=$1", [other])).rowCount,
         0,
       );
+      assert.deepEqual((await tx.query("SELECT id FROM control.tenants")).rows, [{ id }]);
       await audit(tx, id, "synthetic", "test", "fixture.check");
       const rows = (await tx.query("SELECT * FROM control.audit_events ORDER BY seq")).rows;
       assert.equal(rows.length, 2);
@@ -149,6 +181,7 @@ test("control plane with disposable dependencies", async (t) => {
     assert.ok(msg);
     const event = msg.json<Published>();
     assert.equal(msg.header.get("Nats-Msg-Id"), event.event_id);
+    assert.equal(event.trace_context.traceparent, create.response.headers.get("traceparent"));
     assert.equal(event.correlation_id, create.response.headers.get("x-request-id"));
     const apply = (scope: string, fail = false) =>
       consume(db, cfg, quiet, "fixture", scope, topic, event, async (tx) => {

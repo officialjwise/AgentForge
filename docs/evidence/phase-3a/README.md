@@ -1,5 +1,7 @@
 # Phase 3A local evidence
 
+See the [Section 17 reconciliation](acceptance.md) for the latest measurements, crash recovery and pgAdmin grid verification. The following records the initial implementation.
+
 ## Inspection and scope on 2026-12-21
 
 Clean phill-owned feat-3a-api-foundation worktree on feat/3a-api-foundation, c3edd9b, officialjwise/AgentForge. Checked status, worktrees, last 20 commits, 0B merge 7afebdb on main, constitution and handoff §§0,2. No applicable AGENTS.md. Phase 3A has no Phase 2 dependency. No root tsconfig. Node 22.23.5, pnpm 10.28.0, Darwin arm64. Docker 29.3.1, Compose 5.1.1, desktop-linux socket missing. Compose checks BLOCKED pending Desktop and pull authorization.

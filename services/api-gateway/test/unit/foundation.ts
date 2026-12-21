@@ -37,7 +37,12 @@ test("cursor and canonical fingerprint properties", () => {
   );
   assert.equal(internal("tnt", external("evt")), undefined);
   assert.equal(internal("tnt", "tnt_" + "0".repeat(26)), undefined);
-  assert.throws(() => keyOf("a"), /validation/);
+  assert.equal(cfg.retention, 86400);
+  assert.equal(cfg.attempts, 10);
+  for (const length of [16, 128]) assert.equal(keyOf("k".repeat(length)), "k".repeat(length));
+  for (const key of ["k".repeat(15), "k".repeat(129), "k".repeat(16) + " ", "a", 42])
+    assert.throws(() => keyOf(key), /validation/);
+  assert.throws(() => keyOf(undefined), /precondition.required/);
   assert.equal(mapped(new Error("SQL")).code, "internal.error");
   assert.equal(mapped({ statusCode: 413 }).code, "request.too_large");
   assert.equal(context({ "x-client-request-id": "bad" }).client_request_id, undefined);
