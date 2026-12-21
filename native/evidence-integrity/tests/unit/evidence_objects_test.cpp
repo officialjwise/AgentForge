@@ -494,5 +494,27 @@ TEST(Envelope, ChecksAgainstItsSourceRecord) {
   EXPECT_TRUE(envelope_hash(envelope).has_value());
 }
 
+// metadata is source-asserted: it must be the signed record's event, member order aside.
+TEST(Envelope, MetadataMustEqualTheSignedEvent) {
+  const auto record = test::make_chain("sensor-1", 1, 2)[1];
+  const auto envelope = envelope_for(record);
+
+  auto altered = envelope;
+  auto metadata = record.event;
+  ASSERT_TRUE(metadata.set("lifecycle", "exit"));
+  ASSERT_TRUE(altered.set("metadata", metadata));
+  const auto items = check_envelope_against_record(altered, record).value();
+  EXPECT_TRUE(has_item(items, Status::failed, ReasonCode::field_mismatch)) << test::dump(items);
+  EXPECT_EQ(decide_verdict(items, false), Verdict::fail);
+
+  // The same members in another order are the same canonical value.
+  auto reordered = envelope;
+  ASSERT_TRUE(
+      reordered.set("metadata", JsonValue::object({{"lifecycle", *record.event.find("lifecycle")},
+                                                   {"process", *record.event.find("process")}})));
+  EXPECT_EQ(decide_verdict(check_envelope_against_record(reordered, record).value(), false),
+            Verdict::pass);
+}
+
 }  // namespace
 }  // namespace agentforge::evidence

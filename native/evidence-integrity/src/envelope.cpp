@@ -94,6 +94,13 @@ Result<std::vector<VerificationItem>> check_envelope_against_record(const JsonVa
     differs = "predecessor_hash";
   } else if (*event_type != record.event_type) {
     differs = "event_type";
+  } else {
+    // metadata is the signed event: compared in canonical form, so member order does not matter.
+    const auto envelope_event = canonicalize(*metadata);
+    const auto record_event = canonicalize(record.event);
+    if (!envelope_event || !record_event || envelope_event.value() != record_event.value()) {
+      differs = "metadata";
+    }
   }
   items.push_back(differs.empty()
                       ? VerificationItem{subject, "source_fields", Status::verified,

@@ -18,8 +18,9 @@ namespace agentforge::evidence {
 /// packages/contracts/schemas/evidence/envelope.v1.schema.json). Subject "envelope:<evidence_id>":
 ///   content_hash  verified hash_matches when envelope.content_hash equals the recomputed
 ///                 H(source-record, canonical(record)); failed hash_mismatch otherwise
-///   source_fields verified fields_match when the source-asserted ordering fields (source_id,
-///                 stream_epoch, source_sequence, boot_id, predecessor_hash, event_type) equal the
+///   source_fields verified fields_match when the source-asserted fields (source_id,
+///                 stream_epoch, source_sequence, boot_id, predecessor_hash, event_type, and
+///                 metadata, which must equal the record's event in canonical form) equal the
 ///                 record's; failed field_mismatch naming the first that differs
 ///   tenant        failed malformed when metadata contains a tenant_id or tenant member at any
 ///                 depth (FR-EVD-002); verified fields_match otherwise
