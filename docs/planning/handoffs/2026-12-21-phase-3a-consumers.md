@@ -13,7 +13,7 @@ Import `controlPlane` and the generated `paths`, `operations` and `components` t
 | GET /api/v1/tenants/{tenant_id} | Opaque tnt_ ID. Both foreign and missing tenants return 404. |
 | POST /api/v1/tenants | Trusted provisioning permission required. Send slug, display_name and a fresh 16–128 visible ASCII Idempotency-Key per intent. Returns 201 and Location. Replays return the stored response with Idempotent-Replayed. |
 
-The same tenant operations exist under /v1. The normal process denies protected routes with 401 until 3B. The test-only principal is unavailable to deployed clients. No role, actor or membership can be selected through client headers, payload or query. Keep tokens out of browser storage and coordinate the BFF session boundary before wiring live data.
+Tenant operations are served only under /api/v1; the /v1 alias was removed before the first merge, so a /v1 request returns 404. The normal process denies protected routes with 401 until 3B. The test-only principal is unavailable to deployed clients. No role, actor or membership can be selected through client headers, payload or query. Keep tokens out of browser storage and coordinate the BFF session boundary before wiring live data.
 
 Use the [error registry](../../../packages/contracts/errors/error-codes.v1.json) and branch on Problem.code. Preserve X-Request-Id for support. Common outcomes include auth.unauthenticated (401), auth.forbidden (403), resource.not_found (404), resource.conflict and idempotency.in_progress (409), request.validation_failed with pointer errors and idempotency.key_reused (422), precondition.required (428) and rate_limit.exceeded (429). Respect retryable and Retry-After. Preserve the same key for retries of one operation.
 

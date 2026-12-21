@@ -139,3 +139,35 @@ Run gateway commands from services/api-gateway. The identifiers above refer to t
 The Section 10 owner-tamper example remains a test variation. The suite mutates copies of persisted audit rows and verifies the chain. It did not grant the migration owner an RLS bypass or alter stored audit history. Section 14 says CRUD, while F08 only defines create, list and get. There are no update or delete routes. The conventions use auth.unauthenticated for invalid or expired credentials. Separate token codes and live token validation are absent. No other F01–F13 capability was found missing within the agreed 3A scope.
 
 Proposed ADRs 0027–0029 and the [coordinator handoff](../../planning/handoffs/2026-12-21-phase-3a-to-3b.md) are local. Coordinator-owned status, traceability, ADR index, decision and changelog updates remain pending along with combined contract and lockfile checks. Hosted contract checks, green PR-head CI and merge are unverified under the local-only authorization. Phase 3B remains on hold.
+
+## Pre-merge amendment and hosted CI evidence
+
+Added 2026-12-21 after the sections above, which stay as recorded.
+
+**Hosted CI at `942599266c55fac418b3b8c630269fc26281690a`.** Run 50887091650 (`pull_request`, PR #18) passed all 14 jobs. On that exact revision, the control-plane job:
+
+- passed 17 of 17 unit tests, with 91.94% line coverage;
+- passed 9 of 9 integration tests;
+- passed the relay crash test: 1,000 unique deliveries, 0 missing, 0 duplicate stream IDs and 1,000 effects;
+- ran `migrate up` on freshly created volumes: "Migration history clean 3" about 0.27 s after the command started, by job log timestamps, and the status check clean with 3. This is the SHA-bound evidence for 3A-N05 that the Migrations section asked for. It comes from a hosted ubuntu-24.04 runner and from log timestamps, not a timed benchmark.
+
+**Amendments, approved in principle by Daniel and not yet validated by hosted CI.**
+
+| Commit | Change | Effect on the dispositions above |
+| --- | --- | --- |
+| `87f4844` | Tenant operations are served only under `/api/v1`. The `/v1` alias is removed from the controller, the OpenAPI snapshot and the SDK. Tests use the canonical path, and a regression check asserts `/v1/tenants` returns 404 `resource.not_found` | 3A-F01 becomes "Pass, `/api/v1` only" once the amended revision is validated. Integration results above ran through `/v1` at 26e2ab2 |
+| `56a391c` | Subject environment tokens follow conventions §4.3: `dev`, `test`, `prod`, mapped from the stages. An unknown stage fails | Local streams created with the old `af.development.…` subjects need recreating; the NATS permissions are unchanged |
+
+**Local checks at `56a391c`** (Apple M2, macOS ARM64, Node 22.23.5, pnpm 10.28.0):
+
+- gateway lint and typecheck;
+- 18 of 18 unit tests, the 17 above plus the token test, with 92.08% line coverage;
+- the license guard test;
+- `contracts:check` against `main` and `origin/main`;
+- 156 contract tests;
+- the SDK typecheck;
+- `pnpm format:check`.
+
+All passed.
+
+**Not yet run at the amended revision:** the integration, relay crash and outage tests (an isolated run is planned with the coordinator), and hosted CI, which needs Daniel's authorization. The outage evidence above still has no commit SHA.

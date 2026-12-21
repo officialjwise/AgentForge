@@ -18,7 +18,7 @@
 ## 2. Reconciling prompt 3B with 3A as built
 
 - **Error codes.** Prompt 3B names SCREAMING_SNAKE codes (`SESSION_REVOKED`, `MFA_STEP_UP_REQUIRED`, `TOKEN_INVALID`, `PERMISSION_DENIED`, `RESOURCE_NOT_FOUND` and others). The 3A registry, `packages/contracts/errors/error-codes.v1.json`, uses dotted lowercase families. It already has `auth.unauthenticated`, `auth.forbidden`, `resource.not_found`, `entitlement.required`, `approval.required` and `dependency.unavailable`. Proposal: keep the registry's convention (ADR-0027, Proposed). Map the prompt's `PERMISSION_DENIED` and `RESOURCE_NOT_FOUND` to the existing codes, with `reason_code`. Add the new codes within the existing families, for example `auth.session_revoked` and `auth.mfa_step_up_required`. The exact names land in the 3B.1 contract change, under the snapshot drift check.
-- **Routes.** The prompt writes `/v1/...`. 3A serves every operation under both `/api/v1` and `/v1`, and alias precedence is an open decision (3A handoff, section 9). Proposal: until Daniel decides, 3B routes follow 3A and appear under both.
+- **Routes.** The prompt writes `/v1/...`. Daniel approved in principle removing the `/v1` alias, and the pre-merge amendment serves 3A only under `/api/v1` (conventions §3.1). 3B routes therefore use `/api/v1/...` only, for example `/api/v1/me`; the mapping is recorded with the other prompt conflicts (DEC-1D-144).
 - **Principal.** 3A's `Principal` is `{ id, tenants, provision }`, behind an abstract `Authenticator` whose default denies every request (`services/api-gateway/src/common/auth.ts`). 3B.1 binds an OIDC validator in its place. Tenants come from membership rows, never from token claims (3B-F03, 3B-F06). The 3A test principal stays reachable only with `NODE_ENV=test` and `TEST_AUTH=1`, and prompt step 11's test proves that deployed wiring cannot select it.
 - **Global identity tables.** `users` and `auth_sessions` are not tenant-scoped, unlike every 3A table. The 3B.1 migration has to state their grants and row-level-security position explicitly; it cannot rely on the 3A tenant context.
 - **Realms.** 3B covers the customer realm only. The staff realm is 3C's (ADR-0017, DEC-PAM-02), with a separate issuer, audience and sessions. A single local provider instance can hold both realms.
@@ -30,7 +30,7 @@ Prompt 3B's own dependency graph (section 2) feeds 2A only into 3B.4, the eviden
 
 ## 4. Proposed first slice: 3B.1
 
-Scope: 3B-F01 to 3B-F04, with 3B-N01, 3B-N03, 3B-N07 and 3B-N08 measured for the identity paths. It adds one NestJS feature module, `services/api-gateway/src/modules/identity/`, covering token validation, the JWKS cache, just-in-time users, sessions, the revocation cache, back-channel logout, `GET /v1/me` and `POST /v1/sessions/current/revoke`. It also adds one migration for `users` and `auth_sessions`. No other module is created.
+Scope: 3B-F01 to 3B-F04, with 3B-N01, 3B-N03, 3B-N07 and 3B-N08 measured for the identity paths. It adds one NestJS feature module, `services/api-gateway/src/modules/identity/`, covering token validation, the JWKS cache, just-in-time users, sessions, the revocation cache, back-channel logout, `GET /api/v1/me` and `POST /api/v1/sessions/current/revoke`. It also adds one migration for `users` and `auth_sessions`. No other module is created.
 
 Tests:
 
