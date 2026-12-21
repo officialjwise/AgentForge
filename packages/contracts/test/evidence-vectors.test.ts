@@ -12,18 +12,28 @@ import { describe, expect, it } from "vitest";
 // its own canonicalizer for the agentforge-jcs-1 profile, tagged SHA-256 and Ed25519 through
 // node:crypto, and its own RFC 9162 Merkle tree code. Nothing here calls the C++ library.
 //
-// Chain and policy scenarios are also recomputed here, from the rules stated in ADR-0025,
-// ADR-0026 and the verification report schema: a chain walk over the records and manifests, a
-// policy v1 evaluation of the signature, and the verdict. The expected reports in the fixtures
-// are generator output, so each is compared with this file's own result and with a verdict
-// table written by hand from the Phase 2A prompt. Only (check, subject, status, reason) are
-// compared: the detail text is wording, not contract. A branch no vector exercises throws
-// instead of guessing an outcome.
+// Chain, stream, checkpoint and policy scenarios are also recomputed here, from the rules stated
+// in ADR-0025, ADR-0026 and the verification report schema: a walk over the records, manifests
+// and checkpoints, a policy v1 evaluation of each signature, the verdict, the verdict of each
+// scope, and the order of the report's items. The expected reports in the fixtures are generator
+// output, so each is compared with this file's own result and with a verdict table written by
+// hand. Only (check, subject, status, reason) are recomputed: the detail text is wording, not
+// contract. A branch no vector exercises throws instead of guessing an outcome.
 //
-// Scope: positive vectors only. JSON.parse keeps the last of two duplicate member names without
-// an error, and does not report lone surrogates or out-of-range integers, so it cannot reproduce
-// the strict parser's rejections; the negative vectors (fixtures/evidence/negative/) are checked
-// by the C++ parser alone. The test at the end shows the duplicate-key case.
+// Negative vectors are checked by a strict parser written here for the agentforge-jcs-1 profile
+// (JSON.parse cannot reject a duplicate member name, a lone surrogate or an integer out of
+// range). It reads bytes, not a decoded string, so that invalid UTF-8 is its own to detect.
+//
+// Limits of this independence, stated so that nobody reads more into it:
+//  - Both implementations were written from the same documents by the same project. A rule that
+//    is wrong in the documents is wrong in both.
+//  - The hand-written tables fix verdicts and policy outcomes, not every item of every report.
+//  - Item details are not recomputed, so ties that only the detail breaks are taken from the
+//    report as given; the order is otherwise reproduced.
+//  - The inputs are the generator's. This file never builds a record, a manifest or a signature
+//    of its own except to re-sign the golden vectors with the public test keys.
+//  - Limits no vector reaches are not exercised: more than one boot_id in a stream, expired keys,
+//    a signature key that differs from the signed object's key_id, anchors.
 
 const contractsDir = fileURLToPath(new URL("..", import.meta.url));
 const fixturesDir = join(contractsDir, "fixtures", "evidence");
@@ -96,6 +106,238 @@ function canonicalize(value: Json): string {
   return `{${names
     .map((name) => `${JSON.stringify(name)}:${canonicalize(value[name] ?? null)}`)
     .join(",")}}`;
+}
+
+// ---- A strict parser for agentforge-jcs-1, written independently of the C++ code --------------
+//
+// The profile: UTF-8 without a byte order mark; no duplicate member names (compared after
+// unescaping); no lone surrogates, escaped or encoded; integers only, within plus or minus
+// 2^53 - 1, with no fraction and no exponent; at most 32 nested containers; strings of at most
+// 65,536 bytes; documents of at most 1 MiB. The error names are the contract of the negative
+// vectors (errors.hpp lists them; this file spells out only the ones a document can produce).
+
+const MAX_DEPTH = 32;
+const MAX_STRING_BYTES = 65_536;
+const MAX_DOCUMENT_BYTES = 1_048_576;
+const MAX_SAFE = 9_007_199_254_740_991n;
+
+class StrictError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+function strictParse(bytes: Buffer): Json {
+  if (bytes.length > MAX_DOCUMENT_BYTES) throw new StrictError("json_document_too_large");
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    throw new StrictError("json_byte_order_mark");
+  }
+  let at = 0;
+  const end = (): never => {
+    throw new StrictError("json_unexpected_end");
+  };
+  const syntax = (): never => {
+    throw new StrictError("json_invalid_syntax");
+  };
+  const peek = (): number => bytes[at] ?? end();
+  const space = () => {
+    while (at < bytes.length && [0x20, 0x09, 0x0a, 0x0d].includes(bytes[at] ?? 0)) at += 1;
+  };
+
+  // One code point of well-formed UTF-8 starting at a byte of 0x80 or above, or an error:
+  // overlong forms, encoded surrogates, values above U+10FFFF and truncated sequences.
+  const utf8Sequence = (): Buffer => {
+    const first = peek();
+    const length = first >= 0xf0 ? 4 : first >= 0xe0 ? 3 : first >= 0xc2 ? 2 : 0;
+    if (length === 0 || first > 0xf4) throw new StrictError("json_invalid_utf8");
+    if (at + length > bytes.length) throw new StrictError("json_invalid_utf8");
+    let point = first & (length === 2 ? 0x1f : length === 3 ? 0x0f : 0x07);
+    for (let index = 1; index < length; index += 1) {
+      const next = bytes[at + index] ?? 0;
+      if ((next & 0xc0) !== 0x80) throw new StrictError("json_invalid_utf8");
+      point = (point << 6) | (next & 0x3f);
+    }
+    const least = length === 2 ? 0x80 : length === 3 ? 0x800 : 0x10000;
+    if (point < least || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) {
+      throw new StrictError("json_invalid_utf8");
+    }
+    const sequence = bytes.subarray(at, at + length);
+    at += length;
+    return Buffer.from(sequence);
+  };
+
+  const hex4 = (): number => {
+    let value = 0;
+    for (let index = 0; index < 4; index += 1) {
+      const digit = Number.parseInt(String.fromCharCode(peek()), 16);
+      if (Number.isNaN(digit)) throw new StrictError("json_invalid_escape");
+      value = value * 16 + digit;
+      at += 1;
+    }
+    return value;
+  };
+
+  const escape = (): Buffer => {
+    const kind = String.fromCharCode(peek());
+    at += 1;
+    const simple: Record<string, string> = {
+      '"': '"',
+      "\\": "\\",
+      "/": "/",
+      b: "\b",
+      f: "\f",
+      n: "\n",
+      r: "\r",
+      t: "\t",
+    };
+    const plain = simple[kind];
+    if (plain !== undefined) return Buffer.from(plain, "utf8");
+    if (kind !== "u") throw new StrictError("json_invalid_escape");
+    const unit = hex4();
+    if (unit >= 0xdc00 && unit <= 0xdfff) throw new StrictError("json_lone_surrogate");
+    if (unit < 0xd800 || unit > 0xdbff) return Buffer.from(String.fromCodePoint(unit), "utf8");
+    // A high surrogate needs an escaped low surrogate right after it.
+    if (bytes[at] !== 0x5c || bytes[at + 1] !== 0x75) throw new StrictError("json_lone_surrogate");
+    at += 2;
+    const low = hex4();
+    if (low < 0xdc00 || low > 0xdfff) throw new StrictError("json_lone_surrogate");
+    const point = 0x10000 + ((unit - 0xd800) << 10) + (low - 0xdc00);
+    return Buffer.from(String.fromCodePoint(point), "utf8");
+  };
+
+  const string = (): string => {
+    at += 1; // the opening quote
+    const parts: Buffer[] = [];
+    let length = 0;
+    const push = (part: Buffer) => {
+      length += part.length;
+      if (length > MAX_STRING_BYTES) throw new StrictError("json_string_too_long");
+      parts.push(part);
+    };
+    for (;;) {
+      const byte = peek();
+      if (byte === 0x22) {
+        at += 1;
+        return Buffer.concat(parts).toString("utf8");
+      }
+      if (byte < 0x20) throw new StrictError("json_control_character");
+      if (byte === 0x5c) {
+        at += 1;
+        push(escape());
+      } else if (byte < 0x80) {
+        at += 1;
+        push(Buffer.from([byte]));
+      } else {
+        push(utf8Sequence());
+      }
+    }
+  };
+
+  const isDigit = (byte: number | undefined) => byte !== undefined && byte >= 0x30 && byte <= 0x39;
+
+  const number = (): number => {
+    const start = at;
+    if (peek() === 0x2d) at += 1;
+    if (!isDigit(peek())) throw new StrictError("json_invalid_number");
+    if (bytes[at] === 0x30 && isDigit(bytes[at + 1])) throw new StrictError("json_invalid_number");
+    while (isDigit(bytes[at])) at += 1;
+    if (bytes[at] === 0x2e) throw new StrictError("json_number_fraction");
+    if (bytes[at] === 0x65 || bytes[at] === 0x45) throw new StrictError("json_number_exponent");
+    const value = BigInt(bytes.subarray(start, at).toString("ascii"));
+    if (value > MAX_SAFE || value < -MAX_SAFE) throw new StrictError("json_number_out_of_range");
+    return value === 0n ? 0 : Number(value);
+  };
+
+  const literal = (text: string, value: Json): Json => {
+    for (const character of text) {
+      if (peek() !== character.charCodeAt(0)) syntax();
+      at += 1;
+    }
+    return value;
+  };
+
+  const value = (depth: number): Json => {
+    const byte = peek();
+    if (byte === 0x7b || byte === 0x5b) {
+      if (depth + 1 > MAX_DEPTH) throw new StrictError("json_depth_exceeded");
+      return byte === 0x7b ? object(depth + 1) : array(depth + 1);
+    }
+    if (byte === 0x22) return string();
+    if (byte === 0x2d || isDigit(byte)) return number();
+    if (byte === 0x74) return literal("true", true);
+    if (byte === 0x66) return literal("false", false);
+    if (byte === 0x6e) return literal("null", null);
+    return syntax();
+  };
+
+  const array = (depth: number): Json => {
+    at += 1;
+    const items: Json[] = [];
+    space();
+    if (peek() === 0x5d) {
+      at += 1;
+      return items;
+    }
+    for (;;) {
+      space();
+      items.push(value(depth));
+      space();
+      const next = peek();
+      at += 1;
+      if (next === 0x5d) return items;
+      if (next !== 0x2c) syntax();
+    }
+  };
+
+  const object = (depth: number): Json => {
+    at += 1;
+    const members: JsonObject = {};
+    const names = new Set<string>();
+    space();
+    if (peek() === 0x7d) {
+      at += 1;
+      return members;
+    }
+    for (;;) {
+      space();
+      if (peek() !== 0x22) syntax();
+      const name = string();
+      if (names.has(name)) throw new StrictError("json_duplicate_key");
+      names.add(name);
+      space();
+      if (peek() !== 0x3a) syntax();
+      at += 1;
+      space();
+      // defineProperty, so that a member named __proto__ is an ordinary member.
+      Object.defineProperty(members, name, {
+        value: value(depth),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+      space();
+      const next = peek();
+      at += 1;
+      if (next === 0x7d) return members;
+      if (next !== 0x2c) syntax();
+    }
+  };
+
+  space();
+  const parsed = value(0);
+  space();
+  if (at < bytes.length) throw new StrictError("json_trailing_data");
+  return parsed;
+}
+
+function strictError(bytes: Buffer): string | undefined {
+  try {
+    strictParse(bytes);
+    return undefined;
+  } catch (error) {
+    if (error instanceof StrictError) return error.code;
+    throw error;
+  }
 }
 
 // ---- Tagged hashing: H(tag, m) = SHA-256(u32be(len tag) || tag || u64be(len m) || m) ---------
@@ -363,6 +605,10 @@ describe("canonicalization vectors (agentforge-jcs-1)", () => {
     const expected = readFileSync(join(fixturesDir, "canonical", `${name}.canonical`));
     const canonical = utf8(canonicalize(JSON.parse(input) as Json));
     expect(canonical.equals(expected), name).toBe(true);
+    // The strict parser accepts every positive vector and reads the same value.
+    expect(canonicalize(strictParse(Buffer.from(input, "utf8"))), name).toBe(
+      expected.toString("utf8"),
+    );
     // The canonical form is a fixed point.
     expect(canonicalize(JSON.parse(expected.toString("utf8")) as Json)).toBe(
       expected.toString("utf8"),
@@ -530,7 +776,8 @@ describe("chain and policy scenarios", () => {
       ...walkRecordChains(records, declared),
       ...walkManifestChains(manifests, declared),
     ];
-    expect(itemKeys(walked)).toEqual(itemKeys(reportItems(report)));
+    expect(keysInReportOrder(walked)).toEqual(reportKeys(report));
+    expectReportOrder(report, file);
     expect(verdictOf(walked, false)).toBe(report.verdict);
     expect(report.verdict, `${file} oracle`).toBe(CHAIN_VERDICTS[file]);
   });
@@ -564,7 +811,8 @@ describe("chain and policy scenarios", () => {
       ...walkManifestChains(manifests, declared),
       ...walkStreamEnds(records, manifests, streamEnds(asArray(scenario.stream_ends)), declared),
     ];
-    expect(itemKeys(walked)).toEqual(itemKeys(reportItems(report)));
+    expect(keysInReportOrder(walked)).toEqual(reportKeys(report));
+    expectReportOrder(report, file);
     expect(verdictOf(walked, allowWarnings)).toBe(report.verdict);
     const scopes = scopesOf(walked, allowWarnings);
     expect(scopes).toEqual(report.scopes);
@@ -663,7 +911,8 @@ describe("chain and policy scenarios", () => {
       asObject(scenario.policy),
       asObject(scenario.context),
     );
-    expect(itemKeys([outcome])).toEqual(itemKeys(reportItems(report)));
+    expect(keysInReportOrder([outcome])).toEqual(reportKeys(report));
+    expectReportOrder(report, file);
     expect(verdictOf([outcome], asObject(scenario.policy).allow_warnings === true)).toBe(
       report.verdict,
     );
@@ -672,6 +921,92 @@ describe("chain and policy scenarios", () => {
     // The context and policy the report echoes are the ones the scenario states.
     expect(report.policy).toEqual(scenario.policy);
     expect(asObject(report.inputs).mode).toBe(asObject(scenario.context).mode);
+  });
+
+  it.each(filesIn("checkpoints"))("checkpoints/%s: signatures, chain and report", (file) => {
+    const scenario = fixture("checkpoints", file);
+    const checkpoints = asArray(scenario.checkpoints).map((value) => asObject(value));
+    for (const signed of checkpoints) {
+      expectValid("checkpoint", signed, `${file} checkpoint`);
+    }
+    const trust = asArray(scenario.trust).map((keyRecord) => asObject(keyRecord));
+    for (const keyRecord of trust) {
+      expectValid("key-record", keyRecord, `${file} key`);
+    }
+    expectValid("verification-report", scenario.expected_report ?? null, `${file} report`);
+    const report = asObject(scenario.expected_report);
+    checkReportCounts(report);
+
+    const policy = asObject(scenario.policy);
+    const walked = walkCheckpoints(checkpoints, trust, policy, asObject(scenario.context));
+    expect(keysInReportOrder(walked)).toEqual(reportKeys(report));
+    expectReportOrder(report, file);
+    expect(verdictOf(walked, policy.allow_warnings === true)).toBe(report.verdict);
+    expect(report.verdict, `${file} oracle`).toBe(CHECKPOINT_VERDICTS[file]);
+    expect(report.policy).toEqual(policy);
+  });
+
+  it("has a hand-written verdict for every checkpoint scenario and no other", () => {
+    expect(Object.keys(CHECKPOINT_VERDICTS).sort()).toEqual(filesIn("checkpoints"));
+  });
+
+  it("keeps the reason-code registry equal to the library's list, and append-only", () => {
+    const generated = fixture("report", "order.json");
+    expect(STATUS_ORDER).toEqual(generated.statuses);
+    expect(REASON_ORDER).toEqual(generated.reasons);
+    expect(generated.sort_key).toEqual(["subject", "check", "status", "reason", "detail"]);
+    expect(new Set(REASON_ORDER).size).toBe(REASON_ORDER.length);
+    // The first 49 codes, in order, as they stood when stream ends were added (2026-12-21). A
+    // later code is appended; this prefix never changes.
+    const prefix = REASON_ORDER.slice(0, 49).join("\n");
+    expect(createHash("sha256").update(prefix, "utf8").digest("hex")).toBe(
+      "2635b6088fe7d6717c699fd8d31bb2cc0a616b04807dd136f857797b6d8f3220",
+    );
+    // The reasons that can never pass are the ones this file's verdict rule uses.
+    expect([...asArray(reasonRegistry.never_pass).map(asString)].sort()).toEqual(
+      [...ABSENCE_REASONS].sort(),
+    );
+    // Every reason a golden report uses is registered.
+    for (const directory of ["chains", "streams", "checkpoints", "policy"]) {
+      for (const file of filesIn(directory)) {
+        for (const item of reportItems(asObject(fixture(directory, file).expected_report))) {
+          expect(REASON_ORDER, `${directory}/${file}`).toContain(item.reason);
+        }
+      }
+    }
+  });
+
+  it("orders items by status and reason position, not by spelling", () => {
+    const item = (status: string, reason: string): Item => ({
+      check: "record_chain",
+      subject: "record:s/1/2",
+      status,
+      reason,
+    });
+    // "failed" sorts before "verified" alphabetically, and after it in a report.
+    const mixed = [item("failed", "chain_break"), item("verified", "link_verified")];
+    expect(keysInReportOrder(mixed)).toEqual([
+      "record:s/1/2 record_chain verified link_verified",
+      "record:s/1/2 record_chain failed chain_break",
+    ]);
+    // Within one status, reasons follow the registry: duplicate was registered before
+    // stream_end_unclean, though "stream..." would also sort after "duplicate" by spelling;
+    // sequence_gap_declared comes before duplicate, which spelling would reverse.
+    const warnings = [item("warning", "duplicate"), item("warning", "sequence_gap_declared")];
+    expect(keysInReportOrder(warnings).map((key) => key.split(" ")[3])).toEqual([
+      "sequence_gap_declared",
+      "duplicate",
+    ]);
+    // Subjects and checks compare as bytes.
+    const subjects: Item[] = [
+      { ...item("verified", "link_verified"), subject: "record:s/1/10" },
+      { ...item("verified", "link_verified"), subject: "record:s/1/2" },
+    ];
+    expect(keysInReportOrder(subjects)[0]).toContain("record:s/1/10");
+    // A reason that is not registered has no position: an error, never a guessed order.
+    expect(() =>
+      keysInReportOrder([item("verified", "no_such_reason"), item("verified", "link_verified")]),
+    ).toThrow();
   });
 
   it("has a hand-written outcome for every policy scenario and no other", () => {
@@ -786,11 +1121,6 @@ function reportItems(report: JsonObject): Item[] {
       reason: asString(item.reason),
     };
   });
-}
-
-// Order is not compared: reports sort their items, and this file does not reproduce that sort.
-function itemKeys(items: Item[]): string[] {
-  return items.map((item) => `${item.subject} ${item.check} ${item.status} ${item.reason}`).sort();
 }
 
 // The report schema cannot compare counts with items; this does, with the verdict rules.
@@ -1216,6 +1546,155 @@ const STREAM_VERDICTS: Record<string, [string, Record<string, string>]> = {
   ],
 };
 
+// ---- Checkpoint consistency ---------------------------------------------------------------------
+
+// Each signature under policy v1 (checkpoint_signing keys), then per ledger in position order:
+// the first checkpoint names no predecessor; each later one names the previous checkpoint's
+// hash; two different checkpoints at one position are a fork; a predecessor that is not among
+// those supplied may be a checkpoint left out, which is unverifiable and not a failure.
+function walkCheckpoints(
+  checkpoints: JsonObject[],
+  trust: JsonObject[],
+  policy: JsonObject,
+  context: JsonObject,
+): Item[] {
+  type Entry = { hash: string; position: bigint; previous: string | null };
+  const items: Item[] = [];
+  const ledgers = new Map<string, Entry[]>();
+  for (const signed of checkpoints) {
+    const checkpoint = asObject(signed.checkpoint);
+    const signature = asObject(signed.signature);
+    const hash = digestText(taggedHash(TAG.checkpoint, utf8(canonicalize(checkpoint))));
+    if (signature.alg !== checkpoint.alg)
+      notExercised("checkpoint and signature algorithms differ");
+    items.push(
+      evaluateSigned(
+        {
+          subject: `checkpoint:${hash}`,
+          body: checkpoint,
+          signature,
+          purpose: "checkpoint_signing",
+          tag: TAG.sigCheckpoint,
+        },
+        trust,
+        policy,
+        context,
+      ),
+    );
+    const previous = checkpoint.prev_checkpoint_hash ?? null;
+    if (previous !== null && typeof previous !== "string") notExercised("predecessor type");
+    const ledger = asString(checkpoint.ledger_id);
+    ledgers.set(ledger, [
+      ...(ledgers.get(ledger) ?? []),
+      { hash, position: BigInt(asString(checkpoint.position)), previous },
+    ]);
+  }
+  for (const entries of ledgers.values()) {
+    entries.sort((a, b) =>
+      a.position !== b.position ? (a.position < b.position ? -1 : 1) : a.hash < b.hash ? -1 : 1,
+    );
+    const supplied = new Set(entries.map((entry) => entry.hash));
+    let previous: Entry | undefined;
+    for (const entry of entries) {
+      const add = (status: string, reason: string) =>
+        items.push({
+          check: "checkpoint_chain",
+          subject: `checkpoint:${entry.hash}`,
+          status,
+          reason,
+        });
+      if (previous !== undefined && previous.position === entry.position) {
+        if (previous.hash === entry.hash) add("warning", "duplicate");
+        else add("failed", "checkpoint_inconsistent");
+        continue;
+      }
+      if (previous === undefined) {
+        if (entry.previous === null) add("verified", "checkpoint_consistent");
+        else add("unverifiable", "checkpoint_inconsistent");
+      } else if (entry.previous === null) {
+        add("failed", "checkpoint_inconsistent");
+      } else if (entry.previous === previous.hash) {
+        add("verified", "checkpoint_consistent");
+      } else if (supplied.has(entry.previous)) {
+        add("failed", "checkpoint_inconsistent");
+      } else {
+        add("unverifiable", "checkpoint_inconsistent");
+      }
+      previous = entry;
+    }
+  }
+  return items;
+}
+
+// Written by hand from the Phase 2A prompt (section 9.8) and ADR-0026 section 2, not from any
+// output.
+const CHECKPOINT_VERDICTS: Record<string, string> = {
+  "altered.json": "fail",
+  "duplicate.json": "incomplete",
+  "first-missing.json": "incomplete",
+  "fork-by-link.json": "fail",
+  "fork-same-position.json": "fail",
+  "intact.json": "pass",
+  "later-without-link.json": "fail",
+  "omitted.json": "incomplete",
+  "wrong-key-purpose.json": "fail",
+};
+
+// ---- Report order -------------------------------------------------------------------------------
+
+// A report sorts its items by subject, check, status, reason and detail: status and reason by
+// their position in the registry (schemas/evidence/reason-codes.json), the others as byte
+// strings. The registry is maintained by hand and is append-only.
+const reasonRegistry = asObject(readJson(join(schemasDir, "evidence", "reason-codes.json")));
+const STATUS_ORDER = asArray(reasonRegistry.statuses).map(asString);
+const REASON_ORDER = asArray(reasonRegistry.reasons).map(asString);
+
+function rank(order: string[], name: string): number {
+  const index = order.indexOf(name);
+  if (index < 0) throw new Error(`${name} is not in the registry`);
+  return index;
+}
+
+function compareItems(a: Item & { detail?: string }, b: Item & { detail?: string }): number {
+  return (
+    Buffer.compare(utf8(a.subject), utf8(b.subject)) ||
+    Buffer.compare(utf8(a.check), utf8(b.check)) ||
+    rank(STATUS_ORDER, a.status) - rank(STATUS_ORDER, b.status) ||
+    rank(REASON_ORDER, a.reason) - rank(REASON_ORDER, b.reason) ||
+    Buffer.compare(utf8(a.detail ?? ""), utf8(b.detail ?? ""))
+  );
+}
+
+function itemKey(item: Item): string {
+  return `${item.subject} ${item.check} ${item.status} ${item.reason}`;
+}
+
+// The keys of recomputed items in the order a report would give them. Items that differ only
+// in detail have the same key, so the missing detail cannot change this list.
+function keysInReportOrder(items: Item[]): string[] {
+  return [...items].sort(compareItems).map(itemKey);
+}
+
+// The report's own items, in the order the file gives them.
+function reportKeys(report: JsonObject): string[] {
+  return reportItems(report).map(itemKey);
+}
+
+// The items of a golden report are in the order this file computes for them, detail included.
+function expectReportOrder(report: JsonObject, label: string): void {
+  const given = asArray(report.items).map((value) => {
+    const item = asObject(value);
+    return {
+      check: asString(item.check),
+      subject: asString(item.subject),
+      status: asString(item.status),
+      reason: asString(item.reason),
+      detail: asString(item.detail),
+    };
+  });
+  expect([...given].sort(compareItems), `${label} item order`).toEqual(given);
+}
+
 function utcNanos(text: string): bigint {
   const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(text);
   if (!match) throw new Error(`not a canonical UTC time: ${text}`);
@@ -1238,8 +1717,38 @@ function evaluateSignature(
   context: JsonObject,
 ): Item {
   const manifest = asObject(signed.manifest);
-  const signature = asObject(signed.signature);
-  const subject = `manifest:${manifestHash(manifest)}`;
+  return evaluateSigned(
+    {
+      subject: `manifest:${manifestHash(manifest)}`,
+      body: manifest,
+      signature: asObject(signed.signature),
+      purpose: "batch_signing",
+      tag: TAG.sigBatchManifest,
+    },
+    trust,
+    policy,
+    context,
+  );
+}
+
+type Signed = {
+  subject: string;
+  body: JsonObject;
+  signature: JsonObject;
+  purpose: string;
+  tag: string;
+};
+
+// Policy v1 over one signed object. The order of the checks is the contract (ADR-0025):
+// algorithm, trust set, key algorithm, purpose, test-only keys, the signature itself, and only
+// then the key's status for the mode.
+function evaluateSigned(
+  signed: Signed,
+  trust: JsonObject[],
+  policy: JsonObject,
+  context: JsonObject,
+): Item {
+  const { subject, body, signature } = signed;
   const item = (status: string, reason: string): Item => ({
     check: "signature",
     subject,
@@ -1251,16 +1760,16 @@ function evaluateSignature(
   const key = trust.find((candidate) => candidate.key_id === signature.key_id);
   if (key === undefined) return item(asString(policy.unknown_key_outcome), "key_untrusted");
   if (key.alg !== signature.alg) notExercised("key algorithm differs from the signature's");
-  if (key.purpose !== "batch_signing") return item("failed", "key_purpose_mismatch");
+  if (key.purpose !== signed.purpose) return item("failed", "key_purpose_mismatch");
   if (key.test_only === true && policy.allow_test_keys !== true) {
     return item("failed", "test_key_rejected");
   }
-  if (manifest.key_id !== signature.key_id)
-    notExercised("manifest and signature name different keys");
-  const message = framed(TAG.sigBatchManifest, utf8(canonicalize(manifest)));
+  if (body.key_id !== signature.key_id)
+    notExercised("the signed object and its signature name different keys");
+  const message = framed(signed.tag, utf8(canonicalize(body)));
   const publicKey = publicKeyFromRaw(fromBase64url(asString(key.public_key)));
   if (!verify(null, message, publicKey, fromBase64url(asString(signature.value)))) {
-    notExercised("an invalid signature under a trusted key");
+    return item("failed", "signature_invalid");
   }
 
   const revocation = key.revocation === null ? undefined : asObject(key.revocation);
@@ -1637,12 +2146,99 @@ describe("envelope v1", () => {
   });
 });
 
+// Written by hand from the profile (ADR-0024 and the Phase 2A prompt, section 9.1), not from any
+// output: what each malformed document is rejected for.
+const NEGATIVE_ERRORS: Record<string, string> = {
+  "byte-order-mark.json": "json_byte_order_mark",
+  "control-character.json": "json_control_character",
+  "depth-33.json": "json_depth_exceeded",
+  "document-too-large.json": "json_document_too_large",
+  "duplicate-key-after-unescaping.json": "json_duplicate_key",
+  "duplicate-key.json": "json_duplicate_key",
+  "encoded-surrogate.json": "json_invalid_utf8",
+  "exponent.json": "json_number_exponent",
+  "fraction-zero.json": "json_number_fraction",
+  "fraction.json": "json_number_fraction",
+  "integer-above-range.json": "json_number_out_of_range",
+  "integer-below-range.json": "json_number_out_of_range",
+  "invalid-escape.json": "json_invalid_escape",
+  "invalid-utf8.json": "json_invalid_utf8",
+  "leading-zero.json": "json_invalid_number",
+  "lone-high-surrogate.json": "json_lone_surrogate",
+  "lone-low-surrogate.json": "json_lone_surrogate",
+  "overlong-utf8.json": "json_invalid_utf8",
+  "string-too-long.json": "json_string_too_long",
+  "trailing-comma.json": "json_invalid_syntax",
+  "trailing-data.json": "json_trailing_data",
+  "unterminated.json": "json_unexpected_end",
+};
+
+// The input of a negative vector: the bytes themselves, or a prefix, a repeated unit and a
+// suffix for the two vectors too large to store.
+function negativeInput(vector: JsonObject): Buffer {
+  if (typeof vector.input_base64url === "string") {
+    return Buffer.from(vector.input_base64url, "base64url");
+  }
+  const repeat = asObject(vector.input_repeat);
+  if (typeof repeat.count !== "number") throw new Error("input_repeat.count");
+  return Buffer.from(
+    asString(repeat.prefix) + asString(repeat.unit).repeat(repeat.count) + asString(repeat.suffix),
+    "utf8",
+  );
+}
+
 describe("negative vectors", () => {
-  it("are C++-only: JSON.parse silently keeps the last duplicate member", () => {
+  it.each(filesIn("negative"))("negative/%s is rejected for the stated reason", (file) => {
+    const vector = fixture("negative", file);
+    const error = strictError(negativeInput(vector));
+    expect(error, `${file} generator`).toBe(vector.expected_error);
+    expect(error, `${file} oracle`).toBe(NEGATIVE_ERRORS[file]);
+  });
+
+  it("has a hand-written error for every negative vector and no other", () => {
+    expect(Object.keys(NEGATIVE_ERRORS).sort()).toEqual(filesIn("negative"));
+  });
+
+  it("holds the limits exactly: the last accepted size and the first rejected one", () => {
+    const nested = (depth: number) => Buffer.from("[".repeat(depth) + "]".repeat(depth), "utf8");
+    expect(strictError(nested(32))).toBeUndefined();
+    expect(strictError(nested(33))).toBe("json_depth_exceeded");
+    const text = (bytes: number) => Buffer.from(`"${"a".repeat(bytes)}"`, "utf8");
+    expect(strictError(text(65_536))).toBeUndefined();
+    expect(strictError(text(65_537))).toBe("json_string_too_long");
+    // A string is measured in bytes after unescaping, not in characters.
+    expect(strictError(Buffer.from(`"${"\u00e9".repeat(32_768)}"`, "utf8"))).toBeUndefined();
+    expect(strictError(Buffer.from(`"${"\u00e9".repeat(32_769)}"`, "utf8"))).toBe(
+      "json_string_too_long",
+    );
+    const integers = (text: string) => strictError(Buffer.from(`[${text}]`, "utf8"));
+    expect(integers("9007199254740991")).toBeUndefined();
+    expect(integers("-9007199254740991")).toBeUndefined();
+    expect(integers("9007199254740992")).toBe("json_number_out_of_range");
+    expect(integers("-0")).toBeUndefined();
+    expect(strictParse(Buffer.from("[-0]", "utf8"))).toEqual([0]);
+    const document = (bytes: number) => Buffer.from(`[${" ".repeat(bytes - 2)}]`, "utf8");
+    expect(strictError(document(1_048_576))).toBeUndefined();
+    expect(strictError(document(1_048_577))).toBe("json_document_too_large");
+  });
+
+  it("accepts what the profile accepts: escaped pairs, every escape, astral characters", () => {
+    const parsed = strictParse(
+      Buffer.from(
+        '{"a":"\\ud83d\\ude00","b":"\\"\\\\\\/\\b\\f\\n\\r\\t","c":"\u{1f600}","__proto__":1}',
+        "utf8",
+      ),
+    );
+    expect(asObject(parsed).a).toBe("\u{1f600}");
+    expect(asObject(parsed).b).toBe('"\\/\b\f\n\r\t');
+    expect(asObject(parsed).c).toBe("\u{1f600}");
+    expect(Object.keys(asObject(parsed))).toEqual(["a", "b", "c", "__proto__"]);
+  });
+
+  it("shows why JSON.parse cannot do this: it keeps the last duplicate member silently", () => {
     const vector = fixture("negative", "duplicate-key.json");
-    expect(vector.expected_error).toBe("json_duplicate_key");
-    const input = Buffer.from(asString(vector.input_base64url), "base64url").toString("utf8");
-    // The strict C++ parser rejects this input; JavaScript accepts it without a signal.
+    const input = negativeInput(vector).toString("utf8");
     expect(() => JSON.parse(input) as Json).not.toThrow();
+    expect(strictError(negativeInput(vector))).toBe("json_duplicate_key");
   });
 });

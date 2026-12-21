@@ -1085,6 +1085,139 @@ void policy_vectors(Files& files) {
 
 constexpr std::string_view kTenant = "tnt_01h455vb4pex5vsknk084sn02q";
 
+// ---- Report order ---------------------------------------------------------------------------
+
+// The order a report sorts its items by: subject, check, then status and reason in the order of
+// their enumerations, then detail. The enumeration order is written out here so that a second
+// implementation can reproduce the item order of a report, and so that the hand-maintained
+// registry (schemas/evidence/reason-codes.json) is compared with the library's own list.
+void report_order_vector(Files& files) {
+  JsonArray statuses;
+  for (const auto name : kVerificationStatusNames) {
+    statuses.emplace_back(name);
+  }
+  JsonArray reasons;
+  for (const auto name : kReasonCodeNames) {
+    reasons.emplace_back(name);
+  }
+  files.add("report/order.json",
+            sorted_pretty(JsonValue::object(
+                {{"vector_version", "1"},
+                 {"sort_key", JsonValue::array({"subject", "check", "status", "reason", "detail"})},
+                 {"statuses", JsonValue(std::move(statuses))},
+                 {"reasons", JsonValue(std::move(reasons))}})));
+}
+
+// ---- Checkpoint consistency scenarios -------------------------------------------------------
+
+struct CheckpointScenario {
+  std::string name;
+  std::string description;
+  std::vector<SignedCheckpoint> checkpoints;
+  KeyPurpose trusted_purpose = KeyPurpose::checkpoint_signing;
+  Verdict expected = Verdict::incomplete;
+};
+
+void checkpoint_scenario(Files& files, const CheckpointScenario& scenario) {
+  const KeyRecord key = golden_key_record(kVaultKey, scenario.trusted_purpose, KeyOwnerType::vault);
+  KeyRegistry registry;
+  must(registry.add(key), "trust");
+  const VerificationPolicy policy = fixture_policy();
+  SignatureContext context;
+  context.mode = VerificationMode::submission;
+  context.verification_time_utc = utc("2026-03-01T00:00:00Z");
+  const auto items =
+      must(verify_checkpoints(scenario.checkpoints, policy, registry, context), "checkpoints");
+  const auto report = make_report(report_context(policy, context), items);
+  if (report.verdict != scenario.expected) {
+    die("checkpoint scenario " + scenario.name + ": verdict " +
+        std::string(to_string(report.verdict)));
+  }
+  JsonArray checkpoint_json;
+  for (const auto& checkpoint : scenario.checkpoints) {
+    checkpoint_json.push_back(signed_checkpoint_to_json(checkpoint));
+  }
+  files.add("checkpoints/" + scenario.name + ".json",
+            sorted_pretty(JsonValue::object({{"vector_version", "1"},
+                                             {"description", scenario.description},
+                                             {"policy", policy_json(policy)},
+                                             {"context", context_json(context)},
+                                             {"trust", JsonValue::array({key_record_to_json(key)})},
+                                             {"checkpoints", JsonValue(std::move(checkpoint_json))},
+                                             {"expected_report", report_to_json(report)}})));
+}
+
+void checkpoint_vectors(Files& files) {
+  const auto hash_of = [](const SignedCheckpoint& checkpoint) {
+    return must(checkpoint_hash(checkpoint.checkpoint), "checkpoint hash");
+  };
+  const auto c1 = golden_checkpoint(10, std::nullopt, "consistency head 10");
+  const auto c2 = golden_checkpoint(20, hash_of(c1), "consistency head 20");
+  const auto c3 = golden_checkpoint(30, hash_of(c2), "consistency head 30");
+
+  checkpoint_scenario(files, {"intact",
+                              "three linked checkpoints of one ledger, supplied out of order",
+                              {c3, c1, c2},
+                              KeyPurpose::checkpoint_signing,
+                              Verdict::pass});
+
+  checkpoint_scenario(files, {"omitted",
+                              "the checkpoint at position 20 is left out: the one at 30 names a "
+                              "predecessor that is not supplied",
+                              {c1, c3},
+                              KeyPurpose::checkpoint_signing,
+                              Verdict::incomplete});
+
+  checkpoint_scenario(files, {"first-missing",
+                              "the first checkpoint supplied names a predecessor",
+                              {c2, c3},
+                              KeyPurpose::checkpoint_signing,
+                              Verdict::incomplete});
+
+  const auto other2 = golden_checkpoint(20, hash_of(c1), "another head at 20");
+  checkpoint_scenario(files, {"fork-same-position",
+                              "two different checkpoints at position 20",
+                              {c1, c2, other2},
+                              KeyPurpose::checkpoint_signing,
+                              Verdict::fail});
+
+  const auto branch3 = golden_checkpoint(30, hash_of(c1), "a branch from 10");
+  checkpoint_scenario(files, {"fork-by-link",
+                              "the checkpoint at 30 names the one at 10, not the one at 20",
+                              {c1, c2, branch3},
+                              KeyPurpose::checkpoint_signing,
+                              Verdict::fail});
+
+  checkpoint_scenario(files, {"duplicate",
+                              "the checkpoint at 20 supplied twice",
+                              {c1, c2, c2},
+                              KeyPurpose::checkpoint_signing,
+                              Verdict::incomplete});
+
+  const auto unlinked2 = golden_checkpoint(20, std::nullopt, "consistency head 20");
+  checkpoint_scenario(files, {"later-without-link",
+                              "a checkpoint after the first names no predecessor",
+                              {c1, unlinked2},
+                              KeyPurpose::checkpoint_signing,
+                              Verdict::fail});
+
+  auto altered2 = c2;
+  altered2.checkpoint.head_hash =
+      must(tagged_hash(HashTag::ledger_entry, "a head changed after signing"), "head");
+  checkpoint_scenario(files, {"altered",
+                              "the head of the checkpoint at 20 changed after it was signed: its "
+                              "signature fails and the checkpoint at 30 no longer names it",
+                              {c1, altered2, c3},
+                              KeyPurpose::checkpoint_signing,
+                              Verdict::fail});
+
+  checkpoint_scenario(files, {"wrong-key-purpose",
+                              "the signing key is trusted for batch signing only",
+                              {c1},
+                              KeyPurpose::batch_signing,
+                              Verdict::fail});
+}
+
 // The observed time and its bound exactly as the signed event states them (owner decision 2 of
 // 2026-12-21): a null time stays null, a missing or zero bound stays null with a reason, and a
 // bound in nanoseconds becomes milliseconds rounded up.
@@ -1421,6 +1554,8 @@ int run(int argc, char** argv) {
   signing_vectors(fixtures, records);
   chain_vectors(fixtures);
   stream_vectors(fixtures);
+  checkpoint_vectors(fixtures);
+  report_order_vector(fixtures);
   policy_vectors(fixtures);
   envelope_vectors(fixtures, records);
   Files corpus;
