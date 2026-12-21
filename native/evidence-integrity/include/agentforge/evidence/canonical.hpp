@@ -23,9 +23,16 @@ inline constexpr std::string_view kCanonicalProfileId = "agentforge-jcs-1";
 /// ones: strings and names must be valid UTF-8 (invalid -> json_invalid_utf8) within the string
 /// limit (json_string_too_long); integers within the safe range (json_number_out_of_range);
 /// member names unique (json_duplicate_key); nesting within kMaxNestingDepth
-/// (json_depth_exceeded). Pure and deterministic; the output is the exact byte sequence hashed
-/// and signed.
+/// (json_depth_exceeded); the canonical form within kMaxDocumentBytes (json_document_too_large),
+/// so that everything hashed or signed can be parsed again by the strict parser. Pure and
+/// deterministic; the output is the exact byte sequence hashed and signed.
 [[nodiscard]] Result<std::string> canonicalize(const JsonValue& value);
+
+/// The same serialization and validation without the document size limit. Only for output
+/// documents that are never hashed or signed under an evidence tag: verification reports, which
+/// grow with the number of items. A reader of such a document needs a parser without the profile
+/// size limit.
+[[nodiscard]] Result<std::string> canonicalize_unbounded(const JsonValue& value);
 
 /// parse_json() followed by canonicalize().
 [[nodiscard]] Result<std::string> canonicalize_json_text(std::string_view text,

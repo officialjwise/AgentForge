@@ -167,7 +167,8 @@ struct VerificationReport {
 [[nodiscard]] VerificationReport make_report(ReportContext context,
                                              std::vector<VerificationItem> items);
 [[nodiscard]] JsonValue report_to_json(const VerificationReport& report);
-/// canonicalize(report_to_json(report)).
+/// canonicalize_unbounded(report_to_json(report)): a report is an output, not a signed evidence
+/// object, and may exceed the profile's 1 MiB document size when it has many items.
 [[nodiscard]] Result<std::string> canonical_report(const VerificationReport& report);
 
 }  // namespace agentforge::evidence

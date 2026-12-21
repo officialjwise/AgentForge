@@ -116,7 +116,7 @@ JsonValue report_to_json(const VerificationReport& report) {
 }
 
 Result<std::string> canonical_report(const VerificationReport& report) {
-  return canonicalize(report_to_json(report));
+  return canonicalize_unbounded(report_to_json(report));
 }
 
 }  // namespace agentforge::evidence

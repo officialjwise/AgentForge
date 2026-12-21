@@ -174,13 +174,23 @@ class Canonicalizer {
 
 }  // namespace
 
-Result<std::string> canonicalize(const JsonValue& value) {
+Result<std::string> canonicalize_unbounded(const JsonValue& value) {
   Canonicalizer canonicalizer;
   auto written = canonicalizer.write(value, 0);
   if (!written) {
     return Result<std::string>::failure(std::move(written).error());
   }
   return Result<std::string>::success(canonicalizer.take());
+}
+
+Result<std::string> canonicalize(const JsonValue& value) {
+  auto canonical = canonicalize_unbounded(value);
+  if (canonical && canonical.value().size() > kMaxDocumentBytes) {
+    return fail<std::string>(
+        ErrorCode::json_document_too_large,
+        "canonical form of " + std::to_string(canonical.value().size()) + " bytes");
+  }
+  return canonical;
 }
 
 Result<std::string> canonicalize_json_text(std::string_view text, const ParseLimits& limits) {

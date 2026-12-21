@@ -1,6 +1,7 @@
 // agentforge-jcs-1: strict parser and canonical serializer (RFC 8785 with the profile's
 // restrictions: integers only within plus or minus 2^53 - 1, no lone surrogates, no duplicates).
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -151,6 +152,26 @@ TEST(Parser, ErrorDetailsNameAnOffsetNotContent) {
   ASSERT_FALSE(out.has_value());
   EXPECT_EQ(out.error().detail.find("secret-looking-value"), std::string::npos)
       << out.error().detail;
+}
+
+// A value built in code must not canonicalize to more than the profile's document size: the
+// strict parser of every verifier would refuse the bytes that were hashed and signed.
+TEST(Canonical, RejectsBuiltValuesAboveTheDocumentLimit) {
+  // 16 strings in an array: 2 brackets, 15 commas and 32 quotes around the string bytes.
+  const std::size_t overhead = 2 + 15 + 32;
+  JsonArray items(15, JsonValue(std::string(kMaxStringBytes, 'a')));
+  const std::size_t last = kMaxDocumentBytes - overhead - 15 * kMaxStringBytes;
+  ASSERT_LE(last, kMaxStringBytes);
+  items.emplace_back(std::string(last, 'a'));
+  const auto at_limit = canonicalize(JsonValue(items));
+  ASSERT_TRUE(at_limit.has_value());
+  EXPECT_EQ(at_limit.value().size(), kMaxDocumentBytes);
+  EXPECT_TRUE(parse_json(at_limit.value()).has_value());
+
+  items.back() = JsonValue(std::string(last + 1, 'a'));
+  const auto above = canonicalize(JsonValue(items));
+  ASSERT_FALSE(above.has_value());
+  EXPECT_EQ(above.error().code, ErrorCode::json_document_too_large);
 }
 
 TEST(JsonValue, FindAndSet) {
