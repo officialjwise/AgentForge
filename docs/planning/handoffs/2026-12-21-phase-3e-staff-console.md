@@ -21,7 +21,7 @@ Written for: Daniel and the coordinating session (Session 1).
   - **Further modules (Daniel's approval; synthetic data under DEC-1D-140):** infrastructure (pools, workers, allocation, incidents, maintenance), security (events, tool registry, abuse cases, policy defaults, signing keys), finance (ledger, adjustments, plans without prices, subscriptions, invoices), AI operations (rollout, evaluations, models, agent manifests, provider credentials), releases, support with the consent flow, and staff authentication walkthroughs that collect no credential.
   - **Redesign:** a semi-dark graphite and violet theme with light and system modes, Inter and JetBrains Mono, one data grid (search, filters, sorting, column visibility, pagination, row actions, empty and error states) used on every list, copyable truncated identifiers, tabbed detail workspaces, accessible charts with a table alternative.
   - **Isolation:** two build modes, with fixture code absent from the integrated build (ADR-0036), enforced by unit and e2e tests.
-  - **Tests:** 115 unit tests run. The Playwright suites are written but not yet run (section 6).
+  - **Tests:** 115 unit tests run. The Playwright suites and gallery are committed (`c3e8285`) but not yet run (section 6). The integrated checks use 114 values derived from the synthetic dataset; DEC-1D-140 applies to the isolated preview only and relaxes no integrated or production isolation check.
 - Deliberately not executed:
   - **3E-3** against the real 3A registry contract and 3C, and **3E-4** (staff sign-in, a real approved action, self-approval and wrong-realm access rejected, audit verified through the API). Both need 3C, which needs 3A and 3B.
   - Any change to `packages/ui`, `apps/web`, `apps/website`, shared contracts, the backend or shared planning records.
@@ -111,15 +111,15 @@ NOT APPLICABLE: no Linux work.
 
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
-| none | local commits `2b6ced7`, `94da5ed`, `ad08f8c`, `ee3205b`, `91fbda1`, `fe3be09`, `ae95a9a`, `7aa37c0`, `a49b9c8`, `245ad1b`, `22236fa` (documentation, ADR-0036, this handoff), `dfc21a7` (fixture values out of the step-up walkthrough) | not run | not applicable | none | local only, not pushed |
+| none | local commits `2b6ced7`, `94da5ed`, `ad08f8c`, `ee3205b`, `91fbda1`, `fe3be09`, `ae95a9a`, `7aa37c0`, `a49b9c8`, `245ad1b`, `22236fa` (documentation, ADR-0036, this handoff), `dfc21a7` (fixture values out of the step-up walkthrough), `9a66d90` and `96fef05` (records), `655d40b` (fixture-isolation list derived from the dataset; a pool identifier and the currency code no longer written in screens), `c3e8285` (Playwright suite and gallery, not yet run) | not run | not applicable | none | local only, not pushed. Daniel approved the publication strategy (section 9); publication itself is not authorized |
 
 ## 9. Open owner decisions
 
 | Decision | Recommended option | Reason |
 |---|---|---|
-| ADR-0036 | Accept | It keeps fixture code out of integrated builds and ties the console to the permission matrix by test |
-| How 3E is published, after 3D | A squashed or reconstructed publication branch, not this branch's history | `2b6ced7` carries synthetic per-seat amounts that Daniel had removed; the base carries 3D's unpublished commits |
-| Promotion of the data grid, tabs, charts, tooltip, toast and copy control to `packages/ui` | Review with the 3D session after 3D is published | One shared visual system, owned by 3D |
+| ADR-0036 | Stays Proposed (Daniel, 2026-12-21) | Accept later; it keeps fixture code out of integrated builds and ties the console to the permission matrix by test |
+| How 3E is published, after 3D | **Strategy approved by Daniel (2026-12-21):** a clean branch from `main`, as for 3A and 2A, whose history excludes `2b6ced7`; `feat/3e-staff-console` stays local for traceability. The lockfile importer and the clean candidate are coordinated with Session 1 | Approval of the strategy is not approval to publish: no push, PR, hosted CI or merge until Daniel authorizes it explicitly |
+| DC-WEB-002: promotion of console components to `packages/ui` | Agreed with Session 4 (3D, owner of `packages/ui`) on 2026-12-21, nothing moved: Tooltip first, then Tabs, then Toaster with a converged confirm dialog (API review), then CopyValue; DataGrid consolidated with DataTable in 11A M1; charts, Kpi, Guarded and kit stay in `apps/admin`. Couplings to remove before promotion: the console `Outcome` type and `next/link` in Toaster, lucide icons in CopyValue, action classes in ActionDialog, CSS in the app stylesheet | One shared visual system, owned by 3D; Daniel asked for coordination and no uncoordinated migration |
 | Prompt 3E's "no simulated data" line and DEC-1D-140 | Done by the coordinator: the line now notes DEC-1D-140's isolated-preview exception (`d956c76`, local, unpublished) | The prompt and the decision record agree again |
 | Visual acceptance of the redesign | Daniel's, from the private gallery | Not claimed here |
 | OD-17, OD-18, OD-19, OD-21 | Decide before 3C as already planned | The console holds or refuses the affected flows until then |
@@ -139,7 +139,8 @@ NOT APPLICABLE: no Linux work.
 - This workstream: Session 5, Phase 3E, branch `feat/3e-staff-console`, worktree `<3E worktree>`, owned paths `apps/admin/`, `docs/evidence/phase-3e/`, this handoff and ADR-0036 (ADR block ADR-0036 to ADR-0038).
 - Shared files changed: `pnpm-lock.yaml` (the `apps/admin` importer only), flagged to the coordinator.
 - Shared files not changed by this session. The coordinator applied the suggested changes in `d956c76` (local, unpublished): root `.prettierignore` (`apps/admin/.next-*/`), the `docs/adr/README.md` index (ADR-0036 Proposed; ADR-0037 and ADR-0038 unused), the deferred-capabilities register (0.41) and prompt 3E (DEC-1D-140 note). The lockfile importer is regenerated on the integrated tree after 3D merges, by whoever integrates last.
-- Conflicts found: none with Session 4's `apps/web` or `packages/ui`. The dev server of this session runs on port 3300 only; tests use 3301 and 3302.
+- Conflicts found: none with Session 4's `apps/web` or `packages/ui`. DC-WEB-002 was reviewed with Session 4 (section 9).
+- Processes: the dev server on 127.0.0.1:3300 (`pnpm dev` 69599, `next dev` 69625, `next-server` 10252 and its workers 10292 and 10323) was stopped on 2026-12-21 at the coordinator's request, which Daniel authorized, to free memory for the lab window. Tests use ports 3301 (preview) and 3302 (integrated); verification runs only in a window the coordinator allocates.
 
 ## 12. Next-session instruction
 

@@ -30,7 +30,11 @@ Run from `apps/admin` in the worktree unless stated. Exit codes are the shell's,
 | Integrated isolation e2e | `pnpm test:integrated` (serves `.next-integrated` on 3302) | | NOT RUN: same hold |
 | Private gallery | `pnpm gallery` with `AF_ADMIN_GALLERY_DIR` | | NOT RUN: same hold |
 
-Defect found and fixed during this session's checks: the step-up walkthrough named a synthetic approval and organization as literals. The component is compiled into the integrated build, so they would have reached its bundle. The new isolation test found this from source, before a build; fixed in `dfc21a7`.
+Defects found and fixed during this session's checks, all of the same kind: a fixture value written into code that the integrated build compiles, even though it never renders there.
+- The step-up walkthrough named a synthetic approval and organization. Found by the new isolation test from source, before a build; fixed in `dfc21a7`.
+- The infrastructure screen named a synthetic pool, and the dashboards wrote the test currency code. Found when the list became derived from the whole dataset; fixed in `655d40b`.
+
+DEC-1D-140 allows synthetic data in the isolated preview only. It does not relax the integrated or production isolation checks.
 
 Ad hoc screenshot passes against the development server (port 3300) were taken during the redesign and inspected. They are review aids, not test evidence, and are kept outside Git.
 
@@ -41,9 +45,9 @@ Ad hoc screenshot passes against the development server (port 3300) were taken d
 - **Decisions:** initiation by class (A, routine, B, C, B-or-C, consent, D), inactive principals, approval with self-approval refused, the class C refusal without an independent approver, the class B cooling-off hold in single-operator mode, incompatible grants (Auditor exclusive; Finance and Super), minimum reason, and panel visibility checked against raw matrix cells.
 - **Configuration:** open owner decisions have no value; secrets and their references are never displayed; validation; tightening versus broadening rows.
 - **Store journeys:** dual-control proposal and approval, single-operator hold, refused attempts audited, break-glass (refused in single-operator mode, blocked without OD-19 after approval, refused for roles without the verb), the consent flow, the append-only audit sequence, class D refused for every role.
-- **Isolation:** no value of the synthetic dataset (staff names and emails, organizations, approval, ticket, worker, security event and invoice IDs) appears in source outside `src/preview`; screens import only `@/preview/runtime`; the domain layer imports no preview code; the integrated alias exists; the stub has only type imports and exports exactly the runtime's names; the root guards exist; the persona selector exists only in the shell, which only the guarded root imports.
+- **Isolation:** none of the 114 distinctive values of the synthetic dataset (derived by `tests/fixture-values.ts`) appears in source outside `src/preview`; screens import only `@/preview/runtime`; the domain layer imports no preview code; the integrated alias exists; the stub has only type imports and exports exactly the runtime's names; the root guards exist; the persona selector exists only in the shell, which only the guarded root imports.
 
-**Playwright (written, not yet run):**
+**Playwright (committed in `c3e8285`, not yet run):**
 - **Roles:** for each of the nine roles, the dashboard title; navigation equal to the visible panels; direct URLs to hidden panels refused and audited.
 - **Journeys:** dual control, refused suspension, a class A cordon that requires a reason, class C refused in single-operator mode, break-glass blocked, consent, signing keys.
 - **Configuration:** an audited change with history and rollback, a refused unauthorized change, protected controls without a switch, a secret never shown, an open-decision key that cannot be set.
@@ -51,7 +55,7 @@ Ad hoc screenshot passes against the development server (port 3300) were taken d
 - **Navigation:** skip link, palette, settings dialog, theme and sidebar persistence, mobile drawer, breadcrumbs, tabs, security headers.
 - **Accessibility:** axe with the WCAG 2.0, 2.1 and 2.2 A/AA tags on 18 page and persona pairs in dark and light plus the authentication pages; focus indicators, dialog focus trap, reduced motion.
 - **Responsive:** no document overflow at 320, 390, 768, 1024, 1280, 1440 and 1920 px.
-- **Integrated:** no fixture-only string in the integrated build's client or server output (cross-checked as present in the preview build); every route shows the unavailable state with no preview tools, no fixture labels and no preview storage.
+- **Integrated:** none of the 114 values derived from the synthetic dataset (`tests/fixture-values.ts`: names, identifiers, titles and amounts) in the integrated build's client or server output, failing closed if the build is missing, and cross-checked as present in the preview build; every route shows the unavailable state with no preview tools, no fixture labels or values and no preview storage.
 
 ## Manual gaps
 
