@@ -27,6 +27,12 @@ The lab baseline record of 2026-12-21, kept in the private evidence store ([publ
   - No repository checkout was recorded.
   - Pinning stays an open decision (plan section 14 requirement 7).
 
-## 2. Generator build on the lab (DEC-1D-125): prepared, not run
+## 2. Generator build on the lab (DEC-1D-125): BLOCKED, not run
 
 [generator-build-runbook.md](generator-build-runbook.md) gives the guarded non-root build of `af_capacity_workload` and `af_exit0` and its checks. On 2026-12-21 the VM was in state `aborted`, so the build waits for Daniel to start it. One check needed no VM, and ran: the private Mac copy of the historical evidence, 1,511 of 1,511 files OK against `SHA256SUMS.copy` (16:42:08 to 16:42:27 UTC, exit 0).
+
+**Later on 2026-12-21 (DEC-1D-127): still BLOCKED.** VirtualBox records the VM as `aborted` at 2026-12-21T15:18:00Z. Its log shows VBoxHeadless receiving SIGTERM and powering off. The Mac itself shut down and rebooted at 15:18 UTC; no software update was installed, and the cause of the host shutdown is not recorded. The one-time headless start authorized by DEC-1D-127 requires external power, and the Mac was on battery, so the VM was not started. The logs and state captures are kept in private storage with a `SHA256SUMS` file, not in Git. No build, test or check has run on Linux since the toolchain baseline in section 1; a build after 2026-12-22 06:47:34 UTC must first be compared with that baseline.
+
+## 3. Generator test on the Mac: an intermittent failure, preserved and fixed
+
+`forge_sensor_lab_capacity_workload_test` failed twice on the Mac at `7721b94`: once in the strict private-evidence suite (scenario 2) and once in 15 CTest repeats (scenario 3). A 150-repeat run caught it again on run 77, with the trailer `offered 50, paced 43, achieved 39/s, max_backlog 10, failed 0`. The generator behaved as specified: on a shared host that is not real-time it stopped at its hard deadline and reported the shortfall. The test was wrong, because it asserted exact counts, that is, full pacing. The test now checks that the paced count does not exceed the offered count, that each count equals the paced count, and that a shortfall is visible in the trailer. A low-rate case must still pace in full. Three mutations of the generator's output (hiding the shortfall, over-claiming, dropping the close) are each detected. The original failure logs (the strict-suite log and JUnit file, the 15-repeat log and the repeat runs that include run 77) are preserved unchanged in private storage with a `SHA256SUMS` file, outside Git. Classifying pacing as met, generator-limited or host-limited belongs to the 1D-P.2 harness, not to this test or to `ground-truth.py`.

@@ -61,9 +61,16 @@ expect_exit() {
 # check <description> <jq filter> <file>: the filter is true of the file (a JSON document, or
 # with -s the JSON lines slurped).
 check() {
-  local description=$1
+  local description=$1 input
   shift
-  if jq -e "$@" >/dev/null 2>&1; then pass; else fail "$description"; fi
+  if jq -e "$@" >/dev/null 2>&1; then
+    pass
+  else
+    fail "$description"
+    # The input's last line (a manifest's trailer, or the reconciliation report) for diagnosis.
+    input=${*: -1}
+    [[ -f $input ]] && tail -n 1 -- "$input" | cut -c1-600 | sed 's/^/  | /' >&2
+  fi
 }
 
 gt() { python3 -I "$tool" "$@"; }
@@ -129,17 +136,31 @@ check "every open carries an identity" '.with_identity == .operations.file_open'
 check "header: format 1.1, mode, generator_pid" -s \
   '.[0].schema_version == "1.1" and .[0].mode == "w-file" and (.[0].generator_pid | type) == "number"' \
   "$work/file.jsonl"
-check "trailer: every offered operation paced, one close per open" -s \
-  '.[-1].paced_operations == 200 and .[-1].by_op.file_open == 200 and .[-1].by_op.file_close == 200 and .[-1].failed == 0' \
+# The generator stops at the end of its window: an operation it could not issue in time is not
+# paced, and the trailer says so (capacity methodology A-2 classifies the step from it). This host is
+# shared and not real-time, so the counts below follow the trailer instead of assuming full pacing;
+# full pacing is checked at a rate with ample slack (2/s) further down.
+check "trailer: 200 offered, one open and one close per paced operation, no failure" -s \
+  '.[-1] | .offered_operations == 200 and .paced_operations <= 200 and .by_op.file_open == .paced_operations and .by_op.file_close == .paced_operations and .failed == 0' \
   "$work/file.jsonl"
+check "trailer: a shortfall is visible" -s \
+  '.[-1] | .paced_operations == .offered_operations or (.achieved_per_second < 200 and .max_backlog >= 1)' \
+  "$work/file.jsonl"
+file_paced=$(jq -s '.[-1].paced_operations' "$work/file.jsonl")
 check "the opens cycle through the eight files" -s \
   '[.[1:-1][] | select(.op == "file_open") | .target] | unique | length == 8' "$work/file.jsonl"
 synth "$work/file.jsonl" "$work/file.ndjson"
 expect_exit 0 "W-file reconciles at event level" gt reconcile --manifest "$work/file.jsonl" \
   --events "$work/file.ndjson" --counted-losses "$work/no-losses.json"
-check "event level, every open matched" \
-  '.comparison == "event_level" and .workloads["w-file"].kinds["file_event:open"].matched == 200' \
+# shellcheck disable=SC2016 # jq variables, not shell ones
+check "event level, every open matched" --argjson paced "$file_paced" \
+  '.comparison == "event_level" and .workloads["w-file"].kinds["file_event:open"].matched == $paced' \
   "$work/out"
+mkdir "$work/slow"
+expect_exit 0 "W-file at 2/s for 1 s" gen --mode file --workload-id w-slow --rate 2 --seconds 1 \
+  --root "$work/slow" --files 1
+check "at 2/s every offered operation is paced" -s \
+  '.[-1] | .offered_operations == 2 and .paced_operations == 2 and .by_op.file_open == 2' "$work/out"
 ledger_end 2
 
 ledger_begin 3
@@ -153,13 +174,18 @@ cp "$work/out" "$work/exec.jsonl"
 expect_exit 0 "the W-exec manifest is valid" gt validate --manifest "$work/exec.jsonl"
 # shellcheck disable=SC2016 # jq variables, not shell ones
 check "each exec and its exit name the same child, and the children differ" -s \
-  '[.[1:-1][] | select(.op == "exec") | .identity.pid] as $e | [.[1:-1][] | select(.op == "exit") | .identity.pid] as $x | ($e == $x) and ($e | unique | length) == 50' \
+  '.[-1] as $t | [.[1:-1][] | select(.op == "exec") | .identity.pid] as $e | [.[1:-1][] | select(.op == "exit") | .identity.pid] as $x | $t.offered_operations == 50 and $t.paced_operations <= 50 and ($e == $x) and ($e | unique | length) == $t.paced_operations' \
   "$work/exec.jsonl"
+check "W-exec trailer: a shortfall is visible" -s \
+  '.[-1] | .paced_operations == .offered_operations or (.achieved_per_second < 50 and .max_backlog >= 1)' \
+  "$work/exec.jsonl"
+exec_paced=$(jq -s '.[-1].paced_operations' "$work/exec.jsonl")
 synth "$work/exec.jsonl" "$work/exec.ndjson"
 expect_exit 0 "W-exec reconciles at event level" gt reconcile --manifest "$work/exec.jsonl" \
   --events "$work/exec.ndjson" --counted-losses "$work/no-losses.json"
-check "every exec and exit matched" \
-  '.workloads["w-exec"].kinds["process_event:process_exec"].matched == 50 and .workloads["w-exec"].kinds["process_event:process_exit"].matched == 50' \
+# shellcheck disable=SC2016 # jq variables, not shell ones
+check "every exec and exit matched" --argjson paced "$exec_paced" \
+  '.workloads["w-exec"].kinds["process_event:process_exec"].matched == $paced and .workloads["w-exec"].kinds["process_event:process_exit"].matched == $paced' \
   "$work/out"
 falsy=""
 for candidate in /bin/false /usr/bin/false; do
@@ -182,16 +208,21 @@ cp "$work/out" "$work/net.jsonl"
 expect_exit 0 "the W-net manifest is valid" gt validate --manifest "$work/net.jsonl"
 # shellcheck disable=SC2016 # jq variables, not shell ones
 check "each connection's identity names the listener and a local port" -s \
-  '(.[0].listener | split(":")[1] | tonumber) as $port | [.[1:-1][] | select(.op == "tcp_connect") | .identity] | length == 100 and all(.dst_port == $port and .dst_addr == "127.0.0.1" and .src_port > 0)' \
+  '(.[0].listener | split(":")[1] | tonumber) as $port | .[-1] as $t | $t.offered_operations == 100 and $t.paced_operations <= 100 and ([.[1:-1][] | select(.op == "tcp_connect") | .identity] | length == $t.paced_operations and all(.dst_port == $port and .dst_addr == "127.0.0.1" and .src_port > 0))' \
   "$work/net.jsonl"
+check "W-net trailer: a shortfall is visible" -s \
+  '.[-1] | .paced_operations == .offered_operations or (.achieved_per_second < 100 and .max_backlog >= 1)' \
+  "$work/net.jsonl"
+net_paced=$(jq -s '.[-1].paced_operations' "$work/net.jsonl")
 check "one close per connect, with the same identity" -s \
   '[.[1:-1][] | select(.op == "tcp_connect") | .identity] == [.[1:-1][] | select(.op == "tcp_close") | .identity]' \
   "$work/net.jsonl"
 synth "$work/net.jsonl" "$work/net.ndjson"
 expect_exit 0 "W-net reconciles at event level" gt reconcile --manifest "$work/net.jsonl" \
   --events "$work/net.ndjson" --counted-losses "$work/no-losses.json"
-check "connect, established and close all matched" \
-  '[.workloads["w-net"].kinds[] | .matched] == [100, 100, 100]' "$work/out"
+# shellcheck disable=SC2016 # jq variables, not shell ones
+check "connect, established and close all matched" --argjson paced "$net_paced" \
+  '[.workloads["w-net"].kinds[] | .matched] == [$paced, $paced, $paced]' "$work/out"
 ledger_end 4
 
 ledger_begin 5
