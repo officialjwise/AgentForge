@@ -532,6 +532,12 @@ else
     --mode "$mode" --summary "$run_dir/summary.json" --events "$run_dir/events.ndjson"
     --health "$run_dir/health.ndjson" --report "$run_dir/capability-report.json"
     --expect "$expect" --manifest "$manifest" --scan "$loader_log"
+    # DC-VAL-004 (2026-12-21): the workload ID with or without delivery, so the check verifies
+    # the workload object (identifier, resolution method, attribution method, confidence, class)
+    # on every event. Runs before this change were judged without it when they ran without
+    # delivery; their results stay as recorded, and their check counts are not comparable with
+    # later runs without a note.
+    --workload-id "$workload_id"
   )
   for marker in "${markers[@]}"; do
     check_args+=(--forbid "$marker")
@@ -540,7 +546,7 @@ else
     check_args+=(--control-manifest "$control_manifest" --raw-capture "$run_dir/raw-capture.ndjson")
   fi
   if [[ $delivery -eq 1 ]]; then
-    check_args+=(--lifecycle "$run_dir/lifecycle.ndjson" --workload-id "$workload_id"
+    check_args+=(--lifecycle "$run_dir/lifecycle.ndjson"
       --export-report "$run_dir/export-report.json")
     for file in "$delivery_dir"/r*.out "$delivery_dir"/r*.err "$delivery_dir"/r*-summary.json; do
       [[ -e "$file" ]] && check_args+=(--scan "$file")

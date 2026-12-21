@@ -543,6 +543,52 @@ TEST(LabCheckDelivery, TheWorkloadAttributionIsChecked) {
   EXPECT_TRUE(check_lab_run(inputs).ok());
 }
 
+// DC-VAL-004: the harness passes --workload-id in every run that produces events, with or without
+// delivery, so the workload object is checked without lifecycle records too.
+TEST(LabCheck, WithoutDeliveryEveryEventMustNameTheWorkload) {
+  const auto attributed = [] {
+    Synthetic run = delivery_run().run;
+    std::uint64_t seq = 0;
+    for (auto& record : run.events) {
+      record["sequence"] = std::to_string(++seq);  // no lifecycle records: 1..n
+    }
+    return run;
+  };
+  const auto inputs_of = [](const Synthetic& run) {
+    LabInputs inputs = inputs_for(run);
+    inputs.workload_id = kWorkloadId;
+    return inputs;
+  };
+  const LabInputs inputs = inputs_of(attributed());
+  ASSERT_FALSE(inputs.lifecycle_text.has_value());
+  const auto result = check_lab_run(inputs);
+  EXPECT_TRUE(result.ok());
+  for (const auto& failure : result.failed) {
+    ADD_FAILURE() << failure;
+  }
+
+  // Each of the five fields, wrong on one event, fails the line.
+  const std::vector<std::pair<std::string, json>> defects{{"id", "another-workload"},
+                                                          {"resolution_method", "none"},
+                                                          {"attribution_method", "unknown"},
+                                                          {"confidence", "low"},
+                                                          {"workload_class", nullptr}};
+  for (const auto& [field, value] : defects) {
+    Synthetic run = attributed();
+    run.events[2]["workload"][field] = value;
+    EXPECT_TRUE(failed_with(check_lab_run(inputs_of(run)), "every event names the workload"))
+        << field;
+  }
+  // An event without a workload object fails it.
+  Synthetic run = attributed();
+  run.events.back().erase("workload");
+  EXPECT_TRUE(failed_with(check_lab_run(inputs_of(run)), "every event names the workload"));
+  // The run of another workload ID fails it.
+  LabInputs other = inputs_of(attributed());
+  other.workload_id = "lab-exec-exit-signal";
+  EXPECT_TRUE(failed_with(check_lab_run(other), "every event names the workload"));
+}
+
 TEST(LabCheckDelivery, ADetachedProcessHookAtStartFails) {
   DeliveryRun delivery = delivery_run();
   delivery.lifecycle[0]["hooks"][1]["status"] = "failed";
