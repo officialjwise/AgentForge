@@ -32,7 +32,7 @@ test("control plane with disposable dependencies", async (t) => {
     await assert.rejects(
       withTenantTransaction(db, cfg, uuid(), (tx) =>
         once(tx, scope, key, fingerprint(body), cfg.retention, async () => {
-          const duplicate = await sdk.POST("/v1/tenants", { params, body });
+          const duplicate = await sdk.POST("/api/v1/tenants", { params, body });
           assert.equal(duplicate.response.status, 409);
           assert.equal(duplicate.error?.code, "idempotency.in_progress");
           throw Error("roll back held key");
@@ -52,14 +52,15 @@ test("control plane with disposable dependencies", async (t) => {
   assert.notEqual(create.response.headers.get("traceparent"), parent);
   const tenant_id = create.data.id;
   const id = internal("tnt", tenant_id)!;
-  const replay = await sdk.POST("/v1/tenants", { params, body });
+  const replay = await sdk.POST("/api/v1/tenants", { params, body });
   assert.equal(replay.response.headers.get("Idempotent-Replayed"), "true");
   assert.deepEqual(replay.data, create.data);
   assert.equal(
-    (await sdk.POST("/v1/tenants", { params, body: { ...body, slug: "different" } })).error?.code,
+    (await sdk.POST("/api/v1/tenants", { params, body: { ...body, slug: "different" } })).error
+      ?.code,
     "idempotency.key_reused",
   );
-  const read = () => sdk.GET("/v1/tenants/{tenant_id}", { params: { path: { tenant_id } } });
+  const read = () => sdk.GET("/api/v1/tenants/{tenant_id}", { params: { path: { tenant_id } } });
   assert.equal((await read()).response.status, 404);
   ids.push(id);
   assert.deepEqual((await read()).data, create.data);
@@ -90,9 +91,9 @@ test("control plane with disposable dependencies", async (t) => {
     await scoped(other);
     await unscoped();
   });
-  const page = await sdk.GET("/v1/tenants", { params: { query: { limit: 1 } } });
+  const page = await sdk.GET("/api/v1/tenants", { params: { query: { limit: 1 } } });
   assert.ok(page.data?.page.next_cursor);
-  const next = await sdk.GET("/v1/tenants", {
+  const next = await sdk.GET("/api/v1/tenants", {
     params: { query: { limit: 1, cursor: page.data.page.next_cursor } },
   });
   assert.equal(next.data?.page.has_more, false);

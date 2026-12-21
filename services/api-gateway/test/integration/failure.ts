@@ -33,7 +33,7 @@ async function main() {
           await relay.step();
           assert.equal(relay.metrics.retried, 1);
         } else {
-          const r = await f.app.inject({ url: "/v1/tenants", headers: f.headers });
+          const r = await f.app.inject({ url: "/api/v1/tenants", headers: f.headers });
           assert.equal(r.json().code, "dependency.unavailable");
         }
       } finally {

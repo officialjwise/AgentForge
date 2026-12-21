@@ -43,7 +43,7 @@ test("client claims cannot grant provisioning or tenant membership", async (t) =
     "idempotency-key": randomUUID(),
   };
   const payload = { slug: "valid", display_name: "Synthetic" };
-  for (const url of ["/v1/tenants", "/api/v1/tenants"]) {
+  for (const url of ["/api/v1/tenants"]) {
     const request = { url, method: "POST" as const, headers, payload };
     const denied = await app.inject(request);
     assert.equal(denied.statusCode, 403);
@@ -87,9 +87,17 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
     cookie: "secret-cookie",
     "set-cookie": "secret-set",
   };
-  for (const url of ["/livez", "/healthz", "/missing?token=secret-query", "/readyz"]) {
+  // /v1/tenants was an alias until the pre-merge amendment; it must stay unrouted.
+  for (const url of [
+    "/livez",
+    "/healthz",
+    "/missing?token=secret-query",
+    "/v1/tenants",
+    "/readyz",
+  ]) {
     const r = await app.inject({ url, headers: hints });
-    assert.equal(r.statusCode, url.includes("missing") ? 404 : url === "/readyz" ? 503 : 200);
+    const unrouted = url.includes("missing") || url === "/v1/tenants";
+    assert.equal(r.statusCode, unrouted ? 404 : url === "/readyz" ? 503 : 200);
     assert.match(String(r.headers["x-request-id"]), /^req_[0-7][a-z0-9]{25}$/);
     if (r.statusCode > 299) {
       assert.equal(r.json().correlation_id, r.headers["x-request-id"]);
@@ -102,7 +110,7 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
   }
   const req = {
     method: "POST" as const,
-    url: "/v1/tenants",
+    url: "/api/v1/tenants",
     headers: { ...hints, "idempotency-key": randomUUID() },
   };
   const r = await app.inject({
@@ -134,9 +142,9 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
     (await app.inject({ ...req, payload: { display_name: "x".repeat(1048577) } })).statusCode,
     413,
   );
-  assert.equal((await app.inject({ url: "/v1/tenants" })).statusCode, 401);
+  assert.equal((await app.inject({ url: "/api/v1/tenants" })).statusCode, 401);
   assert.equal(
-    (await app.inject({ url: "/v1/tenants?tenant_id=x", headers: hints })).statusCode,
+    (await app.inject({ url: "/api/v1/tenants?tenant_id=x", headers: hints })).statusCode,
     400,
   );
   assert.equal(

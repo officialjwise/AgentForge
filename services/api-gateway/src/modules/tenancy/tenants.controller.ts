@@ -14,7 +14,7 @@ function query(req: FastifyRequest, list = false) {
     throw new Problem("request.malformed");
   return q;
 }
-@Controller(["api/v1/tenants", "v1/tenants"])
+@Controller("api/v1/tenants")
 @UseGuards(Guard)
 export class TenantsController {
   constructor(@Inject(Tenants) private service: Tenants) {}

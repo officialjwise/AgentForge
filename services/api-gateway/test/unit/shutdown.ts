@@ -55,7 +55,7 @@ test(
     await app.listen(0, "127.0.0.1");
     let closed: Promise<void> | undefined;
     try {
-      const request = fetch((await app.getUrl()) + "/v1/tenants");
+      const request = fetch((await app.getUrl()) + "/api/v1/tenants");
       await active;
       const start = performance.now();
       closed = app.close();

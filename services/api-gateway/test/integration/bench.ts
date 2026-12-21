@@ -17,7 +17,7 @@ async function main() {
   try {
     const id = await f.create("bench-" + randomUUID());
     console.log({ startup_ms: f.startup });
-    for (const path of ["/healthz", "/v1/tenants/" + external("tnt", id)]) {
+    for (const path of ["/healthz", "/api/v1/tenants/" + external("tnt", id)]) {
       const samples = [];
       for (let i = -50; i < 1000; i++) {
         const start = performance.now();

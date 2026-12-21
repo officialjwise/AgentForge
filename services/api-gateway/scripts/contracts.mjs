@@ -76,10 +76,7 @@ const paths = {
   "/healthz": { get: operation("health", live, [], false, true) },
   "/readyz": { get: operation("ready", live, [], false, true) },
 };
-for (const [path, prefix] of [
-  ["/api/v1/tenants", ""],
-  ["/v1/tenants", "alias_"],
-]) {
+for (const [path, prefix] of [["/api/v1/tenants", ""]]) {
   paths[path] = {
     get: operation(prefix + "listTenants", pageSchema, [
       {
