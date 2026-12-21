@@ -199,6 +199,20 @@ struct SpoolUsage {
   std::uint64_t terminal_batches_dropped{0};
   /// True when the commit state was missing or invalid at open, so every record was unsettled.
   bool commit_state_reset{false};
+  /// P-d (capacity methodology P-3, DC-SEN-026), cumulative since open. Every durable
+  /// acknowledgment and every quarantine rewrites the whole commit state file, with two fsyncs
+  /// (the file, then the directory). Writes that completed, and their bytes; writes that failed
+  /// or were refused for too many out-of-order entries (the settlement then stays pending and is
+  /// retried).
+  std::uint64_t commit_state_writes{0};
+  std::uint64_t commit_state_bytes_written{0};
+  std::uint64_t commit_state_write_failures{0};
+  /// Size in bytes of the last commit state written, or 0 before the first write.
+  std::uint64_t commit_state_last_bytes{0};
+  /// Out-of-order entries: records settled or quarantined beyond the contiguous settled pointer,
+  /// which the commit state lists one by one. In the last write, and the most in any write.
+  std::uint64_t commit_state_out_of_order{0};
+  std::uint64_t commit_state_out_of_order_max{0};
   /// C2 (DEC-1D-123): the run marker's finding at open, and whether it leaves the previous run's
   /// end unknown: true for every finding but none and closed. It stays for the whole run. It means
   /// a possible loss of unknown extent without a record, never a count, and its absence is never

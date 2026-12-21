@@ -641,6 +641,8 @@ Result<void> Spool::persist_commit_state() {
     }
   }
   if (extras.size() > kMaxCommitExtras) {
+    const std::lock_guard lock(state_mutex_);
+    ++usage_.commit_state_write_failures;
     return Result<void>::failure(
         Error{ErrorCode::capacity_exceeded, "too many out-of-order acknowledgments"});
   }
@@ -663,11 +665,19 @@ Result<void> Spool::persist_commit_state() {
     return Result<void>::failure(Error{ErrorCode::internal_error, "commit checksum failed"});
   }
   if (auto written = write_atomically(std::string(kCommitFile), *bytes); !written) {
+    const std::lock_guard lock(state_mutex_);
+    ++usage_.commit_state_write_failures;
     return written;
   }
   // Only a durable pointer is a base for the next one.
   const std::lock_guard lock(state_mutex_);
   settled_through_ = pointer;
+  ++usage_.commit_state_writes;
+  usage_.commit_state_bytes_written += bytes->size();
+  usage_.commit_state_last_bytes = bytes->size();
+  usage_.commit_state_out_of_order = extras.size();
+  usage_.commit_state_out_of_order_max =
+      std::max<std::uint64_t>(usage_.commit_state_out_of_order_max, extras.size());
   return Result<void>::success();
 }
 

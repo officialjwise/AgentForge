@@ -179,6 +179,61 @@ TEST(Spool, OutOfOrderAcknowledgmentsSurviveReopen) {
   EXPECT_EQ(records[0].meta.id, record_id(2));
 }
 
+// P-d (capacity methodology P-3): every durable settlement writes the commit state once, its size
+// grows by one entry per record settled beyond the contiguous pointer, and a failed write is
+// counted without counting as a write.
+TEST(Spool, CountsCommitStateWritesTheirSizeAndOutOfOrderEntries) {
+  MemoryFileSystem fs;
+  auto spool = open_spool(fs, small_options());
+  ASSERT_TRUE(spool);
+  for (std::uint32_t number = 1; number <= 4; ++number) {
+    ASSERT_TRUE(spool->append(make_batch(number).input()));
+  }
+  EXPECT_EQ(spool->usage().commit_state_writes, 0U);
+  EXPECT_EQ(spool->usage().commit_state_last_bytes, 0U);
+
+  ASSERT_TRUE(spool->acknowledge(record_id(1), false));  // not durable: no write
+  EXPECT_EQ(spool->usage().commit_state_writes, 0U);
+
+  ASSERT_TRUE(spool->acknowledge(record_id(1), true));  // contiguous: pointer only
+  auto usage = spool->usage();
+  EXPECT_EQ(usage.commit_state_writes, 1U);
+  EXPECT_EQ(usage.commit_state_out_of_order, 0U);
+  const std::uint64_t base_bytes = usage.commit_state_last_bytes;
+  EXPECT_GT(base_bytes, 0U);
+  std::uint64_t total = base_bytes;
+
+  ASSERT_TRUE(spool->acknowledge(record_id(3), true));  // beyond record 2: one entry
+  usage = spool->usage();
+  EXPECT_EQ(usage.commit_state_out_of_order, 1U);
+  total += usage.commit_state_last_bytes;
+  ASSERT_EQ(spool->quarantine(record_id(4)).value(), AckOutcome::applied);  // two entries
+  usage = spool->usage();
+  EXPECT_EQ(usage.commit_state_out_of_order, 2U);
+  EXPECT_EQ(usage.commit_state_out_of_order_max, 2U);
+  EXPECT_EQ(usage.commit_state_last_bytes - base_bytes, 2U * 13U) << "13 bytes per entry";
+  total += usage.commit_state_last_bytes;
+
+  // A failed write is counted, is not a write, and leaves the record pending for a retry.
+  fs.fail_path("commit");
+  EXPECT_FALSE(spool->acknowledge(record_id(2), true));
+  usage = spool->usage();
+  EXPECT_EQ(usage.commit_state_write_failures, 1U);
+  EXPECT_EQ(usage.commit_state_writes, 3U);
+  EXPECT_EQ(usage.commit_state_out_of_order, 2U);
+  fs.stop_failing();
+
+  ASSERT_EQ(spool->acknowledge(record_id(2), true).value(), AckOutcome::applied);
+  usage = spool->usage();
+  EXPECT_EQ(usage.commit_state_writes, 4U);
+  EXPECT_EQ(usage.commit_state_out_of_order, 0U) << "the pointer now covers every record";
+  EXPECT_EQ(usage.commit_state_out_of_order_max, 2U);
+  EXPECT_EQ(usage.commit_state_last_bytes, base_bytes);
+  total += usage.commit_state_last_bytes;
+  EXPECT_EQ(usage.commit_state_bytes_written, total);
+  EXPECT_EQ(usage.commit_state_write_failures, 1U);
+}
+
 TEST(Spool, InvalidCommitStateMakesEveryRecordPendingAgain) {
   MemoryFileSystem fs;
   {
