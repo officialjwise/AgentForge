@@ -86,21 +86,21 @@ Evidence files: [docs/evidence/phase-3e/README.md](../../evidence/phase-3e/READM
 | Integrated build and isolation e2e | NOT RUN | Same | `pnpm --filter @agentforge/admin build && pnpm --filter @agentforge/admin test:integrated` |
 | Private gallery (nine personas, dark and light, tablet and mobile, before and after) | NOT RUN | Same, after the preview build | `AF_ADMIN_GALLERY_DIR=<private folder> AF_ADMIN_GALLERY_BEFORE=<private folder>/before-ee3205b pnpm --filter @agentforge/admin gallery` |
 | 3E-3 over the registry, 3E-4 | BLOCKED | 3A registry contract, 3B, 3C | prompt 3E sections 2 and 5 |
-| Root `pnpm format:check` scans `apps/admin/.next-dev`, `.next-preview` and `.next-integrated` when they exist | Open (coordinator) | A root `.prettierignore` entry, which is a shared file | add `apps/admin/.next-*` |
+| Root `pnpm format:check` scanned `apps/admin/.next-dev`, `.next-preview` and `.next-integrated` when they existed | Resolved by the coordinator | `.prettierignore` gains `apps/admin/.next-*/` in the coordinator's `d956c76` (local, unpublished) | none |
 | Manual screen-reader pass; WebKit and Firefox; performance | NOT RUN | Manual session | |
 
 ## 6A. Deferred capabilities review
 
-Register: [docs/planning/deferred-capabilities.md](../deferred-capabilities.md), read at the base `ce32d4a`. Not reconciled by this session, because the register is a shared record. The rows below are for the coordinator to apply.
+Register: [docs/planning/deferred-capabilities.md](../deferred-capabilities.md), read at the base `ce32d4a`. This session does not reconcile it, because the register is a shared record. The coordinator applied the rows below in register version 0.41 (`d956c76`, local, unpublished): a status note on DC-ADM-008 and the new DC-WEB-002. The NOT RUN row waits for the 3E boundary.
 
 | Register ID | Change in this slice | Disposition | Record |
 |---|---|---|---|
 | DC-ADM-001 (dual control, single operator) | none; the preview shows the single-operator hold and the class C refusal | unchanged | ADR-0036 section 4 |
 | DC-ADM-006 (configuration proposals, OD-33) | none; keys without a matrix row stay read-only | unchanged | `src/domain/config.ts` |
 | DC-ADM-007 (Should-priority capabilities) | none; maintenance and governance views exist in the preview only | unchanged | this handoff |
-| DC-ADM-008 (panels without a port at 11C) | update suggested: in 3E every panel exists in the preview with synthetic data (DEC-1D-140) and is unavailable in the integrated build | deferred to 11C | DEC-1D-140; ADR-0036 |
+| DC-ADM-008 (panels without a port at 11C) | updated by the coordinator (status note, register 0.41): in 3E every panel exists in the preview with synthetic data (DEC-1D-140) and is unavailable in the integrated build | deferred to 11C | DEC-1D-140; ADR-0036 |
 | DC-ADM-009 and DC-ADM-010 (thresholds, durations) | none; no value is used anywhere | unchanged | ADR-0036 section 5 |
-| New: promotion of console components to `packages/ui` | add suggested | deferred pending 3D's review | ADR-0036 section 7 |
+| DC-WEB-002 (new): promotion of console components to `packages/ui` | added by the coordinator (register 0.41) | deferred pending 3D's review | ADR-0036 section 7 |
 | New: 3E Playwright, integrated isolation and gallery runs | add suggested if still NOT RUN at the boundary | NOT RUN | section 6 |
 
 ## 7. Lab cleanup checklist
@@ -120,7 +120,7 @@ NOT APPLICABLE: no Linux work.
 | ADR-0036 | Accept | It keeps fixture code out of integrated builds and ties the console to the permission matrix by test |
 | How 3E is published, after 3D | A squashed or reconstructed publication branch, not this branch's history | `2b6ced7` carries synthetic per-seat amounts that Daniel had removed; the base carries 3D's unpublished commits |
 | Promotion of the data grid, tabs, charts, tooltip, toast and copy control to `packages/ui` | Review with the 3D session after 3D is published | One shared visual system, owned by 3D |
-| Amend prompt 3E's "no simulated data" line to reference DEC-1D-140 | Yes, by the coordinator | The prompt and the decision record currently disagree |
+| Prompt 3E's "no simulated data" line and DEC-1D-140 | Done by the coordinator: the line now notes DEC-1D-140's isolated-preview exception (`d956c76`, local, unpublished) | The prompt and the decision record agree again |
 | Visual acceptance of the redesign | Daniel's, from the private gallery | Not claimed here |
 | OD-17, OD-18, OD-19, OD-21 | Decide before 3C as already planned | The console holds or refuses the affected flows until then |
 
@@ -138,7 +138,7 @@ NOT APPLICABLE: no Linux work.
 
 - This workstream: Session 5, Phase 3E, branch `feat/3e-staff-console`, worktree `<3E worktree>`, owned paths `apps/admin/`, `docs/evidence/phase-3e/`, this handoff and ADR-0036 (ADR block ADR-0036 to ADR-0038).
 - Shared files changed: `pnpm-lock.yaml` (the `apps/admin` importer only), flagged to the coordinator.
-- Shared files not changed, with changes suggested to the coordinator: root `.prettierignore` (`apps/admin/.next-*`); `docs/adr/README.md` index (ADR-0036); the deferred-capabilities register (section 6A); prompt 3E (DEC-1D-140).
+- Shared files not changed by this session. The coordinator applied the suggested changes in `d956c76` (local, unpublished): root `.prettierignore` (`apps/admin/.next-*/`), the `docs/adr/README.md` index (ADR-0036 Proposed; ADR-0037 and ADR-0038 unused), the deferred-capabilities register (0.41) and prompt 3E (DEC-1D-140 note). The lockfile importer is regenerated on the integrated tree after 3D merges, by whoever integrates last.
 - Conflicts found: none with Session 4's `apps/web` or `packages/ui`. The dev server of this session runs on port 3300 only; tests use 3301 and 3302.
 
 ## 12. Next-session instruction
