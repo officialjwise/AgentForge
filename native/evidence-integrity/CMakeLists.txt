@@ -82,7 +82,6 @@ gtest_discover_tests(
   TEST_PREFIX "EvidenceIntegrity."
   DISCOVERY_MODE PRE_TEST
   DISCOVERY_TIMEOUT 60
-  DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS portable TIMEOUT 300)
 
 # Golden vectors (packages/contracts/fixtures/evidence) and the fuzz seed corpus are generated,
