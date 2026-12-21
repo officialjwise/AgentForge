@@ -154,13 +154,13 @@
       "enum": ["synced", "unsynced", "unknown"]
     },
     "time_uncertainty_ms": {
-      "description": "Source-asserted. Provisional (DEC-1D-120). Estimated bound on the error of the event time in milliseconds, at least 1; null with time_uncertainty_reason when no defensible bound exists, for example after a detected clock discontinuity (DEC-1D-120 D1).",
+      "description": "Source-asserted, except as stated. Provisional (DEC-1D-120). Estimated bound on the error of the event time in milliseconds, at least 1; null with time_uncertainty_reason when no defensible bound exists, for example after a detected clock discontinuity (DEC-1D-120 D1). Ingestion never narrows or invents a bound; it may replace a bound with null and an ingestion_ or external_reference_ reason when it holds evidence that the bound is unreliable.",
       "type": ["integer", "null"],
       "minimum": 1,
       "maximum": 9007199254740991
     },
     "time_uncertainty_reason": {
-      "description": "Source-asserted. Provisional (DEC-1D-120). Why time_uncertainty_ms is null; null when it is set. Detection by the source, by ingestion and by an external reference are kept distinct (DEC-1D-120 D2): ingestion does not always detect a host pause, so the absence of ingestion_detected_clock_discontinuity says nothing about one.",
+      "description": "Provisional (DEC-1D-120). Why time_uncertainty_ms is null; null when it is set. The value names who asserts it: the source_ values and event_time_unknown are source-asserted; ingestion_detected_clock_discontinuity and external_reference_detected_clock_discontinuity are ingestion-assigned. Detection by the source, by ingestion and by an external reference are kept distinct (DEC-1D-120 D2): ingestion does not always detect a host pause, so the absence of ingestion_detected_clock_discontinuity says nothing about one.",
       "type": ["string", "null"],
       "enum": [
         "source_clock_unsynchronized",
@@ -297,7 +297,7 @@
       "enum": ["observed", "corroborated", "inferred", "unknown"]
     },
     "coverage": {
-      "description": "Source-asserted. Visibility of the source at capture time, or null when not reported.",
+      "description": "Source-asserted. Visibility of the source at capture time, or null when not reported. Null is never read as full coverage or as zero loss.",
       "oneOf": [{ "$ref": "#/$defs/coverage" }, { "type": "null" }]
     },
     "errors": {
@@ -331,6 +331,16 @@
       },
       "then": { "properties": { "time_uncertainty_reason": { "type": "string" } } },
       "else": { "properties": { "time_uncertainty_reason": { "type": "null" } } }
+    },
+    {
+      "if": {
+        "required": ["event_time_utc"],
+        "properties": { "event_time_utc": { "type": "null" } }
+      },
+      "then": { "properties": { "time_uncertainty_ms": { "type": "null" } } },
+      "else": {
+        "properties": { "time_uncertainty_reason": { "not": { "const": "event_time_unknown" } } }
+      }
     },
     {
       "if": {
@@ -487,6 +497,7 @@
       "additionalProperties": false,
       "properties": {
         "hooks": {
+          "description": "Provisional (DEC-1D-120). Hooks observing at capture time: current state only. For a collector that reports health 1.4 these are the hooks whose monitoring_active is true; a hook that attached earlier and has since detached is not listed. Null when the source does not report current state, which includes every collector before health 1.4.",
           "type": ["array", "null"],
           "maxItems": 256,
           "uniqueItems": true,

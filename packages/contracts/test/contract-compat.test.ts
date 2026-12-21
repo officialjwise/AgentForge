@@ -30,7 +30,7 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "evidence/released/checkpoint.v1.0.schema.json":
     "730d610a98c80884f5023d09120e7f878f904ad6e3c7b27855ebd8df0210e60a",
   "evidence/released/envelope.v1.0.schema.json":
-    "403cb06f181b6373b8dc865f1a51855fdccfd1c203d3a615dcf0ab571f95446b",
+    "0673899b06650238b2362fb26e185a1266b8b46036693febf97d773825b8e639",
   "evidence/released/inclusion-proof.v1.0.schema.json":
     "1a138847a048ee2a16414dacbe11fb8ee1cb3340c6fe6c5ed3ad6ba082d8ec4c",
   "evidence/released/key-record.v1.0.schema.json":

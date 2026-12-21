@@ -12,6 +12,14 @@ import { describe, expect, it } from "vitest";
 // its own canonicalizer for the agentforge-jcs-1 profile, tagged SHA-256 and Ed25519 through
 // node:crypto, and its own RFC 9162 Merkle tree code. Nothing here calls the C++ library.
 //
+// Chain and policy scenarios are also recomputed here, from the rules stated in ADR-0025,
+// ADR-0026 and the verification report schema: a chain walk over the records and manifests, a
+// policy v1 evaluation of the signature, and the verdict. The expected reports in the fixtures
+// are generator output, so each is compared with this file's own result and with a verdict
+// table written by hand from the Phase 2A prompt. Only (check, subject, status, reason) are
+// compared: the detail text is wording, not contract. A branch no vector exercises throws
+// instead of guessing an outcome.
+//
 // Scope: positive vectors only. JSON.parse keeps the last of two duplicate member names without
 // an error, and does not report lone surrogates or out-of-range integers, so it cannot reproduce
 // the strict parser's rejections; the negative vectors (fixtures/evidence/negative/) are checked
@@ -509,7 +517,26 @@ describe("chain and policy scenarios", () => {
       expectValid("batch-manifest", manifest, `${file} manifest`);
     }
     expectValid("verification-report", scenario.expected_report ?? null, `${file} report`);
-    checkReportCounts(asObject(scenario.expected_report));
+    const report = asObject(scenario.expected_report);
+    checkReportCounts(report);
+
+    // Recomputed here: the items, then the verdict from them, then the hand-written table.
+    const records = asArray(scenario.records);
+    const manifests = asArray(scenario.manifests).map(
+      (signed) => asObject(signed).manifest ?? null,
+    );
+    const declared = declaredLosses(records);
+    const walked = [
+      ...walkRecordChains(records, declared),
+      ...walkManifestChains(manifests, declared),
+    ];
+    expect(itemKeys(walked)).toEqual(itemKeys(reportItems(report)));
+    expect(verdictOf(walked, false)).toBe(report.verdict);
+    expect(report.verdict, `${file} oracle`).toBe(CHAIN_VERDICTS[file]);
+  });
+
+  it("has a hand-written verdict for every chain scenario and no other", () => {
+    expect(Object.keys(CHAIN_VERDICTS).sort()).toEqual(filesIn("chains"));
   });
 
   it.each(filesIn("policy"))("policy/%s: trust, manifest and expected report", (file) => {
@@ -529,28 +556,447 @@ describe("chain and policy scenarios", () => {
       expectValid("batch-manifest", scenario.signed_manifest ?? null, `${file} manifest`);
     }
     expectValid("verification-report", scenario.expected_report ?? null, `${file} report`);
-    checkReportCounts(asObject(scenario.expected_report));
+    const report = asObject(scenario.expected_report);
+    checkReportCounts(report);
+
+    // Recomputed here: policy v1 over the trust set, the signature through node:crypto.
+    const outcome = evaluateSignature(
+      asObject(scenario.signed_manifest),
+      asArray(scenario.trust).map((keyRecord) => asObject(keyRecord)),
+      asObject(scenario.policy),
+      asObject(scenario.context),
+    );
+    expect(itemKeys([outcome])).toEqual(itemKeys(reportItems(report)));
+    expect(verdictOf([outcome], asObject(scenario.policy).allow_warnings === true)).toBe(
+      report.verdict,
+    );
+    const oracle = POLICY_OUTCOMES[file];
+    expect([outcome.status, outcome.reason, report.verdict], `${file} oracle`).toEqual(oracle);
+    // The context and policy the report echoes are the ones the scenario states.
+    expect(report.policy).toEqual(scenario.policy);
+    expect(asObject(report.inputs).mode).toBe(asObject(scenario.context).mode);
+  });
+
+  it("has a hand-written outcome for every policy scenario and no other", () => {
+    expect(Object.keys(POLICY_OUTCOMES).sort()).toEqual(filesIn("policy"));
+  });
+
+  it("never lets a revocation improve an outcome (policy v1 precedence)", () => {
+    // Built from a golden scenario: the trust record is not signed, so the signature stays valid.
+    const scenario = fixture("policy", "retired-historical-unproven.json");
+    const signed = asObject(scenario.signed_manifest);
+    const policy = asObject(scenario.policy);
+    const retired = asObject(asArray(scenario.trust)[0]);
+    const revokedLater: JsonObject = {
+      ...retired,
+      status: "revoked",
+      revocation: {
+        effective_from_utc: "2026-08-01T00:00:00Z",
+        reason: "key_compromise",
+        revoked_at_utc: "2026-08-02T00:00:00Z",
+      },
+    };
+    expectValid("key-record", revokedLater, "retired then revoked");
+    const at = (anchored: string): JsonObject => ({
+      existence: { anchored_utc: anchored, independent: true },
+      mode: "historical",
+      verification_time_utc: null,
+    });
+    const status = (key: JsonObject, anchored: string) => {
+      const outcome = evaluateSignature(signed, [key], policy, at(anchored));
+      return [outcome.status, outcome.reason];
+    };
+    // Anchored after accept_until (2026-06-02) and before the revocation takes effect: without
+    // the revocation this is unverifiable, so with it the outcome is no better.
+    expect(status(retired, "2026-07-01T00:00:00Z")).toEqual([
+      "unverifiable",
+      "key_validity_unproven",
+    ]);
+    expect(status(revokedLater, "2026-07-01T00:00:00Z")).toEqual([
+      "unverifiable",
+      "key_validity_unproven",
+    ]);
+    // Anchored while the key was still acceptable: the later revocation is stated as a warning.
+    expect(status(revokedLater, "2026-03-01T00:00:00Z")).toEqual(["warning", "key_revoked_later"]);
+    // Anchored at or after effective_from: failed, whatever else the record says.
+    expect(status(revokedLater, "2026-08-01T00:00:00Z")).toEqual(["failed", "key_revoked"]);
+    // A dependent anchor proves nothing unless the policy allows it.
+    const dependent: JsonObject = {
+      existence: { anchored_utc: "2026-03-01T00:00:00Z", independent: false },
+      mode: "historical",
+      verification_time_utc: null,
+    };
+    expect(evaluateSignature(signed, [retired], policy, dependent).status).toBe("unverifiable");
+    expect(evaluateSignature(signed, [revokedLater], policy, dependent).status).toBe("failed");
+  });
+
+  it("applies the retirement grace inclusively at accept_until_utc and not after", () => {
+    const scenario = fixture("policy", "retired-within-grace.json");
+    const signed = asObject(scenario.signed_manifest);
+    const trust = asArray(scenario.trust).map((keyRecord) => asObject(keyRecord));
+    const policy = asObject(scenario.policy);
+    const submit = (now: string) => {
+      const outcome = evaluateSignature(signed, trust, policy, {
+        existence: null,
+        mode: "submission",
+        verification_time_utc: now,
+      });
+      return [outcome.status, outcome.reason];
+    };
+    expect(submit("2026-06-02T00:00:00Z")).toEqual(["verified", "key_retired_within_grace"]);
+    expect(submit("2026-06-02T00:00:00.000000001Z")).toEqual(["failed", "key_retired"]);
   });
 });
+
+// ---- Independent verification: verdict, chains and policy v1 --------------------------------
+
+type Item = { check: string; subject: string; status: string; reason: string };
+
+const GAP_REASONS = new Set(["sequence_gap_declared", "sequence_gap_undeclared"]);
+
+// Verdict rules of the verification report: fail when anything failed; otherwise incomplete
+// when anything is unverifiable, when any item reports a sequence gap (declared or not,
+// whatever the policy allows for other warnings), when warnings are present and not allowed, or
+// when there are no items; otherwise pass.
+function verdictOf(items: Item[], allowWarnings: boolean): string {
+  if (items.some((item) => item.status === "failed")) return "fail";
+  if (items.length === 0) return "incomplete";
+  if (items.some((item) => item.status === "unverifiable")) return "incomplete";
+  if (items.some((item) => GAP_REASONS.has(item.reason))) return "incomplete";
+  if (items.some((item) => item.status === "warning") && !allowWarnings) return "incomplete";
+  return "pass";
+}
+
+function reportItems(report: JsonObject): Item[] {
+  return asArray(report.items).map((value) => {
+    const item = asObject(value);
+    return {
+      check: asString(item.check),
+      subject: asString(item.subject),
+      status: asString(item.status),
+      reason: asString(item.reason),
+    };
+  });
+}
+
+// Order is not compared: reports sort their items, and this file does not reproduce that sort.
+function itemKeys(items: Item[]): string[] {
+  return items.map((item) => `${item.subject} ${item.check} ${item.status} ${item.reason}`).sort();
+}
 
 // The report schema cannot compare counts with items; this does, with the verdict rules.
 function checkReportCounts(report: JsonObject): void {
   const counts: Record<string, number> = { verified: 0, warning: 0, unverifiable: 0, failed: 0 };
-  for (const item of asArray(report.items)) {
-    const status = asString(asObject(item).status);
-    counts[status] = (counts[status] ?? 0) + 1;
+  const items = reportItems(report);
+  for (const item of items) {
+    counts[item.status] = (counts[item.status] ?? 0) + 1;
   }
   expect(report.summary).toEqual(counts);
-  const allowWarnings = asObject(report.policy).allow_warnings === true;
-  const expected =
-    (counts.failed ?? 0) > 0
-      ? "fail"
-      : (counts.unverifiable ?? 0) > 0 ||
-          ((counts.warning ?? 0) > 0 && !allowWarnings) ||
-          asArray(report.items).length === 0
-        ? "incomplete"
-        : "pass";
-  expect(report.verdict).toBe(expected);
+  expect(report.verdict).toBe(verdictOf(items, asObject(report.policy).allow_warnings === true));
+}
+
+// Written by hand from the Phase 2A prompt (sections 9.6, 9.7 and 9.11), not from any output.
+const CHAIN_VERDICTS: Record<string, string> = {
+  "chain-break.json": "fail",
+  "duplicate.json": "incomplete",
+  "epoch-link-missing.json": "incomplete",
+  "epoch-link.json": "pass",
+  "equivocation.json": "fail",
+  "gap-declared.json": "incomplete",
+  "gap-undeclared.json": "incomplete",
+  "intact.json": "pass",
+  "manifest-equivocation.json": "fail",
+  "manifest-gap.json": "incomplete",
+  "reordered-supply.json": "pass",
+};
+
+// Written by hand from policy v1 (ADR-0025): status and reason of the signature, then verdict.
+const POLICY_OUTCOMES: Record<string, [string, string, string]> = {
+  "active-verified.json": ["verified", "signature_valid", "pass"],
+  "algorithm-not-allowed.json": ["failed", "algorithm_not_allowed", "fail"],
+  "purpose-mismatch.json": ["failed", "key_purpose_mismatch", "fail"],
+  "retired-after-grace.json": ["failed", "key_retired", "fail"],
+  "retired-historical-proven.json": ["verified", "key_retired_proven_before", "pass"],
+  "retired-historical-unproven.json": ["unverifiable", "key_validity_unproven", "incomplete"],
+  "retired-within-grace.json": ["verified", "key_retired_within_grace", "pass"],
+  "revoked-after-effective.json": ["failed", "key_revoked", "fail"],
+  "revoked-before-effective.json": ["warning", "key_revoked_later", "incomplete"],
+  "revoked-submission.json": ["failed", "key_revoked", "fail"],
+  "test-key-rejected.json": ["failed", "test_key_rejected", "fail"],
+  "unknown-key-failed.json": ["failed", "key_untrusted", "fail"],
+  "unknown-key-unverifiable.json": ["unverifiable", "key_untrusted", "incomplete"],
+};
+
+function notExercised(what: string): never {
+  throw new Error(`no vector exercises this branch, so this file states no outcome: ${what}`);
+}
+
+type Range = { from: bigint; to: bigint };
+
+function streamOf(ordering: JsonObject): string {
+  return `${asString(ordering.source_id)}/${asString(ordering.stream_epoch)}`;
+}
+
+// Loss ranges a source declared: sensor.lifecycle records of lifecycle_type loss_marker that
+// state both ends of the range. A marker with only a count covers no specific gap.
+function declaredLosses(records: Json[]): Map<string, Range[]> {
+  const declared = new Map<string, Range[]>();
+  for (const value of records) {
+    const record = asObject(value);
+    if (record.event_type !== "sensor.lifecycle") continue;
+    const event = asObject(record.event);
+    if (event.lifecycle_type !== "loss_marker") continue;
+    const marker = asObject(event.loss_marker);
+    if (typeof marker.from_sequence !== "string" || typeof marker.to_sequence !== "string")
+      continue;
+    const stream = streamOf(asObject(record.ordering));
+    const ranges = declared.get(stream) ?? [];
+    ranges.push({ from: BigInt(marker.from_sequence), to: BigInt(marker.to_sequence) });
+    declared.set(stream, ranges);
+  }
+  return declared;
+}
+
+// Every number from first to last, inclusive, lies inside some declared range.
+function covered(ranges: Range[], first: bigint, last: bigint): boolean {
+  for (let n = first; n <= last; n += 1n) {
+    if (!ranges.some((range) => range.from <= n && n <= range.to)) return false;
+  }
+  return true;
+}
+
+function gapItem(ranges: Range[], first: bigint, last: bigint): [string, string] {
+  return covered(ranges, first, last)
+    ? ["warning", "sequence_gap_declared"]
+    : ["unverifiable", "sequence_gap_undeclared"];
+}
+
+// Per-stream record chains (FR-FOR-003): each stream in sequence order, whatever order the
+// records were supplied in.
+function walkRecordChains(records: Json[], declared: Map<string, Range[]>): Item[] {
+  type Entry = { hash: string; predecessor: string | null; copies: number };
+  type Stream = { boots: Set<string>; bySequence: Map<bigint, Entry[]> };
+  const streams = new Map<string, Stream>();
+  for (const value of records) {
+    const record = asObject(value);
+    const ordering = asObject(record.ordering);
+    const key = streamOf(ordering);
+    const stream: Stream = streams.get(key) ?? { boots: new Set(), bySequence: new Map() };
+    streams.set(key, stream);
+    stream.boots.add(asString(ordering.boot_id));
+    const sequence = BigInt(asString(ordering.source_sequence));
+    const entries = stream.bySequence.get(sequence) ?? [];
+    stream.bySequence.set(sequence, entries);
+    const hash = contentHash(record);
+    const same = entries.find((entry) => entry.hash === hash);
+    if (same) {
+      same.copies += 1;
+    } else {
+      const predecessor = record.predecessor_hash ?? null;
+      if (predecessor !== null && typeof predecessor !== "string") notExercised("predecessor type");
+      entries.push({ hash, predecessor, copies: 1 });
+    }
+  }
+
+  const items: Item[] = [];
+  for (const [key, stream] of streams) {
+    if (stream.boots.size !== 1) notExercised("more than one boot_id in a stream");
+    const ranges = declared.get(key) ?? [];
+    const sequences = [...stream.bySequence.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    let previous: bigint | undefined;
+    for (const sequence of sequences) {
+      const entries = stream.bySequence.get(sequence) ?? [];
+      const subject = `record:${key}/${sequence.toString()}`;
+      const add = (status: string, reason: string) =>
+        items.push({ check: "record_chain", subject, status, reason });
+      for (const entry of entries) {
+        if (sequence === 1n) {
+          if (entry.predecessor === null) add("verified", "first_record_of_epoch");
+          else add("failed", "chain_break");
+        } else if (entry.predecessor === null) {
+          add("failed", "chain_break");
+        } else if (previous === undefined || previous < sequence - 1n) {
+          add(...gapItem(ranges, (previous ?? 0n) + 1n, sequence - 1n));
+        } else {
+          const before = stream.bySequence.get(previous) ?? [];
+          if (before.some((candidate) => candidate.hash === entry.predecessor)) {
+            add("verified", "link_verified");
+          } else {
+            add("failed", "chain_break");
+          }
+        }
+        if (entry.copies > 1) add("warning", "duplicate");
+      }
+      if (entries.length > 1) add("failed", "equivocation");
+      previous = sequence;
+    }
+  }
+  return items;
+}
+
+function manifestHash(manifest: Json): string {
+  return digestText(taggedHash(TAG.batchManifest, utf8(canonicalize(manifest))));
+}
+
+// Per-stream manifest chains and epoch links, manifests ordered by first_sequence.
+function walkManifestChains(manifests: Json[], declared: Map<string, Range[]>): Item[] {
+  type Entry = { hash: string; manifest: JsonObject; first: bigint; last: bigint };
+  const streams = new Map<string, Entry[]>();
+  for (const value of manifests) {
+    const manifest = asObject(value);
+    const key = streamOf(manifest);
+    const entries = streams.get(key) ?? [];
+    streams.set(key, entries);
+    entries.push({
+      hash: manifestHash(manifest),
+      manifest,
+      first: BigInt(asString(manifest.first_sequence)),
+      last: BigInt(asString(manifest.last_sequence)),
+    });
+  }
+  const items: Item[] = [];
+  for (const [key, entries] of streams) {
+    entries.sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0));
+    const ranges = declared.get(key) ?? [];
+    entries.forEach((entry, index) => {
+      const subject = `manifest:${entry.hash}`;
+      const add = (check: string, status: string, reason: string) =>
+        items.push({ check, subject, status, reason });
+      const previous = index === 0 ? undefined : entries[index - 1];
+      if (previous === undefined) {
+        // The first manifest of the epoch: no predecessor manifest, and it carries the epoch link.
+        if (entry.manifest.prev_manifest_hash !== null)
+          notExercised("first manifest with a predecessor");
+        add("manifest_chain", "verified", "link_verified");
+        const reason = entry.manifest.previous_epoch_reason;
+        const link = entry.manifest.previous_epoch;
+        if (link === null || link === undefined) {
+          if (reason === "first_epoch_of_source")
+            add("epoch_link", "verified", "first_epoch_declared");
+          else if (reason === "source_state_lost")
+            add("epoch_link", "unverifiable", "epoch_link_missing");
+          else notExercised(`previous_epoch_reason ${String(reason)}`);
+          return;
+        }
+        const named = asObject(link);
+        const earlier = streams.get(
+          `${asString(entry.manifest.source_id)}/${asString(named.stream_epoch)}`,
+        );
+        if (earlier === undefined || earlier.length === 0) {
+          add("epoch_link", "unverifiable", "epoch_link_missing");
+          return;
+        }
+        const end = earlier.reduce((a, b) => (b.last > a.last ? b : a));
+        const matches =
+          end.manifest.last_sequence === named.last_sequence &&
+          end.manifest.last_record_hash === named.last_record_hash;
+        if (matches) add("epoch_link", "verified", "epoch_link_verified");
+        else add("epoch_link", "failed", "epoch_link_mismatch");
+        return;
+      }
+      if (entry.hash === previous.hash) {
+        add("manifest_chain", "warning", "duplicate");
+      } else if (entry.first <= previous.last) {
+        add("manifest_chain", "failed", "equivocation");
+      } else if (entry.first > previous.last + 1n) {
+        add("manifest_chain", ...gapItem(ranges, previous.last + 1n, entry.first - 1n));
+      } else if (
+        entry.manifest.prev_manifest_hash === previous.hash &&
+        entry.manifest.first_predecessor_hash === previous.manifest.last_record_hash
+      ) {
+        add("manifest_chain", "verified", "link_verified");
+      } else {
+        add("manifest_chain", "failed", "chain_break");
+      }
+    });
+  }
+  return items;
+}
+
+// Canonical UTC text (seconds, with up to nine fractional digits) as nanoseconds since the epoch.
+function utcNanos(text: string): bigint {
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(text);
+  if (!match) throw new Error(`not a canonical UTC time: ${text}`);
+  const seconds = Date.parse(`${match[1] ?? ""}Z`);
+  expect(Number.isNaN(seconds)).toBe(false);
+  return BigInt(seconds / 1000) * 1_000_000_000n + BigInt((match[2] ?? "").padEnd(9, "0"));
+}
+
+function optionalNanos(value: Json | undefined): bigint | undefined {
+  return typeof value === "string" ? utcNanos(value) : undefined;
+}
+
+// Policy v1 for a batch signature (ADR-0025), checks in the documented order: algorithm
+// allowlist, trust set, purpose, test-only keys, the signature itself, then key status by mode.
+// Revocation is decided before retirement and expiry, and never improves an outcome.
+function evaluateSignature(
+  signed: JsonObject,
+  trust: JsonObject[],
+  policy: JsonObject,
+  context: JsonObject,
+): Item {
+  const manifest = asObject(signed.manifest);
+  const signature = asObject(signed.signature);
+  const subject = `manifest:${manifestHash(manifest)}`;
+  const item = (status: string, reason: string): Item => ({
+    check: "signature",
+    subject,
+    status,
+    reason,
+  });
+
+  if (signature.alg !== "ed25519") return item("failed", "algorithm_not_allowed");
+  const key = trust.find((candidate) => candidate.key_id === signature.key_id);
+  if (key === undefined) return item(asString(policy.unknown_key_outcome), "key_untrusted");
+  if (key.alg !== signature.alg) notExercised("key algorithm differs from the signature's");
+  if (key.purpose !== "batch_signing") return item("failed", "key_purpose_mismatch");
+  if (key.test_only === true && policy.allow_test_keys !== true) {
+    return item("failed", "test_key_rejected");
+  }
+  if (manifest.key_id !== signature.key_id)
+    notExercised("manifest and signature name different keys");
+  const message = framed(TAG.sigBatchManifest, utf8(canonicalize(manifest)));
+  const publicKey = publicKeyFromRaw(fromBase64url(asString(key.public_key)));
+  if (!verify(null, message, publicKey, fromBase64url(asString(signature.value)))) {
+    notExercised("an invalid signature under a trusted key");
+  }
+
+  const revocation = key.revocation === null ? undefined : asObject(key.revocation);
+  const retirement = key.retirement === null ? undefined : asObject(key.retirement);
+  const acceptUntil = optionalNanos(retirement?.accept_until_utc);
+  const validUntil = optionalNanos(key.valid_until_utc);
+
+  if (context.mode === "submission") {
+    const now = utcNanos(asString(context.verification_time_utc));
+    if (revocation !== undefined) return item("failed", "key_revoked");
+    if (validUntil !== undefined) notExercised("submission under a key with valid_until_utc");
+    if (acceptUntil !== undefined) {
+      return now <= acceptUntil
+        ? item("verified", "key_retired_within_grace")
+        : item("failed", "key_retired");
+    }
+    return item("verified", "signature_valid");
+  }
+
+  // Historical: the key's status at the time the evidence is proven to have existed.
+  const existence = context.existence === null ? undefined : asObject(context.existence);
+  const usable =
+    existence !== undefined &&
+    (existence.independent === true || policy.allow_non_independent_anchors === true);
+  const anchored = usable ? utcNanos(asString(existence.anchored_utc)) : undefined;
+  if (validUntil !== undefined) notExercised("historical check of an expired key");
+  const deadline = acceptUntil;
+  const withinDeadline = deadline === undefined || (anchored !== undefined && anchored <= deadline);
+  if (revocation !== undefined) {
+    const effectiveFrom = utcNanos(asString(revocation.effective_from_utc));
+    if (anchored === undefined || anchored >= effectiveFrom) return item("failed", "key_revoked");
+    if (!withinDeadline) return item("unverifiable", "key_validity_unproven");
+    return item("warning", "key_revoked_later");
+  }
+  if (deadline === undefined) return item("verified", "signature_valid");
+  return withinDeadline
+    ? item("verified", "key_retired_proven_before")
+    : item("unverifiable", "key_validity_unproven");
 }
 
 describe("envelope v1", () => {
@@ -645,7 +1091,11 @@ describe("envelope v1", () => {
   });
 
   it("states uncertainty consistently: a bound of at least 1, or null with a reason", () => {
-    const envelope = fixture("envelope", "valid", "process.envelope.json");
+    // The golden envelopes carry no event time, so a bound needs one stated first.
+    const envelope: JsonObject = {
+      ...fixture("envelope", "valid", "process.envelope.json"),
+      event_time_utc: "2026-01-01T00:00:01Z",
+    };
     const check = validator("envelope");
     expect(check({ ...envelope, time_uncertainty_ms: 5, time_uncertainty_reason: null })).toBe(
       true,
@@ -660,6 +1110,65 @@ describe("envelope v1", () => {
         time_uncertainty_reason: "source_detected_clock_discontinuity",
       }),
     ).toBe(true);
+  });
+
+  it("keeps unknown distinct from zero, empty and absent", () => {
+    const envelope = fixture("envelope", "valid", "process.envelope.json");
+    const check = validator("envelope");
+    const coverage = (drop: Json): JsonObject => ({
+      hooks: null,
+      scope: null,
+      degraded: null,
+      unsupported: null,
+      drop_count_since_last: drop,
+    });
+    // Not reported at all, and reported with every member unknown: both valid, both unknown.
+    expect(check({ ...envelope, coverage: null })).toBe(true);
+    expect(check({ ...envelope, coverage: coverage(null) })).toBe(true);
+    // An exact zero is a statement; it is a decimal string, never a JSON number.
+    expect(check({ ...envelope, coverage: coverage("0") })).toBe(true);
+    expect(check({ ...envelope, coverage: coverage(0) })).toBe(false);
+    expect(check({ ...envelope, coverage: coverage("") })).toBe(false);
+    // No hooks observing (an empty list) is a different statement from an unknown hook state.
+    expect(check({ ...envelope, coverage: { ...coverage(null), hooks: [] } })).toBe(true);
+    // A member may be null; it may not be left out, so a reader never infers it from absence.
+    const withoutHooks: JsonObject = { ...coverage(null) };
+    delete withoutHooks.hooks;
+    expect(check({ ...envelope, coverage: withoutHooks })).toBe(false);
+    const withoutCoverage: JsonObject = { ...envelope };
+    delete withoutCoverage.coverage;
+    expect(check(withoutCoverage)).toBe(false);
+  });
+
+  it("never states a bound on an unreliable clock or an unknown event time", () => {
+    const envelope = fixture("envelope", "valid", "process.envelope.json");
+    const check = validator("envelope");
+    const withTime = (bound: Json, reason: Json, eventTime: Json = "2026-01-01T00:00:01Z") =>
+      check({
+        ...envelope,
+        event_time_utc: eventTime,
+        time_uncertainty_ms: bound,
+        time_uncertainty_reason: reason,
+      });
+    // Each party that can detect a discontinuity has its own reason; none carries a bound.
+    for (const reason of [
+      "source_clock_unsynchronized",
+      "source_detected_clock_discontinuity",
+      "ingestion_detected_clock_discontinuity",
+      "external_reference_detected_clock_discontinuity",
+      "source_states_no_uncertainty",
+    ]) {
+      expect(withTime(null, reason), reason).toBe(true);
+      expect(withTime(250, reason), reason).toBe(false);
+    }
+    // No bound and no reason is not a statement; zero is not a bound.
+    expect(withTime(null, null)).toBe(false);
+    expect(withTime(0, null)).toBe(false);
+    // An unknown event time has no error bound, and says so.
+    expect(withTime(null, "event_time_unknown", null)).toBe(true);
+    expect(withTime(250, null, null)).toBe(false);
+    // A known event time is not described as unknown.
+    expect(withTime(null, "event_time_unknown")).toBe(false);
   });
 
   it("pairs derived_from with transformation", () => {
