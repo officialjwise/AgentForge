@@ -9,9 +9,11 @@
 # fsync(2), rename(2) and directory fsync for crash safety, which no standard C++ header offers. It
 # is one source behind the SpoolFileSystem interface; the spool logic and its tests stay portable.
 # So is native/forge-sensor/tls/ (Phase 1D): TLS over TCP needs POSIX sockets and poll(2).
-# So is native/forge-sensor/tools/posix/ (1D-P, P-k): the capacity workloads are lab tooling, not
-# product code, whose purpose is to make the POSIX system calls the sensor observes (open(2),
-# posix_spawn(3), sockets); they build and are tested on macOS and Linux alike.
+# So is the one source native/forge-sensor/tools/posix/af_capacity_workload.cpp (1D-P, P-k): the
+# capacity workload generator is lab tooling, not product code, whose purpose is to make the POSIX
+# system calls the sensor observes (open(2), posix_spawn(3), sockets); it builds and is tested on
+# macOS and Linux alike. The exemption names the file, not the directory (owner, 2026-12-21): any
+# other source added under tools/posix/ is checked like the portable core until it is named here.
 #
 #   scripts/check-native-portability.sh [repository-root]
 #
@@ -36,8 +38,9 @@ while IFS= read -r -d '' file; do
     native/forge-sensor/spool/posix/*) continue ;;
     # TLS connections over POSIX sockets (see the header comment); POSIX, not Linux-only.
     native/forge-sensor/tls/*) continue ;;
-    # Capacity workloads: lab tooling making POSIX system calls (see the header comment).
-    native/forge-sensor/tools/posix/*) continue ;;
+    # The capacity workload generator: lab tooling making POSIX system calls (see the header
+    # comment). One file, by name.
+    native/forge-sensor/tools/posix/af_capacity_workload.cpp) continue ;;
   esac
   if matches="$(grep -nE "${pattern}" "${root}/${file}")"; then
     while IFS= read -r line; do
