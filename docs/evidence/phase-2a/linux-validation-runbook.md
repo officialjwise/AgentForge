@@ -17,14 +17,16 @@
 
 ## 2. Commit identity
 
-Run exactly one commit: the 2A head named in the handoff `docs/planning/handoffs/2026-12-21-phase-2a-review-handoff-for-session-1.md` ("Final SHA"). Do not run a branch name.
+Run exactly one commit: the **validation commit** named in the handoff `docs/planning/handoffs/2026-12-21-phase-2a-review-handoff-for-session-1.md`. It is the commit that contains this runbook; the branch tip after it adds only the handoff file. Do not run a branch name.
 
 On the Mac, in the repository (Session 1 runs this; it pushes to the lab's bare repository only, never to GitHub):
 
 ```bash
-SHA=<the 40-character 2A head from the handoff>
+SHA=<the 40-character validation commit from the handoff>
 BRANCH=feat/2a-evidence-envelope
-test "$(git rev-parse "${BRANCH}")" = "${SHA}" && echo "branch tip is the expected commit"
+git merge-base --is-ancestor "${SHA}" "${BRANCH}" && echo "the commit is on the branch"
+# Nothing but documents may differ between the validation commit and the branch tip:
+git diff --stat "${SHA}" "${BRANCH}" -- native packages cmake CMakeLists.txt CMakePresets.json vcpkg.json .github
 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" \
   git push -q agentforge-lab:src/AgentForge.git "${SHA}:refs/heads/${BRANCH}"
 ```
