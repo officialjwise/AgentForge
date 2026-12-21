@@ -230,3 +230,11 @@ Received by Session 3 from Daniel on 2026-12-21, after this handoff and the publ
 **The final report** is one consolidated report: the Linux validation results; the validated candidate SHA; the published documents-only tip SHA; the evidence that the implementation did not change; the publication and security check results; the pull request number and URL; the hosted CI job outcomes and runner minutes used; compliance with the Phase 2A acceptance criteria; outstanding limitations and risks; a merge-readiness recommendation. Work then stops until Daniel authorizes the merge.
 
 **What this changes in this file.** Section 5's table stands. Session 1's point that the pull request and CI needed Daniel's own authorization for 2A is answered by this message, conditionally. Section 9's steps 3 and 4 are now authorized under the conditions above; steps 6 and 7 stay with Daniel. A CI failure is investigated by Session 3, and its fix is not pushed without a new authorization.
+
+**Follow-up from Daniel, the same day.** He approved the division of the reporting and granted no additional authorization:
+
+- Session 1 owns the consolidated Phase 2A report, the pull request, hosted CI monitoring and the merge-readiness assessment.
+- Session 3 supplies four parts: the evidence that the implementation is unchanged from `d5301e0`; the publication and security verification results; compliance with the acceptance criteria; and the outstanding limitations, risks and evidence gaps.
+- Before publication, Session 3 verifies that replaying this authorization record and the Linux evidence onto the candidate introduces documents-only changes and brings no unrelated or private coordinator record with it.
+- The conditional boundaries above are unchanged. No heavy work starts while the Mac is under memory pressure, and Session 4's Playwright suite is left to finish. If a mandatory validation or publication check fails, work stops and the failure is reported without a push.
+- Session 3 continues once Session 1 confirms that the Linux validation succeeded and that the evidence record exists.
