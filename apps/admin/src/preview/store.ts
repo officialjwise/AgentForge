@@ -39,7 +39,7 @@ import {
  * synthetic principal the simulated decisions are made for, nothing else.
  */
 export const PREVIEW_STORAGE_KEY = "af-admin-preview";
-const VERSION = 3;
+const VERSION = 4;
 
 function seed() {
   return structuredClone({
