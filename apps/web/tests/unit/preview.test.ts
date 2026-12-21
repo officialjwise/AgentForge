@@ -1,19 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { safeReturn } from "@/components/screens/auth";
-import { validateTask } from "@/components/screens/ai";
+import { destinationFor, safeReturn, withReturn } from "@/components/screens/auth";
+import { titleFrom, validateComposer } from "@/components/workspace/TaskComposer";
 import { loadPreviewSeed } from "@/data/preview";
 import { CAPABILITIES, PREVIEW_ROLES, ROLE_CAPABILITIES, can, isPreviewRole } from "@/preview/capabilities";
 import { readDataState, scope } from "@/preview/context";
-import { ACCOUNT_SECTIONS, ENTRIES, GROUPS, ORG_ROUTES, RESERVED_SLUGS, matchOrgRoute, orgHref } from "@/preview/routes";
+import { ACCOUNT_SECTIONS, ENTRIES, GROUPS, MORE_GROUPS, ORG_ROUTES, RESERVED_SLUGS, matchOrgRoute, orgHref } from "@/preview/routes";
+import { LEGACY_ACCOUNT_LOCATIONS, SETTINGS_SECTIONS, buildSearchIndex, formatLocation, legacyOrgLocation, parseLocation, searchSettings, withSettings } from "@/preview/settings-nav";
 import { PreviewStore } from "@/preview/store";
 
 describe("the 37 workspace entries", () => {
-  it("numbers 37 entries once each, in nine groups", () => {
+  it("numbers 37 entries once each, in seven groups", () => {
     expect(ENTRIES).toHaveLength(37);
     expect(new Set(ENTRIES.map((e) => e.number)).size).toBe(37);
     expect(new Set(ENTRIES.map((e) => e.id)).size).toBe(37);
-    expect(GROUPS).toHaveLength(9);
+    expect(GROUPS).toHaveLength(7);
     for (const g of GROUPS) expect(ENTRIES.some((e) => e.group === g.id)).toBe(true);
+  });
+
+  it("groups the More menu as Activity, Development, Security & Forensics and Operations", () => {
+    expect(MORE_GROUPS).toEqual(["activity", "development", "security", "operations"]);
+  });
+
+  it("opens every settings and account page entry in the Settings dialog at a known section", () => {
+    for (const e of ENTRIES.filter((x) => x.kind === "page" && (x.group === "settings" || x.group === "account"))) {
+      expect(e.settings, e.id).toBeDefined();
+      expect(parseLocation(e.settings!)?.section, e.id).not.toBeNull();
+    }
   });
 
   it("gives every entry an API owner and an integration milestone", () => {
@@ -290,22 +302,131 @@ describe("sign-in return address", () => {
 });
 
 describe("new task validation", () => {
-  const ok = { projectId: "p-1", repoId: "r-1", branch: "main", title: "Fix the flaky test", prompt: "Find out why the rounding test fails sometimes.", agentId: "software-engineer", model: "m", effort: "medium" as const, permissionMode: "edit" as const };
+  const ok = { projectId: "p-1", repoId: "r-1", prompt: "Find out why the rounding test fails sometimes.", permissionMode: "edit" as const };
 
   it("accepts a complete draft", () => {
-    expect(validateTask(ok)).toEqual({});
+    expect(validateComposer(ok)).toEqual({});
   });
 
   it("explains each missing or invalid field", () => {
-    const e = validateTask({ ...ok, projectId: "", title: "Fix", prompt: "short", repoId: "" });
+    const e = validateComposer({ ...ok, projectId: "", prompt: "short", repoId: "" });
     expect(e.projectId).toBe("Choose a project.");
-    expect(e.title).toMatch(/at least 5/);
     expect(e.prompt).toMatch(/at least 20/);
     expect(e.repoId).toMatch(/need a connected repository/);
+    expect(validateComposer({ ...ok, prompt: "x".repeat(4001) }).prompt).toMatch(/4,000/);
   });
 
   it("lets Ask and Plan modes run without a repository", () => {
-    expect(validateTask({ ...ok, repoId: "", permissionMode: "ask" })).toEqual({});
-    expect(validateTask({ ...ok, repoId: "", permissionMode: "plan" })).toEqual({});
+    expect(validateComposer({ ...ok, repoId: "", permissionMode: "ask" })).toEqual({});
+    expect(validateComposer({ ...ok, repoId: "", permissionMode: "plan" })).toEqual({});
+  });
+
+  it("titles a task from the first sentence of its description", () => {
+    expect(titleFrom("Fix the flaky test. It fails on Mondays.")).toBe("Fix the flaky test.");
+    expect(titleFrom("a".repeat(120))).toHaveLength(88);
+  });
+});
+
+describe("sign-in destinations", () => {
+  it("carries the return address through every step", () => {
+    expect(withReturn("/auth/sign-up", "/northwind/reviews")).toBe("/auth/sign-up?return=%2Fnorthwind%2Freviews");
+    expect(withReturn("/auth/sign-up", null)).toBe("/auth/sign-up");
+  });
+
+  it("returns to the saved page only inside the chosen organization", () => {
+    expect(destinationFor("northwind", "/northwind/reviews/r-51")).toBe("/northwind/reviews/r-51");
+    expect(destinationFor("northwind", "/northwind?settings=billing")).toBe("/northwind?settings=billing");
+    expect(destinationFor("orbit", "/northwind/reviews/r-51")).toBe("/orbit");
+    expect(destinationFor("north", "/northwind")).toBe("/north");
+    expect(destinationFor("northwind", null)).toBe("/northwind");
+  });
+});
+
+describe("settings dialog locations", () => {
+  it("parses and formats section, anchor and item", () => {
+    const loc = parseLocation("people/member/u-kwame")!;
+    expect(loc).toEqual({ section: "people", anchor: null, item: ["member", "u-kwame"] });
+    expect(formatLocation(loc)).toBe("people/member/u-kwame");
+    expect(parseLocation("billing.invoices")).toEqual({ section: "billing", anchor: "invoices", item: [] });
+  });
+
+  it("opens the section list for unknown or malformed values instead of guessing", () => {
+    for (const bad of ["", "nope", "billing.nope.x", "../etc", "BILLING", "javascript:alert(1)"]) {
+      expect(parseLocation(bad)?.section ?? null, bad).toBeNull();
+    }
+    expect(parseLocation(null)).toBeNull();
+    expect(parseLocation("billing.nope")?.anchor).toBeNull();
+  });
+
+  it("keeps other parameters when opening or closing", () => {
+    expect(withSettings("/northwind/changes/c-1", "?as=viewer", "billing.invoices")).toBe("/northwind/changes/c-1?as=viewer&settings=billing.invoices");
+    expect(withSettings("/northwind", "?as=viewer&settings=usage", null)).toBe("/northwind?as=viewer");
+  });
+
+  it("maps every older settings, people and billing route to the dialog", () => {
+    const cases: Record<string, string> = { "billing/invoices": "billing.invoices", members: "people.members", usage: "usage", "settings/security": "general.security", settings: "general" };
+    for (const [path, location] of Object.entries(cases)) {
+      const match = matchOrgRoute(path.split("/"));
+      expect(match, path).not.toBeNull();
+      expect(legacyOrgLocation(match!), path).toBe(location);
+    }
+    expect(legacyOrgLocation(matchOrgRoute(["reviews"])!)).toBeNull();
+    for (const location of Object.values(LEGACY_ACCOUNT_LOCATIONS)) expect(parseLocation(location)?.section).not.toBeNull();
+  });
+
+  it("finds sections, labels, synonyms and keys", () => {
+    const index = buildSearchIndex();
+    const all = () => true;
+    expect(searchSettings(index, "invoice", all)[0]?.location).toBe("billing.invoices");
+    expect(searchSettings(index, "rows", all).map((r) => r.label)).toContain("Rows per page");
+    expect(searchSettings(index, "tables.defaultPageSize", all).length).toBeGreaterThan(0);
+    expect(searchSettings(index, "2fa", all).length).toBeGreaterThan(0);
+    expect(searchSettings(index, "zzzz", all)).toEqual([]);
+    expect(searchSettings(index, "invoice", (id) => id !== "billing")).toEqual([]);
+  });
+
+  it("has a unique id for every section", () => {
+    expect(new Set(SETTINGS_SECTIONS.map((s) => s.id)).size).toBe(SETTINGS_SECTIONS.length);
+  });
+});
+
+describe("pins, recents, drafts and personal settings", () => {
+  const draft = { prompt: "Investigate the flaky rounding test", projectId: "p-1", repoId: "", branch: "", agentId: "software-engineer", model: "anthropic-balanced", effort: "medium" as const, permissionMode: "ask" as const, expanded: false };
+
+  it("pins and unpins an item per organization", () => {
+    const store = new PreviewStore();
+    const before = store.get().ui.pins["org-northwind"] ?? [];
+    store.togglePin("org-northwind", "project:p-new", "Inventory");
+    expect(store.get().ui.pins["org-northwind"]).toEqual(["project:p-new", ...before]);
+    expect(store.get().ui.pins["org-orbit"] ?? []).not.toContain("project:p-new");
+    store.togglePin("org-northwind", "project:p-new", "Inventory");
+    expect(store.get().ui.pins["org-northwind"]).toEqual(before);
+  });
+
+  it("keeps recents unique, newest first", () => {
+    const store = new PreviewStore();
+    store.visit("org-northwind", "task:t-1");
+    store.visit("org-northwind", "task:t-2");
+    store.visit("org-northwind", "task:t-1");
+    const list = store.get().ui.recents["org-northwind"] ?? [];
+    expect(list.slice(0, 2)).toEqual(["task:t-1", "task:t-2"]);
+    expect(new Set(list).size).toBe(list.length);
+  });
+
+  it("keeps a draft per organization, never in another one", () => {
+    const store = new PreviewStore();
+    store.saveDraft("org-northwind", draft);
+    expect(store.get().ui.drafts["org-northwind"]?.prompt).toBe(draft.prompt);
+    expect(store.get().ui.drafts["org-orbit"]).toBeUndefined();
+    store.saveDraft("org-northwind", null);
+    expect(store.get().ui.drafts["org-northwind"]).toBeUndefined();
+  });
+
+  it("validates a personal setting against its allowed values", () => {
+    const store = new PreviewStore();
+    expect(store.writeUserSetting("models.default.effort", "high", "member")).toEqual({ ok: true });
+    expect(store.get().ui.userSettings["models.default.effort"]).toBe("high");
+    expect(store.writeUserSetting("models.default.effort", "extreme", "member").ok).toBe(false);
+    expect(store.writeUserSetting("no.such.key", 1, "member").ok).toBe(false);
   });
 });
