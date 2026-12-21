@@ -129,6 +129,9 @@ export function AuthFlow({ flow }: { flow: FlowId }) {
   const s = usePreviewState();
   const h = useHandoff();
   const me = s ? actorOf(s) : null;
+  // The example action comes from the preview data, so no fixture value is written into this
+  // component (and none reaches the integrated build, e2e/integrated.spec.ts).
+  const example = s?.approvals.find((a) => a.state === "proposed" && a.cls === "B") ?? null;
   const band = (
     <>
       <strong>{messages.env.label}</strong>
@@ -205,7 +208,15 @@ export function AuthFlow({ flow }: { flow: FlowId }) {
             </Heading>
             <dl className="kv kv-tight auth-context">
               <dt>Action</dt>
-              <dd>Approve APR-1053 · credit to Northwind Labs</dd>
+              <dd>
+                {example ? (
+                  <>
+                    Approve <span className="mono">{example.id}</span> · {example.title}
+                  </>
+                ) : (
+                  "Approve a class B proposal"
+                )}
+              </dd>
               <dt>Class</dt>
               <dd>B · second approver</dd>
               <dt>Account</dt>

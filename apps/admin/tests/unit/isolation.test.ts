@@ -99,4 +99,26 @@ describe("fixture isolation", () => {
       .map((f) => f.path);
     expect(importers).toEqual(["components/shell/ConsoleRoot.tsx"]);
   });
+
+  it("writes no value of the synthetic dataset into code outside src/preview", async () => {
+    // A literal copied from a fixture into a screen would reach the integrated bundle even though
+    // the runtime is stubbed. This catches it without a build; e2e/integrated.spec.ts checks the
+    // built output itself.
+    const f = await import("../../src/preview/fixtures");
+    const ops = await import("../../src/preview/fixtures-ops");
+    const values = [
+      ...f.STAFF.flatMap((p) => [p.name, p.email]),
+      ...f.ORGANIZATIONS.flatMap((o) => [o.id, o.name]),
+      ...f.APPROVALS.map((a) => a.id),
+      ...f.TICKETS.map((t) => t.id),
+      ...ops.WORKERS.map((w) => w.id),
+      ...ops.SECURITY_EVENTS.map((e) => e.id),
+      ...ops.INVOICES.map((i) => i.id),
+    ].filter((v): v is string => typeof v === "string" && v.length >= 6);
+    expect(values.length).toBeGreaterThan(20);
+    const offenders = sources
+      .filter((s) => !s.path.startsWith("preview/"))
+      .flatMap((s) => values.filter((v) => s.text.includes(v)).map((v) => `${s.path}: ${v}`));
+    expect(offenders).toEqual([]);
+  });
 });
