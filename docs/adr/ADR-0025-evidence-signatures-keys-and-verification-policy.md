@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 2A, 2026-12-21). Implemented on `feat/2a-evidence-envelope`, local only: not pushed, not merged, not run in hosted CI. Amended the same day by the Phase 2A review (sections 1, 4, 4A and 5; see the review record at the end) |
+| Status | Proposed (Phase 2A, 2026-12-21). Implemented on `feat/2a-evidence-envelope`, local only: not pushed, not merged, not run in hosted CI. Amended the same day by the Phase 2A review (sections 1, 4, 4A and 5). Amended again the same day after the owner's decisions DEC-1D-134 and DEC-1D-135: the Ed25519 baseline and the development-only grace are approved (sections 1 and 4A), and the verdict covers stream ends and scopes (section 5). Formal Phase 2A acceptance stays open. See the review record at the end |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 2A Claude Code session |
 | Finalize in | Phase 2A for the algorithm, key ID, key record and policy v1. Key custody (enrollment in 2C, KMS in 9B) is out of scope here |
@@ -25,7 +25,7 @@ Forces:
 
 Ed25519 (RFC 8032, pure, not Ed25519ph) through OpenSSL EVP, with move-only RAII key handles. Signatures are 64 bytes, written as base64url without padding (86 characters). The signed message is the framed canonical document `u32be(len(tag)) || tag || u64be(len(m)) || m` under `agentforge/evidence/v1/sig/<name>`, never the bare document, so a manifest signature can never verify as a checkpoint signature. Signing is deterministic: the same key and document give the same signature, which lets the golden vectors pin exact signatures.
 
-Ed25519 is the baseline for collector signatures (owner direction, 2026-12-21). A second suite, if one is ever needed, is policy v2 and a new allowlist; it never changes what v1 accepts.
+Ed25519 is the baseline for collector signatures (approved by the owner, DEC-1D-135 item 4, 2026-12-21). The approval covers collector signing. Whether the production KMS can hold Ed25519 keys for the vault's own signatures is checked at 9B and is not implied by it. A second suite, if one is ever needed, is policy v2 and a new allowlist; it never changes what v1 accepts.
 
 Private keys exist only inside OpenSSL key objects. The library never returns, logs or serializes a seed, and cleanses temporary copies. Test keys are derived at run time from public labels (`seed = SHA-256("agentforge/evidence/test-key/v1/" + label)`); no private key file is committed, and the secret scan stays clean without an allowlist.
 
@@ -75,7 +75,7 @@ Retirement is the planned end of a key, for example a rotation. Revocation is th
 
 `accept_until_utc = retired_at_utc + grace`. The grace is always passed explicitly to `retire_key`; there is no default. Accepted values are 0 to 366 days. Zero means that nothing arriving after the retirement instant is accepted.
 
-**The development value is 24 hours** (`kDevelopmentRetirementGraceSeconds`, owner-approved on 2026-12-21 for development and tests only). It is long enough for a development collector to drain a spool after a planned rotation. It is not a production default: the production value is an owner decision at 2C or 9B, when spool retention and the longest tolerated disconnection are known. A grace longer than the spool can hold records for only widens the window in which a stolen retired key is accepted.
+**The development value is 24 hours** (`kDevelopmentRetirementGraceSeconds`, approved by the owner for development and tests only; DEC-1D-135 item 4, 2026-12-21). The production value is deferred to 2C or 9B (register DC-EVD-004). It is long enough for a development collector to drain a spool after a planned rotation. It is not a production default: the production value is an owner decision at 2C or 9B, when spool retention and the longest tolerated disconnection are known. A grace longer than the spool can hold records for only widens the window in which a stolen retired key is accepted.
 
 **Revocation takes precedence and never improves an outcome.** In both modes the revocation is decided before retirement and expiry. In submission mode a revoked key fails. In historical mode a revoked key's signature is at best a warning, and only for evidence proven to exist before `effective_from_utc` and before the retirement or expiry deadline. A key that was retired and later revoked keeps its retirement deadline: evidence anchored after `accept_until_utc` and before the revocation took effect is unverifiable, exactly as it would be without the revocation. A suspected compromise is recorded as a revocation with the earliest suspected time as `effective_from_utc`, never as a retirement.
 
@@ -83,7 +83,13 @@ A retired key cannot be retired again, and a revoked key cannot be retired; a re
 
 ### 5. Verdicts and reports
 
-A report lists one item per check of one subject (`subject`, `check`, `status`, `reason`, `detail`), with counts and a verdict: `fail` when any item failed; otherwise `incomplete` when any item is unverifiable, when any item reports a sequence gap (`sequence_gap_declared` or `sequence_gap_undeclared`, whatever `allow_warnings` is), when other warnings are present and not allowed, or when there are no items; otherwise `pass`. A gap is absent evidence: allowing warnings accepts a duplicate or a key revoked later, never missing records. Items are sorted, and the same inputs give byte-identical canonical reports. Reason codes are append-only; their spelling is the contract. A `pass` says the supplied objects agree with each other and with the trusted keys; it never says that a source was truthful or complete.
+A report lists one item per check of one subject (`subject`, `check`, `status`, `reason`, `detail`), with counts and a verdict: `fail` when any item failed; otherwise `incomplete` when any item is unverifiable, when any item reports a sequence gap (`sequence_gap_declared` or `sequence_gap_undeclared`, whatever `allow_warnings` is), when other warnings are present and not allowed, or when there are no items; otherwise `pass`. A gap is absent evidence: allowing warnings accepts a duplicate or a key revoked later, never missing records.
+
+An unclean stream end with an unknown tail (`stream_end_unclean`) is treated like a gap, by owner decision (DEC-1D-135 item 1): it gives `incomplete` whatever `allow_warnings` is. The three reasons that can never pass are listed as `never_pass` in the reason-code registry. No rule lowers `fail`: the verdict looks for a failed item first, so a known integrity failure is never reported as `incomplete`.
+
+**Scopes.** A verification of streams also gives one verdict per scope, by the same rule applied to that scope's items: `stream:<source_id>/<epoch>` and `continuity:<source_id>/<epoch>` ([ADR-0026](ADR-0026-evidence-envelope-chains-and-checkpoints.md) section 4B). An incomplete epoch therefore does not lower the verdict of a later epoch that verifies on its own, while the verdict of the whole report is still decided over every item. The `scopes` member of a report is optional and appears only for a scoped verification; reports without it are byte-identical to those of the first release of the schema.
+
+**Order and registry.** Items are sorted by subject, check, status, reason and detail: status and reason by their position in the registry, strings by their bytes. The same inputs give byte-identical canonical reports. Reason codes are append-only; their spelling and their position are the contract. The registry is `packages/contracts/schemas/evidence/reason-codes.json` (49 codes); the contract tests pin its first 49 entries by digest, so a code can be added at the end and never renamed, removed or moved. A `pass` says the supplied objects agree with each other and with the trusted keys; it never says that a source was truthful or complete.
 
 ## Alternatives considered
 
@@ -113,7 +119,8 @@ A report lists one item per check of one subject (`subject`, `check`, `status`, 
 
 - 2C: collector key enrollment, the trust set's source and its own integrity.
 - 9B: KMS-held vault keys and the region's Ed25519 support; the separate evidence account; S3 Object Lock mode and retention; whether a timestamp authority is used as an additional anchor. All four are deferred to the Phase 9B review (owner direction, 2026-12-21). Nothing is provisioned, bought or generated for production before then.
-- 2C or 9B: the production retirement grace (section 4A).
+- 2C or 9B: the production retirement grace (section 4A; DC-EVD-004). Deferred by owner decision until spool retention and delayed-delivery requirements are known.
+- 9B and later: production KMS compatibility and external independent anchoring stay in their phases (owner decision, DEC-1D-135). A locally stored checkpoint is never reported as independently anchored.
 - Coordinator: ADR-0007's signature and key lifecycle rows; threat model rows for downgrade, purpose confusion, backdating and test keys.
 
 ## Implementation record (Phase 2A)
@@ -132,6 +139,16 @@ The Phase 2A review changed this ADR and the implementation in four places. Each
 | 1 | Ed25519 chosen | Ed25519 confirmed by the owner as the collector baseline |
 
 No golden vector changed: the 13 policy scenarios and 11 chain scenarios have the same expected reports as before.
+
+### Second round, after the owner's decisions (DEC-1D-134, DEC-1D-135)
+
+| Section | Before | After |
+|---|---|---|
+| 1 | Ed25519 confirmed as owner direction | Approved as the collector baseline (DEC-1D-135 item 4). No code change |
+| 4A | 24 hours named as a development-only constant | Approved for development only; production grace deferred to 2C or 9B (DC-EVD-004). No code change: revocation precedence and the boundary tests (`Keys.*`, `PolicyTest.*`) are as reviewed |
+| 5 | The verdict effect of an unclean stream end was an open question; reports had one verdict | `stream_end_unclean` gives `incomplete` under every policy; optional per-scope verdicts; six reason codes appended (49); the registry file and the stated sort order |
+
+The 13 policy scenarios and 11 chain scenarios are still byte-identical. The reason-code array grew at its end only.
 
 ## References
 

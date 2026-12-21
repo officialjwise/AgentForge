@@ -95,7 +95,7 @@ The library defines its own `Result<T>` with the same design as the sensor's, ra
 
 ### Negative and risks
 
-- JavaScript's `JSON.parse` silently keeps the last of two duplicate keys, so a TypeScript consumer cannot reject what the C++ parser rejects without a strict parser of its own. The TypeScript cross-check covers positive vectors only; 3B must not accept evidence documents through `JSON.parse` alone.
+- JavaScript's `JSON.parse` silently keeps the last of two duplicate keys, so a TypeScript consumer cannot reject what the C++ parser rejects without a strict parser of its own. The contract tests therefore carry a strict parser of their own for the negative vectors (added in the second review round, 2026-12-21): it reads bytes and rejects each invalid input with the error the C++ parser gives. It is test code, written to check the vectors, and is not a reviewed ingestion parser; 3B must not accept evidence documents through `JSON.parse` alone.
 - Decimal strings are less convenient than numbers for API consumers.
 - The 1 MiB document limit bounds a single record; larger raw objects go to `raw_object_ref` (2B).
 

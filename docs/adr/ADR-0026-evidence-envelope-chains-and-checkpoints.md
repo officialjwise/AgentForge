@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 2A, 2026-12-21). Implemented on `feat/2a-evidence-envelope`, local only: not pushed, not merged, not run in hosted CI. **The clock fields are provisional** (DEC-1D-120; section 3). Amended the same day by the Phase 2A review: sections 1 and 3 corrected, section 4A added, section 5 expanded into a design for review (no wire change); see the review record at the end |
+| Status | Proposed (Phase 2A, 2026-12-21). Implemented on `feat/2a-evidence-envelope`, local only: not pushed, not merged, not run in hosted CI. **The clock fields are provisional** (DEC-1D-120; section 3). Amended the same day by the Phase 2A review: sections 1 and 3 corrected, section 4A added, section 5 expanded into a design for review (no wire change). Amended again the same day after the owner's decisions DEC-1D-134 and DEC-1D-135: an unknown observed time and a separate observation-time bound (section 3), stream ends and scoped verdicts (section 4B), C5 accepted as the design direction (section 5). See the review record at the end |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 2A Claude Code session |
 | Finalize in | Phase 2A, except the clock fields, which are final only after the sensor clock contract changes of DC-SEN-049 are decided and implemented, and except sections 4A and 5, which are proposals for coordination with the sensor contract. The anchor mechanism for production is an owner decision (OD-07), reviewed in Phase 9B |
@@ -49,21 +49,41 @@ Rules the schema enforces: unknown properties are rejected at every level except
 ### 2. Chains, manifests, checkpoints and anchors
 
 - **Record chains**, per stream (`source_id`, `stream_epoch`): each record's `predecessor_hash` is the previous record's `content_hash`, null only for the first record of an epoch. The verifier reports, per sequence, a verified link, a break, a duplicate (identical copy, warning), an equivocation (two different records at one sequence, failed), more than one `boot_id` in a stream (failed), or a gap.
-- **Batch manifests** (`batch-manifest.v1`), signed: the batch's sequence range, `record_count`, Merkle root, first predecessor and last record hash, and `prev_manifest_hash` linking the stream's manifests. The first manifest of an epoch names the previous epoch's end (`previous_epoch`) or says why it cannot (`first_epoch_of_source`, `source_state_lost`). Late and duplicate records append; signed history is never rewritten.
+- **Batch manifests** (`batch-manifest.v1`), signed: the batch's sequence range, `record_count`, Merkle root, first predecessor and last record hash, and `prev_manifest_hash` linking the stream's manifests. The first manifest of an epoch names the previous epoch's end (`previous_epoch`) or says why it cannot (`first_epoch_of_source`, `source_state_lost`). When the manifests supplied for the earlier epoch end before the record that `previous_epoch` names, the numbers between are a gap in the earlier epoch (check `epoch_link`), because the tail is merely absent. When they reach beyond it, or name another hash at that sequence, the link is contradicted and fails (`epoch_link_mismatch`). Late and duplicate records append; signed history is never rewritten.
 - **Checkpoints** (`checkpoint.v1`), signed by a vault key: a ledger's head hash at a position, linked by `prev_checkpoint_hash`. Two different checkpoints at one position, or a link that skips to another supplied checkpoint, are a fork (`checkpoint_inconsistent`, failed). A link to one not supplied is unverifiable, because it may simply be missing.
 - **Anchors**: an `AnchorSink` interface stores a signed checkpoint outside the evidence store and returns an `anchor-receipt.v1`. Anchored time is trusted only when the receipt is from an independent anchor that the policy accepts. `LocalFileAnchorSink` (development only) writes `0600` files in a `0700` directory with atomic renames, refuses unsafe or forbidden directories, and is **never independent**: it detects accidental change, not a privileged rewrite. The production anchor (OD-07) is open.
 
-### 3. Time fields are provisional (DEC-1D-120)
+### 3. Time fields are provisional (DEC-1D-120, DEC-1D-135)
 
-These envelope fields are designed and tested, **not final**: `event_time_utc`, `observed_time_utc`, `ingest_time_utc`, `monotonic_time_ns`, `clock_source`, `clock_sync_state`, `time_uncertainty_ms`, `time_uncertainty_reason`. They change, if needed, before the first merge of envelope 1.0, with the released snapshot repinned rather than versioned. As designed:
+These envelope fields are designed and tested, **not final**: `event_time_utc`, `observed_time_utc`, `ingest_time_utc`, `monotonic_time_ns`, `clock_source`, `clock_sync_state`, `time_uncertainty_ms`, `time_uncertainty_reason`, `observed_time_uncertainty_ms`, `observed_time_uncertainty_reason`. They change, if needed, before the first merge of envelope 1.0, with the released snapshot repinned rather than versioned. As designed:
 
-- `time_uncertainty_ms` is at least 1, or null with `time_uncertainty_reason`. **D1:** after a detected clock discontinuity, when no defensible bound exists, the uncertainty is null with a reason; it is never a guessed number.
-- `time_uncertainty_reason`: `source_clock_unsynchronized`, `source_detected_clock_discontinuity`, `ingestion_detected_clock_discontinuity`, `external_reference_detected_clock_discontinuity`, `source_states_no_uncertainty`, `event_time_unknown`. **D2:** detection by the source, by ingestion and by an external reference are separate values. Ingestion does not always detect a host pause, so the absence of `ingestion_detected_clock_discontinuity` says nothing about whether one happened.
-- **Who asserts the pair.** The value of the reason names its author: the three `source_` values and `event_time_unknown` are source-asserted; `ingestion_detected_clock_discontinuity` and `external_reference_detected_clock_discontinuity` are assigned by ingestion. Ingestion never narrows a bound and never invents one. When it holds evidence that the source's bound is unreliable, it may replace the bound with null and one of its own two reasons. Nothing is lost by that: the bound the source stated is still in the signed record, and so in `metadata`.
-- **An unknown event time has no bound.** A null `event_time_utc` requires a null `time_uncertainty_ms`, and a known event time cannot carry the reason `event_time_unknown`. The schema enforces both.
+- **Three timestamps, three authors.** `event_time_utc` is when the event happened according to the source. `observed_time_utc` is when the producer observed or recorded it by its own wall clock. `ingest_time_utc` is the server clock at acceptance. The first two are source-asserted and nullable; the third is ingestion's. None is ever copied into another.
+- **An unknown observed time stays unknown** (owner decision, DEC-1D-135). `observed_time_utc` is null where the source cannot reliably establish UTC. The envelope then still states `clock_source` and `clock_sync_state` (the provenance of the clock that could not give a time), `monotonic_time_ns` with `boot_id` (the only time the source states), and the reason `observed_time_unknown`. Ingestion never fills the field from `ingest_time_utc`, from a neighbouring record, or by converting the monotonic value.
+- **Each bound describes one timestamp.** `time_uncertainty_ms` and `time_uncertainty_reason` bound `event_time_utc` and nothing else. `observed_time_uncertainty_ms` and `observed_time_uncertainty_reason` bound `observed_time_utc` and nothing else. A bound for one is never copied to the other.
+- **A bound is at least 1, or null with a reason.** **D1:** after a detected clock discontinuity, when no defensible bound exists, the bound is null with a reason; it is never a guessed number. A missing bound is never read as no uncertainty, and a source bound of zero is not a bound: it gives null, never 1 ms.
+- **Reasons.** For both pairs: `source_clock_unsynchronized`, `source_detected_clock_discontinuity`, `ingestion_detected_clock_discontinuity`, `external_reference_detected_clock_discontinuity`, `source_states_no_uncertainty`; and `event_time_unknown` or `observed_time_unknown` for a null timestamp. **D2:** detection by the source, by ingestion and by an external reference are separate values. Ingestion does not always detect a host pause, so the absence of `ingestion_detected_clock_discontinuity` says nothing about whether one happened.
+- **Who asserts a pair.** The value of the reason names its author: the three `source_` values and the two `_time_unknown` values are source-asserted; the `ingestion_` and `external_reference_` values are assigned by ingestion. Ingestion never narrows a bound and never invents one. When it holds evidence that the source's bound is unreliable, it may replace the bound with null and one of its own two reasons. Nothing is lost by that: the bound the source stated is still in the signed record, and so in `metadata`.
+- **A null timestamp has no bound, and says why.** A null `event_time_utc` requires a null `time_uncertainty_ms` and the reason `event_time_unknown`; a known event time cannot carry that reason. The same holds for `observed_time_utc` with `observed_time_unknown`. The schema enforces all four rules.
 - `clock_source` adds `synthetic_fixture` to the conventions list, so fixture times are never presented as observations.
 
-Cross-source correlation (DC-EVD-001: a source that states no uncertainty, measured host-to-host offsets, overlapping intervals) is not decided here. The envelope keeps the facts a later model needs: per-record uncertainty or its reason, the clock source and `boot_id` with monotonic time.
+**Sensor events.** A ForgeSensor event states `observed_time_utc` (nullable), `monotonic_ns` and, from process event 1.1, `time_uncertainty_ns`, a bound on `observed_time_utc`. The mapping, checked by `check_envelope_times` and recomputed in the TypeScript reference:
+
+| Envelope field | From the signed event | When the event has none |
+|---|---|---|
+| `observed_time_utc` | `observed_time_utc` in the shortest canonical form | null, with `observed_time_uncertainty_reason` `observed_time_unknown` |
+| `monotonic_time_ns` | `monotonic_ns` | null |
+| `observed_time_uncertainty_ms` | `time_uncertainty_ns` in milliseconds, rounded up, at least 1 (`uncertainty_ms_from_ns`) | null with `source_states_no_uncertainty` when the bound is absent, null or `"0"`; null with `observed_time_unknown` when the observed time is null, even if the event states a bound |
+| `event_time_utc` | Not stated by sensor events: null, with `time_uncertainty_ms` null and `event_time_unknown` | |
+
+`check_envelope_times` fails an envelope of a `sensor.` event whose time fields state more than the event does: another observed time, a time where the event has none, a bound narrower or wider than the converted one, or a bound on a null timestamp. It accepts `event_time_utc` null or equal to the observed time, so that it does not prejudge the open point below. For other event types the layout of the event is not known to this library and no item is returned.
+
+**Still open, for DC-SEN-049 and Session 1:**
+
+- *Whether a hook timestamp is the event time.* Session 1 confirms that for kernel events `monotonic_ns` is taken in the hook and mapped to UTC in userspace, so `observed_time_utc` is the hook time; lifecycle records take both clocks in userspace at emission. For hook events ingestion could therefore set `event_time_utc` equal to `observed_time_utc`. This is not done: the golden envelopes leave it null. If it is decided, the event bound may then repeat the observed bound, and only then.
+- *The sensor's bound is unknown today.* The production clock returns no bound, so `observed_time_uncertainty_ms` is null with `source_states_no_uncertainty` for real sensor events until DC-SEN-049 provides one, and a bound is unreliable after a pause (section 4A).
+- *Field names.* `time_uncertainty_ms` keeps the name the conventions give it and means the event-time bound. Renaming it `event_time_uncertainty_ms` would be clearer and is a change to the conventions, which the coordinator owns.
+
+Cross-source correlation (DC-EVD-001: a source that states no uncertainty, measured host-to-host offsets, overlapping intervals) is not decided here. The envelope keeps the facts a later model needs: per-record uncertainty or its reason for each timestamp, the clock source and `boot_id` with monotonic time.
 
 ### 4. What a gap means, and what a stream end means
 
@@ -77,6 +97,47 @@ Cross-source correlation (DC-EVD-001: a source that states no uncertainty, measu
 | Possible unrecorded loss | No gap is visible: loss before sequencing (counted only), a crash window, or the tail of an unclean stream | No item can show it. No report asserts completeness |
 
 A `pass` therefore means that the supplied records, manifests and checkpoints agree with one another and with the trusted keys. It never means that nothing is missing.
+
+### 4B. Stream ends and scoped verdicts (implemented; owner decision DEC-1D-135)
+
+Daniel decided on 2026-12-21: an unclean stream termination with an unknown tail gives `incomplete` for the affected verification scope; an incomplete epoch does not permanently invalidate later epochs that verify on their own; a known integrity failure is never downgraded to incomplete; incomplete evidence, detected tampering, invalid evidence and unverifiable evidence stay distinct.
+
+**How the four stay distinct.** Statuses and reasons carry the distinction, not the verdict alone:
+
+| Finding | Status | Example reasons | Verdict effect |
+|---|---|---|---|
+| Incomplete evidence: records known or possibly absent | warning or unverifiable | `sequence_gap_declared`, `sequence_gap_undeclared`, `stream_end_unclean` | `incomplete`, whatever the policy allows for other warnings |
+| Unverifiable evidence: the inputs cannot establish the property | unverifiable | `key_untrusted` (by policy), `key_validity_unproven`, `epoch_link_missing`, `stream_end_unknown`, `checkpoint_inconsistent` for a link to a checkpoint not supplied | `incomplete` |
+| Detected tampering or contradiction | failed | `chain_break`, `equivocation`, `signature_invalid`, `epoch_link_mismatch`, `stream_end_mismatch`, `record_after_stream_end` | `fail` |
+| Invalid evidence: the object is not what its contract says | failed, or an error before any item | `malformed`, `algorithm_not_allowed`, `key_purpose_mismatch`; decoding errors such as `invalid_record` | `fail`, or the object is rejected |
+
+No rule turns `fail` into `incomplete`: the verdict looks for a failed item first.
+
+**The verifier's input is typed and independent of the wire.** `verify_stream_ends` takes, per stream, a statement of how the source says it ended: `clean`, `unclean`, `unknown` or `not_reported`, with an optional final record (sequence and content hash) that the source signed as the last of the epoch. No released contract carries such a statement yet (section 5), so under the 1.0 contracts every stream is `not_reported`. A caller derives the statement from signed evidence of the source once a contract version carries it; health reports and transport messages are not that (section 4A).
+
+| Statement | What is held | Item (check `stream_end`, subject `stream:<source_id>/<epoch>`) | Verdict of the scope |
+|---|---|---|---|
+| Any state, with a final record at `s` | The named record, or a manifest ending on it, and nothing above it | verified `stream_end_verified` | Not lowered by this item. The final record bounds the stream, so the tail is known even if the run was later reported unclean |
+| Any state, with a final record at `s` | Nothing at `s` | `sequence_gap_declared` or `sequence_gap_undeclared` for the numbers from the highest position held up to `s` | `incomplete` |
+| Any state, with a final record at `s` | A record, or a manifest, above `s` | failed `record_after_stream_end` | `fail` |
+| Any state, with a final record at `s` | Another record at `s`, or a manifest ending at `s` on another hash | failed `stream_end_mismatch` | `fail` |
+| `unclean`, no final record | Anything | warning `stream_end_unclean`, with no range and no count | `incomplete` under every policy |
+| `unknown`, no final record | Anything | unverifiable `stream_end_unknown` | `incomplete` |
+| `clean`, no final record | Anything | warning `stream_end_not_reported` | `incomplete` unless the policy allows warnings |
+| `not_reported` (legacy), or no statement at all | Anything | warning `stream_end_not_reported` | `incomplete` unless the policy allows warnings |
+
+The last two rows are a choice made here and open to the owner: a stream with no end statement may still be running, and a 1.0 source cannot make one, so treating it like an unclean end would mean that no stream of a 1.0 source, and no stream that is still open, could ever pass. It is an ordinary warning instead: strict policies report `incomplete`, and a policy that allows warnings accepts the caveat, which stays visible in the report. A missing end statement alone proves neither a loss nor a crash.
+
+**Scopes.** `verify_streams` runs the record chains, manifest chains, epoch links and stream ends together and returns one verdict per scope as well as the items:
+
+| Scope | Items |
+|---|---|
+| `stream:<source_id>/<epoch>` | That stream's `record_chain`, `manifest_chain` and `stream_end` items; a failed `epoch_link` item of its own first manifest, because the false claim is that manifest's; and an `epoch_link` gap item of a later epoch that shows records of this epoch absent |
+| `continuity:<source_id>/<epoch>` | The `epoch_link` item into that epoch |
+
+An unverifiable or incomplete link stays in its continuity scope. An epoch that cannot be tied to its predecessor (lost state, a missing tail, an unclean earlier end) is therefore still assessed on its own evidence and can pass. The verdict of the whole report is decided over every item, so one failed item anywhere gives `fail` and one incomplete scope gives `incomplete` for the set. The report carries the scopes in an optional `scopes` member, present only for a scoped verification. An item can belong to two scopes, so scope counts are not a partition of the report's summary.
+
+Golden scenarios: `fixtures/evidence/streams/` (eleven), recomputed in TypeScript with a hand-written verdict table.
 
 ### 4A. Sensor health 1.4 and capability report 1.2 in evidence terms (proposal, provisional)
 
@@ -100,15 +161,15 @@ Rules that follow, for 2B:
 2. **A pause makes the bound unreliable.** After a host suspend, a VM pause or a stopped process, the sensor's mapping from monotonic time to UTC can be wrong by an unknown amount, and the sensor alone cannot always detect it (the clock and health proposal, section 3.1). When the source reports a discontinuity, the bound is null with `source_detected_clock_discontinuity`. When ingestion or an external reference detects one, ingestion sets null with its own reason. When nobody detects one, the envelope carries the source's bound, and no field says that no pause happened.
 3. **No invented values.** Ingestion never fills `event_time_utc` from `ingest_time_utc`, never replaces a null time by a neighbouring record's time, never turns "unclean" into a number of lost events, and never marks a stream complete because no loss was reported.
 
-**Open points for coordination with Session 1 (DC-SEN-049):**
+**The three points raised for coordination, and where they stand** (Session 1's answers are from the sensor at `f6ac3ef`, 2026-12-21):
 
-- *Where the sensor's bound belongs.* The conventions define `time_uncertainty_ms` as the bound on `event_time_utc`. Sensor events state `observed_time_utc` and bound that. The golden envelopes leave `event_time_utc` null for sensor events, so today the sensor's bound stays in `metadata.time_uncertainty_ns` and the envelope says `event_time_unknown`. Option A keeps this, and a timeline reads the bound from the metadata. Option B defines, for events timestamped inside a kernel hook, that the hook's timestamp is the event time: `event_time_utc` equals the sensor's `observed_time_utc`, and `time_uncertainty_ms` is the converted bound. Option B says more, and needs Session 1 to confirm where each event's timestamp is taken. No change is made here.
-- *A sensor event may have a null `observed_time_utc`; the envelope and the conventions require one.* For such an event ingestion could build a valid envelope only by inventing a time. Either the envelope field becomes nullable before 1.0 is merged, or the sensor contract guarantees a value. This needs a decision; ingestion must reject or hold such a record until then, not fill the field.
-- *Current hook state in the stream.* Lifecycle 1.0 records carry the attach result only. If current state is to be signed evidence, a lifecycle record must carry it (for example on `hook_status_change` when a hook detaches).
+- *Where the sensor's bound belongs.* Decided by DEC-1D-135: the bounds are separate. The sensor's `time_uncertainty_ns` bounds `observed_time_utc` and goes to `observed_time_uncertainty_ms` (section 3). Whether a hook timestamp also counts as the event time stays open under DC-SEN-049.
+- *A sensor event may have a null `observed_time_utc`.* Decided by DEC-1D-135 and implemented: the envelope field is nullable, with the reason `observed_time_unknown` (section 3; register DC-EVD-003). Until 2B ingests under this envelope, ingestion holds or rejects such a record and never fills the field.
+- *Current hook state in the stream.* Still open. Today `hook_status_change` carries the hook name and its previous and new attachment status only, and is emitted at the next heartbeat after a change, not at the moment of change. Session 1 proposes to add the current state to lifecycle 1.1 together with `stream_end` (DC-EVD-002). Until then `coverage.hooks` is null for sensor records.
 
-### 5. C5: how a stream ended (design for review, DEC-1D-123; no wire change)
+### 5. C5: how a stream ended (accepted design direction, DEC-1D-135; no wire change yet)
 
-Heartbeats carry no degraded reasons, so the receiver does not learn of an unclean previous run (`spool.previous_run_unclean` in health 1.4). C5 asks for a receiver-side counterpart. Daniel supports the direction below for design review (2026-12-21). It is a proposal: no protocol, sensor schema or manifest change is made, and no contract is frozen.
+Heartbeats carry no degraded reasons, so the receiver does not learn of an unclean previous run (`spool.previous_run_unclean` in health 1.4). C5 asks for a receiver-side counterpart. Daniel accepted the direction below on 2026-12-21: a signed stream-end lifecycle event and a continuity declaration in the next epoch (DEC-1D-135 item 5; register DC-EVD-002). The verifier's rules are implemented over a typed input (section 4B). The wire-level change is coordinated separately with Session 1 and the receiver owner: no protocol, sensor schema or manifest change is made here, and no contract is frozen.
 
 The options, in evidence terms:
 
@@ -174,7 +235,23 @@ Rules: when `end_record_hash` is set it equals `previous_epoch.last_record_hash`
 | Loss category (section 4) | Exact (declared by a loss marker) or unknown (not declared) | Possible unrecorded loss |
 | Report | `sequence_gap_declared` (warning) or `sequence_gap_undeclared` (unverifiable); the verdict is `incomplete` either way | Proposed `stream_end_unclean`, a warning. It is raised even when every sequence is present, and the absence of gaps never clears it |
 
-Proposed reason codes, appended when this is implemented and not before: `stream_end_verified`, `stream_end_unclean`, `stream_end_mismatch` (the next epoch names an end record that differs from the one supplied; failed), `record_after_stream_end` (failed). Whether `stream_end_unclean` should also make the verdict `incomplete`, as a gap does, is a decision for Daniel: the argument for is that the tail is unknown; the argument against is that every sensor that has ever crashed would then never produce a `pass` for that epoch.
+The reason codes are implemented (section 4B): `stream_end_verified`, `stream_end_mismatch`, `record_after_stream_end`, `stream_end_unclean`, `stream_end_unknown` and `stream_end_not_reported`. Daniel decided that an unclean end with an unknown tail gives `incomplete` for its scope. The concern that a sensor which once crashed would never pass again is met by the scopes: the crashed epoch stays `incomplete`, and each later epoch has its own verdict.
+
+#### 5.3A From the wire statements to the verifier's input
+
+How 2B derives the typed statement of section 4B from E1 and E2, once they exist. Until then every stream is `not_reported`.
+
+| Case | E1 in epoch N | E2 in epoch N+1 | Statement for epoch N | Result |
+|---|---|---|---|---|
+| Clean | A record with `stream_end.final` at `s` | `shutdown` `clean`, naming that record | `clean`, final record `s` | `stream_end_verified` when `s` is held; a gap up to `s` when it is not (an incomplete drain) |
+| Clean, end record not sequenced | None: a drain timeout or sequence exhaustion (Session 1: the stop record is then not sequenced), or an epoch change in the same process after a boot-ID change | `shutdown` `clean`, `end_record_hash` null | `clean`, no final record | `stream_end_not_reported`. If the source can state its exact last record in such a case, E2 should carry it as a final record; this is a point for the wire design |
+| Unclean | None | `shutdown` `unclean`, `end_record_hash` null | `unclean`, no final record | `stream_end_unclean`: `incomplete` for epoch N under every policy. `previous_epoch.last_sequence` is the last record the source can still find: a lower bound, never an upper one |
+| Unclean after the stop record | A record with `stream_end.final` at `s` | `shutdown` `unclean`, naming that record | `unclean`, final record `s` | The final record bounds the stream: verified, gap or failure as for a clean end. The detail says the run was reported unclean |
+| Unknown | Anything | `source_state_lost`, or `shutdown` `unknown` | `unknown`, with the final record only if E1 is held and verified in the chain | `stream_end_unknown`, unless a held E1 bounds the stream |
+| Legacy | Lifecycle 1.0 | Manifest 1.0 | `not_reported` | `stream_end_not_reported` |
+| No next epoch | With E1: as clean. Without: nothing | None | From E1 alone when held; otherwise none | Without a statement: `stream_end_not_reported`, "it may still be running" |
+
+A statement is taken only from records and manifests that verified: an E1 record counts when its chain link and its batch signature verified, an E2 member when the manifest's signature verified. Two different statements about one stream are a contradiction that 2B reports before calling the verifier.
 
 #### 5.4 Ownership and what must be confirmed
 
@@ -186,12 +263,12 @@ Proposed reason codes, appended when this is implemented and not before: `stream
 | Reporting the conclusions of 5.3 at ingestion; handling delayed records | 2B |
 | The verdict effect of `stream_end_unclean`; the freeze of both contracts | Daniel |
 
-Questions for Session 1, asked through the handoff:
+Session 1's answers (sensor at `f6ac3ef`, 2026-12-21) and what they change:
 
-1. Is `sensor_stop` always the last record sequenced in an epoch, including when a required hook fails and when the sequence is exhausted? Can a loss marker be sequenced after it during the drain?
-2. Is `delivery.drain_outcome` written where the next run can read it (the spool run marker), or only in the final health record? If only there, `drain_result` and `records_pending` are null in practice.
-3. Can the spool tell "run marker found open" from "no marker, or not readable"? Health 1.4 folds both into `previous_run_unclean` true. If it cannot, `shutdown` has two values in practice, `clean` and `unknown`.
-4. A spool loss found at the start of epoch N+1 concerns records of epoch N, and a loss marker's range refers to its own stream. This design does not let a marker declare a range in another epoch: such a loss stays an undeclared gap below the signed upper bound, or part of the unknown tail.
+1. *Is `sensor_stop` always the last record sequenced?* In a normal stop, yes: the final heartbeat emits its `hook_status_change` and `loss_marker` records, then the stop record, and nothing is sequenced after it; the queue is drained and the sink sealed before it, so its loss counts cover every event before it. There is **no** stop record in four cases: a drain timeout, sequence exhaustion, a boot-ID change that opens a new epoch in the same process, and a crash. A required-hook failure at start fails the start closed. Delivery losses after the stop are not sequenced and appear only in health. Consequence: E1 cannot be assumed for every clean run, which is why section 5.3A has the row "clean, end record not sequenced".
+2. *Can the next run read the drain outcome?* No. `delivery.drain_outcome` exists only in the final health record; the next run reads the spool's run marker. Consequence: `previous_stream_end.drain_result` and `records_pending` are null in practice unless the run marker is extended to carry them.
+3. *Can the spool tell an open marker from an unreadable one?* Yes: its finding distinguishes none, closed, open, absent (a store from before the marker), interrupted, invalid and unreadable. Health 1.4 exposes only the boolean. Exposing the finding is an additive health change and can feed `shutdown`: closed gives `clean`, open or interrupted gives `unclean`, absent, invalid or unreadable gives `unknown`, none means there was no previous run.
+4. *A loss found at the start of epoch N+1 concerns epoch N.* Accepted: the sensor has no reliable range for the previous epoch's lost tail, and the run marker gives only a rangeless unclean warning, which matches the rule that an unclean end is never given a range.
 
 ### 6. What a record can establish (FR-SEC-006)
 
@@ -218,14 +295,15 @@ A verified envelope establishes that its content is the content its source signe
 ### Negative and risks
 
 - The clock fields may still change; 2B must not freeze storage around them before DC-SEN-049 closes.
-- Until E1 and E2 are implemented, a receiver cannot tell a cleanly ended stream from an unclean one; reports state the tail as unknown.
-- Section 4A leaves two points open that block a correct envelope for some sensor records: where the sensor's time bound belongs, and a sensor event with a null `observed_time_utc`.
+- Until E1 and E2 are implemented on the wire, a receiver cannot tell a cleanly ended stream from an unclean one: every stream is `not_reported`, which is `incomplete` under a strict policy and a visible caveat under one that allows warnings.
+- The sensor states no time bound today, so real sensor envelopes carry a null observed bound with a reason until DC-SEN-049 provides one.
+- The statement-to-verdict rules of section 4B were written before the wire format exists. If the wire design changes what a source can state, the rules follow; the typed input keeps that change out of the chain code.
 - The development anchor proves nothing against a privileged insider.
 
 ## Follow-ups
 
-- Daniel: the C5 design (section 5) and the verdict effect of an unclean end; OD-07, the production anchor, with the evidence account, Object Lock and any timestamp authority, at the Phase 9B review.
-- Session 1: the four questions of section 5.4 and the three open points of section 4A.
+- Daniel: whether a stream with no end statement should stay an ordinary warning (section 4B); OD-07, the production anchor, with the evidence account, Object Lock and any timestamp authority, at the Phase 9B review.
+- Session 1 and the receiver owner: the wire level of C5 (lifecycle 1.1 `stream_end`, the current hook state, the spool's finding in health, `batch-manifest` 1.1 `previous_stream_end`); DC-SEN-049 for the sensor's time bound and the event-time question.
 - Coordinator: conventions sections 5, 6 and 9 (`signed_batch_leaf_index`, decimal strings, lowercase evidence IDs, collector ID format, `synthetic_fixture` clock source); ADR-0007's chain and checkpoint rows; traceability rows.
 - 2B: the ordering-consistency check for sensor events; ledger entries under the `envelope` and `ledger-entry` tags; existence proofs from anchored checkpoints.
 
@@ -243,6 +321,17 @@ A verified envelope establishes that its content is the content its source signe
 | 5 | Three options and a recommendation | A design for review: both statements, their proposed members, the receiver's conclusions case by case, ownership and open questions |
 
 No schema outside `packages/contracts/schemas/evidence/` was touched, and no golden vector changed.
+
+### Second round, after the owner's decisions (DEC-1D-134, DEC-1D-135)
+
+| Section | Before | After |
+|---|---|---|
+| 2 | When the last manifest of the linked epoch was not supplied, the epoch link failed with `epoch_link_mismatch`: absent data was reported as an integrity failure (finding R9) | A gap in the earlier epoch, check `epoch_link`. Test `ManifestChain.AMissingTailOfTheLinkedEpochIsAbsentDataNotAMismatch`; failing output in `docs/evidence/phase-2a/review/failing-before-fix-round-2.txt` |
+| 3 | `observed_time_utc` was required. One bound pair, defined for the event time, with the sensor's bound left in `metadata`. A null event time accepted any reason | `observed_time_utc` is nullable. Two bound pairs, one per timestamp. A null timestamp requires its `_time_unknown` reason. `check_envelope_times` and `uncertainty_ms_from_ns` added |
+| 4B | Not present. The verdict effect of an unclean end was an open question | Stream-end verification over a typed input, six reason codes, scoped verdicts, the optional `scopes` member of the report |
+| 4A, 5 | Three open points and four questions | Answered by Session 1 and by DEC-1D-135; C5 accepted as the design direction; section 5.3A maps the wire statements to the verifier's input |
+
+This round changed golden vectors, for stated contract reasons and not to obtain a pass: every golden envelope gained the two observed-bound members and nothing else; `streams/`, `checkpoints/`, `report/order.json`, two valid envelope cases and seven invalid variants were added. The eleven chain scenarios and thirteen policy scenarios are byte-identical to the first round. Envelope 1.0 and verification report 1.0 were repinned before their first merge.
 
 ## References
 
