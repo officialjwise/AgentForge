@@ -167,3 +167,9 @@ recorded in `docs/design/reference-study.md`.
 
 The AgentForge name, wordmark, mark and app icon in `packages/ui/src/brand/` are original,
 provisional assets created for this project. Final brand approval rests with the owner.
+
+## Private API gateway and generated client (Phase 3A)
+
+See the [direct dependency inventory and versions](docs/api/phase-3a.md#direct-dependency-notices). Preserve upstream licenses and applicable NOTICE files with any future build artifact. This change authorizes no distribution.
+
+On 2026-12-21 Daniel approved one exception under ADR-0009 §2 for **tweetnacl 1.0.3** (TweetNaCl-js contributors, [Unlicense text as installed](services/api-gateway/notices/tweetnacl-1.0.3.LICENSE)). It is used unmodified, only as a transitive dependency of the official NATS JavaScript clients through @nats-io/nkeys in the private API gateway. A change to the version, license, code or scope requires fresh review. The blanket license allowlist is unchanged. The gateway lint guard checks the resolved dependency paths, version, license and file hashes in addition to the repository license inventory.

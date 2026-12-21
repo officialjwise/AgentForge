@@ -1,0 +1,16 @@
+{
+  "name": "@agentforge/sdk-typescript",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --strict --skipLibCheck --module Node16 --target ES2022 --noEmit src/index.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

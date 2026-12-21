@@ -1,0 +1,138 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { configuration } from "../../src/config/config";
+import { createApp } from "../../src/app.module";
+import { authenticator, fixture } from "../fixtures";
+import { parseParent } from "../../src/common/correlation/context";
+import { randomUUID } from "node:crypto";
+import { Writable } from "node:stream";
+import { logger } from "../../src/common/logging";
+import { spawnSync } from "node:child_process";
+
+test("bad config fails closed without values, production excludes test auth", () => {
+  assert.throws(() => configuration({ ...fixture, API_PORT: "65536" }), /API_PORT/);
+  assert.throws(() => configuration({ ...fixture, CURSOR_SECRET: "private" }), /CURSOR_SECRET$/);
+  assert.throws(() => authenticator({ ...fixture, NODE_ENV: "development" }));
+  assert.throws(() => authenticator({ ...fixture, TEST_AUTH: "0" }));
+  const child = spawnSync(process.execPath, ["coverage/src/main.js"], {
+    env: { ...fixture, NODE_ENV: "production" },
+    encoding: "utf8",
+  });
+  assert.equal(child.status, 1);
+  assert.match(child.stderr, /TEST_AUTH/);
+  assert.ok(!child.stderr.includes(fixture.CURSOR_SECRET));
+});
+test("traceparent v00 rejects invalid flags width, version and zero ids", () => {
+  const valid = "00-" + "1".repeat(32) + "-" + "2".repeat(16) + "-01";
+  assert.equal(parseParent(valid), valid);
+  for (const v of [valid + "0", valid.replaceAll("2", "0"), valid.replace(/^00/, "ff"), undefined])
+    assert.equal(parseParent(v), undefined);
+});
+test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) => {
+  let output = "";
+  const log = logger(
+    new Writable({
+      write(chunk, _, done) {
+        output += chunk.toString();
+        done();
+      },
+    }),
+  );
+  const config = configuration(fixture);
+  const app = await createApp(config, authenticator(fixture), log);
+  t.after(() => app.close());
+  const hints = {
+    "x-client-request-id": randomUUID(),
+    "x-request-id": "spoof",
+    authorization: "Bearer synthetic",
+    cookie: "secret-cookie",
+    "set-cookie": "secret-set",
+  };
+  for (const url of ["/livez", "/healthz", "/missing?token=secret-query", "/readyz"]) {
+    const r = await app.inject({ url, headers: hints });
+    assert.equal(r.statusCode, url.includes("missing") ? 404 : url === "/readyz" ? 503 : 200);
+    assert.match(String(r.headers["x-request-id"]), /^req_[0-7][a-z0-9]{25}$/);
+    if (r.statusCode > 299) {
+      assert.equal(r.json().correlation_id, r.headers["x-request-id"]);
+      assert.match(String(r.headers["content-type"]), /application\/problem\+json/);
+      assert.ok(!r.body.includes("127.0.0.1"));
+    }
+  }
+  const req = {
+    method: "POST" as const,
+    url: "/v1/tenants",
+    headers: { ...hints, "idempotency-key": randomUUID() },
+  };
+  const r = await app.inject({
+    ...req,
+    payload: {
+      password: "secret-pass",
+      token: "secret-token",
+      secret: "secret-body",
+      client_secret: "secret-client",
+      slug: "'; SELECT",
+      display_name: 42,
+    },
+  });
+  assert.equal(r.statusCode, 422);
+  assert.equal(r.json().errors.length, 6);
+  assert.equal(
+    (await app.inject({ ...req, payload: { display_name: "x".repeat(1048577) } })).statusCode,
+    413,
+  );
+  assert.equal((await app.inject({ url: "/v1/tenants" })).statusCode, 401);
+  assert.equal(
+    (await app.inject({ url: "/v1/tenants?tenant_id=x", headers: hints })).statusCode,
+    400,
+  );
+  assert.equal(
+    (await app.inject({ ...req, headers: hints, payload: { slug: "ok", display_name: "OK" } }))
+      .statusCode,
+    428,
+  );
+  assert.doesNotMatch(output, /secret-|Bearer|spoof|client_secret|password/);
+  const logs = output
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.ok(logs.length >= 9 && logs.every((l) => l.request_id && l.trace_id));
+  assert.equal(logs[0].client_request_id, hints["x-client-request-id"]);
+});
+
+test("rate budget returns a typed 429 and retry window", async (t) => {
+  const log = logger();
+  log.level = "silent";
+  const app = await createApp({ ...configuration(fixture), rate: 1 }, undefined, log);
+  t.after(() => app.close());
+  assert.equal((await app.inject({ url: "/livez" })).statusCode, 200);
+  const response = await app.inject({ url: "/livez" });
+  assert.equal(response.statusCode, 429);
+  assert.equal(response.json().code, "rate_limit.exceeded");
+  assert.equal(response.headers["retry-after"], "60");
+  assert.equal(response.json().correlation_id, response.headers["x-request-id"]);
+});
+
+test("production seam denies synthetic headers, oversized page and nested body fail closed", async (t) => {
+  const log = logger();
+  log.level = "silent";
+  const cfg = configuration(fixture);
+  const standard = await createApp(cfg, undefined, log);
+  t.after(() => standard.close());
+  const headers = { authorization: "Bearer synthetic" };
+  const denied = await standard.inject({ url: "/api/v1/tenants", headers });
+  assert.equal(denied.statusCode, 401);
+  const app = await createApp(cfg, authenticator(fixture), log);
+  t.after(() => app.close());
+  for (const q of ["?limit=0", "?limit=101", "?cursor=spoof", "/org_01234"]) {
+    const response = await app.inject({ url: "/api/v1/tenants" + q, headers });
+    assert.equal(response.statusCode, 422);
+  }
+  const response = await app.inject({
+    url: "/api/v1/tenants",
+    method: "POST",
+    headers,
+    payload: { slug: "ok", display_name: { a: { b: { c: [] } } }, tenant_id: "caller-controlled" },
+  });
+  assert.equal(response.statusCode, 422);
+  assert.equal(response.json().code, "request.validation_failed");
+});

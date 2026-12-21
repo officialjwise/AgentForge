@@ -19,7 +19,9 @@
     "test:e2e": "pnpm --filter @agentforge/website test:e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "contracts:export": "pnpm --filter @agentforge/api-gateway contracts:export",
+    "contracts:check": "pnpm --filter @agentforge/api-gateway contracts:check"
   },
   "devDependencies": {
     "prettier": "3.10.2"
