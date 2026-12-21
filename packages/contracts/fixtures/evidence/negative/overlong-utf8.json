@@ -1,0 +1,6 @@
+{
+  "description": "overlong encoding of '/'",
+  "expected_error": "json_invalid_utf8",
+  "input_base64url": "WyLAryJd",
+  "vector_version": "1"
+}

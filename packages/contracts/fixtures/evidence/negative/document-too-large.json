@@ -1,0 +1,11 @@
+{
+  "description": "a document of 1,048,578 bytes (the limit is 1 MiB)",
+  "expected_error": "json_document_too_large",
+  "input_repeat": {
+    "count": 524288,
+    "prefix": "[",
+    "suffix": "0]",
+    "unit": "0,"
+  },
+  "vector_version": "1"
+}

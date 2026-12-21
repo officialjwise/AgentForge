@@ -1,0 +1,46 @@
+{
+  "record_version": "1",
+  "ordering": {
+    "source_id": "synthetic-collector-0001",
+    "stream_epoch": "1",
+    "source_sequence": "1",
+    "boot_id": "00000000-0000-4000-8000-000000000001"
+  },
+  "salt": "ee9fb25038ba9695061245f0e7c13ab4",
+  "predecessor_hash": null,
+  "event_type": "sensor.process",
+  "event": {
+    "schema": "agentforge.sensor.process_event",
+    "schema_version": "1.2",
+    "event_type": "process_exec",
+    "source_kind": "synthetic_fixture",
+    "collector_id": "synthetic-collector-0001",
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "stream_epoch": "1",
+    "sequence": "1",
+    "monotonic_ns": "1000050000",
+    "observed_time_utc": "2026-01-01T00:00:01.000050000Z",
+    "process": {
+      "pid": 4100,
+      "start_time_ns": "1000000000",
+      "uid": 1000,
+      "comm": "syn-shell"
+    },
+    "parent": null,
+    "cgroup_id": "4242",
+    "exit_code": null,
+    "synthetic_workload_id": "wl-synthetic-0001",
+    "workload": {
+      "id": "wl-synthetic-0001",
+      "resolution_method": "static_cgroup_map",
+      "attribution_method": "configured_cgroup",
+      "confidence": "high",
+      "workload_class": "synthetic_test",
+      "workspace_id": null,
+      "run_id": null,
+      "container_id": null
+    },
+    "config_version": "test-config-1",
+    "time_uncertainty_ns": null
+  }
+}

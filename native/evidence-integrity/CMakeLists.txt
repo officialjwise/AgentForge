@@ -6,6 +6,7 @@
 
 find_package(GTest CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED)
+find_package(Threads REQUIRED)
 
 add_library(
   agentforge_evidence_integrity STATIC
@@ -56,6 +57,8 @@ target_link_libraries(
 
 add_executable(
   evidence_integrity_tests
+  tests/property/property_security_test.cpp
+  tests/unit/concurrency_test.cpp
   tests/unit/evidence_objects_test.cpp
   tests/unit/json_canonical_test.cpp
   tests/unit/local_file_anchor_test.cpp
@@ -68,6 +71,7 @@ target_link_libraries(
           agentforge::evidence_testing
           agentforge::evidence_integrity
           GTest::gtest_main
+          Threads::Threads
           agentforge::warnings
           agentforge::sanitizers)
 # Tests read the shared contract files in place; they are never copied into the build tree.
@@ -79,3 +83,21 @@ gtest_discover_tests(
   DISCOVERY_MODE PRE_TEST
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS portable TIMEOUT 300)
+
+# Golden vectors (packages/contracts/fixtures/evidence) and the fuzz seed corpus are generated,
+# never hand-edited: the generator writes them (--write) and this test fails on any drift.
+add_executable(evidence_vectors tools/evidence_vectors.cpp)
+target_link_libraries(evidence_vectors PRIVATE agentforge::evidence_testing agentforge::evidence_integrity
+                                               agentforge::warnings agentforge::sanitizers)
+add_test(NAME EvidenceIntegrity.GoldenVectors.MatchGenerator
+         COMMAND evidence_vectors --check "${PROJECT_SOURCE_DIR}/packages/contracts"
+                 "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus")
+set_tests_properties(EvidenceIntegrity.GoldenVectors.MatchGenerator PROPERTIES LABELS portable TIMEOUT 120)
+
+# Fuzz harnesses and their corpus replays.
+add_subdirectory(fuzz)
+
+# Portable microbenchmarks, only with AGENTFORGE_BUILD_BENCHMARKS=ON (bench preset).
+if(AGENTFORGE_BUILD_BENCHMARKS)
+  add_subdirectory(bench)
+endif()

@@ -1,0 +1,6 @@
+{
+  "description": "the document ends inside an array",
+  "expected_error": "json_unexpected_end",
+  "input_base64url": "WzEsMg",
+  "vector_version": "1"
+}
