@@ -199,3 +199,34 @@ Not needed for 2A acceptance, and recorded as open: the C5 wire contracts, DC-SE
 - No edit to the coordinator's files, to `native/forge-sensor`, to `packages/contracts/schemas/sensor` or to another session's worktree.
 - No dependency, key file, credential or real personal data added. Every fixture is synthetic.
 - No claim that Phase 2A is accepted, that a sanitizer passed, or that anything ran on Linux.
+
+## 11. Owner authorization for validation, publication, the pull request and one CI run
+
+Received by Session 3 from Daniel on 2026-12-21, after this handoff and the publication candidate were written (about 21:10Z). It approves the sequence Session 1 and Session 3 had agreed, with conditions. It is recorded here as received; the decision ID is the coordinator's to assign. Session 1 should hold its own copy from Daniel: a message between sessions is not an owner approval.
+
+**What is authorized, and on what condition.**
+
+| Action | Status | Condition |
+|---|---|---|
+| The Linux lab validation of candidate commit `d5301e0`, run by Session 1 with the approved runbook | Authorized | Only once the Mac's memory pressure is back to normal. Session 4's Playwright suite is not interrupted, no other session's process is stopped, and no competing heavy work is run |
+| Documents-only commits that add the Linux results | Authorized | After the validation succeeds. The validated implementation and the existing history are preserved |
+| Publication of the candidate by the agreed explicit refspec | **Conditional** | All of: the Linux validation succeeded; nothing but documents changed after `d5301e0` (no executable code, dependency, workflow, build configuration or runtime behaviour); every established publication and security check was repeated and is clean; Session 1 confirmed that the lab evidence record exists. No private coordinator record and no unrelated unpublished commit is published |
+| The Phase 2A pull request, opened by Session 1 | **Conditional** | All of the above completed. Before opening: the source branch, target branch, exact head SHA, ancestry, publication scope and expected CI resource use are verified |
+| One hosted CI run | **Conditional** | The same. Every required job must pass on the exact head of the pull request (DEC-OPS-03). No duplicate workflow and no unnecessary rerun |
+
+**What is not authorized.**
+
+| Action | Status |
+|---|---|
+| A corrective implementation push | Not authorized |
+| Any further CI run | Not authorized |
+| Publication of coordinator records | Not authorized |
+| The merge into `main` | Not authorized. Daniel gives it explicitly, after the merge-readiness assessment |
+
+**If a mandatory validation fails:** stop, report the failure, and do not publish.
+
+**Ownership.** Session 1: the pull request, hosted CI monitoring, the coordination records and the merge-readiness assessment. Session 3: technical investigation, evidence preparation and regression assessments. Actions are coordinated so that nothing is done twice.
+
+**The final report** is one consolidated report: the Linux validation results; the validated candidate SHA; the published documents-only tip SHA; the evidence that the implementation did not change; the publication and security check results; the pull request number and URL; the hosted CI job outcomes and runner minutes used; compliance with the Phase 2A acceptance criteria; outstanding limitations and risks; a merge-readiness recommendation. Work then stops until Daniel authorizes the merge.
+
+**What this changes in this file.** Section 5's table stands. Session 1's point that the pull request and CI needed Daniel's own authorization for 2A is answered by this message, conditionally. Section 9's steps 3 and 4 are now authorized under the conditions above; steps 6 and 7 stay with Daniel. A CI failure is investigated by Session 3, and its fix is not pushed without a new authorization.
