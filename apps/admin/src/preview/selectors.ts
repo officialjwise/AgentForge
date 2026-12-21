@@ -41,7 +41,7 @@ export function actionQueue(s: PreviewState): QueueItem[] {
     for (const i of s.incidents) if (i.state !== "resolved") items.push({ id: `inc-${i.id}`, priority: i.severity === "sev1" ? 1 : 2, title: i.title, detail: `${i.severity.toUpperCase()} · ${i.state}`, href: `/infrastructure/incidents/${i.id}`, tag: i.id, tone: "warning" });
   }
   if (me.roles.includes("security_admin")) {
-    for (const e of s.securityEvents) if (e.state === "open") items.push({ id: `sec-${e.id}`, priority: e.severity === "high" ? 1 : 3, title: e.summary, detail: `${e.rule} · ${e.severity}`, href: `/security#events`, tag: e.id, tone: e.severity === "high" ? "danger" : "info" });
+    for (const e of s.securityEvents) if (e.state === "open") items.push({ id: `sec-${e.id}`, priority: e.severity === "high" ? 1 : 3, title: e.summary, detail: `${e.rule} · ${e.severity}`, href: `/security/events/${e.id}`, tag: e.id, tone: e.severity === "high" ? "danger" : "info" });
   }
   if (me.roles.includes("finance_admin")) {
     for (const a of s.adjustments) if ((a.state === "posted" || a.state === "rejected") && !a.reconciled) items.push({ id: `rec-${a.id}`, priority: 3, title: `Reconcile ${a.id}`, detail: `${a.kind} ${a.amount} XTS · ${a.state}`, href: `/finance#reconciliation`, tag: a.id, tone: "info" });

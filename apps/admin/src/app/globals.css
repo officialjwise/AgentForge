@@ -588,3 +588,14 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .auth-brand-compact { max-width: 26rem; width: 100%; margin: 0 auto; }
 @media (min-width: 960px) { .auth-brand-compact { display: none; } }
 .auth-context { padding: 0.75rem; border: 1px solid var(--af-color-border); border-radius: var(--af-radius-md); background: var(--af-color-surface-1); }
+
+/* Dashboard chart panels */
+.chart-body { padding: var(--af-space-3) var(--af-panel-padding) var(--af-space-3); }
+
+/* Long names: two lines at most in list rows, full value in the title attribute or detail page */
+.row-link .row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* Empty states inside panels sit flat in the panel, not as a second dashed card */
+html[data-app="staff-console"] .af-panel .af-empty { border: 0; border-radius: 0; background: transparent; padding: var(--af-space-8) var(--af-panel-padding); }
+html[data-app="staff-console"] .af-panel .af-empty-title { font-size: var(--af-text-sm); }
+html[data-app="staff-console"] .af-panel .af-empty-body { font-size: var(--af-text-xs); }

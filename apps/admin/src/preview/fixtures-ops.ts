@@ -240,3 +240,35 @@ export const RELEASES: ReleaseRecord[] = [
   { id: "rel-0.8.2", version: "0.8.2", channel: "stable", state: "current", rollout: "stable channel (metadata)", notes: "Synthetic record." },
   { id: "rel-0.9.0-preview.2", version: "0.9.0-preview.2", channel: "preview", state: "revoked", rollout: "revoked", notes: "Revoked after a regression (synthetic)." },
 ];
+
+/*
+ * Synthetic weekly and daily series for the persona dashboards (fixture preview only, labelled on
+ * screen). Real series come from monitoring (10A), the incident queue (8A) and tickets (14B).
+ */
+export const INCIDENT_TREND = [
+  { week: "W46", sev1: 0, sev2: 1, sev3: 2 },
+  { week: "W47", sev1: 0, sev2: 0, sev3: 3 },
+  { week: "W48", sev1: 1, sev2: 1, sev3: 1 },
+  { week: "W49", sev1: 0, sev2: 2, sev3: 2 },
+  { week: "W50", sev1: 0, sev2: 1, sev3: 4 },
+  { week: "W51", sev1: 0, sev2: 1, sev3: 1 },
+];
+
+export const TICKET_TREND = [
+  { day: "12-15", opened: 6, resolved: 5 },
+  { day: "12-16", opened: 9, resolved: 7 },
+  { day: "12-17", opened: 7, resolved: 8 },
+  { day: "12-18", opened: 11, resolved: 9 },
+  { day: "12-19", opened: 8, resolved: 10 },
+  { day: "12-20", opened: 5, resolved: 6 },
+  { day: "12-21", opened: 4, resolved: 2 },
+];
+
+export const SECURITY_TREND = [
+  { week: "W46", events: 3, policyDenials: 14 },
+  { week: "W47", events: 2, policyDenials: 11 },
+  { week: "W48", events: 5, policyDenials: 19 },
+  { week: "W49", events: 4, policyDenials: 16 },
+  { week: "W50", events: 3, policyDenials: 22 },
+  { week: "W51", events: 2, policyDenials: 9 },
+];

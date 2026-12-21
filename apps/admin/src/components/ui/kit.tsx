@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleSlash, CloudOff, FlaskConical, Lock, RefreshCw } from "lucide-react";
+import { CircleSlash, CloudOff, FlaskConical, Lock, RefreshCw, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
@@ -256,3 +256,23 @@ export function StateBadge({ state }: { state: string }) {
   return <Badge tone={tone as "success" | "danger" | "warning" | "neutral" | "info"}>{s}</Badge>;
 }
 
+
+/** One figure in a KPI strip. With `href` the whole tile opens its detail. */
+export function Kpi({ label, value, unit, note, href, tone, icon: Icon }: { label: string; value: ReactNode; unit?: string; note?: string; href?: string; tone?: "danger" | "warning"; icon?: LucideIcon }) {
+  const body = (
+    <>
+      <span className="kpi-label">{Icon ? <Icon size={14} aria-hidden="true" /> : null}{label}</span>
+      <span className="kpi-value">{value}{unit ? <small>{unit}</small> : null}</span>
+      {note ? <span className="kpi-note" title={note}>{note}</span> : null}
+    </>
+  );
+  return href ? (
+    <Link href={href} className="kpi" role="listitem" data-tone={tone}>{body}</Link>
+  ) : (
+    <div className="kpi" role="listitem" data-tone={tone}>{body}</div>
+  );
+}
+
+export function KpiStrip({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="kpis" role="list" aria-label={label}>{children}</div>;
+}

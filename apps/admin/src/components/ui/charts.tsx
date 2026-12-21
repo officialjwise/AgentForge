@@ -1,13 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 /**
  * Small, dependency-free charts for the console. Every chart has a text caption with the unit and
  * time window, a legend when it has more than one series, keyboard-reachable values with a tooltip,
  * and a table alternative. Colours come from the design tokens and are never the only cue.
  */
+
+/**
+ * Measures the chart box so the SVG is drawn at its rendered width: text and strokes keep their
+ * design size at every viewport instead of scaling with the box.
+ */
+function useWidth(initial: number) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(initial);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (w > 0) setWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 
 const SERIES_COLORS = ["var(--af-color-accent)", "var(--af-color-info)", "var(--af-color-text-subtle)", "var(--af-color-warning)"];
 
@@ -56,9 +76,9 @@ export interface LineSeries {
 export function LineChart({ caption, xLabels, series, unit, yMax, height = 180, format = (v) => String(v) }: { caption: string; xLabels: string[]; series: LineSeries[]; unit: string; yMax?: number; height?: number; format?: (v: number) => string }) {
   const id = useId();
   const [active, setActive] = useState<number | null>(null);
-  const w = 640;
+  const [boxRef, w] = useWidth(640);
   const h = height;
-  const padL = 36;
+  const padL = 40;
   const padR = 12;
   const padT = 12;
   const padB = 24;
@@ -74,14 +94,16 @@ export function LineChart({ caption, xLabels, series, unit, yMax, height = 180, 
       return Math.min(xLabels.length - 1, Math.max(0, cur + (e.key === "ArrowRight" ? 1 : -1)));
     });
   };
-  const step = Math.ceil(xLabels.length / 6);
+  const step = Math.max(1, Math.ceil(xLabels.length / Math.max(2, Math.floor((w - padL) / 72))));
   return (
     <figure className="chart">
       <figcaption id={`${id}-cap`} className="chart-caption">{caption}</figcaption>
       <Legend items={series.map((s, i) => ({ label: s.label, color: SERIES_COLORS[i % SERIES_COLORS.length]!, dashed: s.dashed }))} />
-      <div className="chart-box">
+      <div className="chart-box" ref={boxRef}>
         <svg
           viewBox={`0 0 ${w} ${h}`}
+          width={w}
+          height={h}
           role="img"
           aria-labelledby={`${id}-cap`}
           aria-describedby={`${id}-live`}
@@ -142,7 +164,7 @@ export function LineChart({ caption, xLabels, series, unit, yMax, height = 180, 
 export function ColumnChart({ caption, categories, series, unit, height = 180, format = (v) => String(v) }: { caption: string; categories: string[]; series: { label: string; values: number[] }[]; unit: string; height?: number; format?: (v: number) => string }) {
   const id = useId();
   const [active, setActive] = useState<string | null>(null);
-  const w = 640;
+  const [boxRef, w] = useWidth(640);
   const h = height;
   const padL = 44;
   const padB = 24;
@@ -156,8 +178,8 @@ export function ColumnChart({ caption, categories, series, unit, height = 180, f
     <figure className="chart">
       <figcaption id={`${id}-cap`} className="chart-caption">{caption}</figcaption>
       <Legend items={series.map((s, i) => ({ label: s.label, color: SERIES_COLORS[i % SERIES_COLORS.length]! }))} />
-      <div className="chart-box">
-        <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-labelledby={`${id}-cap`}>
+      <div className="chart-box" ref={boxRef}>
+        <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-labelledby={`${id}-cap`}>
           {ticks.map((t) => (
             <g key={t}>
               <line className="chart-grid" x1={padL} x2={w - 8} y1={y(t)} y2={y(t)} />
@@ -218,7 +240,7 @@ export function BarList({ caption, items, unit, format = (v) => String(v) }: { c
                 <span className="bar-fill" data-tone={i.tone ?? "accent"} style={{ width: `${(i.value / max) * 100}%` }} />
               </span>
               <span className="bar-value tabular">
-                {format(i.value)} <span className="subtle">{unit}</span>
+                {format(i.value)} <span className="subtle">{i.value === 1 && unit.endsWith("s") ? unit.slice(0, -1) : unit}</span>
               </span>
             </>
           );

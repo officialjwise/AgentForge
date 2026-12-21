@@ -29,4 +29,7 @@ export const PERIODS: typeof Real.PERIODS = [];
 export const SUBSCRIPTIONS: typeof Real.SUBSCRIPTIONS = [];
 export const INVOICES: typeof Real.INVOICES = [];
 export const WORKERS = [] as unknown as typeof Real.WORKERS;
+export const INCIDENT_TREND: typeof Real.INCIDENT_TREND = [];
+export const TICKET_TREND: typeof Real.TICKET_TREND = [];
+export const SECURITY_TREND: typeof Real.SECURITY_TREND = [];
 export type { Outcome, PreviewState, QueueItem, SearchHit } from "./runtime";
