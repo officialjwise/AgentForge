@@ -15,7 +15,7 @@ import { digest, verify } from "../../src/db/audit";
 import { eventFor, validate, enqueue } from "../../src/outbox/writer";
 import { Relay, retrySeconds } from "../../src/outbox/relay";
 import { consume } from "../../src/outbox/inbox";
-import { subject } from "../../src/messaging/nats";
+import { subject, environmentToken } from "../../src/messaging/nats";
 import { logger } from "../../src/common/logging";
 import type { Change, Effective } from "@agentforge/contracts/settings/v1";
 const cfg = configuration(fixture);
@@ -243,4 +243,14 @@ test("readiness fails for pending or altered history", async () => {
     current(db([{ name: "0001_control_schema_foundation.sql", digest: "changed" }])),
     /Incompatible/,
   );
+});
+
+test("subject environment tokens follow conventions section 4.3 and reject unknown stages", () => {
+  assert.equal(environmentToken("development"), "dev");
+  assert.equal(environmentToken("test"), "test");
+  assert.equal(environmentToken("production"), "prod");
+  assert.equal(subject("production", "tnt_x"), "af.prod.control.tnt_x.tenant.created.v1");
+  assert.equal(subject("development", "*"), "af.dev.control.*.tenant.created.v1");
+  for (const stage of ["staging", "prod", "dev", "", "Production"])
+    assert.throws(() => environmentToken(stage), /unknown stage/);
 });

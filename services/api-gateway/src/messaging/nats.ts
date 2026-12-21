@@ -3,8 +3,20 @@ import { jetstream, jetstreamManager, StorageType, DiscardPolicy } from "@nats-i
 import type { Config } from "../config/config";
 import type { Published } from "../outbox/writer";
 export const stream = "AF_EVENTS_V1";
+// Subject environment tokens follow conventions §4.3 (dev, test, staging, prod). The
+// deployment stage keeps its configuration names; staging is not a configurable stage yet.
+const environments: Readonly<Record<string, string>> = {
+  development: "dev",
+  test: "test",
+  production: "prod",
+};
+export function environmentToken(stage: string) {
+  const token = environments[stage];
+  if (!token) throw new Error("unknown stage");
+  return token;
+}
 export function subject(stage: string, id: string) {
-  return "af." + stage + ".control." + id + ".tenant.created.v1";
+  return "af." + environmentToken(stage) + ".control." + id + ".tenant.created.v1";
 }
 export class Broker {
   private pending?: ReturnType<typeof connect> | undefined;
