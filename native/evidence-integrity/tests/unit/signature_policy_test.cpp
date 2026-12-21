@@ -111,7 +111,8 @@ TEST(Keys, KeyIdIsDerivedFromAlgorithmAndPublicKey) {
 TEST(Keys, RecordJsonRoundTripsAndDetectsAWrongKeyId) {
   auto record =
       test::test_key_record("roundtrip", KeyPurpose::batch_signing, utc("2027-01-01T00:00:00Z"));
-  record = retire_key(record, utc("2026-06-01T00:00:00Z")).value();
+  record =
+      retire_key(record, utc("2026-06-01T00:00:00Z"), kDevelopmentRetirementGraceSeconds).value();
   const auto json = key_record_to_json(record);
   auto decoded = decode_key_record(json);
   ASSERT_TRUE(decoded.has_value()) << decoded.error().detail;
@@ -138,7 +139,9 @@ TEST(Keys, StatusTransitionsAreChecked) {
                             "key_compromise");
   ASSERT_TRUE(revoked.has_value());
   EXPECT_EQ(revoked.value().status, KeyStatus::revoked);
-  EXPECT_FALSE(retire_key(revoked.value(), utc("2026-07-01T00:00:00Z")).has_value());
+  EXPECT_FALSE(
+      retire_key(revoked.value(), utc("2026-07-01T00:00:00Z"), kDevelopmentRetirementGraceSeconds)
+          .has_value());
   EXPECT_FALSE(revoke_key(revoked.value(), utc("2026-07-01T00:00:00Z"), utc("2026-07-01T00:00:00Z"),
                           "key_compromise")
                    .has_value());
@@ -237,7 +240,8 @@ TEST_F(PolicyTest, SubmissionModeTimeRules) {
   EXPECT_EQ(check(policy, trust, signature, test::submission_at("2027-01-01T00:00:00Z")).reason,
             ReasonCode::key_expired);
 
-  const auto retired = retire_key(base, utc("2026-06-01T00:00:00Z")).value();
+  const auto retired =
+      retire_key(base, utc("2026-06-01T00:00:00Z"), kDevelopmentRetirementGraceSeconds).value();
   const auto retired_trust = test::registry_of({retired});
   const auto within =
       check(policy, retired_trust, signature, test::submission_at("2026-06-01T12:00:00Z"));
@@ -312,7 +316,8 @@ TEST_F(PolicyTest, HistoricalModeNeedsAUsableExistenceProof) {
       ReasonCode::key_expired_proven_before);
 
   // Retired: verified only with a proof from before accept_until.
-  const auto retired = test::registry_of({retire_key(base, utc("2026-06-01T00:00:00Z")).value()});
+  const auto retired = test::registry_of(
+      {retire_key(base, utc("2026-06-01T00:00:00Z"), kDevelopmentRetirementGraceSeconds).value()});
   EXPECT_EQ(check(policy, retired, signature, historical(before_independent, std::nullopt)).reason,
             ReasonCode::key_retired_proven_before);
   const auto unproven =
@@ -337,6 +342,128 @@ TEST_F(PolicyTest, HistoricalModeNeedsAUsableExistenceProof) {
   const ExistenceProof too_early{utc("2025-06-01T00:00:00Z"), true};
   EXPECT_EQ(check(policy, trust, signature, historical(too_early, std::nullopt)).reason,
             ReasonCode::key_not_yet_valid);
+}
+
+// Planned rotation (ADR-0025 section 4A): the development grace is exactly 24 hours, a submission
+// at accept_until_utc is still accepted and one nanosecond later is not, and the same boundary
+// holds for an anchored existence proof in historical mode.
+TEST_F(PolicyTest, RetirementGraceBoundaries) {
+  EXPECT_EQ(kDevelopmentRetirementGraceSeconds, 24 * 60 * 60);
+  const auto base = test::test_key_record("g", KeyPurpose::batch_signing);
+  const auto retired =
+      retire_key(base, utc("2026-06-01T00:00:00Z"), kDevelopmentRetirementGraceSeconds).value();
+  ASSERT_TRUE(retired.retirement.has_value());
+  EXPECT_EQ(format_utc(retired.retirement->retired_at_utc), "2026-06-01T00:00:00Z");
+  EXPECT_EQ(format_utc(retired.retirement->accept_until_utc), "2026-06-02T00:00:00Z");
+
+  const auto policy = test::test_policy();
+  const auto trust = test::registry_of({retired});
+  const auto signature = sign("g");
+  const auto submitted = [&](std::string_view time) {
+    return check(policy, trust, signature, test::submission_at(time));
+  };
+  EXPECT_EQ(submitted("2026-06-01T00:00:00Z").reason, ReasonCode::key_retired_within_grace);
+  const auto last_instant = submitted("2026-06-02T00:00:00Z");
+  EXPECT_EQ(last_instant.status, Status::verified);
+  EXPECT_EQ(last_instant.reason, ReasonCode::key_retired_within_grace);
+  const auto first_refused = submitted("2026-06-02T00:00:00.000000001Z");
+  EXPECT_EQ(first_refused.status, Status::failed);
+  EXPECT_EQ(first_refused.reason, ReasonCode::key_retired);
+
+  const auto anchored = [&](std::string_view time) {
+    SignatureContext context;
+    context.mode = VerificationMode::historical;
+    context.existence = ExistenceProof{utc(time), true};
+    return check(policy, trust, signature, context);
+  };
+  EXPECT_EQ(anchored("2026-06-02T00:00:00Z").reason, ReasonCode::key_retired_proven_before);
+  const auto too_late = anchored("2026-06-02T00:00:00.000000001Z");
+  EXPECT_EQ(too_late.status, Status::unverifiable);
+  EXPECT_EQ(too_late.reason, ReasonCode::key_validity_unproven);
+
+  // A grace of zero ends acceptance at the retirement instant; the bounds are 0 to 366 days.
+  const auto immediate = retire_key(base, utc("2026-06-01T00:00:00Z"), 0).value();
+  const auto immediate_trust = test::registry_of({immediate});
+  EXPECT_EQ(
+      check(policy, immediate_trust, signature, test::submission_at("2026-06-01T00:00:00Z")).reason,
+      ReasonCode::key_retired_within_grace);
+  EXPECT_EQ(check(policy, immediate_trust, signature,
+                  test::submission_at("2026-06-01T00:00:00.000000001Z"))
+                .reason,
+            ReasonCode::key_retired);
+  EXPECT_FALSE(retire_key(base, utc("2026-06-01T00:00:00Z"), -1).has_value());
+  EXPECT_FALSE(retire_key(base, utc("2026-06-01T00:00:00Z"), 366LL * 86'400 + 1).has_value());
+}
+
+// Revocation never improves an outcome. A retired or expired key that is revoked later keeps every
+// limit it already had: evidence not proven to exist while the key was acceptable stays
+// unverifiable, and a revoked key accepts no submission even inside its retirement grace.
+TEST_F(PolicyTest, RevocationTakesPrecedenceAndNeverImprovesAnOutcome) {
+  const auto policy = test::test_policy();
+  const auto signature = sign("p");
+  const auto anchored = [](std::string_view time) {
+    SignatureContext context;
+    context.mode = VerificationMode::historical;
+    context.existence = ExistenceProof{utc(time), true};
+    return context;
+  };
+
+  // Retired on 1 June (accepted until 2 June), then revoked with effect from 1 August.
+  const auto base = test::test_key_record("p", KeyPurpose::batch_signing);
+  const auto retired =
+      retire_key(base, utc("2026-06-01T00:00:00Z"), kDevelopmentRetirementGraceSeconds).value();
+  const auto revoked = revoke_key(retired, utc("2026-09-01T00:00:00Z"), utc("2026-08-01T00:00:00Z"),
+                                  "key_compromise")
+                           .value();
+  ASSERT_EQ(revoked.status, KeyStatus::revoked);
+  ASSERT_TRUE(revoked.retirement.has_value());
+  const auto retired_trust = test::registry_of({retired});
+  const auto revoked_trust = test::registry_of({revoked});
+
+  // Submission inside the retirement grace: the retired key is accepted, the revoked one is not.
+  EXPECT_EQ(
+      check(policy, retired_trust, signature, test::submission_at("2026-06-01T12:00:00Z")).reason,
+      ReasonCode::key_retired_within_grace);
+  const auto refused =
+      check(policy, revoked_trust, signature, test::submission_at("2026-06-01T12:00:00Z"));
+  EXPECT_EQ(refused.status, Status::failed);
+  EXPECT_EQ(refused.reason, ReasonCode::key_revoked);
+
+  // Anchored while the key was acceptable and before the revocation took effect: a warning.
+  const auto early = check(policy, revoked_trust, signature, anchored("2026-06-01T12:00:00Z"));
+  EXPECT_EQ(early.status, Status::warning);
+  EXPECT_EQ(early.reason, ReasonCode::key_revoked_later);
+
+  // Anchored after the grace ended but before the revocation took effect. Retired alone, this is
+  // unverifiable; the later revocation must not turn it into a warning.
+  const auto retired_only =
+      check(policy, retired_trust, signature, anchored("2026-07-01T00:00:00Z"));
+  EXPECT_EQ(retired_only.status, Status::unverifiable);
+  EXPECT_EQ(retired_only.reason, ReasonCode::key_validity_unproven);
+  const auto retired_then_revoked =
+      check(policy, revoked_trust, signature, anchored("2026-07-01T00:00:00Z"));
+  EXPECT_EQ(retired_then_revoked.status, Status::unverifiable);
+  EXPECT_EQ(retired_then_revoked.reason, ReasonCode::key_validity_unproven);
+
+  // The revocation boundary is exclusive: anchored at effective_from_utc is not "before" it.
+  const auto at_effect = check(policy, revoked_trust, signature, anchored("2026-08-01T00:00:00Z"));
+  EXPECT_EQ(at_effect.status, Status::failed);
+  EXPECT_EQ(at_effect.reason, ReasonCode::key_revoked);
+
+  // The same for an expired key (valid until 30 June, no trusted current time) revoked later.
+  const auto expiring =
+      test::test_key_record("p", KeyPurpose::batch_signing, utc("2026-06-30T00:00:00Z"));
+  const auto expired_revoked = revoke_key(expiring, utc("2026-09-01T00:00:00Z"),
+                                          utc("2026-08-01T00:00:00Z"), "key_compromise")
+                                   .value();
+  const auto expired_then_revoked = check(policy, test::registry_of({expired_revoked}), signature,
+                                          anchored("2026-07-15T00:00:00Z"));
+  EXPECT_EQ(expired_then_revoked.status, Status::unverifiable);
+  EXPECT_EQ(expired_then_revoked.reason, ReasonCode::key_validity_unproven);
+  const auto before_expiry = check(policy, test::registry_of({expired_revoked}), signature,
+                                   anchored("2026-06-15T00:00:00Z"));
+  EXPECT_EQ(before_expiry.status, Status::warning);
+  EXPECT_EQ(before_expiry.reason, ReasonCode::key_revoked_later);
 }
 
 TEST(Verdict, RulesOfReportV1) {

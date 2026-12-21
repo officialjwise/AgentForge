@@ -413,6 +413,29 @@ Outcome submission_outcome(const KeyRecord& key, UtcTime now) {
   return {Status::verified, ReasonCode::signature_valid, ""};
 }
 
+// The latest time at which an object must provably have existed for a historical check:
+// valid_until_utc when the key may have expired (no trusted time, or a trusted time after it),
+// accept_until_utc when the key is retired; the earlier of the two when both apply.
+struct AcceptanceDeadline {
+  std::optional<UtcTime> at;
+  ReasonCode proven = ReasonCode::signature_valid;
+};
+
+AcceptanceDeadline acceptance_deadline(const KeyRecord& key, const SignatureContext& context) {
+  AcceptanceDeadline deadline;
+  if (key.valid_until_utc.has_value() && (!context.verification_time_utc.has_value() ||
+                                          *context.verification_time_utc > *key.valid_until_utc)) {
+    deadline.at = key.valid_until_utc;
+    deadline.proven = ReasonCode::key_expired_proven_before;
+  }
+  if (key.retirement.has_value() &&
+      (!deadline.at.has_value() || key.retirement->accept_until_utc < *deadline.at)) {
+    deadline.at = key.retirement->accept_until_utc;
+    deadline.proven = ReasonCode::key_retired_proven_before;
+  }
+  return deadline;
+}
+
 // Step 7 in historical mode: only a usable existence proof says when the object existed.
 Outcome historical_outcome(const VerificationPolicy& policy, const KeyRecord& key,
                            const SignatureContext& context) {
@@ -431,39 +454,36 @@ Outcome historical_outcome(const VerificationPolicy& policy, const KeyRecord& ke
   if (anchored_before(key.valid_from_utc)) {
     return {Status::failed, ReasonCode::key_not_yet_valid, "anchored before valid_from_utc"};
   }
+  const AcceptanceDeadline deadline = acceptance_deadline(key, context);
+  const bool within_deadline =
+      !deadline.at.has_value() || (usable && context.existence->anchored_utc <= *deadline.at);
+  const auto unproven = [&]() -> Outcome {
+    return {Status::unverifiable, ReasonCode::key_validity_unproven,
+            anchor_note.empty() ? "anchored after the key stopped being acceptable" : anchor_note};
+  };
   if (key.revocation.has_value()) {
-    if (anchored_before(key.revocation->effective_from_utc)) {
-      return {Status::warning, ReasonCode::key_revoked_later,
-              "anchored before the revocation's effective_from_utc"};
+    if (!anchored_before(key.revocation->effective_from_utc)) {
+      return {Status::failed, ReasonCode::key_revoked,
+              anchor_note.empty() ? "not proven to predate effective_from_utc" : anchor_note};
     }
-    return {Status::failed, ReasonCode::key_revoked,
-            anchor_note.empty() ? "not proven to predate effective_from_utc" : anchor_note};
+    // Revocation never improves an outcome: a key that had also expired or been retired keeps
+    // that limit, so evidence anchored after it stays unverifiable instead of becoming a warning.
+    if (!within_deadline) {
+      return unproven();
+    }
+    return {Status::warning, ReasonCode::key_revoked_later,
+            "anchored before the revocation's effective_from_utc"};
   }
-  // The latest time at which the object must provably have existed: valid_until_utc when the key
-  // may have expired (no trusted time, or a trusted time after it), accept_until_utc when the key
-  // is retired; the earlier of the two when both apply.
-  std::optional<UtcTime> deadline;
-  ReasonCode proven = ReasonCode::signature_valid;
-  if (key.valid_until_utc.has_value() && (!context.verification_time_utc.has_value() ||
-                                          *context.verification_time_utc > *key.valid_until_utc)) {
-    deadline = key.valid_until_utc;
-    proven = ReasonCode::key_expired_proven_before;
-  }
-  if (key.retirement.has_value() &&
-      (!deadline.has_value() || key.retirement->accept_until_utc < *deadline)) {
-    deadline = key.retirement->accept_until_utc;
-    proven = ReasonCode::key_retired_proven_before;
-  }
-  if (!deadline.has_value()) {
+  if (!deadline.at.has_value()) {
     return {Status::verified, ReasonCode::signature_valid, ""};
   }
-  if (usable && context.existence->anchored_utc <= *deadline) {
-    return {Status::verified, proven,
-            proven == ReasonCode::key_retired_proven_before ? "anchored before accept_until_utc"
-                                                            : "anchored before valid_until_utc"};
+  if (within_deadline) {
+    return {Status::verified, deadline.proven,
+            deadline.proven == ReasonCode::key_retired_proven_before
+                ? "anchored before accept_until_utc"
+                : "anchored before valid_until_utc"};
   }
-  return {Status::unverifiable, ReasonCode::key_validity_unproven,
-          anchor_note.empty() ? "anchored after the key stopped being acceptable" : anchor_note};
+  return unproven();
 }
 
 }  // namespace

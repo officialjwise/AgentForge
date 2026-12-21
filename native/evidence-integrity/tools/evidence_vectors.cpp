@@ -790,7 +790,9 @@ void policy_vectors(Files& files) {
   };
   const auto active =
       golden_key_record(kCollectorKey, KeyPurpose::batch_signing, KeyOwnerType::collector);
-  const auto retired = must(retire_key(active, utc("2026-06-01T00:00:00Z")), "retire");
+  const auto retired =
+      must(retire_key(active, utc("2026-06-01T00:00:00Z"), kDevelopmentRetirementGraceSeconds),
+           "retire");
   const auto revoked = must(revoke_key(active, utc("2026-06-01T00:00:00Z"),
                                        utc("2026-05-01T00:00:00Z"), "key_compromise"),
                             "revoke");
