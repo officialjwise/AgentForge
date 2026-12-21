@@ -6,7 +6,7 @@ The ForgeForensics evidence integrity engine (Phase 2A, [prompt 02a](../../promp
 - [ADR-0025](../../docs/adr/ADR-0025-evidence-signatures-keys-and-verification-policy.md): signatures, keys, verification policy v1.
 - [ADR-0026](../../docs/adr/ADR-0026-evidence-envelope-chains-and-checkpoints.md): envelope, source records, chains, checkpoints, anchors.
 
-**Status:** implemented on `feat/2a-evidence-envelope` and tested on macOS (ARM64) only. It has not been pushed, merged or run in hosted CI. The sanitizer runs are blocked on this Mac, and the clock fields are provisional (DEC-1D-120). Results are in [docs/evidence/phase-2a](../../docs/evidence/phase-2a/README.md).
+**Status:** implemented on `feat/2a-evidence-envelope` and tested on macOS (ARM64) only, then reviewed on 2026-12-21, with eight findings corrected (evidence record, section 7). It has not been pushed, merged or run in hosted CI. The sanitizer runs are blocked on this Mac, and the clock fields are provisional (DEC-1D-120). Results are in [docs/evidence/phase-2a](../../docs/evidence/phase-2a/README.md).
 
 What the library does not do:
 
@@ -32,10 +32,10 @@ What the library does not do:
 | Header | Contents |
 |---|---|
 | `result.hpp`, `errors.hpp` | `Result<T>` and stable error codes. Nothing throws across the API |
-| `json.hpp`, `canonical.hpp` | Strict parser and the `agentforge-jcs-1` canonical form |
+| `json.hpp`, `canonical.hpp` | Strict parser and the `agentforge-jcs-1` canonical form. `canonicalize` applies the profile's limits to built values too; `canonicalize_unbounded` is for verification reports only |
 | `hash.hpp`, `encoding.hpp` | Tagged SHA-256 with the domain tag registry; hex |
 | `merkle.hpp` | Roots, inclusion proofs and their verification (RFC 9162 shape) |
-| `signature.hpp`, `keys.hpp` | Ed25519 signing over framed messages; key records; key IDs; verification policy v1 |
+| `signature.hpp`, `keys.hpp` | Ed25519 signing over framed messages; key records; key IDs; verification policy v1. `retire_key` takes its grace explicitly; 24 hours is a development-only constant |
 | `ids.hpp`, `time.hpp` | TypeID evidence, batch and tenant IDs; UTC time text |
 | `source_record.hpp`, `envelope.hpp` | Signed source records; checking an envelope against its record |
 | `manifest.hpp`, `chain.hpp`, `checkpoint.hpp` | Batch manifests, per-stream chains, checkpoint ledgers |
@@ -57,7 +57,9 @@ Regenerate the golden vectors and seed corpus after an intended change. Never ed
 build/dev/native/evidence-integrity/evidence_vectors --write packages/contracts native/evidence-integrity/fuzz/corpus
 ```
 
-The TypeScript cross-check in `packages/contracts/test/evidence-vectors.test.ts` recomputes every vector independently: `pnpm --filter @agentforge/contracts exec vitest run`.
+The TypeScript cross-check in `packages/contracts/test/evidence-vectors.test.ts` recomputes every positive vector, and the chain and policy outcomes, independently: `pnpm --filter @agentforge/contracts exec vitest run`.
+
+The Linux run (plain, ASan with UBSan, TSan, and 10 minutes of sanitizer-backed fuzzing per harness) is described step by step in [docs/evidence/phase-2a/linux-validation-runbook.md](../../docs/evidence/phase-2a/linux-validation-runbook.md). It has not been executed.
 
 Fuzzing, on Linux with Clang 18 and libFuzzer, as the `evidence-fuzz-smoke` CI job does. The fuzz preset is Linux-only, and fuzzers run under `setarch -R` (DEC-0B-11):
 
