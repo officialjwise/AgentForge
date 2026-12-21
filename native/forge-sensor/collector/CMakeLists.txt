@@ -128,3 +128,11 @@ agentforge_add_ledger_test(
   NAME forge_sensor_lab_toolchain_record_test
   SCENARIOS 1 2 3
   COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/toolchain-record.test.sh")
+
+# Ground-truth manifests and their count-level reconciliation (tests/lab/ground-truth.py;
+# capacity methodology section 4, prerequisite P-e), on synthetic manifests and events (needs
+# bash, jq, python3).
+agentforge_add_ledger_test(
+  NAME forge_sensor_lab_ground_truth_test
+  SCENARIOS 1 2 3 4 5
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/ground-truth.test.sh")
