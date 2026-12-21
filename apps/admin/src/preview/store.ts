@@ -14,7 +14,7 @@ import {
 } from "@/domain/decide";
 import { matrixRow } from "@/domain/matrix";
 import { ROLES, type RoleId } from "@/domain/roles";
-import type { Approval, ApprovalKind, ApprovalTarget, AuditEntry, Principal } from "@/domain/types";
+import type { Approval, ApprovalKind, ApprovalTarget, AuditEntry, BreakGlassRequest, Principal } from "@/domain/types";
 import { APPROVALS, AUDIT, CONSENTS, ORGANIZATIONS, PERSONAS, STAFF, TICKETS } from "./fixtures";
 import {
   ABUSE_CASES,
@@ -40,7 +40,7 @@ import {
  * synthetic principal the simulated decisions are made for, nothing else.
  */
 export const PREVIEW_STORAGE_KEY = "af-admin-preview";
-const VERSION = 5;
+const VERSION = 6;
 
 function seed() {
   return structuredClone({
@@ -68,6 +68,7 @@ function seed() {
     models: MODELS.map((m) => ({ ...m })) as Array<{ id: string; provider: string; model: string; state: "active" | "disabled"; dataRegion: string }>,
     releases: RELEASES,
     agents: AGENT_RELEASES,
+    breakGlass: [] as BreakGlassRequest[],
     readNotifications: [] as string[],
   });
 }
@@ -92,6 +93,11 @@ function load(): PreviewState {
     // A corrupt or foreign value falls back to the seed.
   }
   state = seed();
+  try {
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Storage disabled: the preview still works for this page view.
+  }
   return state;
 }
 
@@ -372,6 +378,11 @@ function applyEffect(s: PreviewState, a: Approval): string {
       }
       return `${ag?.id ?? "Agent"} ${ag?.version ?? ""} manifest is active.`;
     }
+    case "break_glass": {
+      const bg = s.breakGlass.find((x) => x.approvalId === a.id);
+      if (bg) bg.state = "blocked_no_maximum";
+      return "Approved, but no grant is issued: the break-glass maximum duration is an owner decision (OD-19) with no value, so issuance fails closed. The console has no content viewer.";
+    }
     case "audit_export":
     case "data_export":
       return "Export approved. The preview produces no file: exports use fixed redacted schemas from 3C.";
@@ -401,6 +412,10 @@ function revertOnReject(s: PreviewState, a: Approval) {
   if (a.kind === "plan_definition") {
     const plan = s.plans.find((x) => x.id === ref.planId);
     if (plan) plan.status = "draft";
+  }
+  if (a.kind === "break_glass") {
+    const bg = s.breakGlass.find((x) => x.approvalId === a.id);
+    if (bg) bg.state = a.state === "cancelled" ? "cancelled" : "rejected";
   }
 }
 
@@ -866,6 +881,36 @@ export function setTicketState(ticketId: string, next: "open" | "resolved"): Out
       t.assigneeId = actorOf(s).id;
     }
     return `Ticket is ${next}.`;
+  });
+}
+
+/* Break-glass ----------------------------------------------------------------------------- */
+
+export function proposeBreakGlass(orgId: string, scope: string, reason: string): Outcome {
+  return mutate((s) => {
+    const actor = actorOf(s);
+    const org = s.orgs.find((o) => o.id === orgId);
+    const title = `Break-glass access to ${org?.name ?? orgId}`;
+    const d = decideInitiate(actor, 28);
+    if (!d.ok) return denied(s, actor, title, 28, d.code, d.message, org?.name ?? orgId);
+    const out = createProposal(s, actor, {
+      kind: "break_glass",
+      row: 28,
+      title,
+      summary: "Narrowly scoped, independently approved, time-limited without renewal; the customer is notified unless a documented legal delay applies.",
+      reason,
+      target: { kind: "break_glass", id: orgId, label: org?.name ?? orgId },
+      change: [
+        { field: "Scope", before: "no access", after: scope },
+        { field: "Maximum duration", before: "—", after: "owner decision OD-19 (no value)" },
+      ],
+      ref: { orgId },
+    });
+    if (out.approvalId) {
+      const id = `BG-${String(nextNumber(s.breakGlass.map((b) => b.id), "BG-")).padStart(3, "0")}`;
+      s.breakGlass.push({ id, orgId, scope, reason, requestedBy: actor.id, requestedAt: now(), approvalId: out.approvalId, state: out.ok ? "awaiting_approval" : "refused" });
+    }
+    return out;
   });
 }
 

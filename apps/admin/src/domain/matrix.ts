@@ -103,6 +103,18 @@ export function verbsOf(cell: string): Set<Verb> {
   return out;
 }
 
+/**
+ * True when any of the roles has a non-empty cell on the row: a verb, or the bootstrap and
+ * recovery ceremony ("section 7, 8"), which is participation without an API verb.
+ */
+export function participates(roles: readonly RoleId[], row: number): boolean {
+  const m = matrixRow(row);
+  return roles.some((role) => {
+    const clean = m.cells[role].replace(/[¹²³]/g, "").trim();
+    return clean !== "—" && clean !== "";
+  });
+}
+
 /** Union of verbs a set of roles holds on one row. */
 export function verbsFor(roles: readonly RoleId[], row: number): Set<Verb> {
   const m = matrixRow(row);

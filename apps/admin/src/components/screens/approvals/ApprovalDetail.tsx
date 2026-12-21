@@ -32,6 +32,8 @@ function targetHref(a: Approval): string | null {
       return "/security#tools";
     case "pool":
       return "/infrastructure";
+    case "break_glass":
+      return "/access";
     default:
       return null;
   }

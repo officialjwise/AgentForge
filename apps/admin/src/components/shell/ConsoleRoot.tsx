@@ -1,16 +1,15 @@
 "use client";
 
-import { ShieldAlert, ShieldOff } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Alert, Badge, buttonProps, Panel, PanelBody, PanelHeader, Skeleton } from "@agentforge/ui/react";
+import { Badge, buttonProps, Panel, PanelBody, PanelHeader, Skeleton } from "@agentforge/ui/react";
 import { matrixRow, verbsOf } from "@/domain/matrix";
 import { panelForPath, panelVisible, type Panel as PanelT } from "@/domain/panels";
 import { ROLE_IDS, ROLES } from "@/domain/roles";
 import { ADMIN_MODE } from "@/lib/mode";
 import { actions, actorOf, PREVIEW_ENABLED, usePreviewState, type PreviewState } from "@/preview/runtime";
-import { Mark } from "./Logo";
+import { IntegratedUnavailable } from "../auth/IntegratedUnavailable";
 import { Shell } from "./Shell";
 
 export function ConsoleRoot({ children }: { children: ReactNode }) {
@@ -88,48 +87,12 @@ function AccessDenied({ panel, state }: { panel: PanelT; state: PreviewState }) 
             <Link href="/" {...buttonProps({ variant: "primary" })}>
               Go to your overview
             </Link>
-            <Link href="/walkthroughs/access-denied" {...buttonProps({ variant: "ghost" })}>
+            <Link href="/auth/denied" {...buttonProps({ variant: "ghost" })}>
               About access denial
             </Link>
           </div>
         </PanelBody>
       </Panel>
-    </div>
-  );
-}
-
-function IntegratedUnavailable() {
-  return (
-    <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: "2rem 1rem" }}>
-      <div className="walk-card" style={{ width: "min(32rem, 100%)" }}>
-        <div className="flex items-center gap-3" style={{ marginBottom: "1.25rem" }}>
-          <Mark size={28} />
-          <div>
-            <p className="font-semibold">AgentForge</p>
-            <p className="subtle" style={{ fontSize: "var(--af-text-xs)", letterSpacing: "var(--af-tracking-caps)", textTransform: "uppercase" }}>
-              Staff console
-            </p>
-          </div>
-        </div>
-        <h1 className="page-title" style={{ fontSize: "var(--af-text-xl)" }}>
-          <ShieldOff size={20} aria-hidden="true" style={{ display: "inline", marginRight: "0.5rem", verticalAlign: "-3px" }} />
-          Staff sign-in is not available yet
-        </h1>
-        <p className="muted" style={{ marginTop: "0.75rem" }}>
-          This is the integrated build of the Platform Administration Console. It has no fixture data and no preview persona.
-          Staff sign-in, sessions and every panel need the administration API and the staff identity realm from Phase 3C, which
-          do not exist yet.
-        </p>
-        <div style={{ marginTop: "1rem" }}>
-          <Alert tone="info" title="Nothing here signs you in">
-            No credential is collected and no request leaves this origin. Customer accounts never work here: the console accepts
-            only staff-realm sessions.
-          </Alert>
-        </div>
-        <p className="subtle" style={{ marginTop: "1rem", fontSize: "var(--af-text-xs)", display: "flex", gap: "0.375rem" }}>
-          <ShieldAlert size={14} aria-hidden="true" /> Integrated build · no operator port is merged
-        </p>
-      </div>
     </div>
   );
 }

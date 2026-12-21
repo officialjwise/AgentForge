@@ -66,7 +66,7 @@ export function SecurityScreen() {
               {s.securityEvents.map((e) => (
                 <tr key={e.id}>
                   <td style={{ minWidth: "16rem" }}>
-                    <span className="font-medium">{e.summary}</span>
+                    <Link href={`/security/events/${e.id}`} className="font-medium">{e.summary}</Link>
                     <span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}><span className="mono">{e.id}</span> · {formatUtc(e.at)}</span>
                   </td>
                   <td className="mono" style={{ whiteSpace: "nowrap" }}>{e.rule}</td>

@@ -42,10 +42,11 @@ export type ApprovalKind =
   | "capacity_raise"
   | "data_export"
   | "model_reenable"
-  | "agent_manifest";
+  | "agent_manifest"
+  | "break_glass";
 
 export interface ApprovalTarget {
-  kind: "principal" | "config" | "organization" | "adjustment" | "plan" | "rollout" | "release" | "export" | "tool" | "pool" | "model" | "agent";
+  kind: "principal" | "config" | "organization" | "adjustment" | "plan" | "rollout" | "release" | "export" | "tool" | "pool" | "model" | "agent" | "break_glass";
   id: string;
   label: string;
 }
@@ -132,4 +133,20 @@ export interface Ticket {
   assigneeId?: string;
   requestedAction?: { row: number; label: string; state: "requested" | "routed" | "done" | "declined" };
   diagnostics: { label: string; value: string }[];
+}
+
+/**
+ * A break-glass request (row 28, class C). Its maximum duration is an owner decision (OD-19) with
+ * no value, so an approved request is never issued in the preview: 3C refuses issuance until the
+ * owner sets the maximum. The console has no content viewer either way.
+ */
+export interface BreakGlassRequest {
+  id: string;
+  orgId: string;
+  scope: string;
+  reason: string;
+  requestedBy: string;
+  requestedAt: string;
+  approvalId: string;
+  state: "awaiting_approval" | "blocked_no_maximum" | "rejected" | "cancelled" | "refused";
 }

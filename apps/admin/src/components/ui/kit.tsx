@@ -249,8 +249,8 @@ export function StateBadge({ state }: { state: string }) {
   const s = state.replace(/_/g, " ");
   const tone =
     ["executed", "approved", "active", "posted", "healthy", "verified", "granted", "resolved", "paid", "current", "ready", "allowed", "approved pin"].includes(s) ? "success"
-    : ["rejected", "refused no independent approver", "denied", "revoked", "suspended", "payment failed", "failed", "degraded", "drifted", "sev1", "high"].includes(s) ? "danger"
-    : ["proposed", "pending", "cooling off", "investigating", "triage", "past due", "draining", "awaiting stage", "awaiting activation", "awaiting rollback", "in review", "waiting on customer", "medium", "sev2", "requested"].includes(s) ? "warning"
+    : ["rejected", "refused no independent approver", "denied", "revoked", "suspended", "payment failed", "failed", "degraded", "drifted", "sev1", "high", "refused", "urgent"].includes(s) ? "danger"
+    : ["proposed", "pending", "cooling off", "investigating", "triage", "past due", "draining", "awaiting stage", "awaiting activation", "awaiting rollback", "in review", "waiting on customer", "medium", "sev2", "requested", "awaiting approval", "blocked: no maximum", "routed", "new"].includes(s) ? "warning"
     : ["expired", "cancelled", "superseded", "ended", "void", "unknown", "not started", "closed", "draft", "rolled back", "low", "sev3"].includes(s) ? "neutral"
     : "info";
   return <Badge tone={tone as "success" | "danger" | "warning" | "neutral" | "info"}>{s}</Badge>;

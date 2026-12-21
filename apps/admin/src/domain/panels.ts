@@ -1,4 +1,4 @@
-import { verbsFor } from "./matrix";
+import { participates } from "./matrix";
 import type { RoleId } from "./roles";
 
 /**
@@ -65,9 +65,12 @@ export function panel(id: PanelId): Panel {
   return p;
 }
 
-/** True when any held role has any verb on any of the panel's rows. */
+/**
+ * True when any held role has any verb on any of the panel's rows, or takes part in the ceremony
+ * on row 51 (the Platform Owner sees bootstrap and recovery without holding an API verb there).
+ */
 export function panelVisible(roles: readonly RoleId[], id: PanelId): boolean {
-  return panel(id).rows.some((row) => verbsFor(roles, row).size > 0);
+  return panel(id).rows.some((row) => participates(roles, row));
 }
 
 export function panelForPath(pathname: string): Panel | undefined {
