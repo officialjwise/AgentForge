@@ -28,6 +28,12 @@ add_executable(af_lab_workload tools/af_lab_workload.cpp)
 target_link_libraries(af_lab_workload PRIVATE nlohmann_json::nlohmann_json Threads::Threads agentforge::warnings
                                               agentforge::sanitizers)
 
+# The program W-exec spawns (1D-P, P-k): static, so that it opens no library. No sanitizers, which
+# cannot be linked statically.
+add_executable(af_exit0 tools/af_exit0.cpp)
+target_link_libraries(af_exit0 PRIVATE agentforge::warnings)
+target_link_options(af_exit0 PRIVATE -static)
+
 if(NOT AGENTFORGE_ENABLE_EBPF)
   return()
 endif()
