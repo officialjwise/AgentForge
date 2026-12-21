@@ -15,7 +15,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test --project=desktop --project=mobile",
-    "test:integrated": "playwright test --project=integrated",
+    "test:integrated": "AF_E2E_TARGET=integrated playwright test --project=integrated",
     "gallery": "playwright test --project=gallery"
   },
   "dependencies": {

@@ -1,0 +1,118 @@
+import { expect, type Page } from "@playwright/test";
+import type { RoleId } from "../src/domain/roles";
+
+/**
+ * Helpers for the fixture-preview specs. The persona is preview state in localStorage: choosing one
+ * changes which synthetic principal the simulated decisions are made for, and grants nothing.
+ */
+export const STORAGE_KEY = "af-admin-preview";
+export const PREFS_KEY = "af-admin-prefs";
+
+export const DASHBOARD_TITLE: Record<RoleId, string> = {
+  platform_owner: "Governance overview",
+  super_admin: "Staff and configuration",
+  infra_admin: "Fleet operations",
+  security_admin: "Security posture",
+  finance_admin: "Finance overview",
+  ai_ops_admin: "AI operations",
+  release_manager: "Release channels",
+  support_agent: "Support queue",
+  platform_auditor: "Audit review",
+};
+
+/** Opens the console as a persona, with optional theme and sidebar preferences, then goes to `url`. */
+export async function openAs(
+  page: Page,
+  role: RoleId,
+  url = "/",
+  prefs: { theme?: "dark" | "light"; collapsed?: boolean; pool?: "dual" | "single_operator" } = {},
+) {
+  await page.goto("/");
+  await page.waitForFunction((k) => window.localStorage.getItem(k) !== null, STORAGE_KEY);
+  await page.evaluate(
+    ([key, prefsKey, r, theme, collapsed, pool]) => {
+      const s = JSON.parse(window.localStorage.getItem(key as string)!);
+      s.personaRole = r;
+      if (pool) s.pool = pool;
+      window.localStorage.setItem(key as string, JSON.stringify(s));
+      window.localStorage.setItem(
+        prefsKey as string,
+        JSON.stringify({ "ui.theme": theme ?? "dark", "ui.sidebar.collapsed": Boolean(collapsed) }),
+      );
+    },
+    [
+      STORAGE_KEY,
+      PREFS_KEY,
+      role,
+      prefs.theme ?? null,
+      prefs.collapsed ?? false,
+      prefs.pool ?? null,
+    ] as const,
+  );
+  await page.goto(url);
+  await expect(page.locator("main")).toBeVisible();
+}
+
+/** Switches persona in place (same browser state), as the preview tools menu does. */
+export async function switchTo(page: Page, role: RoleId, url?: string) {
+  await page.evaluate(
+    ([key, r]) => {
+      const s = JSON.parse(window.localStorage.getItem(key)!);
+      s.personaRole = r;
+      window.localStorage.setItem(key, JSON.stringify(s));
+    },
+    [STORAGE_KEY, role] as const,
+  );
+  if (url) await page.goto(url);
+  else await page.reload();
+}
+
+/** Completes the three-step confirmation dialog: reason, continue, step-up confirm. */
+export async function confirmAction(page: Page, confirmLabel: string | RegExp, reason?: string) {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  if (reason !== undefined) await dialog.getByLabel("Reason").fill(reason);
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await dialog.getByRole("button", { name: confirmLabel }).click();
+  await expect(dialog.getByText("Step 3 of 3")).toBeVisible();
+}
+
+/** Opens the row action menu of a data grid row and chooses an item. */
+export async function rowAction(page: Page, rowKey: string, item: string | RegExp) {
+  await page.getByRole("button", { name: `Actions for ${rowKey}` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+/**
+ * Records console errors, page errors and every request that leaves the console's own origin.
+ * Call `assertClean()` at the end of a test.
+ */
+export function watch(page: Page) {
+  const errors: string[] = [];
+  const foreign: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) return;
+    const base = new URL(page.url() === "about:blank" ? r.url() : page.url());
+    if (url.host !== base.host) foreign.push(r.url());
+  });
+  return {
+    assertClean() {
+      expect(errors, "console and page errors").toEqual([]);
+      expect(foreign, "requests to another origin").toEqual([]);
+    },
+  };
+}
+
+/** Width of horizontal document overflow in pixels (0 when none). */
+export function documentOverflow(page: Page) {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+}
+
+export const REASON = "Synthetic end-to-end check with a readable reason.";
