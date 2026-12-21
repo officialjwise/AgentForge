@@ -17,6 +17,7 @@ A manifest is JSON Lines in UTF-8. Times are decimal strings of nanoseconds, so 
 | `workload_id` | The synthetic workload ID the sensor will report, matching `^[A-Za-z0-9._-]{1,128}$` |
 | `generator`, `mode` | The program and its mode, for example `af_lab_workload` and `rate-opens` |
 | `started_monotonic_ns`, `started_realtime_ns` | `CLOCK_MONOTONIC` and `CLOCK_REALTIME` when the workload started |
+| `generator_pid` | Optional (1.1): the PID of the generator's own process, for the window rule below |
 | Other fields | Allowed: for example the cgroup, the offered rate, the duration and the generator version |
 
 **One line per operation:**
@@ -27,7 +28,7 @@ A manifest is JSON Lines in UTF-8. Times are decimal strings of nanoseconds, so 
 | `op` | `file_open`, `file_close`, `exec`, `exit`, `tcp_connect` or `tcp_close` |
 | `monotonic_ns`, `realtime_ns` | When the operation returned. `monotonic_ns` never goes back |
 | `target` | The synthetic path or address, as the sensor is expected to write it under the lab redaction policy |
-| `result` | `ok`, or the errno name. A workload of the evaluation expects every operation to succeed: one that does not makes the trial invalid |
+| `result` | `ok`, the errno name, or for an `exit` the child's status (`exit_status_<n>`, `signal_<n>`, `wait_failed`). A workload of the evaluation expects every operation to succeed: one that does not makes the trial invalid |
 | `identity` | Optional (1.1): the operation's identity, below. Omitted, the operation can only be counted |
 
 **Identity (1.1).** Facts the generator knows independently of the sensor, from its own system calls, never from the sensor's output. It has exactly the fields its operation lists:
@@ -80,6 +81,12 @@ A change to this table is a new mapping version, recorded in every reconciliatio
 
 For a kind compared at this level the report says `"comparison": "count_level"`. Count level shows that the numbers agree. **It does not show event-level completeness:** a lost event and a duplicate of another can cancel out. The report then says `"event_level_completeness": "not_established: …"`.
 
+## The generator's own startup and teardown (1.1)
+
+A generator's process does things the sensor sees before its first operation and after its last: its own exec, the dynamic loader's opens, creating its files, its own exit. When the header names `generator_pid`, an event of that process whose `monotonic_ns` is before `started_monotonic_ns` or after the trailer's `finished_monotonic_ns` is excluded by rule. It is counted in the report as `excluded_generator_outside_window`, and is not compared. The sensor's `monotonic_ns` and the manifest's are the same clock, `CLOCK_MONOTONIC`, on the same host.
+
+The rule is decided from the header and from each event's own process and time, before any matching. Inside the window, every event of the workload's processes must be explained by an operation. A child's events are never excluded. An exec'd program that opens files, such as a dynamically linked one loading its libraries, therefore makes the trial invalid: the capacity runs use a statically linked program.
+
 ## Reconciliation, event level (identity 1, DEC-1D-124)
 
 When every operation of a kind in a workload carries an identity, that kind is compared event by event.
@@ -114,3 +121,19 @@ The report's `comparison` is `event_level`, `count_level` or `mixed`. `event_lev
 - *Key fields not filled.* Whether the sensor fills every key field for every kind has not been validated live. For example, `src_port` of `tcp_connect` at the moment of connecting is unknown. The first 1D-P.1 runs check this. A field the sensor leaves null shows as one missing and one unexpected event, so the trial is invalid rather than silently passing.
 
 A change to either key table is a new identity version, recorded in every report as `identity_version`.
+
+## Generators (prerequisite P-k)
+
+`af_capacity_workload` (`native/forge-sensor/tools/posix/af_capacity_workload.cpp`) writes format 1.1 manifests with identities and `generator_pid`. It needs no privilege and builds on Linux and macOS. On macOS it is tested at low rates without a sensor (`capacity-workload.test.sh`).
+
+| Mode | Workload | Operations |
+| --- | --- | --- |
+| `file` | W-file | `openat(O_RDONLY)` of one of `--files` pre-created files under `--root`, cycled, then `close` |
+| `exec` | W-exec | `posix_spawn` of `--program` with no arguments and an empty environment, then `waitpid` |
+| `net` | W-net | `connect` to its own IPv4 loopback listener, then `close`. The listener's side is not observed: the sensor tracks connections from a connect call only |
+
+W-mix is three generators with separate workload IDs, started together by the harness, in separate cgroups.
+
+Pacing follows `--rate` for `--seconds`. Operations due by the elapsed time are issued, so a slow interval is caught up. The trailer adds `offered_operations`, `paced_operations`, `achieved_per_second`, `max_backlog` and `failed`. A run is bounded at 20 million operations, a manifest of about 4 GB. A longer or faster step needs a compact manifest form, which is not designed yet.
+
+**Not validated live.** Whether the sensor reports what these manifests expect, field by field, is first checked in 1D-P.1, on the lab. Until then the identities are known to be what the generator observed, not what the sensor writes.

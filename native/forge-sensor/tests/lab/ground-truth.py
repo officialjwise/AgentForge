@@ -147,6 +147,10 @@ class InputError(Exception):
 class Manifest:
     path: str
     workload_id: str | None = None
+    # Format 1.1: the generator's own process and the window of its operations, for the rule
+    # that excludes its startup and teardown.
+    generator_pid: int | None = None
+    window: tuple[int, int] | None = None
     operations: Counter[str] = field(default_factory=Counter)
     lines: list[Operation] = field(default_factory=list)
     not_ok: int = 0
@@ -202,6 +206,12 @@ def check_header(manifest: Manifest, header: Any) -> None:
     for name in ("started_monotonic_ns", "started_realtime_ns"):
         if decimal(header.get(name)) is None:
             problems.append(f"header: {name} is not a decimal string")
+    pid = header.get("generator_pid")
+    if pid is not None:
+        if isinstance(pid, int) and not isinstance(pid, bool) and pid in ID_ONE:
+            manifest.generator_pid = pid
+        else:
+            problems.append("header: generator_pid is not a PID")
 
 
 def validate(path: str) -> Manifest:
@@ -284,6 +294,13 @@ def validate(path: str) -> Manifest:
             manifest.problems.append(
                 "trailer: finished_monotonic_ns is before the last operation"
             )
+        started = (
+            decimal(lines[0].get("started_monotonic_ns"))
+            if isinstance(lines[0], dict)
+            else None
+        )
+        if started is not None and finished is not None:
+            manifest.window = (started, finished)
     return manifest
 
 
@@ -376,6 +393,12 @@ def reconcile(arguments: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     for control in controls & set(expected):
         invalid.append(f"workload {control} is both a control and an in-scope manifest")
     lines = {str(m.workload_id): m.lines for m in manifests if m.valid}
+    generators = {
+        str(m.workload_id): (m.generator_pid, m.window)
+        for m in manifests
+        if m.valid and m.generator_pid is not None and m.window is not None
+    }
+    excluded: Counter[str] = Counter()
     received: dict[str, Counter[tuple[str, str]]] = {}
     events_of: dict[tuple[str, tuple[str, str]], list[tuple[int, int, int, Key]]] = {}
     unattributed = 0
@@ -401,6 +424,9 @@ def reconcile(arguments: argparse.Namespace) -> tuple[int, dict[str, Any]]:
             workload = event.get("synthetic_workload_id")
             if workload is None:
                 unattributed += 1
+                continue
+            if outside_window(generators.get(str(workload)), event):
+                excluded[str(workload)] += 1
                 continue
             received.setdefault(str(workload), Counter())[kind] += 1
             order += 1
@@ -475,6 +501,7 @@ def reconcile(arguments: argparse.Namespace) -> tuple[int, dict[str, Any]]:
             if workload in expected
             else "no_manifest",
             "kinds": kinds,
+            "excluded_generator_outside_window": excluded[workload],
         }
     if shortfall > counted_total:
         invalid.append(
@@ -510,6 +537,27 @@ def reconcile(arguments: argparse.Namespace) -> tuple[int, dict[str, Any]]:
         "problems": invalid,
     }
     return status, report
+
+
+def outside_window(
+    generator: tuple[int | None, tuple[int, int] | None] | None, event: dict[str, Any]
+) -> bool:
+    """The rule for the generator's own startup and teardown (format 1.1): an event of the
+    generator's own process strictly before started_monotonic_ns or after finished_monotonic_ns.
+    Decided from the header and the event's own process and time, never from a match."""
+    if generator is None:
+        return False
+    pid, window = generator
+    process = event.get("process")
+    mono = decimal(event.get("monotonic_ns"))
+    if (
+        window is None
+        or not isinstance(process, dict)
+        or process.get("pid") != pid
+        or mono is None
+    ):
+        return False
+    return mono < window[0] or mono > window[1]
 
 
 def match_events(

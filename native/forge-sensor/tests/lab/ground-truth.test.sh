@@ -8,7 +8,8 @@
 # and covered, silent loss; 4 reconcile: excess events, a control workload, a failed operation,
 # an excluded close; 5 input errors and the refusal to overwrite; 6 event level (format 1.1):
 # identities validated, matching, compensating omissions, duplicates, repeated records, unexpected
-# identities, a lossy event-level run and a mixed comparison.
+# identities, a lossy event-level run and a mixed comparison; 7 the rule for the generator's own
+# startup and teardown (generator_pid and the operation window).
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,7 +27,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/ground-truth-test.XXXXXX")"
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
-ledger_init ground-truth.test.sh 1 2 3 4 5 6
+ledger_init ground-truth.test.sh 1 2 3 4 5 6 7
 passed=0
 failed=0
 
@@ -221,9 +222,13 @@ idmanifest() {
 import json, sys
 from collections import Counter
 workload, specs = sys.argv[1], sys.argv[2:]
-print(json.dumps({"schema": "agentforge.sensor.lab_ground_truth", "schema_version": "1.1",
-                  "workload_id": workload, "generator": "test", "mode": "fixture",
-                  "started_monotonic_ns": "1000", "started_realtime_ns": "5000"}))
+import os
+header = {"schema": "agentforge.sensor.lab_ground_truth", "schema_version": "1.1",
+          "workload_id": workload, "generator": "test", "mode": "fixture",
+          "started_monotonic_ns": "1000", "started_realtime_ns": "5000"}
+if os.environ.get("GT_GENERATOR_PID"):
+    header["generator_pid"] = json.loads(os.environ["GT_GENERATOR_PID"])
+print(json.dumps(header))
 ops = Counter()
 for n, spec in enumerate(specs, start=1):
     op, target, identity = spec.split("|")
@@ -348,6 +353,48 @@ check_invalid "a port out of range" "out of range"
 idmanifest "$work/bad.jsonl" w-x 'exec|/bin/true|{"pid":true}'
 check_invalid "a boolean PID" "out of range"
 ledger_end 6
+
+ledger_begin 7
+# The generator is PID 10 (the opens' PID); its window is 1000 to 9999.
+GT_GENERATOR_PID=10 idmanifest "$work/g.jsonl" w-e \
+  'file_open|/lab/1|{"pid":10,"tid":10}' 'file_open|/lab/2|{"pid":10,"tid":10}' \
+  'exec|/bin/true|{"pid":20}' 'exit|/bin/true|{"pid":20}' \
+  "tcp_connect|10.0.0.1:8080|$socket" "tcp_close|10.0.0.1:8080|$socket"
+expect_exit 0 "a manifest with generator_pid" gt validate --manifest "$work/g.jsonl"
+# Its loader's open before the window and its own exit after it are excluded by rule.
+{
+  fopen 20 500 10 10 /usr/lib/libc.so.6 w-e
+  cat "$work/e.ndjson"
+  proc process_exit 21 20000 10 w-e
+} >"$work/g.ndjson"
+expect_exit 0 "the generator's own startup and teardown are excluded" gt reconcile \
+  --manifest "$work/g.jsonl" --events "$work/g.ndjson" --counted-losses "$work/losses.json"
+if jq -e '.workloads["w-e"].excluded_generator_outside_window == 2' "$work/out" >/dev/null; then
+  pass
+else
+  fail "the two excluded events are counted"
+fi
+# Inside the window, an event of the generator that no operation explains is unexpected.
+{
+  cat "$work/g.ndjson"
+  fopen 22 1500 10 10 /lab/9 w-e
+} >"$work/g-inside.ndjson"
+expect_exit 3 "an unexplained event of the generator inside its window" gt reconcile \
+  --manifest "$work/g.jsonl" --events "$work/g-inside.ndjson" --counted-losses "$work/losses.json"
+expect_line "1 unexpected open" "the event is named"
+# Another process before the window is not the generator: not excluded.
+{
+  cat "$work/g.ndjson"
+  fopen 23 500 11 11 /usr/lib/libc.so.6 w-e
+} >"$work/g-other.ndjson"
+expect_exit 3 "another process before the window" gt reconcile --manifest "$work/g.jsonl" \
+  --events "$work/g-other.ndjson" --counted-losses "$work/losses.json"
+# Without generator_pid nothing is excluded: the loader's open is unexpected.
+expect_exit 3 "no generator_pid, no exclusion" gt reconcile --manifest "$work/e.jsonl" \
+  --events "$work/g.ndjson" --counted-losses "$work/losses.json"
+GT_GENERATOR_PID='"10"' idmanifest "$work/bad.jsonl" w-e 'exec|/bin/true|{"pid":20}'
+check_invalid "a generator_pid that is not a PID" "generator_pid"
+ledger_end 7
 
 echo "ground-truth.test: $passed checks passed, $failed failed"
 [[ $failed -eq 0 ]]

@@ -129,10 +129,21 @@ agentforge_add_ledger_test(
   SCENARIOS 1 2 3
   COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/toolchain-record.test.sh")
 
+# The capacity workloads (tools/posix/af_capacity_workload.cpp, P-k) run at low rates on this host, and
+# their manifests reconciled with events synthesized from them; no sensor is involved.
+# The same condition defines af_capacity_workload (../CMakeLists.txt), after this directory.
+if(UNIX)
+  agentforge_add_ledger_test(
+    NAME forge_sensor_lab_capacity_workload_test
+    SCENARIOS 1 2 3 4 5
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/capacity-workload.test.sh"
+            "$<TARGET_FILE:af_capacity_workload>")
+endif()
+
 # Ground-truth manifests and their count-level reconciliation (tests/lab/ground-truth.py;
 # capacity methodology section 4, prerequisite P-e), on synthetic manifests and events (needs
 # bash, jq, python3).
 agentforge_add_ledger_test(
   NAME forge_sensor_lab_ground_truth_test
-  SCENARIOS 1 2 3 4 5
+  SCENARIOS 1 2 3 4 5 6 7
   COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/ground-truth.test.sh")

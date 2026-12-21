@@ -167,6 +167,13 @@ add_executable(forge_sensor_lab_check tools/forge_sensor_lab_check.cpp)
 target_link_libraries(forge_sensor_lab_check PRIVATE agentforge::sensor_labcheck agentforge::warnings
                                                      agentforge::sanitizers)
 
+# The capacity workloads W-file, W-exec and W-net (1D-P, prerequisite P-k): lab tooling, portable
+# POSIX, no privilege. They write ground-truth manifests (tests/lab/GROUND-TRUTH.md).
+if(UNIX)
+  add_executable(af_capacity_workload tools/posix/af_capacity_workload.cpp)
+  target_link_libraries(af_capacity_workload PRIVATE agentforge::warnings agentforge::sanitizers)
+endif()
+
 # Phase 1B: Linux clock and capabilities on every Linux build; BPF programs, the libbpf source and
 # the lab harness only with AGENTFORGE_ENABLE_EBPF=ON.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
