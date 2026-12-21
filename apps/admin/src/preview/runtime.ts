@@ -9,4 +9,4 @@ export * as actions from "./store";
 export { actorOf, usePreviewState, PREVIEW_STORAGE_KEY, type Outcome, type PreviewState } from "./store";
 export { actionQueue, auditScope, notifications, search, type QueueItem, type SearchHit } from "./selectors";
 export { FIXTURE_SNAPSHOT, PERSONAS, TEST_CURRENCY } from "./fixtures";
-export { AGENT_RELEASES, ALLOCATION_SERIES, PERIODS, SUBSCRIPTIONS, INVOICES, WORKERS } from "./fixtures-ops";
+export { ALLOCATION_SERIES, MODEL_USAGE, PERIODS, SUBSCRIPTIONS, INVOICES, WORKERS } from "./fixtures-ops";

@@ -81,7 +81,8 @@ export function canRead(principal: Principal, row: number): boolean {
 
 /** Which verb the action needs for a given class when the actor initiates it. */
 function initiatingVerb(cls: string): Verb[] {
-  if (cls === "A") return ["X"];
+  // "rot" is the execute verb for credential rotation (row 14).
+  if (cls === "A") return ["X", "rot"];
   if (cls === "routine") return ["W"];
   if (cls === "B" || cls === "C" || cls === "B or C²") return ["P"];
   if (cls === "consent") return ["K"];
@@ -102,7 +103,7 @@ export function decideInitiate(principal: Principal, row: number): Decision {
   const holders = Object.entries(m.cells)
     .filter(([, cell]) => needed.some((v) => verbsOf(cell).has(v)))
     .map(([role]) => ROLES[role as RoleId].label);
-  const verbWord = m.cls === "A" ? "execute" : m.cls === "routine" ? "change" : m.cls === "consent" ? "use with consent" : "propose";
+  const verbWord = m.cls === "A" ? (row === 14 ? "rotate" : "execute") : m.cls === "routine" ? "change" : m.cls === "consent" ? "use with consent" : "propose";
   return deny(
     "role_not_permitted",
     `Row ${row}, "${m.action}": ${rolesText(principal.roles)} cannot ${verbWord} this. ${holders.length ? `Held by: ${holders.join(", ")}.` : "No role holds it."}`,

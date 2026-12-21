@@ -219,10 +219,18 @@ export const ROLLOUTS: Rollout[] = [
   { id: "RO-0021", subject: "routing-default", from: "v7", to: "v8", stage: "draft", evaluationId: "EV-0093", history: [{ at: "2026-12-20T14:00:00Z", actorId: "stf-ai", text: "Rollout drafted for v8." }] },
 ];
 
-export const AGENT_RELEASES = [
-  { id: "agent-coder", version: "1.3.0", state: "active", widens: false },
-  { id: "agent-reviewer", version: "0.8.1", state: "staged", widens: false },
-  { id: "agent-devops", version: "0.2.0", state: "draft", widens: true },
+export interface AgentRelease { id: string; version: string; state: "active" | "staged" | "draft"; widens: boolean; change: string }
+export const AGENT_RELEASES: AgentRelease[] = [
+  { id: "agent-coder", version: "1.3.0", state: "active", widens: false, change: "Current coding agent manifest." },
+  { id: "agent-reviewer", version: "0.8.1", state: "staged", widens: false, change: "Prompt and schema revision; same tool grants." },
+  { id: "agent-devops", version: "0.2.0", state: "draft", widens: true, change: "Adds a deployment-plan tool: widens permissions." },
+];
+
+/** Synthetic model usage for the AI operations preview. Not a measurement; real usage comes from the model gateway (6A). */
+export const MODEL_USAGE = [
+  { model: "alpha-large", runs: 412, inputMTokens: 38.2, outputMTokens: 6.1, errors: 3 },
+  { model: "alpha-fast", runs: 1290, inputMTokens: 21.7, outputMTokens: 4.4, errors: 9 },
+  { model: "beta-pro", runs: 0, inputMTokens: 0, outputMTokens: 0, errors: 0 },
 ];
 
 export interface ReleaseRecord { id: string; version: string; channel: "nightly" | "preview" | "stable"; state: "current" | "revoked" | "superseded"; rollout: string; notes: string }

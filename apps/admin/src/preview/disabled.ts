@@ -22,7 +22,7 @@ export const search: typeof Real.search = () => [];
 export const FIXTURE_SNAPSHOT: typeof Real.FIXTURE_SNAPSHOT = "";
 export const PERSONAS: typeof Real.PERSONAS = [];
 export const TEST_CURRENCY: typeof Real.TEST_CURRENCY = "";
-export const AGENT_RELEASES = [] as unknown as typeof Real.AGENT_RELEASES;
+export const MODEL_USAGE: typeof Real.MODEL_USAGE = [];
 export const ALLOCATION_SERIES: typeof Real.ALLOCATION_SERIES = [];
 export const PERIODS: typeof Real.PERIODS = [];
 export const SUBSCRIPTIONS: typeof Real.SUBSCRIPTIONS = [];

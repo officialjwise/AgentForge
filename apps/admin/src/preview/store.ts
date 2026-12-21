@@ -19,6 +19,7 @@ import { APPROVALS, AUDIT, CONSENTS, ORGANIZATIONS, PERSONAS, STAFF, TICKETS } f
 import {
   ABUSE_CASES,
   ADJUSTMENTS,
+  AGENT_RELEASES,
   CONFIG,
   EVALUATIONS,
   INCIDENTS,
@@ -39,7 +40,7 @@ import {
  * synthetic principal the simulated decisions are made for, nothing else.
  */
 export const PREVIEW_STORAGE_KEY = "af-admin-preview";
-const VERSION = 4;
+const VERSION = 5;
 
 function seed() {
   return structuredClone({
@@ -66,6 +67,7 @@ function seed() {
     routing: ROUTING_VERSIONS.map((r) => ({ ...r })) as Array<{ version: string; state: "active" | "candidate" | "staged" | "superseded"; digest: string; reviewed: string }>,
     models: MODELS.map((m) => ({ ...m })) as Array<{ id: string; provider: string; model: string; state: "active" | "disabled"; dataRegion: string }>,
     releases: RELEASES,
+    agents: AGENT_RELEASES,
     readNotifications: [] as string[],
   });
 }
@@ -356,6 +358,19 @@ function applyEffect(s: PreviewState, a: Approval): string {
       const pool = s.pools.find((x) => x.id === ref.poolId);
       if (pool && ref.ceiling) pool.ceiling = Number(ref.ceiling);
       return `${pool?.id ?? "Pool"} ceiling raised.`;
+    }
+    case "model_reenable": {
+      const m = s.models.find((x) => x.id === ref.modelId);
+      if (m) m.state = "active";
+      return `${m?.model ?? "Model"} re-enabled after review.`;
+    }
+    case "agent_manifest": {
+      const ag = s.agents.find((x) => x.id === ref.agentId);
+      if (ag) {
+        for (const other of s.agents) if (other.id === ag.id && other !== ag && other.state === "active") other.state = "staged";
+        ag.state = "active";
+      }
+      return `${ag?.id ?? "Agent"} ${ag?.version ?? ""} manifest is active.`;
     }
     case "audit_export":
     case "data_export":
@@ -746,6 +761,19 @@ export function disableModel(modelId: string, reason: string): Outcome {
     if (m) m.state = "disabled";
     return "Re-enabling it after a disable for cause is class B (row 13).";
   }, "state: active", "state: disabled");
+}
+
+/** Row 14: rotation never shows or accepts a secret value; the secret broker issues the new version (3C, 6A). */
+export function rotateProviderCredential(key: string, reason: string): Outcome {
+  return executeDirect(14, `Rotated provider credential ${key}`, key, reason, (s) => {
+    const entry = s.config.find((c) => c.key === key);
+    if (entry) {
+      const rev = Math.max(0, ...entry.revisions.map((r) => r.rev)) + 1;
+      for (const r of entry.revisions) if (r.state === "active") r.state = "superseded";
+      entry.revisions.push({ rev, value: `secret-ref://provider-alpha (rotated ${now().slice(0, 10)})`, state: "active", actorId: actorOf(s).id, at: now(), reason });
+    }
+    return "A new secret version is active. No value was shown or entered.";
+  }, "secret version n", "secret version n+1");
 }
 
 /* Releases -------------------------------------------------------------------------------- */

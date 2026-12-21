@@ -40,10 +40,12 @@ export type ApprovalKind =
   | "audit_export"
   | "tool_pin"
   | "capacity_raise"
-  | "data_export";
+  | "data_export"
+  | "model_reenable"
+  | "agent_manifest";
 
 export interface ApprovalTarget {
-  kind: "principal" | "config" | "organization" | "adjustment" | "plan" | "rollout" | "release" | "export" | "tool" | "pool";
+  kind: "principal" | "config" | "organization" | "adjustment" | "plan" | "rollout" | "release" | "export" | "tool" | "pool" | "model" | "agent";
   id: string;
   label: string;
 }
