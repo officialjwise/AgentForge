@@ -12,6 +12,7 @@ import { usePreviewState, useStore } from "@/preview/store";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { SettingsNavProvider, useSettingsNav } from "@/components/settings/settings-context";
 import { CommandPalette } from "./CommandPalette";
+import { InboxButton, InboxProvider } from "./Inbox";
 import { Notice } from "./Notice";
 import { PreviewPanel } from "./PreviewPanel";
 import { DRAWER_ID, SIDEBAR_ID, SidebarBody } from "./Sidebar";
@@ -201,6 +202,7 @@ function Shell({ children }: { children: ReactNode }) {
               })}
             </ol>
           </nav>
+          {ctx.org && ctx.membership ? <InboxButton /> : null}
           <PreviewPanel entry={entry} />
         </header>
 
@@ -222,7 +224,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const ctx = useOrgContext();
   return (
     <SettingsNavProvider orgSlug={ctx.slug}>
-      <Shell>{children}</Shell>
+      <InboxProvider>
+        <Shell>{children}</Shell>
+      </InboxProvider>
     </SettingsNavProvider>
   );
 }

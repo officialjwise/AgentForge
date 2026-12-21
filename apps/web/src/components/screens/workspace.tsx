@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowRight, FolderKanban, GitBranch, Link2, Plus, SquarePen, Unlink } from "lucide-react";
+import { ArrowRight, FolderKanban, GitBranch, History, Link2, Plus, SquarePen, Unlink, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Alert, Badge, Button, Dialog, EmptyState, Panel, PanelBody, PanelHeader, SelectField, TextAreaField, TextField } from "@agentforge/ui/react";
+import { Alert, Button, Dialog, EmptyState, Panel, PanelBody, PanelHeader, SelectField, TextAreaField, TextField } from "@agentforge/ui/react";
 import { slugify, validateProject, type ProjectDraft, type ProjectErrors } from "@/lib/project-form";
 import { useOrgContext } from "@/preview/context";
 import { entryById } from "@/preview/routes";
@@ -14,6 +14,7 @@ import { MenuButton } from "@/components/workspace/Menu";
 import { ConfirmDialog, DetailList, FilterSelect, NoResults, NotInOrg, PageHeader, QueryTabs, ResultCount, SearchBox, Status, Time, Toolbar } from "@/components/workspace/ui";
 import type { ScreenProps } from "./registry";
 import { TaskComposer } from "@/components/workspace/TaskComposer";
+import { useAttention, useInbox } from "@/components/workspace/Inbox";
 import { ListRow, Pager, TaskRow, usePaged } from "./shared";
 
 /* Home -------------------------------------------------------------------------------------- */
@@ -62,27 +63,27 @@ function ActivityList({ items, limit }: { items: readonly ActivityItem[]; limit?
   );
 }
 
+const HOME_SUGGESTIONS = [
+  "Find and fix the flaky test in the checkout suite",
+  "Explain how this repository is organized",
+  "Plan a feature: export reports as CSV",
+  "Review my latest change for security issues",
+] as const;
+
 export function Home() {
   const ctx = useOrgContext();
-  const { scoped, data } = ctx;
-  const tasks = [...scoped.tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const myInvites = data.invitations.filter((i) => i.email === data.profile.email && i.status === "pending");
-
-  // What needs a decision or a look; each item appears once, here or under Continue, never both.
-  const decisions: { id: string; label: string; href: string; tag: string; tone: "warning" | "danger" | "accent" }[] = [
-    ...scoped.reviews.filter((r) => r.status === "awaiting").map((r) => ({ id: r.id, label: scoped.changes.find((c) => c.id === r.changeId)?.title ?? r.changeId.toUpperCase(), href: ctx.href(`reviews/${r.id}`), tag: "Review", tone: "warning" as const })),
-    ...tasks.filter((t) => t.status === "awaiting_approval").map((t) => ({ id: t.id, label: t.title, href: ctx.href(`tasks/${t.id}`), tag: "Approve plan", tone: "warning" as const })),
-    ...(ctx.can("findings.view") ? scoped.findings.filter((f) => (f.severity === "critical" || f.severity === "high") && (f.status === "open" || f.status === "triaged")).map((f) => ({ id: f.id, label: f.title, href: ctx.href(`findings/${f.id}`), tag: f.severity === "critical" ? "Critical finding" : "High finding", tone: "danger" as const })) : []),
-    ...scoped.repositories.filter((r) => r.connection === "error").map((r) => ({ id: r.id, label: `${r.fullName}: ${r.connectionDetail}`, href: ctx.href(`repositories/${r.id}`), tag: "Repository", tone: "danger" as const })),
-    ...myInvites.map((i) => ({ id: i.id, label: `Join ${data.organizations.find((o) => o.id === i.orgId)?.name ?? "an organization"}`, href: `/auth/invitation/${i.token ?? ""}`, tag: "Invitation", tone: "accent" as const })),
-  ];
-  const continueTasks = tasks.filter((t) => t.status !== "awaiting_approval" && t.status !== "cancelled").slice(0, 4);
+  const { scoped } = ctx;
+  const { attention, recent } = useAttention();
+  const inbox = useInbox();
+  const [dismissed, setDismissed] = useState(false);
 
   if (scoped.projects.length === 0) {
     return (
-      <div className="home">
-        <h1 className="page-title home-title">Start with a project</h1>
-        <p className="home-lede">A task belongs to a project, so the agent knows which repositories and limits apply.</p>
+      <div className="home" data-empty>
+        <div className="home-hero">
+          <h1 className="page-title home-title">Start with a project</h1>
+          <p className="home-lede">A task belongs to a project, so the agent knows which repositories and limits apply.</p>
+        </div>
         <ol className="first-steps">
           <li>
             <span className="first-step-n">1</span>
@@ -109,106 +110,60 @@ export function Home() {
             <span className="first-step-n">3</span>
             <div>
               <p className="font-medium">Describe your first task</p>
-              <p className="muted text-sm">You approve the plan before anything is edited.</p>
+              <p className="muted text-sm">Type it or say it. You approve the plan before anything is edited.</p>
             </div>
           </li>
         </ol>
-        {decisions.length ? <DecisionList items={decisions} /> : null}
+        {attention.length ? <AttentionNotice count={attention.length} first={attention[0]!.label} onOpen={() => inbox.open("attention")} onDismiss={() => setDismissed(true)} hidden={dismissed} /> : null}
       </div>
     );
   }
 
   return (
     <div className="home">
-      <h1 id="home-title" className="page-title home-title">
-        What do you want to work on?
-      </h1>
-      <TaskComposer labelledBy="home-title" autoFocus />
-      <div className="home-columns">
-        <section aria-labelledby="continue-title" className="home-section">
-          <div className="home-section-head">
-            <h2 id="continue-title" className="home-section-title">
-              Continue
-            </h2>
-            <Link href={ctx.href("tasks")} className="text-sm">
-              Task history
-            </Link>
-          </div>
-          {continueTasks.length === 0 ? (
-            <p className="muted text-sm">No tasks yet. Describe one above.</p>
-          ) : (
-            <ul className="home-list">
-              {continueTasks.map((t) => {
-                const unfinished = t.status !== "completed";
-                return (
-                  <li key={t.id} className="home-item">
-                    <div className="home-item-main">
-                      <Link href={ctx.href(`tasks/${t.id}`)} className="home-item-title">
-                        {t.title}
-                      </Link>
-                      <p className="home-item-meta">
-                        <Status value={t.status} />
-                        <span className="home-item-project">{scoped.projects.find((p) => p.id === t.projectId)?.name}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="home-item-time"><Time iso={t.updatedAt} now={data.now} /></span>
-                      </p>
-                    </div>
-                    <div className="home-item-actions">
-                      {unfinished ? (
-                        <Link href={ctx.href(`tasks/${t.id}`)} className="af-btn" data-variant="secondary" data-size="sm">
-                          Resume<span className="af-sr-only"> {t.title}</span>
-                        </Link>
-                      ) : t.changeId ? (
-                        <Link href={ctx.href(`changes/${t.changeId}`)} className="af-btn" data-variant="secondary" data-size="sm">
-                          Review changes<span className="af-sr-only"> of {t.title}</span>
-                        </Link>
-                      ) : (
-                        <Link href={ctx.href(`tasks/${t.id}`)} className="af-btn" data-variant="secondary" data-size="sm">
-                          View result<span className="af-sr-only"> of {t.title}</span>
-                        </Link>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-        <DecisionList items={decisions} />
+      <div className="home-hero">
+        <h1 id="home-title" className="page-title home-title">
+          What do you want to work on?
+        </h1>
       </div>
+      {attention.length ? <AttentionNotice count={attention.length} first={attention[0]!.label} onOpen={() => inbox.open("attention")} onDismiss={() => setDismissed(true)} hidden={dismissed} /> : null}
+      <TaskComposer labelledBy="home-title" autoFocus suggestions={HOME_SUGGESTIONS} />
+      {recent.length ? (
+        <p className="home-recent">
+          <button type="button" className="sd-text-button" onClick={() => inbox.open("recent")}>
+            <History size={15} aria-hidden="true" /> Recent tasks <span className="tabular subtle">{recent.length}</span>
+          </button>
+          <span aria-hidden="true" className="subtle">
+            ·
+          </span>
+          <Link href={ctx.href("tasks")} className="text-sm">
+            Task history
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }
 
-function DecisionList({ items }: { items: readonly { id: string; label: string; href: string; tag: string; tone: "warning" | "danger" | "accent" }[] }) {
+/** One line above the composer when something waits for you; the list itself is in the inbox. */
+function AttentionNotice({ count, first, onOpen, onDismiss, hidden }: { count: number; first: string; onOpen: () => void; onDismiss: () => void; hidden: boolean }) {
+  if (hidden) return null;
   return (
-    <section aria-labelledby="decisions-title" className="home-section">
-      <div className="home-section-head">
-        <h2 id="decisions-title" className="home-section-title">
-          Needs your attention
-        </h2>
-        <span className="text-sm subtle tabular">{items.length ? items.length : null}</span>
-      </div>
-      {items.length === 0 ? (
-        <p className="muted text-sm">Nothing is waiting for you.</p>
-      ) : (
-        <ul className="home-list">
-          {items.map((a) => (
-            <li key={a.id} className="home-item" data-link>
-              <div className="min-w-0">
-                <Link href={a.href} className="home-item-title home-item-stretch">
-                  {a.label}
-                </Link>
-                <p className="home-item-meta">
-                  <Badge tone={a.tone}>{a.tag}</Badge>
-                </p>
-              </div>
-              <ArrowRight size={15} aria-hidden="true" className="subtle flex-none" />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <div className="attention-notice" role="status">
+      <span className="attention-dot" aria-hidden="true" />
+      <p className="attention-text">
+        <strong className="font-medium">
+          {count} {count === 1 ? "item needs" : "items need"} your attention
+        </strong>
+        <span className="attention-first"> · {first}</span>
+      </p>
+      <button type="button" className="af-btn" data-variant="secondary" data-size="sm" onClick={onOpen}>
+        Open inbox
+      </button>
+      <button type="button" className="icon-button attention-dismiss" aria-label="Hide this notice" onClick={onDismiss}>
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 

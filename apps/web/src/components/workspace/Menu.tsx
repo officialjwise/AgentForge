@@ -24,6 +24,9 @@ export function MenuButton({
   placement = "below",
   menuLabel,
   tip,
+  id,
+  invalid,
+  describedBy,
 }: {
   /**
    * Accessible name of the button, when its content does not give one. Prefer naming through the
@@ -40,6 +43,10 @@ export function MenuButton({
   menuLabel?: string;
   /** Tooltip text, shown on hover and focus when the label is hidden (the collapsed sidebar). */
   tip?: string;
+  /** Id of the button, so a form error can move focus to it. */
+  id?: string;
+  invalid?: boolean;
+  describedBy?: string;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -91,8 +98,11 @@ export function MenuButton({
     <div className="menu-anchor">
       <button
         ref={buttonRef}
+        id={id}
         type="button"
         className={className}
+        data-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         aria-label={label}
         aria-labelledby={labelledBy}
         aria-haspopup="menu"

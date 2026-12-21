@@ -1,19 +1,20 @@
 "use client";
 
-import { Bot, ChevronRight, ChevronsUpDown, Ellipsis, FolderKanban, History, MessagesSquare, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Search, Settings, SquarePen, X } from "lucide-react";
+import { Bot, ChevronRight, ChevronsUpDown, FolderKanban, History, MessagesSquare, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Plus, Search, Settings, SquarePen, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type Ref } from "react";
 import { Avatar } from "@agentforge/ui/react";
 import { setPref, usePrefs } from "@/lib/prefs";
-import { can, ROLE_LABELS } from "@/preview/capabilities";
+import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext, type OrgContext } from "@/preview/context";
-import { ENTRIES, GROUPS, MORE_GROUPS, orgHref, type EntryDef } from "@/preview/routes";
+import { ENTRIES, orgHref, type EntryDef } from "@/preview/routes";
 import { usePreviewState, useStore, type ItemRef } from "@/preview/store";
 import { Mark } from "@/components/shell/Logo";
 import { useSettingsNav } from "@/components/settings/settings-context";
 import { ENTRY_ICONS } from "./icons";
 import { MenuButton, type MenuItem } from "./Menu";
+import { MoreButton } from "./MorePanel";
 import type { ViewportBand } from "./viewport";
 
 const SignOutIcon = ENTRY_ICONS["sign-out"]!;
@@ -21,9 +22,6 @@ const SignOutIcon = ENTRY_ICONS["sign-out"]!;
 export const SIDEBAR_ID = "app-sidebar";
 export const DRAWER_ID = "app-drawer";
 
-function visible(entry: EntryDef, ctx: OrgContext): boolean {
-  return entry.kind === "page" && (entry.capability === null || can(ctx.role, entry.capability));
-}
 
 /**
  * The one sidebar toggle. It stays in the sidebar header in both states. On wide screens it expands
@@ -48,7 +46,7 @@ export function SidebarToggle({ band, drawerOpen, onOpenDrawer, buttonRef }: { b
       aria-controls={tablet ? DRAWER_ID : SIDEBAR_ID}
       onClick={() => (tablet ? onOpenDrawer() : setPref("ui.sidebar.collapsed", !collapsed))}
     >
-      {expanded ? <PanelLeftClose size={18} aria-hidden="true" /> : <PanelLeftOpen size={18} aria-hidden="true" />}
+      {expanded ? <PanelLeftClose size={20} aria-hidden="true" /> : <PanelLeftOpen size={20} aria-hidden="true" />}
     </button>
   );
 }
@@ -60,34 +58,6 @@ function NavItem({ href, label, icon, current, onNavigate, primary }: { href: st
         {icon}
         <span className="nav-label">{label}</span>
       </Link>
-    </li>
-  );
-}
-
-function MoreMenu({ currentEntry }: { currentEntry: EntryDef | null }) {
-  const ctx = useOrgContext();
-  const items: MenuItem[] = [];
-  for (const group of MORE_GROUPS) {
-    const entries = ENTRIES.filter((e) => e.group === group && visible(e, ctx));
-    if (!entries.length) continue;
-    if (items.length) items.push({ type: "separator" });
-    items.push({ type: "heading", label: GROUPS.find((g) => g.id === group)!.label });
-    for (const e of entries) {
-      const Icon = ENTRY_ICONS[e.id]!;
-      items.push({ type: "link", href: orgHref(ctx.slug, e.path), label: e.label, icon: <Icon size={16} />, current: e.id === currentEntry?.id });
-    }
-  }
-  const inMore = currentEntry ? MORE_GROUPS.includes(currentEntry.group) : false;
-  const groupLabel = inMore ? GROUPS.find((g) => g.id === currentEntry!.group)?.label : null;
-  return (
-    <li>
-      <MenuButton menuLabel="More" items={items} className="nav-link has-tip more-button" placement="below" tip="More">
-        <Ellipsis size={17} aria-hidden="true" className="flex-none" />
-        <span className="nav-label flex-1 text-left">More</span>
-        {groupLabel ? <span className="af-sr-only">, current section {groupLabel}</span> : null}
-        <ChevronRight size={14} aria-hidden="true" className="rail-hide subtle flex-none" />
-      </MenuButton>
-      {inMore ? <span className="more-current" aria-hidden="true" /> : null}
     </li>
   );
 }
@@ -139,7 +109,7 @@ function ItemList({ id, title, items, pinned, currentHref, onNavigate }: { id: s
             return (
               <li key={item.ref} className="side-item">
                 <Link href={item.href} className="side-link" aria-current={item.href === currentHref ? "page" : undefined} onClick={onNavigate}>
-                  <Icon size={15} aria-hidden="true" className="flex-none subtle" />
+                  <Icon size={16} aria-hidden="true" className="flex-none subtle" />
                   <span className="truncate">{item.label}</span>
                   <span className="af-sr-only">, {KIND_LABELS[item.kind].toLowerCase()}</span>
                 </Link>
@@ -155,6 +125,61 @@ function ItemList({ id, title, items, pinned, currentHref, onNavigate }: { id: s
   );
 }
 
+/** The organization's active projects, so the space under the primary entries leads somewhere. */
+function ProjectList({ id, currentHref, onNavigate }: { id: string; currentHref: string; onNavigate?: () => void }) {
+  const ctx = useOrgContext();
+  const [open, setOpen] = useState(true);
+  const projects = ctx.scoped.projects.filter((p) => p.status === "active").slice(0, 6);
+  const listId = `${id}-list`;
+  return (
+    <section className="side-list" aria-labelledby={`${id}-heading`}>
+      <h2 id={`${id}-heading`} className="side-list-heading">
+        <button type="button" className="side-list-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((v) => !v)}>
+          <ChevronRight size={14} aria-hidden="true" className="nav-chevron" />
+          Projects
+          <span className="side-list-count">{projects.length}</span>
+        </button>
+      </h2>
+      <ul id={listId} className="side-items" hidden={!open}>
+        {projects.length === 0 ? (
+          <li className="side-empty">
+            {ctx.can("projects.create") ? (
+              <Link href={ctx.href("projects/new")} className="side-link" onClick={onNavigate}>
+                <Plus size={16} aria-hidden="true" className="flex-none subtle" />
+                <span className="truncate">Create a project</span>
+              </Link>
+            ) : (
+              "No projects yet."
+            )}
+          </li>
+        ) : (
+          projects.map((p) => {
+            const href = ctx.href(`projects/${p.slug}`);
+            return (
+              <li key={p.id} className="side-item">
+                <Link href={href} className="side-link" aria-current={href === currentHref ? "page" : undefined} onClick={onNavigate}>
+                  <span className="side-project-chip" aria-hidden="true" data-hue={hue(p.slug)}>
+                    {p.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="truncate">{p.name}</span>
+                  <span className="af-sr-only">, project</span>
+                </Link>
+              </li>
+            );
+          })
+        )}
+      </ul>
+    </section>
+  );
+}
+
+/** A stable colour slot (0-5) for a project chip, from its identifier. */
+function hue(slug: string): number {
+  let h = 0;
+  for (const c of slug) h = (h * 31 + c.charCodeAt(0)) % 997;
+  return h % 6;
+}
+
 function AccountArea() {
   const ctx = useOrgContext();
   const { data } = usePreviewState();
@@ -167,7 +192,7 @@ function AccountArea() {
     { type: "action", label: me.name, detail: me.email, icon: <Avatar name={me.name} size="sm" />, onSelect: () => settings.open("account.profile", "section-profile") },
     { type: "separator" },
     { type: "heading", label: "Switch organization" },
-    ...orgs.map((o): MenuItem => ({ type: "link", href: orgHref(o.slug, ""), label: o.name, detail: `${ROLE_LABELS[data.memberships.find((m) => m.orgId === o.id && m.userId === data.currentUserId)!.role]}${o.isNew ? " · new, no data yet" : ""}`, current: o.slug === ctx.slug })),
+    ...orgs.map((o): MenuItem => ({ type: "link", href: orgHref(o.slug, ""), label: o.name, detail: `${ROLE_LABELS[data.memberships.find((m) => m.orgId === o.id && m.userId === data.currentUserId)!.role]}${o.isNew ? " · new" : ""}`, current: o.slug === ctx.slug })),
     { type: "link", href: `/auth/create-organization?return=${encodeURIComponent(`/${ctx.slug}`)}`, label: "Create organization" },
     { type: "separator" },
     { type: "action", label: "Settings", icon: <Settings size={16} />, onSelect: () => settings.open("") },
@@ -237,7 +262,7 @@ export function SidebarBody({
     <>
       <div className="sidebar-header">
         <Link href={ctx.href("")} className="brand-link has-tip" data-tip="Home" aria-label="Home" aria-current={onHome ? "page" : undefined} onClick={onNavigate}>
-          <Mark size={24} />
+          <Mark size={26} />
           <span className="brand-name rail-hide">AgentForge</span>
         </Link>
         {drawer ? (
@@ -256,20 +281,21 @@ export function SidebarBody({
       </div>
       <nav aria-label="Primary" className="sidebar-primary">
         <ul className="nav-list">
-          <NavItem href={ctx.href("tasks/new")} label="New task" primary icon={<SquarePen size={17} aria-hidden="true" className="flex-none" />} current={currentEntry?.id === "new-task"} onNavigate={onNavigate} />
+          <NavItem href={ctx.href("tasks/new")} label="New task" primary icon={<SquarePen size={20} aria-hidden="true" className="flex-none" />} current={currentEntry?.id === "new-task"} onNavigate={onNavigate} />
           <li>
             <button type="button" className="nav-link has-tip" data-tip="Search (⌘K)" onClick={onSearch} aria-keyshortcuts="Meta+K Control+K">
-              <Search size={17} aria-hidden="true" className="flex-none" />
+              <Search size={20} aria-hidden="true" className="flex-none" />
               <span className="nav-label flex-1 text-left">Search</span>
               <kbd className="rail-hide kbd" aria-hidden="true">⌘K</kbd>
             </button>
           </li>
-          <NavItem href={ctx.href(entry("projects").path)} label="Projects" icon={<FolderKanban size={17} aria-hidden="true" className="flex-none" />} current={currentEntry?.id === "projects"} onNavigate={onNavigate} />
-          <NavItem href={ctx.href(entry("agents").path)} label="Agents" icon={<Bot size={17} aria-hidden="true" className="flex-none" />} current={currentEntry?.id === "agents"} onNavigate={onNavigate} />
-          <MoreMenu currentEntry={currentEntry} />
+          <NavItem href={ctx.href(entry("projects").path)} label="Projects" icon={<FolderKanban size={20} aria-hidden="true" className="flex-none" />} current={currentEntry?.id === "projects"} onNavigate={onNavigate} />
+          <NavItem href={ctx.href(entry("agents").path)} label="Agents" icon={<Bot size={20} aria-hidden="true" className="flex-none" />} current={currentEntry?.id === "agents"} onNavigate={onNavigate} />
+          <MoreButton currentEntry={currentEntry} onNavigate={onNavigate} />
         </ul>
       </nav>
       <div className="sidebar-scroll rail-hide">
+        <ProjectList id={`projects-${suffix}`} currentHref={currentHref} onNavigate={onNavigate} />
         <ItemList id={`pinned-${suffix}`} title="Pinned" items={pinned} pinned currentHref={currentHref} onNavigate={onNavigate} />
         <ItemList id={`recent-${suffix}`} title="Recent" items={recent} pinned={false} currentHref={currentHref} onNavigate={onNavigate} />
       </div>

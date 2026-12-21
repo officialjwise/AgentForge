@@ -2,7 +2,7 @@
 
 import { Bot, CheckCircle2, CircleDashed, CircleDot, CircleSlash, MessagesSquare, RotateCcw, Send, SquarePen, Square, XCircle } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { Alert, Badge, Button, EmptyState, Panel, PanelBody, PanelHeader, TextAreaField } from "@agentforge/ui/react";
 import { useOrgContext } from "@/preview/context";
@@ -22,13 +22,23 @@ export function TaskNew() {
   const project = ctx.scoped.projects.find((p) => p.slug === search.get("project"));
   const repo = ctx.scoped.repositories.find((r) => r.id === search.get("repo") && r.connection === "connected");
   const initial = repo ? { projectId: repo.projectId, repoId: repo.id, branch: search.get("branch") ?? repo.defaultBranch } : project ? { projectId: project.id } : undefined;
+  const router = useRouter();
+  const pathname = usePathname();
+  const dropPrompt = () => {
+    const next = new URLSearchParams(search.toString());
+    next.delete("prompt");
+    const q = next.toString();
+    router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+  };
   return (
     <div className="home">
-      <h1 id="new-task-title" className="page-title home-title">
-        New task
-      </h1>
-      <p className="home-lede">Describe the change. You choose how much the agent may do; it shows a plan before acting.</p>
-      <TaskComposer initial={initial} autoFocus labelledBy="new-task-title" />
+      <div className="home-hero">
+        <h1 id="new-task-title" className="page-title home-title">
+          New task
+        </h1>
+        <p className="home-lede">Describe the change, by typing or speaking. You choose how much the agent may do; it shows a plan before acting.</p>
+      </div>
+      <TaskComposer initial={initial} autoFocus labelledBy="new-task-title" incomingPrompt={search.get("prompt")} onIncomingUsed={dropPrompt} />
     </div>
   );
 }
