@@ -1,0 +1,559 @@
+/**
+ * Types of the full-workspace fixture preview. These describe the synthetic data the preview screens
+ * render. They are NOT API contracts: no generated SDK exists yet for organizations, projects,
+ * tasks, billing or evidence (see docs in apps/web/docs/workspace-preview.md, "Missing contracts").
+ * When an owning service publishes its contract, the screen switches to that type through `src/data`.
+ */
+
+export type PreviewRole = "owner" | "admin" | "member" | "billing" | "security";
+export type IsoTime = string;
+
+export interface Organization {
+  id: string;
+  slug: string;
+  name: string;
+  planId: PlanId;
+  region: string;
+  createdAt: IsoTime;
+  /** A brand-new organization shows first-time empty states everywhere. */
+  isNew: boolean;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  title: string;
+  timezone: string;
+}
+
+export interface Membership {
+  orgId: string;
+  userId: string;
+  role: PreviewRole;
+  joinedAt: IsoTime;
+  lastActiveAt: IsoTime | null;
+}
+
+export interface Team {
+  id: string;
+  orgId: string;
+  name: string;
+  description: string;
+  memberIds: string[];
+}
+
+export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";
+export interface Invitation {
+  id: string;
+  orgId: string;
+  email: string;
+  role: PreviewRole;
+  invitedBy: string;
+  sentAt: IsoTime;
+  expiresAt: IsoTime;
+  status: InvitationStatus;
+  /** Set when the invitation is addressed to the signed-in preview user. */
+  token?: string;
+  resentCount: number;
+}
+
+export type ConnectionState = "connected" | "not_connected" | "error" | "pending";
+export interface Integration {
+  id: string;
+  orgId: string;
+  provider: "github" | "slack" | "linear" | "notion";
+  name: string;
+  state: ConnectionState;
+  detail: string;
+  scopes: string[];
+  account: string | null;
+  connectedAt: IsoTime | null;
+  connectedBy: string | null;
+}
+
+export type ProjectStatus = "active" | "needs-attention" | "archived";
+export interface Project {
+  id: string;
+  orgId: string;
+  slug: string;
+  name: string;
+  description: string;
+  status: ProjectStatus;
+  visibility: "private" | "organization";
+  ownerId: string;
+  createdAt: IsoTime;
+  updatedAt: IsoTime;
+}
+
+export interface Branch {
+  name: string;
+  headSha: string;
+  updatedAt: IsoTime;
+  ahead: number;
+  behind: number;
+  protected: boolean;
+}
+
+export interface Repository {
+  id: string;
+  orgId: string;
+  projectId: string;
+  fullName: string;
+  provider: "github";
+  language: string;
+  defaultBranch: string;
+  branches: Branch[];
+  connection: ConnectionState;
+  connectionDetail: string;
+  lastSyncAt: IsoTime | null;
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  summary: string;
+  responsibilities: string[];
+  authority: string;
+  tools: string[];
+  defaultModel: string;
+  /** Only the software engineer agent is part of the first runtime (Phase 6). */
+  availability: "first_runtime" | "later_phase";
+  phase: string;
+}
+
+export type TaskStatus =
+  | "queued"
+  | "planning"
+  | "awaiting_approval"
+  | "running"
+  | "verifying"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "needs_attention";
+
+export type PermissionMode = "ask" | "plan" | "edit" | "agent";
+export type Effort = "low" | "medium" | "high";
+
+export interface TaskStep {
+  label: string;
+  status: "done" | "active" | "pending" | "failed" | "skipped";
+  detail?: string;
+}
+
+export interface OutputLine {
+  at: IsoTime;
+  kind: "plan" | "tool" | "output" | "result" | "note";
+  text: string;
+}
+
+export interface Task {
+  id: string;
+  orgId: string;
+  projectId: string;
+  repoId: string | null;
+  branch: string | null;
+  title: string;
+  prompt: string;
+  agentId: string;
+  model: string;
+  effort: Effort;
+  permissionMode: PermissionMode;
+  status: TaskStatus;
+  createdBy: string;
+  createdAt: IsoTime;
+  updatedAt: IsoTime;
+  attempt: number;
+  steps: TaskStep[];
+  output: OutputLine[];
+  conversationId: string;
+  changeId: string | null;
+  testRunIds: string[];
+  evidenceIds: string[];
+  usage: { inputTokens: number; outputTokens: number };
+  /** True for tasks created in this browser session; they never run anything. */
+  createdInPreview?: boolean;
+}
+
+export interface Message {
+  id: string;
+  author: "user" | "agent" | "system";
+  authorName: string;
+  at: IsoTime;
+  kind: "text" | "plan" | "approval" | "result";
+  body: string;
+  links?: { label: string; href: string }[];
+}
+
+export interface Conversation {
+  id: string;
+  orgId: string;
+  projectId: string;
+  taskId: string | null;
+  title: string;
+  updatedAt: IsoTime;
+  messages: Message[];
+}
+
+export interface DiffLine {
+  kind: "context" | "add" | "del";
+  old: number | null;
+  new: number | null;
+  text: string;
+}
+export interface ChangedFile {
+  path: string;
+  status: "added" | "modified" | "deleted";
+  additions: number;
+  deletions: number;
+  hunks: { header: string; lines: DiffLine[] }[];
+}
+
+export interface Change {
+  id: string;
+  orgId: string;
+  projectId: string;
+  repoId: string;
+  taskId: string | null;
+  title: string;
+  branch: string;
+  base: string;
+  status: "open" | "merged" | "closed" | "draft";
+  author: string;
+  createdAt: IsoTime;
+  files: ChangedFile[];
+  reviewId: string | null;
+  testRunIds: string[];
+}
+
+export type ReviewStatus = "awaiting" | "approved" | "changes_requested";
+export interface ReviewComment {
+  id: string;
+  author: string;
+  at: IsoTime;
+  body: string;
+  path?: string;
+  line?: number;
+  resolved: boolean;
+}
+export interface Review {
+  id: string;
+  orgId: string;
+  changeId: string;
+  status: ReviewStatus;
+  reviewers: string[];
+  requestedAt: IsoTime;
+  comments: ReviewComment[];
+  decisions: { by: string; decision: ReviewStatus; at: IsoTime; note: string; simulated?: boolean }[];
+}
+
+export interface TestCase {
+  name: string;
+  status: "passed" | "failed" | "skipped";
+  durationMs: number;
+  failure?: { message: string; detail: string };
+}
+export interface TestSuite {
+  name: string;
+  framework: string;
+  cases: TestCase[];
+}
+export interface TestRun {
+  id: string;
+  orgId: string;
+  projectId: string;
+  changeId: string | null;
+  taskId: string | null;
+  label: string;
+  trigger: string;
+  status: "passed" | "failed";
+  startedAt: IsoTime;
+  durationMs: number;
+  suites: TestSuite[];
+  /** A rerun requested in the preview replays recorded fixture results; nothing executed. */
+  simulated?: boolean;
+}
+
+export interface EnvVariable {
+  key: string;
+  /** Secret values are never present in the preview, only the fact that one is set. */
+  value: string | null;
+  secret: boolean;
+  source: "project" | "environment" | "secret store";
+}
+export interface Environment {
+  id: string;
+  orgId: string;
+  projectId: string;
+  name: string;
+  tier: "development" | "staging" | "production";
+  status: "healthy" | "degraded" | "unknown" | "stopped";
+  url: string;
+  region: string;
+  autoDeploy: boolean;
+  protected: boolean;
+  currentDeploymentId: string | null;
+  variables: EnvVariable[];
+  updatedAt: IsoTime;
+}
+
+export type Severity = "critical" | "high" | "medium" | "low";
+export type FindingStatus = "open" | "triaged" | "accepted_risk" | "false_positive" | "fixed";
+export interface Finding {
+  id: string;
+  orgId: string;
+  projectId: string;
+  title: string;
+  severity: Severity;
+  status: FindingStatus;
+  source: "secret scan" | "dependency scan" | "static analysis" | "runtime rule";
+  location: string;
+  detectedAt: IsoTime;
+  assigneeId: string | null;
+  description: string;
+  remediation: string;
+  investigationId: string | null;
+  history: { at: IsoTime; by: string; action: string; note: string }[];
+}
+
+export interface Investigation {
+  id: string;
+  orgId: string;
+  title: string;
+  status: "open" | "closed";
+  /** Case-scoped: only case members see detail, whatever their organization role. */
+  restricted: boolean;
+  caseMemberIds: string[];
+  openedAt: IsoTime;
+  openedBy: string;
+  summary: string;
+  findingIds: string[];
+  evidenceIds: string[];
+  hypotheses: { text: string; confidence: "low" | "medium" | "high"; evidenceIds: string[] }[];
+  notes: { at: IsoTime; by: string; body: string }[];
+  accessRequested?: boolean;
+}
+
+export type EvidenceSource = "agent tool log" | "git provider" | "ci system" | "runtime sensor" | "cloud audit";
+export interface Evidence {
+  id: string;
+  orgId: string;
+  investigationId: string | null;
+  title: string;
+  source: EvidenceSource;
+  collectedAt: IsoTime | null;
+  timeUncertaintyMs: number | null;
+  /** Synthetic digest. Nothing in the preview is real evidence or verifiable. */
+  digest: string;
+  verification: "unavailable" | "not_requested";
+  custody: { at: IsoTime; actor: string; action: string; note: string }[];
+  gaps: string[];
+  redaction: string;
+  taskId: string | null;
+  available: boolean;
+}
+
+export interface TimelineEvent {
+  id: string;
+  orgId: string;
+  investigationId: string | null;
+  at: IsoTime | null;
+  uncertaintyMs: number | null;
+  ordering: "observed" | "inferred" | "unknown";
+  source: EvidenceSource;
+  actor: string;
+  summary: string;
+  evidenceId: string | null;
+  relation: "observed" | "corroborated" | "inferred" | "unknown";
+}
+
+export interface Deployment {
+  id: string;
+  orgId: string;
+  projectId: string;
+  environmentId: string;
+  version: string;
+  commit: string;
+  status: "succeeded" | "failed" | "in_progress" | "rolled_back";
+  startedAt: IsoTime;
+  finishedAt: IsoTime | null;
+  triggeredBy: string;
+  changeId: string | null;
+  notes: string;
+  simulated?: boolean;
+}
+
+export interface LogLine {
+  id: string;
+  orgId: string;
+  environmentId: string;
+  at: IsoTime;
+  level: "debug" | "info" | "warn" | "error";
+  service: string;
+  message: string;
+}
+
+export type TimeRange = "1h" | "24h" | "7d";
+export interface MetricPanel {
+  id: string;
+  orgId: string;
+  environmentId: string;
+  title: string;
+  unit: string;
+  state: "ok" | "stale" | "unavailable" | "zero";
+  staleSince?: IsoTime;
+  reason?: string;
+  series: Record<TimeRange, number[]>;
+}
+
+export type PlanId = "free" | "pro" | "teams" | "enterprise";
+export interface Plan {
+  id: PlanId;
+  name: string;
+  samplePrice: string;
+  summary: string;
+  seats: string;
+  features: string[];
+}
+export interface Subscription {
+  orgId: string;
+  planId: PlanId;
+  status: "active" | "trialing" | "past_due";
+  seatsIncluded: number;
+  renewsAt: IsoTime;
+  pendingChange: { planId: PlanId; effectiveAt: IsoTime } | null;
+}
+export interface Entitlement {
+  orgId: string;
+  key: string;
+  label: string;
+  unit: string;
+  limit: number | null;
+  used: number | null;
+  state: "ok" | "near_limit" | "exceeded" | "not_included" | "unknown";
+}
+export interface UsageRecord {
+  orgId: string;
+  period: string;
+  projectId: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  computeMinutes: number;
+  sampleAmount: number;
+}
+export interface InvoiceLine {
+  description: string;
+  quantity: number;
+  unit: string;
+  sampleAmount: number;
+}
+export interface Invoice {
+  id: string;
+  orgId: string;
+  number: string;
+  issuedAt: IsoTime;
+  periodStart: IsoTime;
+  periodEnd: IsoTime;
+  status: "paid" | "open" | "void";
+  lines: InvoiceLine[];
+  paymentMethodId: string | null;
+}
+export interface PaymentMethod {
+  id: string;
+  orgId: string;
+  label: string;
+  last4: string;
+  expires: string;
+  isDefault: boolean;
+}
+
+export interface ApiKey {
+  id: string;
+  orgId: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  createdBy: string;
+  createdAt: IsoTime;
+  expiresAt: IsoTime | null;
+  lastUsedAt: IsoTime | null;
+  status: "active" | "revoked" | "expired";
+}
+
+export interface UserSession {
+  id: string;
+  device: string;
+  client: string;
+  approximateLocation: string;
+  address: string;
+  signedInAt: IsoTime;
+  lastSeenAt: IsoTime;
+  current: boolean;
+  revoked: boolean;
+}
+
+export interface ActivityItem {
+  id: string;
+  orgId: string;
+  at: IsoTime;
+  actor: string;
+  kind: "project" | "task" | "change" | "review" | "test" | "deployment" | "finding" | "member" | "settings";
+  summary: string;
+  /** Path inside the organization, without the organization prefix. */
+  href: string;
+  projectId: string | null;
+}
+
+export interface Profile {
+  userId: string;
+  name: string;
+  displayName: string;
+  email: string;
+  timezone: string;
+  title: string;
+}
+
+/** The whole synthetic world. Plain JSON: it is passed from the server to the preview store. */
+export interface PreviewData {
+  now: IsoTime;
+  currentUserId: string;
+  organizations: Organization[];
+  users: User[];
+  memberships: Membership[];
+  teams: Team[];
+  invitations: Invitation[];
+  integrations: Integration[];
+  projects: Project[];
+  repositories: Repository[];
+  agents: Agent[];
+  tasks: Task[];
+  conversations: Conversation[];
+  changes: Change[];
+  reviews: Review[];
+  testRuns: TestRun[];
+  environments: Environment[];
+  findings: Finding[];
+  investigations: Investigation[];
+  evidence: Evidence[];
+  timeline: TimelineEvent[];
+  deployments: Deployment[];
+  logs: LogLine[];
+  metrics: MetricPanel[];
+  plans: Plan[];
+  subscriptions: Subscription[];
+  entitlements: Entitlement[];
+  usage: UsageRecord[];
+  invoices: Invoice[];
+  paymentMethods: PaymentMethod[];
+  apiKeys: ApiKey[];
+  sessions: UserSession[];
+  activity: ActivityItem[];
+  profile: Profile;
+  /** Organization-layer setting values, per organization (the personal layer is browser storage). */
+  orgSettings: Record<string, Record<string, string | number | boolean | null>>;
+  orgSettingsRevision: Record<string, number>;
+  /** The extreme long-name project, included only with ?state=stress. */
+  stressProject: Project;
+}

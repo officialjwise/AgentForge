@@ -70,12 +70,13 @@ describe("preference store", () => {
 
   it("marks a key as inherited again after reset, and updates subscribers", () => {
     const { result } = renderHook(() => ({ prefs: usePrefs(), overrides: useOverrides() }));
-    expect(result.current.prefs["tables.defaultPageSize"]).toBe(25); // organization layer
-    act(() => setPref("tables.defaultPageSize", 10));
-    expect(result.current.prefs["tables.defaultPageSize"]).toBe(10);
-    expect(result.current.overrides["tables.defaultPageSize"]).toBe(10);
-    act(() => resetPref("tables.defaultPageSize"));
+    // The organization layer differs per organization, so the global store applies none: the default.
+    expect(result.current.prefs["tables.defaultPageSize"]).toBe(DEFAULT_PREFS["tables.defaultPageSize"]);
+    act(() => setPref("tables.defaultPageSize", 25));
     expect(result.current.prefs["tables.defaultPageSize"]).toBe(25);
+    expect(result.current.overrides["tables.defaultPageSize"]).toBe(25);
+    act(() => resetPref("tables.defaultPageSize"));
+    expect(result.current.prefs["tables.defaultPageSize"]).toBe(DEFAULT_PREFS["tables.defaultPageSize"]);
     expect(result.current.overrides["tables.defaultPageSize"]).toBeUndefined();
   });
 

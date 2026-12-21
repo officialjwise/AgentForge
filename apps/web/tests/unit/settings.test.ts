@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { registry } from "@/data/settings";
 import { settingRegistry, type SettingDef } from "@/fixtures/settings";
 import { evaluateChange, resolveEffective, validateRegistry } from "@/lib/settings";
 
@@ -12,7 +11,7 @@ const base = { expectedRevision: 7, currentRevision: 7 };
 
 describe("registry hygiene", () => {
   it("has no problems (unique namespaced keys, valid defaults, units on integers)", () => {
-    expect(validateRegistry(registry)).toEqual([]);
+    expect(validateRegistry(settingRegistry)).toEqual([]);
   });
 
   it("detects duplicate keys, bad defaults and writers on a scope that is not permitted", () => {
@@ -39,7 +38,8 @@ describe("resolveEffective", () => {
   });
 
   it("inherits the organization layer, and a personal override wins over it", () => {
-    const def = byKey("tables.defaultPageSize");
+    // Organization values live in each organization's data now; give the definition one here.
+    const def: SettingDef = { ...byKey("tables.defaultPageSize"), layers: { organization: { value: 25 } } };
     expect(resolveEffective(def, undefined)).toMatchObject({ value: 25, source: "organization", overridden: false });
     const own = resolveEffective(def, 10);
     expect(own).toMatchObject({ value: 10, source: "user", overridden: true, inheritedValue: 25, inheritedFrom: "organization" });

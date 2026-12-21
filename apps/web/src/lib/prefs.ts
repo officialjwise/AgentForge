@@ -1,7 +1,6 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { orgLayer } from "@/data/settings";
 
 /**
  * Personal interface preferences, keyed by the namespaced settings keys of the design (section 2).
@@ -10,7 +9,8 @@ import { orgLayer } from "@/data/settings";
  * only the user's explicit overrides. The effective value is computed from layers:
  * built-in default < organization layer < personal override. That is a stand-in for the product
  * design: once the 3A settings API exists (3D-3), the server is the single source of truth for these
- * keys and this module becomes a cache of effective values. The key names do not change. The store
+ * keys and this module becomes a cache of effective values. The organization layer differs per
+ * organization, so screens that need it (rows per page) combine it with `useOverrides()` themselves. The key names do not change. The store
  * holds nothing but these four UI values, so nothing here is a secret, a policy or a role decision.
  */
 export { PREFS_STORAGE_KEY } from "./prefs-keys";
@@ -92,7 +92,8 @@ export function applyPrefs(prefs: Prefs): void {
 }
 
 const SERVER_OVERRIDES: Overrides = Object.freeze({});
-const SERVER_EFFECTIVE: Prefs = effectivePrefs(SERVER_OVERRIDES, orgLayer);
+const NO_ORG_LAYER: Overrides = Object.freeze({});
+const SERVER_EFFECTIVE: Prefs = effectivePrefs(SERVER_OVERRIDES, NO_ORG_LAYER);
 
 let cachedRaw: string | null | undefined;
 let cachedOverrides: Overrides = SERVER_OVERRIDES;
@@ -109,7 +110,7 @@ function refresh(): void {
   if (raw !== cachedRaw) {
     cachedRaw = raw;
     cachedOverrides = parseOverrides(raw);
-    cachedEffective = effectivePrefs(cachedOverrides, orgLayer);
+    cachedEffective = effectivePrefs(cachedOverrides, NO_ORG_LAYER);
   }
 }
 
@@ -137,7 +138,7 @@ function commit(next: Overrides): void {
     // Storage may be unavailable (private mode). The change still applies for this page load.
     cachedRaw = undefined;
     cachedOverrides = next;
-    cachedEffective = effectivePrefs(next, orgLayer);
+    cachedEffective = effectivePrefs(next, NO_ORG_LAYER);
   }
   applyPrefs(cachedEffective);
   listeners.forEach((listener) => listener());

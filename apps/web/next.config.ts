@@ -3,6 +3,19 @@ import type { NextConfig } from "next";
 const isDev = process.env.NODE_ENV !== "production";
 
 /**
+ * Full-workspace fixture preview (development only). Preview routes live in files named
+ * `*.preview.tsx` and are compiled ONLY when this flag is on: `next dev`, or a build made with
+ * AF_WEB_FIXTURE_PREVIEW=1 for the local e2e suite and gallery. Every other build, which is what an
+ * integrated or production deployment uses, contains no preview route, no fixture module and no
+ * preview control at all: the files are not part of the build, so no URL or `?as=` / `?state=`
+ * parameter can reach them. The flag is inlined at build time; it cannot be switched on at runtime.
+ */
+const fixturePreview = isDev || process.env.AF_WEB_FIXTURE_PREVIEW === "1";
+if (fixturePreview && !isDev && (process.env.VERCEL || process.env.AF_WEB_INTEGRATED === "1")) {
+  throw new Error("The fixture preview cannot be built for a deployment (VERCEL or AF_WEB_INTEGRATED is set).");
+}
+
+/**
  * The customer workspace is an authenticated product surface that is never indexed. Until the 3D-4
  * integration there is no backend: the CSP allows no connection beyond this origin, so any accidental
  * call to another host is blocked and the e2e suite fails on it. Scripts use 'self' plus
@@ -41,6 +54,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Separate output folders keep a test build from overwriting a running dev server's output.
+  distDir: process.env.AF_WEB_DIST_DIR || ".next",
+  pageExtensions: fixturePreview ? ["preview.tsx", "tsx", "ts"] : ["tsx", "ts"],
+  env: { AF_WEB_FIXTURE_PREVIEW: fixturePreview ? "1" : "0" },
   poweredByHeader: false,
   transpilePackages: ["@agentforge/ui"],
   // Guidance for this app lives in apps/web/CLAUDE.md; do not auto-generate AGENTS.md.
