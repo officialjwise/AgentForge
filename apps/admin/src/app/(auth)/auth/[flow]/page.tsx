@@ -13,7 +13,11 @@ function isFlow(v: string): v is FlowId {
   return (FLOWS as readonly string[]).includes(v);
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ flow: string }> }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ flow: string }>;
+}): Promise<Metadata> {
   const { flow } = await params;
   return { title: isFlow(flow) ? FLOW_META[flow].title : "Not found" };
 }

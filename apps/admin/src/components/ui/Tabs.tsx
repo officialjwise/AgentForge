@@ -12,7 +12,19 @@ export interface TabSpec<T extends string> {
  * Tabs with the ARIA tabs pattern: arrow keys, Home and End move between tabs and activate them.
  * Panels are rendered by the caller with TabPanel.
  */
-export function Tabs<T extends string>({ tabs, value, onChange, label, idBase }: { tabs: readonly TabSpec<T>[]; value: T; onChange: (next: T) => void; label: string; idBase?: string }) {
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  label,
+  idBase,
+}: {
+  tabs: readonly TabSpec<T>[];
+  value: T;
+  onChange: (next: T) => void;
+  label: string;
+  idBase?: string;
+}) {
   const auto = useId();
   const base = idBase ?? auto;
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -54,10 +66,26 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, idBase }:
   );
 }
 
-export function TabPanel({ idBase, id, value, children }: { idBase: string; id: string; value: string; children: ReactNode }) {
+export function TabPanel({
+  idBase,
+  id,
+  value,
+  children,
+}: {
+  idBase: string;
+  id: string;
+  value: string;
+  children: ReactNode;
+}) {
   if (id !== value) return null;
   return (
-    <div role="tabpanel" id={`${idBase}-panel-${id}`} aria-labelledby={`${idBase}-tab-${id}`} tabIndex={0} className="tab-panel">
+    <div
+      role="tabpanel"
+      id={`${idBase}-panel-${id}`}
+      aria-labelledby={`${idBase}-tab-${id}`}
+      tabIndex={0}
+      className="tab-panel"
+    >
       {children}
     </div>
   );

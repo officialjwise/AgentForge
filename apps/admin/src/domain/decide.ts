@@ -47,7 +47,8 @@ export const CODE_TEXT: Record<DecisionCode, string> = {
   self_approval_prohibited: "You cannot approve your own proposal (class D)",
   self_grant_prohibited: "You cannot grant or widen your own authority (class D)",
   action_prohibited: "Prohibited in every configuration (class D)",
-  independent_approver_unavailable: "No genuinely independent approver is available (class C never falls back to self-approval)",
+  independent_approver_unavailable:
+    "No genuinely independent approver is available (class C never falls back to self-approval)",
   single_operator_cooling_off: "Single-operator mode: cooling-off period applies",
   role_conflict: "The role combination is not allowed",
   principal_inactive: "The principal is not active",
@@ -68,7 +69,12 @@ export function rolesText(roles: readonly RoleId[]): string {
   return roles.map((r) => ROLES[r].label).join(", ") || "no role";
 }
 
-const ok = (row?: number): Decision => ({ ok: true, code: "allowed", message: "Allowed by the matrix (simulated).", row });
+const ok = (row?: number): Decision => ({
+  ok: true,
+  code: "allowed",
+  message: "Allowed by the matrix (simulated).",
+  row,
+});
 
 function deny(code: DecisionCode, message: string, row?: number): Decision {
   return { ok: false, code, message, row };
@@ -93,9 +99,14 @@ function initiatingVerb(cls: string): Verb[] {
 /** Decision for initiating an action on a row: execute (A), change (routine) or propose (B, C). */
 export function decideInitiate(principal: Principal, row: number): Decision {
   const m = matrixRow(row);
-  if (principal.status !== "active") return deny("principal_inactive", "Only an active staff principal can act.", row);
+  if (principal.status !== "active")
+    return deny("principal_inactive", "Only an active staff principal can act.", row);
   if (m.cls === "D" || m.cls === "D to read") {
-    return deny("action_prohibited", `Row ${row}, "${m.action}", is class D: refused in every configuration, for every role.`, row);
+    return deny(
+      "action_prohibited",
+      `Row ${row}, "${m.action}", is class D: refused in every configuration, for every role.`,
+      row,
+    );
   }
   const held = verbsFor(principal.roles, row);
   const needed = initiatingVerb(m.cls);
@@ -103,7 +114,16 @@ export function decideInitiate(principal: Principal, row: number): Decision {
   const holders = Object.entries(m.cells)
     .filter(([, cell]) => needed.some((v) => verbsOf(cell).has(v)))
     .map(([role]) => ROLES[role as RoleId].label);
-  const verbWord = m.cls === "A" ? (row === 14 ? "rotate" : "execute") : m.cls === "routine" ? "change" : m.cls === "consent" ? "use with consent" : "propose";
+  const verbWord =
+    m.cls === "A"
+      ? row === 14
+        ? "rotate"
+        : "execute"
+      : m.cls === "routine"
+        ? "change"
+        : m.cls === "consent"
+          ? "use with consent"
+          : "propose";
   return deny(
     "role_not_permitted",
     `Row ${row}, "${m.action}": ${rolesText(principal.roles)} cannot ${verbWord} this. ${holders.length ? `Held by: ${holders.join(", ")}.` : "No role holds it."}`,
@@ -113,12 +133,21 @@ export function decideInitiate(principal: Principal, row: number): Decision {
 
 /** Decision for approving another person's proposal. */
 export function decideApprove(principal: Principal, approval: Approval): Decision {
-  if (principal.status !== "active") return deny("principal_inactive", "Only an active staff principal can approve.", approval.row);
+  if (principal.status !== "active")
+    return deny("principal_inactive", "Only an active staff principal can approve.", approval.row);
   if (approval.proposerId === principal.id) {
-    return deny("self_approval_prohibited", "Matrix row 9 (class D): nobody approves their own proposal, in any mode.", 9);
+    return deny(
+      "self_approval_prohibited",
+      "Matrix row 9 (class D): nobody approves their own proposal, in any mode.",
+      9,
+    );
   }
   if (approval.kind === "role_grant" && approval.ref?.principalId === principal.id) {
-    return deny("self_grant_prohibited", "Matrix row 9 (class D): nobody approves a grant to themselves.", 9);
+    return deny(
+      "self_grant_prohibited",
+      "Matrix row 9 (class D): nobody approves a grant to themselves.",
+      9,
+    );
   }
   if (!verbsFor(principal.roles, approval.row).has("A")) {
     const m = matrixRow(approval.row);
@@ -135,8 +164,14 @@ export function decideApprove(principal: Principal, approval: Approval): Decisio
 }
 
 /** Staff who could approve a proposal on this row, excluding the proposer. */
-export function eligibleApprovers(row: number, proposerId: string, staff: readonly Principal[]): Principal[] {
-  return staff.filter((p) => p.id !== proposerId && p.status === "active" && verbsFor(p.roles, row).has("A"));
+export function eligibleApprovers(
+  row: number,
+  proposerId: string,
+  staff: readonly Principal[],
+): Principal[] {
+  return staff.filter(
+    (p) => p.id !== proposerId && p.status === "active" && verbsFor(p.roles, row).has("A"),
+  );
 }
 
 export type ApproverPool = "dual" | "single_operator";
@@ -183,13 +218,29 @@ export function initialProposalState(
 
 /** Validates a grant at proposal time: no self-grant, role-pair constraints, inactive targets. */
 export function decideGrant(proposer: Principal, target: Principal, role: RoleId): Decision {
-  if (target.id === proposer.id) return deny("self_grant_prohibited", "Matrix row 9 (class D): nobody grants a role to themselves.", 9);
-  if (target.roles.includes(role)) return deny("invalid_value", `${target.name} already holds ${ROLES[role].label}.`);
-  if (target.status === "suspended") return deny("principal_inactive", `${target.name} is suspended; a grant cannot be proposed.`);
-  if (target.roles.includes("platform_auditor") || (role === "platform_auditor" && target.roles.length > 0)) {
-    return deny("role_conflict", "The Platform Auditor excludes every mutating role (never waived).");
+  if (target.id === proposer.id)
+    return deny(
+      "self_grant_prohibited",
+      "Matrix row 9 (class D): nobody grants a role to themselves.",
+      9,
+    );
+  if (target.roles.includes(role))
+    return deny("invalid_value", `${target.name} already holds ${ROLES[role].label}.`);
+  if (target.status === "suspended")
+    return deny("principal_inactive", `${target.name} is suspended; a grant cannot be proposed.`);
+  if (
+    target.roles.includes("platform_auditor") ||
+    (role === "platform_auditor" && target.roles.length > 0)
+  ) {
+    return deny(
+      "role_conflict",
+      "The Platform Auditor excludes every mutating role (never waived).",
+    );
   }
-  if ((role === "finance_admin" && target.roles.includes("super_admin")) || (role === "super_admin" && target.roles.includes("finance_admin"))) {
+  if (
+    (role === "finance_admin" && target.roles.includes("super_admin")) ||
+    (role === "super_admin" && target.roles.includes("finance_admin"))
+  ) {
     return deny(
       "role_conflict",
       "Finance Administrator and Super Administrator are not held together. The only exception is a declared bootstrap role set, recorded for review.",
@@ -206,7 +257,8 @@ export function grantRow(role: RoleId): 7 | 8 {
 export function reasonError(reason: string): string | undefined {
   const t = reason.trim();
   if (t.length === 0) return "Enter a reason. It is recorded in the audit trail.";
-  if (t.length < 12) return "Give a reason of at least 12 characters so a reviewer can understand it.";
+  if (t.length < 12)
+    return "Give a reason of at least 12 characters so a reviewer can understand it.";
   if (t.length > 500) return "Keep the reason under 500 characters.";
   return undefined;
 }

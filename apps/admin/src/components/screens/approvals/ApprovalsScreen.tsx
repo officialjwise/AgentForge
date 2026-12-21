@@ -26,7 +26,9 @@ function filterBy(s: PreviewState, view: View): Approval[] {
   const list = [...s.approvals].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   switch (view) {
     case "awaiting":
-      return list.filter((a) => a.state === "proposed" && a.proposerId !== me.id && decideApprove(me, a).ok);
+      return list.filter(
+        (a) => a.state === "proposed" && a.proposerId !== me.id && decideApprove(me, a).ok,
+      );
     case "mine":
       return list.filter((a) => a.proposerId === me.id);
     case "open":
@@ -53,8 +55,12 @@ export function ApprovalsScreen() {
       sort: (a) => a.title,
       cell: (a) => (
         <span className="block">
-          <Link href={`/approvals/${a.id}`} className="font-medium">{a.title}</Link>
-          <span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}><span className="mono">{a.id}</span> · <RowRef row={a.row} /></span>
+          <Link href={`/approvals/${a.id}`} className="font-medium">
+            {a.title}
+          </Link>
+          <span className="block subtle" style={{ fontSize: "var(--af-text-xs)" }}>
+            <span className="mono">{a.id}</span> · <RowRef row={a.row} />
+          </span>
         </span>
       ),
     },
@@ -70,11 +76,43 @@ export function ApprovalsScreen() {
         </span>
       ),
     },
-    { id: "target", header: "Target", sort: (a) => a.target.label, cell: (a) => <span className="truncate" title={a.target.label} style={{ maxWidth: "14rem" }}>{a.target.label}</span> },
-    { id: "proposer", header: "Proposer", sort: (a) => staffName(s, a.proposerId), nowrap: true, cell: (a) => staffName(s, a.proposerId) },
-    { id: "approver", header: "Approver", nowrap: true, defaultHidden: true, cell: (a) => (a.approverId ? staffName(s, a.approverId) : <span className="subtle">—</span>) },
-    { id: "created", header: "Created", sort: (a) => a.createdAt, nowrap: true, cell: (a) => <span className="mono subtle">{formatUtc(a.createdAt)}</span> },
-    { id: "state", header: "State", sort: (a) => a.state, cell: (a) => <StateBadge state={a.state} /> },
+    {
+      id: "target",
+      header: "Target",
+      sort: (a) => a.target.label,
+      cell: (a) => (
+        <span className="truncate" title={a.target.label} style={{ maxWidth: "14rem" }}>
+          {a.target.label}
+        </span>
+      ),
+    },
+    {
+      id: "proposer",
+      header: "Proposer",
+      sort: (a) => staffName(s, a.proposerId),
+      nowrap: true,
+      cell: (a) => staffName(s, a.proposerId),
+    },
+    {
+      id: "approver",
+      header: "Approver",
+      nowrap: true,
+      defaultHidden: true,
+      cell: (a) => (a.approverId ? staffName(s, a.approverId) : <span className="subtle">—</span>),
+    },
+    {
+      id: "created",
+      header: "Created",
+      sort: (a) => a.createdAt,
+      nowrap: true,
+      cell: (a) => <span className="mono subtle">{formatUtc(a.createdAt)}</span>,
+    },
+    {
+      id: "state",
+      header: "State",
+      sort: (a) => a.state,
+      cell: (a) => <StateBadge state={a.state} />,
+    },
   ];
   return (
     <div className="stack">
@@ -84,16 +122,32 @@ export function ApprovalsScreen() {
         lede="Class B needs a second person; class C needs a genuinely independent one and never falls back to self-approval. Nobody approves their own proposal."
       />
       <Panel aria-labelledby="apr-list" className="panel-flush">
-        <h2 id="apr-list" className="af-sr-only">Approval requests</h2>
+        <h2 id="apr-list" className="af-sr-only">
+          Approval requests
+        </h2>
         <Tabs
           idBase="apr"
           label="Approval views"
-          tabs={VIEWS.map((v) => ({ id: v.value, label: v.label, count: filterBy(s, v.value).length }))}
+          tabs={VIEWS.map((v) => ({
+            id: v.value,
+            label: v.label,
+            count: filterBy(s, v.value).length,
+          }))}
           value={view}
           onChange={(v) => router.replace(`/approvals?view=${v}`, { scroll: false })}
         />
         <TabPanel idBase="apr" id={view} value={view}>
-          {auditorOnly ? <p className="subtle" style={{ padding: "0.625rem var(--af-panel-padding) 0", fontSize: "var(--af-text-xs)" }}>Read-only: the Platform Auditor reviews approvals and cannot decide them.</p> : null}
+          {auditorOnly ? (
+            <p
+              className="subtle"
+              style={{
+                padding: "0.625rem var(--af-panel-padding) 0",
+                fontSize: "var(--af-text-xs)",
+              }}
+            >
+              Read-only: the Platform Auditor reviews approvals and cannot decide them.
+            </p>
+          ) : null}
           <DataGrid
             key={view}
             caption="Approval requests"
@@ -103,13 +157,44 @@ export function ApprovalsScreen() {
             searchText={(a) => `${a.id} ${a.title} ${a.target.label} ${staffName(s, a.proposerId)}`}
             searchPlaceholder="Search ID, title or target"
             filters={[
-              { id: "cls", label: "Class", options: [{ value: "B", label: "Class B" }, { value: "C", label: "Class C" }], test: (a, v) => a.cls === v },
-              { id: "state", label: "State", options: Array.from(new Set(rows.map((a) => a.state))).map((st) => ({ value: st, label: st.replace(/_/g, " ") })), test: (a, v) => a.state === v },
+              {
+                id: "cls",
+                label: "Class",
+                options: [
+                  { value: "B", label: "Class B" },
+                  { value: "C", label: "Class C" },
+                ],
+                test: (a, v) => a.cls === v,
+              },
+              {
+                id: "state",
+                label: "State",
+                options: Array.from(new Set(rows.map((a) => a.state))).map((st) => ({
+                  value: st,
+                  label: st.replace(/_/g, " "),
+                })),
+                test: (a, v) => a.state === v,
+              },
             ]}
-            rowActions={(a) => [{ label: a.proposerId !== me.id && a.state === "proposed" && decideApprove(me, a).ok ? "Review and decide" : "Open", href: `/approvals/${a.id}` }]}
+            rowActions={(a) => [
+              {
+                label:
+                  a.proposerId !== me.id && a.state === "proposed" && decideApprove(me, a).ok
+                    ? "Review and decide"
+                    : "Open",
+                href: `/approvals/${a.id}`,
+              },
+            ]}
             rowTone={(a) => (a.cls === "C" && OPEN.includes(a.state) ? "danger" : undefined)}
             stateLabel="approvals"
-            empty={view === "awaiting" ? { title: "Nothing awaits your decision", body: "No proposal is waiting for a decision you are eligible to make." } : { title: "Nothing in this view", body: "No approval matches." }}
+            empty={
+              view === "awaiting"
+                ? {
+                    title: "Nothing awaits your decision",
+                    body: "No proposal is waiting for a decision you are eligible to make.",
+                  }
+                : { title: "Nothing in this view", body: "No approval matches." }
+            }
           />
         </TabPanel>
       </Panel>

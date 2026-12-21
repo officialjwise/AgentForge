@@ -1,6 +1,14 @@
 "use client";
 
-import { cloneElement, useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react";
+import {
+  cloneElement,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
 
 type Side = "right" | "bottom" | "top";
 
@@ -50,10 +58,24 @@ export function Tooltip({
 
   if (disabled) return children;
   return (
-    <span ref={anchor} className="tooltip-anchor" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+    <span
+      ref={anchor}
+      className="tooltip-anchor"
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+    >
       {describe ? cloneElement(children, { "aria-describedby": id }) : children}
       {pos ? (
-        <span id={id} role="tooltip" className="tooltip" data-side={side} style={{ top: pos.top, left: pos.left }} aria-hidden={describe ? undefined : true}>
+        <span
+          id={id}
+          role="tooltip"
+          className="tooltip"
+          data-side={side}
+          style={{ top: pos.top, left: pos.left }}
+          aria-hidden={describe ? undefined : true}
+        >
           {label}
         </span>
       ) : describe ? (

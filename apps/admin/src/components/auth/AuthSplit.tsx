@@ -3,10 +3,22 @@ import type { ReactNode } from "react";
 import { Mark } from "../shell/Logo";
 
 const POINTS = [
-  { icon: ShieldCheck, text: "A separate staff identity realm, token audience and session cookie. Customer accounts never work here." },
-  { icon: Fingerprint, text: "Phishing-resistant MFA for every staff role, and step-up before every sensitive action." },
-  { icon: KeyRound, text: "No standing access to tenant content, evidence or secrets, for any role." },
-  { icon: FileClock, text: "Every decision, allowed or denied, is appended to a hash-chained audit trail." },
+  {
+    icon: ShieldCheck,
+    text: "A separate staff identity realm, token audience and session cookie. Customer accounts never work here.",
+  },
+  {
+    icon: Fingerprint,
+    text: "Phishing-resistant MFA for every staff role, and step-up before every sensitive action.",
+  },
+  {
+    icon: KeyRound,
+    text: "No standing access to tenant content, evidence or secrets, for any role.",
+  },
+  {
+    icon: FileClock,
+    text: "Every decision, allowed or denied, is appended to a hash-chained audit trail.",
+  },
 ];
 
 /**
@@ -16,7 +28,9 @@ const POINTS = [
 export function AuthSplit({ children, band }: { children: ReactNode; band: ReactNode }) {
   return (
     <>
-      <div className="env-band" role="note">{band}</div>
+      <div className="env-band" role="note">
+        {band}
+      </div>
       <div className="auth-split">
         <aside className="auth-aside" aria-label="About the staff console">
           <div className="auth-brand">
@@ -28,7 +42,10 @@ export function AuthSplit({ children, band }: { children: ReactNode; band: React
           </div>
           <div className="auth-claim">
             <h2>Platform administration, governed by default.</h2>
-            <p>Approvals, configuration, operations and audit for AgentForge staff, under the platform permission matrix.</p>
+            <p>
+              Approvals, configuration, operations and audit for AgentForge staff, under the
+              platform permission matrix.
+            </p>
           </div>
           <ul className="auth-points">
             {POINTS.map(({ icon: Icon, text }) => (

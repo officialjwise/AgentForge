@@ -16,16 +16,32 @@ import { ReadinessList, readiness } from "./readiness";
 const OUTSIDE: Decision = {
   ok: false,
   code: "protected_control",
-  message: "Bootstrap and recovery are ceremonies outside the console (row 51, sections 7 and 8 of the record). No console session can start, approve, shorten or skip them.",
+  message:
+    "Bootstrap and recovery are ceremonies outside the console (row 51, sections 7 and 8 of the record). No console session can start, approve, shorten or skip them.",
   row: 51,
 };
 
 const PROCEDURE = [
-  { title: "Initiate from the external trust anchor", body: "The anchor is held outside the application and outside the cloud account it recovers. Its custody is an owner decision and is never recorded here." },
-  { title: "Waiting period with notification", body: "Every active owner and the out-of-band channel are notified at once. The duration is an owner decision (OD-18) with no built-in value." },
-  { title: "Cancellation window", body: "Any active owner can cancel during the wait. A cancelled recovery leaves the existing grants untouched." },
-  { title: "Completion", body: "A new owner grant is issued with phishing-resistant MFA; the lost authenticators are revoked. There is no master credential at any step." },
-  { title: "Retrospective review", body: "The recovery, its reason and every notice are reviewed and appended to the audit trail." },
+  {
+    title: "Initiate from the external trust anchor",
+    body: "The anchor is held outside the application and outside the cloud account it recovers. Its custody is an owner decision and is never recorded here.",
+  },
+  {
+    title: "Waiting period with notification",
+    body: "Every active owner and the out-of-band channel are notified at once. The duration is an owner decision (OD-18) with no built-in value.",
+  },
+  {
+    title: "Cancellation window",
+    body: "Any active owner can cancel during the wait. A cancelled recovery leaves the existing grants untouched.",
+  },
+  {
+    title: "Completion",
+    body: "A new owner grant is issued with phishing-resistant MFA; the lost authenticators are revoked. There is no master credential at any step.",
+  },
+  {
+    title: "Retrospective review",
+    body: "The recovery, its reason and every notice are reviewed and appended to the audit trail.",
+  },
 ];
 
 export function RecoveryScreen() {
@@ -43,7 +59,17 @@ export function RecoveryScreen() {
         title="Bootstrap and recovery"
         lede="The first owner is created once. Recovery runs outside the console, from a trust anchor held outside the application and its cloud account."
         actions={
-          <GuardedButton decision={OUTSIDE} attempt={() => actions.attempt("Start governed recovery from the console", 51, "platform owner recovery")} onAllowed={() => undefined}>
+          <GuardedButton
+            decision={OUTSIDE}
+            attempt={() =>
+              actions.attempt(
+                "Start governed recovery from the console",
+                51,
+                "platform owner recovery",
+              )
+            }
+            onAllowed={() => undefined}
+          >
             <Play size={14} aria-hidden="true" /> Start recovery
           </GuardedButton>
         }
@@ -53,15 +79,35 @@ export function RecoveryScreen() {
       <div className="split">
         <div className="stack">
           <Panel aria-labelledby="rc-ready">
-            <PanelHeader id="rc-ready" title="Activation readiness" description={open ? `${open} of ${checks.length} items open: not ready for production activation.` : "All items ready."} />
+            <PanelHeader
+              id="rc-ready"
+              title="Activation readiness"
+              description={
+                open
+                  ? `${open} of ${checks.length} items open: not ready for production activation.`
+                  : "All items ready."
+              }
+            />
             <ReadinessList checks={checks} />
           </Panel>
           <Panel aria-labelledby="rc-proc">
-            <PanelHeader id="rc-proc" title="Governed recovery" description="The procedure 3C implements. Not rehearsed: the capability does not exist yet." actions={<span className="chip-list"><ClassChip cls="ceremony" /><RowRef row={51} /></span>} />
+            <PanelHeader
+              id="rc-proc"
+              title="Governed recovery"
+              description="The procedure 3C implements. Not rehearsed: the capability does not exist yet."
+              actions={
+                <span className="chip-list">
+                  <ClassChip cls="ceremony" />
+                  <RowRef row={51} />
+                </span>
+              }
+            />
             <ol className="procedure">
               {PROCEDURE.map((p, i) => (
                 <li key={p.title}>
-                  <span className="procedure-n" aria-hidden="true">{i + 1}</span>
+                  <span className="procedure-n" aria-hidden="true">
+                    {i + 1}
+                  </span>
                   <span>
                     <span className="row-title block">{p.title}</span>
                     <span className="row-sub block">{p.body}</span>
@@ -74,12 +120,20 @@ export function RecoveryScreen() {
 
         <div className="stack">
           <Panel aria-labelledby="rc-boot">
-            <PanelHeader id="rc-boot" title="Bootstrap ceremony" description="One-time; the token cannot be redeemed twice." />
+            <PanelHeader
+              id="rc-boot"
+              title="Bootstrap ceremony"
+              description="One-time; the token cannot be redeemed twice."
+            />
             <PanelBody>
               {boot ? (
                 <dl className="kv kv-tight">
                   <dt>Record</dt>
-                  <dd><Link href={`/audit/${boot.id}`} className="mono">{boot.id}</Link></dd>
+                  <dd>
+                    <Link href={`/audit/${boot.id}`} className="mono">
+                      {boot.id}
+                    </Link>
+                  </dd>
                   <dt>Redeemed</dt>
                   <dd className="mono">{formatUtc(boot.at)}</dd>
                   <dt>Principal</dt>
@@ -87,24 +141,34 @@ export function RecoveryScreen() {
                   <dt>Granted</dt>
                   <dd>{boot.target}</dd>
                   <dt>Correlation</dt>
-                  <dd><CopyValue value={boot.correlationId} /></dd>
+                  <dd>
+                    <CopyValue value={boot.correlationId} />
+                  </dd>
                 </dl>
               ) : (
                 <p className="muted">No bootstrap record.</p>
               )}
               <p className="subtle" style={{ marginTop: "0.75rem", fontSize: "var(--af-text-xs)" }}>
-                <Link href="/auth/bootstrap" className="inline-link">Walk through the ceremony screen <ArrowUpRight size={13} aria-hidden="true" /></Link>
+                <Link href="/auth/bootstrap" className="inline-link">
+                  Walk through the ceremony screen <ArrowUpRight size={13} aria-hidden="true" />
+                </Link>
               </p>
             </PanelBody>
           </Panel>
           <Panel aria-labelledby="rc-own">
-            <PanelHeader id="rc-own" title="Owner grants" description={`${owners.filter((p) => p.status === "active").length} active`} />
+            <PanelHeader
+              id="rc-own"
+              title="Owner grants"
+              description={`${owners.filter((p) => p.status === "active").length} active`}
+            />
             <ul className="row-list">
               {owners.map((p) => (
                 <li key={p.id} className="row-link">
                   <span className="row-main">
                     <span className="row-title block">{p.name}</span>
-                    <span className="row-sub block mono">{p.id} · origin {p.origin}</span>
+                    <span className="row-sub block mono">
+                      {p.id} · origin {p.origin}
+                    </span>
                   </span>
                   <span className="chip">{p.authenticator}</span>
                 </li>
@@ -112,7 +176,11 @@ export function RecoveryScreen() {
             </ul>
           </Panel>
           <Panel aria-labelledby="rc-od">
-            <PanelHeader id="rc-od" title="Open owner decisions" description="No value is built in; the console shows the gap rather than a default." />
+            <PanelHeader
+              id="rc-od"
+              title="Open owner decisions"
+              description="No value is built in; the console shows the gap rather than a default."
+            />
             <ul className="row-list">
               {decisions.map((c) => (
                 <li key={c.key}>

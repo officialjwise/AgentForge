@@ -21,7 +21,15 @@ export function orgName(s: PreviewState, id: string | null | undefined): string 
 }
 
 /** The prioritized action queue for the selected persona: one list, most urgent first. */
-export function QueuePanel({ s, title = "Needs your attention", limit = 8 }: { s: PreviewState; title?: string; limit?: number }) {
+export function QueuePanel({
+  s,
+  title = "Needs your attention",
+  limit = 8,
+}: {
+  s: PreviewState;
+  title?: string;
+  limit?: number;
+}) {
   const items = actionQueue(s);
   const shown = items.slice(0, limit);
   return (
@@ -32,9 +40,17 @@ export function QueuePanel({ s, title = "Needs your attention", limit = 8 }: { s
         description={`${items.length} item${items.length === 1 ? "" : "s"}, most urgent first: independent approvals, then second approvals, then reviews.`}
         actions={items.length > limit ? <Link href="/approvals">View all</Link> : undefined}
       />
-      <StateGate label="the action queue" emptyTitle="Nothing needs you right now" emptyBody="No approval, consent request or incident is waiting on this persona.">
+      <StateGate
+        label="the action queue"
+        emptyTitle="Nothing needs you right now"
+        emptyBody="No approval, consent request or incident is waiting on this persona."
+      >
         {shown.length === 0 ? (
-          <EmptyState icon={<CheckCircle2 size={20} />} title="Nothing needs you right now" headingLevel={3}>
+          <EmptyState
+            icon={<CheckCircle2 size={20} />}
+            title="Nothing needs you right now"
+            headingLevel={3}
+          >
             No approval, consent request or incident is waiting on this persona.
           </EmptyState>
         ) : (
@@ -64,23 +80,43 @@ export function QueuePanel({ s, title = "Needs your attention", limit = 8 }: { s
 export function visibleAudit(s: PreviewState): AuditEntry[] {
   const scope = auditScope(s);
   const me = actorOf(s);
-  return s.audit.filter((e) => scope === "all" || e.actorId === me.id).sort((a, b) => b.seq - a.seq);
+  return s.audit
+    .filter((e) => scope === "all" || e.actorId === me.id)
+    .sort((a, b) => b.seq - a.seq);
 }
 
-export function RecentAudit({ s, limit = 6, title = "Recent audited changes", filter }: { s: PreviewState; limit?: number; title?: string; filter?: (e: AuditEntry) => boolean }) {
+export function RecentAudit({
+  s,
+  limit = 6,
+  title = "Recent audited changes",
+  filter,
+}: {
+  s: PreviewState;
+  limit?: number;
+  title?: string;
+  filter?: (e: AuditEntry) => boolean;
+}) {
   const scope = auditScope(s);
-  const entries = visibleAudit(s).filter(filter ?? (() => true)).slice(0, limit);
+  const entries = visibleAudit(s)
+    .filter(filter ?? (() => true))
+    .slice(0, limit);
   const headingId = `recent-audit-${useId().replace(/:/g, "")}`;
   return (
     <Panel aria-labelledby={headingId}>
       <PanelHeader
         id={headingId}
         title={title}
-        description={scope === "all" ? "Every administration decision, allowed or denied." : "Your own records only (matrix row 49: own)."}
+        description={
+          scope === "all"
+            ? "Every administration decision, allowed or denied."
+            : "Your own records only (matrix row 49: own)."
+        }
         actions={<Link href="/audit">Audit trail</Link>}
       />
       {entries.length === 0 ? (
-        <EmptyState title="No records yet" headingLevel={3}>Actions you take appear here.</EmptyState>
+        <EmptyState title="No records yet" headingLevel={3}>
+          Actions you take appear here.
+        </EmptyState>
       ) : (
         <ul className="row-list" aria-label={title}>
           {entries.map((e) => (

@@ -1,6 +1,13 @@
 "use client";
 
-import { CircleSlash, CloudOff, FlaskConical, Lock, RefreshCw, type LucideIcon } from "lucide-react";
+import {
+  CircleSlash,
+  CloudOff,
+  FlaskConical,
+  Lock,
+  RefreshCw,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
@@ -19,7 +26,9 @@ export function ClassChip({ cls }: { cls: string }) {
   const key = short.length === 1 ? short : short === "B/C" ? "B" : undefined;
   return (
     <span className="class-chip" data-cls={key} title={CLASS_LABEL[cls] ?? cls}>
-      {short === "routine" || short === "read" || short === "consent" || short === "ceremony" ? short : `Class ${short}`}
+      {short === "routine" || short === "read" || short === "consent" || short === "ceremony"
+        ? short
+        : `Class ${short}`}
       <span className="af-sr-only"> {CLASS_LABEL[cls] ?? cls}</span>
     </span>
   );
@@ -126,8 +135,8 @@ export function ServiceNotice({ panelId, children }: { panelId: PanelId; childre
     <p className="notice-line" role="note">
       <FlaskConical size={14} aria-hidden="true" />
       <span>
-        <strong>Synthetic preview data.</strong> {p.service} ({p.owningPhase}) is not built: no value here is measured and no action
-        reaches a system.{children ? <> {children}</> : null}
+        <strong>Synthetic preview data.</strong> {p.service} ({p.owningPhase}) is not built: no
+        value here is measured and no action reaches a system.{children ? <> {children}</> : null}
       </span>
     </p>
   );
@@ -159,7 +168,13 @@ export function StateGate({
   const state = useDataState();
   if (state === "loading") {
     return (
-      <div role="status" aria-busy="true" aria-label={`Loading ${label}`} className="stack" style={{ padding: "var(--af-panel-padding)", gap: "0.75rem" }}>
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label={`Loading ${label}`}
+        className="stack"
+        style={{ padding: "var(--af-panel-padding)", gap: "0.75rem" }}
+      >
         <Skeleton width="40%" height={14} />
         <Skeleton width="92%" height={12} />
         <Skeleton width="86%" height={12} />
@@ -167,24 +182,50 @@ export function StateGate({
       </div>
     );
   }
-  if (state === "empty") return <EmptyState icon={<CircleSlash size={20} />} title={emptyTitle} headingLevel={3}>{emptyBody}</EmptyState>;
+  if (state === "empty")
+    return (
+      <EmptyState icon={<CircleSlash size={20} />} title={emptyTitle} headingLevel={3}>
+        {emptyBody}
+      </EmptyState>
+    );
   if (state === "error") {
     return (
       <div style={{ padding: "var(--af-panel-padding)" }}>
-        <Alert tone="danger" title={`Could not load ${label}`} actions={<Link href="?" className="af-btn" data-variant="secondary" data-size="sm"><RefreshCw size={14} aria-hidden="true" /> Retry</Link>}>
-          Simulated error <span className="mono">ADMIN_UPSTREAM_UNAVAILABLE</span> with correlation ID <span className="mono">cor-0e41a9</span>. Nothing is retried automatically.
+        <Alert
+          tone="danger"
+          title={`Could not load ${label}`}
+          actions={
+            <Link href="?" className="af-btn" data-variant="secondary" data-size="sm">
+              <RefreshCw size={14} aria-hidden="true" /> Retry
+            </Link>
+          }
+        >
+          Simulated error <span className="mono">ADMIN_UPSTREAM_UNAVAILABLE</span> with correlation
+          ID <span className="mono">cor-0e41a9</span>. Nothing is retried automatically.
         </Alert>
       </div>
     );
   }
   if (state === "unavailable") {
-    return <EmptyState icon={<CloudOff size={20} />} title={`${label}: not yet available`} headingLevel={3}>The operator port for this panel is not merged. The integrated console shows this state, with no data, until it is.</EmptyState>;
+    return (
+      <EmptyState
+        icon={<CloudOff size={20} />}
+        title={`${label}: not yet available`}
+        headingLevel={3}
+      >
+        The operator port for this panel is not merged. The integrated console shows this state,
+        with no data, until it is.
+      </EmptyState>
+    );
   }
   if (state === "stale") {
     return (
       <>
         <div style={{ padding: "var(--af-space-3) var(--af-panel-padding) 0" }}>
-          <Alert tone="warning" title="Stale data">The last successful refresh was over an hour before the snapshot. Values may have changed; decisions need a fresh read.</Alert>
+          <Alert tone="warning" title="Stale data">
+            The last successful refresh was over an hour before the snapshot. Values may have
+            changed; decisions need a fresh read.
+          </Alert>
         </div>
         {children}
       </>
@@ -196,11 +237,21 @@ export function StateGate({
 /** Shows the result of a simulated action: allowed or refused, the typed code, and the audit record. */
 export function OutcomeAlert({ outcome }: { outcome: Outcome | null }) {
   if (!outcome) return null;
-  const tone = outcome.ok ? (outcome.code === "single_operator_cooling_off" ? "warning" : "success") : "danger";
+  const tone = outcome.ok
+    ? outcome.code === "single_operator_cooling_off"
+      ? "warning"
+      : "success"
+    : "danger";
   return (
     <Alert
       tone={tone}
-      title={outcome.ok ? (outcome.code === "single_operator_cooling_off" ? "Held in cooling-off" : "Done (simulated)") : `Refused: ${CODE_TEXT[outcome.code] ?? outcome.code}`}
+      title={
+        outcome.ok
+          ? outcome.code === "single_operator_cooling_off"
+            ? "Held in cooling-off"
+            : "Done (simulated)"
+          : `Refused: ${CODE_TEXT[outcome.code] ?? outcome.code}`
+      }
     >
       <p>{outcome.message}</p>
       <p className="subtle" style={{ marginTop: "0.375rem", fontSize: "var(--af-text-xs)" }}>
@@ -225,14 +276,34 @@ export function OutcomeAlert({ outcome }: { outcome: Outcome | null }) {
 /** A small inline reason for an unavailable action, linked to the control by aria-describedby. */
 export function UnavailableReason({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <p id={id} className="subtle" style={{ display: "flex", gap: "0.375rem", alignItems: "flex-start", fontSize: "var(--af-text-xs)", marginTop: "0.375rem" }}>
+    <p
+      id={id}
+      className="subtle"
+      style={{
+        display: "flex",
+        gap: "0.375rem",
+        alignItems: "flex-start",
+        fontSize: "var(--af-text-xs)",
+        marginTop: "0.375rem",
+      }}
+    >
       <Lock size={13} aria-hidden="true" style={{ flex: "none", marginTop: 2 }} />
       <span>{children}</span>
     </p>
   );
 }
 
-export function Figure({ label, value, unit, note }: { label: string; value: ReactNode; unit?: string; note?: string }) {
+export function Figure({
+  label,
+  value,
+  unit,
+  note,
+}: {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  note?: string;
+}) {
   return (
     <div className="figure">
       <p className="figure-label">{label}</p>
@@ -247,32 +318,129 @@ export function Figure({ label, value, unit, note }: { label: string; value: Rea
 
 export function StateBadge({ state }: { state: string }) {
   const s = state.replace(/_/g, " ");
-  const tone =
-    ["executed", "approved", "active", "posted", "healthy", "verified", "granted", "resolved", "paid", "current", "ready", "allowed", "approved pin"].includes(s) ? "success"
-    : ["rejected", "refused no independent approver", "denied", "revoked", "suspended", "payment failed", "failed", "degraded", "drifted", "sev1", "high", "refused", "urgent"].includes(s) ? "danger"
-    : ["proposed", "pending", "cooling off", "investigating", "triage", "past due", "draining", "awaiting stage", "awaiting activation", "awaiting rollback", "in review", "waiting on customer", "medium", "sev2", "requested", "awaiting approval", "blocked: no maximum", "routed", "new"].includes(s) ? "warning"
-    : ["expired", "cancelled", "superseded", "ended", "void", "unknown", "not started", "closed", "draft", "rolled back", "low", "sev3"].includes(s) ? "neutral"
-    : "info";
+  const tone = [
+    "executed",
+    "approved",
+    "active",
+    "posted",
+    "healthy",
+    "verified",
+    "granted",
+    "resolved",
+    "paid",
+    "current",
+    "ready",
+    "allowed",
+    "approved pin",
+  ].includes(s)
+    ? "success"
+    : [
+          "rejected",
+          "refused no independent approver",
+          "denied",
+          "revoked",
+          "suspended",
+          "payment failed",
+          "failed",
+          "degraded",
+          "drifted",
+          "sev1",
+          "high",
+          "refused",
+          "urgent",
+        ].includes(s)
+      ? "danger"
+      : [
+            "proposed",
+            "pending",
+            "cooling off",
+            "investigating",
+            "triage",
+            "past due",
+            "draining",
+            "awaiting stage",
+            "awaiting activation",
+            "awaiting rollback",
+            "in review",
+            "waiting on customer",
+            "medium",
+            "sev2",
+            "requested",
+            "awaiting approval",
+            "blocked: no maximum",
+            "routed",
+            "new",
+          ].includes(s)
+        ? "warning"
+        : [
+              "expired",
+              "cancelled",
+              "superseded",
+              "ended",
+              "void",
+              "unknown",
+              "not started",
+              "closed",
+              "draft",
+              "rolled back",
+              "low",
+              "sev3",
+            ].includes(s)
+          ? "neutral"
+          : "info";
   return <Badge tone={tone as "success" | "danger" | "warning" | "neutral" | "info"}>{s}</Badge>;
 }
 
-
 /** One figure in a KPI strip. With `href` the whole tile opens its detail. */
-export function Kpi({ label, value, unit, note, href, tone, icon: Icon }: { label: string; value: ReactNode; unit?: string; note?: string; href?: string; tone?: "danger" | "warning"; icon?: LucideIcon }) {
+export function Kpi({
+  label,
+  value,
+  unit,
+  note,
+  href,
+  tone,
+  icon: Icon,
+}: {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  note?: string;
+  href?: string;
+  tone?: "danger" | "warning";
+  icon?: LucideIcon;
+}) {
   const body = (
     <>
-      <span className="kpi-label">{Icon ? <Icon size={14} aria-hidden="true" /> : null}{label}</span>
-      <span className="kpi-value">{value}{unit ? <small>{unit}</small> : null}</span>
-      {note ? <span className="kpi-note" title={note}>{note}</span> : null}
+      <span className="kpi-label">
+        {Icon ? <Icon size={14} aria-hidden="true" /> : null}
+        {label}
+      </span>
+      <span className="kpi-value">
+        {value}
+        {unit ? <small>{unit}</small> : null}
+      </span>
+      {note ? (
+        <span className="kpi-note" title={note}>
+          {note}
+        </span>
+      ) : null}
     </>
   );
   return href ? (
-    <Link href={href} className="kpi" role="listitem" data-tone={tone}>{body}</Link>
+    <Link href={href} className="kpi" role="listitem" data-tone={tone}>
+      {body}
+    </Link>
   ) : (
-    <div className="kpi" role="listitem" data-tone={tone}>{body}</div>
+    <div className="kpi" role="listitem" data-tone={tone}>
+      {body}
+    </div>
   );
 }
 
 export function KpiStrip({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="kpis" role="list" aria-label={label}>{children}</div>;
+  return (
+    <div className="kpis" role="list" aria-label={label}>
+      {children}
+    </div>
+  );
 }

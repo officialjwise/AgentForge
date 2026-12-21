@@ -36,8 +36,16 @@ export function toastOutcome(o: Outcome, title?: string) {
     tone: o.ok ? (o.code === "single_operator_cooling_off" ? "warning" : "success") : "danger",
     title: title ?? (o.ok ? "Done (simulated)" : "Refused"),
     body: o.message,
-    href: o.approvalId ? `/approvals/${o.approvalId}` : o.auditId ? `/audit/${o.auditId}` : undefined,
-    hrefLabel: o.approvalId ? `Approval ${o.approvalId}` : o.auditId ? `Audit record ${o.auditId}` : undefined,
+    href: o.approvalId
+      ? `/approvals/${o.approvalId}`
+      : o.auditId
+        ? `/audit/${o.auditId}`
+        : undefined,
+    hrefLabel: o.approvalId
+      ? `Approval ${o.approvalId}`
+      : o.auditId
+        ? `Audit record ${o.auditId}`
+        : undefined,
   });
 }
 
@@ -61,7 +69,12 @@ function Item({ t }: { t: Toast }) {
           </Link>
         ) : null}
       </div>
-      <button type="button" className="toast-close" aria-label="Dismiss notification" onClick={() => dismissToast(t.id)}>
+      <button
+        type="button"
+        className="toast-close"
+        aria-label="Dismiss notification"
+        onClick={() => dismissToast(t.id)}
+      >
         <X size={14} aria-hidden="true" />
       </button>
     </div>

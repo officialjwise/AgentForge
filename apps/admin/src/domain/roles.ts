@@ -30,15 +30,18 @@ export const ROLES: Record<RoleId, RoleInfo> = {
     id: "platform_owner",
     label: "Platform Owner",
     short: "Owner",
-    purpose: "Business governance: final approver of grants, broadening changes, prices and plans; holder of bootstrap and recovery.",
-    cannot: "Perform operational actions without the corresponding role; read tenant content, evidence or secrets; approve their own request.",
+    purpose:
+      "Business governance: final approver of grants, broadening changes, prices and plans; holder of bootstrap and recovery.",
+    cannot:
+      "Perform operational actions without the corresponding role; read tenant content, evidence or secrets; approve their own request.",
   },
   super_admin: {
     id: "super_admin",
     label: "Super Administrator",
     short: "Super",
     purpose: "Staff accounts, role proposals, general configuration.",
-    cannot: "Grant a role to themselves; approve their own request; make financial adjustments; touch evidence.",
+    cannot:
+      "Grant a role to themselves; approve their own request; make financial adjustments; touch evidence.",
   },
   infra_admin: {
     id: "infra_admin",
@@ -51,7 +54,8 @@ export const ROLES: Record<RoleId, RoleInfo> = {
     id: "security_admin",
     label: "Security Administrator",
     short: "Security",
-    purpose: "Platform policy defaults, tool-registry approval, detections, abuse handling, security incidents.",
+    purpose:
+      "Platform policy defaults, tool-registry approval, detections, abuse handling, security incidents.",
     cannot: "Change capacity or billing; approve their own break-glass; write evidence.",
   },
   finance_admin: {
@@ -66,7 +70,8 @@ export const ROLES: Record<RoleId, RoleInfo> = {
     label: "AI Operations Administrator",
     short: "AI Ops",
     purpose: "Activation and rollout of reviewed model, routing and agent versions; evaluations.",
-    cannot: "Read provider keys; edit a prompt or manifest in place; widen an agent's permissions without Security approval.",
+    cannot:
+      "Read provider keys; edit a prompt or manifest in place; widen an agent's permissions without Security approval.",
   },
   release_manager: {
     id: "release_manager",

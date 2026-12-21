@@ -16,7 +16,8 @@ export const messages = {
   },
   preview: {
     persona: "Preview persona",
-    personaHint: "Choosing a persona selects which synthetic principal the simulated decisions are made for. It grants nothing and does not exist in an integrated build.",
+    personaHint:
+      "Choosing a persona selects which synthetic principal the simulated decisions are made for. It grants nothing and does not exist in an integrated build.",
     reset: "Reset preview data",
     pool: "Approver pool",
     server: "Simulated server response: the administration API (3C) decides on the server.",

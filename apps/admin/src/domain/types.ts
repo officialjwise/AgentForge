@@ -46,7 +46,20 @@ export type ApprovalKind =
   | "break_glass";
 
 export interface ApprovalTarget {
-  kind: "principal" | "config" | "organization" | "adjustment" | "plan" | "rollout" | "release" | "export" | "tool" | "pool" | "model" | "agent" | "break_glass";
+  kind:
+    | "principal"
+    | "config"
+    | "organization"
+    | "adjustment"
+    | "plan"
+    | "rollout"
+    | "release"
+    | "export"
+    | "tool"
+    | "pool"
+    | "model"
+    | "agent"
+    | "break_glass";
   id: string;
   label: string;
 }
@@ -73,7 +86,16 @@ export interface Approval {
   ref?: Record<string, string>;
 }
 
-export type AuditOutcome = "allowed" | "denied" | "executed" | "proposed" | "approved" | "rejected" | "refused" | "cancelled" | "viewed";
+export type AuditOutcome =
+  | "allowed"
+  | "denied"
+  | "executed"
+  | "proposed"
+  | "approved"
+  | "rejected"
+  | "refused"
+  | "cancelled"
+  | "viewed";
 
 export interface AuditEntry {
   id: string;
@@ -131,7 +153,11 @@ export interface Ticket {
   state: "new" | "open" | "waiting_on_customer" | "resolved";
   openedAt: string;
   assigneeId?: string;
-  requestedAction?: { row: number; label: string; state: "requested" | "routed" | "done" | "declined" };
+  requestedAction?: {
+    row: number;
+    label: string;
+    state: "requested" | "routed" | "done" | "declined";
+  };
   diagnostics: { label: string; value: string }[];
 }
 

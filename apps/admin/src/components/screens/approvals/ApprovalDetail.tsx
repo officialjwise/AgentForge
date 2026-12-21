@@ -2,7 +2,15 @@
 
 import { Hourglass } from "lucide-react";
 import Link from "next/link";
-import { Alert, Badge, Button, EmptyState, Panel, PanelBody, PanelHeader } from "@agentforge/ui/react";
+import {
+  Alert,
+  Badge,
+  Button,
+  EmptyState,
+  Panel,
+  PanelBody,
+  PanelHeader,
+} from "@agentforge/ui/react";
 import { decideApprove, eligibleApprovers } from "@/domain/decide";
 import { CLASS_LABEL, matrixRow } from "@/domain/matrix";
 import type { Approval } from "@/domain/types";
@@ -53,7 +61,8 @@ function Decision({ s, a }: { s: PreviewState; a: Approval }) {
         <PanelBody>
           {a.state === "refused_no_independent_approver" ? (
             <Alert tone="danger" title="Refused: no independent approver">
-              {a.decisionReason ?? "Class C needs a genuinely independent second person and never falls back to self-approval."}
+              {a.decisionReason ??
+                "Class C needs a genuinely independent second person and never falls back to self-approval."}
             </Alert>
           ) : (
             <dl className="kv">
@@ -62,7 +71,13 @@ function Decision({ s, a }: { s: PreviewState; a: Approval }) {
                 <StateBadge state={a.state} />
               </dd>
               <dt>Decided by</dt>
-              <dd>{a.approverId ? staffName(s, a.approverId) : a.state === "cancelled" ? `${staffName(s, a.proposerId)} (proposer)` : "—"}</dd>
+              <dd>
+                {a.approverId
+                  ? staffName(s, a.approverId)
+                  : a.state === "cancelled"
+                    ? `${staffName(s, a.proposerId)} (proposer)`
+                    : "—"}
+              </dd>
               <dt>Decided at</dt>
               <dd>{a.decidedAt ? formatUtc(a.decidedAt) : "—"}</dd>
               <dt>Reason</dt>
@@ -76,19 +91,34 @@ function Decision({ s, a }: { s: PreviewState; a: Approval }) {
 
   return (
     <Panel aria-labelledby="decision">
-      <PanelHeader id="decision" title="Your decision" description={isProposer ? "You proposed this. You can cancel it; you can never approve it." : undefined} />
+      <PanelHeader
+        id="decision"
+        title="Your decision"
+        description={
+          isProposer ? "You proposed this. You can cancel it; you can never approve it." : undefined
+        }
+      />
       <PanelBody>
         {a.state === "cooling_off" ? (
           <div style={{ marginBottom: "1rem" }}>
             <Alert tone="warning" title="Single-operator mode: cooling-off">
               <p>
-                No second eligible approver existed when this was proposed, so it entered governed single-operator mode: reason,
-                cooling-off, out-of-band notification, cancellation and a retrospective review. It is recorded as single-operator,
-                never as dual control.
+                No second eligible approver existed when this was proposed, so it entered governed
+                single-operator mode: reason, cooling-off, out-of-band notification, cancellation
+                and a retrospective review. It is recorded as single-operator, never as dual
+                control.
               </p>
-              <p style={{ marginTop: "0.5rem", display: "flex", gap: "0.375rem", alignItems: "center" }}>
-                <Hourglass size={14} aria-hidden="true" /> Cooling-off period: <strong>not configured</strong> (owner decision OD-17). The preview
-                therefore never completes it.
+              <p
+                style={{
+                  marginTop: "0.5rem",
+                  display: "flex",
+                  gap: "0.375rem",
+                  alignItems: "center",
+                }}
+              >
+                <Hourglass size={14} aria-hidden="true" /> Cooling-off period:{" "}
+                <strong>not configured</strong> (owner decision OD-17). The preview therefore never
+                completes it.
               </p>
             </Alert>
           </div>
@@ -106,7 +136,12 @@ function Decision({ s, a }: { s: PreviewState; a: Approval }) {
                     title: `Approve: ${a.title}`,
                     cls: a.cls,
                     row: a.row,
-                    summary: <p>{a.summary} Approving executes the change at once (simulated) and records both decisions.</p>,
+                    summary: (
+                      <p>
+                        {a.summary} Approving executes the change at once (simulated) and records
+                        both decisions.
+                      </p>
+                    ),
                     change: a.change,
                     confirmLabel: "Confirm and approve",
                     run: (reason) => actions.approve(a.id, reason),
@@ -167,7 +202,11 @@ export function ApprovalDetail({ id }: { id: string }) {
   const a = s.approvals.find((x) => x.id === id);
   if (!a) {
     return (
-      <EmptyState title="Approval not found" headingLevel={1} actions={<Link href="/approvals">All approvals</Link>}>
+      <EmptyState
+        title="Approval not found"
+        headingLevel={1}
+        actions={<Link href="/approvals">All approvals</Link>}
+      >
         There is no approval {id} in the preview data. It may have been reset.
       </EmptyState>
     );
@@ -195,7 +234,11 @@ export function ApprovalDetail({ id }: { id: string }) {
           <Decision s={s} a={a} />
           {a.change?.length ? (
             <Panel aria-labelledby="change">
-              <PanelHeader id="change" title="Change" description="Old and new values. Digests and metadata only; never content." />
+              <PanelHeader
+                id="change"
+                title="Change"
+                description="Old and new values. Digests and metadata only; never content."
+              />
               <PanelBody className="stack" style={{ gap: "0.5rem" }}>
                 {a.change.map((c) => (
                   <div key={c.field} className="diff">
@@ -212,7 +255,12 @@ export function ApprovalDetail({ id }: { id: string }) {
               </PanelBody>
             </Panel>
           ) : null}
-          <RecentAudit s={s} title="Audit records for this request" filter={(e) => e.approvalId === a.id} limit={10} />
+          <RecentAudit
+            s={s}
+            title="Audit records for this request"
+            filter={(e) => e.approvalId === a.id}
+            limit={10}
+          />
         </div>
         <Panel aria-labelledby="facts">
           <PanelHeader id="facts" title="Request" />
@@ -239,10 +287,16 @@ export function ApprovalDetail({ id }: { id: string }) {
                   : a.cls === "C"
                     ? "None other than the proposer: class C is refused"
                     : "None other than the proposer: single-operator mode"}
-                {s.pool === "single_operator" ? <span className="block subtle">Preview scenario: sole operator</span> : null}
+                {s.pool === "single_operator" ? (
+                  <span className="block subtle">Preview scenario: sole operator</span>
+                ) : null}
               </dd>
               <dt>Mode</dt>
-              <dd>{a.mode === "dual" ? "Dual control" : "Single operator (not equivalent to dual control)"}</dd>
+              <dd>
+                {a.mode === "dual"
+                  ? "Dual control"
+                  : "Single operator (not equivalent to dual control)"}
+              </dd>
             </dl>
           </PanelBody>
         </Panel>

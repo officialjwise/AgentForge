@@ -7,7 +7,17 @@ import { useEffect, useState } from "react";
  * A technical identifier in the monospace face, truncated to fit with the full value available on
  * hover (title), to assistive technology (the text itself is complete in the DOM) and by copying.
  */
-export function CopyValue({ value, display, max = "14rem", label }: { value: string; display?: string; max?: string; label?: string }) {
+export function CopyValue({
+  value,
+  display,
+  max = "14rem",
+  label,
+}: {
+  value: string;
+  display?: string;
+  max?: string;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -24,7 +34,10 @@ export function CopyValue({ value, display, max = "14rem", label }: { value: str
         className="copy-btn"
         aria-label={`Copy ${label ?? "value"} ${value}`}
         onClick={() => {
-          void navigator.clipboard?.writeText(value).then(() => setCopied(true), () => setCopied(false));
+          void navigator.clipboard?.writeText(value).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          );
         }}
       >
         {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}

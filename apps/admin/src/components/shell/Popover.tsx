@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 /**
  * A disclosure popover: a button that opens a panel next to it. Escape and an outside click close it
@@ -86,16 +94,27 @@ export function Popover({
           close();
         }
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-          const items = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? []);
+          const items = Array.from(
+            root.current?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? [],
+          );
           if (!items.length) return;
           const i = items.indexOf(document.activeElement as HTMLElement);
-          const next = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+          const next =
+            e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
           items[next]?.focus();
           e.preventDefault();
         }
       }}
     >
-      <button id={triggerId} type="button" className={triggerClassName} aria-label={label} aria-expanded={open} aria-controls={panelId} onClick={toggle}>
+      <button
+        id={triggerId}
+        type="button"
+        className={triggerClassName}
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={toggle}
+      >
         {trigger}
       </button>
       {open ? (

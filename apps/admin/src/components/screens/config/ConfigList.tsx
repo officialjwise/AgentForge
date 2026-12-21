@@ -19,11 +19,18 @@ export function displayValue(e: ConfigEntry): string {
 }
 
 export function sourceText(e: ConfigEntry): string {
-  return { default: "Built-in safe default", platform: "Platform revision", environment: "Environment override", unset: "No value (owner decision)" }[e.source];
+  return {
+    default: "Built-in safe default",
+    platform: "Platform revision",
+    environment: "Environment override",
+    unset: "No value (owner decision)",
+  }[e.source];
 }
 
 function classesFor(e: ConfigEntry): string[] {
-  const rows = [e.tightenRow, e.broadenRow, e.row].filter((r): r is number => typeof r === "number");
+  const rows = [e.tightenRow, e.broadenRow, e.row].filter(
+    (r): r is number => typeof r === "number",
+  );
   return Array.from(new Set(rows.map((r) => matrixRow(r).cls)));
 }
 
@@ -40,8 +47,15 @@ export function ConfigList() {
       sort: (c) => c.key,
       cell: (c) => (
         <span className="block">
-          <Link href={`/configuration/${encodeURIComponent(c.key)}`} className="mono break-anywhere">{c.key}</Link>
-          <span className="block subtle clamp-2" style={{ fontSize: "var(--af-text-xs)" }}>{c.description}</span>
+          <Link
+            href={`/configuration/${encodeURIComponent(c.key)}`}
+            className="mono break-anywhere"
+          >
+            {c.key}
+          </Link>
+          <span className="block subtle clamp-2" style={{ fontSize: "var(--af-text-xs)" }}>
+            {c.description}
+          </span>
         </span>
       ),
     },
@@ -51,20 +65,41 @@ export function ConfigList() {
       sort: (c) => displayValue(c),
       cell: (c) => (
         <span className="mono" style={{ fontSize: "var(--af-text-xs)" }}>
-          {c.lock ? <Lock size={12} aria-label="Locked" style={{ display: "inline", marginRight: 4 }} /> : null}
+          {c.lock ? (
+            <Lock size={12} aria-label="Locked" style={{ display: "inline", marginRight: 4 }} />
+          ) : null}
           {displayValue(c)}
         </span>
       ),
     },
-    { id: "group", header: "Group", sort: (c) => c.group, defaultHidden: true, cell: (c) => c.group, nowrap: true },
+    {
+      id: "group",
+      header: "Group",
+      sort: (c) => c.group,
+      defaultHidden: true,
+      cell: (c) => c.group,
+      nowrap: true,
+    },
     { id: "source", header: "Source", sort: (c) => c.source, cell: (c) => sourceText(c) },
-    { id: "owner", header: "Owner", sort: (c) => ROLES[c.ownerRole].short, cell: (c) => ROLES[c.ownerRole].short, nowrap: true },
+    {
+      id: "owner",
+      header: "Owner",
+      sort: (c) => ROLES[c.ownerRole].short,
+      cell: (c) => ROLES[c.ownerRole].short,
+      nowrap: true,
+    },
     {
       id: "path",
       header: "Change path",
       cell: (c) => (
         <span className="chip-list">
-          {c.lock ? <Badge tone="neutral">locked</Badge> : classesFor(c).length ? classesFor(c).map((cls) => <ClassChip key={cls} cls={cls} />) : <Badge tone="neutral">no matrix row</Badge>}
+          {c.lock ? (
+            <Badge tone="neutral">locked</Badge>
+          ) : classesFor(c).length ? (
+            classesFor(c).map((cls) => <ClassChip key={cls} cls={cls} />)
+          ) : (
+            <Badge tone="neutral">no matrix row</Badge>
+          )}
         </span>
       ),
     },
@@ -77,7 +112,11 @@ export function ConfigList() {
         lede="Every configurable behaviour has a stable namespaced key, one owner, a safe default and a governed change path. Changes become new revisions; nothing is edited in place."
       />
       <Panel aria-labelledby="cfg" className="panel-flush">
-        <PanelHeader id="cfg" title="Registry" description={`${s.config.length} keys in the fixture registry. The registry contract is 3A's; administration is 3C's.`} />
+        <PanelHeader
+          id="cfg"
+          title="Registry"
+          description={`${s.config.length} keys in the fixture registry. The registry contract is 3A's; administration is 3C's.`}
+        />
         <DataGrid
           caption="Configuration keys"
           rows={s.config}
@@ -87,12 +126,28 @@ export function ConfigList() {
           searchText={(c) => `${c.key} ${c.description} ${c.group}`}
           searchPlaceholder="Search keys, e.g. egress, admission, flags"
           filters={[
-            { id: "group", label: "Group", options: groups.map((g) => ({ value: g, label: g })), test: (c, v) => c.group === v },
-            { id: "source", label: "Source", options: (["default", "platform", "environment", "unset"] as const).map((v) => ({ value: v, label: v })), test: (c, v) => c.source === v },
+            {
+              id: "group",
+              label: "Group",
+              options: groups.map((g) => ({ value: g, label: g })),
+              test: (c, v) => c.group === v,
+            },
+            {
+              id: "source",
+              label: "Source",
+              options: (["default", "platform", "environment", "unset"] as const).map((v) => ({
+                value: v,
+                label: v,
+              })),
+              test: (c, v) => c.source === v,
+            },
           ]}
           rowActions={(c) => [
             { label: "Open", href: `/configuration/${encodeURIComponent(c.key)}` },
-            { label: "Compare revisions", href: `/configuration/${encodeURIComponent(c.key)}?tab=compare` },
+            {
+              label: "Compare revisions",
+              href: `/configuration/${encodeURIComponent(c.key)}?tab=compare`,
+            },
           ]}
           rowTone={(c) => (c.source === "unset" ? "warning" : undefined)}
           stateLabel="the configuration registry"
@@ -102,15 +157,25 @@ export function ConfigList() {
       </Panel>
 
       <Panel aria-labelledby="protected">
-        <PanelHeader id="protected" title="Protected controls" description="Fixed safety rules, not settings. No key, role or approval can switch them off." />
+        <PanelHeader
+          id="protected"
+          title="Protected controls"
+          description="Fixed safety rules, not settings. No key, role or approval can switch them off."
+        />
         <PanelBody>
           <ul className="grid-3" style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {PROTECTED_CONTROLS.map((p) => (
               <li key={p.id} className="flex gap-3">
-                <ShieldCheck size={18} aria-hidden="true" style={{ flex: "none", color: "var(--af-color-success)" }} />
+                <ShieldCheck
+                  size={18}
+                  aria-hidden="true"
+                  style={{ flex: "none", color: "var(--af-color-success)" }}
+                />
                 <span>
                   <span className="block font-medium">{p.label}</span>
-                  <span className="block muted" style={{ fontSize: "var(--af-text-xs)" }}>{p.detail}</span>
+                  <span className="block muted" style={{ fontSize: "var(--af-text-xs)" }}>
+                    {p.detail}
+                  </span>
                 </span>
               </li>
             ))}

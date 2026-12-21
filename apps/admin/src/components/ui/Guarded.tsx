@@ -42,7 +42,14 @@ export function GuardedButton({
     );
   }
   return (
-    <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start", maxWidth: "100%" }}>
+    <span
+      style={{
+        display: "inline-flex",
+        flexDirection: "column",
+        alignItems: "flex-start",
+        maxWidth: "100%",
+      }}
+    >
       <Button
         variant="secondary"
         size={size}

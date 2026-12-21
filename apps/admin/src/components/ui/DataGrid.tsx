@@ -1,6 +1,16 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, MoreHorizontal, Search, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Columns3,
+  MoreHorizontal,
+  Search,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { EmptyState } from "@agentforge/ui/react";
@@ -93,7 +103,9 @@ export function DataGrid<T>({
   const [sort, setSort] = useState(initialSort ?? null);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(pageSize);
-  const [hidden, setHidden] = useState<Set<string>>(() => new Set(columns.filter((c) => c.defaultHidden).map((c) => c.id)));
+  const [hidden, setHidden] = useState<Set<string>>(
+    () => new Set(columns.filter((c) => c.defaultHidden).map((c) => c.id)),
+  );
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const visibleCols = columns.filter((c) => !hidden.has(c.id));
@@ -117,7 +129,8 @@ export function DataGrid<T>({
     return [...filtered].sort((a, b) => {
       const x = key(a);
       const y = key(b);
-      const cmp = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+      const cmp =
+        typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
       return sort.dir === "asc" ? cmp : -cmp;
     });
   }, [filtered, sort, columns]);
@@ -128,10 +141,13 @@ export function DataGrid<T>({
   const selectedRows = rows.filter((r) => selected.has(rowKey(r)));
   const allOnPage = shown.length > 0 && shown.every((r) => selected.has(rowKey(r)));
   const someOnPage = shown.some((r) => selected.has(rowKey(r)));
-  const activeFilters = Object.values(filterValues).filter((v) => v && v !== "__all").length + (q ? 1 : 0);
+  const activeFilters =
+    Object.values(filterValues).filter((v) => v && v !== "__all").length + (q ? 1 : 0);
 
   const toggleSort = (id: string) => {
-    setSort((s) => (!s || s.id !== id ? { id, dir: "asc" } : s.dir === "asc" ? { id, dir: "desc" } : null));
+    setSort((s) =>
+      !s || s.id !== id ? { id, dir: "asc" } : s.dir === "asc" ? { id, dir: "desc" } : null,
+    );
     setPage(0);
   };
   const clearSel = () => setSelected(new Set());
@@ -143,28 +159,65 @@ export function DataGrid<T>({
           {searchText ? (
             <label className="grid-search">
               <Search size={14} aria-hidden="true" />
-              <input type="search" value={q} placeholder={searchPlaceholder} aria-label={`Search ${caption.toLowerCase()}`} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
+              <input
+                type="search"
+                value={q}
+                placeholder={searchPlaceholder}
+                aria-label={`Search ${caption.toLowerCase()}`}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  setPage(0);
+                }}
+              />
             </label>
           ) : null}
           {filters.map((f) => (
             <label key={f.id} className="grid-filter">
               <span className="af-sr-only">{f.label}</span>
-              <select value={filterValues[f.id] ?? "__all"} onChange={(e) => { setFilterValues((v) => ({ ...v, [f.id]: e.target.value })); setPage(0); }} aria-label={f.label}>
+              <select
+                value={filterValues[f.id] ?? "__all"}
+                onChange={(e) => {
+                  setFilterValues((v) => ({ ...v, [f.id]: e.target.value }));
+                  setPage(0);
+                }}
+                aria-label={f.label}
+              >
                 <option value="__all">{f.label}: all</option>
                 {f.options.map((o) => (
-                  <option key={o.value} value={o.value}>{f.label}: {o.label}</option>
+                  <option key={o.value} value={o.value}>
+                    {f.label}: {o.label}
+                  </option>
                 ))}
               </select>
             </label>
           ))}
           {activeFilters ? (
-            <button type="button" className="grid-clear" onClick={() => { setQ(""); setFilterValues({}); setPage(0); }}>
+            <button
+              type="button"
+              className="grid-clear"
+              onClick={() => {
+                setQ("");
+                setFilterValues({});
+                setPage(0);
+              }}
+            >
               <X size={13} aria-hidden="true" /> Clear
             </button>
           ) : null}
           <span className="grid-toolbar-spacer" />
           {toolbar}
-          <Popover label="View options for this table" panelLabel="View options" triggerClassName="grid-tool" trigger={<><Columns3 size={14} aria-hidden="true" /><span className="grid-tool-label">View</span></>} fixed>
+          <Popover
+            label="View options for this table"
+            panelLabel="View options"
+            triggerClassName="grid-tool"
+            trigger={
+              <>
+                <Columns3 size={14} aria-hidden="true" />
+                <span className="grid-tool-label">View</span>
+              </>
+            }
+            fixed
+          >
             {() => (
               <div className="grid-menu">
                 <p className="popover-title">Columns</p>
@@ -177,7 +230,14 @@ export function DataGrid<T>({
                         data-menu-item
                         checked={!hidden.has(c.id)}
                         disabled={locked}
-                        onChange={() => setHidden((h) => { const n = new Set(h); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })}
+                        onChange={() =>
+                          setHidden((h) => {
+                            const n = new Set(h);
+                            if (n.has(c.id)) n.delete(c.id);
+                            else n.add(c.id);
+                            return n;
+                          })
+                        }
                       />
                       {c.header}
                     </label>
@@ -187,7 +247,13 @@ export function DataGrid<T>({
                 <p className="popover-title">Row density</p>
                 {(["comfortable", "compact"] as const).map((d) => (
                   <label key={d} className="menu-check">
-                    <input type="radio" name={`${capId}-density`} data-menu-item checked={prefs["ui.density"] === d} onChange={() => setPref("ui.density", d)} />
+                    <input
+                      type="radio"
+                      name={`${capId}-density`}
+                      data-menu-item
+                      checked={prefs["ui.density"] === d}
+                      onChange={() => setPref("ui.density", d)}
+                    />
                     {d === "comfortable" ? "Comfortable" : "Compact"}
                   </label>
                 ))}
@@ -199,21 +265,41 @@ export function DataGrid<T>({
 
       {selection && selected.size > 0 ? (
         <div className="grid-bulk" role="region" aria-label="Selection actions">
-          <span className="tabular">{selected.size} {selection.noun}{selected.size === 1 ? "" : "s"} selected</span>
+          <span className="tabular">
+            {selected.size} {selection.noun}
+            {selected.size === 1 ? "" : "s"} selected
+          </span>
           <span className="actions">{selection.actions(selectedRows, clearSel)}</span>
-          <button type="button" className="grid-clear" onClick={clearSel}>Clear selection</button>
+          <button type="button" className="grid-clear" onClick={clearSel}>
+            Clear selection
+          </button>
         </div>
       ) : null}
 
-      <StateGate label={stateLabel ?? caption.toLowerCase()} emptyTitle={empty.title} emptyBody={empty.body}>
+      <StateGate
+        label={stateLabel ?? caption.toLowerCase()}
+        emptyTitle={empty.title}
+        emptyBody={empty.body}
+      >
         {shown.length === 0 ? (
-          <EmptyState title={rows.length === 0 ? empty.title : "No matching records"} headingLevel={3}>
+          <EmptyState
+            title={rows.length === 0 ? empty.title : "No matching records"}
+            headingLevel={3}
+          >
             {rows.length === 0 ? empty.body : "Change the search or clear a filter."}
           </EmptyState>
         ) : (
-          <div className="grid-wrap" role="region" aria-labelledby={capId} tabIndex={0} style={maxHeight ? { maxHeight } : undefined}>
+          <div
+            className="grid-wrap"
+            role="region"
+            aria-labelledby={capId}
+            tabIndex={0}
+            style={maxHeight ? { maxHeight } : undefined}
+          >
             <table className="grid-table">
-              <caption id={capId} className="af-sr-only">{caption}</caption>
+              <caption id={capId} className="af-sr-only">
+                {caption}
+              </caption>
               <thead>
                 <tr>
                   {selection ? (
@@ -225,18 +311,49 @@ export function DataGrid<T>({
                         ref={(el) => {
                           if (el) el.indeterminate = !allOnPage && someOnPage;
                         }}
-                        onChange={() => setSelected((sel) => { const n = new Set(sel); for (const r of shown) { if (allOnPage) n.delete(rowKey(r)); else n.add(rowKey(r)); } return n; })}
+                        onChange={() =>
+                          setSelected((sel) => {
+                            const n = new Set(sel);
+                            for (const r of shown) {
+                              if (allOnPage) n.delete(rowKey(r));
+                              else n.add(rowKey(r));
+                            }
+                            return n;
+                          })
+                        }
                       />
                     </th>
                   ) : null}
                   {visibleCols.map((c) => {
                     const dir = sort?.id === c.id ? sort.dir : null;
                     return (
-                      <th key={c.id} scope="col" aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined} data-align={c.align} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
+                      <th
+                        key={c.id}
+                        scope="col"
+                        aria-sort={
+                          dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined
+                        }
+                        data-align={c.align}
+                        style={c.minWidth ? { minWidth: c.minWidth } : undefined}
+                      >
                         {c.sort ? (
-                          <button type="button" className="grid-sort" onClick={() => toggleSort(c.id)}>
+                          <button
+                            type="button"
+                            className="grid-sort"
+                            onClick={() => toggleSort(c.id)}
+                          >
                             {c.header}
-                            {dir === "asc" ? <ArrowUp size={12} aria-hidden="true" /> : dir === "desc" ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUpDown size={12} aria-hidden="true" className="grid-sort-idle" />}
+                            {dir === "asc" ? (
+                              <ArrowUp size={12} aria-hidden="true" />
+                            ) : dir === "desc" ? (
+                              <ArrowDown size={12} aria-hidden="true" />
+                            ) : (
+                              <ArrowUpDown
+                                size={12}
+                                aria-hidden="true"
+                                className="grid-sort-idle"
+                              />
+                            )}
                           </button>
                         ) : (
                           c.header
@@ -244,7 +361,11 @@ export function DataGrid<T>({
                       </th>
                     );
                   })}
-                  {rowActions ? <th scope="col" className="grid-actions"><span className="af-sr-only">Actions</span></th> : null}
+                  {rowActions ? (
+                    <th scope="col" className="grid-actions">
+                      <span className="af-sr-only">Actions</span>
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -252,30 +373,74 @@ export function DataGrid<T>({
                   const key = rowKey(r);
                   const acts = rowActions?.(r) ?? [];
                   return (
-                    <tr key={key} aria-selected={selection ? selected.has(key) : undefined} data-tone={rowTone?.(r)}>
+                    <tr
+                      key={key}
+                      aria-selected={selection ? selected.has(key) : undefined}
+                      data-tone={rowTone?.(r)}
+                    >
                       {selection ? (
                         <td className="grid-check">
-                          <input type="checkbox" aria-label={`Select ${selection.noun} ${key}`} checked={selected.has(key)} onChange={() => setSelected((sel) => { const n = new Set(sel); if (n.has(key)) n.delete(key); else n.add(key); return n; })} />
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${selection.noun} ${key}`}
+                            checked={selected.has(key)}
+                            onChange={() =>
+                              setSelected((sel) => {
+                                const n = new Set(sel);
+                                if (n.has(key)) n.delete(key);
+                                else n.add(key);
+                                return n;
+                              })
+                            }
+                          />
                         </td>
                       ) : null}
                       {visibleCols.map((c) => (
-                        <td key={c.id} data-align={c.align} data-nowrap={c.nowrap ? "true" : undefined}>
+                        <td
+                          key={c.id}
+                          data-align={c.align}
+                          data-nowrap={c.nowrap ? "true" : undefined}
+                        >
                           {c.cell(r)}
                         </td>
                       ))}
                       {rowActions ? (
                         <td className="grid-actions">
                           {acts.length ? (
-                            <Popover label={`Actions for ${key}`} panelLabel={`Actions for ${key}`} triggerClassName="icon-button icon-button-sm" trigger={<MoreHorizontal size={16} aria-hidden="true" />} fixed>
+                            <Popover
+                              label={`Actions for ${key}`}
+                              panelLabel={`Actions for ${key}`}
+                              triggerClassName="icon-button icon-button-sm"
+                              trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+                              fixed
+                            >
                               {(close) => (
                                 <div className="grid-menu" role="menu">
                                   {acts.map((a) =>
                                     a.href ? (
-                                      <Link key={a.label} href={a.href} className="menu-item" role="menuitem" data-menu-item onClick={close}>
+                                      <Link
+                                        key={a.label}
+                                        href={a.href}
+                                        className="menu-item"
+                                        role="menuitem"
+                                        data-menu-item
+                                        onClick={close}
+                                      >
                                         {a.label}
                                       </Link>
                                     ) : (
-                                      <button key={a.label} type="button" className="menu-item" role="menuitem" data-menu-item data-danger={a.danger ? "true" : undefined} onClick={() => { close(); a.onSelect?.(); }}>
+                                      <button
+                                        key={a.label}
+                                        type="button"
+                                        className="menu-item"
+                                        role="menuitem"
+                                        data-menu-item
+                                        data-danger={a.danger ? "true" : undefined}
+                                        onClick={() => {
+                                          close();
+                                          a.onSelect?.();
+                                        }}
+                                      >
                                         {a.label}
                                       </button>
                                     ),
@@ -298,20 +463,46 @@ export function DataGrid<T>({
       {sorted.length > SIZES[0]! || pages > 1 ? (
         <nav className="grid-footer" aria-label={`${caption} pagination`}>
           <span className="tabular muted">
-            {sorted.length === 0 ? 0 : current * size + 1}–{Math.min(sorted.length, current * size + size)} of {sorted.length}
+            {sorted.length === 0 ? 0 : current * size + 1}–
+            {Math.min(sorted.length, current * size + size)} of {sorted.length}
           </span>
           <label className="grid-size">
             <span>Rows</span>
-            <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(0); }} aria-label="Rows per page">
-              {SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+            <select
+              value={size}
+              onChange={(e) => {
+                setSize(Number(e.target.value));
+                setPage(0);
+              }}
+              aria-label="Rows per page"
+            >
+              {SIZES.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
             </select>
           </label>
           <span className="actions">
-            <button type="button" className="icon-button icon-button-sm" aria-label="Previous page" disabled={current === 0} onClick={() => setPage(current - 1)}>
+            <button
+              type="button"
+              className="icon-button icon-button-sm"
+              aria-label="Previous page"
+              disabled={current === 0}
+              onClick={() => setPage(current - 1)}
+            >
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
-            <span className="tabular muted" aria-live="polite">Page {current + 1} of {pages}</span>
-            <button type="button" className="icon-button icon-button-sm" aria-label="Next page" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>
+            <span className="tabular muted" aria-live="polite">
+              Page {current + 1} of {pages}
+            </span>
+            <button
+              type="button"
+              className="icon-button icon-button-sm"
+              aria-label="Next page"
+              disabled={current >= pages - 1}
+              onClick={() => setPage(current + 1)}
+            >
               <ChevronRight size={16} aria-hidden="true" />
             </button>
           </span>

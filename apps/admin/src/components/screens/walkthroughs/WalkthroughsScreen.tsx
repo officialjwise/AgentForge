@@ -9,7 +9,11 @@ import { PageHeader, ServiceNotice } from "../../ui/kit";
 export function WalkthroughsScreen() {
   return (
     <div className="stack">
-      <PageHeader panelId="walkthroughs" title="Session walkthroughs" lede="The staff sign-in, step-up and session screens, as synthetic walkthroughs. None collects a credential, and none reuses a customer login." />
+      <PageHeader
+        panelId="walkthroughs"
+        title="Session walkthroughs"
+        lede="The staff sign-in, step-up and session screens, as synthetic walkthroughs. None collects a credential, and none reuses a customer login."
+      />
       <ServiceNotice panelId="walkthroughs" />
       <div className="walk-grid">
         {FLOWS.map((f) => {
@@ -23,7 +27,9 @@ export function WalkthroughsScreen() {
                 <ArrowUpRight size={14} aria-hidden="true" className="walk-go" />
               </span>
               <p>{m.summary}</p>
-              <span className="mono subtle" style={{ fontSize: "var(--af-text-2xs)" }}>/auth/{f}</span>
+              <span className="mono subtle" style={{ fontSize: "var(--af-text-2xs)" }}>
+                /auth/{f}
+              </span>
             </Link>
           );
         })}

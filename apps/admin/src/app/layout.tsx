@@ -23,7 +23,10 @@ const jetbrains = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: `${messages.product.name} ${messages.product.surface}`, template: `%s · ${messages.product.surface}` },
+  title: {
+    default: `${messages.product.name} ${messages.product.surface}`,
+    template: `%s · ${messages.product.surface}`,
+  },
   description: "AgentForge Platform Administration Console. Staff only.",
   robots: { index: false, follow: false, nocache: true },
 };

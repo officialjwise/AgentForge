@@ -43,7 +43,13 @@ type Step = "review" | "stepup" | "done";
  * where the class needs one, then a simulated step-up (no credential is collected; a virtual
  * authenticator replaces it in 3E-4 tests), then the simulated server response with its audit record.
  */
-export function ActionDialog({ request, onClose }: { request: ActionRequest | null; onClose: () => void }) {
+export function ActionDialog({
+  request,
+  onClose,
+}: {
+  request: ActionRequest | null;
+  onClose: () => void;
+}) {
   const titleId = useId();
   const [step, setStep] = useState<Step>("review");
   const [reason, setReason] = useState("");
@@ -62,12 +68,20 @@ export function ActionDialog({ request, onClose }: { request: ActionRequest | nu
     onClose();
   }, [onClose]);
 
-  if (!request) return <Dialog open={false} onClose={close} titleId={titleId}>{null}</Dialog>;
+  if (!request)
+    return (
+      <Dialog open={false} onClose={close} titleId={titleId}>
+        {null}
+      </Dialog>
+    );
 
-  const needsReason = request.reasonRequired ?? !(request.cls === "routine" || request.cls === "read");
+  const needsReason =
+    request.reasonRequired ?? !(request.cls === "routine" || request.cls === "read");
   const fieldValue = (f: FieldSpec) => values[f.name] ?? f.initial ?? "";
   const allValues = Object.fromEntries((request.fields ?? []).map((f) => [f.name, fieldValue(f)]));
-  const fieldErrors = Object.fromEntries((request.fields ?? []).map((f) => [f.name, f.validate?.(fieldValue(f), allValues)]));
+  const fieldErrors = Object.fromEntries(
+    (request.fields ?? []).map((f) => [f.name, f.validate?.(fieldValue(f), allValues)]),
+  );
   const rError = needsReason ? reasonError(reason) : undefined;
   const hasErrors = Boolean(rError) || Object.values(fieldErrors).some(Boolean);
 
@@ -98,7 +112,11 @@ export function ActionDialog({ request, onClose }: { request: ActionRequest | nu
     ) : step === "stepup" ? (
       <>
         <Button onClick={() => setStep("review")}>Back</Button>
-        <Button variant={request.destructive ? "danger" : "primary"} pending={pending} onClick={confirm}>
+        <Button
+          variant={request.destructive ? "danger" : "primary"}
+          pending={pending}
+          onClick={confirm}
+        >
           <Fingerprint size={16} aria-hidden="true" /> {request.confirmLabel}
         </Button>
       </>
@@ -122,7 +140,9 @@ export function ActionDialog({ request, onClose }: { request: ActionRequest | nu
           <h2 id={titleId} className="af-panel-title" style={{ fontSize: "var(--af-text-lg)" }}>
             {request.title}
           </h2>
-          <p className="muted" style={{ marginTop: "0.25rem" }}>{CLASS_LABEL[request.cls] ?? request.cls}</p>
+          <p className="muted" style={{ marginTop: "0.25rem" }}>
+            {CLASS_LABEL[request.cls] ?? request.cls}
+          </p>
         </div>
 
         {step === "review" ? (
@@ -183,18 +203,31 @@ export function ActionDialog({ request, onClose }: { request: ActionRequest | nu
                 onChange={(e) => setReason(e.target.value)}
               />
             ) : null}
-            {touched && hasErrors ? <p className="af-sr-only" role="alert">Fix the highlighted fields to continue.</p> : null}
+            {touched && hasErrors ? (
+              <p className="af-sr-only" role="alert">
+                Fix the highlighted fields to continue.
+              </p>
+            ) : null}
           </>
         ) : null}
 
         {step === "stepup" ? (
           <Alert tone="info" title="Step-up authentication">
             <p>
-              Every change, protective action, proposal and approval needs a fresh phishing-resistant factor. In this preview
-              the confirmation is simulated: no credential, code or key is collected, and nothing leaves the browser.
+              Every change, protective action, proposal and approval needs a fresh
+              phishing-resistant factor. In this preview the confirmation is simulated: no
+              credential, code or key is collected, and nothing leaves the browser.
             </p>
-            <p style={{ marginTop: "0.5rem", display: "flex", gap: "0.375rem", alignItems: "center" }}>
-              <ShieldCheck size={15} aria-hidden="true" /> Virtual passkey (preview) for the selected persona.
+            <p
+              style={{
+                marginTop: "0.5rem",
+                display: "flex",
+                gap: "0.375rem",
+                alignItems: "center",
+              }}
+            >
+              <ShieldCheck size={15} aria-hidden="true" /> Virtual passkey (preview) for the
+              selected persona.
             </p>
           </Alert>
         ) : null}

@@ -42,7 +42,8 @@ export const DEFAULT_PREFS: Prefs = {
 let cache: Prefs | null = null;
 const listeners = new Set<() => void>();
 
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
 function read(): Prefs {
   if (cache) return cache;
@@ -55,20 +56,30 @@ function read(): Prefs {
   const theme = stored["ui.theme"];
   const known = new Set<string>(NOTIFY_CATEGORIES.map((c) => c.id));
   cache = {
-    "ui.theme": theme === "light" || theme === "system" || theme === "dark" ? theme : DEFAULT_PREFS["ui.theme"],
+    "ui.theme":
+      theme === "light" || theme === "system" || theme === "dark"
+        ? theme
+        : DEFAULT_PREFS["ui.theme"],
     "ui.density": stored["ui.density"] === "compact" ? "compact" : "comfortable",
     "ui.sidebar.collapsed": stored["ui.sidebar.collapsed"] === true,
     "ui.sidebar.closedGroups": strings(stored["ui.sidebar.closedGroups"]),
     "ui.motion": stored["ui.motion"] === "reduce" ? "reduce" : "system",
     "ui.links.underline": stored["ui.links.underline"] === true,
-    "notify.muted": strings(stored["notify.muted"]).filter((c): c is NotifyCategory => known.has(c)),
+    "notify.muted": strings(stored["notify.muted"]).filter((c): c is NotifyCategory =>
+      known.has(c),
+    ),
   };
   return cache;
 }
 
 export function applyToDocument(p: Prefs) {
   const d = document.documentElement;
-  const resolved = p["ui.theme"] === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : p["ui.theme"];
+  const resolved =
+    p["ui.theme"] === "system"
+      ? matchMedia("(prefers-color-scheme: light)").matches
+        ? "light"
+        : "dark"
+      : p["ui.theme"];
   d.setAttribute("data-theme", resolved);
   d.setAttribute("data-theme-pref", p["ui.theme"]);
   d.setAttribute("data-density", p["ui.density"]);

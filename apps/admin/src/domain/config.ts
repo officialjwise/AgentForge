@@ -25,7 +25,14 @@ export interface ConfigRevision {
 export interface ConfigEntry {
   key: string;
   description: string;
-  group: "Approvals and access" | "Managed execution" | "Security policy" | "Feature flags" | "AI operations" | "Interface defaults" | "Support";
+  group:
+    | "Approvals and access"
+    | "Managed execution"
+    | "Security policy"
+    | "Feature flags"
+    | "AI operations"
+    | "Interface defaults"
+    | "Support";
   type: ConfigType;
   unit?: string;
   /** Allowed values for enums; bounds for integers. */
@@ -64,24 +71,35 @@ export function effectiveValue(entry: ConfigEntry): string | null {
 /** Validates a proposed value against the entry's type and bounds. Returns an error or undefined. */
 export function validateValue(entry: ConfigEntry, raw: string): string | undefined {
   const value = raw.trim();
-  if (entry.type === "secret") return "Secret values are never entered or shown here. Rotate them through the secret store.";
-  if (entry.type === "version_ref") return "Activate a reviewed version from AI operations; versions are not typed in.";
+  if (entry.type === "secret")
+    return "Secret values are never entered or shown here. Rotate them through the secret store.";
+  if (entry.type === "version_ref")
+    return "Activate a reviewed version from AI operations; versions are not typed in.";
   if (value === "") return "Enter a value.";
-  if (entry.type === "boolean" && value !== "true" && value !== "false") return "Choose true or false.";
-  if (entry.type === "enum" && entry.allowed && !entry.allowed.includes(value)) return `Choose one of: ${entry.allowed.join(", ")}.`;
+  if (entry.type === "boolean" && value !== "true" && value !== "false")
+    return "Choose true or false.";
+  if (entry.type === "enum" && entry.allowed && !entry.allowed.includes(value))
+    return `Choose one of: ${entry.allowed.join(", ")}.`;
   if (entry.type === "integer") {
     if (!/^-?\d+$/.test(value)) return "Enter a whole number.";
     const n = Number(value);
-    if (entry.min !== undefined && n < entry.min) return `The minimum is ${entry.min}${entry.unit ? ` ${entry.unit}` : ""}.`;
-    if (entry.max !== undefined && n > entry.max) return `The maximum is ${entry.max}${entry.unit ? ` ${entry.unit}` : ""}.`;
+    if (entry.min !== undefined && n < entry.min)
+      return `The minimum is ${entry.min}${entry.unit ? ` ${entry.unit}` : ""}.`;
+    if (entry.max !== undefined && n > entry.max)
+      return `The maximum is ${entry.max}${entry.unit ? ` ${entry.unit}` : ""}.`;
   }
-  if (entry.type === "duration") return "This duration is an owner decision and cannot be set from the console yet.";
+  if (entry.type === "duration")
+    return "This duration is an owner decision and cannot be set from the console yet.";
   if (value === effectiveValue(entry)) return "That is already the effective value.";
   return undefined;
 }
 
 /** Whether a change from `from` to `to` tightens (more restrictive) or broadens. */
-export function direction(entry: ConfigEntry, from: string | null, to: string): "tighten" | "broaden" | "neutral" {
+export function direction(
+  entry: ConfigEntry,
+  from: string | null,
+  to: string,
+): "tighten" | "broaden" | "neutral" {
   if (entry.restrictiveOrder && from !== null) {
     const a = entry.restrictiveOrder.indexOf(from);
     const b = entry.restrictiveOrder.indexOf(to);
@@ -106,8 +124,27 @@ export function governingRow(entry: ConfigEntry, from: string | null, to: string
  * may disable tenant isolation, evidence integrity, mandatory approvals or audit protection).
  */
 export const PROTECTED_CONTROLS = [
-  { id: "tenant-isolation", label: "Tenant isolation", detail: "Every query and grant is tenant-scoped at the API, storage, queue and cache boundaries." },
-  { id: "evidence-integrity", label: "Evidence integrity", detail: "No administration identity can modify or delete evidence (matrix rows 29 and 52)." },
-  { id: "mandatory-approvals", label: "Mandatory approvals", detail: "Class B and C actions always need their approval; class C never falls back to self-approval." },
-  { id: "audit-protection", label: "Audit protection", detail: "Every administration decision is recorded; the trail cannot be disabled or rewritten (row 52)." },
+  {
+    id: "tenant-isolation",
+    label: "Tenant isolation",
+    detail:
+      "Every query and grant is tenant-scoped at the API, storage, queue and cache boundaries.",
+  },
+  {
+    id: "evidence-integrity",
+    label: "Evidence integrity",
+    detail: "No administration identity can modify or delete evidence (matrix rows 29 and 52).",
+  },
+  {
+    id: "mandatory-approvals",
+    label: "Mandatory approvals",
+    detail:
+      "Class B and C actions always need their approval; class C never falls back to self-approval.",
+  },
+  {
+    id: "audit-protection",
+    label: "Audit protection",
+    detail:
+      "Every administration decision is recorded; the trail cannot be disabled or rewritten (row 52).",
+  },
 ] as const;

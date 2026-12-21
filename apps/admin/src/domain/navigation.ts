@@ -13,7 +13,11 @@ export interface NavGroup {
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "home", label: null, items: ["overview", "approvals"] },
-  { id: "identity", label: "Identity & access", items: ["staff", "access", "recovery", "walkthroughs"] },
+  {
+    id: "identity",
+    label: "Identity & access",
+    items: ["staff", "access", "recovery", "walkthroughs"],
+  },
   { id: "customers", label: "Customers & billing", items: ["organizations", "support", "finance"] },
   { id: "operations", label: "Operations", items: ["infrastructure", "ai_operations", "releases"] },
   { id: "security", label: "Security & compliance", items: ["security", "audit"] },
