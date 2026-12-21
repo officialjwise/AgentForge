@@ -62,6 +62,8 @@ const nextConfig: NextConfig = {
     : { resolveAlias: { "@/preview/runtime": "./src/preview/disabled.ts" } },
   // Guidance for this app lives in apps/admin/CLAUDE.md; do not auto-generate AGENTS.md.
   agentRules: false,
+  // The dev-only build indicator overlaps the sidebar footer; the console has its own environment band.
+  devIndicators: false,
   experimental: { agentUpgrade: false },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

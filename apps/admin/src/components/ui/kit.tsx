@@ -1,10 +1,11 @@
 "use client";
 
-import { CircleSlash, CloudOff, Lock, RefreshCw } from "lucide-react";
+import { CircleSlash, CloudOff, FlaskConical, Lock, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
-import { Alert, Badge, EmptyState, FixtureLabel, Skeleton } from "@agentforge/ui/react";
+import { Alert, Badge, EmptyState, Skeleton } from "@agentforge/ui/react";
+import { Popover } from "../shell/Popover";
 import { CLASS_LABEL } from "@/domain/matrix";
 import { panel, type PanelId } from "@/domain/panels";
 import { CODE_TEXT } from "@/domain/decide";
@@ -29,7 +30,7 @@ export function RowRef({ row }: { row: number | null }) {
   return <span className="mono subtle">row {row}</span>;
 }
 
-/** Page header with the fixture label, the panel's service dependency and the data snapshot time. */
+/** Page header: compact title, optional one-line lede, the data-source chip and contextual actions. */
 export function PageHeader({
   panelId,
   title,
@@ -43,22 +44,68 @@ export function PageHeader({
   actions?: ReactNode;
   eyebrow?: ReactNode;
 }) {
-  const p = panel(panelId);
   return (
     <header className="page-header">
-      <div style={{ minWidth: 0, flex: "1 1 24rem" }}>
-        <div className="page-eyebrow">
-          <FixtureLabel />
-          <span>
-            Service: {p.service} · <span className="mono">{p.owningPhase}</span> · not built
-          </span>
+      <div className="page-heading">
+        <div className="page-title-row">
+          <h1 className="page-title">{title}</h1>
+          <SourceChip panelId={panelId} />
           {eyebrow}
         </div>
-        <h1 className="page-title">{title}</h1>
         {lede ? <p className="page-lede">{lede}</p> : null}
       </div>
-      {actions ? <div className="actions">{actions}</div> : null}
+      {actions ? <div className="actions page-actions">{actions}</div> : null}
     </header>
+  );
+}
+
+/**
+ * Labels the page's data as synthetic and discloses where real data will come from: the owning
+ * service, its phase, the matrix rows behind the page and the test that covers it.
+ */
+export function SourceChip({ panelId }: { panelId: PanelId }) {
+  const p = panel(panelId);
+  return (
+    <Popover
+      label={`Synthetic preview data: source details for ${p.label}`}
+      panelLabel="Data source"
+      triggerClassName="source-chip"
+      align="left"
+      trigger={
+        <>
+          <FlaskConical size={12} aria-hidden="true" /> Synthetic preview
+        </>
+      }
+    >
+      {() => (
+        <div className="source-panel">
+          <p className="popover-title">Data source</p>
+          <dl className="kv kv-tight">
+            <dt>Data</dt>
+            <dd>Synthetic fixtures in this browser</dd>
+            <dt>Service</dt>
+            <dd>{p.service}</dd>
+            <dt>Owning phase</dt>
+            <dd className="mono">{p.owningPhase}</dd>
+            <dt>Status</dt>
+            <dd>Not built: the integrated build shows this page as unavailable</dd>
+            <dt>Matrix rows</dt>
+            <dd className="mono">{p.rows.join(", ")}</dd>
+            <dt>Covered by</dt>
+            <dd className="mono">{p.test}</dd>
+          </dl>
+        </div>
+      )}
+    </Popover>
+  );
+}
+
+/** A small tag for a panel whose figures are synthetic. */
+export function SyntheticTag() {
+  return (
+    <span className="synthetic-tag">
+      <FlaskConical size={11} aria-hidden="true" /> Synthetic
+    </span>
   );
 }
 
@@ -72,15 +119,17 @@ export function Freshness({ window }: { window?: string }) {
   );
 }
 
-/** Notice for panels whose owning service belongs to a later phase. */
+/** One-line notice for pages whose owning service belongs to a later phase. */
 export function ServiceNotice({ panelId, children }: { panelId: PanelId; children?: ReactNode }) {
   const p = panel(panelId);
   return (
-    <Alert tone="info" title={`Service not built: ${p.service} (${p.owningPhase})`}>
-      Everything on this page is a synthetic fixture for visual review. No value is measured, no record is real, and no
-      action reaches a system. In an integrated build this panel shows “not yet available” until its operator port exists.
-      {children ? <> {children}</> : null}
-    </Alert>
+    <p className="notice-line" role="note">
+      <FlaskConical size={14} aria-hidden="true" />
+      <span>
+        <strong>Synthetic preview data.</strong> {p.service} ({p.owningPhase}) is not built: no value here is measured and no action
+        reaches a system.{children ? <> {children}</> : null}
+      </span>
+    </p>
   );
 }
 

@@ -60,7 +60,7 @@ export function notifications(s: PreviewState): (QueueItem & { read: boolean })[
 
 export interface SearchHit {
   id: string;
-  kind: "Page" | "Approval" | "Configuration" | "Staff" | "Organization" | "Audit" | "Ticket";
+  kind: "Page" | "Approval" | "Configuration" | "Staff" | "Organization" | "Audit" | "Ticket" | "Incident" | "Security event" | "Release";
   label: string;
   detail: string;
   href: string;
@@ -75,6 +75,9 @@ export function searchIndex(s: PreviewState): SearchHit[] {
   if (can("staff")) for (const p of s.staff) hits.push({ id: p.id, kind: "Staff", label: p.name, detail: p.email, href: `/staff?focus=${p.id}` });
   if (can("organizations")) for (const o of s.orgs) hits.push({ id: o.id, kind: "Organization", label: o.name, detail: `${o.status} · ${o.plan}`, href: `/organizations?focus=${o.id}` });
   if (can("support")) for (const t of s.tickets) hits.push({ id: t.id, kind: "Ticket", label: `${t.id} · ${t.subject}`, detail: t.state.replace(/_/g, " "), href: `/support?ticket=${t.id}` });
+  if (can("infrastructure")) for (const i of s.incidents) hits.push({ id: i.id, kind: "Incident", label: `${i.id} · ${i.title}`, detail: `${i.severity} · ${i.state}`, href: `/infrastructure/incidents/${i.id}` });
+  if (can("security")) for (const e of s.securityEvents) hits.push({ id: e.id, kind: "Security event", label: `${e.id} · ${e.summary}`, detail: `${e.rule} · ${e.state}`, href: `/security/events/${e.id}` });
+  if (can("releases")) for (const r of s.releases) hits.push({ id: r.id, kind: "Release", label: r.version, detail: `${r.channel} · ${r.state}`, href: `/releases?release=${encodeURIComponent(r.id)}` });
   if (can("audit")) {
     const own = !me.roles.some((r) => r === "platform_owner" || r === "security_admin" || r === "platform_auditor");
     for (const e of s.audit) if (!own || e.actorId === me.id) hits.push({ id: e.id, kind: "Audit", label: `${e.id} · ${e.action}`, detail: e.target, href: `/audit/${e.id}` });
@@ -87,7 +90,7 @@ export function search(s: PreviewState, query: string): SearchHit[] {
   if (!q) return [];
   return searchIndex(s)
     .filter((h) => `${h.label} ${h.detail} ${h.kind}`.toLowerCase().includes(q))
-    .slice(0, 12);
+    .slice(0, 20);
 }
 
 /** Whether the persona sees the whole audit trail or only their own records (matrix row 49). */

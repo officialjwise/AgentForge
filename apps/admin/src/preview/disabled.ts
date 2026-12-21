@@ -19,6 +19,7 @@ export const actionQueue: typeof Real.actionQueue = () => [];
 export const auditScope: typeof Real.auditScope = () => "own";
 export const notifications: typeof Real.notifications = () => [];
 export const search: typeof Real.search = () => [];
+export const searchIndex: typeof Real.searchIndex = () => [];
 export const FIXTURE_SNAPSHOT: typeof Real.FIXTURE_SNAPSHOT = "";
 export const PERSONAS: typeof Real.PERSONAS = [];
 export const TEST_CURRENCY: typeof Real.TEST_CURRENCY = "";
