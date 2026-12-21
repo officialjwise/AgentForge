@@ -61,6 +61,9 @@ export function useDictation(onText: (text: string) => void): Dictation {
   const meter = useRef<LevelMeter | null>(null);
   const timer = useRef<number | null>(null);
   const cancelled = useRef(false);
+  // Each start or cancel takes a new number; a start that was cancelled while it waited for the
+  // availability check or the microphone prompt sees a newer number and gives up.
+  const attempt = useRef(0);
   const textRef = useRef(onText);
   useEffect(() => {
     textRef.current = onText;
@@ -80,14 +83,20 @@ export function useDictation(onText: (text: string) => void): Dictation {
     release();
   }, [release]);
 
-  const begin = useCallback(async () => {
+  const begin = useCallback(async (run: number) => {
     setState("requesting");
+    let opened: LevelMeter;
     try {
-      meter.current = await openLevelMeter(setLevel);
+      opened = await openLevelMeter(setLevel);
     } catch (err) {
-      setState(isPermissionError(err) ? "denied" : "no-microphone");
+      if (run === attempt.current) setState(isPermissionError(err) ? "denied" : "no-microphone");
       return;
     }
+    if (run !== attempt.current) {
+      opened.stop();
+      return;
+    }
+    meter.current = opened;
     const r = createOnDeviceRecognizer();
     if (!r) {
       release();
@@ -130,9 +139,11 @@ export function useDictation(onText: (text: string) => void): Dictation {
   }, [release]);
 
   const start = useCallback(async () => {
+    const run = ++attempt.current;
     setState("checking");
     const availability = await onDeviceAvailability();
-    if (availability === "available") await begin();
+    if (run !== attempt.current) return;
+    if (availability === "available") await begin(run);
     else if (availability === "downloadable") setState("needs-download");
     else if (availability === "downloading") setState("downloading");
     else setState("unsupported");
@@ -149,14 +160,27 @@ export function useDictation(onText: (text: string) => void): Dictation {
       recognizer.current?.stop();
     },
     cancel: () => {
+      attempt.current++;
       cancelled.current = true;
-      recognizer.current?.abort();
+      const r = recognizer.current;
+      if (r) {
+        // A late end event from this recognizer must not release a dictation started after it.
+        r.onend = null;
+        r.onresult = null;
+        r.onerror = null;
+        r.abort();
+      }
       release();
       setState("idle");
     },
     download: () => {
+      const run = ++attempt.current;
       setState("downloading");
-      void installOnDevice().then((ok) => (ok ? begin() : setState("error")));
+      void installOnDevice().then((ok) => {
+        if (run !== attempt.current) return;
+        if (ok) void begin(run);
+        else setState("error");
+      });
     },
     dismiss: () => setState("idle"),
   };
@@ -293,6 +317,8 @@ export class TalkSession {
   private recognizer: RecognizerLike | null = null;
   private meter: LevelMeter | null = null;
   private timer: number | null = null;
+  /** Whether a reply is being prepared or spoken; listening resumes only when it has finished. */
+  private replying: "no" | "processing" | "speaking" = "no";
 
   constructor(private readonly view: TalkView) {}
 
@@ -332,7 +358,9 @@ export class TalkSession {
   toggleMute(): void {
     if (this.muted) {
       this.muted = false;
-      this.listen();
+      // During a reply, show what is happening; the reply's end starts listening again.
+      if (this.replying !== "no") this.view.phase(this.replying);
+      else this.listen();
       return;
     }
     this.muted = true;
@@ -343,6 +371,7 @@ export class TalkSession {
 
   stop(): void {
     this.live = false;
+    this.replying = "no";
     if (this.timer !== null) window.clearTimeout(this.timer);
     this.timer = null;
     this.dropRecognizer();
@@ -363,6 +392,7 @@ export class TalkSession {
 
   private listen(): void {
     if (!this.live) return;
+    this.dropRecognizer();
     const r = createOnDeviceRecognizer();
     if (!r) return this.view.phase("unsupported");
     r.continuous = false;
@@ -377,6 +407,9 @@ export class TalkSession {
       const kind = classifyRecognitionError(e.error);
       if (kind === "no-speech") return;
       this.live = false;
+      // Turn the microphone off with the failure; Try again opens it afresh.
+      this.meter?.stop();
+      this.meter = null;
       this.view.phase(kind === "denied" ? "denied" : kind === "unsupported" ? "unsupported" : "error");
     };
     r.onend = () => {
@@ -401,16 +434,22 @@ export class TalkSession {
   }
 
   private reply(said: string): void {
+    this.replying = "processing";
     this.view.phase("processing");
     this.timer = window.setTimeout(() => {
       if (!this.live) return;
       const text = sampleReply(said);
       this.view.turn({ who: "agentforge", text });
-      this.view.phase("speaking");
+      this.replying = "speaking";
+      // Muting stops the microphone, not the reply; the label keeps saying Muted.
+      this.view.phase(this.muted ? "muted" : "speaking");
       const voice = localVoice();
       this.view.spokenAloud(voice !== null);
+      let done = false;
       const back = () => {
-        if (!this.live) return;
+        if (done || !this.live) return;
+        done = true;
+        this.replying = "no";
         if (this.muted) this.view.phase("muted");
         else this.listen();
       };
