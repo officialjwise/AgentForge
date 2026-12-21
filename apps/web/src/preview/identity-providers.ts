@@ -1,29 +1,27 @@
 /**
- * Sign-in providers shown on the Sign in and Create account screens, as typed configuration. None is
- * configured for live authentication: every button starts the preview's sample hand-off, which
- * collects nothing. In the product the backend-for-frontend lists only the providers an
- * organization has enabled (3B/11A), and an unconfigured provider is never offered.
+ * Sign-in providers shown on the Sign in and Create account screens, as typed configuration: GitHub
+ * and Google only (Daniel, 2026-12-21). None is configured for live authentication: every button
+ * starts the preview's sample hand-off, which contacts no provider and collects nothing. In the
+ * product the backend-for-frontend lists only the providers an organization has enabled (3B/11A),
+ * and an unconfigured provider is never offered.
  *
- * Brand marks: the repository holds no approved GitHub, Google, Microsoft or Apple logo asset, so
- * `mark` is null and the buttons show text only. A generic glyph is never substituted for a brand.
- * When an approved asset is added under public/brand/, set `mark` to its path.
+ * Brand marks are the providers' own published files, served from public/brand/ (provenance and
+ * usage notes: apps/web/docs/brand-assets.md):
+ * - GitHub: the Invertocat from GitHub's logo pack (brand.github.com, GitHub_Logos.zip), white on
+ *   dark surfaces and black on light ones.
+ * - Google: the "G" from Google's sign-in assets (developers.google.com/identity/branding-guidelines,
+ *   signin-assets.zip), cropped to the mark from the icon-only neutral button.
  */
 export interface IdentityProviderDef {
-  id: "github" | "google" | "microsoft" | "apple";
+  id: "github" | "google";
   label: string;
-  /** Shown first and larger. */
-  prominent: boolean;
-  /** Path of an approved local brand asset, or null while none is approved. */
-  mark: string | null;
+  /** Approved local brand asset for each theme. */
+  mark: { dark: string; light: string };
   /** Whether a live provider is configured. Always false in the preview. */
   configured: false;
 }
 
 export const IDENTITY_PROVIDERS: readonly IdentityProviderDef[] = [
-  { id: "github", label: "GitHub", prominent: true, mark: null, configured: false },
-  { id: "google", label: "Google", prominent: true, mark: null, configured: false },
-  { id: "microsoft", label: "Microsoft", prominent: false, mark: null, configured: false },
-  { id: "apple", label: "Apple", prominent: false, mark: null, configured: false },
+  { id: "github", label: "GitHub", mark: { dark: "/brand/github-invertocat-white.svg", light: "/brand/github-invertocat-black.svg" }, configured: false },
+  { id: "google", label: "Google", mark: { dark: "/brand/google-g.svg", light: "/brand/google-g.svg" }, configured: false },
 ];
-
-export const MISSING_BRAND_ASSETS: readonly string[] = IDENTITY_PROVIDERS.filter((p) => p.mark === null).map((p) => `${p.label} mark`);

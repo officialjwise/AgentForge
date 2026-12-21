@@ -108,7 +108,10 @@ function HandoffPanel({ handoff, action, providerText, approveLabel, extra }: { 
     return (
       <div className="provider-sample" role="group" aria-labelledby="provider-title">
         <p className="provider-label"><Badge tone="warning">Sample</Badge> Not a real {name} page</p>
-        <h2 id="provider-title" className="provider-title">{name}</h2>
+        <h2 id="provider-title" className="provider-title">
+          {providerDef(handoff.provider) ? <ProviderMark provider={providerDef(handoff.provider)!} size={22} /> : null}
+          {name}
+        </h2>
         <p className="text-sm muted">{providerText}</p>
         <p className="text-xs subtle">A real provider asks for your credentials here, on its own site. This preview has no fields and collects nothing.</p>
         <div className="auth-actions">
@@ -149,14 +152,13 @@ function HandoffPanel({ handoff, action, providerText, approveLabel, extra }: { 
 }
 
 function ProviderChoices({ verb, handoff }: { verb: string; handoff: HandoffState }) {
-  const ordered = [...IDENTITY_PROVIDERS].sort((a, b) => Number(b.prominent) - Number(a.prominent));
   const pick = (p: IdentityProviderDef) => handoff.start(p.label);
   return (
     <div className="provider-choices">
       <div className="provider-grid" role="group" aria-label={`${verb} with a provider`}>
-        {ordered.map((p) => (
-          <button key={p.id} type="button" className="provider-btn" data-prominent={p.prominent ? "" : undefined} autoFocus={handoff.provider === p.label} onClick={() => pick(p)}>
-            {p.mark ? <span className="provider-mark" aria-hidden="true" style={{ backgroundImage: `url(${p.mark})` }} /> : null}
+        {IDENTITY_PROVIDERS.map((p) => (
+          <button key={p.id} type="button" className="provider-btn" data-provider={p.id} autoFocus={handoff.provider === p.label} onClick={() => pick(p)}>
+            <ProviderMark provider={p} />
             <span>{verb} with {p.label}</span>
           </button>
         ))}
@@ -168,6 +170,20 @@ function ProviderChoices({ verb, handoff }: { verb: string; handoff: HandoffStat
       </button>
       <p className="auth-note">None of these providers is connected in the preview. Each button walks through a sample hand-off and collects nothing.</p>
     </div>
+  );
+}
+
+const providerDef = (label: string | null) => IDENTITY_PROVIDERS.find((p) => p.label === label);
+
+/** The provider's own mark, in the variant its guidelines give for the current theme. Decorative: the button text names it. */
+export function ProviderMark({ provider, size = 18 }: { provider: IdentityProviderDef; size?: number }) {
+  return (
+    <span className="provider-mark" aria-hidden="true" style={{ width: size, height: size }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a fixed-size local SVG; next/image adds nothing here */}
+      <img src={provider.mark.dark} alt="" width={size} height={size} className="mark-on-dark" />
+      {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+      <img src={provider.mark.light} alt="" width={size} height={size} className="mark-on-light" />
+    </span>
   );
 }
 

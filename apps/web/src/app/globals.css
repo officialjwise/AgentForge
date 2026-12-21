@@ -3426,9 +3426,10 @@ html[data-layout="full"] .sidebar-toggle.has-tip:focus-visible::after {
   cursor: pointer;
   transition: border-color 120ms ease, background-color 120ms ease;
 }
-.provider-btn[data-prominent] {
+.provider-btn[data-provider] {
   min-height: 2.75rem;
-  background: var(--af-color-surface-2);
+  gap: 0.625rem;
+  font-size: 0.9375rem;
 }
 .provider-btn:hover {
   border-color: var(--af-color-accent-line);
@@ -3442,9 +3443,24 @@ html[data-layout="full"] .sidebar-toggle.has-tip:focus-visible::after {
   width: 100%;
 }
 .provider-mark {
-  width: 1.125rem;
-  height: 1.125rem;
-  background: center / contain no-repeat;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+.provider-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* GitHub's guidelines: the white mark on dark surfaces, the black mark on light ones. */
+html[data-theme="light"] .provider-mark .mark-on-dark,
+html:not([data-theme="light"]) .provider-mark .mark-on-light {
+  display: none;
+}
+.provider-title {
+  display: flex;
+  align-items: center;
+  gap: var(--af-space-2);
 }
 .auth-divider {
   display: flex;
