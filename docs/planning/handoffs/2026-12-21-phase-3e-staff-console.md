@@ -21,7 +21,7 @@ Written for: Daniel and the coordinating session (Session 1).
   - **Further modules (Daniel's approval; synthetic data under DEC-1D-140):** infrastructure (pools, workers, allocation, incidents, maintenance), security (events, tool registry, abuse cases, policy defaults, signing keys), finance (ledger, adjustments, plans without prices, subscriptions, invoices), AI operations (rollout, evaluations, models, agent manifests, provider credentials), releases, support with the consent flow, and staff authentication walkthroughs that collect no credential.
   - **Redesign:** a semi-dark graphite and violet theme with light and system modes, Inter and JetBrains Mono, one data grid (search, filters, sorting, column visibility, pagination, row actions, empty and error states) used on every list, copyable truncated identifiers, tabbed detail workspaces, accessible charts with a table alternative.
   - **Isolation:** two build modes, with fixture code absent from the integrated build (ADR-0036), enforced by unit and e2e tests.
-  - **Tests:** 114 unit tests run. The Playwright suites are written but not yet run (section 6).
+  - **Tests:** 115 unit tests run. The Playwright suites are written but not yet run (section 6).
 - Deliberately not executed:
   - **3E-3** against the real 3A registry contract and 3C, and **3E-4** (staff sign-in, a real approved action, self-approval and wrong-realm access rejected, audit verified through the API). Both need 3C, which needs 3A and 3B.
   - Any change to `packages/ui`, `apps/web`, `apps/website`, shared contracts, the backend or shared planning records.
@@ -56,7 +56,8 @@ Written for: Daniel and the coordinating session (Session 1).
 | Lint | macOS | working tree on `245ad1b` | `pnpm --filter @agentforge/admin lint` | 0 | PASS | |
 | Typecheck | macOS | same | `pnpm exec tsc --noEmit` in `apps/admin` | 0 | PASS | includes the e2e specs |
 | Format | macOS | same | `{ git ls-files apps/admin; git ls-files --others --exclude-standard apps/admin; } \| xargs npx prettier --check --ignore-unknown` | 0 | PASS | |
-| Unit tests | macOS | same | `pnpm exec vitest run --maxWorkers=1` in `apps/admin` | 0 | PASS | 6 files, 114 tests |
+| Unit tests | macOS | `dfc21a7` | `pnpm exec vitest run --maxWorkers=1` in `apps/admin` | 0 | PASS | 6 files, 115 tests |
+| Fixture-literal mutation | macOS | `dfc21a7` | the old literals restored in `AuthFlow.tsx`, isolation tests run, file restored | 1, then 0 | PASS | the new test named both literals |
 | Matrix mutation | macOS | `245ad1b` | row 3's Owner cell set to `X`, tests run, restored | 1, then 0 | PASS | the cell-by-cell test caught the change |
 | Preview build | macOS | | `pnpm --filter @agentforge/admin build:preview` | | NOT RUN | held (DEC-1D-136 lab window) |
 | Preview e2e | macOS | | `pnpm --filter @agentforge/admin test:e2e` | | NOT RUN | held |
@@ -110,7 +111,7 @@ NOT APPLICABLE: no Linux work.
 
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
-| none | local commits `2b6ced7`, `94da5ed`, `ad08f8c`, `ee3205b`, `91fbda1`, `fe3be09`, `ae95a9a`, `7aa37c0`, `a49b9c8`, `245ad1b` (and the documentation commit that adds this handoff) | not run | not applicable | none | local only, not pushed |
+| none | local commits `2b6ced7`, `94da5ed`, `ad08f8c`, `ee3205b`, `91fbda1`, `fe3be09`, `ae95a9a`, `7aa37c0`, `a49b9c8`, `245ad1b`, `22236fa` (documentation, ADR-0036, this handoff), `dfc21a7` (fixture values out of the step-up walkthrough) | not run | not applicable | none | local only, not pushed |
 
 ## 9. Open owner decisions
 
