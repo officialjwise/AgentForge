@@ -138,7 +138,7 @@ export function TaskNew({ entryId }: ScreenProps) {
           {submitted && count > 0 ? (
             <div ref={summaryRef} tabIndex={-1} className="outline-none">
               <Alert tone="danger" title={`Fix ${count} ${count === 1 ? "problem" : "problems"} to start the task`}>
-                <ul>
+                <ul className="error-summary">
                   {(Object.keys(errors) as (keyof TaskDraft)[]).map((k) => (
                     <li key={k}>
                       <a href={`#task-${k}`} onClick={(ev) => { ev.preventDefault(); document.getElementById(`task-${k}`)?.focus(); }}>{errors[k]}</a>

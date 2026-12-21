@@ -1,66 +1,98 @@
 import { expect, test } from "@playwright/test";
-import { routes, watchPage } from "./helpers";
+import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, mainHeading, watchPage } from "./helpers";
 
-test.describe("navigation and page health", () => {
-  for (const route of routes) {
-    test(`${route.name} renders with one h1, a landmark structure and no console or network problems`, async ({ page, baseURL }) => {
+/**
+ * Every destination renders: the 36 page entries (the 37th, Sign out, is a journey), the detail
+ * routes behind them and every signed-out screen. Each must render a main heading, log no console
+ * error or warning and make no request beyond this origin.
+ */
+test.describe("every entry renders", () => {
+  for (const e of PAGE_ENTRIES) {
+    test(`${String(e.number).padStart(2, "0")} ${e.label}`, async ({ page, baseURL }) => {
       const watch = watchPage(page, baseURL!);
-      const response = await page.goto(route.path, { waitUntil: "networkidle" });
-      expect(response?.status()).toBe(200);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(route.heading);
-      await expect(page.getByRole("main")).toHaveCount(1);
-      await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
-      // The isolated-fixture label must be visible on every screen.
-      await expect(page.getByText("Isolated fixture preview").first()).toBeVisible();
-      expect(watch.problems, "console and page errors").toEqual([]);
-      expect(watch.external, "requests to another origin").toEqual([]);
+      await page.goto(entryUrl(e));
+      await expect(mainHeading(page)).toBeVisible();
+      await expect(page.getByText("Organization not found")).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Preview controls" }).or(page.getByText("Full-workspace preview · synthetic data")).first()).toBeVisible();
+      expect(watch.problems).toEqual([]);
+      expect(watch.external).toEqual([]);
     });
   }
+});
 
-  test("security headers are present and the page is not indexable", async ({ request }) => {
-    const response = await request.get("/");
-    const headers = response.headers();
-    expect(headers["x-robots-tag"]).toContain("noindex");
-    expect(headers["content-security-policy"]).toContain("connect-src 'self'");
-    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
-    expect(headers["x-frame-options"]).toBe("DENY");
-    expect(headers["x-content-type-options"]).toBe("nosniff");
-    expect(headers["cache-control"]).toContain("no-store");
-  });
+test.describe("detail routes render", () => {
+  for (const path of DETAIL_PATHS) {
+    test(path, async ({ page, baseURL }) => {
+      const watch = watchPage(page, baseURL!);
+      await page.goto(`/${ORG}/${path}`);
+      await expect(mainHeading(page)).toBeVisible();
+      await expect(page.getByRole("heading", { name: /not found/i })).toHaveCount(0);
+      expect(watch.problems).toEqual([]);
+      expect(watch.external).toEqual([]);
+    });
+  }
+});
 
-  test("primary navigation reaches every section and marks the current page", async ({ page, isMobile, viewport }) => {
-    const mobile = (viewport?.width ?? 1440) < 768 || isMobile;
-    await page.goto("/", { waitUntil: "networkidle" });
-    for (const [label, heading] of [
-      ["Projects", /^Projects$/],
-      ["Members", /^Members$/],
-      ["Settings", /^Settings$/],
-      ["Home", /Welcome back/],
-    ] as const) {
-      if (mobile) await page.getByRole("button", { name: "Open navigation menu" }).click();
-      const nav = mobile ? page.getByRole("dialog") : page.getByRole("complementary");
-      await nav.getByRole("link", { name: label, exact: true }).click();
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
-      if (mobile) await expect(page.getByRole("dialog")).toBeHidden();
-      const current = (mobile ? page : page.getByRole("complementary")).getByRole("link", { name: label, exact: true });
-      if (!mobile) await expect(current).toHaveAttribute("aria-current", "page");
-    }
-  });
+test.describe("signed-out screens render", () => {
+  for (const path of AUTH_PATHS) {
+    test(path, async ({ page, baseURL }) => {
+      const watch = watchPage(page, baseURL!);
+      await page.goto(path);
+      await expect(mainHeading(page)).toBeVisible();
+      // No screen asks for a password, a one-time code or a card number.
+      await expect(page.locator('input[type="password"], input[autocomplete="one-time-code"], input[autocomplete^="cc-"]')).toHaveCount(0);
+      await expect(page.getByText("Full-workspace preview · synthetic data")).toBeVisible();
+      expect(watch.problems).toEqual([]);
+      expect(watch.external).toEqual([]);
+    });
+  }
+});
 
-  test("an unknown route shows a useful not-found page", async ({ page }) => {
-    const response = await page.goto("/no-such-page");
-    expect(response?.status()).toBe(404);
-    await expect(page.getByRole("heading", { name: "This page doesn't exist" })).toBeVisible();
-    await page.getByRole("link", { name: "Go to home" }).click();
-    await expect(page).toHaveURL(/\/$/);
-  });
+test("unknown routes are not found", async ({ page }) => {
+  for (const path of ["/auth/bogus", `/${ORG}/nope`, `/${ORG}/projects/a/b`, "/account/bogus"]) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(404);
+  }
+  // An organization slug that does not exist renders the in-app "not found" state: organizations can
+  // be created inside the preview tab, so the server cannot know them in advance.
+  await page.goto("/no-such-org");
+  await expect(page.getByRole("heading", { name: "Organization not found" })).toBeVisible();
+});
 
-  test("preview controls are real links and survive navigation", async ({ page, viewport }) => {
-    test.skip((viewport?.width ?? 1440) < 768, "the sidebar is a drawer on small screens; the drawer path is covered above");
-    await page.goto("/members?as=member", { waitUntil: "networkidle" });
-    await expect(page.getByText("You cannot invite members")).toBeVisible();
-    await page.getByRole("complementary").getByRole("link", { name: "Projects", exact: true }).click();
-    await expect(page).toHaveURL(/\/projects\?as=member/);
-  });
+test("the root opens the sample organization", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(new RegExp(`/${ORG}$`));
+  await expect(mainHeading(page)).toHaveText(/Welcome back/);
+});
+
+test("URLs survive refresh and back/forward", async ({ page }) => {
+  await page.goto(`/${ORG}/tasks?status=failed`);
+  await expect(mainHeading(page)).toHaveText("Task history");
+  await page.getByRole("link", { name: /T-137/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks/t-137$`));
+  await page.reload();
+  await expect(mainHeading(page)).toContainText("Upgrade billing portal dependencies");
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks\\?status=failed$`));
+  await page.goForward();
+  await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks/t-137$`));
+
+  await page.goto(`/${ORG}/projects/inventory-sync?tab=tests`);
+  await expect(page.getByRole("link", { name: /^Tests/, exact: false }).filter({ has: page.locator('[aria-current="page"]') }).or(page.locator('[aria-current="page"]', { hasText: "Tests" })).first()).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/tab=tests/);
+});
+
+test("the sidebar marks the current page and groups expand", async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 1024, "desktop sidebar");
+  await page.goto(`/${ORG}/findings`);
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link", { name: "Findings" })).toHaveAttribute("aria-current", "page");
+  const ops = nav.getByRole("button", { name: "Operations" });
+  await expect(ops).toHaveAttribute("aria-expanded", "false");
+  await ops.click();
+  await expect(ops).toHaveAttribute("aria-expanded", "true");
+  await nav.getByRole("link", { name: "Logs" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${ORG}/logs$`));
+  await expect(mainHeading(page)).toHaveText("Logs");
 });

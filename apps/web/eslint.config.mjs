@@ -19,6 +19,8 @@ export default defineConfig([
   },
   globalIgnores([
     ".next/**",
+    ".next-preview/**",
+    ".next-integrated/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

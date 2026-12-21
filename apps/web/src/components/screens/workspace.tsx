@@ -458,7 +458,7 @@ export function ProjectNew({ entryId }: ScreenProps) {
               {submitted && errorCount > 0 ? (
                 <div ref={summaryRef} id="form-errors" tabIndex={-1} className="outline-none">
                   <Alert tone="danger" title={`Fix ${errorCount} ${errorCount === 1 ? "problem" : "problems"} to continue`}>
-                    <ul>
+                    <ul className="error-summary">
                       {(Object.keys(errors) as (keyof ProjectDraft)[]).map((f) => (
                         <li key={f}>
                           <a href={`#field-${f}`} onClick={(ev) => { ev.preventDefault(); document.getElementById(`field-${f}`)?.focus(); }}>

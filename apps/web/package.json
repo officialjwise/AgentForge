@@ -12,12 +12,12 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "build:preview": "AF_WEB_FIXTURE_PREVIEW=1 AF_WEB_DIST_DIR=.next-preview NEXT_TELEMETRY_DISABLED=1 next build",
+    "build:preview": "AF_WEB_FIXTURE_PREVIEW=1 AF_WEB_DIST_DIR=.next-preview AF_WEB_TSCONFIG=tsconfig.preview.json NEXT_TELEMETRY_DISABLED=1 next build",
     "start:preview": "AF_WEB_FIXTURE_PREVIEW=1 AF_WEB_DIST_DIR=.next-preview NEXT_TELEMETRY_DISABLED=1 next start --port 3201 --hostname 127.0.0.1",
-    "build:integrated": "AF_WEB_DIST_DIR=.next-integrated NEXT_TELEMETRY_DISABLED=1 next build",
+    "build:integrated": "AF_WEB_DIST_DIR=.next-integrated AF_WEB_TSCONFIG=tsconfig.integrated.json NEXT_TELEMETRY_DISABLED=1 next build",
     "start:integrated": "AF_WEB_DIST_DIR=.next-integrated NEXT_TELEMETRY_DISABLED=1 next start --port 3202 --hostname 127.0.0.1",
     "test:e2e": "playwright test --project=desktop --project=mobile",
-    "test:isolation": "playwright test --project=isolation",
+    "test:isolation": "AF_E2E_TARGET=integrated playwright test --project=isolation",
     "gallery": "playwright test --project=gallery"
   },
   "dependencies": {

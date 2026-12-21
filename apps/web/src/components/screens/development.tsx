@@ -63,7 +63,7 @@ function FileDiff({ file, defaultOpen }: { file: ChangedFile; defaultOpen: boole
   const id = `diff-${file.path.replace(/[^a-z0-9]/gi, "-")}`;
   return (
     <section className="diff-file" aria-labelledby={`${id}-h`}>
-      <h3 id={`${id}-h`} className="diff-file-head">
+      <h2 id={`${id}-h`} className="diff-file-head">
         <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="diff-toggle">
           <ChevronDown size={16} aria-hidden="true" className="nav-chevron" />
           <span className="af-mono break-anywhere">{file.path}</span>
@@ -73,7 +73,7 @@ function FileDiff({ file, defaultOpen }: { file: ChangedFile; defaultOpen: boole
           <span className="diff-add">+{file.additions}</span>
           <span className="diff-del">−{file.deletions}</span>
         </span>
-      </h3>
+      </h2>
       {open ? (
         <div id={id} className="diff-body" role="region" aria-label={`Diff of ${file.path}`} tabIndex={0}>
           {file.hunks.map((h, hi) => (

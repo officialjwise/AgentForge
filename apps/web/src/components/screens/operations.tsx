@@ -224,7 +224,7 @@ function MetricCard({ panel, range }: { panel: MetricPanel; range: TimeRange }) 
   const fmt = (n: number) => `${n.toLocaleString("en")} ${panel.unit}`;
   return (
     <Panel className="metric-card" data-state={panel.state}>
-      <PanelHeader title={panel.title} description={panel.unit} headingLevel={3} actions={panel.state === "ok" ? undefined : <Status value={panel.state} label={panel.state === "zero" ? "Measured zero" : panel.state === "stale" ? "Stale" : "Unavailable"} />} />
+      <PanelHeader title={panel.title} description={panel.unit} headingLevel={2} actions={panel.state === "ok" ? undefined : <Status value={panel.state} label={panel.state === "zero" ? "Measured zero" : panel.state === "stale" ? "Stale" : "Unavailable"} />} />
       <PanelBody>
         {panel.state === "unavailable" ? (
           <div className="metric-empty">

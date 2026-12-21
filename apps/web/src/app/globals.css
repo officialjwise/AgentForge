@@ -158,6 +158,14 @@ a:hover {
   .app-sidebar .group-nav-full {
     display: none;
   }
+  .app-sidebar .rail-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .app-sidebar .group-nav-rail {
     display: flex;
   }
@@ -237,6 +245,14 @@ a:hover {
   html[data-sidebar="collapsed"] .app-sidebar .rail-hide,
   html[data-sidebar="collapsed"] .app-sidebar .group-nav-full {
     display: none;
+  }
+  html[data-sidebar="collapsed"] .app-sidebar .rail-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   html[data-sidebar="collapsed"] .app-sidebar .group-nav-rail,
   html[data-sidebar="collapsed"] .group-tabs {
@@ -808,8 +824,13 @@ a:hover {
 }
 @media (min-width: 768px) {
   .group-tabs {
-    display: none;
     padding-inline: var(--af-space-6);
+  }
+}
+/* The full sidebar lists every page, so the tabs are only for the phone and rail layouts. */
+@media (min-width: 1024px) {
+  .group-tabs {
+    display: none;
   }
 }
 .group-tabs a,
@@ -2148,4 +2169,15 @@ a:hover {
   .app-shell {
     display: block;
   }
+}
+
+/* Error summary links: each at least 24 px tall, so stacked links meet the target-size minimum. */
+.error-summary {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.error-summary a {
+  display: inline-block;
+  min-height: 24px;
+  padding-block: 2px;
 }

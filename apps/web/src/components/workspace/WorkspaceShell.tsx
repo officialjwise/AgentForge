@@ -43,7 +43,7 @@ function OrgSwitcher({ drawer }: { drawer?: boolean }) {
   ];
   const name = ctx.org?.name ?? "No organization";
   return (
-    <MenuButton label={`Organization: ${name}. Switch organization`} menuLabel="Organizations" items={items} className={`org-switch ${drawer ? "" : "rail-center"}`}>
+    <MenuButton menuLabel="Organizations" items={items} className={`org-switch ${drawer ? "" : "rail-center"}`}>
       <span className="org-tile" aria-hidden="true">
         {name
           .split(/\s+/)
@@ -52,10 +52,13 @@ function OrgSwitcher({ drawer }: { drawer?: boolean }) {
           .map((w) => w[0])
           .join("")}
       </span>
-      <span className="rail-hide min-w-0 flex-1 text-left">
+      {/* Named by its content, so the accessible name always contains the visible text. In the
+          rail the text is visually hidden but still read. */}
+      <span className="rail-sr min-w-0 flex-1 text-left">
         <span className="block truncate text-sm font-medium">{name}</span>
         <span className="subtle block truncate text-xs">{ROLE_LABELS[ctx.role]} · preview role</span>
       </span>
+      <span className="af-sr-only">, switch organization</span>
       <ChevronDown size={16} aria-hidden="true" className="rail-hide subtle flex-none" />
     </MenuButton>
   );
@@ -211,8 +214,9 @@ function AccountMenu() {
     },
   ];
   return (
-    <MenuButton label={`Account: ${me.name}`} menuLabel="Account" items={items} className="account-button" align="end">
+    <MenuButton menuLabel="Account" items={items} className="account-button" align="end">
       <Avatar name={me.name} size="sm" />
+      <span className="af-sr-only">Account: {me.name}</span>
       <ChevronDown size={14} aria-hidden="true" className="subtle" />
     </MenuButton>
   );

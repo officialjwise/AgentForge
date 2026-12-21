@@ -16,6 +16,7 @@ export type MenuItem =
  */
 export function MenuButton({
   label,
+  labelledBy,
   children,
   items,
   className = "",
@@ -23,8 +24,13 @@ export function MenuButton({
   placement = "below",
   menuLabel,
 }: {
-  /** Accessible name of the button. */
-  label: string;
+  /**
+   * Accessible name of the button, when its content does not give one. Prefer naming through the
+   * content or `labelledBy`, so the name contains the visible text (WCAG 2.5.3, label in name).
+   */
+  label?: string;
+  /** Ids of elements that name the button. */
+  labelledBy?: string;
   children: ReactNode;
   items: readonly MenuItem[];
   className?: string;
@@ -85,6 +91,7 @@ export function MenuButton({
         type="button"
         className={className}
         aria-label={label}
+        aria-labelledby={labelledBy}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

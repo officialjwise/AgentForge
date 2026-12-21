@@ -198,7 +198,7 @@ function Sessions() {
           ))}
         </ul>
       </Panel>
-      <p className="text-sm muted">To end this session, use <Link href="/auth/signed-out" onClick={(e) => { e.preventDefault(); store.signOut(); router.push("/auth/signed-out"); }}>Sign out</Link> in the account menu.</p>
+      <p className="text-sm muted">To end this session, use <Link className="underline" href="/auth/signed-out" onClick={(e) => { e.preventDefault(); store.signOut(); router.push("/auth/signed-out"); }}>Sign out</Link> in the account menu.</p>
       <ConfirmDialog open={revoke !== null} onClose={() => setRevoke(null)} title="Revoke this session?" confirmLabel="Revoke (simulated)" danger onConfirm={() => revoke && store.revokeSession(revoke)}>
         <p>That device is signed out within a minute and must sign in again.</p>
       </ConfirmDialog>

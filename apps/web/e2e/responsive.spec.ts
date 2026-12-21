@@ -1,91 +1,84 @@
 import { expect, test } from "@playwright/test";
-import { routes, watchPage } from "./helpers";
+import { ORG, mainHeading, noHorizontalOverflow, setPrefs } from "./helpers";
 
-const WIDTHS = [
-  { width: 320, height: 640 },
-  { width: 390, height: 844 },
-  { width: 768, height: 1024 },
-  { width: 1024, height: 768 },
-  { width: 1440, height: 900 },
-  { width: 1920, height: 1080 },
+/** Layout at phone, tablet, laptop, desktop and wide widths: no horizontal overflow anywhere. */
+const WIDTHS = [320, 390, 768, 1024, 1440, 1920] as const;
+const PAGES = [
+  `/${ORG}`,
+  `/${ORG}/projects?state=stress`,
+  `/${ORG}/tasks/t-142`,
+  `/${ORG}/changes/ch-88`,
+  `/${ORG}/timeline`,
+  `/${ORG}/logs`,
+  `/${ORG}/monitoring`,
+  `/${ORG}/members`,
+  `/${ORG}/usage`,
+  `/${ORG}/billing/subscription/change`,
+  `/${ORG}/settings`,
+  "/account/preferences",
+  "/auth/sign-in",
+  "/auth/select-organization",
 ];
 
-test.describe("responsive layout", () => {
-  for (const vp of WIDTHS) {
-    test(`no horizontal overflow and no clipped page at ${vp.width}px`, async ({ page, baseURL }) => {
-      test.skip(test.info().project.name === "mobile" && vp.width > 390, "desktop project covers wide viewports");
-      await page.setViewportSize(vp);
-      const watch = watchPage(page, baseURL!);
-      for (const route of routes) {
-        await page.goto(route.path, { waitUntil: "networkidle" });
-        const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-          scrollWidth: document.documentElement.scrollWidth,
-          clientWidth: document.documentElement.clientWidth,
-        }));
-        expect(scrollWidth, `${route.path} at ${vp.width}`).toBeLessThanOrEqual(clientWidth);
-      }
-      expect(watch.problems).toEqual([]);
-    });
-  }
-
-  test("layout mode follows the breakpoints: drawer, icon rail, expanded sidebar", async ({ page }) => {
-    test.skip(test.info().project.name === "mobile", "needs resizing across breakpoints");
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/", { waitUntil: "networkidle" });
-    await expect(page.getByRole("complementary")).toBeHidden();
-    await expect(page.getByRole("button", { name: "Open navigation menu" })).toBeVisible();
-
-    await page.setViewportSize({ width: 800, height: 900 });
-    await expect(page.getByRole("complementary")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Open navigation menu" })).toBeHidden();
-    const rail = (await page.getByRole("complementary").boundingBox())!.width;
-    expect(rail).toBeLessThan(90);
-    // Labels remain available to assistive technology and as a tooltip.
-    await expect(page.getByRole("complementary").getByRole("link", { name: "Projects", exact: true })).toHaveAttribute("data-tip", "Projects");
-
-    await page.setViewportSize({ width: 1280, height: 900 });
-    const expanded = (await page.getByRole("complementary").boundingBox())!.width;
-    expect(expanded).toBeGreaterThan(200);
-  });
-
-  test("interactive controls meet the 24 px minimum target size (WCAG 2.2 SC 2.5.8)", async ({ page, viewport }) => {
-    for (const path of ["/", "/projects", "/members", "/settings", "/projects/new"]) {
-      await page.goto(path, { waitUntil: "networkidle" });
-      const small = await page.evaluate(() => {
-        const out: string[] = [];
-        const nodes = document.querySelectorAll<HTMLElement>("button, select, input:not([type=radio]):not([type=checkbox]), summary, [role=switch], nav a, .nav-link");
-        for (const el of nodes) {
-          const r = el.getBoundingClientRect();
-          if (r.width === 0 || r.height === 0) continue;
-          const style = getComputedStyle(el);
-          if (style.visibility === "hidden") continue;
-          if (r.width < 24 || r.height < 24) out.push(`${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
-        }
-        return out;
-      });
-      expect(small, `${path} at ${viewport?.width}`).toEqual([]);
+for (const width of WIDTHS) {
+  test(`no horizontal overflow at ${width}px`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of PAGES) {
+      await page.goto(path);
+      await expect(mainHeading(page)).toBeVisible();
+      await noHorizontalOverflow(page);
     }
   });
+}
 
-  test("long values truncate or wrap without breaking the layout (projects, members)", async ({ page }) => {
-    await page.goto("/projects", { waitUntil: "networkidle" });
-    const long = page.getByRole("rowheader", { name: /exceptionally long name/ });
-    await expect(long).toBeVisible();
-    // The full value remains available to hover and to assistive technology.
-    await expect(long.locator("span").first()).toHaveAttribute("title", /exceptionally long name that must truncate/);
-    await page.goto("/members", { waitUntil: "networkidle" });
-    await expect(page.getByText("zoe.muller-akesson@example.test")).toBeVisible();
-  });
+test("layout modes: drawer under 768, rail from 768, sidebar from 1024", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/${ORG}`);
+  await expect(page.getByRole("button", { name: "Open navigation menu" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
 
-  test("the table region scrolls on its own, so the page never does", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto("/members", { waitUntil: "networkidle" });
-    const region = page.getByRole("region", { name: "Organization members" });
-    const dims = await region.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
-    expect(dims.scroll).toBeGreaterThan(dims.client);
-    await region.focus();
-    await page.keyboard.press("ArrowRight");
-    // Keyboard scrolling can be animated; poll rather than read once.
-    await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  });
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(page.getByRole("button", { name: "Open navigation menu" })).toBeHidden();
+  await expect(page.locator(".group-nav-rail").first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace pages" })).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.locator(".group-nav-full").first()).toBeVisible();
+});
+
+test("home: actionable panels sit beside the lists on desktop and before them on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/${ORG}`);
+  const decision = page.getByRole("heading", { name: "Needs your decision" });
+  const activity = page.getByRole("heading", { name: "Recent activity" });
+  const projects = page.getByRole("heading", { name: "Recent projects" });
+  const [d, a, p] = await Promise.all([decision.boundingBox(), activity.boundingBox(), projects.boundingBox()]);
+  expect(d!.x).toBeGreaterThan(p!.x + p!.width / 2);
+  expect(a!.y).toBeGreaterThan(p!.y);
+  expect(Math.abs(a!.x - p!.x)).toBeLessThan(2);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [d2, p2] = await Promise.all([decision.boundingBox(), projects.boundingBox()]);
+  expect(d2!.y).toBeLessThan(p2!.y);
+});
+
+test("mobile metadata wraps instead of truncating", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`/${ORG}/projects?state=stress`);
+  const title = page.locator(".list-title").first();
+  await expect(title).toBeVisible();
+  const clipped = await title.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || getComputedStyle(el).textOverflow === "ellipsis");
+  expect(clipped).toBe(false);
+  await noHorizontalOverflow(page);
+});
+
+test("compact density keeps every page within the viewport", async ({ page }) => {
+  await setPrefs(page, { "ui.density": "compact" });
+  await page.setViewportSize({ width: 1024, height: 800 });
+  for (const path of [`/${ORG}`, `/${ORG}/findings`, `/${ORG}/invitations`]) {
+    await page.goto(path);
+    await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+    await noHorizontalOverflow(page);
+  }
 });

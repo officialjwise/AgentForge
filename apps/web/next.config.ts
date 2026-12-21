@@ -56,6 +56,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Separate output folders keep a test build from overwriting a running dev server's output.
   distDir: process.env.AF_WEB_DIST_DIR || ".next",
+  // Each output folder has its own tsconfig, so one build never type-checks another's generated
+  // route types (the dev server's include the preview routes; an integrated build has none).
+  typescript: { tsconfigPath: process.env.AF_WEB_TSCONFIG || "tsconfig.json" },
   pageExtensions: fixturePreview ? ["preview.tsx", "tsx", "ts"] : ["tsx", "ts"],
   env: { AF_WEB_FIXTURE_PREVIEW: fixturePreview ? "1" : "0" },
   poweredByHeader: false,
