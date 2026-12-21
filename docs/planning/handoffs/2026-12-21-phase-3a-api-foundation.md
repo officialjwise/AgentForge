@@ -4,6 +4,10 @@
 
 The [Section 17 reconciliation](../../evidence/phase-3a/acceptance.md) supersedes the earlier test counts and resolves the pgAdmin timeout below. See the [3B prerequisites and coordinator actions](2026-12-21-phase-3a-to-3b.md).
 
+## Coordinator review addendum
+
+The formal gate remains open. The reviewed baseline 8a1fb39 was followed by reconciliation ee3e205 and focused tests 26e2ab2. Changes since the baseline are limited to gateway tests and workstream documentation. [Sessions 1 and 4](2026-12-21-phase-3a-consumers.md) have a contract brief for handoff. The [evidence key](../../evidence/phase-3a/acceptance.md#evidence-key) identifies tested revisions and historical measurements lacking an exact revision. Keep the earlier command history below for provenance. No shared record, branch integration or package change was made during review.
+
 ## 1. Scope executed and scope not executed
 
 Implemented prompts/03a-api-foundation-persistence.md locally. The public probes work. The normal process denies tenant routes until 3B supplies identity. Tests use a separately compiled, explicitly enabled authenticator. No OIDC, authorization matrix, evidence ingestion, staff administration, registry storage, UI work or deployment.

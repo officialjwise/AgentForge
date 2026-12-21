@@ -1,28 +1,36 @@
 # Phase 3A local acceptance reconciliation
 
-2026-12-21 · feat/3a-api-foundation · implementation 9eb01a9 · follow-up to 8a1fb39
+2026-12-21 · feat/3a-api-foundation · implementation 9eb01a9 · acknowledged baseline 8a1fb39 · reconciliation ee3e205 · focused verification 26e2ab2
 
 **Local implementation verified with the qualifications below. Final owner acceptance and integration are pending.** Reviewed [Section 17](../../../prompts/03a-api-foundation-persistence.md#17-acceptance-criteria-and-definition-of-done) against [the conventions](../../api/conventions.md), [the first measurements](README.md) and fresh checks. Only tests and documentation changed during reconciliation.
+
+## Evidence key
+
+Each requirement links to its command and tested revision below. Local results only. The last revision added tests without changing runtime code. Git comparison from 9eb01a9 through 26e2ab2 found no changes in gateway src, migrations, infrastructure, packages, policy or lockfile.
+
+- `9eb01a9743d60dc99c01516b3b71c3a291bf144a` contains the implementation. [Initial run history](../../planning/handoffs/2026-12-21-phase-3a-api-foundation.md#4-commands-and-results) distinguishes development runs without an exact source SHA.
+- `8a1fb3942a105320e418be5cfdbf60a26984731f` was HEAD during the first reconciliation. The benchmark, idle probe and original crash harness used the unchanged implementation. The added tests in that working tree were recorded in `ee3e205e0134fe4077b59ec73b6d476d28701552`. Those checks preceded the commit.
+- `26e2ab2351185caaadcf5cc0414bc290e77c6f75` is the tested revision for the added isolation, role, rollback and delivery checks. Subsequent review notes are documentation only.
 
 ## Functional requirements
 
 The Phase 3 overview gives the conventions precedence where the prompt conflicts. The wire contract uses dotted codes, a server-issued request ID and a 16-character minimum key. The differences remain visible for owner review.
 
-| ID | Local disposition | Evidence and limits |
-| --- | --- | --- |
-| 3A-F01 | Pass with aliases | /v1/tenants and /api/v1/tenants share handlers. Health paths are unversioned. Unknown paths return 404 resource.not_found with correlation. |
-| 3A-F02 | Pass | Strict flat schema, bounded strings and unknown-field rejection. HTTP test asserts all six JSON pointers, wrong type, injected SQL text and nested input. |
-| 3A-F03 | Pass per conventions | X-Request-Id is always server-generated. Only UUID or ULID client hints survive. Valid v00 traceparent links to a fresh trace, which matches the event. Untrusted tracestate is dropped. |
-| 3A-F04 | Pass per conventions | application/problem+json, about:blank, title, status, code, retryable, matching correlation_id and field errors verified. No exception strings in client errors. |
-| 3A-F05 | Pass | Default 25, maximum 100, limit and scope bound to signed expiring cursors. Property tests cover tamper, limit, expiry and scope. Two synthetic memberships produced distinct pages. |
-| 3A-F06 | Pass per conventions | 16–128 visible characters, missing key 428, replay returns original 201 body, changed hash 422, real HTTP conflict 409 idempotency.in_progress while the same key was locked. Verified 86,400 s default and expiry with zero-duration test rows. Advisory lock plus atomic result replaces stale in-progress leases. Expired rows are reclaimed on reuse. Bulk retention cleanup remains open. |
-| 3A-F07 | Pass per conventions | /healthz and /livez return 200. /readyz checks database, exact migration history and stream availability. Failure returns 503 service.unavailable with failed names. The original outage run covered both restarts. Current checks used simulated unreachable ports and real healthy dependencies to preserve access. |
-| 3A-F08 | Pass in explicit test mode | Generated SDK created, fetched and listed synthetic tenants. Foreign lookup returned 404. Exactly one tenant.created event (schema_version 1.0) was recorded for the replayed POST. A rollback left neither tenant nor event. The standalone process denies tenant actions pending 3B. |
-| 3A-F09 | Pass | The relay orders eligible rows by available_at and ID under SKIP LOCKED. Ack-before-commit crash, message ID, restart, positive ack and retry tested against real dependencies. Bounded jitter and dead-letter transition tested with a lower unit threshold and asserted default 10. No live ten-failure soak. |
-| 3A-F10 | Pass | The inbox rejected foreign scope and rolled back alongside a failed effect. Two deliveries of the recovered message yielded processed then duplicate with one committed effect. |
-| 3A-F11 | Pass | Application role denied UPDATE and DELETE with SQLSTATE 42501 and lacks TRUNCATE. Verified per-tenant sequence, hash and previous hash across real rows. Changed copies failed verification. No protection claimed against a superuser or unanchored suffix removal. |
-| 3A-F12 | Pass | Malformed port, malformed secret and forbidden authenticator configuration fail closed. Startup error includes only the key. Authenticator matrix below. |
-| 3A-F13 | Pass for local shutdown | A held request completed after listener closure in 64.3 ms within the 10 s bound. Idle probe exercised SIGTERM of the standalone server. The relay exits after its active single-row transaction and interrupts idle polling. Verified SIGTERM even in a 30 s retry wait and successful relay shutdown in the crash suite. Forced termination of a stuck HTTP request at the 10 s deadline was not exercised. |
+| ID | Command and revision | Local disposition | Evidence and limits |
+| --- | --- | --- | --- |
+| 3A-F01 | [U](#unit) [I](#integration) | Pass with aliases | /v1/tenants and /api/v1/tenants share handlers. Health paths are unversioned. Unknown paths return 404 resource.not_found with correlation. |
+| 3A-F02 | [U](#unit) | Pass | Strict flat schema, bounded strings and unknown-field rejection. HTTP test asserts all six JSON pointers, wrong type, injected SQL text and nested input. |
+| 3A-F03 | [U](#unit) [I](#integration) | Pass per conventions | X-Request-Id is always server-generated. Only UUID or ULID client hints survive. Valid v00 traceparent links to a fresh trace, which matches the event. Untrusted tracestate is dropped. |
+| 3A-F04 | [U](#unit) | Pass per conventions | application/problem+json, about:blank, title, status, code, retryable, matching correlation_id and field errors verified. No exception strings in client errors. |
+| 3A-F05 | [U](#unit) [I](#integration) | Pass | Default 25, maximum 100, limit and scope bound to signed expiring cursors. Property tests cover tamper, limit, expiry and scope. Two synthetic memberships produced distinct pages. |
+| 3A-F06 | [U](#unit) [I](#integration) | Pass per conventions | 16–128 visible characters, missing key 428, replay returns original 201 body, changed hash 422, real HTTP conflict 409 idempotency.in_progress while the same key was locked. Verified 86,400 s default and expiry with zero-duration test rows. Advisory lock plus atomic result replaces stale in-progress leases. Expired rows are reclaimed on reuse. Bulk retention cleanup remains open. |
+| 3A-F07 | [U](#unit) [I](#integration) [O](#outages) | Pass per conventions | /healthz and /livez return 200. /readyz checks database, exact migration history and stream availability. Failure returns 503 service.unavailable with failed names. The original outage run covered both restarts. Current checks used simulated unreachable ports and real healthy dependencies to preserve access. |
+| 3A-F08 | [I](#integration) | Pass in explicit test mode | Generated SDK created, fetched and listed synthetic tenants. Foreign lookup returned 404. Exactly one tenant.created event (schema_version 1.0) was recorded for the replayed POST. A rollback left neither tenant nor event. The standalone process denies tenant actions pending 3B. |
+| 3A-F09 | [U](#unit) [C](#crash) [O](#outages) | Pass | The relay orders eligible rows by available_at and ID under SKIP LOCKED. Ack-before-commit crash, message ID, restart, positive ack and retry tested against real dependencies. Bounded jitter and dead-letter transition tested with a lower unit threshold and asserted default 10. No live ten-failure soak. |
+| 3A-F10 | [I](#integration) [C](#crash) | Pass | The inbox rejected foreign scope and rolled back alongside a failed effect. Two deliveries of the recovered message yielded processed then duplicate with one committed effect. |
+| 3A-F11 | [U](#unit) [I](#integration) | Pass | Application role denied UPDATE and DELETE with SQLSTATE 42501 and lacks TRUNCATE. Verified per-tenant sequence, hash and previous hash across real rows. Changed copies failed verification. No protection claimed against a superuser or unanchored suffix removal. |
+| 3A-F12 | [U](#unit) [D](#distribution) | Pass | Malformed port, malformed secret and forbidden authenticator configuration fail closed. Startup error includes only the key. Authenticator matrix below. |
+| 3A-F13 | [U](#unit) [B](#benchmarks) | Pass for local shutdown | A held request completed after listener closure in 64.7 ms within the 10 s bound. Idle probe exercised SIGTERM of the standalone server. The relay exits after its active single-row transaction and interrupts idle polling. Verified SIGTERM even in a 30 s retry wait and successful relay shutdown in the crash suite. Forced termination of a stuck HTTP request at the 10 s deadline was not exercised. |
 
 ### Isolation and startup guards
 
@@ -30,35 +38,48 @@ The integration suite queried pg_roles and pg_class from af_app. The owner of co
 
 The test factory accepted only NODE_ENV=test plus TEST_AUTH=1 across 16 combinations. The standalone entry refused the flag even in test mode. The default provider denied a synthetic bearer header. The production TypeScript build includes src only. A separate inspection found neither fixture paths nor synthetic authenticator markers under dist.
 
+The single-connection test used a pool size of one and asserted an unchanged PostgreSQL backend PID throughout. With no context, both tenant and audit scans were empty. After an A commit, a B rollback and a B commit, each new checkout had null scope and zero visible rows. Each scoped query saw only the expected tenant. The failed inbox effect left zero inbox markers and zero audit effects. Retry followed by duplicate left one of each.
+
+On both route prefixes an authenticated reader without memberships or provisioning permission supplied role, actor, provision and tenant headers. A valid creation request returned 403, forged body fields 422, a role query parameter 400 and the attempted tenant read 404. The list stayed empty. The authentication provider alone establishes the principal. Future token or membership authorization is outside this result.
+
 ### Crash-window proof
 
 The original [bulk test](../../../services/api-gateway/test/integration/crash.ts) counts loss and repeated stream IDs. The additional [acknowledgement-window test](../../../services/api-gateway/test/integration/ack-recovery.test.ts) runs on an idle disposable queue. It pauses its own relay child after the real publish acknowledgement while the transaction is open. PostgreSQL still reported zero deliveries. After SIGKILL a fresh relay republished with the same Nats-Msg-Id. Both acknowledgements resolved to one stored stream sequence within the broker deduplication window. The consumer then received the message twice. One audit effect committed. Delivery remains at least once. The consumer test simulates redelivery independently of broker suppression.
+
+| Scenario | Unique event IDs | Stored stream records | Consumer calls | Duplicate calls | Committed effects | Duplicate effects |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Recovered bulk fixture, consumed in follow-up | 1,000 | 1,000 | 1,000 | 0 | 1,000 | 0 |
+| Crash after broker ack, forced second delivery | 1 | 1 | 2 | 1 | 1 | 0 |
+
+The bulk test originally counted stream records only. The follow-up passed each matching stored message and its actual subject through the real inbox helper and checked one synthetic audit effect per tenant in PostgreSQL. Calls count application deliveries made by the harness. Neither test measures durable subscription redelivery rates or guarantees exactly-once transport. The forced replay had two acknowledged publish attempts. The original bulk run did not count publish attempts.
 
 ## Nonfunctional requirements
 
 Apple M2, 8 GiB, macOS ARM64, Node 22.23.5, pnpm 10.28.0, PostgreSQL 17.12 and NATS 2.12.15 on local Docker Desktop. Percentiles below are p50 / p95 / p99. The timings are single-machine observations with synthetic authentication and a quiet logger.
 
-| ID | Target | Observed and limitation |
-| --- | --- | --- |
-| 3A-N01 | p95 below 20 ms health and 50 ms tenant GET | **Pass.** Health 0.316 / 0.541 / 0.851 ms. Tenant 1.902 / 3.089 / 4.202 ms. Each used 50 warm-ups then 1,000 sequential loopback requests consuming response bodies. |
-| 3A-N02 | Default 1 MiB, reject oversize with 413 | **Pass.** Default 1,048,576 bytes. Over-limit JSON returned 413. Local HTTP injection. |
-| 3A-N03 | p95 below 2 s at 100 events/s, polling 250 ms | **Pass.** 124.821 / 245.587 / 256.101 ms for 1,000 events at 100.030 writes/s. Outbox insertion to post-ack update measured with PostgreSQL timestamps. |
-| 3A-N04 | SIGKILL during 1,000 publications, recover all IDs | **Pass.** Killed after 4, restarted, 1,000 unique, 0 missing, 0 duplicate stream IDs. Separate forced replay above. |
-| 3A-N05 | Empty schema below 10 s and clean status | **Pass.** Original empty-volume run 0.872 s. Reviewed all three SQL headers for purpose, locks and forward fixes. Current db:status returned clean 3. No destructive reset. |
-| 3A-N06 | Idle API below 250 MiB and container limits respected | **Pass with viewer pressure.** ps showed 107,440 KiB (104.92 MiB) one second after readiness. Cgroup memory.peak after reruns was 91.51/512 MiB PostgreSQL, 35.41/256 MiB NATS and 240/240 MiB pgAdmin. The optional viewer reached the cap. All three reported zero OOM events and zero OOM kills. Peaks cover the current cgroup lifetime. |
-| 3A-N07 | No seeded secrets in logs | **Pass.** Captured JSON logs excluded Authorization, Cookie, Set-Cookie, query and password, secret, token and client_secret values. Request IDs and trace IDs present. This is targeted coverage. |
-| 3A-N08 | Ready in under 10 s with dependencies running | **Pass.** 585.47 ms from child spawn through first successful loopback readiness poll. Includes probe interval. |
-| 3A-N09 | At least 85% unit line coverage in each named area | **Pass.** Errors 98.86%, correlation 100%, idempotency 100%. Outbox inbox, relay and writer each 100%, relay entry point 94.74%. Node unit coverage of compiled JavaScript, including the relay subprocess. |
+| ID | Command and revision | Target | Observed and limitation |
+| --- | --- | --- | --- |
+| 3A-N01 | [B](#benchmarks) | p95 below 20 ms health and 50 ms tenant GET | **Pass.** Health 0.316 / 0.541 / 0.851 ms. Tenant 1.902 / 3.089 / 4.202 ms. Each used 50 warm-ups then 1,000 sequential loopback requests consuming response bodies. |
+| 3A-N02 | [U](#unit) | Default 1 MiB, reject oversize with 413 | **Pass.** Default 1,048,576 bytes. Over-limit JSON returned 413. Local HTTP injection. |
+| 3A-N03 | [B](#benchmarks) | p95 below 2 s at 100 events/s, polling 250 ms | **Pass.** 124.821 / 245.587 / 256.101 ms for 1,000 events at 100.030 writes/s. Outbox insertion to post-ack update measured with PostgreSQL timestamps. |
+| 3A-N04 | [C](#crash) | SIGKILL during 1,000 publications, recover all IDs | **Pass.** Killed after 4, restarted, 1,000 unique, 0 missing, 0 duplicate stream IDs. Separate forced replay above. |
+| 3A-N05 | [M](#migrations) | Empty schema below 10 s and clean status | **Historical timing, current status passed.** Original empty-volume run 0.872 s. Exact pre-commit revision unavailable. Reviewed all three SQL headers for purpose, locks and forward fixes. Current db:status returned clean 3. No destructive reset. |
+| 3A-N06 | [B](#benchmarks) | Idle API below 250 MiB and container limits respected | **Pass with viewer pressure.** ps showed 107,440 KiB (104.92 MiB) one second after readiness. Cgroup memory.peak after reruns was 91.51/512 MiB PostgreSQL, 35.41/256 MiB NATS and 240/240 MiB pgAdmin. The optional viewer reached the cap. All three reported zero OOM events and zero OOM kills. Peaks cover the current cgroup lifetime. |
+| 3A-N07 | [U](#unit) | No seeded secrets in logs | **Pass.** Captured JSON logs excluded Authorization, Cookie, Set-Cookie, query and password, secret, token and client_secret values. Request IDs and trace IDs present. This is targeted coverage. |
+| 3A-N08 | [B](#benchmarks) | Ready in under 10 s with dependencies running | **Pass.** 585.47 ms from child spawn through first successful loopback readiness poll. Includes probe interval. |
+| 3A-N09 | [U](#unit) | At least 85% unit line coverage in each named area | **Pass.** Errors 98.86%, correlation 100%, idempotency 100%. Outbox inbox, relay and writer each 100%, relay entry point 94.74%. Node unit coverage of compiled JavaScript, including the relay subprocess. |
 
-Unit branch coverage was 79.17% for errors, 100% for correlation, 95.24% for idempotency and 100% / 95.45% / 100% / 62.50% for inbox / relay / writer / relay entry point. Remaining paths include TypeScript decorator and module interop fallbacks, the equal-key comparator fallback, outbox row and envelope ID mismatch handling, successful batch counting and metrics in the relay process, and its top-level startup failure. The uncovered lines were compiled problem.js line 5 and relay.main.js lines 36–37. Real publish tests exercise the successful relay loop separately. The target applies to lines.
+Unit branch coverage was 79.17% for errors, 100% for correlation, 95.45% for idempotency and 100% / 95.45% / 100% / 62.50% for inbox / relay / writer / relay entry point. Remaining paths include TypeScript decorator and module interop fallbacks, the equal-key comparator fallback, outbox row and envelope ID mismatch handling, successful batch counting and metrics in the relay process, and its top-level startup failure. The uncovered lines were compiled problem.js line 5 and relay.main.js lines 36–37. Real publish tests exercise the successful relay loop separately. The target applies to lines.
 
 ## Local services and viewer investigation
 
 Docker inspection and host listener checks found only IPv4 loopback bindings. PostgreSQL uses 127.0.0.1:55432, NATS 127.0.0.1:54222 and pgAdmin 9.20.0 uses [127.0.0.1:55050](http://127.0.0.1:55050). The dedicated agentforge-3a_default bridge contained only these three services. No privileged containers, Docker socket mounts or extra published ports were present. State uses named volumes. Local peers and Docker administrators remain trusted. The three containers share a bridge and loopback ports are reachable from the host.
 
-A fresh Chromium session reproduced the navigation problem and then verified the grid. The broad Tables selector opened the empty public schema (OID 2200). Cached tree expansion is asynchronous. The All Rows menu item also included a keyboard shortcut. Scoping each node by ancestry and matching the menu label with its suffix resolved both issues. The control schema (OID 16388 in this fixture) returned HTTP 200 with six tables. The tenants node selected successfully and the grid displayed one synthetic tenant. This was an automation issue. No application change or row edit was required.
+The original browser run timed out. A bounded follow-up in a fresh Chromium session verified the grid. The local Playwright probe used a 12 s default locator timeout and at most 60 lookup iterations per tree level. Only loopback requests were allowed. No credentials or screenshots were captured in the report. The broad Tables selector opened the empty public schema (OID 2200). Cached tree expansion is asynchronous. The All Rows menu item also included a keyboard shortcut. Scoping each node by ancestry and matching the menu label with its suffix resolved both issues. The control schema (OID 16388 in this fixture) returned HTTP 200 with six tables. The tenants node selected successfully and the grid displayed one synthetic tenant. This was an automation issue. No application change or row edit was required.
 
-Use the saved read-only connection and expand **Databases → agentforge → Schemas → control → Tables → tenants**, then right-click **View/Edit Data → All Rows**. Credentials stay in ignored local files as described in the [runbook](../../api/phase-3a.md). Direct SQL as af_viewer confirmed one tenant, three audit records, six table names in control and none in public. Access excludes idempotency_keys. The viewer defaults to a single synthetic tenant. Its session setting can be changed, so this local inspection account must never be treated as an authorization boundary.
+Use the saved read-only connection and expand **Databases → agentforge → Schemas → control → Tables → tenants**, then right-click **View/Edit Data → All Rows**. Credentials stay in ignored local files as described in the [runbook](../../api/phase-3a.md).
+
+**Separate SQL verification at 26e2ab2.** Direct SQL as af_viewer confirmed one tenant, three audit records, six table names in control and none in public. Current transaction read-only was on. No superuser or BYPASSRLS. Table and column privilege checks found no writes on any of the six tables. Access excludes idempotency_keys. The three ignored local files .env, .env.pgadmin and .env.pgpass were mode 0600. Docker inspection confirmed a read-only viewer password mount and no application, owner, bootstrap or NATS password variables on pgAdmin. Docker administrators can inspect service credentials. The viewer defaults to a single synthetic tenant. Its session setting can be changed, so this local inspection account must never be treated as an authorization boundary.
 
 The following command was checked with Compose --dry-run from the worktree root. It targets all three services and leaves containers and volumes in place. The full stop was intentionally deferred for inspection. Replace stop with start to resume.
 
@@ -72,7 +93,39 @@ docker compose --env-file .env --env-file .env.pgadmin \
 
 Daniel's ADR-0009 approval covers unmodified tweetnacl 1.0.3 under the Unlicense only as a transitive dependency of the private gateway's official NATS clients. The [policy](../../../scripts/license-policy.json) excludes Unlicense from the global allowlist. The general checker checks package and license. The mandatory [gateway lint guard](../../../services/api-gateway/scripts/nats-license.mjs) also checks the recursive installed dependency paths via pnpm why, exact version, license metadata and hashes of the loaded entry point, installed license and [preserved notice](../../../services/api-gateway/notices/tweetnacl-1.0.3.LICENSE). The negative cases reject another version, a changed license even if otherwise allowed, a direct dependency, another workspace and global allowlisting. Any change of version, license or approved use requires fresh review.
 
-## Reconciliation checks and remaining Section 17 gates
+## Commands by requirement
+
+Run gateway commands from services/api-gateway. The identifiers above refer to these results. Use only isolated fixtures. Test compilation used `pnpm exec tsc`. The four affected TypeScript files passed Prettier. No new dependency, image or service was needed.
+
+### Unit
+
+**U · 26e2ab2** · `node --test --experimental-test-coverage --test-concurrency=1 coverage/test/unit/*.js` passed 17, failed 0. The targeted `node --test coverage/test/unit/http.js` passed six, included in the 17. See [HTTP](../../../services/api-gateway/test/unit/http.ts), [properties, audit and relay](../../../services/api-gateway/test/unit/foundation.ts) and [shutdown](../../../services/api-gateway/test/unit/shutdown.ts). The updated coverage and 64.7 ms drain above supersede the original run.
+
+### Integration
+
+**I · 26e2ab2** · `NODE_ENV=test TEST_AUTH=1 AF_STAGE=development node --env-file=../../.env --test coverage/test/integration/control.test.js` passed seven subtests and the parent. [Control-plane test](../../../services/api-gateway/test/integration/control.test.ts) used the generated client, real PostgreSQL, JetStream and the test authenticator.
+
+### Crash
+
+**C · 8a1fb39, ee3e205 and 26e2ab2** · `pnpm test:relay-crash` on the original harness recovered all 1,000. `pnpm test:integration` with the tests recorded at ee3e205 passed eight including the parent and the forced ack-window test. For the missing consumer measurement only, the local command at 26e2ab2 was `NODE_ENV=test TEST_AUTH=1 AF_STAGE=development node --env-file=../../.env coverage/retained.cjs`. This one-off selector verified 1,000 distinct synthetic slugs from the same crash fixture and checked the adjacent sequence boundaries. It called [verifyRecovery](../../../services/api-gateway/test/integration/crash-results.ts) for JetStream sequences 2015–3014 inclusive against the event-to-tenant map from the retained outbox. Results are in the table above. It appended synthetic inbox and audit records. The selector is local only. For a fresh isolated run, [pnpm test:relay-crash](../../../services/api-gateway/test/integration/crash.ts) now calls that same verifier automatically. The combined command was compiled but the bulk producer and kill were intentionally not repeated.
+
+### Benchmarks
+
+**B · 8a1fb39** · [pnpm bench](../../../services/api-gateway/test/integration/bench.ts) and [pnpm bench:idle](../../../services/api-gateway/scripts/idle.mjs) passed. N01 is HTTP round-trip time. N03 is database-to-broker publication lag. N06 also used cgroup memory.peak, memory.max and memory.events in each running container. N08 used the standalone idle probe.
+
+### Migrations
+
+**M · initial development run and 26e2ab2** · The [initial timing](README.md) used `node --env-file=../../.env dist/db/migrate.js up` before the implementation commit. No exact test SHA was recorded for that timing. `pnpm db:status` at 26e2ab2 reported clean 3, including checksum comparison. Confirm the empty-database timing in a future authorized fresh environment. Do not reset the inspection database.
+
+### Distribution
+
+**D · 26e2ab2** · After the contract build, the local Node probe spawned `TEST_AUTH=1 NODE_ENV=production node dist/main.js` and the same command with NODE_ENV=test. Both exited 1 with only the invalid key named. A recursive scan of dist JavaScript found no fixture paths or synthetic authentication markers. Unit checks covered the 16 flag combinations and rejected production stage with test mode.
+
+### Outages
+
+**O · original development run** · [pnpm test:outages](../../../services/api-gateway/test/integration/failure.ts) passed before the implementation was committed. Exact run SHA unavailable. Current U and I cover simulated failures and healthy local dependencies respectively. No repeat outage during inspection.
+
+## Earlier reconciliation and remaining Section 17 gates
 
 | Where | Checks | Result |
 | --- | --- | --- |
@@ -82,5 +135,7 @@ Daniel's ADR-0009 approval covers unmodified tweetnacl 1.0.3 under the Unlicense
 | Root | pnpm licenses list --json, node scripts/check-licenses.mjs --pnpm with the inventory, node --test scripts/tests/check-licenses.test.mjs | Passed 659 entries (635 allowed and 24 covered by exceptions) and 16 checker tests. |
 | services/api-gateway | pnpm test:integration, pnpm test:relay-crash | Eight integration tests including the parent passed. Bulk and targeted crash checks passed. The targeted test requires an idle fixture queue with no competing worker. |
 | services/api-gateway | pnpm db:status, pnpm bench, pnpm bench:idle | Passed. See timings above. Original empty migration and dependency restart results remain in the [initial evidence](README.md). |
+
+The Section 10 owner-tamper example remains a test variation. The suite mutates copies of persisted audit rows and verifies the chain. It did not grant the migration owner an RLS bypass or alter stored audit history. Section 14 says CRUD, while F08 only defines create, list and get. There are no update or delete routes. The conventions use auth.unauthenticated for invalid or expired credentials. Separate token codes and live token validation are absent. No other F01–F13 capability was found missing within the agreed 3A scope.
 
 Proposed ADRs 0027–0029 and the [coordinator handoff](../../planning/handoffs/2026-12-21-phase-3a-to-3b.md) are local. Coordinator-owned status, traceability, ADR index, decision and changelog updates remain pending along with combined contract and lockfile checks. Hosted contract checks, green PR-head CI and merge are unverified under the local-only authorization. Phase 3B remains on hold.
