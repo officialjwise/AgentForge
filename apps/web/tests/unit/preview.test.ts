@@ -180,7 +180,7 @@ describe("preview store", () => {
   let store: PreviewStore;
   beforeEach(() => {
     vi.useFakeTimers();
-    store = new PreviewStore();
+    store = new PreviewStore({ sample: true });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -394,7 +394,7 @@ describe("pins, recents, drafts and personal settings", () => {
   const draft = { prompt: "Investigate the flaky rounding test", projectId: "p-1", repoId: "", branch: "", agentId: "software-engineer", model: "anthropic-balanced", effort: "medium" as const, permissionMode: "ask" as const, expanded: false };
 
   it("pins and unpins an item per organization", () => {
-    const store = new PreviewStore();
+    const store = new PreviewStore({ sample: true });
     const before = store.get().ui.pins["org-northwind"] ?? [];
     store.togglePin("org-northwind", "project:p-new", "Inventory");
     expect(store.get().ui.pins["org-northwind"]).toEqual(["project:p-new", ...before]);
@@ -404,7 +404,7 @@ describe("pins, recents, drafts and personal settings", () => {
   });
 
   it("keeps recents unique, newest first", () => {
-    const store = new PreviewStore();
+    const store = new PreviewStore({ sample: true });
     store.visit("org-northwind", "task:t-1");
     store.visit("org-northwind", "task:t-2");
     store.visit("org-northwind", "task:t-1");
@@ -414,7 +414,7 @@ describe("pins, recents, drafts and personal settings", () => {
   });
 
   it("keeps a draft per organization, never in another one", () => {
-    const store = new PreviewStore();
+    const store = new PreviewStore({ sample: true });
     store.saveDraft("org-northwind", draft);
     expect(store.get().ui.drafts["org-northwind"]?.prompt).toBe(draft.prompt);
     expect(store.get().ui.drafts["org-orbit"]).toBeUndefined();
@@ -423,7 +423,7 @@ describe("pins, recents, drafts and personal settings", () => {
   });
 
   it("validates a personal setting against its allowed values", () => {
-    const store = new PreviewStore();
+    const store = new PreviewStore({ sample: true });
     expect(store.writeUserSetting("models.default.effort", "high", "member")).toEqual({ ok: true });
     expect(store.get().ui.userSettings["models.default.effort"]).toBe("high");
     expect(store.writeUserSetting("models.default.effort", "extreme", "member").ok).toBe(false);

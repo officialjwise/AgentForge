@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
-import { loadPreviewSeed, settingRegistry } from "@/data/preview";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { loadNewAccountSeed, loadPreviewSeed, OWN_ORG_SLUG, SAMPLE_ORG_SLUG, settingRegistry } from "@/data/preview";
 import { evaluateChange, type SettingValue } from "@/lib/settings";
 import type {
   ApiKey,
@@ -67,6 +67,13 @@ export interface PreviewUi {
 }
 
 export interface PreviewState {
+  /** Whether the sample organizations are loaded. Off by default: the preview opens as a new account. */
+  sample: boolean;
+  /**
+   * False until the browser has applied the device's stored choices (sample data). The server
+   * renders before that, so a page that depends on them waits instead of flashing "not found".
+   */
+  hydrated: boolean;
   data: PreviewData;
   session: PreviewSession;
   ui: PreviewUi;
@@ -74,11 +81,23 @@ export interface PreviewState {
   counter: number;
 }
 
-const INITIAL_SESSION: PreviewSession = { signedIn: true, role: "owner", lastOrgSlug: "northwind", endReason: null };
+const INITIAL_SESSION: PreviewSession = { signedIn: true, role: "owner", lastOrgSlug: OWN_ORG_SLUG, endReason: null };
+
+/** Device-level switch for the sample organizations (preview only). */
+export const SAMPLE_STORAGE_KEY = "af-web-preview-sample";
+
+export function readSampleChoice(): boolean {
+  try {
+    return localStorage.getItem(SAMPLE_STORAGE_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
 
 const RECENT_LIMIT = 6;
 
-function initialUi(): PreviewUi {
+function initialUi(sample: boolean): PreviewUi {
+  if (!sample) return { pins: {}, recents: {}, drafts: {}, userSettings: {} };
   return {
     pins: { "org-northwind": ["project:inventory-sync"] },
     recents: {
@@ -91,16 +110,29 @@ function initialUi(): PreviewUi {
   };
 }
 
-function initialState(): PreviewState {
-  return { data: loadPreviewSeed(), session: { ...INITIAL_SESSION }, ui: initialUi(), notice: null, counter: 0 };
+function initialState(sample = false): PreviewState {
+  return {
+    sample,
+    hydrated: false,
+    data: sample ? loadPreviewSeed() : loadNewAccountSeed(),
+    session: { ...INITIAL_SESSION, lastOrgSlug: sample ? SAMPLE_ORG_SLUG : OWN_ORG_SLUG },
+    ui: initialUi(sample),
+    notice: null,
+    counter: 0,
+  };
 }
 
 type Listener = () => void;
 
 export class PreviewStore {
-  private state: PreviewState = initialState();
+  private state: PreviewState;
   private listeners = new Set<Listener>();
   private timers = new Map<string, ReturnType<typeof setTimeout>[]>();
+
+  /** A new account by default; `sample` starts from the sample organizations (tests and review). */
+  constructor(options: { sample?: boolean } = {}) {
+    this.state = initialState(options.sample ?? false);
+  }
 
   get = (): PreviewState => this.state;
 
@@ -124,6 +156,10 @@ export class PreviewStore {
 
   private nextId(prefix: string): string {
     return `${prefix}-p${this.state.counter + 1}`;
+  }
+
+  markHydrated(): void {
+    if (!this.state.hydrated) this.emit({ ...this.state, hydrated: true });
   }
 
   notify(text: string, tone: Notice["tone"] = "info"): void {
@@ -195,12 +231,38 @@ export class PreviewStore {
   /** Sign out clears every transient change and the preview role. Display preferences stay (they are per device). */
   signOut(reason: "signed-out" | "expired" = "signed-out"): void {
     this.clearAllTimers();
-    this.emit({ ...initialState(), session: { ...INITIAL_SESSION, signedIn: false, endReason: reason } });
+    const fresh = { ...initialState(this.state.sample), hydrated: this.state.hydrated };
+    this.emit({ ...fresh, session: { ...fresh.session, signedIn: false, endReason: reason } });
   }
+  /**
+   * Switches the sample organizations on or off and starts from that dataset. `remember` stores the
+   * choice on this device; the provider applies a stored choice after the first render.
+   */
+  setSampleData(on: boolean, remember = true): void {
+    if (remember) {
+      try {
+        if (on) localStorage.setItem(SAMPLE_STORAGE_KEY, "on");
+        else localStorage.removeItem(SAMPLE_STORAGE_KEY);
+      } catch {
+        // Storage may be unavailable; the switch still applies to this tab.
+      }
+    }
+    if (on === this.state.sample) return;
+    this.clearAllTimers();
+    const fresh = { ...initialState(on), hydrated: this.state.hydrated };
+    const counter = this.state.counter + 1;
+    this.emit({
+      ...fresh,
+      session: { ...fresh.session, signedIn: this.state.session.signedIn, role: this.state.session.role },
+      counter,
+      notice: remember ? { id: counter, text: on ? "Sample data is on: sample organizations were added." : "Sample data is off: the preview is a new account again.", tone: "info" } : null,
+    });
+  }
+
   resetData(): void {
     this.clearAllTimers();
     const session = this.state.session;
-    const fresh = initialState();
+    const fresh = { ...initialState(this.state.sample), hydrated: this.state.hydrated };
     // Drafts are yours, not sample data: a reset keeps them.
     fresh.ui.drafts = this.state.ui.drafts;
     this.emit({ ...fresh, session, counter: this.state.counter + 1, notice: { id: this.state.counter + 1, text: "Sample data reset to its starting state.", tone: "info" } });
@@ -646,6 +708,12 @@ const StoreContext = createContext<PreviewStore | null>(null);
 
 export function PreviewProvider({ children }: { children: ReactNode }) {
   const [store] = useState(() => new PreviewStore());
+  // The server always renders the new-account dataset; a stored "sample on" choice applies after
+  // hydration, so both renders match.
+  useEffect(() => {
+    if (readSampleChoice()) store.setSampleData(true, false);
+    store.markHydrated();
+  }, [store]);
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }
 

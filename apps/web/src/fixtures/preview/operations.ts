@@ -146,7 +146,7 @@ export const plans: Plan[] = [
 export const subscriptions: Subscription[] = [
   { orgId: "org-northwind", planId: "teams", status: "active", seatsIncluded: 8, renewsAt: inDays(10), pendingChange: null },
   { orgId: "org-harbor", planId: "pro", status: "active", seatsIncluded: 3, renewsAt: inDays(22), pendingChange: null },
-  { orgId: "org-kestrel", planId: "free", status: "active", seatsIncluded: 1, renewsAt: inDays(30), pendingChange: null },
+  { orgId: "org-mine", planId: "free", status: "active", seatsIncluded: 1, renewsAt: inDays(30), pendingChange: null },
   { orgId: "org-orbit", planId: "teams", status: "past_due", seatsIncluded: 5, renewsAt: ago(2 * D), pendingChange: null },
 ];
 
@@ -162,7 +162,7 @@ export const entitlements: Entitlement[] = [
   { orgId: "org-northwind", key: "evidence.retention", label: "Evidence retention", unit: "days", limit: null, used: null, state: "unknown", kind: "allowance", resetsAt: null },
   { orgId: "org-harbor", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 500, used: 120, state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
   { orgId: "org-harbor", key: "seats", label: "Seats", unit: "seats", limit: 3, used: 3, state: "near_limit", kind: "allowance", resetsAt: null },
-  { orgId: "org-kestrel", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 50, used: 0, state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-mine", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 50, used: 0, state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
 ];
 
 const usageRow = (period: string, projectId: string, model: string, k: number): UsageRecord => ({

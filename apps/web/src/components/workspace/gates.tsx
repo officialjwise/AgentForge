@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { EmptyState } from "@agentforge/ui/react";
 import { useOrgContext } from "@/preview/context";
-import { usePreviewState } from "@/preview/store";
+import { usePreviewState, useStore } from "@/preview/store";
 import { Mark } from "@/components/shell/Logo";
 
 /**
@@ -35,7 +35,7 @@ function Standalone({ children }: { children: ReactNode }) {
         <div className="auth-panel">{children}</div>
         <footer className="auth-foot">
           <span className="preview-pill-static">Preview · Sample data</span>
-          <Link href="/northwind">
+          <Link href="/">
             <ArrowLeft size={14} aria-hidden="true" /> Back to the workspace preview
           </Link>
         </footer>
@@ -104,25 +104,38 @@ export function SignedInGate({ children }: { children: ReactNode }) {
 /** Organization access: unknown slug, or an organization you are not a member of. No data from it is shown. */
 export function OrgGate({ children }: { children: ReactNode }) {
   const ctx = useOrgContext();
-  const { data } = usePreviewState();
+  const { data, sample, hydrated } = usePreviewState();
+  const store = useStore();
   const pending = ctx.org
     ? data.invitations.find((i) => i.orgId === ctx.org!.id && i.email === data.profile.email && i.status === "pending")
     : undefined;
   return (
     <SignedInGate>
-      {!ctx.org ? (
+      {!ctx.org && !hydrated ? (
+        // The device's sample-data choice is not applied yet: wait rather than say "not found".
+        <div className="gate-wait" aria-busy="true" />
+      ) : !ctx.org ? (
         <Standalone>
           <EmptyState
             headingLevel={1}
             icon={<Building2 size={22} />}
             title="Organization not found"
             actions={
-              <Link href="/auth/select-organization" className="af-btn" data-variant="primary">
-                Your organizations
-              </Link>
+              <>
+                <Link href="/auth/select-organization" className="af-btn" data-variant="primary">
+                  Your organizations
+                </Link>
+                {!sample ? (
+                  <button type="button" className="af-btn" data-variant="secondary" onClick={() => store.setSampleData(true)}>
+                    Turn on sample data
+                  </button>
+                ) : null}
+              </>
             }
           >
-            There is no organization at this address that you can open.
+            {sample
+              ? "There is no organization at this address that you can open."
+              : "There is no organization at this address that you can open. The sample organizations appear only when sample data is on."}
           </EmptyState>
         </Standalone>
       ) : !ctx.membership ? (

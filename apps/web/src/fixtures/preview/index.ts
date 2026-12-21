@@ -78,9 +78,9 @@ export const previewSeed: PreviewData = {
       "notifications.findings.minSeverity": null,
     },
     "org-harbor": { "models.default.effort": "low", "agents.maxConcurrentRuns": 2 },
-    "org-kestrel": {},
+    "org-mine": {},
     "org-orbit": { "security.mfa.required": true },
   },
-  orgSettingsRevision: { "org-northwind": 7, "org-harbor": 2, "org-kestrel": 1, "org-orbit": 4 },
+  orgSettingsRevision: { "org-northwind": 7, "org-harbor": 2, "org-mine": 1, "org-orbit": 4 },
   stressProject,
 };

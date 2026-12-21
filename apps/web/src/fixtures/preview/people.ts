@@ -15,7 +15,7 @@ import { D, H, ago, inDays } from "./time";
 export const organizations: Organization[] = [
   { id: "org-northwind", slug: "northwind", name: "Northwind Labs", planId: "teams", region: "Sample region A", createdAt: ago(400 * D), isNew: false },
   { id: "org-harbor", slug: "harbor", name: "Harbor & Pine Studio", planId: "pro", region: "Sample region B", createdAt: ago(210 * D), isNew: false },
-  { id: "org-kestrel", slug: "kestrel", name: "Kestrel Analytics", planId: "free", region: "Sample region A", createdAt: ago(2 * H), isNew: true },
+  { id: "org-mine", slug: "my-org", name: "My organization", planId: "free", region: "Sample region A", createdAt: ago(2 * H), isNew: true },
   // The preview user is not a member of Orbit Freight until they accept its sample invitation.
   { id: "org-orbit", slug: "orbit", name: "Orbit Freight", planId: "teams", region: "Sample region C", createdAt: ago(300 * D), isNew: false },
 ];
@@ -43,7 +43,7 @@ export const memberships: Membership[] = [
   { orgId: "org-harbor", userId: "u-mei", role: "owner", joinedAt: ago(210 * D), lastActiveAt: ago(2 * H) },
   { orgId: "org-harbor", userId: "u-ada", role: "member", joinedAt: ago(60 * D), lastActiveAt: ago(3 * D) },
   { orgId: "org-harbor", userId: "u-jonas", role: "admin", joinedAt: ago(200 * D), lastActiveAt: ago(1 * D) },
-  { orgId: "org-kestrel", userId: "u-ada", role: "owner", joinedAt: ago(2 * H), lastActiveAt: ago(2 * H) },
+  { orgId: "org-mine", userId: "u-ada", role: "owner", joinedAt: ago(2 * H), lastActiveAt: ago(2 * H) },
   { orgId: "org-orbit", userId: "u-ravi", role: "owner", joinedAt: ago(300 * D), lastActiveAt: ago(6 * H) },
   { orgId: "org-orbit", userId: "u-sofia", role: "admin", joinedAt: ago(280 * D), lastActiveAt: ago(2 * D) },
 ];

@@ -6,9 +6,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { PREVIEW_ROLES, ROLE_LABELS, ROLE_SUMMARIES } from "@/preview/capabilities";
 import { DATA_STATES, useOrgContext, type DataState } from "@/preview/context";
-import { MISSING_BRAND_ASSETS } from "@/preview/identity-providers";
 import type { EntryDef } from "@/preview/routes";
-import { useStore } from "@/preview/store";
+import { usePreviewState, useStore } from "@/preview/store";
+import { Switch } from "@agentforge/ui/react";
 
 const STATE_LABELS: Record<DataState, string> = {
   populated: "Sample data",
@@ -42,6 +42,7 @@ export const AUTH_SCREENS: readonly { href: string; label: string }[] = [
 export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
   const ctx = useOrgContext();
   const store = useStore();
+  const { sample } = usePreviewState();
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -86,7 +87,7 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
         <FlaskConical size={13} aria-hidden="true" />
         <span>Preview</span>
         <span aria-hidden="true" className="preview-pill-sep">·</span>
-        <span>{ctx.state === "populated" ? "Sample data" : STATE_LABELS[ctx.state]}</span>
+        <span>{ctx.state !== "populated" ? STATE_LABELS[ctx.state] : sample ? "Sample data" : "New account"}</span>
       </button>
       <div
         ref={panelRef}
@@ -111,8 +112,23 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
               </button>
             </div>
             <p className="text-sm muted" style={{ margin: 0 }}>
-              Everything here runs on sample data in this browser tab. Nothing is sent anywhere, and a reload starts again from the sample state.
+              The preview opens as a new account with an empty organization. Nothing is sent anywhere, and a reload starts again from the starting state.
             </p>
+            <div className="preview-switch">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium" id="sample-switch-label">Sample data</span>
+                <span className="block text-xs muted" id="sample-switch-help">Adds sample organizations with projects, tasks, reviews and findings. Remembered on this device.</span>
+              </span>
+              <Switch
+                checked={sample}
+                label="Sample data"
+                describedBy="sample-switch-help"
+                onCheckedChange={(on) => {
+                  store.setSampleData(on);
+                  router.push(on ? "/northwind" : "/my-org");
+                }}
+              />
+            </div>
             <div className="preview-grid">
               <label className="af-field">
                 <span className="af-label">Role</span>
@@ -175,7 +191,7 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
                   Session expiry
                 </button>
                 <button type="button" className="af-btn" data-variant="ghost" data-size="sm" onClick={() => store.resetData()}>
-                  Reset sample data
+                  {sample ? "Reset sample data" : "Reset the preview"}
                 </button>
               </div>
             </div>
@@ -198,7 +214,8 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
                   </li>
                 ) : null}
                 <li>Roles here only choose what the sample screens show. The server will decide every request.</li>
-                <li>Missing approved brand assets: {MISSING_BRAND_ASSETS.join(", ")}. Their sign-in buttons show text only.</li>
+                <li>Sign-in buttons use GitHub&apos;s and Google&apos;s own published marks. Neither provider is connected; the hand-off is a sample.</li>
+                <li>Voice: dictation and voice mode use the browser&apos;s on-device speech recognition only; no audio leaves the device, and replies are scripted samples.</li>
               </ul>
             </div>
           </>

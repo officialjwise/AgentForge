@@ -110,7 +110,8 @@ export function useOrgContext(): OrgContext {
   return useMemo(() => {
     const org = data.organizations.find((o) => o.slug === slug) ?? null;
     const membership = org ? data.memberships.find((m) => m.orgId === org.id && m.userId === data.currentUserId) ?? null : null;
-    const scoped = scope(data, org && membership ? org.id : "__none__", org?.isNew ? "empty" : state);
+    // A new organization simply has no rows yet; forcing it empty would hide what you create in it.
+    const scoped = scope(data, org && membership ? org.id : "__none__", state);
     return {
       slug,
       org,

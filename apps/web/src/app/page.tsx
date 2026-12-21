@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Workspace" };
  * plainly instead of showing anything that could pass for live data.
  */
 export default function RootPage() {
-  if (process.env.AF_WEB_FIXTURE_PREVIEW === "1") redirect("/northwind");
+  if (process.env.AF_WEB_FIXTURE_PREVIEW === "1") redirect("/my-org");
   return (
     <main id="main" tabIndex={-1} className="mx-auto grid min-h-dvh max-w-xl place-items-center p-6 outline-none">
       <EmptyState headingLevel={1} title="AgentForge workspace">

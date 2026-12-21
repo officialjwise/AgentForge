@@ -1020,6 +1020,16 @@ html[data-layout="full"] .sidebar-toggle.has-tip:focus-visible::after {
 .preview-panel[hidden] {
   display: none;
 }
+.preview-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--af-space-3);
+  padding: var(--af-space-3);
+  border: 1px solid var(--af-color-border);
+  border-radius: var(--af-radius-md);
+  background: var(--af-color-surface-1);
+}
 .preview-panel-head {
   display: flex;
   align-items: center;
@@ -3635,4 +3645,7 @@ html:not([data-theme="light"]) .provider-mark .mark-on-light {
   display: inline-block;
   min-height: 24px;
   padding-block: 2px;
+}
+.gate-wait {
+  min-height: 50dvh;
 }
