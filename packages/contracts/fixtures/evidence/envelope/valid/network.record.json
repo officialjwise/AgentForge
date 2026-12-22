@@ -1,0 +1,57 @@
+{
+  "event": {
+    "addr_scope": "loopback",
+    "attribution": "process_context",
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "cgroup_id": "4242",
+    "collector_id": "synthetic-collector-0001",
+    "config_version": "test-config-1",
+    "direction": "outbound",
+    "dst_addr": "127.0.0.1",
+    "dst_port": 18080,
+    "family": "ipv4",
+    "monotonic_ns": "1400000000",
+    "new_state": "syn_sent",
+    "observed_time_utc": "2026-01-01T00:00:01.400000000Z",
+    "old_state": "close",
+    "operation": "tcp_connect",
+    "process": {
+      "comm": "syn-shell",
+      "pid": 4100,
+      "start_time_ns": "1000000000",
+      "uid": 1000
+    },
+    "protocol": "tcp",
+    "schema": "agentforge.sensor.network_event",
+    "schema_version": "1.1",
+    "sequence": "9",
+    "socket_cookie": "9001",
+    "source_kind": "synthetic_fixture",
+    "src_addr": "127.0.0.1",
+    "src_port": null,
+    "stream_epoch": "1",
+    "synthetic_workload_id": "wl-synthetic-0001",
+    "tid": 4100,
+    "time_uncertainty_ns": null,
+    "workload": {
+      "attribution_method": "configured_cgroup",
+      "confidence": "high",
+      "container_id": null,
+      "id": "wl-synthetic-0001",
+      "resolution_method": "static_cgroup_map",
+      "run_id": null,
+      "workload_class": "synthetic_test",
+      "workspace_id": null
+    }
+  },
+  "event_type": "sensor.network",
+  "ordering": {
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "source_id": "synthetic-collector-0001",
+    "source_sequence": "9",
+    "stream_epoch": "1"
+  },
+  "predecessor_hash": "sha256:ab8dbe3c53572976f6cf32e5da9c61aa0ec20ee408f30768be57b929835918b5",
+  "record_version": "1",
+  "salt": "6c37499b661ac978409a4bbfc79a88a4"
+}

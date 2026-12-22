@@ -1,0 +1,126 @@
+{
+  "description": "sequences 4 and 5 declared lost by a loss marker",
+  "expected_report": {
+    "inputs": {
+      "mode": "historical",
+      "verification_time_utc": null
+    },
+    "items": [
+      {
+        "check": "record_chain",
+        "detail": "",
+        "reason": "first_record_of_epoch",
+        "status": "verified",
+        "subject": "record:golden-source/1/1"
+      },
+      {
+        "check": "record_chain",
+        "detail": "",
+        "reason": "link_verified",
+        "status": "verified",
+        "subject": "record:golden-source/1/2"
+      },
+      {
+        "check": "record_chain",
+        "detail": "",
+        "reason": "link_verified",
+        "status": "verified",
+        "subject": "record:golden-source/1/3"
+      },
+      {
+        "check": "record_chain",
+        "detail": "sequences 4 to 5 absent; the predecessor links across the gap (numbers skipped before chaining)",
+        "reason": "sequence_gap_declared",
+        "status": "warning",
+        "subject": "record:golden-source/1/6"
+      }
+    ],
+    "policy": {
+      "allow_non_independent_anchors": false,
+      "allow_test_keys": true,
+      "allow_warnings": false,
+      "policy_version": "1",
+      "unknown_key_outcome": "failed"
+    },
+    "profile": "agentforge-jcs-1",
+    "report_version": "1",
+    "summary": {
+      "failed": 0,
+      "unverifiable": 0,
+      "verified": 3,
+      "warning": 1
+    },
+    "verdict": "incomplete"
+  },
+  "manifests": [],
+  "records": [
+    {
+      "event": {
+        "n": 1
+      },
+      "event_type": "synthetic.counter",
+      "ordering": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "source_id": "golden-source",
+        "source_sequence": "1",
+        "stream_epoch": "1"
+      },
+      "predecessor_hash": null,
+      "record_version": "1",
+      "salt": "a0b6b51940c5115cce4eef622c87f9b8"
+    },
+    {
+      "event": {
+        "n": 2
+      },
+      "event_type": "synthetic.counter",
+      "ordering": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "source_id": "golden-source",
+        "source_sequence": "2",
+        "stream_epoch": "1"
+      },
+      "predecessor_hash": "sha256:3db8bd68b861401865767545b0277bf78c391936c8e8bad39a6a68d0a652879f",
+      "record_version": "1",
+      "salt": "270ff44c6b4c2544d757146ad0bc325c"
+    },
+    {
+      "event": {
+        "lifecycle_type": "loss_marker",
+        "loss_marker": {
+          "count": "2",
+          "from_sequence": "4",
+          "reason": "pipeline_loss",
+          "stage": "pipeline",
+          "to_sequence": "5"
+        }
+      },
+      "event_type": "sensor.lifecycle",
+      "ordering": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "source_id": "golden-source",
+        "source_sequence": "3",
+        "stream_epoch": "1"
+      },
+      "predecessor_hash": "sha256:35c80f23954c0370dc7cbb6c795992bf3f8ddea554db4d847cc55868b5735e94",
+      "record_version": "1",
+      "salt": "027cd89d1970d27e2978f90989251f11"
+    },
+    {
+      "event": {
+        "n": 6
+      },
+      "event_type": "synthetic.counter",
+      "ordering": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "source_id": "golden-source",
+        "source_sequence": "6",
+        "stream_epoch": "1"
+      },
+      "predecessor_hash": "sha256:c51d2e937029c0ce3b6562ba406dc8ff572b60820067bc3f5203305ee009416d",
+      "record_version": "1",
+      "salt": "a9cf0d8cc1e6a9e2267b48c7b6ca8046"
+    }
+  ],
+  "vector_version": "1"
+}

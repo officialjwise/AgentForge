@@ -1,0 +1,6 @@
+{
+  "description": "duplicate member name",
+  "expected_error": "json_duplicate_key",
+  "input_base64url": "eyJhIjoxLCJhIjoyfQ",
+  "vector_version": "1"
+}

@@ -1,0 +1,6 @@
+{
+  "description": "escaped low surrogate",
+  "expected_error": "json_lone_surrogate",
+  "input_base64url": "WyJcdWRjMDAiXQ",
+  "vector_version": "1"
+}

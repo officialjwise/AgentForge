@@ -1,0 +1,92 @@
+{
+  "checkpoints": [
+    {
+      "checkpoint": {
+        "alg": "ed25519",
+        "checkpoint_version": "1",
+        "created_utc_claimed": "2026-01-01T00:10:00Z",
+        "head_hash": "sha256:b07a5ca8f53cfa6dcf7086a47bbc54fe9e070e75b0ca96520830cfd8a6b490d5",
+        "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+        "ledger_id": "ledger-golden",
+        "position": "10",
+        "prev_checkpoint_hash": null
+      },
+      "signature": {
+        "alg": "ed25519",
+        "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+        "value": "RsBnC5FLu5zMIDObe6AVKPEb33sBD_u1D_2uh601A1SM9njcfBqmSiLKSTqPyfLXxPeJJCghfwATdXNwbDK2Aw"
+      }
+    }
+  ],
+  "context": {
+    "existence": null,
+    "mode": "submission",
+    "verification_time_utc": "2026-03-01T00:00:00Z"
+  },
+  "description": "the signing key is trusted for batch signing only",
+  "expected_report": {
+    "inputs": {
+      "mode": "submission",
+      "verification_time_utc": "2026-03-01T00:00:00Z"
+    },
+    "items": [
+      {
+        "check": "checkpoint_chain",
+        "detail": "first checkpoint of the ledger",
+        "reason": "checkpoint_consistent",
+        "status": "verified",
+        "subject": "checkpoint:sha256:89480a67d5ecf7361f50bf6325db0badd951eca878011327651e965ad324f094"
+      },
+      {
+        "check": "signature",
+        "detail": "key purpose batch_signing, required checkpoint_signing",
+        "reason": "key_purpose_mismatch",
+        "status": "failed",
+        "subject": "checkpoint:sha256:89480a67d5ecf7361f50bf6325db0badd951eca878011327651e965ad324f094"
+      }
+    ],
+    "policy": {
+      "allow_non_independent_anchors": false,
+      "allow_test_keys": true,
+      "allow_warnings": false,
+      "policy_version": "1",
+      "unknown_key_outcome": "failed"
+    },
+    "profile": "agentforge-jcs-1",
+    "report_version": "1",
+    "summary": {
+      "failed": 1,
+      "unverifiable": 0,
+      "verified": 1,
+      "warning": 0
+    },
+    "verdict": "fail"
+  },
+  "policy": {
+    "allow_non_independent_anchors": false,
+    "allow_test_keys": true,
+    "allow_warnings": false,
+    "policy_version": "1",
+    "unknown_key_outcome": "failed"
+  },
+  "trust": [
+    {
+      "alg": "ed25519",
+      "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+      "key_record_version": "1",
+      "owner": {
+        "id": "golden-vault",
+        "type": "vault"
+      },
+      "public_key": "YZClqGiRdfBtZ1t1pbYWbVn9E35MtfwhQaNGWOzIl58",
+      "purpose": "batch_signing",
+      "retirement": null,
+      "revocation": null,
+      "status": "active",
+      "test_only": true,
+      "valid_from_utc": "2026-01-01T00:00:00Z",
+      "valid_until_utc": null
+    }
+  ],
+  "vector_version": "1"
+}

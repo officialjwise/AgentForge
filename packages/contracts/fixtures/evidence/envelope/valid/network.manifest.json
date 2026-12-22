@@ -1,0 +1,33 @@
+{
+  "manifest": {
+    "alg": "ed25519",
+    "batch_id": "bat_01jg000000e00800000000009f",
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "collector_binary_digest": null,
+    "collector_id": "synthetic-collector-0001",
+    "collector_version": "0.0.0-synthetic",
+    "config_version": "test-config-1",
+    "created_monotonic_ns": "1000000303",
+    "created_utc_claimed": "2026-01-01T00:00:02Z",
+    "first_predecessor_hash": "sha256:ab8dbe3c53572976f6cf32e5da9c61aa0ec20ee408f30768be57b929835918b5",
+    "first_sequence": "9",
+    "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+    "last_record_hash": "sha256:dff0345c4f536c793eff4c9a8a8971e57d3be37fa0a0ca3d21e435d057312c40",
+    "last_sequence": "9",
+    "loss_marker_count": 0,
+    "manifest_version": "1",
+    "merkle_root": "sha256:3b4743359c7ed210d6f2ac07366798e06973871c125f1cbaa751d91c5a619764",
+    "prev_manifest_hash": null,
+    "previous_epoch": null,
+    "previous_epoch_reason": "first_epoch_of_source",
+    "record_count": 1,
+    "source_id": "synthetic-collector-0001",
+    "source_type": "synthetic_fixture",
+    "stream_epoch": "1"
+  },
+  "signature": {
+    "alg": "ed25519",
+    "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+    "value": "7Gr5Z-IYzkN8iYZMuPdu0ay_Pw36jSMdPA6EQoQCyLURLXGlF-6oPGS7EH0KUL1A_oOtA-p7Hhtvs7WkuwZiAg"
+  }
+}
