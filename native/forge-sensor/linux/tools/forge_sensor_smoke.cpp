@@ -80,6 +80,7 @@
 #include "agentforge/sensor/redaction.hpp"
 #include "agentforge/sensor/sender/sender.hpp"
 #include "agentforge/sensor/spool/file_system.hpp"
+#include "agentforge/sensor/spool/spool.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/batcher.hpp"
 #include "agentforge/sensor/workload_resolver.hpp"
@@ -1003,9 +1004,10 @@ json run_summary(const StartView& start, const FinalView& view, const std::strin
                  const std::optional<CaptureView>& capture) {
   const StageCounters& stages = view.snapshot.counters;
   // 1.2 (DC-SEN-038): the 64-bit values and loss counts of "delivery" are decimal strings, as
-  // everywhere else in this summary; 1.1 wrote them as JSON numbers.
+  // everywhere else in this summary; 1.1 wrote them as JSON numbers. 1.3 (I-3, DC-SEN-026) adds
+  // "delivery.spool", the spool's commit-state counters; nothing else changes.
   json summary{{"schema", kSummarySchema},
-               {"schema_version", "1.2"},
+               {"schema_version", "1.3"},
                {"result", view.snapshot.error.has_value() ? "pipeline_failed" : "completed"},
                {"stop_reason", stop_reason},
                {"host_confirmed", true},
@@ -1182,6 +1184,22 @@ json optional_decimal(const std::optional<std::uint64_t>& value) {
   return value.has_value() ? json(to_decimal(*value)) : json();
 }
 
+// The summary's "delivery.spool" member (schema 1.3; I-3, P-d, DC-SEN-026): the spool's
+// commit-state counters, cumulative since the spool opened, as decimal strings. Read after the
+// sender stopped and before the spool closes, so every durable acknowledgment and quarantine of the
+// run is in them. Every durable acknowledgment and every quarantine rewrites the whole commit state
+// file with two fsyncs; the out-of-order entries are records settled beyond the contiguous settled
+// pointer.
+json spool_json(const spool::SpoolUsage& usage) {
+  return {{"commit_state_writes", to_decimal(usage.commit_state_writes)},
+          {"commit_state_bytes_written", to_decimal(usage.commit_state_bytes_written)},
+          {"commit_state_write_failures", to_decimal(usage.commit_state_write_failures)},
+          {"commit_state_last_bytes", to_decimal(usage.commit_state_last_bytes)},
+          {"commit_state_out_of_order", to_decimal(usage.commit_state_out_of_order)},
+          {"commit_state_out_of_order_max", to_decimal(usage.commit_state_out_of_order_max)},
+          {"commit_state_reset", usage.commit_state_reset}};
+}
+
 // The summary's "delivery" member: the stream, whether the spool drained, the sender's counters and
 // the loss and degradation the delivery output reports. The stream epoch, the last sequence and
 // the spool and transport loss are decimal strings (schema 1.2, DC-SEN-038); the sender's counters
@@ -1214,7 +1232,8 @@ json delivery_json(const collector::DeliveryRuntime& runtime, const HealthSnapsh
             {"pending_records", status.pending_records}}},
           {"spool_loss", optional_decimal(health.spool_loss())},
           {"transport_loss", optional_decimal(health.transport_loss())},
-          {"degraded_reasons", health.degraded_reasons()}};
+          {"degraded_reasons", health.degraded_reasons()},
+          {"spool", spool_json(runtime.spool_usage())}};
 }
 
 // --delivery-config: opens the delivery mode into `delivery` and the build it reports into

@@ -33,6 +33,7 @@
 #include "agentforge/sensor/receiver/receiver.hpp"
 #include "agentforge/sensor/sender/sender.hpp"
 #include "agentforge/sensor/sequence.hpp"
+#include "agentforge/sensor/spool/spool.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/batcher.hpp"
 #include "agentforge/sensor/transport/protocol_v1.hpp"
@@ -606,6 +607,37 @@ TEST_F(CollectorRuntimeTest, DeliversEveryNumberOfARunToTheReceiver) {
   EXPECT_FALSE(receiver_failed());
   EXPECT_EQ(held(stream), std::optional<std::uint64_t>(last))
       << "every sequence number from 1 to the last is durable at the receiver";
+}
+
+// I-3 (P-d export, DC-SEN-026): the runtime exports the spool's usage, so a run's commit-state
+// counters reach the smoke tool's summary. Every durable acknowledgment rewrites the commit state;
+// a run delivered without loss wrote it at least once, never failed, and still reads after close().
+TEST_F(CollectorRuntimeTest, ExportsTheSpoolsCommitStateCountersOfARun) {
+  start_receiver();
+  CollectorRun run(collector_files(), connector());
+  ASSERT_TRUE(run.start());
+  const auto [stream, last] = run.finish_source();
+  ASSERT_GT(last, 0U);
+  ASSERT_TRUE(run.runtime().drain(kWait)) << "the spool did not drain to the receiver";
+  run.runtime().stop();
+
+  const spool::SpoolUsage usage = run.runtime().spool_usage();
+  const sender::SenderStatus status = run.runtime().sender_status();
+  EXPECT_GT(status.durable_acks, 0U);
+  EXPECT_GE(usage.commit_state_writes, 1U) << "a durable acknowledgment writes the commit state";
+  EXPECT_EQ(usage.commit_state_write_failures, 0U);
+  EXPECT_GT(usage.commit_state_last_bytes, 0U);
+  EXPECT_GE(usage.commit_state_bytes_written, usage.commit_state_last_bytes);
+  EXPECT_GE(usage.commit_state_out_of_order_max, usage.commit_state_out_of_order);
+  EXPECT_EQ(usage.pending_records, 0U) << "drained";
+  run.close();
+
+  const spool::SpoolUsage closed = run.runtime().spool_usage();
+  EXPECT_EQ(closed.commit_state_writes, usage.commit_state_writes)
+      << "closing writes no commit state and keeps the counters";
+  EXPECT_EQ(closed.commit_state_bytes_written, usage.commit_state_bytes_written);
+  stop_receiver();
+  EXPECT_FALSE(receiver_failed());
 }
 
 // Health 1.4 (DEC-1D-122 D4, DC-SEN-050): the stopped record follows the drain, so the last health

@@ -481,7 +481,9 @@ if [[ "$mode" == "file-net-capacity" ]]; then
     health_figures='{"valid":false,"reason":"health stream missing or not JSON"}'
   # Delivery (configuration I2, step schema 1.4): the collector's delivery member as reported and
   # the receiver's stored event count, as a decimal string; a missing value stays null, so the
-  # classifier calls the step invalid rather than loss-free (capacity-classify.jq).
+  # classifier calls the step invalid rather than loss-free (capacity-classify.jq). "spool" is the
+  # summary's delivery.spool (lab summary 1.3, I-3): the commit-state counters, a measurement for
+  # the pilot, not a loss criterion; null from an older summary.
   configuration=I1
   delivery_member=null
   if [[ $delivery -eq 1 ]]; then
@@ -494,7 +496,7 @@ if [[ "$mode" == "file-net-capacity" ]]; then
        receiver_events: (if ($ev | type) == "number" then ($ev | tostring) else null end),
        receiver_lifecycle_records: ($e[0].records.lifecycle // null),
        receiver_batches: ($e[0].batches // null), stream: ($d.stream // null),
-       degraded_reasons: ($d.degraded_reasons // null)}' 2>/dev/null)" ||
+       degraded_reasons: ($d.degraded_reasons // null), spool: ($d.spool // null)}' 2>/dev/null)" ||
       delivery_member='{"drained":null,"spool_loss":null,"transport_loss":null,"sender":null,"receiver_events":null,"reason":"summary or export report missing or not JSON"}'
   fi
   jq -n --slurpfile summary "$run_dir/summary.json" --argjson wf "$workload_fields" \

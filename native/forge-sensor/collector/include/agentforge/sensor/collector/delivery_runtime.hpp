@@ -42,6 +42,7 @@
 #include "agentforge/sensor/sender/sender.hpp"
 #include "agentforge/sensor/sequence.hpp"
 #include "agentforge/sensor/spool/file_system.hpp"
+#include "agentforge/sensor/spool/spool.hpp"
 #include "agentforge/sensor/tls/tls.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/batcher.hpp"
@@ -225,6 +226,11 @@ class DeliveryRuntime {
   [[nodiscard]] const DeliveryMetricsProvider& health() const noexcept { return output_->health(); }
   /// The sender's status; an idle status before pipeline_options().
   [[nodiscard]] sender::SenderStatus sender_status() const;
+  /// The spool's usage (spool::Spool::usage()), from any thread, before or after close(): its
+  /// counters are cumulative since the spool opened. Read after stop(), it holds every durable
+  /// acknowledgment and quarantine of the run, among them the commit-state counters (P-d, I-3,
+  /// DC-SEN-026), which nothing else exports.
+  [[nodiscard]] spool::SpoolUsage spool_usage() const;
   /// The run's stream nonce (DeliveryOutput::stream_nonce(); DC-SEN-034).
   [[nodiscard]] const transport::RandomId& stream_nonce() const noexcept {
     return output_->stream_nonce();

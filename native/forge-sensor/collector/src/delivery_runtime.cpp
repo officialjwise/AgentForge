@@ -400,4 +400,6 @@ sender::SenderStatus DeliveryRuntime::sender_status() const {
   return sender_->status();
 }
 
+spool::SpoolUsage DeliveryRuntime::spool_usage() const { return output_->spool().usage(); }
+
 }  // namespace agentforge::sensor::collector
