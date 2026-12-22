@@ -105,6 +105,7 @@
       ]
     }
   ],
+  "consentOrder": ["profile", "email", "forge-api"],
   "defaultScopes": ["basic", "acr", "forge-api"],
   "clients": [
     {

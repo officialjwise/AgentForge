@@ -142,6 +142,12 @@ async function scopes(kc, at, spec) {
       }
     }
   }
+  // The page that asks for consent lists what is requested in this order.
+  for (const [i, name] of (spec.consentOrder ?? []).entries()) {
+    const path = at + "/client-scopes/" + id(name);
+    const { attributes, ...s } = await kc.get(path);
+    await kc.put(path, { ...s, attributes: { ...attributes, "gui.order": String(i + 1) } });
+  }
   // Clients registered later receive only these scopes, so no token carries a realm role.
   for (const kind of ["default", "optional"]) {
     const path = at + "/default-" + kind + "-client-scopes";
@@ -458,6 +464,10 @@ export async function drift(kc, file, vars, secrets) {
     if (!same([...l.defaultClientScopes].sort(), [...c.defaultScopes].sort()))
       out.push(`client ${c.clientId}.defaultScopes`);
   }
+  const listed = await kc.get(at + "/client-scopes");
+  for (const [i, name] of (spec.consentOrder ?? []).entries())
+    if (listed.find((s) => s.name === name)?.attributes?.["gui.order"] !== String(i + 1))
+      out.push("scope " + name + ".gui.order");
   for (const f of spec.flows) if (f.bind && live[f.bind] !== f.alias) out.push(f.bind);
   for (const p of spec.identityProviders) {
     const l = await kc.get(at + "/identity-provider/instances/" + p.alias, [404]);

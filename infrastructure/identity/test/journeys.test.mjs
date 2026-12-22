@@ -218,7 +218,13 @@ describe("sign-in journeys", { concurrency: true }, () => {
     });
     await page.submit("kc-form-login", { username: who.email, password: who.password });
     const listed = ["See your name", "See your email address", "Work in AgentForge as you"];
-    for (const line of listed) assert.ok(page.text.includes(line), line);
+    const places = listed.map((line) => page.text.indexOf(line));
+    assert.ok(!places.includes(-1), "every item is listed");
+    assert.deepEqual(
+      places,
+      places.toSorted((x, y) => x - y),
+      "who you are comes before what it may do",
+    );
     const exchange = {
       grant_type: "urn:ietf:params:oauth:grant-type:device_code",
       client_id: "forge-cli",
