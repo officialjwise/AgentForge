@@ -58,10 +58,20 @@ export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDe
     if (!d) return;
     if (open && !d.open) {
       d.showModal();
-      const current = d.querySelector<HTMLElement>("[aria-current=page]") ?? d.querySelector<HTMLElement>(".more-tile");
+      // The panel opens level with its button. Its height is capped at the window less 1.5rem; when
+      // it would run past the bottom of a short window it moves up, so every destination stays visible.
+      if (anchor) {
+        const limit = window.innerHeight - 12;
+        const top = Math.max(12, Math.min(anchor.top, limit - d.offsetHeight));
+        if (top !== anchor.top) {
+          d.style.top = `${top}px`;
+          setAnchor({ ...anchor, top });
+        }
+      }
+      const current = d.querySelector<HTMLElement>(".more-link[aria-current=page]") ?? d.querySelector<HTMLElement>(".more-link");
       current?.focus();
     } else if (!open && d.open) d.close();
-  }, [open]);
+  }, [open, anchor]);
 
   function show() {
     const r = buttonRef.current?.getBoundingClientRect();
@@ -73,7 +83,7 @@ export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDe
   }
 
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
-    const tiles = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(".more-tile") ?? []);
+    const tiles = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(".more-link") ?? []);
     const i = tiles.indexOf(document.activeElement as HTMLElement);
     if (i < 0) return;
     const groupOf = (el: HTMLElement) => el.closest("[data-group]")?.getAttribute("data-group");
@@ -146,26 +156,27 @@ export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDe
                       const Icon = ENTRY_ICONS[e.id]!;
                       const current = e.id === currentEntry?.id;
                       return (
-                        <li key={e.id}>
-                          <Link
-                            href={orgHref(ctx.slug, e.path)}
-                            className="more-tile"
-                            aria-label={e.label}
-                            aria-describedby={MORE_DESCRIPTIONS[e.id] ? `${uid}-d-${e.id}` : undefined}
-                            aria-current={current ? "page" : undefined}
-                            onClick={() => {
-                              setOpen(false);
-                              onNavigate?.();
-                            }}
-                          >
-                            <span className="more-icon" aria-hidden="true">
-                              <Icon size={18} />
-                            </span>
-                            <span className="more-text">
-                              <span className="more-label">{e.label}</span>
-                              <span id={`${uid}-d-${e.id}`} className="more-desc">{MORE_DESCRIPTIONS[e.id] ?? ""}</span>
-                            </span>
-                          </Link>
+                        // The link holds only the destination's name, so its accessible name is its visible
+                        // text (WCAG 2.5.3); the line below describes it. The link covers the whole tile.
+                        <li key={e.id} className="more-tile" data-current={current || undefined}>
+                          <span className="more-icon" aria-hidden="true">
+                            <Icon size={18} />
+                          </span>
+                          <span className="more-text">
+                            <Link
+                              href={orgHref(ctx.slug, e.path)}
+                              className="more-link more-label"
+                              aria-describedby={MORE_DESCRIPTIONS[e.id] ? `${uid}-d-${e.id}` : undefined}
+                              aria-current={current ? "page" : undefined}
+                              onClick={() => {
+                                setOpen(false);
+                                onNavigate?.();
+                              }}
+                            >
+                              {e.label}
+                            </Link>
+                            {MORE_DESCRIPTIONS[e.id] ? <span id={`${uid}-d-${e.id}`} className="more-desc">{MORE_DESCRIPTIONS[e.id]}</span> : null}
+                          </span>
                         </li>
                       );
                     })}

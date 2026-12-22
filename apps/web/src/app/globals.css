@@ -652,7 +652,9 @@ html[data-theme="light"] .more-panel::backdrop {
   padding: 0;
   list-style: none;
 }
+/* A tile is the list item; its link holds only the name and covers the whole tile (::after). */
 .more-tile {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -661,19 +663,32 @@ html[data-theme="light"] .more-panel::backdrop {
   border: 1px solid transparent;
   border-radius: 0.75rem;
   color: var(--af-color-text);
-  text-decoration: none;
   transition: background-color 120ms var(--af-ease-out), border-color 120ms var(--af-ease-out);
 }
+.more-link,
+.more-link:hover {
+  color: inherit;
+  text-decoration: none;
+}
+.more-link::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+}
+.more-link:focus-visible {
+  outline: none;
+}
 .more-tile:hover,
-.more-tile:focus-visible {
+.more-tile:has(.more-link:focus-visible) {
   background: var(--af-color-surface-2);
   color: var(--af-color-text);
 }
-.more-tile:focus-visible {
+.more-tile:has(.more-link:focus-visible) {
   outline: 2px solid var(--af-color-focus, var(--af-color-accent));
   outline-offset: 1px;
 }
-.more-tile[aria-current="page"] {
+.more-tile[data-current] {
   border-color: var(--af-color-accent-line, var(--af-color-accent));
   background: var(--af-color-accent-soft);
 }
@@ -689,7 +704,7 @@ html[data-theme="light"] .more-panel::backdrop {
   border: 1px solid var(--af-color-border);
 }
 .more-tile:hover .more-icon,
-.more-tile[aria-current="page"] .more-icon {
+.more-tile[data-current] .more-icon {
   color: var(--af-color-accent);
   background: var(--af-color-accent-soft);
   border-color: transparent;
