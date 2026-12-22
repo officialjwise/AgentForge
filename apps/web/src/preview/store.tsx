@@ -126,15 +126,25 @@ type Listener = () => void;
 
 export class PreviewStore {
   private state: PreviewState;
+  /** The state this store started with, which is what the server rendered (see `getServerSnapshot`). */
+  private readonly initial: PreviewState;
   private listeners = new Set<Listener>();
   private timers = new Map<string, ReturnType<typeof setTimeout>[]>();
 
   /** A new account by default; `sample` starts from the sample organizations (tests and review). */
   constructor(options: { sample?: boolean } = {}) {
     this.state = initialState(options.sample ?? false);
+    this.initial = this.state;
   }
 
   get = (): PreviewState => this.state;
+
+  /**
+   * What a hydrating component must render: the starting state, never the device's stored choices.
+   * A Suspense boundary can hydrate after PreviewProvider's effect has applied "sample on"; reading
+   * `get` there would differ from the server HTML. React renders this first, then the current state.
+   */
+  getServerSnapshot = (): PreviewState => this.initial;
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
@@ -725,7 +735,7 @@ export function useStore(): PreviewStore {
 
 export function usePreviewState(): PreviewState {
   const store = useStore();
-  return useSyncExternalStore(store.subscribe, store.get, store.get);
+  return useSyncExternalStore(store.subscribe, store.get, store.getServerSnapshot);
 }
 
 export function usePreviewData(): PreviewData {
