@@ -10,7 +10,12 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-prac
 
 async function scan(page: Page, label: string) {
   const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  const summary = results.violations.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
+  // Contrast failures also say which colours axe measured, so a failure can be traced to a token.
+  const detail = (n: (typeof results.violations)[number]["nodes"][number]) => {
+    const d = n.any.find((c) => c.id === "color-contrast")?.data as { fgColor?: string; bgColor?: string; contrastRatio?: number; fontSize?: string } | undefined;
+    return d?.fgColor ? ` [${d.fgColor} on ${d.bgColor}, ${d.contrastRatio}:1, ${d.fontSize}]` : "";
+  };
+  const summary = results.violations.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.nodes.slice(0, 2).map((n) => n.target.join(" ") + detail(n)).join(" | ")}`);
   expect(summary, `axe violations on ${label}`).toEqual([]);
 }
 
