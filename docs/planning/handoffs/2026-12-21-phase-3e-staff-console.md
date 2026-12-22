@@ -168,7 +168,7 @@ Daniel's decisions of 2026-12-22: the rebuild method, then the approval of amend
   - References, 3D: Session 4 supplied the mapping of the five cited 3D commits to `publish/3d-customer-web`. It was verified here by comparing each commit's patch, and is kept with the private mapping.
   - References, Session 1: `d956c76` and `bfc51e2` are coordination commits that are not published.
   - References, records: the 3E documents cite DEC-1D-116, DEC-1D-118, DEC-1D-136, DEC-1D-140, DEC-1D-151, DC-WEB-002, `prompts/03e-staff-administration-console.md` and `docs/design/phase-3-dashboards.md`. These exist only on the unpublished coordination branch, not on `origin/main` or `publish/3d-customer-web`.
-- **Coordination citations, decided by Daniel on 2026-12-22 (amendment A2, third option):**
+- **Coordination citations, decided by Daniel on 2026-12-22 (amendment A2, third option; DEC-1D-156 (5), itself recorded in coordination records not yet published):**
   - The reconciliation commit cites those decisions and Session 1's commits as recorded in coordination records not yet published, instead of naming an unpublished commit ID or a path that the published branch lacks.
   - The 3E publication waits for no coordination publication. No private coordination history is published with it.
   - The citations are reconciled when the coordination documents are published.
