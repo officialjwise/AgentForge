@@ -192,6 +192,21 @@ DEC-1D-160 (6) and (8), recorded in coordination records not yet published, move
   - Step-up: 3B provides the mechanism (re-authentication with `acr_values` and `max_age`, `auth_time` and `acr` recorded in the session, a new session ID after step-up, the RFC 9470 challenge). 3C decides and enforces which administrative actions need fresh MFA, with the window and the level (phishing-resistant for production staff), checks it server-side on every class A, B and C call and answers `401 auth.step_up_required`. The console only reacts to the challenge (staff sign-in with the requested values, then a retry) and never decides by itself. This matches the 3E matrix and `src/domain/decide.ts`.
   - CSP nonce: the console supplies it. `apps/admin` middleware generates a nonce per response and sets the CSP header; the session endpoints return only JSON and redirects. `'unsafe-inline'` can be dropped without waiting for 3B or 3C, at the cost of dynamic rendering for the pages that use the nonce. Not done here: it changes the integrated and preview builds, so it is a proposed follow-up for Daniel, verified in an allocated window like any other change.
 
+- **Decided by Daniel on 2026-12-22 (DEC-1D-161, recorded in coordination records not yet published):**
+  - The 3B, 3C and 3E-4 split above is approved. Staff and customer authentication stay separate in realm, issuer, origin, cookie, audience and session store. Non-sensitive interface preferences may stay in `localStorage`; authentication and session material never does.
+  - Administrative step-up is enforced by the server. The console never grants a privilege itself and never bypasses a required challenge.
+  - 3E-4 requirement: an automatic retry of an administrative action after step-up must not duplicate a business operation. The retry reuses the original request's idempotency key, so the server can recognise it as the same operation.
+  - The CSP nonce change is approved for this session's verification window, before the six steps, so that they cover it. It covers both builds where they apply:
+    - a fresh, unpredictable nonce per HTML response, matched by the CSP header and every authorised script;
+    - no hardcoded or reused value;
+    - no shared caching of a response that carries a nonce;
+    - existing security headers kept, and no other directive weakened;
+    - development-only allowances kept out of shipping builds;
+    - framework scripts, hydration and the console's functions checked under the enforced policy;
+    - unauthorised inline scripts shown to be blocked, using controlled local test fixtures;
+    - dynamic rendering documented, and its performance and resource impact measured.
+  - The A6 publication conditions, the individual commit history and the pricing restrictions are unchanged.
+
 ## 10. Model and effort
 
 `opus`, as launched; Claude Code 2.1.337. No escalation and no model switch.
@@ -230,6 +245,7 @@ A fresh session resumes from Git alone:
   - Coordination-only records are cited as recorded in coordination records not yet published (section 9.1); the publication adds no dependency on them.
   - ADR-0036 stays Proposed. DEC-1D-140 applies to the isolated preview only and relaxes no integrated or production isolation check.
   - No change to `packages/ui`, `apps/web` or any other shared file. DC-WEB-002 moves at 11A M1 with Session 4. In the lockfile only the `apps/admin` importer changes; any other line stops the work for Session 1.
+  - The CSP nonce change (section 9.2) is implemented first in this session's window, before the six steps.
   - Never stop another session's processes. A plain `git commit` uses the DEC-1D-151 identity; keep the Claude co-author trailer. DEC-1D-118: no subagents, new sessions or model changes.
 
 > Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, apps/admin/CLAUDE.md, this handoff and ADR-0036. In `feat/3e-staff-console`, run the NOT RUN checks of section 6 one at a time when the coordinator confirms the Mac is free, fix real defects, capture the private gallery, update the evidence and this handoff with the actual results, commit locally and stop. Do not push.
