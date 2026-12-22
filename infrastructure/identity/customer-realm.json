@@ -126,6 +126,25 @@
       "optionalScopes": []
     },
     {
+      "clientId": "forge-api",
+      "name": "AgentForge customer API",
+      "description": "The API's own client. It only asks whether a token is still active; it cannot sign anyone in or obtain a token.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "key": "OIDC_API_KEY",
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": [],
+      "optionalScopes": []
+    },
+    {
       "clientId": "forge-cli",
       "name": "AgentForge CLI",
       "description": "Public client for the command line. Browser or device authorization; it never sees a password.",
@@ -157,11 +176,17 @@
       "redirectUris": [],
       "webOrigins": [],
       "key": "OIDC_REGISTRAR_KEY",
-      "attributes": { "token.endpoint.auth.signing.alg": "ES256" },
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
       "defaultScopes": ["basic", "roles"],
       "optionalScopes": [],
-      "serviceAccountClientRoles": { "realm-management": ["create-client"] },
-      "scopeMappings": { "realm-management": ["create-client"] }
+      "serviceAccountClientRoles": {
+        "realm-management": ["create-client"]
+      },
+      "scopeMappings": {
+        "realm-management": ["create-client"]
+      }
     },
     {
       "clientId": "svc-dev-runtime",
@@ -176,19 +201,27 @@
       "redirectUris": [],
       "webOrigins": [],
       "key": "DEV_SERVICE_KEY",
-      "attributes": { "token.endpoint.auth.signing.alg": "ES256" },
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
       "defaultScopes": ["basic", "forge-api"],
       "optionalScopes": []
     }
   ],
   "flows": [
     {
-      "alias": "agentforge-browser-v1",
+      "alias": "agentforge-browser-v2",
       "description": "Password first; a second factor when the account has one or the application asks for it",
       "bind": "browserFlow",
       "steps": [
-        { "authenticator": "auth-cookie", "requirement": "ALTERNATIVE" },
-        { "authenticator": "identity-provider-redirector", "requirement": "ALTERNATIVE" },
+        {
+          "authenticator": "auth-cookie",
+          "requirement": "ALTERNATIVE"
+        },
+        {
+          "authenticator": "identity-provider-redirector",
+          "requirement": "ALTERNATIVE"
+        },
         {
           "flow": "sign-in",
           "requirement": "ALTERNATIVE",
@@ -200,7 +233,10 @@
                 {
                   "authenticator": "conditional-level-of-authentication",
                   "requirement": "REQUIRED",
-                  "config": { "loa-condition-level": "1", "loa-max-age": "43200" }
+                  "config": {
+                    "loa-condition-level": "1",
+                    "loa-max-age": "43200"
+                  }
                 },
                 {
                   "authenticator": "auth-username-password-form",
@@ -219,14 +255,17 @@
                 {
                   "authenticator": "conditional-level-of-authentication",
                   "requirement": "REQUIRED",
-                  "config": { "loa-condition-level": "2", "loa-max-age": "900" }
+                  "config": {
+                    "loa-condition-level": "2",
+                    "loa-max-age": "60"
+                  }
                 },
                 {
                   "authenticator": "auth-otp-form",
                   "requirement": "REQUIRED",
                   "config": {
                     "default.reference.value": "otp",
-                    "default.reference.maxAge": "900"
+                    "default.reference.maxAge": "43200"
                   }
                 }
               ]
@@ -239,17 +278,20 @@
                   "authenticator": "conditional-sub-flow-executed",
                   "requirement": "REQUIRED",
                   "config": {
-                    "flow_to_check": "agentforge-browser-v1 second-factor",
+                    "flow_to_check": "agentforge-browser-v2 second-factor",
                     "check_result": "not-executed"
                   }
                 },
-                { "authenticator": "conditional-user-configured", "requirement": "REQUIRED" },
+                {
+                  "authenticator": "conditional-user-configured",
+                  "requirement": "REQUIRED"
+                },
                 {
                   "authenticator": "auth-otp-form",
                   "requirement": "REQUIRED",
                   "config": {
                     "default.reference.value": "otp",
-                    "default.reference.maxAge": "900"
+                    "default.reference.maxAge": "43200"
                   }
                 }
               ]
@@ -263,32 +305,53 @@
       "description": "A password reset keeps the second factor: an enrolled account must also present it",
       "bind": "resetCredentialsFlow",
       "steps": [
-        { "authenticator": "reset-credentials-choose-user", "requirement": "REQUIRED" },
-        { "authenticator": "reset-credential-email", "requirement": "REQUIRED" },
+        {
+          "authenticator": "reset-credentials-choose-user",
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticator": "reset-credential-email",
+          "requirement": "REQUIRED"
+        },
         {
           "flow": "enrolled-factor",
           "requirement": "CONDITIONAL",
           "steps": [
-            { "authenticator": "conditional-user-configured", "requirement": "REQUIRED" },
-            { "authenticator": "auth-otp-form", "requirement": "REQUIRED" }
+            {
+              "authenticator": "conditional-user-configured",
+              "requirement": "REQUIRED"
+            },
+            {
+              "authenticator": "auth-otp-form",
+              "requirement": "REQUIRED"
+            }
           ]
         },
-        { "authenticator": "reset-password", "requirement": "REQUIRED" }
+        {
+          "authenticator": "reset-password",
+          "requirement": "REQUIRED"
+        }
       ]
     },
     {
-      "alias": "agentforge-broker-second-factor-v1",
+      "alias": "agentforge-broker-second-factor-v2",
       "description": "After Google or GitHub sign-in: an enrolled account still presents its second factor",
       "steps": [
         {
           "flow": "enrolled-factor",
           "requirement": "CONDITIONAL",
           "steps": [
-            { "authenticator": "conditional-user-configured", "requirement": "REQUIRED" },
+            {
+              "authenticator": "conditional-user-configured",
+              "requirement": "REQUIRED"
+            },
             {
               "authenticator": "auth-otp-form",
               "requirement": "REQUIRED",
-              "config": { "default.reference.value": "otp", "default.reference.maxAge": "900" }
+              "config": {
+                "default.reference.value": "otp",
+                "default.reference.maxAge": "43200"
+              }
             }
           ]
         }
@@ -305,7 +368,7 @@
       "storeToken": false,
       "linkOnly": false,
       "firstBrokerLoginFlowAlias": "first broker login",
-      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v1",
+      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v2",
       "config": {
         "defaultScope": "openid email profile",
         "syncMode": "IMPORT",
@@ -323,8 +386,11 @@
       "storeToken": false,
       "linkOnly": false,
       "firstBrokerLoginFlowAlias": "first broker login",
-      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v1",
-      "config": { "defaultScope": "read:user user:email", "syncMode": "IMPORT" }
+      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v2",
+      "config": {
+        "defaultScope": "read:user user:email",
+        "syncMode": "IMPORT"
+      }
     }
   ],
   "users": [

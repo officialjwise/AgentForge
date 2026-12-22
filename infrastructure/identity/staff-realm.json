@@ -133,15 +133,37 @@
       },
       "defaultScopes": ["basic", "acr", "forge-admin-api", "profile", "email"],
       "optionalScopes": []
+    },
+    {
+      "clientId": "forge-admin-api",
+      "name": "AgentForge administration API",
+      "description": "The API's own client. It only asks whether a token is still active; it cannot sign anyone in or obtain a token.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "key": "STAFF_OIDC_API_KEY",
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": [],
+      "optionalScopes": []
     }
   ],
   "flows": [
     {
-      "alias": "agentforge-staff-browser-v1",
+      "alias": "agentforge-staff-browser-v2",
       "description": "Password, then a second factor; a passkey or security key where phishing resistance is required",
       "bind": "browserFlow",
       "steps": [
-        { "authenticator": "auth-cookie", "requirement": "ALTERNATIVE" },
+        {
+          "authenticator": "auth-cookie",
+          "requirement": "ALTERNATIVE"
+        },
         {
           "flow": "sign-in",
           "requirement": "ALTERNATIVE",
@@ -153,7 +175,10 @@
                 {
                   "authenticator": "conditional-level-of-authentication",
                   "requirement": "REQUIRED",
-                  "config": { "loa-condition-level": "1", "loa-max-age": "28800" }
+                  "config": {
+                    "loa-condition-level": "1",
+                    "loa-max-age": "28800"
+                  }
                 },
                 {
                   "authenticator": "auth-username-password-form",
@@ -172,14 +197,17 @@
                 {
                   "authenticator": "conditional-level-of-authentication",
                   "requirement": "REQUIRED",
-                  "config": { "loa-condition-level": "2", "loa-max-age": "900" }
+                  "config": {
+                    "loa-condition-level": "2",
+                    "loa-max-age": "60"
+                  }
                 },
                 {
                   "authenticator": "auth-otp-form",
                   "requirement": "REQUIRED",
                   "config": {
                     "default.reference.value": "otp",
-                    "default.reference.maxAge": "900"
+                    "default.reference.maxAge": "28800"
                   }
                 }
               ]
@@ -191,14 +219,17 @@
                 {
                   "authenticator": "conditional-level-of-authentication",
                   "requirement": "REQUIRED",
-                  "config": { "loa-condition-level": "3", "loa-max-age": "900" }
+                  "config": {
+                    "loa-condition-level": "3",
+                    "loa-max-age": "60"
+                  }
                 },
                 {
                   "authenticator": "webauthn-authenticator",
                   "requirement": "REQUIRED",
                   "config": {
                     "default.reference.value": "hwk",
-                    "default.reference.maxAge": "900"
+                    "default.reference.maxAge": "28800"
                   }
                 }
               ]
