@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { configuration } from "../../src/config/config";
+import { configuration, identity } from "../../src/config/config";
 import { createApp } from "../../src/app.module";
-import { authenticator, fixture } from "../fixtures";
+import { authenticator, fixture, service } from "../fixtures";
 import { context, parseParent } from "../../src/common/correlation/context";
 import { randomUUID } from "node:crypto";
 import { external } from "../../src/common/ids";
@@ -28,11 +28,11 @@ test("bad config fails closed without values, production excludes test auth", ()
 test("client claims cannot grant provisioning or tenant membership", async (t) => {
   const log = logger();
   log.level = "silent";
-  const app = await createApp(
-    configuration(fixture),
-    { authenticate: async () => ({ id: "reader", tenants: [], provision: false }) },
+  const reader = service();
+  const app = await createApp(configuration(fixture), identity(fixture), {
+    auth: { authenticate: async () => reader },
     log,
-  );
+  });
   t.after(() => app.close());
   const tenant = external("tnt");
   const headers = {
@@ -43,19 +43,22 @@ test("client claims cannot grant provisioning or tenant membership", async (t) =
     "idempotency-key": randomUUID(),
   };
   const payload = { slug: "valid", display_name: "Synthetic" };
-  for (const url of ["/api/v1/tenants"]) {
-    const request = { url, method: "POST" as const, headers, payload };
-    const denied = await app.inject(request);
-    assert.equal(denied.statusCode, 403);
-    assert.equal(denied.json().code, "auth.forbidden");
-    const fields = await app.inject({
-      ...request,
-      payload: { ...payload, role: "owner", provision: true, tenant_id: tenant },
-    });
-    assert.equal(fields.statusCode, 422);
-    assert.equal((await app.inject({ ...request, url: url + "?role=owner" })).statusCode, 400);
-    assert.equal((await app.inject({ url: url + "/" + tenant, headers })).statusCode, 404);
-    assert.deepEqual((await app.inject({ url, headers })).json().data, []);
+  const url = "/api/v1/tenants";
+  const request = { url, method: "POST" as const, headers, payload };
+  const denied = await app.inject(request);
+  assert.equal(denied.statusCode, 403);
+  assert.equal(denied.json().code, "auth.forbidden");
+  const fields = await app.inject({
+    ...request,
+    payload: { ...payload, role: "owner", provision: true, tenant_id: tenant },
+  });
+  assert.equal(fields.statusCode, 422);
+  assert.equal((await app.inject({ ...request, url: url + "?role=owner" })).statusCode, 400);
+  // Memberships come from the database alone, so without it there is no answer to guess.
+  for (const path of [url, url + "/" + tenant]) {
+    const unknown = await app.inject({ url: path, headers });
+    assert.equal(unknown.statusCode, 502);
+    assert.equal(unknown.json().code, "dependency.unavailable");
   }
 });
 test("traceparent v00 rejects invalid flags width, version and zero ids", () => {
@@ -78,7 +81,7 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
     }),
   );
   const config = configuration(fixture);
-  const app = await createApp(config, authenticator(fixture), log);
+  const app = await createApp(config, identity(fixture), { auth: authenticator(fixture), log });
   t.after(() => app.close());
   const hints = {
     "x-client-request-id": randomUUID(),
@@ -164,7 +167,7 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
 test("rate budget returns a typed 429 and retry window", async (t) => {
   const log = logger();
   log.level = "silent";
-  const app = await createApp({ ...configuration(fixture), rate: 1 }, undefined, log);
+  const app = await createApp({ ...configuration(fixture), rate: 1 }, identity(fixture), { log });
   t.after(() => app.close());
   assert.equal((await app.inject({ url: "/livez" })).statusCode, 200);
   const response = await app.inject({ url: "/livez" });
@@ -178,12 +181,12 @@ test("production seam denies synthetic headers, oversized page and nested body f
   const log = logger();
   log.level = "silent";
   const cfg = configuration(fixture);
-  const standard = await createApp(cfg, undefined, log);
+  const standard = await createApp(cfg, identity(fixture), { log });
   t.after(() => standard.close());
   const headers = { authorization: "Bearer synthetic" };
   const denied = await standard.inject({ url: "/api/v1/tenants", headers });
   assert.equal(denied.statusCode, 401);
-  const app = await createApp(cfg, authenticator(fixture), log);
+  const app = await createApp(cfg, identity(fixture), { auth: authenticator(fixture), log });
   t.after(() => app.close());
   for (const q of ["?limit=0", "?limit=101", "?cursor=spoof", "/org_01234"]) {
     const response = await app.inject({ url: "/api/v1/tenants" + q, headers });

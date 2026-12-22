@@ -5,7 +5,7 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { createApp } from "../../src/app.module";
 import { logger } from "../../src/common/logging";
-import { configuration } from "../../src/config/config";
+import { configuration, identity } from "../../src/config/config";
 import { authenticator, fixture } from "../fixtures";
 
 test("only explicit synthetic test mode permits the fixture; the standalone entry always refuses it", () => {
@@ -41,17 +41,14 @@ test(
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const app = await createApp(
-      cfg,
-      {
-        async authenticate() {
-          entered();
-          await held;
-          return { id: "drain-test", tenants: [], provision: false };
-        },
+    const auth = {
+      async authenticate() {
+        entered();
+        await held;
+        return undefined;
       },
-      log,
-    );
+    };
+    const app = await createApp(cfg, identity(fixture), { auth, log });
     await app.listen(0, "127.0.0.1");
     let closed: Promise<void> | undefined;
     try {
@@ -63,11 +60,11 @@ test(
       assert.equal(app.getHttpServer().listening, false);
       release();
       const response = await request;
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), {
-        data: [],
-        page: { next_cursor: null, has_more: false },
-      });
+      // The whole answer arrives, although the listener stopped while the request was open.
+      assert.equal(response.status, 401);
+      const { code, correlation_id } = (await response.json()) as Record<string, unknown>;
+      assert.equal(code, "auth.unauthenticated");
+      assert.equal(correlation_id, response.headers.get("x-request-id"));
       await closed;
       const elapsed = performance.now() - start;
       assert.ok(elapsed < cfg.shutdown);

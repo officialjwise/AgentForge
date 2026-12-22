@@ -1,0 +1,97 @@
+import type { Code } from "../common/errors/problem";
+import { limits } from "../config/config";
+import { type Infer, type Schema } from "./schema";
+// Who may call an operation before any resource is looked at:
+// public: no credential; user: a signed-in person; principal: a person or a service identity.
+export type Access = "public" | "user" | "principal";
+export interface Operation {
+  readonly id: string;
+  readonly method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  readonly path: string;
+  readonly tag: string;
+  readonly summary: string;
+  readonly description?: string;
+  readonly access: Access;
+  // An action of the permission matrix. Without one the operation concerns only the caller.
+  readonly action?: string;
+  readonly status: 200 | 201 | 202 | 204 | 302;
+  readonly params?: Readonly<Record<string, Schema>>;
+  readonly query?: Readonly<Record<string, Schema>>;
+  readonly body?: Schema;
+  readonly form?: boolean;
+  readonly response?: Schema;
+  readonly paged?: boolean;
+  readonly idempotent?: boolean;
+  readonly revision?: boolean;
+  // Sets or clears a cookie.
+  readonly cookies?: boolean;
+  // A public operation that also recognizes a signed-in visitor.
+  readonly optionalUser?: boolean;
+  // A public operation without the per-address budget, such as a health check.
+  readonly unmetered?: boolean;
+  // Only a service can be allowed to call it, so a browser session is no way in.
+  readonly serviceOnly?: boolean;
+  readonly errors?: readonly Code[];
+}
+export const paging = {
+  limit: { type: "integer", minimum: 1, maximum: limits.maxPage, default: limits.page },
+  cursor: { type: "string", maxLength: 512 },
+} as const;
+type Fields<T> =
+  T extends Readonly<Record<string, Schema>>
+    ? { [K in keyof T]: Infer<T[K]> }
+    : Record<never, never>;
+export type ParamsOf<O> = O extends { readonly params: infer P } ? Fields<P> : Record<never, never>;
+export type QueryOf<O> = (O extends { readonly query: infer Q }
+  ? Partial<Fields<Q>>
+  : Record<never, never>) &
+  (O extends { readonly paged: true } ? { limit: number; cursor?: string } : Record<never, never>);
+export type BodyOf<O> = O extends { readonly body: infer B } ? Infer<B> : undefined;
+export type ResultOf<O> = O extends { readonly response: infer R } ? Infer<R> : undefined;
+export const unsafe = (method: string) => method !== "GET" && method !== "HEAD";
+// Every error an operation can answer with. The contract publishes this list, and the tests hold
+// every answer to it.
+export function codesOf(op: Operation) {
+  const codes = new Set<Code>(["request.malformed", "rate_limit.exceeded", "internal.error"]);
+  const add = (when: unknown, ...more: Code[]) => {
+    if (when) for (const c of more) codes.add(c);
+  };
+  add(
+    op.params || op.query || op.paged || op.body || op.idempotent || op.revision,
+    "request.validation_failed",
+  );
+  add(unsafe(op.method), "request.too_large");
+  add(op.body, "request.unsupported_media_type");
+  add(unsafe(op.method) && !op.form, "auth.csrf_invalid");
+  add(op.access !== "public", "auth.unauthenticated", "auth.session_revoked");
+  add(op.access === "user" || op.action, "auth.forbidden");
+  add(op.action, "resource.not_found", "tenant.suspended", "auth.step_up_required");
+  add(op.idempotent, "precondition.required", "idempotency.key_reused", "idempotency.in_progress");
+  add(op.revision, "precondition.required", "precondition.failed");
+  add(!op.unmetered, "dependency.unavailable");
+  add(true, ...(op.errors ?? []));
+  return [...codes].sort();
+}
+export const nestPath = (path: string) => path.slice(1).replace(/\{(\w+)\}/g, ":$1");
+// Fails at start-up, so a route that breaks a rule never serves a request.
+export function check(operations: readonly Operation[]) {
+  const ids = new Set<string>(),
+    routes = new Set<string>();
+  for (const o of operations) {
+    const at = "Operation " + o.id + ": ";
+    const route = o.method + " " + o.path.replace(/\{\w+\}/g, "{}");
+    if (ids.has(o.id) || routes.has(route)) throw Error(at + "duplicate");
+    ids.add(o.id);
+    routes.add(route);
+    const params = [...o.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+    if (params.join() !== Object.keys(o.params ?? {}).join()) throw Error(at + "path parameters");
+    if (o.paged && (o.method !== "GET" || !o.response)) throw Error(at + "paging");
+    if (o.revision && !["PATCH", "PUT", "DELETE", "POST"].includes(o.method))
+      throw Error(at + "revision");
+    if (o.status === 204 && o.response) throw Error(at + "204 has no body");
+    if (o.path.includes("{org_id}") && !o.action) throw Error(at + "needs an action");
+    if (o.access === "public" && o.action) throw Error(at + "a public operation has no action");
+    if (o.method === "GET" && (o.idempotent || o.body)) throw Error(at + "GET has no effects");
+  }
+  return operations;
+}

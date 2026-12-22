@@ -1,5 +1,7 @@
-import { Controller, Get, Inject } from "@nestjs/common";
+import { Controller, Inject } from "@nestjs/common";
+import { Op } from "../api/http";
 import { Problem } from "../common/errors/problem";
+import { health, liveness, readiness } from "./operations";
 export class Readiness {
   constructor(private checks: Record<string, () => Promise<boolean>>) {}
   async failed() {
@@ -14,10 +16,13 @@ export class Readiness {
 @Controller()
 export class Health {
   constructor(@Inject(Readiness) private checks: Readiness) {}
-  @Get(["healthz", "livez"]) live() {
-    return { status: "ok" };
+  @Op(liveness) live() {
+    return { status: "ok" } as const;
   }
-  @Get("readyz") async ready() {
+  @Op(health) health() {
+    return this.live();
+  }
+  @Op(readiness) async ready() {
     const failed = await this.checks.failed();
     if (failed.length) throw new Problem("service.unavailable", undefined, failed);
     return this.live();

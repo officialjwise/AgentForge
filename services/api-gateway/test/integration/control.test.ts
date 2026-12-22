@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { controlPlane } from "@agentforge/sdk-typescript";
-import { cfg, worker, quiet, setup } from "./setup";
+import { cfg, fact, worker, quiet, setup } from "./setup";
 import { pool, withTenantTransaction } from "../../src/db/transaction";
-import { verify } from "../../src/db/audit";
+import { append, digest, verify } from "../../src/db/audit";
 import { current, migrate } from "../../src/db/migrate";
 import { internal, uuid } from "../../src/common/ids";
 import { Relay } from "../../src/outbox/relay";
@@ -12,14 +12,16 @@ import { consume } from "../../src/outbox/inbox";
 import { subject, stream } from "../../src/messaging/nats";
 import { enqueue, type Published } from "../../src/outbox/writer";
 import { context } from "../../src/common/correlation/context";
-import { audit } from "../../src/db/audit";
-import { insert } from "../../src/modules/tenancy/tenants.repository";
-import { once, fingerprint } from "../../src/common/idempotency/store";
+import { replayScope } from "../../src/authz/access";
+import { sha256 } from "../../src/common/crypto";
+import { once } from "../../src/common/idempotency/store";
+import { createTenant } from "../../src/modules/tenancy/operations";
+import { insertTenant } from "../../src/modules/tenancy/tenants.service";
 
 test("control plane with disposable dependencies", async (t) => {
   const f = await setup();
   t.after(f.close);
-  const { db, relayDb, ids } = f;
+  const { db, relayDb } = f;
   await migrate(f.admin);
   assert.equal(await current(db), true);
   const sdk = controlPlane({ baseUrl: f.baseUrl, headers: f.headers });
@@ -28,10 +30,10 @@ test("control plane with disposable dependencies", async (t) => {
   const body = { slug: "tenant-alpha-" + key, display_name: "Synthetic" };
   const parent = "00-" + "1".repeat(32) + "-" + "2".repeat(16) + "-01";
   await t.test("HTTP conflict while a transaction holds the same replay key", async () => {
-    const scope = JSON.stringify(["platform", "fixture", "POST /api/v1/tenants"]);
+    const scope = replayScope("account", { principal: f.provisioner, op: createTenant });
     await assert.rejects(
       withTenantTransaction(db, cfg, uuid(), (tx) =>
-        once(tx, scope, key, fingerprint(body), cfg.retention, async () => {
+        once(tx, scope, key, sha256("held"), cfg.retention, async () => {
           const duplicate = await sdk.POST("/api/v1/tenants", { params, body });
           assert.equal(duplicate.response.status, 409);
           assert.equal(duplicate.error?.code, "idempotency.in_progress");
@@ -60,10 +62,9 @@ test("control plane with disposable dependencies", async (t) => {
       ?.code,
     "idempotency.key_reused",
   );
-  const read = () => sdk.GET("/api/v1/tenants/{tenant_id}", { params: { path: { tenant_id } } });
-  assert.equal((await read()).response.status, 404);
-  ids.push(id);
-  assert.deepEqual((await read()).data, create.data);
+  // Creating a tenant gives no access to it.
+  const read = await sdk.GET("/api/v1/tenants/{tenant_id}", { params: { path: { tenant_id } } });
+  assert.equal(read.response.status, 404);
   const other = await f.create("tenant-beta-" + key);
   await t.test("one af_app backend loses tenant context after commit and rollback", async (t) => {
     const single = pool({ ...cfg, db: { ...cfg.db, max: 1 } });
@@ -91,13 +92,36 @@ test("control plane with disposable dependencies", async (t) => {
     await scoped(other);
     await unscoped();
   });
-  const page = await sdk.GET("/api/v1/tenants", { params: { query: { limit: 1 } } });
-  assert.ok(page.data?.page.next_cursor);
-  const next = await sdk.GET("/api/v1/tenants", {
-    params: { query: { limit: 1, cursor: page.data.page.next_cursor } },
+  await t.test("a person lists and reads exactly the tenants of their organizations", async () => {
+    const someone = await f.person();
+    const mine = controlPlane({
+      baseUrl: f.baseUrl,
+      headers: { authorization: "Bearer " + someone.id },
+    });
+    assert.deepEqual((await mine.GET("/api/v1/tenants")).data?.data, []);
+    const orgs = [await f.organization(someone), await f.organization(someone)];
+    const page = await mine.GET("/api/v1/tenants", { params: { query: { limit: 1 } } });
+    assert.ok(page.data?.page.next_cursor);
+    const next = await mine.GET("/api/v1/tenants", {
+      params: { query: { limit: 1, cursor: page.data.page.next_cursor } },
+    });
+    assert.deepEqual(next.data?.page, { has_more: false, next_cursor: null });
+    assert.deepEqual(
+      [page.data.data[0]!.id, next.data?.data[0]!.id],
+      orgs.map((o) => o.tenant_id),
+    );
+    const one = (id: string) =>
+      mine.GET("/api/v1/tenants/{tenant_id}", { params: { path: { tenant_id: id } } });
+    assert.deepEqual((await one(orgs[0]!.tenant_id)).data, page.data.data[0]);
+    assert.equal((await one(tenant_id)).error?.code, "resource.not_found");
+    // A cursor belongs to its caller.
+    const stranger = await f.person();
+    const stolen = await stranger.as(
+      "GET",
+      "/api/v1/tenants?limit=1&cursor=" + page.data.page.next_cursor,
+    );
+    assert.equal(stolen.code, "request.validation_failed");
   });
-  assert.equal(next.data?.page.has_more, false);
-  assert.notEqual(next.data?.data[0]?.id, page.data.data[0]?.id);
   await t.test("application role cannot bypass policies or truncate audit", async () => {
     const { rows } = await db.query(
       "SELECT current_user AS role_name,pg_get_userbyid(relowner) AS owner_name,relrowsecurity,relforcerowsecurity,rolsuper, rolbypassrls, has_table_privilege('control.audit_events','TRUNCATE') AS truncate_audit FROM pg_roles CROSS JOIN pg_class WHERE rolname=current_user AND pg_class.oid='control.tenants'::regclass",
@@ -113,11 +137,17 @@ test("control plane with disposable dependencies", async (t) => {
         truncate_audit: false,
       },
     ]);
+    // Every table, including ones added later, is closed to its own owner as well.
+    const { rows: open } = await f.admin.query(
+      `SELECT relname FROM pg_class WHERE relnamespace='control'::regnamespace AND relkind IN ('r','p')
+ AND NOT (relrowsecurity AND relforcerowsecurity) ORDER BY relname`,
+    );
+    assert.deepEqual(open, [{ relname: "migrations" }]);
   });
   await t.test("expired keys can be reused within the same caller scope", async () => {
     const run = (value: string) =>
       withTenantTransaction(db, cfg, id, (tx) =>
-        once(tx, "expiry-" + id, key, fingerprint({ value }), 0, async () => ({ value })),
+        once(tx, "expiry-" + id, key, sha256(value), 0, async () => ({ value })),
       );
     assert.equal((await run("a")).replayed, false);
     assert.equal((await run("b")).body.value, "b");
@@ -130,12 +160,41 @@ test("control plane with disposable dependencies", async (t) => {
         0,
       );
       assert.deepEqual((await tx.query("SELECT id FROM control.tenants")).rows, [{ id }]);
-      await audit(tx, id, "synthetic", "test", "fixture.check");
+      await append(tx, id, fact("fixture.check"));
       const rows = (await tx.query("SELECT * FROM control.audit_events ORDER BY seq")).rows;
       assert.equal(rows.length, 2);
       assert.ok(verify(rows));
       rows[0].actor_id = "tampered";
       assert.ok(!verify(rows));
+    });
+    // A chain that Phase 3A began in format 1 continues in format 2 and verifies as one.
+    await withTenantTransaction(db, cfg, other, async (tx) => {
+      const { rows: last } = await tx.query(
+        "SELECT seq,entry_hash FROM control.audit_events ORDER BY seq DESC LIMIT 1",
+      );
+      const old = {
+        tenant_id: other,
+        seq: String(Number(last[0].seq) + 1),
+        actor_id: "synthetic",
+        action: "fixture.format_1",
+        target_id: other,
+        correlation_id: "test",
+        occurred_at: new Date(),
+        prev_hash: last[0].entry_hash,
+      };
+      await tx.query(
+        `INSERT INTO control.audit_events
+ (tenant_id,seq,actor_id,action,target_id,correlation_id,occurred_at,prev_hash,entry_hash)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [...Object.values(old), digest(old)],
+      );
+      await append(tx, other, fact("fixture.format_2"));
+      const rows = (await tx.query("SELECT * FROM control.audit_events ORDER BY seq")).rows;
+      assert.deepEqual(
+        rows.map((r) => r.format),
+        [2, 1, 2],
+      );
+      assert.ok(verify(rows));
     });
     for (const sql of [
       "UPDATE control.audit_events SET action='x'",
@@ -148,7 +207,7 @@ test("control plane with disposable dependencies", async (t) => {
     }
     await assert.rejects(
       withTenantTransaction(db, cfg, id, (tx) =>
-        insert(tx, uuid(), { ...body, slug: "foreign-" + key }),
+        insertTenant(tx, uuid(), { ...body, slug: "foreign-" + key }),
       ),
       { code: "42501" },
     );
@@ -157,7 +216,7 @@ test("control plane with disposable dependencies", async (t) => {
     const phantom = uuid();
     await assert.rejects(
       withTenantTransaction(db, cfg, phantom, async (tx) => {
-        await insert(tx, phantom, { ...body, slug: "rollback-" + key });
+        await insertTenant(tx, phantom, { ...body, slug: "rollback-" + key });
         await enqueue(tx, phantom, context({}));
         throw Error("abort");
       }),
@@ -179,7 +238,7 @@ test("control plane with disposable dependencies", async (t) => {
     );
     const run = (effect: () => Promise<string>) =>
       withTenantTransaction(db, cfg, id, (tx) =>
-        once(tx, "test-" + id, key, fingerprint(body), 60, effect),
+        once(tx, "test-" + id, key, sha256("same"), 60, effect),
       );
     await assert.rejects(
       run(async () => {
@@ -195,7 +254,7 @@ test("control plane with disposable dependencies", async (t) => {
   });
   await t.test("JetStream acknowledgement, scope checks and transactional inbox", async () => {
     const relay = new Relay(relayDb, worker, f.broker, quiet);
-    for (let i = 0; i < 100 && (await relay.step()); i++) {}
+    for (let i = 0; i < 1000 && (await relay.step()); i++) {}
     const result = await relayDb.query("SELECT * FROM control.outbox_events WHERE tenant_id=$1", [
       id,
     ]);
@@ -212,7 +271,7 @@ test("control plane with disposable dependencies", async (t) => {
     assert.equal(event.correlation_id, create.response.headers.get("x-request-id"));
     const apply = (scope: string, fail = false) =>
       consume(db, cfg, quiet, "fixture", scope, topic, event, async (tx) => {
-        await audit(tx, scope, "synthetic", "test", "inbox.applied");
+        await append(tx, scope, fact("inbox.applied"));
         if (fail) throw Error("rollback");
       });
     assert.equal(await apply(other), "rejected");

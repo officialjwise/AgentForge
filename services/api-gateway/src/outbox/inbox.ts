@@ -16,7 +16,10 @@ export async function consume(
   effect: (tx: PoolClient) => Promise<void>,
 ) {
   validate(event, true);
-  if (internal("tnt", event.tenant_id) !== scope || topic !== subject(cfg.stage, event.tenant_id)) {
+  if (
+    (event.tenant_id && internal("tnt", event.tenant_id)) !== scope ||
+    topic !== subject(cfg.stage, event.tenant_id, event.event_type)
+  ) {
     log.warn({ event: "security.tenant_mismatch" });
     return "rejected";
   }

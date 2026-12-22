@@ -1,9 +1,9 @@
-import { configuration, invalid } from "./config/config";
+import { configuration, identity, invalid } from "./config/config";
 import { createApp } from "./app.module";
 async function main() {
   if (process.env.TEST_AUTH !== undefined) invalid("TEST_AUTH");
   const cfg = configuration(process.env);
-  const app = await createApp(cfg);
+  const app = await createApp(cfg, identity(process.env));
   let closing = false;
   async function stop() {
     if (closing) return;

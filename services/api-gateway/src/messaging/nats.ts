@@ -4,10 +4,11 @@ import type { Config } from "../config/config";
 import type { Published } from "../outbox/writer";
 export const stream = "AF_EVENTS_V1";
 // Subject environment tokens follow conventions §4.3 (dev, test, staging, prod). The
-// deployment stage keeps its configuration names; staging is not a configurable stage yet.
+// deployment stage keeps its configuration names.
 const environments: Readonly<Record<string, string>> = {
   development: "dev",
   test: "test",
+  staging: "staging",
   production: "prod",
 };
 export function environmentToken(stage: string) {
@@ -15,9 +16,11 @@ export function environmentToken(stage: string) {
   if (!token) throw new Error("unknown stage");
   return token;
 }
-export function subject(stage: string, id: string) {
-  return "af." + environmentToken(stage) + ".control." + id + ".tenant.created.v1";
+// Events about a person belong to no tenant and use the token "account".
+export function subject(stage: string, id: string | null, type = "tenant.created") {
+  return "af." + environmentToken(stage) + ".control." + (id ?? "account") + "." + type + ".v1";
 }
+export const captured = (stage: string) => "af." + environmentToken(stage) + ".control.*.>";
 export class Broker {
   private pending?: ReturnType<typeof connect> | undefined;
   constructor(private config: Config) {}
@@ -37,26 +40,29 @@ export class Broker {
   }
   async setup() {
     const manager = await this.manager();
-    const subjects = [subject(this.config.stage, "*")];
-    await manager.streams.add({
-      name: stream,
-      subjects,
-      storage: StorageType.File,
+    const wanted = {
+      subjects: [captured(this.config.stage)],
       discard: DiscardPolicy.New,
       max_bytes: this.config.streamBytes,
       duplicate_window: this.config.duplicateWindow * 1e9,
-    });
+    };
+    // An existing stream keeps its messages: only its settings are brought up to date.
+    let existing = false;
+    for await (const s of manager.streams.list()) existing ||= s.config.name === stream;
+    if (existing) await manager.streams.update(stream, wanted);
+    else await manager.streams.add({ name: stream, storage: StorageType.File, ...wanted });
   }
   async ready() {
     const info = await (await this.manager()).streams.info(stream);
-    return info.config.subjects?.includes(subject(this.config.stage, "*")) === true;
+    return info.config.subjects?.includes(captured(this.config.stage)) === true;
   }
   async publish(e: Published) {
     const js = jetstream(await this.connection(), { timeout: this.config.timeout });
-    const ack = await js.publish(subject(this.config.stage, e.tenant_id), JSON.stringify(e), {
-      msgID: e.event_id,
-      expect: { streamName: stream },
-    });
+    const ack = await js.publish(
+      subject(this.config.stage, e.tenant_id, e.event_type),
+      JSON.stringify(e),
+      { msgID: e.event_id, expect: { streamName: stream } },
+    );
     if (ack.stream !== stream || !(ack.seq > 0)) throw Error("Invalid acknowledgement");
   }
   async close() {

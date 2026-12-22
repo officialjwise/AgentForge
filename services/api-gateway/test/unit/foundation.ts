@@ -7,7 +7,8 @@ import { type Pool, type PoolClient } from "pg";
 import { configuration } from "../../src/config/config";
 import { fixture } from "../fixtures";
 import { cursor } from "../../src/common/cursor";
-import { fingerprint, once, keyOf } from "../../src/common/idempotency/store";
+import { canonical, sha256 } from "../../src/common/crypto";
+import { once, keyOf } from "../../src/common/idempotency/store";
 import { uuid, external, internal } from "../../src/common/ids";
 import { mapped } from "../../src/common/errors/problem";
 import { context } from "../../src/common/correlation/context";
@@ -32,7 +33,7 @@ test("cursor and canonical fingerprint properties", () => {
       assert.throws(() => c.decode(token + "x"));
       assert.throws(() => cursor(cfg, a + "!", 5).decode(token));
       assert.throws(() => cursor(cfg, a, 6).decode(token));
-      assert.deepEqual(fingerprint({ a, b }), fingerprint({ b, a }));
+      assert.equal(canonical({ a, b: [{ b, a }] }), canonical({ b: [{ a, b }], a }));
     }),
   );
   assert.equal(internal("tnt", external("evt")), undefined);
@@ -54,7 +55,7 @@ test("signed cursor expires", async () => {
   assert.throws(() => c.decode(token));
 });
 test("idempotency replay, conflict, lock, failed intent", async () => {
-  const hash = fingerprint({ a: "x" });
+  const hash = sha256("a");
   let available = true,
     stored: unknown;
   const tx = {
@@ -78,7 +79,7 @@ test("idempotency replay, conflict, lock, failed intent", async () => {
   available = true;
   assert.equal((await run()).replayed, false);
   assert.equal((await run()).replayed, true);
-  await assert.rejects(run(fingerprint({ b: "x" })), /key_reused/);
+  await assert.rejects(run(sha256("b")), /key_reused/);
 });
 test("per-tenant audit chain rejects reorder, deletion and mutation", () => {
   const row = {
@@ -251,6 +252,11 @@ test("subject environment tokens follow conventions section 4.3 and reject unkno
   assert.equal(environmentToken("production"), "prod");
   assert.equal(subject("production", "tnt_x"), "af.prod.control.tnt_x.tenant.created.v1");
   assert.equal(subject("development", "*"), "af.dev.control.*.tenant.created.v1");
-  for (const stage of ["staging", "prod", "dev", "", "Production"])
+  assert.equal(environmentToken("staging"), "staging");
+  assert.equal(
+    subject("test", null, "session.revoked"),
+    "af.test.control.account.session.revoked.v1",
+  );
+  for (const stage of ["prod", "dev", "", "Production"])
     assert.throws(() => environmentToken(stage), /unknown stage/);
 });

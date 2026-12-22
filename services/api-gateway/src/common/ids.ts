@@ -11,7 +11,26 @@ export function uuid() {
 function format(s: string) {
   return [s.slice(0, 8), s.slice(8, 12), s.slice(12, 16), s.slice(16, 20), s.slice(20)].join("-");
 }
-export function external(prefix: "req" | "tnt" | "evt", id = uuid()) {
+// Public identifier prefixes (conventions section 5).
+export type Prefix =
+  | "acc"
+  | "case"
+  | "env"
+  | "evt"
+  | "exp"
+  | "inv"
+  | "org"
+  | "pdc"
+  | "prj"
+  | "req"
+  | "ses"
+  | "sid"
+  | "svc"
+  | "team"
+  | "tnt"
+  | "usr"
+  | "vrf";
+export function external(prefix: Prefix, id = uuid()) {
   let n = BigInt("0x" + id.replaceAll("-", "")),
     s = "";
   for (let i = 0; i < 26; i++) {
@@ -20,10 +39,11 @@ export function external(prefix: "req" | "tnt" | "evt", id = uuid()) {
   }
   return prefix + "_" + s;
 }
-export function internal(prefix: "tnt" | "evt", id: string) {
+export function internal(prefix: Prefix, id: string) {
   if (!new RegExp("^" + prefix + "_" + suffix + "$", "i").test(id)) return;
   let n = 0n;
-  for (const c of id.slice(4).toLowerCase()) n = n * 32n + BigInt(digits.indexOf(c));
+  for (const c of id.slice(prefix.length + 1).toLowerCase())
+    n = n * 32n + BigInt(digits.indexOf(c));
   const s = n.toString(16).padStart(32, "0");
   if (s[12] === "7" && /[89ab]/.test(s[16]!)) return format(s);
 }

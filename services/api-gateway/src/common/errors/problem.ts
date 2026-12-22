@@ -3,16 +3,41 @@ import { STATUS_CODES } from "node:http";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import registry from "@agentforge/contracts/errors/error-codes.v1.json";
 import type { ErrorObject } from "ajv";
+import type { Logger } from "pino";
 export type Code = keyof typeof registry;
+// Machine-readable detail for a refusal. Screens branch on the code and use this for the wording.
+export const reasons = [
+  "already_invited",
+  "already_member",
+  "archived",
+  "email_unverified",
+  "exceeds_restriction",
+  "invitation_account_mismatch",
+  "last_owner",
+  "locked",
+  "scope_not_permitted",
+] as const;
+export type Detail = (typeof reasons)[number];
+export interface Extra {
+  readonly reason?: Detail;
+  readonly retryAfter?: number;
+  // RFC 9470: which sign-in would satisfy the request.
+  readonly challenge?: { readonly acr: string; readonly maxAge: number };
+}
 export class Problem extends Error {
   constructor(
     readonly code: Code,
     readonly fields?: { pointer: string; code: string }[],
     readonly failed?: string[],
+    readonly extra: Extra = {},
   ) {
     super(code);
   }
 }
+export const refuse = (code: Code, reason: Detail) =>
+  new Problem(code, undefined, undefined, { reason });
+export const slowDown = (seconds: number) =>
+  new Problem("rate_limit.exceeded", undefined, undefined, { retryAfter: seconds });
 export function invalidField(pointer: string) {
   return new Problem("request.validation_failed", [{ pointer, code: "invalid" }]);
 }
@@ -47,18 +72,55 @@ export function mapped(e: unknown) {
   };
   return new Problem(codes[status ?? 500] ?? "internal.error");
 }
+// What an unexpected error leaves in the log: its kind and where it happened. The message can
+// contain data, so it stays out.
+export function trace(e: unknown) {
+  if (!(e instanceof Error)) return { error: typeof e };
+  const names = Object.fromEntries(
+    ["code", "constraint", "table"].flatMap((k) => {
+      const v = (e as unknown as Record<string, unknown>)[k];
+      return typeof v === "string" && /^\w{1,63}$/.test(v) ? [["error_" + k, v]] : [];
+    }),
+  );
+  const stack = e.stack ?? "";
+  const frames = stack.slice(stack.indexOf(e.message) + e.message.length).split("\n    at ");
+  return { error: e.name, ...names, at: frames.slice(1, 6) };
+}
 @Catch()
 export class Filter implements ExceptionFilter {
+  constructor(private readonly log: Logger) {}
   catch(e: unknown, host: ArgumentsHost) {
     const http = host.switchToHttp();
-    return sendProblem(http.getRequest(), http.getResponse(), e);
+    const req = http.getRequest<FastifyRequest>();
+    if (mapped(e).code === "internal.error")
+      this.log.error({
+        event: "http.internal_error",
+        request_id: req.correlation.request_id,
+        operation: req.call?.op.id,
+        ...trace(e),
+      });
+    return sendProblem(req, http.getResponse(), e);
+  }
+}
+declare module "fastify" {
+  interface FastifyRequest {
+    staleCookies?: string[];
   }
 }
 export function sendProblem(req: FastifyRequest, res: FastifyReply, e: unknown) {
-  const { code, fields, failed } = mapped(e);
+  const { code, fields, failed, extra } = mapped(e);
   const { status, retryable } = registry[code];
   req.problemCode = code;
-  if (status === 429) res.header("Retry-After", "60");
+  if (status === 429) res.header("Retry-After", String(extra.retryAfter ?? 60));
+  if (extra.challenge)
+    res.header(
+      "WWW-Authenticate",
+      `Bearer error="insufficient_user_authentication", acr_values="${extra.challenge.acr}", max_age="${extra.challenge.maxAge}"`,
+    );
+  else if (code === "auth.unauthenticated" || code === "auth.session_revoked")
+    res.header("WWW-Authenticate", "Bearer");
+  // A browser session that no longer works is removed from the browser as well.
+  if (req.staleCookies?.length) res.header("Set-Cookie", req.staleCookies);
   return res.status(status).type("application/problem+json").send({
     type: "about:blank",
     title: STATUS_CODES[status],
@@ -66,6 +128,7 @@ export function sendProblem(req: FastifyRequest, res: FastifyReply, e: unknown) 
     code,
     retryable,
     correlation_id: req.correlation.request_id,
+    reason: extra.reason,
     errors: fields,
     failed,
   });

@@ -1,0 +1,413 @@
+// Every request that touches an organization goes through here. One transaction loads the facts,
+// makes the decision, does the work and writes the audit entry, so none of them can exist alone.
+import type { Pool, PoolClient } from "pg";
+import type { Logger } from "pino";
+import { Reply, type Call } from "../api/http";
+import type { Operation } from "../api/operation";
+import { canonical, sha256 } from "../common/crypto";
+import { Problem } from "../common/errors/problem";
+import { external, internal } from "../common/ids";
+import { once } from "../common/idempotency/store";
+import type { Config } from "../config/config";
+import { append, appendAccount } from "../db/audit";
+import { scoped, see } from "../db/transaction";
+import { emit } from "../outbox/writer";
+import type { EventType } from "../outbox/events";
+import { effective, type Key } from "../settings/registry";
+import {
+  authorize,
+  matrix,
+  permissions,
+  type Decision,
+  type Facts,
+  type Grant,
+  type Reason,
+} from "./engine";
+export interface Organization {
+  readonly id: string;
+  readonly tenant_id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly status: string;
+  readonly tenant_status: string;
+  readonly revision: number;
+  readonly created_at: Date;
+  readonly updated_at: Date;
+  readonly settings: Readonly<Record<string, unknown>> | null;
+}
+export interface Project {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string;
+  readonly visibility: "organization" | "private";
+  readonly status: "active" | "archived";
+  readonly revision: number;
+  readonly created_at: Date;
+  readonly updated_at: Date;
+}
+export interface Case {
+  readonly id: string;
+  readonly status: string;
+  readonly revision: number;
+}
+interface GrantRow {
+  readonly tenant_id: string;
+  readonly role: string;
+  readonly scope_type: "organization" | "project" | "case";
+  readonly scope_id: string;
+  readonly valid_from: Date;
+  readonly valid_until: Date | null;
+}
+export type Loader = (s: Scope) => Promise<Partial<Facts> | undefined>;
+type Outcome<T> = { readonly reply: Reply<T> } | { readonly problem: Problem };
+const seconds = (d: Date) => d.getTime() / 1000;
+const plain = (g: GrantRow): Grant => ({
+  role: g.role,
+  valid_from: seconds(g.valid_from),
+  valid_until: g.valid_until && seconds(g.valid_until),
+});
+export const actorOf = (call: Pick<Call, "principal">) =>
+  external(call.principal.type === "user" ? "usr" : "svc", call.principal.id);
+const refusals: Readonly<Record<Exclude<Reason, "allowed">, () => Problem>> = {
+  no_grant: () => new Problem("resource.not_found"),
+  grant_expired: () => new Problem("resource.not_found"),
+  tenant_suspended: () => new Problem("tenant.suspended"),
+  role_not_permitted: () => new Problem("auth.forbidden"),
+  service_not_permitted: () => new Problem("auth.forbidden"),
+  case_membership_required: () => new Problem("auth.forbidden"),
+  approver_is_requester: () => new Problem("policy.separation_of_duties"),
+  role_not_grantable: () => new Problem("policy.self_elevation"),
+  self_change: () => new Problem("policy.self_elevation"),
+  mfa_required: () => new Problem("auth.step_up_required"),
+};
+// A key belongs to one caller, one operation and one organization.
+export const replayScope = (tenant: string, call: Pick<Call, "principal" | "op">) =>
+  JSON.stringify([tenant, call.principal.type, call.principal.id, call.op.id]);
+// Work inside one organization, after the caller was allowed to do it.
+export class Scope {
+  readonly after: (() => void | Promise<void>)[] = [];
+  decision!: Decision;
+  readonly decisionId = external("pdc");
+  roles: readonly string[] = [];
+  // What a service identity was allowed to do. Undefined for people.
+  actions: readonly string[] | undefined;
+  project!: Project;
+  case!: Case;
+  written = 0;
+  constructor(
+    readonly tx: PoolClient,
+    readonly call: Call,
+    readonly organization: Organization,
+  ) {}
+  get tenant() {
+    return this.organization.tenant_id;
+  }
+  get actor() {
+    return this.call.principal.id;
+  }
+  setting<K extends Key>(key: K) {
+    return effective(key, this.organization.settings?.[key]);
+  }
+  async audit(action: string, type: string, target: string, details: object = {}) {
+    this.written++;
+    await this.write(action, "allowed", type, target, details);
+  }
+  async write(
+    action: string,
+    outcome: "allowed" | "denied",
+    target_type: string,
+    target: string,
+    details: object,
+  ) {
+    const { principal, ctx } = this.call;
+    await append(this.tx, this.tenant, {
+      actor_type: principal.type,
+      actor_id: actorOf(this.call),
+      client_id: principal.client,
+      session_ref: principal.sessionRef ?? null,
+      action,
+      outcome,
+      reason_code: this.decision.reason_code,
+      policy_version: this.decision.policy_version,
+      decision_id: this.decisionId,
+      target_type,
+      target,
+      details: details as Record<string, unknown>,
+      correlation_id: ctx.request_id,
+    });
+  }
+  emit(type: EventType, subject: string, data: Record<string, unknown>) {
+    return emit(this.tx, this.tenant, this.call.ctx, type, subject, data);
+  }
+  // What the caller may do here, for showing and hiding controls. Every request is still decided
+  // on its own.
+  permissions(roles = this.roles) {
+    return this.actions
+      ? matrix.service_actions.filter((a) => this.actions!.includes(a))
+      : permissions(matrix, roles);
+  }
+}
+// Work that concerns only the caller, such as their profile, or that creates an organization.
+export class Own {
+  readonly after: (() => void | Promise<void>)[] = [];
+  constructor(
+    readonly tx: PoolClient,
+    readonly call: Call,
+  ) {}
+  get actor() {
+    return this.call.principal.id;
+  }
+  audit(action: string, target_type: string, target: string, details: object = {}) {
+    const { principal, ctx } = this.call;
+    return appendAccount(this.tx, this.actor, {
+      action,
+      client_id: principal.client,
+      session_ref: principal.sessionRef ?? null,
+      target_type,
+      target,
+      details: details as Record<string, unknown>,
+      correlation_id: ctx.request_id,
+    });
+  }
+  // For the two operations that act in an organization the caller is only about to join.
+  async enter(tenant: string) {
+    await see(this.tx, { tenant });
+  }
+  tenantAudit(tenant: string, action: string, target_type: string, target: string, details = {}) {
+    const { principal, ctx } = this.call;
+    return append(this.tx, tenant, {
+      actor_type: principal.type,
+      actor_id: actorOf(this.call),
+      client_id: principal.client,
+      session_ref: principal.sessionRef ?? null,
+      action,
+      outcome: "allowed",
+      reason_code: null,
+      policy_version: null,
+      decision_id: null,
+      target_type,
+      target,
+      details,
+      correlation_id: ctx.request_id,
+    });
+  }
+  emit(tenant: string | null, type: EventType, subject: string, data: Record<string, unknown>) {
+    return emit(this.tx, tenant, this.call.ctx, type, subject, data);
+  }
+}
+export class Access {
+  constructor(
+    readonly db: Pool,
+    readonly cfg: Config,
+    private readonly log: Logger,
+    private readonly now: () => number = Date.now,
+  ) {}
+  async own<O extends Operation, T>(
+    call: Call<O>,
+    fn: (s: Own) => Promise<T | Reply<T>>,
+  ): Promise<Reply<T>> {
+    let after: Own["after"] = [];
+    const reply = await scoped(this.db, this.cfg, { actor: this.id(call) }, async (tx) => {
+      const s = new Own(tx, call as unknown as Call);
+      after = s.after;
+      return this.repeatable(tx, call as unknown as Call, "account", () => fn(s));
+    });
+    await this.finish(after, reply);
+    return reply;
+  }
+  async run<O extends Operation, T>(
+    call: Call<O>,
+    fn: (s: Scope) => Promise<T | Reply<T>>,
+    load?: Loader,
+  ): Promise<Reply<T>> {
+    const request = call as unknown as Call;
+    let after: Scope["after"] = [];
+    const outcome = await scoped(this.db, this.cfg, { actor: this.id(call) }, async (tx) => {
+      const params = request.params as Record<string, string>;
+      const found = await this.enter(tx, request, internal("org", params.org_id ?? ""));
+      if (!found) return { problem: new Problem("resource.not_found") };
+      const { s, facts } = found;
+      after = s.after;
+      const decision = await this.decide(s, facts, params, load);
+      if (decision instanceof Problem) return { problem: decision };
+      const reply = await this.repeatable(tx, request, s.tenant, async () => {
+        const result = await fn(s);
+        const rule = matrix.actions[request.op.action!]!;
+        // An operation that must leave a trace leaves one even if its handler forgot.
+        if (rule.record === "always" && !s.written)
+          await s.audit(request.op.action!, "operation", request.op.id);
+        return result;
+      });
+      return { reply };
+    });
+    const result = outcome as Outcome<T>;
+    if ("problem" in result) throw result.problem;
+    await this.finish(after, result.reply);
+    return result.reply;
+  }
+  private id(call: { readonly principal: unknown }) {
+    return (call.principal as { id: string }).id;
+  }
+  private async finish(after: readonly (() => void | Promise<void>)[], reply: Reply<unknown>) {
+    if (!reply.meta.replayed) for (const f of after) await f();
+  }
+  // A repeated key returns the first answer. Nothing is done, recorded or announced again.
+  private async repeatable<T>(
+    tx: PoolClient,
+    call: Call,
+    tenant: string,
+    fn: () => Promise<T | Reply<T>>,
+  ): Promise<Reply<T>> {
+    const wrap = async () => {
+      const r = await fn();
+      return r instanceof Reply ? r : new Reply(r);
+    };
+    if (!call.op.idempotent) return wrap();
+    let fresh: Reply<T> | undefined;
+    const { body, replayed } = await once(
+      tx,
+      replayScope(tenant, call),
+      call.key!,
+      sha256(canonical([call.params, call.query, call.body])),
+      this.cfg.retention,
+      async () => (fresh = await wrap()).body,
+      call.op.status,
+    );
+    if (!fresh) return new Reply(body, { replayed });
+    const { once: shown } = fresh.meta;
+    return shown ? new Reply({ ...fresh.body, ...shown }, fresh.meta) : fresh;
+  }
+  // Finds the organization among the caller's own grants. There is no other way in, so an
+  // organization the caller does not belong to looks exactly like one that does not exist.
+  private async enter(tx: PoolClient, call: Call, organization: string | undefined) {
+    const { principal } = call;
+    let grants: GrantRow[] = [],
+      actions: readonly string[] | undefined,
+      tenant: string | undefined;
+    if (organization && principal.type === "user") {
+      grants = (
+        await tx.query<GrantRow>(
+          `SELECT tenant_id,role,scope_type,scope_id,valid_from,valid_until FROM control.role_grants
+ WHERE principal_id=$1 AND organization_id=$2 AND revoked_at IS NULL`,
+          [principal.id, organization],
+        )
+      ).rows;
+      tenant = grants.find((g) => g.scope_type === "organization")?.tenant_id;
+    } else if (organization) {
+      const { rows } = await tx.query<{ tenant_id: string; allowed_actions: string[] }>(
+        `SELECT tenant_id,allowed_actions FROM control.service_identities
+ WHERE id=$1 AND organization_id=$2 AND status='active'`,
+        [principal.id, organization],
+      );
+      tenant = rows[0]?.tenant_id;
+      actions = rows[0]?.allowed_actions;
+    }
+    if (!tenant) {
+      this.log.warn({
+        event: "security.outside_organization",
+        request_id: call.ctx.request_id,
+        operation: call.op.id,
+        actor: actorOf(call),
+      });
+      if (principal.type === "user")
+        await new Own(tx, call).audit(
+          "access.outside_organization",
+          "organization",
+          (call.params as Record<string, string>).org_id ?? "",
+          { operation: call.op.id },
+        );
+      return;
+    }
+    await see(tx, { tenant });
+    const { rows } = await tx.query<Organization>(
+      `SELECT o.id,o.tenant_id,o.slug,o.name,o.status,o.revision,o.created_at,o.updated_at,
+ t.status AS tenant_status,
+ (SELECT jsonb_object_agg(s.key,s.value) FROM (SELECT DISTINCT ON (key) key,value
+  FROM control.setting_revisions WHERE organization_id=o.id ORDER BY key,revision DESC) s) AS settings
+ FROM control.organizations o JOIN control.tenants t ON t.id=o.tenant_id WHERE o.id=$1`,
+      [organization],
+    );
+    const s = new Scope(tx, call, rows[0]!);
+    s.actions = actions;
+    const facts: Facts = {
+      now: this.now() / 1000,
+      principal: { type: principal.type, id: principal.id },
+      tenant_active: rows[0]!.status === "active" && rows[0]!.tenant_status === "active",
+      grants: grants.filter((g) => g.scope_type === "organization").map(plain),
+      mfa_at: principal.mfaAt,
+      mfa_required: s.setting("auth.mfa.requirement"),
+      mfa_max_age: s.setting("auth.step_up.max_age") * 60,
+      service_actions: actions,
+    };
+    return { s, facts: { base: facts, grants } };
+  }
+  private async decide(
+    s: Scope,
+    { base, grants }: { base: Facts; grants: readonly GrantRow[] },
+    params: Record<string, string>,
+    load?: Loader,
+  ): Promise<Problem | undefined> {
+    const { op } = s.call;
+    const within = (type: string, id: string) =>
+      grants.filter((g) => g.scope_type === type && g.scope_id === id).map(plain);
+    let facts = base,
+      missing = false,
+      container: "project.read" | "case.read" | undefined;
+    if (params.project_id !== undefined) {
+      container = "project.read";
+      const { rows } = await s.tx.query<Project>(
+        `SELECT id,slug,name,description,visibility,status,revision,created_at,updated_at
+ FROM control.projects WHERE id=$1 AND organization_id=$2`,
+        [internal("prj", params.project_id), s.organization.id],
+      );
+      if (rows[0]) {
+        s.project = rows[0];
+        facts = {
+          ...facts,
+          project: rows[0],
+          grants: [...facts.grants, ...within("project", rows[0].id)],
+        };
+      } else missing = true;
+    } else if (params.case_id !== undefined) {
+      container = "case.read";
+      const { rows } = await s.tx.query<Case>(
+        "SELECT id,status,revision FROM control.cases WHERE id=$1 AND organization_id=$2",
+        [internal("case", params.case_id), s.organization.id],
+      );
+      if (rows[0]) {
+        s.case = rows[0];
+        facts = { ...facts, grants: [...facts.grants, ...within("case", rows[0].id)] };
+      } else missing = true;
+    }
+    s.roles = facts.grants
+      .filter((g) => g.valid_from <= facts.now && (!g.valid_until || facts.now < g.valid_until))
+      .map((g) => g.role);
+    if (load && !missing) {
+      const more = await load(s);
+      if (more) facts = { ...facts, ...more };
+      else missing = true;
+    }
+    s.decision = authorize(matrix, op.action!, { ...facts, missing });
+    const { reason_code } = s.decision;
+    if (reason_code === "allowed") return missing ? new Problem("resource.not_found") : undefined;
+    await s.write("access.denied", "denied", "operation", op.id, {
+      action: op.action,
+      ...(params.project_id ? { project_id: params.project_id } : {}),
+      ...(params.case_id ? { case_id: params.case_id } : {}),
+    });
+    // A project or case the caller may not even see is reported as missing.
+    if (container && !(reason_code === "mfa_required" || reason_code === "tenant_suspended"))
+      if (missing || authorize(matrix, container, facts).effect === "deny")
+        return new Problem("resource.not_found");
+    if (reason_code === "mfa_required")
+      return new Problem("auth.step_up_required", undefined, undefined, {
+        challenge: { acr: "mfa", maxAge: facts.mfa_max_age },
+      });
+    return refusals[reason_code]();
+  }
+}
+// The caller read an older version than the stored one.
+export function unchanged(stored: number, read: number | undefined) {
+  if (stored !== read) throw new Problem("precondition.failed");
+}
