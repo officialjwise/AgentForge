@@ -12,7 +12,7 @@ import { ROLE_LABELS } from "@/preview/capabilities";
 import { IDENTITY_PROVIDERS, providerScenario, type IdentityProviderDef } from "@/preview/identity-providers";
 import { RESERVED_SLUGS } from "@/preview/routes";
 import { usePreviewState, useStore } from "@/preview/store";
-import { Standalone } from "@/components/workspace/gates";
+import { BRAND_PANEL, Standalone } from "@/components/workspace/gates";
 import type { AuthStep } from "@/preview/auth-steps";
 
 /**
@@ -255,7 +255,7 @@ function BackTo({ href, children }: { href: string; children: ReactNode }) {
 
 export function AuthScreen({ step, token }: { step: AuthStep; token?: string }) {
   return (
-    <Standalone>
+    <Standalone panel={BRAND_PANEL[step]}>
       <Screen step={step} token={token} />
     </Standalone>
   );

@@ -3957,7 +3957,8 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 }
 @media (min-width: 960px) {
   .auth-split {
-    grid-template-columns: minmax(24rem, 44fr) minmax(0, 56fr);
+    /* The form column stays the larger one: the brand panel supports, it does not lead. */
+    grid-template-columns: minmax(23rem, 5fr) minmax(0, 7fr);
   }
 }
 .auth-aside {
@@ -4000,8 +4001,9 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 }
 .auth-tagline {
   margin: 0;
-  font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+  font-size: clamp(1.625rem, 2.3vw, 2.0625rem);
   line-height: 1.15;
+  text-wrap: balance;
   font-weight: var(--af-weight-semibold);
   letter-spacing: -0.02em;
   color: #f7f6fc;
@@ -4076,7 +4078,70 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 .auth-flow figcaption {
   margin-top: var(--af-space-3);
   font-size: 0.75rem;
+  letter-spacing: 0.01em;
   color: #8f8ca8;
+}
+.auth-flow-step {
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.auth-flow-step:hover {
+  border-color: rgb(255 255 255 / 0.14);
+  background: rgb(22 23 36 / 0.82);
+}
+/* Security points: the same rows, without the connecting line (they are facts, not a sequence). */
+.auth-points {
+  display: grid;
+  gap: var(--af-space-3);
+  max-width: 24rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-points .auth-flow-step:last-child {
+  border-color: rgb(255 255 255 / 0.08);
+}
+/* The role catalogue: quiet chips, one per server role. */
+.auth-roles {
+  display: grid;
+  gap: var(--af-space-3);
+  max-width: 24rem;
+}
+.auth-roles p {
+  margin: 0;
+}
+.auth-roles ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--af-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-roles li {
+  padding: 0.3125rem 0.75rem;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: var(--af-radius-full);
+  background: rgb(18 19 30 / 0.72);
+  font-size: 0.8125rem;
+  color: #dcdaea;
+}
+/* A short staggered entrance, only when the visitor allows motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .auth-aside .auth-flow-step,
+  .auth-aside .auth-roles li {
+    animation: auth-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .auth-aside li:nth-child(2) { animation-delay: 60ms; }
+  .auth-aside li:nth-child(3) { animation-delay: 120ms; }
+  .auth-aside li:nth-child(4) { animation-delay: 180ms; }
+  .auth-aside li:nth-child(5) { animation-delay: 240ms; }
+  .auth-aside li:nth-child(6) { animation-delay: 300ms; }
+}
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .auth-main {
   display: flex;

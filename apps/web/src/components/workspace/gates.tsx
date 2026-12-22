@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Building2, ClipboardList, FileDiff, FlaskConical, GitPullRequest, LogIn, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Building2, ClipboardList, FileDiff, FlaskConical, GitPullRequest, KeyRound, ListChecks, LogIn, LogOut, ShieldAlert, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -9,24 +9,59 @@ import { OWN_ORG_SLUG } from "@/data/preview";
 import { useOrgContext } from "@/preview/context";
 import { usePreviewState, useStore } from "@/preview/store";
 import { Mark } from "@/components/shell/Logo";
+import { ORG_ROLES, ORG_ROLE_LABELS } from "@/lib/roles";
+import type { AuthStep } from "@/preview/auth-steps";
+
+/**
+ * The brand panel varies with the journey, in one design language:
+ * - `workflow` (sign-in, sign-up): the product loop, captioned "Example workflow";
+ * - `security` (verification, recovery, second step): how sign-in is kept apart from the workspace;
+ * - `organization` (invitations, choosing or creating an organization): the role catalogue;
+ * - `quiet` (signed out, session expired, access denied): the brand line only.
+ * Only `workflow` is illustrative; the others state how the product is designed.
+ */
+export type BrandPanel = "workflow" | "security" | "organization" | "quiet";
+
+export const BRAND_PANEL: Record<AuthStep, BrandPanel> = {
+  "sign-in": "workflow",
+  "sign-up": "workflow",
+  "verify-email": "security",
+  recover: "security",
+  mfa: "security",
+  "mfa-recovery": "security",
+  invitation: "organization",
+  "select-organization": "organization",
+  "create-organization": "organization",
+  "access-denied": "quiet",
+  "session-expired": "quiet",
+  "signed-out": "quiet",
+};
+
+const PANEL_COPY: Record<BrandPanel, { tagline: string; lede: string }> = {
+  workflow: { tagline: "From task to reviewed code.", lede: "Describe the work, follow the changes, see the tests and review the result in one workspace." },
+  security: { tagline: "Sign-in stays with the identity provider.", lede: "Passwords, second factors and recovery codes are entered only on AgentForge’s sign-in pages, never in the workspace." },
+  organization: { tagline: "One workspace for each team.", lede: "Projects, reviews and settings belong to an organization. Nothing is shared between organizations." },
+  quiet: { tagline: "From task to reviewed code.", lede: "Describe the work, follow the changes, see the tests and review the result in one workspace." },
+};
 
 /**
  * The signed-out layout: a brand panel on the left and the form column on the right. Below 960 px
  * the brand panel is hidden and a compact header leads, so the form comes first on phones.
  */
-function Standalone({ children }: { children: ReactNode }) {
+function Standalone({ panel = "workflow", children }: { panel?: BrandPanel; children: ReactNode }) {
+  const copy = PANEL_COPY[panel];
   return (
     <div className="auth-split">
-      <aside className="auth-aside" aria-label="About AgentForge">
+      <aside className="auth-aside" aria-label="About AgentForge" data-panel={panel}>
         <div className="auth-aside-brand">
           <Mark size={26} />
           <span className="brand-name">AgentForge</span>
         </div>
         <div className="auth-aside-copy">
-          <p className="auth-tagline">From task to reviewed code.</p>
-          <p className="auth-aside-lede">Describe the work, follow the changes, see the tests and review the result in one workspace.</p>
+          <p className="auth-tagline">{copy.tagline}</p>
+          <p className="auth-aside-lede">{copy.lede}</p>
         </div>
-        <FlowIllustration />
+        {panel === "workflow" ? <FlowIllustration /> : panel === "security" ? <SecurityPoints /> : panel === "organization" ? <RoleCatalogue /> : <div aria-hidden="true" />}
       </aside>
       <main id="main" tabIndex={-1} className="auth-main outline-none">
         <header className="auth-compact-brand">
@@ -52,12 +87,51 @@ function Standalone({ children }: { children: ReactNode }) {
 
 const FLOW = [
   { icon: ClipboardList, label: "Task", detail: "Add rate limiting to the sign-in endpoint" },
+  { icon: ListChecks, label: "Plan", detail: "Approved before any change is made" },
   { icon: FileDiff, label: "Changes", detail: "3 files · +42 −8" },
   { icon: FlaskConical, label: "Tests", detail: "128 passed · 0 failed" },
   { icon: GitPullRequest, label: "Review", detail: "Approved by a teammate" },
 ] as const;
 
-/** An original, static illustration of the product's loop. Illustrative only: no real task or result. */
+const SECURITY_POINTS = [
+  { icon: KeyRound, label: "Credentials", detail: "Entered only on the sign-in pages" },
+  { icon: ShieldCheck, label: "Second step", detail: "Your organization can require one for everyone" },
+  { icon: LogOut, label: "Sessions", detail: "Signing out ends the session" },
+] as const;
+
+function SecurityPoints() {
+  return (
+    <ul className="auth-points">
+      {SECURITY_POINTS.map(({ icon: Icon, label, detail }) => (
+        <li key={label} className="auth-flow-step">
+          <span className="auth-flow-icon" aria-hidden="true">
+            <Icon size={15} />
+          </span>
+          <span className="auth-flow-text">
+            <span className="auth-flow-label">{label}</span>
+            <span className="auth-flow-detail">{detail}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The six organization roles, as the server names them; each decides what a person can do. */
+function RoleCatalogue() {
+  return (
+    <div className="auth-roles">
+      <p className="auth-flow-label">Roles decide what each person can do</p>
+      <ul>
+        {ORG_ROLES.map((r) => (
+          <li key={r}>{ORG_ROLE_LABELS[r]}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** An original, static picture of the product's loop: an example, not a real task or result. */
 function FlowIllustration() {
   return (
     <figure className="auth-flow">
@@ -74,7 +148,7 @@ function FlowIllustration() {
           </li>
         ))}
       </ol>
-      <figcaption>Illustrative example</figcaption>
+      <figcaption>Example workflow</figcaption>
     </figure>
   );
 }
@@ -88,7 +162,7 @@ export function SignedInGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   if (!session.signedIn) {
     return (
-      <Standalone>
+      <Standalone panel="quiet">
         <EmptyState
           headingLevel={1}
           icon={<LogIn size={22} />}
@@ -121,7 +195,7 @@ export function OrgGate({ children }: { children: ReactNode }) {
         // The device's sample-data choice is not applied yet: wait rather than say "not found".
         <div className="gate-wait" aria-busy="true" />
       ) : !ctx.org ? (
-        <Standalone>
+        <Standalone panel="quiet">
           <EmptyState
             headingLevel={1}
             icon={<Building2 size={22} />}
@@ -145,7 +219,7 @@ export function OrgGate({ children }: { children: ReactNode }) {
           </EmptyState>
         </Standalone>
       ) : !ctx.membership ? (
-        <Standalone>
+        <Standalone panel="quiet">
           <EmptyState
             headingLevel={1}
             icon={<ShieldAlert size={22} />}
