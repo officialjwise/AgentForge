@@ -54,8 +54,6 @@ async function bounded(response: Response) {
   const { status, headers } = response;
   return new Response(size ? Buffer.concat(parts) : null, { status, headers });
 }
-const request: oidc.CustomFetch = async (url, options) =>
-  bounded(await fetch(url, options as RequestInit));
 export class Provider {
   private readonly web: Client;
   private readonly api: Client;
@@ -68,13 +66,21 @@ export class Provider {
     this.web = clientOf(realm.webClient, realm.clientKey);
     this.api = clientOf(realm.audience, realm.apiKey);
   }
+  // Keys and tokens travel encrypted, whatever address the provider names for them. The one
+  // exception is an issuer on this machine, which the configuration allows in development only.
+  private readonly request: oidc.CustomFetch = async (url, options) => {
+    const { protocol, origin } = new URL(url);
+    if (protocol !== "https:" && origin !== new URL(this.realm.issuer).origin)
+      throw Error("Not encrypted");
+    return bounded(await fetch(url, options as RequestInit));
+  };
   get callback() {
     return this.realm.webOrigin + this.realm.paths.callback;
   }
   readonly keys = () =>
     this.ask(this.web, async (c) => {
       const { jwks_uri } = c.serverMetadata();
-      const response = await request(jwks_uri!, {
+      const response = await this.request(jwks_uri!, {
         method: "GET",
         redirect: "manual",
         headers: { accept: "application/json" },
@@ -131,7 +137,7 @@ export class Provider {
         sent: Record<string, string> = {};
       await this.web.auth(server, { client_id: this.web.id }, body, headers);
       headers.forEach((value, name) => (sent[name] = value));
-      const { status } = await request(server.end_session_endpoint!, {
+      const { status } = await this.request(server.end_session_endpoint!, {
         method: "POST",
         redirect: "manual",
         headers: sent,
@@ -156,7 +162,7 @@ export class Provider {
     this.server ??= oidc
       .discovery(new URL(issuer), this.web.id, undefined, this.web.auth, {
         timeout: timeout / 1000,
-        [oidc.customFetch]: request,
+        [oidc.customFetch]: this.request,
         ...(this.plain ? { execute: [oidc.allowInsecureRequests] } : {}),
       })
       .then((c) => c.serverMetadata())
@@ -180,7 +186,7 @@ export class Provider {
         client.auth,
       );
       c.timeout = this.realm.timeout / 1000;
-      c[oidc.customFetch] = request;
+      c[oidc.customFetch] = this.request;
       if (this.plain) oidc.allowInsecureRequests(c);
       this.known.set(client.id, c);
     }

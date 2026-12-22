@@ -159,6 +159,25 @@ test("control plane with disposable dependencies", async (t) => {
     assert.equal((await run("a")).replayed, false);
     assert.equal((await run("b")).body.value, "b");
   });
+  // Row-level security looks at one row at a time. That a row leads to another row of the same
+  // organization has to be part of the reference.
+  await t.test("references between rows of an organization name the organization", async () => {
+    const { rows } = await f.admin.query<{ name: string; tied: boolean | null }>(
+      `SELECT c.conname AS name,
+ array_position(c.conkey,a.attnum)=array_position(c.confkey,b.attnum) AS tied
+ FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attname='tenant_id'
+ JOIN pg_attribute b ON b.attrelid=c.confrelid AND b.attname='tenant_id'
+ WHERE c.contype='f' AND c.connamespace='control'::regnamespace ORDER BY 1`,
+    );
+    assert.ok(rows.length >= 18);
+    // These two lead to the scope of a case, and another reference of the same row ties the case.
+    assert.deepEqual(
+      rows.filter((r) => !r.tied).map((r) => r.name),
+      ["evidence_access_records", "evidence_export_requests"].map(
+        (table) => table + "_case_id_scope_revision_fkey",
+      ),
+    );
+  });
   await t.test("RLS without owner privileges and append-only audit", async () => {
     assert.equal((await db.query("SELECT * FROM control.tenants")).rowCount, 0);
     await withTenantTransaction(db, cfg, id, async (tx) => {

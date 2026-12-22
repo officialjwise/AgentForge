@@ -3,13 +3,16 @@ import { createPrivateKey, createPublicKey, randomUUID } from "node:crypto";
 import test from "node:test";
 import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT, type JSONWebKeySet } from "jose";
 import type { Problem } from "../../src/common/errors/problem";
+import { identity } from "../../src/config/config";
 import { derived } from "../../src/identity/authenticator";
 import { device } from "../../src/identity/device";
 import { KeySet, lifetimes } from "../../src/identity/keys";
 import { localPath } from "../../src/identity/login";
 import { kept, Online } from "../../src/identity/online";
+import { Provider } from "../../src/identity/provider";
+import { customers } from "../../src/identity/realm";
 import { Tokens } from "../../src/identity/tokens";
-import { fixture } from "../fixtures";
+import { fixture, quiet } from "../fixtures";
 import { account, Clock, issuer } from "../issuer";
 const key = (value: string) =>
   createPrivateKey({ key: Buffer.from(value, "base64url"), format: "der", type: "pkcs8" });
@@ -261,6 +264,40 @@ test("signing keys", async (t) => {
     for (let i = 0; i < 20; i++) await keys.healthy();
     assert.equal(state.asked, asked);
   });
+});
+
+test("nothing goes to the provider unencrypted, even where its own document says so", async (t) => {
+  const issuer = "https://id.example.test/realms/customers",
+    document = issuer + "/.well-known/openid-configuration";
+  let asked: string[] = [],
+    endpoints = "";
+  t.mock.method(globalThis, "fetch", async (address: string | URL | Request) => {
+    asked.push(String(address));
+    return Response.json({
+      issuer,
+      jwks_uri: endpoints + "/keys",
+      token_endpoint: endpoints + "/token",
+      introspection_endpoint: endpoints + "/introspect",
+      end_session_endpoint: endpoints + "/logout",
+    });
+  });
+  const realm = customers(identity({ ...fixture, OIDC_ISSUER: issuer }));
+  for (endpoints of ["http://id.example.test", "http://127.0.0.1:1"]) {
+    asked = [];
+    const provider = new Provider(realm, quiet);
+    for (const ask of [
+      () => provider.keys(),
+      () => provider.refresh("refresh-token"),
+      () => provider.active("access-token"),
+      () => provider.endSession("refresh-token"),
+    ])
+      await assert.rejects(ask, code("dependency.unavailable"));
+    assert.deepEqual(asked, [document]);
+  }
+  endpoints = "https://keys.example.test";
+  asked = [];
+  await new Provider(realm, quiet).keys();
+  assert.deepEqual(asked, [document, endpoints + "/keys"]);
 });
 
 test("asking whether a session is still there", async (t) => {
