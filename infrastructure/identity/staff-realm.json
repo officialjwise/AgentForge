@@ -160,7 +160,7 @@
   ],
   "flows": [
     {
-      "alias": "agentforge-staff-browser-v3",
+      "alias": "agentforge-staff-browser-v4",
       "description": "Password, then a second factor; a passkey or security key where phishing resistance is required",
       "bind": "browserFlow",
       "steps": [
@@ -240,7 +240,7 @@
                       "authenticator": "conditional-sub-flow-executed",
                       "requirement": "REQUIRED",
                       "config": {
-                        "flow_to_check": "agentforge-staff-browser-v3 chosen-factor",
+                        "flow_to_check": "agentforge-staff-browser-v4 chosen-factor",
                         "check_result": "not-executed"
                       }
                     },
@@ -289,6 +289,10 @@
                       }
                     }
                   ]
+                },
+                {
+                  "authenticator": "allow-access-authenticator",
+                  "requirement": "REQUIRED"
                 }
               ]
             }

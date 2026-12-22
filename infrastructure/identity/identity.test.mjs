@@ -132,6 +132,23 @@ test("every synthetic account has a credential; only enrolled ones have a second
       assert.equal(!!stored[realm][u.email].totp, !!u.mfa);
     }
 });
+test("a passkey used at the second step is enough where a passkey is required", () => {
+  // Keycloak counts a sub-flow whose only step was skipped as failed. The last step makes it succeed.
+  const find = (steps, flow) =>
+    steps.flatMap((s) => (s.flow === flow ? [s] : s.steps ? find(s.steps, flow) : []));
+  const staff = realms().find((r) => r.realm === "agentforge-staff");
+  const [flow] = find(staff.flows[0].steps, "phishing-resistant");
+  assert.deepEqual(
+    flow.steps.map((s) => [s.authenticator ?? s.flow, s.requirement]),
+    [
+      ["conditional-level-of-authentication", "REQUIRED"],
+      ["passkey", "CONDITIONAL"],
+      ["allow-access-authenticator", "REQUIRED"],
+    ],
+  );
+  assert.equal(flow.steps[1].steps[0].config.included, "false");
+});
+
 test("every flow a realm file names exists, and staff have no recovery codes", () => {
   for (const { realm, flows, identityProviders } of realms()) {
     const names = new Set(["first broker login"]);
