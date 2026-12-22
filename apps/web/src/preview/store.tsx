@@ -130,6 +130,12 @@ export class PreviewStore {
   private readonly initial: PreviewState;
   private listeners = new Set<Listener>();
   private timers = new Map<string, ReturnType<typeof setTimeout>[]>();
+  /**
+   * An invitation token read from a link fragment. Memory only, never browser storage: it survives
+   * the in-app sign-in round trip the way the server's pending invitation will (3D-4), and is
+   * dropped on sign-out and once the invitation is answered. `undefined` until a link was read.
+   */
+  private heldInvitation: string | null | undefined = undefined;
 
   /** A new account by default; `sample` starts from the sample organizations (tests and review). */
   constructor(options: { sample?: boolean } = {}) {
@@ -239,8 +245,17 @@ export class PreviewStore {
     this.emit({ ...this.state, session: { ...this.state.session, signedIn: true, endReason: null } });
   }
   /** Sign out clears every transient change and the preview role. Display preferences stay (they are per device). */
+  holdInvitationToken(token: string | null): void {
+    if (this.heldInvitation === token) return;
+    this.heldInvitation = token;
+    this.listeners.forEach((l) => l());
+  }
+
+  heldInvitationToken = (): string | null | undefined => this.heldInvitation;
+
   signOut(reason: "signed-out" | "expired" = "signed-out"): void {
     this.clearAllTimers();
+    this.heldInvitation = null;
     const fresh = { ...initialState(this.state.sample), hydrated: this.state.hydrated };
     this.emit({ ...fresh, session: { ...fresh.session, signedIn: false, endReason: reason } });
   }

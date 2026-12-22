@@ -3,8 +3,9 @@
 import { ArrowLeft, Building2, ChevronRight, Clock, KeyRound, LogOut, Mail, ShieldAlert, ShieldCheck, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Alert, Badge, Button, TextField } from "@agentforge/ui/react";
+import { takeInvitationToken } from "@/lib/invitation-link";
 import { slugify } from "@/lib/project-form";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { IDENTITY_PROVIDERS, type IdentityProviderDef } from "@/preview/identity-providers";
@@ -221,7 +222,7 @@ function Screen({ step, token }: { step: AuthStep; token?: string }) {
     case "recover": return <Recover />;
     case "mfa": return <Mfa />;
     case "mfa-recovery": return <MfaRecovery />;
-    case "invitation": return <InvitationScreen token={token ?? ""} />;
+    case "invitation": return token ? <InvitationScreen token={token} returnPath={`/auth/invitation/${token}`} /> : <InvitationFromFragment />;
     case "select-organization": return <SelectOrganization />;
     case "create-organization": return <CreateOrganization />;
     case "access-denied": return <AccessDenied />;
@@ -389,7 +390,30 @@ function MfaRecovery() {
 
 /* Invitation ---------------------------------------------------------------------------------- */
 
-function InvitationScreen({ token }: { token: string }) {
+/**
+ * `/auth/invitation#token=…`, the link form 3B will send: the token is read once from the fragment,
+ * removed from the address bar at once and kept in memory only (see src/lib/invitation-link.ts).
+ * The server render and the first client render show a neutral check, so hydration matches.
+ */
+function InvitationFromFragment() {
+  const store = useStore();
+  const token = useSyncExternalStore(store.subscribe, store.heldInvitationToken, () => undefined);
+  useEffect(() => {
+    // A link in the address bar wins over a held token; a malformed link is not replaced by one.
+    const read = window.location.hash ? takeInvitationToken(window.location, window.history) : (store.heldInvitationToken() ?? null);
+    store.holdInvitationToken(read);
+  }, [store]);
+  if (token === undefined) {
+    return (
+      <p className="auth-note" role="status">
+        Checking the invitation link…
+      </p>
+    );
+  }
+  return <InvitationScreen token={token ?? ""} returnPath="/auth/invitation" />;
+}
+
+function InvitationScreen({ token, returnPath }: { token: string; returnPath: string }) {
   const { data, session } = usePreviewState();
   const store = useStore();
   const router = useRouter();
@@ -425,13 +449,13 @@ function InvitationScreen({ token }: { token: string }) {
       <p className="auth-note">Expires {new Date(inv.expiresAt).toISOString().slice(0, 10)}. Joining shows you {org.name}’s projects; nothing from your other organizations is shared with it.</p>
       {session.signedIn && inv.email !== data.profile.email ? <Alert tone="warning" title="Different account">This invitation is for {inv.email}, not your account.</Alert> : null}
       {!session.signedIn ? (
-        <div className="auth-actions"><Link className="af-btn" data-variant="primary" href={`/auth/sign-in?return=${encodeURIComponent(`/auth/invitation/${token}`)}`}>Sign in to accept</Link></div>
+        <div className="auth-actions"><Link className="af-btn" data-variant="primary" href={`/auth/sign-in?return=${encodeURIComponent(returnPath)}`}>Sign in to accept</Link></div>
       ) : already ? (
         <Alert tone="info" title="You’re already a member" actions={<Link className="af-btn" data-variant="primary" data-size="sm" href={`/${org.slug}`}>Open {org.name}</Link>}>No need to accept again.</Alert>
       ) : (
         <div className="auth-actions">
-          <Button variant="primary" onClick={() => { const slug = store.acceptInvitation(inv.id); if (slug) { store.setLastOrg(slug); router.push(`/${slug}`); } }}>Accept and join (simulated)</Button>
-          <Button variant="secondary" onClick={() => store.declineInvitation(inv.id)}>Decline</Button>
+          <Button variant="primary" onClick={() => { const slug = store.acceptInvitation(inv.id); store.holdInvitationToken(null); if (slug) { store.setLastOrg(slug); router.push(`/${slug}`); } }}>Accept and join (simulated)</Button>
+          <Button variant="secondary" onClick={() => { store.declineInvitation(inv.id); store.holdInvitationToken(null); }}>Decline</Button>
         </div>
       )}
     </>

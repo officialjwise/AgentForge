@@ -69,7 +69,12 @@ const nextConfig: NextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Invitation pages send no Referer at all, so no part of an invitation URL can leave the page.
+      { source: "/auth/invitation", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      { source: "/auth/invitation/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+    ];
   },
 };
 
