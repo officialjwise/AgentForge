@@ -57,6 +57,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0028](ADR-0028-control-plane-postgres.md) | Control plane PostgreSQL access, migrations, tenant isolation and transactional delivery | Accepted (2026-12-22) | 2026-12-21 | Phase 3A |
 | [ADR-0029](ADR-0029-typescript-client.md) | Private TypeScript client generated from the control plane OpenAPI document | Accepted (2026-12-22); external package publication not authorized | 2026-12-21 | Before any consumer outside this repository (package scope and registry) |
 | [ADR-0030](ADR-0030-customer-web-workspace-foundation.md) | Customer web workspace foundation and shared workspace primitives | Proposed (Phase 3D; merged in PR #25, acceptance is the owner's) | 2026-12-21 | Phase 3D-3 (settings over the 3A registry contract) and Phase 3D-4 (BFF integration, CSP nonces, session handling) |
+| [ADR-0036](ADR-0036-staff-console-foundation-and-preview-isolation.md) | Staff console foundation, fixture-preview isolation and simulated decisions | Proposed (written by the Phase 3E session; acceptance is the owner's) | 2026-12-21 | Phase 3E-4 (staff sign-in and the real administration API, after 3C), Phase 11C |
 | [ADR-0039](ADR-0039-voice-interaction-customer-workspace.md) | Voice interaction in the customer workspace | Proposed (Phase 3D; merged in PR #25, acceptance is the owner's) | 2026-12-21 | Before any server-side speech, a model call from voice, or audio storage; at the latest Phase 6 and Phase 11A |
 
 No ADR is Superseded, Deprecated or Rejected yet.

@@ -124,6 +124,69 @@ Known limitations
 - The accessibility walk is keyboard in Chromium plus visual inspection. No screen reader,
   forced colours, Firefox, WebKit, touch or speech input was tested.
 
+### Phase 3E: staff Platform Administration Console (preview; 2026-12-22)
+
+A design preview of the staff console in `apps/admin`, on the shared design system in
+`packages/ui`. Every screen runs on synthetic fixtures in the browser tab, labelled "Isolated
+fixture preview". There is no live backend, staff sign-in, session or administrative action:
+nothing talks to the control plane or the staff identity realm, and a decision shown in the
+preview is simulated. The integrated build leaves the preview out and replaces the screens with
+empty, temporary integration boundaries until 3E-4; it is not a working administration console.
+ADR-0036 is Proposed. Phase 3E is not formally accepted; visual acceptance is the owner's.
+
+Added
+
+- The console shell: sidebar, command palette, Settings, dark, light and system themes, and a
+  preview-only persona selector for the nine platform roles that grants no authority and is not
+  in the integrated build.
+- Screens on synthetic data: a dashboard for each platform role, approvals with the action
+  classes, staff and roles, organizations, configuration proposals, audit, delegated access and
+  break-glass, recovery, releases, support with the consent flow, infrastructure, security,
+  finance (plans without prices) and AI operations, each with empty, loading, error and
+  not-permitted states, and staff sign-in walkthroughs that collect no credential.
+- A per-request Content-Security-Policy nonce (`script-src 'self' 'nonce-…' 'strict-dynamic'`),
+  `Cache-Control: private, no-store`, and no browser source maps.
+- Two builds: a fixture preview (`build:preview`, port 3301) and an integrated build (`build`,
+  port 3302), with a bundle scan and Playwright checks that no preview text, fixture value or
+  source map reaches the integrated build.
+- `apps/admin/docs/staff-action-inventory.md` (the permission matrix and per-screen actions) and
+  `apps/admin/docs/3e-4-integration-inventory.md` (what each screen needs from 3C, in the order
+  3C.1, 3C.2, 3C.3, 3C.4, then the overview).
+- Root `.prettierignore` gains `apps/admin/.next-*/`. Regenerating the lockfile with a third
+  Next.js importer collapsed the website's eslint-config-next peer variant onto the shared one;
+  no package version changed.
+
+Verification at `bf23dd3` (the 54 local commits rebuilt onto `main` `6c66cd3`, the
+reconciliation commit and the adoption of Session 4's shared `Dialog` and layout fixes; local
+macOS, Chromium only; details in `docs/evidence/phase-3e/README.md`):
+
+- apps/admin: frozen install, lint, typecheck and 151 unit tests (pricing, CSP, focus wrap,
+  isolation and the inventory checks); the preview build and 170 Playwright tests on the desktop
+  and mobile projects with one worker (168 passed, 2 skipped as not applying to that viewport, 0
+  failed); the integrated build and its 38 tests (CSP nonces, no preview text, source maps not
+  served); the bundle scan (0 hits in client output); the private gallery (75 screenshots, charts
+  aligned), all exit 0 except the bundle scan's accepted server source-map hits.
+- apps/website: lint, typecheck, 45 unit tests and its build, exit 0; the built output is
+  identical to a build on `main`. apps/web: lint, exit 0.
+- `pnpm format:check` with the console's build folders present, `pnpm audit`, the licence
+  policy and gitleaks over the branch's commits, exit 0.
+- Hosted CI runs lint, typecheck and unit tests for apps/admin through `pnpm -r`. It does not
+  run the console builds, its Playwright projects or the gallery; those run locally only.
+
+Outstanding: 3E-4, the integration with the 3C platform administration API and the staff
+identity realm, has not started in this change.
+
+Known limitations
+
+- The integrated build's stand-ins are temporary integration boundaries, not live
+  administration; no server enforcement is shown by any test here, and browser simulation is not
+  evidence of it.
+- `style-src` keeps `'unsafe-inline'`.
+- The server keeps its own source maps (not served; `.map` requests return 404). They contain a
+  Next.js comment and the `packages/ui` fixture label's default text; client bundles contain
+  none.
+- Chromium only; no screen reader, forced colours, Firefox, WebKit or touch input was tested.
+
 ### Phase 1D: ForgeSensor transport, spool and delivery (in progress; PR #17)
 
 *Update, 2026-12-22.* PR #17 was squash-merged as `ca951cc` on 2026-12-20, after 13 of 13 CI jobs
