@@ -47,10 +47,9 @@ A private script compared these expectations with the 3A OpenAPI on `origin/main
 `idempotency.in_progress`, `policy.denied`, `entitlement.required`, `quota.exceeded`,
 `rate_limit.exceeded`, `service.unavailable`, `dependency.unavailable`; `limit` and `cursor` on
 the list, `Idempotency-Key` on the create, the page envelope, everything under `/api/v1/`.
-**Gaps, codes the screens need that 3A does not define (3B to add or rename):**
-`auth.step_up_required`, `auth.session_revoked`, `auth.csrf_invalid`, `tenant.suspended`,
-`invitation.invalid`. The 3B prompt's upper-case names (`MFA_STEP_UP_REQUIRED`, `SESSION_REVOKED`,
-`TENANT_SUSPENDED`, `INVITATION_INVALID`) should become dotted codes in the 3A family.
+**Gaps, codes the screens need that 3A does not define:** `auth.step_up_required`,
+`auth.session_revoked`, `auth.csrf_invalid`, `tenant.suspended`, `invitation.invalid`. Session 2
+adds the first four and more (section 10); `invitation.invalid` is dropped in favour of 404.
 
 ## 2. Roles
 
@@ -197,7 +196,39 @@ switch), `simulateConcurrentEdit`, `?as=` and `?state=` parameters, the notices,
 composer drafts (device state). None of them is built into the integrated build
 (`test:isolation`).
 
-## 10. Open items for Session 2
+## 10. Session 2's answers (plan, 2026-12-22; binding once 3B commits its OpenAPI)
+
+1. **Codes.** 3B adds `auth.step_up_required` (401), `auth.session_revoked` (401),
+   `auth.csrf_invalid` (403), `tenant.suspended` (403), `entitlement.limit_reached` (403),
+   `policy.separation_of_duties` (403), `policy.self_elevation` (403) and
+   `evidence.store_unavailable` (503, retryable). There is no `invitation.invalid`: unknown,
+   invalid, expired and revoked invitations all return 404 `resource.not_found` (DEC-1D-160 (4)),
+   and the screen shows one generic state (done in the preview).
+2. **Reason.** `Problem` gets an optional machine-readable `reason` with `policy.denied`,
+   `auth.forbidden` and the codes above; planned values include `last_owner`, `locked`,
+   `scope_not_permitted`, `exceeds_restriction`. Self-elevation has its own code.
+3. **Auditor.** Read-only: organization, projects, environments, members, teams, invitations,
+   settings, service identities, entitlements and the audit trail. No evidence outside case roles,
+   no writes. Action names come with the matrix file.
+4. **Permissions.** `permissions` (a list of action names) with `policy_version` on each item of
+   `GET /api/v1/me/organizations` and on `GET /api/v1/orgs/{org_id}`; project responses carry
+   their own list.
+5. **Last organization.** A server-side display preference on `/api/v1/me`; it grants nothing.
+6. **Entitlements.** Each item carries explicit `reading` and `limit_kind`; a missing measurement
+   is never sent as 0.
+7. **Paths that differ from section 3 to 5:** invitation tokens go in the request body
+   (`POST /api/v1/invitations/lookup`, `/accept`, `/decline`) and the e-mail link carries the
+   token in the URL fragment (`#token=`), which the page reads and posts; leaving an organization is
+   `POST /api/v1/orgs/{org_id}/leave`; changing a member's role sends `If-Match` with the revision
+   read.
+8. **Providers.** `GET /api/v1/auth/providers` reports whether password, Google and GitHub sign-in
+   are available, so the buttons follow real state.
+
+Left for 3D-4: the invitation route reads the token from the fragment instead of the path
+(`/auth/invitation/<token>` today), the sign-in buttons follow `auth/providers`, and route entry
+37 names the 3B session.
+
+## 11. Open items (before Session 2's answers)
 
 1. Add or rename the five codes in section 1 (`auth.step_up_required` and the others).
 2. A `reason` field on `policy.denied` for settings (`locked`, `scope_not_permitted`,
