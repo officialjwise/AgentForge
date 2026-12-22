@@ -268,6 +268,15 @@ composer drafts (device state). None of them is built into the integrated build
     `entitlement.limit_reached`, not `quota.exceeded`; the duplicate state names which of the two
     reasons applies; the Invitations list shows a failed delivery in words with Resend, and shows
     nothing for null rather than guessing "sent".
+12. **Organization list and archived conflicts** (Session 2, found by its 3B tests; binding once its
+    OpenAPI is committed). An item of `GET /api/v1/me/organizations` is a full `Organization` (`id`,
+    `tenant_id`, `slug`, `name`, `status`, `revision`, `created_at`, `updated_at`, `role`,
+    `permissions`, `policy_version`) plus `joined_at`. `PUT .../projects/{project_id}/members/{user_id}`
+    and `DELETE .../environments/{environment_id}` can answer 409 `resource.conflict` with
+    `reason: "archived"`. **For 3D-4:** the organization switcher and the account Organizations list
+    read `status` and `role` from this item rather than a second request; adding someone to an
+    archived project, or deleting an environment of one, shows "This project is archived" with no
+    retry, distinct from the other conflict reasons.
 
 Prepared in the preview (2026-12-22, Daniel's instruction):
 
