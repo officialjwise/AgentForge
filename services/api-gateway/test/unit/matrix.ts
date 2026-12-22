@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import Ajv from "ajv/dist/2020";
 import fc from "fast-check";
+import contract from "@agentforge/contracts/authz/decision.v1.schema.json";
 import source from "@agentforge/contracts/authz/permission-matrix.v1.json";
+import { external } from "../../src/common/ids";
 import {
   authorize,
   load,
   matrix,
   permissions,
   roleNames,
+  type Decision,
   type Facts,
   type Reason,
 } from "../../src/authz/engine";
@@ -149,9 +153,12 @@ const toggles: readonly Toggle[] = [
 
 test("permission matrix", async (t) => {
   let cases = 0;
+  const given = new Map<string, { action: string; decision: Decision }>();
   const decide = (action: string, f: Facts) => {
     cases++;
-    return authorize(matrix, action, f);
+    const decision = authorize(matrix, action, f);
+    given.set(decision.reason_code + decision.obligations.join(), { action, decision });
+    return decision;
   };
   await t.test("the hand-written table covers the same roles and actions", () => {
     assert.deepEqual(Object.keys(authority).sort(), [...roles].sort());
@@ -323,6 +330,19 @@ test("permission matrix", async (t) => {
       assert.throws(() => load(copy), message);
     }
     assert.throws(() => authorize(matrix, "member.reed", facts(["org_owner"])), /Unknown action/);
+  });
+  await t.test("every kind of decision seen above fits the contract others read", () => {
+    const ajv = new Ajv({ strictTypes: false }),
+      fits = ajv.compile(contract);
+    const { reason_code, obligations } = contract.properties;
+    const kinds = [...given.values()].map(({ decision }) => decision);
+    assert.deepEqual([...new Set(kinds.map((d) => d.reason_code))].sort(), reason_code.examples);
+    assert.deepEqual([...new Set(kinds.flatMap((d) => d.obligations))], obligations.items.examples);
+    for (const { action, decision } of given.values()) {
+      const resource = { type: "case", id: external("case"), tenant_id: external("tnt") };
+      const document = { decision_id: external("pdc"), action, resource, ...decision };
+      assert.ok(fits(document), ajv.errorsText(fits.errors));
+    }
   });
   t.diagnostic(`${cases} decisions checked`);
 });

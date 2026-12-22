@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:authz:decision:v1",
+  "title": "Authorization decision, version 1",
+  "description": "What a policy decided about one action on one resource. The same facts and the same policy always give the same effect, reason and obligations. effect and reason_code are open sets: a reader that meets an effect other than allow does not carry the action out.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decision_id",
+    "effect",
+    "reason_code",
+    "policy_version",
+    "action",
+    "resource",
+    "obligations"
+  ],
+  "properties": {
+    "decision_id": { "type": "string", "pattern": "^pdc_[0-7][0-9a-hjkmnp-tv-z]{25}$" },
+    "effect": {
+      "description": "allow and deny now. Phase 5A adds require_approval, which is not a permission either.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "examples": ["allow", "deny"]
+    },
+    "reason_code": {
+      "description": "Why, for a program. The gateway tells a caller less than it writes down.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "examples": [
+        "allowed",
+        "approver_is_requester",
+        "case_membership_required",
+        "grant_expired",
+        "mfa_required",
+        "no_grant",
+        "role_not_grantable",
+        "role_not_permitted",
+        "self_change",
+        "service_not_permitted",
+        "tenant_suspended"
+      ]
+    },
+    "policy_version": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$" },
+    "action": { "type": "string", "pattern": "^[a-z_]+(\\.[a-z_]+)+$", "maxLength": 100 },
+    "resource": {
+      "description": "What the action is about. The tenant comes from the resource, never from the caller.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "tenant_id"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "examples": ["organization", "project", "case"]
+        },
+        "id": { "type": "string", "pattern": "^[a-z]{3,4}_[0-7][0-9a-hjkmnp-tv-z]{25}$" },
+        "tenant_id": { "type": "string", "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$" }
+      }
+    },
+    "obligations": {
+      "description": "What whoever carries the action out has to do as well. An obligation that a reader does not know is a reason not to carry it out.",
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "examples": ["redact"]
+      }
+    }
+  }
+}

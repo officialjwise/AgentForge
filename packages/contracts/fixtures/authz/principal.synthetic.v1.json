@@ -1,0 +1,69 @@
+{
+  "valid": {
+    "person_with_second_factor": {
+      "type": "user",
+      "id": "usr_01kd3h7v2n8q4r6s9t1w3x5y7z",
+      "issuer": "https://identity.example.test/realms/customer",
+      "client_id": "forge-web",
+      "session_ref": "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c",
+      "auth_time": "2026-12-22T09:00:00Z",
+      "mfa": { "fresh": true, "method_class": "otp" },
+      "tenant_memberships": ["tnt_01kd3h7v2n8q4r6s9t1w3x5y80"]
+    },
+    "person_with_password_only": {
+      "type": "user",
+      "id": "usr_01kd3h7v2n8q4r6s9t1w3x5y7z",
+      "issuer": "https://identity.example.test/realms/customer",
+      "client_id": "forge-cli",
+      "session_ref": "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c",
+      "auth_time": "2026-12-22T09:00:00.5Z",
+      "mfa": null,
+      "tenant_memberships": []
+    },
+    "program": {
+      "type": "service",
+      "id": "svc_01kd3h7v2n8q4r6s9t1w3x5y7z",
+      "issuer": "https://identity.example.test/realms/customer",
+      "client_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "session_ref": null,
+      "auth_time": null,
+      "mfa": null,
+      "tenant_memberships": ["tnt_01kd3h7v2n8q4r6s9t1w3x5y80"]
+    }
+  },
+  "invalid": {
+    "address_as_id": { "of": "person_with_second_factor", "set": { "id": "ama@example.test" } },
+    "person_without_session": { "of": "person_with_second_factor", "set": { "session_ref": null } },
+    "raw_session_id": {
+      "of": "person_with_second_factor",
+      "set": { "session_ref": "0f8fad5b-d9cb-469f-a165-70867728950e" }
+    },
+    "person_with_the_id_of_a_program": {
+      "of": "person_with_second_factor",
+      "set": { "id": "svc_01kd3h7v2n8q4r6s9t1w3x5y7z" }
+    },
+    "program_with_a_second_factor": {
+      "of": "program",
+      "set": { "mfa": { "fresh": true, "method_class": "otp" } }
+    },
+    "program_with_a_session": {
+      "of": "program",
+      "set": { "session_ref": "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c" }
+    },
+    "roles_do_not_belong_here": {
+      "of": "person_with_second_factor",
+      "set": { "roles": ["org_owner"] }
+    },
+    "local_time": {
+      "of": "person_with_second_factor",
+      "set": { "auth_time": "2026-12-22T09:00:00+01:00" }
+    },
+    "membership_twice": {
+      "of": "program",
+      "set": {
+        "tenant_memberships": ["tnt_01kd3h7v2n8q4r6s9t1w3x5y80", "tnt_01kd3h7v2n8q4r6s9t1w3x5y80"]
+      }
+    },
+    "membership_missing": { "of": "program", "without": "tenant_memberships" }
+  }
+}
