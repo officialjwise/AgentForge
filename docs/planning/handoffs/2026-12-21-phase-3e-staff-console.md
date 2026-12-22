@@ -233,6 +233,11 @@ A fresh session resumes from Git alone:
 - **Verified** (section 4): lint, typecheck, format, 115 unit tests, the fixture-literal and matrix mutation checks. Commits from `c3e8285` on changed only the e2e specs, a test script and documentation, so rerun lint, typecheck and the unit tests at the head first.
 - **Pending** (section 6): preview build, preview e2e, integrated build, integrated isolation e2e, private gallery, then the evidence and handoff update.
 - **Next step, only when Session 1 opens this session's window** (it comes after Session 4's). Run these one at a time, from the root, checking memory pressure before each:
+  0. The CSP nonce change (DEC-1D-161, ADR-0036 section 8), written before the window and committed as validation pending. Its checks come first, under identical conditions before and after:
+     - baseline: `git switch --detach be1d630`, `pnpm --filter @agentforge/admin build:preview` (time and peak memory with `/usr/bin/time -l`, and the route table), serve it on 3301 with `start:preview`'s variables, record the server's `ps -o rss=`, run `node apps/admin/scripts/measure-render.mjs http://127.0.0.1:3301 50`, record the memory again, stop the server; then `git switch feat/3e-staff-console`;
+     - the same build, server, measurement and memory readings at the head (that build is step 1's);
+     - lint, typecheck and the unit tests (`tests/unit/csp.test.ts`, and `pricing.test.ts` from `593152e`);
+     - `e2e/csp.spec.ts` runs in step 2 (preview) and step 4 (integrated).
   1. `pnpm --filter @agentforge/admin build:preview`
   2. `pnpm --filter @agentforge/admin test:e2e` (serves on 3301). Fix failing locators or real defects, then rebuild and rerun.
   3. `pnpm --filter @agentforge/admin build`

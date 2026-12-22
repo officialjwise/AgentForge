@@ -28,6 +28,9 @@ separation of duty section 5).
 - No value for open owner decisions (OD-17, OD-18, OD-19, OD-21). Hold or refuse the flow; never
   pick a provisional duration, price, threshold or instance type, in code or in public records. A
   configuration key that no matrix row governs yet (OD-33) stays read-only.
+- No inline script without the response's nonce, and no `'unsafe-inline'` for scripts. The policy
+  is set only in `src/proxy.ts` from `src/lib/csp.ts`, never in `next.config.ts`; development
+  allowances stay behind `NODE_ENV === "development"`.
 - Rationale and the isolation design: `docs/adr/ADR-0036-staff-console-foundation-and-preview-isolation.md`.
 - No prices. Plans are working hypotheses; amounts use the ISO 4217 test code.
 - Synthetic operational data (infrastructure, finance, AI usage, workers, metrics) only in the

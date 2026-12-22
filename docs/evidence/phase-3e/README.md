@@ -72,5 +72,5 @@ Not committed. `pnpm gallery` writes PNGs, a `manifest.json` (origin, commit, ro
 
 - The persona selector and `?state=` are preview controls, not authorization.
 - Preview state is kept in this browser's local storage and resets from the fixture snapshot.
-- `'unsafe-inline'` scripts in the CSP until 3E-4 brings nonces.
+- Scripts run only with a per-request CSP nonce (DEC-1D-161, ADR-0036 section 8); styles keep `'unsafe-inline'`. Its checks and the measured cost of dynamic rendering are recorded with this session's verification window.
 - OD-17, OD-18, OD-19 and OD-21 have no value; the affected flows are held or refused.

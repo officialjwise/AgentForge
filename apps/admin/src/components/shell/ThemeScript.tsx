@@ -10,6 +10,7 @@ d.setAttribute("data-sidebar",o["ui.sidebar.collapsed"]===true?"collapsed":"expa
 d.setAttribute("data-motion",o["ui.motion"]==="reduce"?"reduce":"system");
 d.setAttribute("data-links",o["ui.links.underline"]===true?"underline":"plain")})()`;
 
-export function ThemeScript() {
-  return <script dangerouslySetInnerHTML={{ __html: script }} />;
+/** Runs only with the response's CSP nonce (src/proxy.ts); never with 'unsafe-inline'. */
+export function ThemeScript({ nonce }: { nonce: string | undefined }) {
+  return <script nonce={nonce} dangerouslySetInnerHTML={{ __html: script }} />;
 }

@@ -51,6 +51,10 @@ Infrastructure, finance, AI usage, worker and operations panels in the preview u
 
 The data grid, tabs, charts with a table alternative, tooltip, toast, copy control and confirmation dialog live in `apps/admin/src/components/ui`. They are built on the shared tokens and primitives and add no dependency. Promotion of any of them to `packages/ui` is proposed to the 3D session, which owns the shared visual system; this ADR does not change `packages/ui`.
 
+### 8. Scripts run only with a per-request nonce
+
+DEC-1D-161 (recorded in coordination records not yet published) removes `'unsafe-inline'` from the console's script policy, in both builds. `src/proxy.ts` makes 128 random bits into a fresh nonce for every request it handles. It sends the policy from `src/lib/csp.ts` on the request, where Next.js reads the nonce and stamps it on the framework's scripts, and on the response, where the browser enforces it. `script-src` is `'self' 'nonce-…' 'strict-dynamic'`, so a nonced script may load the chunks it needs and nothing else runs. A policy or `x-nonce` sent by the client is replaced, never trusted. The root layout reads the nonce for the pre-paint theme script; without a nonce from the proxy that script carries none and is blocked, so the console fails closed. `next dev` alone adds `'unsafe-eval'` and WebSocket connections. Every other directive and security header is unchanged, and `style-src` keeps `'unsafe-inline'`, because React style attributes cannot carry a nonce.
+
 ## Consequences
 
 - The console can be reviewed with all roles and states before 3C exists, and an integrated build cannot show fixture data by accident.
@@ -58,10 +62,12 @@ The data grid, tabs, charts with a table alternative, tooltip, toast, copy contr
 - The matrix test ties the console to the security record: an owner change to the record makes the test fail until the transcription follows, which is intended.
 - Simulated outcomes may later disagree with 3C's server decisions in detail. 3E-4 replaces the preview store with the API, and the server's decision is the one shown.
 - Until promotion, some components exist in both `apps/web` and `apps/admin` in different forms.
+- Every route is dynamically rendered, because a nonce has to be made per request; no page is prerendered at build time. Documents are sent with `Cache-Control: private, no-store`, so no shared cache keeps a nonce. The measured cost is in `docs/evidence/phase-3e/README.md`. For a staff console with few users this is acceptable; it would not suit a cached public site.
 
 ## Alternatives considered
 
 - **Fixtures behind a runtime flag in one build.** Rejected: the synthetic dataset and persona selector would ship in every bundle, and a configuration mistake would show them in production.
 - **A separate preview app.** Rejected: the screens would be duplicated or shared through another package, and the preview would no longer test the code that ships.
 - **Hand-written per-screen permission checks.** Rejected: they drift from the record. One transcription with a cell-by-cell test does not.
+- **Hashes or Subresource Integrity instead of a nonce.** Not chosen: Next.js's hash-based option (`experimental.sri`) is experimental and was not evaluated here, and whether it covers the framework's inline scripts without `'unsafe-inline'` is unverified. A nonce is the framework's documented method for a strict script policy. The option would keep pages static, so it can be revisited if the measured cost of dynamic rendering matters.
 - **Mock service worker or a fake API server.** Rejected for 3E: it would add a dependency and imply an API contract that 3C has not defined. 3E-4 integrates with the real one.

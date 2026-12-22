@@ -48,13 +48,15 @@ pnpm --filter @agentforge/admin build          # integrated, then: start (port 3
 
 | Path | Purpose |
 |---|---|
+| `src/proxy.ts`, `src/lib/csp.ts` | The Content Security Policy, with a fresh script nonce for every request (ADR-0036 section 8) |
 | `src/domain` | Roles, the permission matrix (a transcription of `docs/security/platform-administration.md` section 6, checked cell by cell by `tests/unit/matrix.test.ts`), simulated decision rules, panels, configuration rules |
 | `src/preview` | The fixture preview: synthetic data, the store, selectors. `runtime.ts` is the only module screens import; `disabled.ts` replaces it in integrated builds |
 | `src/components/shell` | Sidebar and icon rail, top bar, command palette, settings dialog, preview tools |
 | `src/components/screens` | Screens |
 | `src/components/ui` | Console components: data grid, tabs, charts, tooltips, toasts, copy control, confirmation dialog. Candidates to promote to `packages/ui` with Session 4 (3D) |
-| `e2e` | Playwright: roles, journeys, configuration, walkthroughs, navigation, accessibility, responsive, integrated isolation, private gallery |
-| `tests/unit` | Vitest: matrix, decisions, configuration, store journeys, isolation, charts |
+| `e2e` | Playwright: roles, journeys, configuration, walkthroughs, navigation, accessibility, responsive, CSP nonce (both builds), integrated isolation, private gallery |
+| `tests/unit` | Vitest: matrix, decisions, configuration, store journeys, isolation, charts, pricing, CSP and proxy |
+| `scripts/measure-render.mjs` | Times document requests against a running server, to compare builds |
 
 ## Checks
 
@@ -82,6 +84,6 @@ Writes PNGs, `manifest.json` (origin, commit, route, persona, viewport, theme, s
 
 - Every decision is simulated in the browser. Server enforcement, sessions, step-up and the audit hash chain are 3C and 3E-4.
 - Durations for cooling-off (OD-17), recovery waiting (OD-18) and the break-glass maximum (OD-19), and adjustment thresholds (OD-21), have no value; the console holds or refuses the affected flows instead of assuming one.
-- `'unsafe-inline'` scripts in the CSP until staff sessions bring nonces (3E-4).
+- Styles keep `'unsafe-inline'` in the CSP (React style attributes cannot carry a nonce). Scripts run only with a per-request nonce, so every route is dynamically rendered (ADR-0036 section 8).
 - Automated accessibility checks cover a subset of WCAG 2.2 AA; no manual screen-reader pass.
 - English only; shell copy is in `src/messages/en.ts`.

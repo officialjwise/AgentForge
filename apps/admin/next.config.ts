@@ -1,7 +1,5 @@
 import type { NextConfig } from "next";
 
-const isDev = process.env.NODE_ENV !== "production";
-
 /**
  * Two build modes (prompts/03e-staff-administration-console.md, 11C section "boundaries"):
  *
@@ -14,28 +12,12 @@ const isDev = process.env.NODE_ENV !== "production";
  *   not available.
  *
  * The console is a staff surface on its own origin: never indexed, never framed, no connection to
- * any other origin. Scripts still allow 'unsafe-inline' for the Next.js bootstrap and the pre-paint
- * theme script; nonces arrive with the staff session work (3E-4, opus, after 3C).
+ * any other origin. The Content-Security-Policy is not set here: `src/proxy.ts` sends it per request
+ * with a fresh script nonce (DEC-1D-161, `src/lib/csp.ts`). The headers below apply to every path.
  */
 const fixturePreview = process.env.AF_ADMIN_FIXTURE_PREVIEW === "1";
 
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self'",
-  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  "manifest-src 'self'",
-  "worker-src 'self' blob:",
-].join("; ");
-
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },

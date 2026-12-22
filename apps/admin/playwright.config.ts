@@ -34,7 +34,7 @@ export default defineConfig({
     ? [
         {
           name: "integrated",
-          testMatch: /integrated\.spec\.ts/,
+          testMatch: /(integrated|csp)\.spec\.ts/,
           use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
         },
       ]
