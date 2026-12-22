@@ -124,8 +124,9 @@ test("invitations", async (t) => {
     const news = await f.mails(owner.email, "organization.invitation_accepted");
     assert.deepEqual(news.at(-1)!.values, {
       organization: org.name,
-      member: guest.email,
+      member: "Yaw Darko",
       role: "member",
+      link: id.webOrigin + "/" + org.slug + "/members",
     });
   });
   await t.test("every link that does not work gets the same answer", async () => {
@@ -338,6 +339,7 @@ test("invitations", async (t) => {
       organization: org.name,
       role: "member",
       former_role: "org_admin",
+      by: "Ama Mensah",
     });
   });
   await t.test("coming back starts a new membership with a higher revision", async () => {

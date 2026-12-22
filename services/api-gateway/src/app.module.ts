@@ -95,13 +95,13 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
   const db = pool(cfg),
     broker = new Broker(cfg);
   const vault = new Vault(id.secrets);
-  const mail = new Mailer(new Vault(cfg.mailSecrets));
+  const mail = new Mailer(new Vault(cfg.mailSecrets), id.webOrigin);
   const realm = customers(id);
   const { provider, keys, tokens, sessions, login } = assemble(realm, {
     db,
     retry: cfg,
     vault,
-    observer: new Accounts(vault, mail, id.webOrigin + "/"),
+    observer: new Accounts(vault, mail),
     log,
     now,
   });
@@ -201,7 +201,7 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
         provide(Organizations, new Organizations(access, entitlements)),
         provide(Members, new Members(access, mail)),
         provide(Teams, new Teams(access, mail)),
-        provide(Invitations, new Invitations(access, mail, entitlements, vault, id.webOrigin)),
+        provide(Invitations, new Invitations(access, mail, entitlements, vault)),
         provide(Projects, new Projects(access, mail, entitlements)),
         provide(
           ServiceIdentities,

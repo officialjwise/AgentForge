@@ -38,9 +38,17 @@ export interface Lifetimes {
   readonly idle: number;
   readonly absolute: number;
 }
+// A person whose confirmed address was replaced, with the former one.
+export interface Moved {
+  readonly user: string;
+  readonly email: string;
+  readonly name: string | null;
+  readonly time_zone: string | null;
+}
 // What the application does with these facts. Everything runs in the transaction of the change.
 export interface Observer {
   created(tx: PoolClient, ctx: Context, user: string): Promise<void>;
+  moved(tx: PoolClient, ctx: Context, m: Moved): Promise<void>;
   started(tx: PoolClient, ctx: Context, s: Started): Promise<void>;
   ended(tx: PoolClient, ctx: Context, s: Ended): Promise<void>;
   lifetimes(tx: PoolClient): Promise<Lifetimes>;
@@ -309,34 +317,51 @@ export class Sessions {
       return rows[0];
     });
   }
-  // Finds the person a token names and creates them the first time. The provider owns name and
-  // email: a token issued after the last change updates them, an older one does not.
+  // Finds the person a token names and creates them the first time.
   private async person(tx: PoolClient, c: Claims, ctx: Context) {
     const { issuer } = this.realm;
     await see(tx, { login: issuer + " " + c.subject });
     const { rows: made } = await tx.query<{ id: string }>(
-      `INSERT INTO users (id,issuer,subject,email,email_verified,name) VALUES ($1,$2,$3,$4,$5,$6)
+      `INSERT INTO users (id,issuer,subject,email,email_verified,name,updated_at)
+ VALUES ($1,$2,$3,$4,$5,$6,greatest(now(),to_timestamp($7)))
  ON CONFLICT (issuer,subject) DO NOTHING RETURNING id`,
-      [uuid(), issuer, c.subject, ...profile(c)],
+      [uuid(), issuer, c.subject, ...profile(c), c.issuedAt],
     );
     if (made[0]) {
       await see(tx, { actor: made[0].id });
       await this.observer.created(tx, ctx, made[0].id);
       return made[0].id;
     }
-    await tx.query(
-      `UPDATE users SET email=$4,email_verified=$5,name=$6,revision=revision+1,updated_at=now()
- WHERE issuer=$1 AND subject=$2 AND updated_at<to_timestamp($3)
-  AND (email,email_verified,name) IS DISTINCT FROM ($4,$5,$6)`,
-      [issuer, c.subject, c.issuedAt, ...profile(c)],
-    );
     const { rows } = await tx.query<{ id: string; status: string }>(
       "SELECT id,status FROM users WHERE issuer=$1 AND subject=$2",
       [issuer, c.subject],
     );
     if (rows[0]!.status !== "active") throw disabled();
     await see(tx, { actor: rows[0]!.id });
+    await this.follow(tx, rows[0]!.id, c, ctx);
     return rows[0]!.id;
+  }
+  // The provider owns name and email. A token issued after the last change updates them, an older
+  // one does not. The time of the change is never earlier than the token that brought it, so a
+  // provider whose clock runs ahead of ours cannot bring a former address back.
+  private async follow(tx: PoolClient, user: string, c: Claims, ctx: Context) {
+    const { rows } = await tx.query<
+      Pick<Moved, "name" | "time_zone"> & { email: string | null; verified: boolean }
+    >(
+      `SELECT email,email_verified AS verified,coalesce(display_name,$5) AS name,time_zone
+ FROM users WHERE id=$1 AND updated_at<to_timestamp($2)
+  AND (email,email_verified,name) IS DISTINCT FROM ($3,$4,$5) FOR UPDATE`,
+      [user, c.issuedAt, ...profile(c)],
+    );
+    if (!rows[0]) return;
+    await tx.query(
+      `UPDATE users SET email=$2,email_verified=$3,name=$4,revision=revision+1,
+ updated_at=greatest(now(),to_timestamp($5)) WHERE id=$1`,
+      [user, ...profile(c), c.issuedAt],
+    );
+    const { email, verified, ...to } = rows[0];
+    if (email && verified && email.toLowerCase() !== c.email?.toLowerCase())
+      await this.observer.moved(tx, ctx, { user, email, ...to });
   }
   // Records the provider session a token names. A revoked one comes back only when the person has
   // signed in again since: later than the end by our clock, and later than the last sign-in by the
@@ -495,8 +520,9 @@ export class Sessions {
       throw revoked();
     }
     const next: Held = { ...grant, sid: held.sid, subject: held.subject };
-    const { rows } = await scoped(this.db, this.retry, own, (tx) =>
-      tx.query<Pick<Web, "access_expires_at" | "auth_time" | "mfa_at" | "acr">>(
+    const { rows } = await scoped(this.db, this.retry, own, async (tx) => {
+      await this.follow(tx, web.person, c, ctx);
+      return tx.query<Pick<Web, "access_expires_at" | "auth_time" | "mfa_at" | "acr">>(
         `UPDATE web_sessions SET tokens=$2,access_expires_at=$3,auth_time=coalesce(to_timestamp($4),auth_time),
  mfa_at=to_timestamp($5),acr=$6,refreshing_until=NULL WHERE id=$1 AND ended_at IS NULL
  RETURNING access_expires_at,acr,extract(epoch FROM auth_time)::float8 AS auth_time,
@@ -509,8 +535,8 @@ export class Sessions {
           c.mfaAt ?? null,
           c.acr ?? null,
         ],
-      ),
-    );
+      );
+    });
     if (!rows[0]) {
       // The session ended while the provider was answering, so the new tokens must die as well.
       await this.farewell([grant.refresh]);

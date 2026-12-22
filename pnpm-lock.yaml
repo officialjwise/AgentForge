@@ -280,6 +280,9 @@ importers:
       '@agentforge/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@agentforge/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       '@nats-io/jetstream':
         specifier: 3.5.0
         version: 3.5.0

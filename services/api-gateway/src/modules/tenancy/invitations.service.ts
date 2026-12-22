@@ -85,7 +85,6 @@ export class Invitations {
     private readonly mail: Mailer,
     private readonly entitlements: EntitlementProvider,
     private readonly vault: Vault,
-    private readonly origin: string,
   ) {}
   list(call: Call<typeof listInvitations>) {
     return this.access.run(call, (s) =>
@@ -296,7 +295,12 @@ export class Invitations {
           template: "organization.invitation_accepted",
           tenant: row.tenant_id,
           event: row.id,
-          values: { organization: organization.name, member: row.email, role: row.role },
+          values: {
+            organization: organization.name,
+            member: (await this.name(s.tx, s.actor)) ?? row.email,
+            role: row.role,
+            link: this.mail.to(organization.slug, "members"),
+          },
         });
         return organizationView(organization, [row.role], permissions(matrix, [row.role]));
       }),
@@ -454,10 +458,6 @@ export class Invitations {
     if (wait) throw slowDown(wait);
     const value = token(),
       expires = new Date(Date.now() + s.setting("invitation.expiry") * 86400000);
-    const { rows } = await s.tx.query<{ name: string | null }>(
-      "SELECT coalesce(display_name,name) AS name FROM control.users WHERE id=$1",
-      [s.actor],
-    );
     const mail = await this.mail.send(s.tx, {
       template,
       to: { email },
@@ -465,14 +465,22 @@ export class Invitations {
       event: id + ":" + count,
       expires,
       values: {
-        link: this.origin + "/auth/invitation#token=" + value,
+        // Browsers never send what follows the "#", so the secret reaches no server's log.
+        link: this.mail.to("auth", "invitation") + "#token=" + value,
         expires_at: expires.toISOString(),
         organization: s.organization.name,
         role,
-        invited_by: rows[0]?.name ?? null,
+        invited_by: await this.name(s.tx, s.actor),
       },
     });
     return { hash: sha256(value), expires, mail: mail ?? null };
+  }
+  private async name(tx: PoolClient, user: string) {
+    const { rows } = await tx.query<{ name: string | null }>(
+      "SELECT coalesce(display_name,name) AS name FROM control.users WHERE id=$1",
+      [user],
+    );
+    return rows[0]?.name ?? null;
   }
   private target(id: string | undefined, found: (row: Row) => void): Loader {
     return async (s) => {

@@ -230,7 +230,13 @@ export class Projects {
               template: "project.member_added",
               tenant: s.tenant,
               event: id,
-              values: { organization: s.organization.name, project: s.project.name, role },
+              by: s.actor,
+              values: {
+                organization: s.organization.name,
+                project: s.project.name,
+                role,
+                link: this.mail.to(s.organization.slug, "projects", s.project.slug),
+              },
             });
         }
         await s.audit("project.member_set", "project", project_id, {

@@ -139,6 +139,40 @@ test("signing in with a browser", async (t) => {
     const me = await b.ask("GET", ME);
     assert.equal(me.json.revision, 2);
   });
+  await t.test("the former address hears that it was replaced", async () => {
+    const who = account({ name: "Adwoa Nkansah" }),
+      b = browser(),
+      former = who.email;
+    const { page } = await b.signIn(who);
+    const user = page.json.user.id;
+    const told = () => f.mails(former, "account.email_changed");
+    // A new name alone is no reason to write, and neither is the same address in capitals.
+    Object.assign(who, { name: "Adwoa Mensah", email: former.toUpperCase() });
+    idp.clock.pass(290);
+    assert.equal((await b.ask("GET", SESSION)).json.user.name, "Adwoa Mensah");
+    assert.deepEqual(await told(), []);
+    // The session learns it from its next token: nobody has to sign in again first.
+    who.email = randomUUID() + "@example.test";
+    idp.clock.pass(290);
+    const { json } = await b.ask("GET", SESSION);
+    assert.equal(json.user.email, who.email);
+    const [message, ...more] = await told();
+    assert.deepEqual([message!.to.name, more], ["Adwoa Mensah", []]);
+    assert.deepEqual(await f.mails(who.email, "account.email_changed"), []);
+    const entries = (await trail(user)).filter((e) => e.action === "account.email_changed");
+    assert.deepEqual(entries, [
+      { action: "account.email_changed", client: null, target: user, details: {} },
+    ]);
+    // An address that nobody ever confirmed belongs to a stranger.
+    const typo = account({ verified: false }),
+      second = browser(),
+      wrong = typo.email;
+    await second.signIn(typo);
+    Object.assign(typo, { email: randomUUID() + "@example.test", verified: true });
+    idp.clock.pass(290);
+    assert.equal((await second.ask("GET", SESSION)).json.user.email, typo.email);
+    assert.deepEqual(await f.mails(wrong), []);
+  });
   await t.test("an older token does not bring a former name back", async () => {
     const who = account({ name: "Former Name" }),
       session = idp.session(who);
@@ -177,6 +211,7 @@ test("signing in with a browser", async (t) => {
       ["?acr=mfa", "acr_values", "mfa"],
       ["?login_hint=ama@example.test", "login_hint", "ama@example.test"],
       ["?action=update_password", "kc_action", "UPDATE_PASSWORD"],
+      ["?action=update_email", "kc_action", "UPDATE_EMAIL"],
       ["?action=add_passkey", "kc_action", "webauthn-register"],
     ] as const)
       assert.equal((await asked(query)).searchParams.get(name), value, query);
@@ -288,8 +323,14 @@ test("signing in with a browser", async (t) => {
     };
     await refused(idp.session(account()));
     await refused(idp.session(who));
-    const { rowCount } = await f.db.query("SELECT 1 FROM control.users");
-    assert.equal(rowCount, 0);
+    const kept = () =>
+      scoped(f.db, cfg, { login: idp.url + " " + who.sub }, async (tx) => {
+        const query = "SELECT 1 FROM control.users WHERE issuer=$1 AND subject=$2";
+        return (await tx.query(query, [idp.url, who.sub])).rowCount;
+      });
+    assert.equal(await kept(), 0);
+    await b.signIn(who);
+    assert.equal(await kept(), 1);
   });
   await t.test(
     "an attempt lasts an hour, and the provider's session no longer than ours",

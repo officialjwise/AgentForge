@@ -107,23 +107,28 @@ export class Members {
           revoked_by: me,
         });
         await s.emit("role.granted", organization_id, { ...change, role, granted_by: me });
-        const values = { organization: s.organization.name, role, former_role: before.role };
-        await this.mail.notify(s.tx, user!, {
-          template: "member.role_changed",
+        const now = await this.one(s, user);
+        const news = {
           tenant: s.tenant,
           event: id,
-          values: { ...values, time: new Date().toISOString() },
-        });
+          by: s.actor,
+          values: {
+            organization: s.organization.name,
+            role,
+            former_role: before.role,
+            time: new Date().toISOString(),
+          },
+        };
+        await this.mail.notify(s.tx, user!, { ...news, template: "member.role_changed" });
         if (role === "org_owner" || before.role === "org_owner")
           for (const owner of await owners(s.tx, s.organization.id))
             if (owner !== user)
               await this.mail.notify(s.tx, owner, {
+                ...news,
                 template: "organization.ownership_changed",
-                tenant: s.tenant,
-                event: id,
-                values: { ...values, time: new Date().toISOString() },
+                values: { ...news.values, member: now.name ?? now.email },
               });
-        return this.one(s, user);
+        return now;
       },
       this.target(user, call.body.role),
     );

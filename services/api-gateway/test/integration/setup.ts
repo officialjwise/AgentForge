@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import Ajv from "ajv/dist/2020";
 import formats from "ajv-formats";
+import { active, document } from "@agentforge/email";
 import type { Inspect } from "../../src/api/http";
 import { closed } from "../../src/api/schema";
 import { createApp, operations } from "../../src/app.module";
@@ -11,14 +11,13 @@ import { codesOf } from "../../src/api/operation";
 import type { Principal } from "../../src/common/auth";
 import { Vault } from "../../src/common/crypto";
 import { external, internal, uuid } from "../../src/common/ids";
-import { logger } from "../../src/common/logging";
 import { configuration, identity } from "../../src/config/config";
 import { accountDigest, verify, type AccountEntry, type Fact } from "../../src/db/audit";
 import { pool, scoped } from "../../src/db/transaction";
 import type { Sealed } from "../../src/mail/queue";
 import { Broker } from "../../src/messaging/nats";
 import type { ControlEvent } from "../../src/outbox/writer";
-import { authenticator, now, service, user } from "../fixtures";
+import { authenticator, now, service, sink, user } from "../fixtures";
 import type { Clock, Issuer } from "../issuer";
 import { indexed, uncounted } from "./plans";
 import type { SyntheticStore } from "./synthetic-evidence";
@@ -34,16 +33,7 @@ export const parties = {
   api: { id: id.audience, key: id.apiKey },
   registrar: { id: id.registrarClient, key: id.registrarKey },
 };
-export const sink = (write: (line: string) => void) =>
-  logger(
-    new Writable({
-      write(chunk, _encoding, done) {
-        write(String(chunk));
-        done();
-      },
-    }),
-  );
-export const quiet = sink(() => undefined);
+export { quiet, sink } from "../fixtures";
 // Every answer must match its published schema with all objects closed: a member that nobody
 // documented is a failure even though the gateway would remove it.
 const ajv = formats(new Ajv({ allErrors: true, strictTypes: false }));
@@ -275,8 +265,9 @@ export async function setup(options: Options = {}) {
   // Does what the application cannot, as somebody with full access to the database could. Not even
   // the owner of the tables gets past their policies; only the administrator of the server does.
   const beyond = async (statement: string, values: unknown[] = []) => {
-    const { rowCount } = await root.query(statement, values);
+    const { rowCount, rows } = await root.query<Record<string, any>>(statement, values);
     assert.ok(rowCount, statement);
+    return rows;
   };
   // The evidence store confirms the scope a case has now. Nothing in the application does this yet.
   const confirm = (id: string) =>
@@ -319,7 +310,11 @@ export async function setup(options: Options = {}) {
     );
     return rows.flatMap((r) => {
       const content = vault.open<Sealed>("mail", r.id, r.payload);
-      return content?.to.email === to ? [{ template: r.template, ...content }] : [];
+      if (content?.to.email.toLowerCase() !== to.toLowerCase()) return [];
+      // Whatever is queued has to be a message that can be sent as it is.
+      assert.ok(active.has(r.template), r.template);
+      document(r.template, content.values, content.to);
+      return [{ id: r.id, template: r.template, ...content }];
     });
   };
   const events = async (org: { tenant: string }, type?: string) => {

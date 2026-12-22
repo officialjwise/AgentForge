@@ -5,7 +5,13 @@ import type { Context } from "../../common/correlation/context";
 import type { Vault } from "../../common/crypto";
 import { external } from "../../common/ids";
 import { appendAccount } from "../../db/audit";
-import { reference, type Ended, type Observer, type Started } from "../../identity/sessions";
+import {
+  reference,
+  type Ended,
+  type Moved,
+  type Observer,
+  type Started,
+} from "../../identity/sessions";
 import type { Mailer } from "../../mail/queue";
 import { emit } from "../../outbox/writer";
 import { effective } from "../../settings/registry";
@@ -15,14 +21,25 @@ export class Accounts implements Observer {
   constructor(
     private readonly vault: Vault,
     private readonly mail: Mailer,
-    private readonly home: string,
   ) {}
   async created(tx: PoolClient, ctx: Context, user: string) {
     await this.write(tx, ctx, user, "account.created", { user });
     await this.mail.notify(tx, user, {
       template: "account.welcome",
       event: "created",
-      values: { link: this.home },
+      values: { link: this.mail.to("") },
+    });
+  }
+  // The former address learns that it no longer belongs to the account, in case somebody else made
+  // the change. The identity provider has already asked the new address.
+  async moved(tx: PoolClient, ctx: Context, { user, email, name, time_zone }: Moved) {
+    await this.write(tx, ctx, user, "account.email_changed", { user });
+    await this.mail.send(tx, {
+      template: "account.email_changed",
+      to: { email, name, time_zone },
+      user,
+      event: ctx.request_id,
+      values: { time: new Date().toISOString() },
     });
   }
   started(tx: PoolClient, ctx: Context, { user, session, client, second }: Started) {

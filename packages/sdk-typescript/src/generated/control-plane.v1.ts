@@ -2737,6 +2737,7 @@ export interface operations {
         acr?: "mfa";
         action?:
           | "update_profile"
+          | "update_email"
           | "update_password"
           | "add_authenticator"
           | "add_passkey"

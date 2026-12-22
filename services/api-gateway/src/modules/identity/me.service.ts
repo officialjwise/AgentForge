@@ -64,7 +64,8 @@ export class Me {
         `UPDATE control.users SET display_name=CASE WHEN $3 THEN $4 ELSE display_name END,
  title=CASE WHEN $5 THEN $6 ELSE title END,time_zone=CASE WHEN $7 THEN $8 ELSE time_zone END,
  last_organization_id=CASE WHEN $9 THEN $10::uuid ELSE last_organization_id END,
- revision=revision+1,updated_at=now() WHERE id=$1 AND revision=$2 RETURNING ` + columns,
+ revision=revision+1,updated_at=greatest(now(),updated_at) WHERE id=$1 AND revision=$2 RETURNING ` +
+          columns,
         [
           s.actor,
           call.revision,

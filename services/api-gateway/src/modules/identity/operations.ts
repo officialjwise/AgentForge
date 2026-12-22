@@ -20,6 +20,7 @@ const signIn = "Sign-in",
 // What a person can do about their account at the identity provider, and its name for it.
 export const actions = {
   update_profile: "UPDATE_PROFILE",
+  update_email: "UPDATE_EMAIL",
   update_password: "UPDATE_PASSWORD",
   add_authenticator: "CONFIGURE_TOTP",
   add_passkey: "webauthn-register",

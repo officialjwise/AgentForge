@@ -180,7 +180,12 @@ export class Teams {
             template: "team.member_added",
             tenant: s.tenant,
             event: s.decisionId,
-            values: { organization: s.organization.name, team: (await find(s, team))!.name },
+            by: s.actor,
+            values: {
+              organization: s.organization.name,
+              team: (await find(s, team))!.name,
+              link: this.mail.to(s.organization.slug, "teams", team_id),
+            },
           });
       },
       // Only a member of the organization can join one of its teams.

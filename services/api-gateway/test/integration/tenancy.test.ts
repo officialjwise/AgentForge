@@ -4,7 +4,7 @@ import test from "node:test";
 import { matrix, permissions } from "../../src/authz/engine";
 import { external, internal, uuid } from "../../src/common/ids";
 import { now } from "../fixtures";
-import { setup, waitFor, type Person, type Setup } from "./setup";
+import { id, setup, waitFor, type Person, type Setup } from "./setup";
 const missing = (prefix: "usr" | "team" | "prj" | "env") => external(prefix);
 // One organization with someone in every role.
 async function staffed(f: Setup) {
@@ -420,7 +420,14 @@ test("teams", async (t) => {
       const sent = await f.mails(member.email, "team.member_added");
       assert.deepEqual(
         sent.map((m) => m.values),
-        [{ organization: org.name, team: "Runtime" }],
+        [
+          {
+            organization: org.name,
+            team: "Runtime",
+            by: owner.name,
+            link: id.webOrigin + "/" + org.slug + "/teams/" + team.id,
+          },
+        ],
       );
       const { json } = await owner.as("GET", org.url + "/members/" + member.wire);
       assert.deepEqual(json.teams, [{ id: team.id, name: "Runtime" }]);
@@ -466,6 +473,7 @@ test("projects and environments", async (t) => {
     assert.equal(r.status, 201, JSON.stringify(r.json));
     return { ...r.json, url: url + "/" + r.json.id } as {
       id: string;
+      name: string;
       slug: string;
       url: string;
       permissions: string[];
@@ -538,7 +546,19 @@ test("projects and environments", async (t) => {
     assert.equal((await other.as("GET", p.url)).json.role, "project_viewer");
     assert.equal((await give("project_developer")).json.revision, 2);
     assert.equal((await give("project_developer")).json.revision, 2);
-    assert.equal((await f.mails(other.email, "project.member_added")).length, 1);
+    const told = await f.mails(other.email, "project.member_added");
+    assert.deepEqual(
+      told.map((m) => m.values),
+      [
+        {
+          organization: org.name,
+          project: p.name,
+          role: "project_viewer",
+          by: member.name,
+          link: id.webOrigin + "/" + org.slug + "/projects/" + p.slug,
+        },
+      ],
+    );
     assert.equal((await member.as("DELETE", p.url + "/members/" + other.wire)).status, 204);
     assert.equal((await other.as("GET", p.url)).status, 404);
     assert.equal((await give("project_viewer")).json.revision, 3);
