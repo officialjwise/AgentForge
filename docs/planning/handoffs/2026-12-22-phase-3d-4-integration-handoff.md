@@ -67,9 +67,13 @@ Inputs:
   silent failure.
 - 412 `precondition.failed`: "changed by someone else", reload; no overwrite.
 - 404 on invitations: the one generic state, the same for unknown, expired, withdrawn and used.
+- Invitation 403 with `reason`: `invitation_account_mismatch` draws "Different account";
+  `email_unverified` draws a new "verify your address first" state. A 429 shows when to try again
+  from `Retry-After`.
 - Sign-up: offered only when `self_registration` is true; its copy follows the provider's order
   (address, verification link, then password).
-- 503 / `service.unavailable`, `dependency.unavailable`, `evidence.store_unavailable`: the error
+- 502 `dependency.unavailable`; 503 `service.unavailable`, `backend.unavailable`,
+  `evidence.store_unavailable`: the error
   state with code and correlation ID, retry where `retryable`; never stale data, never 0.
 - Entitlements: a missing measurement is shown as unknown or unavailable, never 0 or 0%.
 
@@ -83,12 +87,15 @@ section 10, items 3, 8, 9 and 10):
    after a reload; accept and decline take `{}` or `{invitation_id}`. The page posts the token
    once and keeps nothing.
 2. `auth/providers`: `sso` listed, false in Phase 3; one answer for sign-in and sign-up plus
-   `self_registration` (done in the preview: missing or not `true` closes sign-up); outage 503
-   `dependency.unavailable`.
+   `self_registration` (done in the preview: missing or not `true` closes sign-up); outage 502
+   `dependency.unavailable` (corrected from 503).
 3. Token format: 43 URL-safe characters; the preview's 8 to 512 accepts it.
 4. 404 parity on lookup, accept and decline, no token in any log and one rate-limit answer for
    valid and invalid tokens: written as 3B tests.
 5. Auditors do not get `entitlement.read`; their billing pages draw not-permitted.
+6. Pending cookie `__Host-af_invitation` (Lax, 60 minutes at most); lookup fields without an
+   organization ID or slug; `Retry-After` on every 429; wrong account and unverified address are
+   403 `auth.forbidden` with `reason` `invitation_account_mismatch` or `email_unverified`.
 
 Still open:
 

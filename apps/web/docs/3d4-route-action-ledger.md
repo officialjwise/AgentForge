@@ -87,7 +87,7 @@ connects them.
 
 | Step | Action | Preview function | Fields | Expected server behaviour | States drawn | Test |
 |---|---|---|---|---|---|---|
-| `sign-in` | start sign-in | `store.signIn` (`src/preview/store.tsx`) | e-mail (optional hint), provider choice (GitHub, Google, e-mail), `return` path | methods from `GET /api/v1/auth/providers` (read by the BFF; 503 `dependency.unavailable` → "can't be loaded"); `GET /api/v1/auth/login?return=&login_hint=&idp=` → 302 to the provider; `return` validated as a same-origin relative path | already signed in; return address ignored (unsafe `return`); second step requested; methods follow discovery; discovery unavailable; "Create an account" only when `self_registration` is true | `e2e/auth.spec.ts` (providers, pending, cancel, error, return, discovery), `e2e/interactions.spec.ts` (refused return address), `tests/unit/auth-providers.test.tsx` |
+| `sign-in` | start sign-in | `store.signIn` (`src/preview/store.tsx`) | e-mail (optional hint), provider choice (GitHub, Google, e-mail), `return` path | methods from `GET /api/v1/auth/providers` (read by the BFF; 502 `dependency.unavailable` → "can't be loaded"); `GET /api/v1/auth/login?return=&login_hint=&idp=` → 302 to the provider; `return` validated as a same-origin relative path | already signed in; return address ignored (unsafe `return`); second step requested; methods follow discovery; discovery unavailable; "Create an account" only when `self_registration` is true | `e2e/auth.spec.ts` (providers, pending, cancel, error, return, discovery), `e2e/interactions.spec.ts` (refused return address), `tests/unit/auth-providers.test.tsx` |
 | `sign-up` | start registration | none (link) | provider choice | `GET /api/v1/auth/login?prompt=create`; same methods as sign-in, offered only when `self_registration` is true. At the identity provider: name and address first, then the verification mail, and the password only after the link is opened | existing account link; registration closed (`?providers=closed`) | `e2e/auth.spec.ts` (create account → verify → choose), `tests/unit/auth-providers.test.tsx` (open, closed, missing flag, copy order) |
 | `verify-email` | resend verification | none (sample) | none | `POST /api/v1/auth/verification/resend` → 202, rate-limited (`rate_limit.exceeded`) | sent, different account | `e2e/auth.spec.ts` |
 | `recover` | start account recovery | none | e-mail | handled at the provider; apps/web links there | recovery started | axe only |
@@ -228,8 +228,10 @@ composer drafts (device state). None of them is built into the integrated build
    client IDs, URLs or realm names. `sso` is listed but always false in Phase 3 (per-domain
    discovery is not built), so company SSO does not appear against the real server; the preview's
    default scenario still shows it. One answer for sign-in and sign-up; registration has its own
-   flag. Sign-up starts at `GET /api/v1/auth/login?prompt=create`. A discovery outage is 503
+   flag. Sign-up starts at `GET /api/v1/auth/login?prompt=create`. A discovery outage is 502
    `dependency.unavailable`, retryable (rare: the endpoint reads local configuration only).
+   **Correction (Session 2):** 502, not 503, as in the registry and conventions §3.6; the 503 codes
+   are `service.unavailable`, `backend.unavailable` and `evidence.store_unavailable`.
 9. **Invitations.** As in the section 3 row: lookup with the token in the body sets a pending
    cookie with a sealed reference; `GET /api/v1/invitations/pending` after sign-in;
    `GET /api/v1/me/invitations` after a reload without the cookie; accept and decline take `{}` or
@@ -237,6 +239,19 @@ composer drafts (device state). None of them is built into the integrated build
    accept and decline; no token in any log; one `rate_limit.exceeded` for valid and invalid
    tokens. Why an invitation is unusable is kept only in the internal audit trail. Accepting
    requires the verified address to match.
+   - Pending cookie: `__Host-af_invitation`, HttpOnly, Secure, SameSite=Lax, Path=/; 60 minutes
+     or until the invitation expires, whichever is sooner; set by lookup whether or not the visitor
+     is signed in. When it runs out, the e-mail link still works.
+   - Lookup and `GET /api/v1/invitations/pending` return `id`, `organization_name`,
+     `inviter_name` (null when that person is gone; the screen says "Someone"), `role`, `email`
+     (the full address) and `expires_at`. No organization ID or slug before acceptance, so the
+     screen links to the organization only from the accept response.
+   - Every 429 carries `Retry-After` in whole seconds.
+   - Wrong account, by token or pending cookie: 403 `auth.forbidden` with
+     `reason: "invitation_account_mismatch"` → the "Different account" state. Unverified address:
+     the same code with `reason: "email_unverified"` → a "verify your address first" state (not
+     drawn in the preview yet; 3D-4). With `{invitation_id}`, someone else's invitation is a plain
+     404 → the generic unusable state.
 10. **Sign-up order.** Name and address, then the verification mail, then the password; sign-up is
     never described as choosing a password on the first screen (done in the preview).
 
@@ -259,7 +274,7 @@ Prepared in the preview (2026-12-22, Daniel's instruction):
   an answer with `?providers=` (email, google, github, social, none, unavailable, closed).
   **Answered (item 8):** SSO is in the list and false in Phase 3; one answer for both, with
   `self_registration` (missing or not `true` → sign-up offers nothing and sign-in drops its
-  link); outage 503 `dependency.unavailable`.
+  link); outage 502 `dependency.unavailable`.
 
 Left for 3D-4: the invitation page posts the token to lookup once and drops it; after sign-in it
 reads `GET /api/v1/invitations/pending` (or `GET /api/v1/me/invitations` after a reload) and
