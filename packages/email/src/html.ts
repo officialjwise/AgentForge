@@ -342,7 +342,7 @@ export function html(d: Document, mark: string): string {
     : "";
   const bar = p.style(
     `height:4px;line-height:4px;font-size:0;border-radius:${radius.card - 1}px ${radius.card - 1}px 0 0`,
-    { "background-color": staff ? role("text") : tone(look.bar, "rule") },
+    { "background-color": tone(look.bar, "rule") },
     ["flat"],
   );
   const card = p.style(

@@ -40,7 +40,7 @@ a.wide{display:block!important}
 .b-warning-fill{background-color:#2e2920!important}
 .r-warning-rule{border-left-color:#f2c063!important}
 .c-warning-fg{color:#f2c063!important}
-.b-text{background-color:#ededf0!important}
+.b-security-rule{background-color:#a99eff!important}
 .b-card{background-color:#111216!important}
 .l-border{border-color:#232427!important}
 .b-canvas{background-color:#08090b!important}
@@ -54,7 +54,7 @@ a.wide{display:block!important}
 [data-ogsc] .b-warning-fill{background-color:#2e2920!important}
 [data-ogsc] .r-warning-rule{border-left-color:#f2c063!important}
 [data-ogsc] .c-warning-fg{color:#f2c063!important}
-[data-ogsc] .b-text{background-color:#ededf0!important}
+[data-ogsc] .b-security-rule{background-color:#a99eff!important}
 [data-ogsc] .b-card{background-color:#111216!important}
 [data-ogsc] .l-border{border-color:#232427!important}
 [data-ogsc] .b-canvas{background-color:#08090b!important}
@@ -66,7 +66,7 @@ a.wide{display:block!important}
 <tr><td align="center" class="outer" style="padding:32px 16px">
 <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="card flat b-card l-border" style="max-width:600px;border-width:1px;border-style:solid;border-radius:12px;background-color:#ffffff;border-color:#eaeae9">
-<tr><td height="4" class="flat b-text" style="height:4px;line-height:4px;font-size:0;border-radius:11px 11px 0 0;background-color:#18171b">&nbsp;</td></tr>
+<tr><td height="4" class="flat b-security-rule" style="height:4px;line-height:4px;font-size:0;border-radius:11px 11px 0 0;background-color:#4532c4">&nbsp;</td></tr>
 <tr><td class="gutter" style="padding-left:32px;padding-right:32px;padding-top:24px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td width="28" valign="middle" style="width:28px;line-height:0;font-size:0"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" style="display:block"><rect width="32" height="32" rx="7" fill="#111216"/><rect x="0.5" y="0.5" width="31" height="31" rx="6.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/><path fill="#ededf0" d="M14.15 7h3.7l6.65 17.5h-3.85L16 12.05 11.35 24.5H7.5z"/><rect x="14.4" y="17.2" width="3.2" height="3.2" rx="0.8" fill="#8f80ff"/></svg></td><td valign="middle" class="c-text" style="padding-left:10px;font-size:16px;line-height:24px;font-weight:600;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;color:#18171b">AgentForge&nbsp;&nbsp;<span class="c-brand-fg b-brand-fill" style="padding:2px 8px;border-radius:6px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:600;color:#5a46db;background-color:#f0eefc">Staff</span></td><td align="right" valign="middle" class="c-textSubtle" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:400;color:#6b6872">${(properties.afEnvironment)!""}</td></tr></table></td></tr>
 <tr><td class="gutter" style="padding-left:32px;padding-right:32px;padding-top:28px"><h1 class="c-text" style="margin:0;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:30px;font-weight:600;color:#18171b">${msg("af.an-authenticator-app-was-removed")}</h1></td></tr>
 <tr><td class="gutter" style="padding-left:32px;padding-right:32px;padding-top:16px"><p class="c-text" style="margin:0;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;font-weight:400;color:#18171b"><#if (user.firstName!"")?matches("[\\p{L}\\p{M}'’ -]{1,40}")>${msg("af.hi", user.firstName)}<#else>${msg("af.hi-2")}</#if></p></td></tr>
@@ -120,7 +120,7 @@ a.wide{display:block!important}
 .b-warning-fill{background-color:#2e2920!important}
 .r-warning-rule{border-left-color:#f2c063!important}
 .c-warning-fg{color:#f2c063!important}
-.b-text{background-color:#ededf0!important}
+.b-security-rule{background-color:#a99eff!important}
 .b-card{background-color:#111216!important}
 .l-border{border-color:#232427!important}
 .b-canvas{background-color:#08090b!important}
@@ -134,7 +134,7 @@ a.wide{display:block!important}
 [data-ogsc] .b-warning-fill{background-color:#2e2920!important}
 [data-ogsc] .r-warning-rule{border-left-color:#f2c063!important}
 [data-ogsc] .c-warning-fg{color:#f2c063!important}
-[data-ogsc] .b-text{background-color:#ededf0!important}
+[data-ogsc] .b-security-rule{background-color:#a99eff!important}
 [data-ogsc] .b-card{background-color:#111216!important}
 [data-ogsc] .l-border{border-color:#232427!important}
 [data-ogsc] .b-canvas{background-color:#08090b!important}
@@ -146,7 +146,7 @@ a.wide{display:block!important}
 <tr><td align="center" class="outer" style="padding:32px 16px">
 <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="card flat b-card l-border" style="max-width:600px;border-width:1px;border-style:solid;border-radius:12px;background-color:#ffffff;border-color:#eaeae9">
-<tr><td height="4" class="flat b-text" style="height:4px;line-height:4px;font-size:0;border-radius:11px 11px 0 0;background-color:#18171b">&nbsp;</td></tr>
+<tr><td height="4" class="flat b-security-rule" style="height:4px;line-height:4px;font-size:0;border-radius:11px 11px 0 0;background-color:#4532c4">&nbsp;</td></tr>
 <tr><td class="gutter" style="padding-left:32px;padding-right:32px;padding-top:24px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td width="28" valign="middle" style="width:28px;line-height:0;font-size:0"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" style="display:block"><rect width="32" height="32" rx="7" fill="#111216"/><rect x="0.5" y="0.5" width="31" height="31" rx="6.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/><path fill="#ededf0" d="M14.15 7h3.7l6.65 17.5h-3.85L16 12.05 11.35 24.5H7.5z"/><rect x="14.4" y="17.2" width="3.2" height="3.2" rx="0.8" fill="#8f80ff"/></svg></td><td valign="middle" class="c-text" style="padding-left:10px;font-size:16px;line-height:24px;font-weight:600;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;color:#18171b">AgentForge&nbsp;&nbsp;<span class="c-brand-fg b-brand-fill" style="padding:2px 8px;border-radius:6px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:600;color:#5a46db;background-color:#f0eefc">Staff</span></td><td align="right" valign="middle" class="c-textSubtle" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:400;color:#6b6872">${(properties.afEnvironment)!""}</td></tr></table></td></tr>
 <tr><td class="gutter" style="padding-left:32px;padding-right:32px;padding-top:28px"><h1 class="c-text" style="margin:0;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:30px;font-weight:600;color:#18171b">${msg("af.a-passkey-was-removed")}</h1></td></tr>
 <tr><td class="gutter" style="padding-left:32px;padding-right:32px;padding-top:16px"><p class="c-text" style="margin:0;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;font-weight:400;color:#18171b"><#if (user.firstName!"")?matches("[\\p{L}\\p{M}'’ -]{1,40}")>${msg("af.hi", user.firstName)}<#else>${msg("af.hi-2")}</#if></p></td></tr>
@@ -200,7 +200,7 @@ a.wide{display:block!important}
 .b-warning-fill{background-color:#2e2920!important}
 .r-warning-rule{border-left-color:#f2c063!important}
 .c-warning-fg{color:#f2c063!important}
-.b-text{background-color:#ededf0!important}
+.b-security-rule{background-color:#a99eff!important}
 .b-card{background-color:#111216!important}
 .l-border{border-color:#232427!important}
 .b-canvas{background-color:#08090b!important}
@@ -214,7 +214,7 @@ a.wide{display:block!important}
 [data-ogsc] .b-warning-fill{background-color:#2e2920!important}
 [data-ogsc] .r-warning-rule{border-left-color:#f2c063!important}
 [data-ogsc] .c-warning-fg{color:#f2c063!important}
-[data-ogsc] .b-text{background-color:#ededf0!important}
+[data-ogsc] .b-security-rule{background-color:#a99eff!important}
 [data-ogsc] .b-card{background-color:#111216!important}
 [data-ogsc] .l-border{border-color:#232427!important}
 [data-ogsc] .b-canvas{background-color:#08090b!important}
@@ -226,7 +226,7 @@ a.wide{display:block!important}
 <tr><td align="center" class="outer" style="padding:32px 16px">
 <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="card flat b-card l-border" style="max-width:600px;border-width:1px;border-style:solid;border-radius:12px;background-color:#ffffff;border-color:#eaeae9">
-<tr><td height="4" class="flat b-text" style="height:4px;line-height:4px;font-size:0;border-radius:11px 11px 0 0;background-color:#18171b">&nbsp;</td></tr>
+<tr><td height="4" class="flat b-security-rule" style="height:4px;line-height:4px;font-size:0;border-radius:11px 11px 0 0;background-color:#4532c4">&nbsp;</td></tr>
 <tr><td class="gutter" style="padding-left:32px;padding-right:32px;padding-top:24px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td width="28" valign="middle" style="width:28px;line-height:0;font-size:0"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" style="display:block"><rect width="32" height="32" rx="7" fill="#111216"/><rect x="0.5" y="0.5" width="31" height="31" rx="6.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/><path fill="#ededf0" d="M14.15 7h3.7l6.65 17.5h-3.85L16 12.05 11.35 24.5H7.5z"/><rect x="14.4" y="17.2" width="3.2" height="3.2" rx="0.8" fill="#8f80ff"/></svg></td><td valign="middle" class="c-text" style="padding-left:10px;font-size:16px;line-height:24px;font-weight:600;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;color:#18171b">AgentForge&nbsp;&nbsp;<span class="c-brand-fg b-brand-fill" style="padding:2px 8px;border-radius:6px;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:600;color:#5a46db;background-color:#f0eefc">Staff</span></td><td align="right" valign="middle" class="c-textSubtle" style="font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12px;line-height:18px;font-weight:400;color:#6b6872">${(properties.afEnvironment)!""}</td></tr></table></td></tr>
 <tr><td class="gutter" style="padding-left:32px;padding-right:32px;padding-top:28px"><h1 class="c-text" style="margin:0;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:24px;line-height:30px;font-weight:600;color:#18171b">${msg("af.a-sign-in-method-was-removed")}</h1></td></tr>
 <tr><td class="gutter" style="padding-left:32px;padding-right:32px;padding-top:16px"><p class="c-text" style="margin:0;font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;line-height:24px;font-weight:400;color:#18171b"><#if (user.firstName!"")?matches("[\\p{L}\\p{M}'’ -]{1,40}")>${msg("af.hi", user.firstName)}<#else>${msg("af.hi-2")}</#if></p></td></tr>

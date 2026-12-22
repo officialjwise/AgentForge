@@ -13,6 +13,7 @@ import {
 import { escape } from "../src/html.ts";
 import { active, document, letter, render, translator } from "../src/render.ts";
 import { reader, samples } from "../src/samples.ts";
+import { tones } from "../src/tokens.ts";
 // The names the web application shows for the same roles.
 import { ORG_ROLE_LABELS } from "../../../apps/web/src/lib/roles.ts";
 
@@ -230,6 +231,15 @@ test("staff messages look different from customer messages", () => {
     render(document("account.welcome", samples["account.welcome"]!)).html,
     />Staff</,
   );
+});
+test("the bar keeps the meaning of the message for staff too", () => {
+  const bar = (key: string) =>
+    /<td height="4"[^>]*background-color:(#\w{6})/.exec(
+      render(document(key, samples[key]!, reader)).html,
+    )![1];
+  assert.equal(bar("approval.requested"), tones.light.pending.rule);
+  assert.equal(bar("staff.role_changed"), tones.light.security.rule);
+  assert.equal(bar("staff.invitation"), tones.light.brand.rule);
 });
 test("only messages that something sends count as active", () => {
   assert.ok(active.has("organization.invitation"));
