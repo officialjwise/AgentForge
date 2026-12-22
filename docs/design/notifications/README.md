@@ -82,8 +82,8 @@ to a tone and a label.
 - **Unread** is a dot and screen-reader text, never colour alone; the Inbox button's label counts
   unread updates. "Mark all as read" is a plain text button. In the preview, read state lives in
   memory and items under a day old start unread.
-- **Preferences.** Settings → Notifications → By category: organization, agent runs, code
-  review and tests, deployments, security findings and cases, billing and usage; each is "Email and
+- **Preferences.** Settings → Notifications → By category: Organization and members, Agent
+  runs, Code, tests and reviews, Deployments, Security findings and cases, Billing and usage; each is "Email and
   in app", "In app only" or "Off". The billing category is shown and found by search only for
   people who can open Billing. A locked "Always sent" row states what can't be turned off.
 - **Links** open organization routes only; no token, fragment or query ever reaches the inbox.
