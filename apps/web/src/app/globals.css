@@ -4249,6 +4249,10 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   .provider-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* Only one social provider available: it takes the full width. */
+  .provider-grid[data-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .provider-btn {
   display: inline-flex;

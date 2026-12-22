@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Alert, Badge, Button, TextField } from "@agentforge/ui/react";
+import { signInOptions } from "@/lib/auth-providers";
 import { takeInvitationToken } from "@/lib/invitation-link";
 import { slugify } from "@/lib/project-form";
 import { ROLE_LABELS } from "@/preview/capabilities";
-import { IDENTITY_PROVIDERS, type IdentityProviderDef } from "@/preview/identity-providers";
+import { IDENTITY_PROVIDERS, providerScenario, type IdentityProviderDef } from "@/preview/identity-providers";
 import { RESERVED_SLUGS } from "@/preview/routes";
 import { usePreviewState, useStore } from "@/preview/store";
 import { Standalone } from "@/components/workspace/gates";
@@ -152,24 +153,63 @@ function HandoffPanel({ handoff, action, providerText, approveLabel, extra }: { 
   return null;
 }
 
+/** E-mail and password are entered at AgentForge's identity provider, which the hand-off names. */
+const EMAIL_HANDOFF = "AgentForge sign-in";
+
 function ProviderChoices({ verb, handoff }: { verb: string; handoff: HandoffState }) {
+  // The server decides which methods exist (src/lib/auth-providers.ts); the preview picks a
+  // synthetic answer with ?providers=.
+  const search = useSearchParams();
+  const options = signInOptions(providerScenario(search.get("providers")));
+  const [retried, setRetried] = useState(0);
   const pick = (p: IdentityProviderDef) => handoff.start(p.label);
+  if (options.none) {
+    return (
+      <div className="provider-choices">
+        {options.none === "discovery-unavailable" ? (
+          <Alert
+            tone="warning"
+            title="Sign-in options can’t be loaded"
+            actions={<Button variant="secondary" size="sm" onClick={() => setRetried((n) => n + 1)}>Try again</Button>}
+          >
+            Nothing was sent. Try again in a moment.{retried ? " The preview is still simulating the outage." : ""}
+          </Alert>
+        ) : (
+          <Alert tone="warning" title="No sign-in method is available">Contact your administrator or AgentForge support.</Alert>
+        )}
+      </div>
+    );
+  }
+  const social = IDENTITY_PROVIDERS.filter((p) => options.social.includes(p.id));
   return (
     <div className="provider-choices">
-      <div className="provider-grid" role="group" aria-label={`${verb} with a provider`}>
-        {IDENTITY_PROVIDERS.map((p) => (
-          <button key={p.id} type="button" className="provider-btn" data-provider={p.id} autoFocus={handoff.provider === p.label} onClick={() => pick(p)}>
-            <ProviderMark provider={p} />
-            <span>{verb} with {p.label}</span>
-          </button>
-        ))}
-      </div>
-      <div className="auth-divider" role="separator"><span>or</span></div>
-      <button type="button" className="provider-btn provider-sso" autoFocus={handoff.provider === "company SSO"} onClick={() => handoff.start("company SSO")}>
-        <Building2 size={16} aria-hidden="true" />
-        <span>{verb} with company SSO</span>
-      </button>
-      <p className="auth-note">None of these providers is connected in the preview. Each button walks through a sample hand-off and collects nothing.</p>
+      {social.length ? (
+        <div className="provider-grid" data-count={social.length} role="group" aria-label={`${verb} with a provider`}>
+          {social.map((p) => (
+            <button key={p.id} type="button" className="provider-btn" data-provider={p.id} autoFocus={handoff.provider === p.label} onClick={() => pick(p)}>
+              <ProviderMark provider={p} />
+              <span>{verb} with {p.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {options.divider ? <div className="auth-divider" role="separator"><span>or</span></div> : null}
+      {options.password ? (
+        <button type="button" className="provider-btn provider-sso" autoFocus={handoff.provider === EMAIL_HANDOFF} onClick={() => handoff.start(EMAIL_HANDOFF)}>
+          <Mail size={16} aria-hidden="true" />
+          <span>{verb} with email</span>
+        </button>
+      ) : null}
+      {options.sso ? (
+        <button type="button" className="provider-btn provider-sso" autoFocus={handoff.provider === "company SSO"} onClick={() => handoff.start("company SSO")}>
+          <Building2 size={16} aria-hidden="true" />
+          <span>{verb} with company SSO</span>
+        </button>
+      ) : null}
+      <p className="auth-note">
+        None of these providers is connected in the preview. Each button walks through a sample hand-off and collects nothing.
+        {options.password ? " With email, the password is entered at AgentForge’s identity provider, never on this page." : ""}
+      </p>
     </div>
   );
 }
