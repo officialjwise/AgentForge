@@ -20,3 +20,16 @@ Fill in a row after each attempt. Enter no address, name or credential.
 |---|---|---|---|---|---|
 | | Google | | | | |
 | | GitHub | | | | |
+
+## Event subjects
+
+[ADR-0027](../../adr/ADR-0027-control-plane-http.md) put the tenant into the subject of every event and asked for a measurement before a second kind of event is added. This is it, from 2026-12-22 on an Apple M2 with NATS 2.12.15 in a container with 256 MiB. Each subject got one message of about 700 bytes.
+
+| Subjects | Messages | Publish p95 | New consumer for one tenant, p95 | Memory after a restart | Restart |
+|---|---|---|---|---|---|
+| 10,000 (500 tenants, 20 kinds) | 10,400 | 0.44 ms | 4.4 ms | 20 MiB | 0.5 s |
+| 50,000 (2,500 tenants) | 50,400 | 1.07 ms | 2.4 ms | 35 MiB | 0.6 s |
+| 200,000 (10,000 tenants) | 200,400 | 0.42 ms | 2.9 ms | 98 MiB | 2.2 s |
+| 20, without the tenant | 200,400 | 0.36 ms | not applicable | 45 MiB | 0.7 s |
+
+A subject costs about 280 bytes of memory in the server. Publishing does not get slower. In return, a consumer can ask for one tenant's events. The proposal is therefore to keep the layout. With 14 days in the stream, a million different subjects would need roughly 300 MB, which is the point to look at it again.

@@ -1,6 +1,6 @@
 # AgentForge documentation index
 
-**Last updated:** 2026-12-22 (setup guides and Phase 3B evidence)
+**Last updated:** 2026-12-22 (customer API, identity, setup and restore guides)
 
 This is the index of the private engineering documentation. It is not customer-facing. Reviewed customer-facing content lives only in [public/](public/README.md), and public documentation is an approved projection of that folder ([ADR-0012](adr/ADR-0012-public-documentation-boundary.md)).
 
@@ -48,8 +48,11 @@ The engineering constitution, [CLAUDE.md](../CLAUDE.md), is the authoritative so
 | [architecture/overview.md](architecture/overview.md) | C4-style context and container views, planes, lifecycle flow, execution contract and evidence flow | Initial |
 | [architecture/trust-domains.md](architecture/trust-domains.md) | Production, execution, development and evidence trust domains; identities; boundary crossings; residual risks | Initial |
 | [architecture/module-map.md](architecture/module-map.md) | Every module and logical sub-module with language, planned path, phase, status and owning prompt | Living |
+| [architecture/identity-federation.md](architecture/identity-federation.md) | Signing in through Google, GitHub and, later, a company's own provider | Living |
 
 ## Architecture decision records
+
+The [index](adr/README.md) lists every record with its status. The table below stops at the first twelve.
 
 | Document | Description | Status |
 |---|---|---|
@@ -72,6 +75,8 @@ The engineering constitution, [CLAUDE.md](../CLAUDE.md), is the authoritative so
 | Document | Description | Status |
 |---|---|---|
 | [api/conventions.md](api/conventions.md) | REST, error, event schema and versioning conventions | Initial |
+| [api/customer-api.md](api/customer-api.md) | Guide to the customer API for whoever builds a client | Living |
+| [services/api-gateway/README.md](../services/api-gateway/README.md) | How the backend is built, and how to add an operation | Living |
 | [security/threat-model.md](security/threat-model.md) | Threat model: assets, actors, trust boundaries, threats and mitigations | Initial (extended each phase) |
 
 ## Setup
@@ -90,6 +95,7 @@ The engineering constitution, [CLAUDE.md](../CLAUDE.md), is the authoritative so
 
 | Document | Description | Status |
 |---|---|---|
+| [operations/control-plane-restore.md](operations/control-plane-restore.md) | Saving and restoring the database of the customer API, what a restore brings back, and what is tested | Living |
 | [operations/linux-validation.md](operations/linux-validation.md) | Local Linux lab baseline, binding SSH workflow, planned verification script, BTF rules, privilege minimization, evidence reporting, reference smoke tests, cleanup and production-host protection | Living |
 | [operations/environment-matrix.md](operations/environment-matrix.md) | Environments against capabilities (build, compile, eBPF attach, privileged tests, deployments, secrets) with evidence labels | Living |
 

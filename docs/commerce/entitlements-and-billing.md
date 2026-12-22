@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft planning document. Nothing in this document is implemented. |
-| Date | 2026-12-06; amended 2026-12-08 (planning amendment DEC-PAM-01 to DEC-PAM-36: section 6.4 and CD-10 to CD-14) |
+| Status | Draft planning document. Phase 3B built the entitlement check that section 3.3 describes. Nothing else in this document is implemented. |
+| Date | 2026-12-06; amended 2026-12-22 (section 3.3); amended 2026-12-08 (planning amendment DEC-PAM-01 to DEC-PAM-36: section 6.4 and CD-10 to CD-14) |
 | Owner | Daniel Amoako Kodua (product owner); legal and tax review required before launch |
 | Implementation phases | Phase 3B (entitlement seam and billing roles), Phase 10A (usage telemetry), Phase 9C-1 (pre-commercial entitlements, admission and reservations for managed execution), Phase 9C-5 (provider cost ledger), Phase 14C (commerce, portal, entitlements), Phase 14E (end-to-end launch readiness) |
 | Decision record | [ADR-0010](../adr/ADR-0010-commerce-entitlements-and-billing-boundary.md) |
@@ -118,6 +118,16 @@ entitlements(org) = features(plan_version)
 - The result is an `ENTITLEMENT_SNAPSHOT` with a monotonically increasing `revision`. Services cache snapshots for a short bounded time and invalidate on the `entitlements.changed.v1` event.
 - Every protected operation checks: authenticated principal, tenant membership, RBAC permission, entitlement for the feature, and quota or spend availability. Failing checks return typed errors such as `entitlement.missing`, `quota.exceeded` or `spend_limit.reached`.
 - Entitlement checks for clients go through the API; the IDE and CLI receive short-lived tokens whose claims are hints for display only and are re-checked server-side.
+
+### 3.3 What Phase 3B built
+
+The API asks one interface, `EntitlementProvider` in `services/api-gateway/src/entitlements/provider.ts`, what an organization may use. Phase 14C adds a provider behind it that is fed by verified billing events. The rest of the API does not change then.
+
+- Until then there is one provider for development. It gives every new organization the plan `dev_unpriced`: all features, 25 seats, no quotas. This is not an offer, a plan or a price.
+- The API asks before it creates a project, a service identity or a case, before it sends an invitation and before somebody joins. It answers `entitlement.required` when the plan lacks a feature and `entitlement.limit_reached` when the number is used up.
+- `GET /api/v1/orgs/{org_id}/entitlements` shows the plan's code, its features and what is in use. No endpoint can change a plan. The database role of the API can write the first row of a new organization and change none.
+
+Not built: plans, subscriptions, overrides, snapshots, metering, spending limits and billing events.
 
 ## 4. Subscription state machine
 
@@ -262,6 +272,7 @@ Nothing in this section is implemented. It records what the amendment requires o
 - Seat quantity comes from the verified subscription. Assigned seats can never exceed it.
 - Invites create pending memberships; accepting an invite assigns a seat only if one is free.
 - Removing a user releases the seat and revokes access on the next authorization check; the user's authored work remains in the organization.
+- Built in Phase 3B: an open invitation counts as a seat when another one is sent. When somebody accepts, only the members count.
 - Seat increases take effect after verified provider confirmation; seat decreases take effect at the period end or immediately, by owner decision on proration policy.
 
 ## 8. Grace periods and failed-payment recovery
@@ -280,6 +291,8 @@ Nothing in this section is implemented. It records what the amendment requires o
 | Billing viewer | View subscription, invoices, usage and limits | Change anything |
 | Engineering roles (admin, member, reviewer and others) | Use entitled features under RBAC | View payment details or change billing |
 | J-Wise support (internal admin surface) | View subscription state and reconciliation reports for a ticket, with time-bound, audited access | Change prices, see card data, impersonate without recorded consent |
+
+Of these roles, `org_owner` and `billing_admin` exist (Phase 3B). Both can read the plan and what is in use, and so can `org_admin`. There is no billing viewer yet.
 
 All billing actions produce audit records with actor, organization, action, before and after state, and correlation ID.
 
