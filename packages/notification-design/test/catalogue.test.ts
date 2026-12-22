@@ -17,10 +17,16 @@ const required = (t: Entry) => t.variables.filter((v) => v.required).map((v) => 
 const declared = (t: Entry) => t.variables.map((v) => v.name);
 const action = (t: Entry) => t.design.primary_action as Action | null;
 
-/** Forge Web's real routes, read from its route table so a renamed page fails here. */
+/**
+ * Forge Web's real routes, read from its route table so a renamed page fails here. A route's
+ * `pattern` may sit on the object's first line or on a line of its own (Prettier decides), so the
+ * match takes either form; the count check below catches a parser that stops finding them.
+ */
 const webSrc = new URL("../../../apps/web/src/preview/", import.meta.url);
 const orgPatterns = [
-  ...readFileSync(new URL("routes.ts", webSrc), "utf8").matchAll(/\{ pattern: "([^"]*)"/g),
+  ...readFileSync(new URL("routes.ts", webSrc), "utf8").matchAll(
+    /^\s*(?:\{ )?pattern: "([^"]*)"/gm,
+  ),
 ].map((m) => m[1]!);
 const authSteps = [
   ...readFileSync(new URL("auth-steps.ts", webSrc), "utf8").matchAll(/^\s+"([a-z-]+)",?$/gm),
@@ -48,6 +54,9 @@ describe("notification catalogue v1 (registry shape)", () => {
     expect(orgPatterns).toEqual(
       expect.arrayContaining(["", "members", "tasks/:task", "billing/invoices"]),
     );
+    // One pattern per route object: a parser that misses a reformatted entry fails here.
+    const routeObjects = readFileSync(new URL("routes.ts", webSrc), "utf8").match(/\bscreen: "/g);
+    expect(orgPatterns).toHaveLength(routeObjects?.length ?? -1);
     expect(authSteps).toEqual(
       expect.arrayContaining(["sign-in", "invitation", "recover", "select-organization"]),
     );
