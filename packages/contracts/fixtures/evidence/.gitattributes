@@ -1,0 +1,3 @@
+# Golden vectors are byte-exact (native/evidence-integrity/tools/evidence_vectors.cpp writes them):
+# no line-ending conversion, no diff text normalization.
+* -text

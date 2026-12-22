@@ -1,0 +1,118 @@
+{
+  "description": "the manifest between the first and the last is missing",
+  "expected_report": {
+    "inputs": {
+      "mode": "historical",
+      "verification_time_utc": null
+    },
+    "items": [
+      {
+        "check": "epoch_link",
+        "detail": "",
+        "reason": "first_epoch_declared",
+        "status": "verified",
+        "subject": "manifest:sha256:b9c094e58d421e56e1fac8788612b087cf9091efddbe1f86d80270074a2b64ba"
+      },
+      {
+        "check": "manifest_chain",
+        "detail": "first manifest of the epoch",
+        "reason": "link_verified",
+        "status": "verified",
+        "subject": "manifest:sha256:b9c094e58d421e56e1fac8788612b087cf9091efddbe1f86d80270074a2b64ba"
+      },
+      {
+        "check": "manifest_chain",
+        "detail": "sequences 4 to 5 absent; a manifest between these is not among those supplied",
+        "reason": "sequence_gap_undeclared",
+        "status": "unverifiable",
+        "subject": "manifest:sha256:c23679021304d4ed04277f17dfa5082285b5689bede3e81e5606ef34de5641a8"
+      }
+    ],
+    "policy": {
+      "allow_non_independent_anchors": false,
+      "allow_test_keys": true,
+      "allow_warnings": false,
+      "policy_version": "1",
+      "unknown_key_outcome": "failed"
+    },
+    "profile": "agentforge-jcs-1",
+    "report_version": "1",
+    "summary": {
+      "failed": 0,
+      "unverifiable": 1,
+      "verified": 2,
+      "warning": 0
+    },
+    "verdict": "incomplete"
+  },
+  "manifests": [
+    {
+      "manifest": {
+        "alg": "ed25519",
+        "batch_id": "bat_01jg000000e008000000000035",
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "collector_binary_digest": null,
+        "collector_id": "golden-source",
+        "collector_version": "0.0.0-synthetic",
+        "config_version": "test-config-1",
+        "created_monotonic_ns": "1000000101",
+        "created_utc_claimed": "2026-01-01T00:00:02Z",
+        "first_predecessor_hash": null,
+        "first_sequence": "1",
+        "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+        "last_record_hash": "sha256:d64616ca6f82630ee448c0c80afd885c8c53b4330e6ee8b0d33d5a93b817c37e",
+        "last_sequence": "3",
+        "loss_marker_count": 0,
+        "manifest_version": "1",
+        "merkle_root": "sha256:34b508fe2cc6d9267d01d824fd22087cffe48ba7aad0dd8a9c78757eb1f14492",
+        "prev_manifest_hash": null,
+        "previous_epoch": null,
+        "previous_epoch_reason": "first_epoch_of_source",
+        "record_count": 3,
+        "source_id": "golden-source",
+        "source_type": "synthetic_fixture",
+        "stream_epoch": "1"
+      },
+      "signature": {
+        "alg": "ed25519",
+        "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+        "value": "qriybkTBFVdOy3DuEK0oXIYAQ4w1Nm9fml9vcZbzAN5t59MRlu8MaSlUWLiHR-0f_SLCnHxLSu5JphEgvr7bCQ"
+      }
+    },
+    {
+      "manifest": {
+        "alg": "ed25519",
+        "batch_id": "bat_01jg000000e00800000000003a",
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "collector_binary_digest": null,
+        "collector_id": "golden-source",
+        "collector_version": "0.0.0-synthetic",
+        "config_version": "test-config-1",
+        "created_monotonic_ns": "1000000106",
+        "created_utc_claimed": "2026-01-01T00:00:02Z",
+        "first_predecessor_hash": "sha256:79e04cd76a05d2ce73f03b3dc03a3c982e60a3e04b67b393733294ca15a436db",
+        "first_sequence": "6",
+        "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+        "last_record_hash": "sha256:0cebe3eed378081100e1a2a4fbbfeabcfb73e0ba3e56b52e1434bc103d8029a9",
+        "last_sequence": "6",
+        "loss_marker_count": 0,
+        "manifest_version": "1",
+        "merkle_root": "sha256:125aabd0a7aae2c6e177521aa237072d06c7e8791a2d8b52662f8c7e1600380c",
+        "prev_manifest_hash": "sha256:25cdcb6209f0eab17e3b73b58eebeaa01fbf6b15aae82e726da7d580d0b013e9",
+        "previous_epoch": null,
+        "previous_epoch_reason": null,
+        "record_count": 1,
+        "source_id": "golden-source",
+        "source_type": "synthetic_fixture",
+        "stream_epoch": "1"
+      },
+      "signature": {
+        "alg": "ed25519",
+        "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+        "value": "xMrXMO8fZKe8WXfIFiHQLkBcXh2kpRYw6FNW3OJrBpQ1NXiyH-LdJdZeEORtlZy-84lDhXGmRPs67Mu_3YrSBg"
+      }
+    }
+  ],
+  "records": [],
+  "vector_version": "1"
+}

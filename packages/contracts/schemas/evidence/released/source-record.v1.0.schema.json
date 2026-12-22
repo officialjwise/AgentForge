@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:source-record:v1",
+  "title": "AgentForge evidence source record v1 (draft)",
+  "description": "What a source hashes and signs for one event: its stream position, a per-record random salt, the link to the previous record of the stream, the event type and the redacted event. content_hash = H(agentforge/evidence/v1/source-record, canonical form under profile agentforge-jcs-1) (ADR-0024). The salt keeps two records with identical events from having the same hash, so an exported hash does not reveal guessable content. Readers also enforce: decimal strings at most 18446744073709551615; the canonicalization profile's limits; event valid against the schema the event type registry (event-types.json) names for event_type.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. The record carries no tenant: the tenant comes only from the authenticated enrollment (FR-EVD-002).",
+  "type": "object",
+  "required": ["record_version", "ordering", "salt", "predecessor_hash", "event_type", "event"],
+  "additionalProperties": false,
+  "properties": {
+    "record_version": {
+      "description": "Source record format version. A change in meaning is a new version; old records stay verifiable under their own version.",
+      "const": "1"
+    },
+    "ordering": {
+      "type": "object",
+      "required": ["source_id", "stream_epoch", "source_sequence", "boot_id"],
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "description": "Stable ID of the stream's producer.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "description": "Stream epoch; a restarted stream has a new epoch. A stream that ended uncleanly has an unknown tail.",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "source_sequence": {
+          "description": "Position in the stream (source_id, stream_epoch), from 1.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "boot_id": {
+          "description": "Kernel boot identifier in canonical lowercase UUID text form, or null when the source has none.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      }
+    },
+    "salt": {
+      "description": "16 random bytes as 32 lowercase hex digits, from the injected random source.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "predecessor_hash": {
+      "description": "content_hash of the previous record of the stream; null only for the first record of an epoch.",
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "event_type": {
+      "description": "Dotted snake_case with at least two parts, at most 128 characters, for example sensor.process.",
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_]{0,63})+$"
+    },
+    "event": {
+      "description": "The redacted, normalized event. No member named tenant_id or tenant at any depth (FR-EVD-002).",
+      "type": "object",
+      "$ref": "#/$defs/no_tenant"
+    }
+  },
+  "$defs": {
+    "no_tenant": {
+      "description": "Any JSON value with no object member named tenant_id or tenant at any depth.",
+      "anyOf": [
+        { "type": ["string", "number", "boolean", "null"] },
+        { "type": "array", "items": { "$ref": "#/$defs/no_tenant" } },
+        {
+          "type": "object",
+          "propertyNames": { "not": { "enum": ["tenant_id", "tenant"] } },
+          "additionalProperties": { "$ref": "#/$defs/no_tenant" }
+        }
+      ]
+    }
+  }
+}

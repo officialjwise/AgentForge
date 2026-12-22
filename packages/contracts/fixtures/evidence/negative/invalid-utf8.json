@@ -1,0 +1,6 @@
+{
+  "description": "a lone continuation byte",
+  "expected_error": "json_invalid_utf8",
+  "input_base64url": "WyKAIl0",
+  "vector_version": "1"
+}

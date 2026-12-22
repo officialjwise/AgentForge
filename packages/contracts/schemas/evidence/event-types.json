@@ -1,0 +1,22 @@
+{
+  "registry_version": "1",
+  "description": "Open registry of evidence event types: for each envelope event_type, the schema that validates the envelope's metadata (the source record's event). Adding an event type, or a later minor version of a named schema, is an additive change to this file: it needs no change to a frozen envelope schema or to earlier fixtures (DEC-1C-27). An event_type not listed here is not rejected by the envelope schema; a reader reports its metadata as unvalidated rather than valid.",
+  "event_types": {
+    "sensor.file": {
+      "metadata_schema": "urn:agentforge:contracts:sensor:file-event:v1",
+      "schema_file": "../sensor/file-event.v1.schema.json"
+    },
+    "sensor.lifecycle": {
+      "metadata_schema": "urn:agentforge:contracts:sensor:lifecycle-event:v1",
+      "schema_file": "../sensor/lifecycle-event.v1.schema.json"
+    },
+    "sensor.network": {
+      "metadata_schema": "urn:agentforge:contracts:sensor:network-event:v1",
+      "schema_file": "../sensor/network-event.v1.schema.json"
+    },
+    "sensor.process": {
+      "metadata_schema": "urn:agentforge:contracts:sensor:process-event:v1",
+      "schema_file": "../sensor/process-event.v1.schema.json"
+    }
+  }
+}
