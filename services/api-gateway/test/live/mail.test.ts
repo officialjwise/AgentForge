@@ -23,7 +23,7 @@ test("an invitation by email", async (t) => {
   const letters: (email: string) => Promise<Received[]> = (await import(people)).letters;
   const f = await setup();
   t.after(f.close);
-  const { server, sender } = delivery(process.env)!;
+  const { server, sender } = delivery({ ...process.env, MAIL_DELIVERY: "smtp" })!;
   const vault = new Vault(cfg.mailSecrets);
   const courier = new Courier(f.relayDb, vault, new Smtp(server), sender, quiet);
   // Other tests leave messages in the queue. The ones to this address go first.

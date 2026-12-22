@@ -13,6 +13,7 @@ import { Browser } from "../integration/browser";
 import { cfg, id, setup, type Setup } from "../integration/setup";
 import { Clock } from "../issuer";
 import { pair, token } from "../program";
+import { bridge } from "./bridge";
 const tool = (name: string) =>
   import(pathToFileURL(resolve("../../infrastructure/identity/test", name)).href) as Promise<any>;
 const LOGIN = "/api/v1/auth/login",
@@ -25,7 +26,9 @@ test("the gateway with Keycloak", async (t) => {
   const people = await tool("people.mjs");
   const clock = new Clock();
   const f: Setup = await setup({ clock });
+  const unbridge = await bridge(cfg.port);
   t.after(async () => {
+    unbridge();
     await people.remove();
     await f.close();
   });

@@ -12,7 +12,7 @@ import { Courier } from "../../src/mail/courier";
 import { Mailer } from "../../src/mail/queue";
 import { tidy } from "../../src/outbox/housekeeping";
 import { cfg, id, quiet, setup, sink, type Person } from "./setup";
-const { sender } = delivery(process.env)!;
+const { sender } = delivery({ ...process.env, MAIL_DELIVERY: "smtp" })!;
 const vault = new Vault(cfg.mailSecrets),
   mailer = new Mailer(vault, id.webOrigin);
 const values = { sessions: 2, time: "2026-12-22T14:05:00.000Z" };

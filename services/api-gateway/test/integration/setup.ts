@@ -344,7 +344,7 @@ export async function setup(options: Options = {}) {
   async function close() {
     await app.close();
     try {
-      await indexed([db, relayDb]);
+      await indexed(root);
     } finally {
       await Promise.all([
         db.end(),
