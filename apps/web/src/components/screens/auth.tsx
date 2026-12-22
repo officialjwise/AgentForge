@@ -398,25 +398,21 @@ function InvitationScreen({ token }: { token: string }) {
   const already = inv ? data.memberships.some((m) => m.orgId === inv.orgId && m.userId === data.currentUserId) : false;
   const inviter = inv ? data.users.find((u) => u.id === inv.invitedBy) : undefined;
 
-  if (!inv || !org) {
+  // One state for every link that can't be used (unknown, mistyped, expired, withdrawn or already
+  // used): public redemption returns 404 without saying whether the invitation exists
+  // (DEC-1D-160 (4)), so the screen names no organization and gives no reason.
+  if (!inv || !org || inv.status !== "pending") {
     return (
       <>
-        <Heading icon={<Mail size={18} />} title="This invitation link isn’t valid">
-          It may be mistyped, or it was replaced by a newer invitation. Ask the person who invited you to send it again.
-        </Heading>
-        <div className="auth-actions"><Link className="af-btn" data-variant="secondary" href="/auth/sign-in">Sign in</Link></div>
-      </>
-    );
-  }
-  if (inv.status !== "pending") {
-    const title = inv.status === "accepted" ? `You already joined ${org.name}` : inv.status === "expired" ? "This invitation expired" : "This invitation was withdrawn";
-    return (
-      <>
-        <Heading icon={<Mail size={18} />} title={title}>
-          {inv.status === "accepted" ? "Open the organization from your list." : "Ask the organization to invite you again."}
+        <Heading icon={<Mail size={18} />} title="This invitation can’t be used">
+          The link may be mistyped, expired, withdrawn or already used. Ask the person who invited you to send a new one.
         </Heading>
         <div className="auth-actions">
-          {inv.status === "accepted" ? <Link className="af-btn" data-variant="primary" href={`/${org.slug}`}>Open {org.name}</Link> : <Link className="af-btn" data-variant="secondary" href="/auth/select-organization">Your organizations</Link>}
+          {session.signedIn ? (
+            <Link className="af-btn" data-variant="secondary" href="/auth/select-organization">Your organizations</Link>
+          ) : (
+            <Link className="af-btn" data-variant="secondary" href="/auth/sign-in">Sign in</Link>
+          )}
         </div>
       </>
     );

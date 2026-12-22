@@ -59,7 +59,7 @@ export const teams: Team[] = [
 export const invitations: Invitation[] = [
   { id: "inv-1", orgId: "org-northwind", email: "lena.fischer@example.test", role: "member", invitedBy: "u-kwame", sentAt: ago(3 * D), expiresAt: inDays(4), status: "pending", resentCount: 0 },
   { id: "inv-2", orgId: "org-northwind", email: "samir@example.test", role: "admin", invitedBy: "u-ada", sentAt: ago(1 * D), expiresAt: inDays(6), status: "pending", resentCount: 1 },
-  { id: "inv-3", orgId: "org-northwind", email: "old.contractor@example.test", role: "member", invitedBy: "u-kwame", sentAt: ago(30 * D), expiresAt: ago(23 * D), status: "expired", resentCount: 0 },
+  { id: "inv-3", orgId: "org-northwind", email: "old.contractor@example.test", role: "member", invitedBy: "u-kwame", sentAt: ago(30 * D), expiresAt: ago(23 * D), status: "expired", token: "expired-sample", resentCount: 0 },
   { id: "inv-4", orgId: "org-harbor", email: "nadia@example.test", role: "member", invitedBy: "u-mei", sentAt: ago(2 * D), expiresAt: inDays(5), status: "pending", resentCount: 0 },
   // Addressed to the preview user: accepting it adds Orbit Freight to their organizations.
   { id: "inv-orbit", orgId: "org-orbit", email: "ada@example.test", role: "member", invitedBy: "u-ravi", sentAt: ago(6 * H), expiresAt: inDays(7), status: "pending", token: "orbit-sample", resentCount: 0 },
