@@ -7,6 +7,7 @@ export interface Schema {
   readonly [key: string]: unknown;
 }
 type Text = { readonly type: "string" };
+type Plain = { string: string; integer: number };
 type Flatten<T> = { [K in keyof T]: T[K] };
 export type Infer<S> = S extends { readonly anyOf: readonly [infer A, { readonly type: "null" }] }
   ? Infer<A> | null
@@ -31,7 +32,9 @@ export type Infer<S> = S extends { readonly anyOf: readonly [infer A, { readonly
                       [K in keyof P as K extends R ? never : K]?: Infer<P[K]>;
                     }
                   >
-                : unknown;
+                : S extends { readonly type: readonly (infer N extends keyof Plain)[] }
+                  ? Plain[N]
+                  : unknown;
 // Everything that can be seen is data, never markup. A leading blank is refused.
 const printable = "^(?!.*[" + unseen + "])\\S.*$";
 export const text = (maxLength: number, minLength = 1) =>
@@ -107,6 +110,8 @@ export function record<
     readonly properties: P;
   };
 }
+// Someone who did something. The name is null when the account has none.
+export const person = record({ user_id: id("usr"), name: nullable(text(200)) });
 const names = new Map<object, string>();
 export function named<S extends Schema>(name: string, schema: S): S {
   if ([...names.values()].includes(name)) throw Error("Duplicate schema name " + name);

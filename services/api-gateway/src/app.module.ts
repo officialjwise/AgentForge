@@ -24,6 +24,12 @@ import { customers } from "./identity/realm";
 import { Registrar } from "./identity/registrar";
 import { Mailer } from "./mail/queue";
 import { Broker } from "./messaging/nats";
+import { AuditController } from "./modules/audit/audit.controller";
+import { Audit } from "./modules/audit/audit.service";
+import { auditOperations } from "./modules/audit/operations";
+import { EntitlementsController } from "./modules/entitlements/entitlements.controller";
+import { Entitlements } from "./modules/entitlements/entitlements.service";
+import { entitlementOperations } from "./modules/entitlements/operations";
 import { Accounts } from "./modules/identity/accounts";
 import { MeController } from "./modules/identity/me.controller";
 import { Me } from "./modules/identity/me.service";
@@ -33,6 +39,9 @@ import { SignIn } from "./modules/identity/signin.service";
 import { serviceIdentityOperations } from "./modules/service-identity/operations";
 import { ServiceIdentitiesController } from "./modules/service-identity/service-identities.controller";
 import { ServiceIdentities } from "./modules/service-identity/service-identities.service";
+import { settingOperations } from "./modules/settings/operations";
+import { SettingsController } from "./modules/settings/settings.controller";
+import { Settings } from "./modules/settings/settings.service";
 import { InvitationsController } from "./modules/tenancy/invitations.controller";
 import { Invitations } from "./modules/tenancy/invitations.service";
 import { MembersController } from "./modules/tenancy/members.controller";
@@ -53,6 +62,9 @@ export const operations = check([
   ...identityOperations,
   ...tenancyOperations,
   ...serviceIdentityOperations,
+  ...settingOperations,
+  ...entitlementOperations,
+  ...auditOperations,
 ]);
 @Module({})
 class AppModule {}
@@ -154,6 +166,9 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
         InvitationsController,
         ProjectsController,
         ServiceIdentitiesController,
+        SettingsController,
+        EntitlementsController,
+        AuditController,
       ],
       providers: [
         provide(Readiness, checks),
@@ -175,6 +190,9 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
             id.issuer,
           ),
         ),
+        provide(Settings, new Settings(access)),
+        provide(Entitlements, new Entitlements(access, entitlements)),
+        provide(Audit, new Audit(access, log)),
       ],
     },
     adapter,

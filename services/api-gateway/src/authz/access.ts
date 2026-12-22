@@ -104,6 +104,8 @@ export class Scope {
     readonly tx: PoolClient,
     readonly call: Call,
     readonly organization: Organization,
+    // What this request needs permission for.
+    readonly action: string,
   ) {}
   get tenant() {
     return this.organization.tenant_id;
@@ -225,6 +227,8 @@ export class Access {
     call: Call<O>,
     fn: (s: Scope) => Promise<T | Reply<T>>,
     load?: Loader,
+    // Only for an operation that covers more than one permission: the one this request needs.
+    action = call.op.action!,
   ): Promise<Reply<T>> {
     const request = call as unknown as Call;
     let after: Scope["after"] = [];
@@ -236,7 +240,7 @@ export class Access {
       // A conflict with another transaction starts the work again from nothing.
       await takeBack();
       const params = request.params as Record<string, string>;
-      const found = await this.enter(tx, request, internal("org", params.org_id ?? ""));
+      const found = await this.enter(tx, request, internal("org", params.org_id ?? ""), action);
       if (!found) return { problem: new Problem("resource.not_found") };
       const { s, facts } = found;
       after = s.after;
@@ -245,10 +249,9 @@ export class Access {
       if (decision instanceof Problem) return { problem: decision };
       const reply = await this.repeatable(tx, request, s.tenant, async () => {
         const result = await fn(s);
-        const rule = matrix.actions[request.op.action!]!;
         // An operation that must leave a trace leaves one even if its handler forgot.
-        if (rule.record === "always" && !s.written)
-          await s.audit(request.op.action!, "operation", request.op.id);
+        if (matrix.actions[action]!.record === "always" && !s.written)
+          await s.audit(action, "operation", request.op.id);
         return result;
       });
       return { reply };
@@ -319,7 +322,12 @@ export class Access {
   }
   // Finds the organization among the caller's own grants. There is no other way in, so an
   // organization the caller does not belong to looks exactly like one that does not exist.
-  private async enter(tx: PoolClient, call: Call, organization: string | undefined) {
+  private async enter(
+    tx: PoolClient,
+    call: Call,
+    organization: string | undefined,
+    action: string,
+  ) {
     const { principal } = call;
     let found = organization ? await this.part(tx, principal, organization) : undefined;
     if (found) {
@@ -355,7 +363,7 @@ export class Access {
  FROM control.organizations o JOIN control.tenants t ON t.id=o.tenant_id WHERE o.id=$1`,
       [organization],
     );
-    const s = new Scope(tx, call, rows[0]!);
+    const s = new Scope(tx, call, rows[0]!, action);
     s.actions = actions;
     const facts: Facts = {
       now: this.now() / 1000,
@@ -375,7 +383,6 @@ export class Access {
     params: Record<string, string>,
     load?: Loader,
   ): Promise<Problem | undefined> {
-    const { op } = s.call;
     const within = (type: string, id: string) =>
       grants.filter((g) => g.scope_type === type && g.scope_id === id).map(plain);
     let facts = base,
@@ -415,11 +422,11 @@ export class Access {
       if (more) facts = { ...facts, ...more };
       else missing = true;
     }
-    s.decision = authorize(matrix, op.action!, { ...facts, missing });
+    s.decision = authorize(matrix, s.action, { ...facts, missing });
     const { reason_code } = s.decision;
     if (reason_code === "allowed") return missing ? new Problem("resource.not_found") : undefined;
-    await s.write("access.denied", "denied", "operation", op.id, {
-      action: op.action,
+    await s.write("access.denied", "denied", "operation", s.call.op.id, {
+      action: s.action,
       ...(params.project_id ? { project_id: params.project_id } : {}),
       ...(params.case_id ? { case_id: params.case_id } : {}),
     });

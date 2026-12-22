@@ -12,6 +12,7 @@ import {
   nullable,
   oneOf,
   page,
+  person,
   record,
   revision,
   slug,
@@ -403,7 +404,7 @@ export const invitationView = named(
     role: organizationRole,
     // expired is derived from expires_at; the other values are stored.
     status: oneOf("pending", "accepted", "declined", "revoked", "expired"),
-    invited_by: record({ user_id: id("usr"), name: nullable(text(200)) }),
+    invited_by: person,
     created_at: time,
     sent_at: time,
     send_count: integer(1, 1000),

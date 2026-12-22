@@ -217,10 +217,16 @@ export const listMySessions = {
       "AccountSession",
       record({
         id: id("ses"),
-        // Every application that used this sign-in, the first one first.
-        clients: list({ type: "string", maxLength: 64 } as const, 8),
-        // Null when the application did not say. An address or a place is never recorded.
-        device: nullable(text(80)),
+        clients: {
+          ...list({ type: "string", maxLength: 64 } as const, 8),
+          description:
+            "The client ID of every application that used this sign-in, the first one first: forge-web is a browser, forge-cli the command line. Expect others. A list to choose words from, not to show.",
+        },
+        device: {
+          ...nullable(text(80)),
+          description:
+            "A short description made to be shown as it is, such as Firefox on macOS. Null when the application did not say. An address or a place is never recorded.",
+        },
         second_factor: flag,
         signed_in_at: time,
         last_active_at: time,

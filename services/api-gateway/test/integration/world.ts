@@ -101,12 +101,16 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
     environment_id: external("env", environment),
     invitation_id: external("inv", invitation),
     service_identity_id: external("svc", service),
+    setting_key: "auth.mfa.requirement",
   };
   return { ...place, owner, member, ids };
 }
 const ajv = formats(new Ajv({ strictTypes: false }));
 const prefixOf = (pattern: unknown) => /^\^([a-z]+)_\[0-7\]/.exec(String(pattern))?.[1] as Prefix;
-export const unknownId = (schema: Schema) => external(prefixOf(schema.pattern));
+// A parameter that names a thing by its ID, unlike the key of a setting, which every organization has.
+export const isId = (schema: Schema) => prefixOf(schema.pattern) !== undefined;
+export const unknownId = (schema: Schema) =>
+  isId(schema) ? external(prefixOf(schema.pattern)) : "synthetic.unknown";
 const point = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({
   format: "jwk",
 });
@@ -125,6 +129,7 @@ export function sample(schema: Schema, name = ""): unknown {
   };
   if (s.enum) return s.enum.at(-1);
   if (name === "public_key") return { ...point };
+  if (name === "value") return "everyone";
   if (s.anyOf) return sample(s.anyOf[0]!, name);
   if (s.properties)
     return Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, sample(v, k)]));

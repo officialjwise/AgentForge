@@ -9,7 +9,7 @@ import { scoped } from "../../src/db/transaction";
 import { service } from "../fixtures";
 import { issuer } from "../issuer";
 import { cfg, parties, setup, type Answer, type Person, type Setup } from "./setup";
-import { bodyOf, send, unknownId, world, type World } from "./world";
+import { bodyOf, isId, send, unknownId, world, type World } from "./world";
 const all: readonly Operation[] = operations;
 const inside = all.filter((op) => op.path.includes("{org_id}"));
 const outside = all.filter((op) => !op.path.includes("{org_id}"));
@@ -21,7 +21,8 @@ const comparable = ({ status, json }: Answer) => ({ status, ...json, correlation
 // Nothing of the other organization may appear in an answer, whatever its status.
 function silent(op: Operation, a: Answer, w: World) {
   const text = JSON.stringify([a.json ?? null, a.headers.location ?? null]);
-  for (const secret of [...Object.values(w.ids), w.slug, w.owner.wire, w.owner.email])
+  const { setting_key: _, ...ids } = w.ids;
+  for (const secret of [...Object.values(ids), w.slug, w.owner.wire, w.owner.email])
     assert.ok(!text.includes(secret), `${op.id} shows ${secret}`);
 }
 // The answer to a request that names something of another organization is the answer to a request
@@ -84,8 +85,8 @@ test("tenant isolation", async (t) => {
   });
   await t.test("their things cannot be reached through one's own organization", async () => {
     for (const op of inside)
-      for (const name of Object.keys(op.params ?? {})) {
-        if (name === "org_id") continue;
+      for (const [name, schema] of Object.entries(op.params ?? {})) {
+        if (name === "org_id" || !isId(schema)) continue;
         const body = bodyOf(op),
           ids = mine.ids;
         const real = await send(op, me, { ...ids, [name]: theirs.ids[name]! }, body);

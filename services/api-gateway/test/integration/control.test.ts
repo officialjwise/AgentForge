@@ -254,12 +254,11 @@ test("control plane with disposable dependencies", async (t) => {
   });
   await t.test("JetStream acknowledgement, scope checks and transactional inbox", async () => {
     const relay = new Relay(relayDb, worker, f.broker, quiet);
-    for (let i = 0; i < 1000 && (await relay.step()); i++) {}
-    const result = await relayDb.query("SELECT * FROM control.outbox_events WHERE tenant_id=$1", [
-      id,
-    ]);
-    assert.equal(result.rowCount, 1);
-    assert.ok(result.rows[0].published_at);
+    const stored = () =>
+      relayDb.query("SELECT * FROM control.outbox_events WHERE tenant_id=$1", [id]);
+    // Other suites leave events behind, and the relay takes the oldest first.
+    while (!(await stored()).rows[0].published_at) assert.ok(await relay.step());
+    assert.equal((await stored()).rowCount, 1);
     const topic = subject(cfg.stage, tenant_id);
     const msg = await (
       await f.monitor.manager()

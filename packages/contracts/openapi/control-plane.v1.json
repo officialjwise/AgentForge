@@ -14,7 +14,10 @@
     { "name": "People" },
     { "name": "Invitations" },
     { "name": "Projects" },
-    { "name": "Service identities" }
+    { "name": "Service identities" },
+    { "name": "Settings" },
+    { "name": "Entitlements" },
+    { "name": "Audit" }
   ],
   "paths": {
     "/livez": {
@@ -9118,6 +9121,896 @@
           }
         }
       }
+    },
+    "/api/v1/orgs/{org_id}/settings": {
+      "get": {
+        "operationId": "listSettings",
+        "tags": ["Settings"],
+        "summary": "List the settings of an organization",
+        "description": "All of them, always on one page. A setting nobody has changed has revision 1.",
+        "x-agentforge-action": "setting.read",
+        "security": [{ "bearer": [] }, { "session": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SettingPage" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.forbidden, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/settings/{setting_key}": {
+      "put": {
+        "operationId": "changeSetting",
+        "tags": ["Settings"],
+        "summary": "Change one setting",
+        "description": "Null goes back to the platform's value. A value looser than the platform allows is refused as policy.denied with reason exceeds_restriction. The security group needs the permission named here and a recent second factor; every other group needs setting.write.general.",
+        "x-agentforge-action": "setting.write.security",
+        "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "path",
+            "name": "setting_key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)+$",
+              "maxLength": 80
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "description": "The ETag of the version you read.",
+            "schema": { "type": "string", "pattern": "^\"[1-9][0-9]{0,8}\"$" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ChangeSetting" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "ETag": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Setting" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_invalid, auth.forbidden, policy.denied, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "412": {
+            "description": "precondition.failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "413": {
+            "description": "request.too_large",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "415": {
+            "description": "request.unsupported_media_type",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "428": {
+            "description": "precondition.required",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/settings/{setting_key}/revisions": {
+      "get": {
+        "operationId": "listSettingChanges",
+        "tags": ["Settings"],
+        "summary": "List the changes of one setting",
+        "description": "The newest first. A null value went back to the platform's value.",
+        "x-agentforge-action": "audit.read",
+        "security": [{ "bearer": [] }, { "session": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "path",
+            "name": "setting_key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)+$",
+              "maxLength": 80
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+          },
+          { "in": "query", "name": "cursor", "schema": { "type": "string", "maxLength": 512 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SettingChangePage" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.forbidden, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/entitlements": {
+      "get": {
+        "operationId": "getEntitlements",
+        "tags": ["Entitlements"],
+        "summary": "Read what the plan includes and how much of it is used",
+        "description": "The counts are the ones that new members, projects, service identities and cases are checked against. used is null when there is no measurement; reading then says why, and null never means zero.",
+        "x-agentforge-action": "entitlement.read",
+        "security": [{ "bearer": [] }, { "session": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Entitlements" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.forbidden, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/audit-events": {
+      "get": {
+        "operationId": "listAuditEvents",
+        "tags": ["Audit"],
+        "summary": "List what happened in an organization",
+        "description": "The newest first: every consequential action and every refused one. action takes a full name or the part before a dot, so member finds member.removed. from is included, to is not.",
+        "x-agentforge-action": "audit.read",
+        "security": [{ "bearer": [] }, { "session": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "schema": { "type": "string", "enum": ["allowed", "denied"] }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "schema": { "type": "string", "pattern": "^[a-z_]+(\\.[a-z_]+)*$", "maxLength": 60 }
+          },
+          {
+            "in": "query",
+            "name": "actor_id",
+            "schema": { "type": "string", "pattern": "^(usr|svc)_[0-7][0-9a-hjkmnp-tv-z]{25}$" }
+          },
+          {
+            "in": "query",
+            "name": "target_id",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          { "in": "query", "name": "from", "schema": { "type": "string", "format": "date-time" } },
+          { "in": "query", "name": "to", "schema": { "type": "string", "format": "date-time" } },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+          },
+          { "in": "query", "name": "cursor", "schema": { "type": "string", "maxLength": 512 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AuditEventPage" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.forbidden, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/audit-events/verification": {
+      "get": {
+        "operationId": "verifyAuditEvents",
+        "tags": ["Audit"],
+        "summary": "Check that the audit trail is whole",
+        "description": "Recomputes the chain of hashes from the oldest entry on, or from the entry named by after and after_hash. Keep the head of an answer and pass it later: a trail that was cut or rewritten since then no longer contains it. When complete is false, go on from last.",
+        "x-agentforge-action": "audit.read",
+        "security": [{ "bearer": [] }, { "session": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": { "type": "string", "pattern": "^[1-9][0-9]{0,17}$", "maxLength": 18 }
+          },
+          {
+            "in": "query",
+            "name": "after_hash",
+            "schema": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 1000 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AuditVerification" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.forbidden, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9556,7 +10449,8 @@
           "clients": {
             "type": "array",
             "items": { "type": "string", "maxLength": 64 },
-            "maxItems": 8
+            "maxItems": 8,
+            "description": "The client ID of every application that used this sign-in, the first one first: forge-web is a browser, forge-cli the command line. Expect others. A list to choose words from, not to show."
           },
           "device": {
             "anyOf": [
@@ -9567,7 +10461,8 @@
                 "maxLength": 80
               },
               { "type": "null" }
-            ]
+            ],
+            "description": "A short description made to be shown as it is, such as Firefox on macOS. Null when the application did not say. An address or a place is never recorded."
           },
           "second_factor": { "type": "boolean" },
           "signed_in_at": { "type": "string", "format": "date-time" },
@@ -10770,6 +11665,417 @@
         "additionalProperties": false,
         "required": [],
         "properties": { "public_key": { "$ref": "#/components/schemas/ServicePublicKey" } }
+      },
+      "SettingPage": {
+        "type": "object",
+        "required": ["data", "page"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Setting" },
+            "maxItems": 100
+          },
+          "page": {
+            "type": "object",
+            "required": ["next_cursor", "has_more"],
+            "properties": {
+              "next_cursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "has_more": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "Setting": {
+        "type": "object",
+        "required": [
+          "key",
+          "group",
+          "description",
+          "type",
+          "min",
+          "max",
+          "units",
+          "allowed_values",
+          "value",
+          "default_value",
+          "source",
+          "override",
+          "can_write",
+          "effect",
+          "revision",
+          "updated_at",
+          "updated_by"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)+$",
+            "maxLength": 80
+          },
+          "group": { "type": "string", "enum": ["members", "security"] },
+          "description": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "type": { "type": "string", "enum": ["integer", "enum"] },
+          "min": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+          "max": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+          "units": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                "minLength": 1,
+                "maxLength": 20
+              },
+              { "type": "null" }
+            ]
+          },
+          "allowed_values": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "maxItems": 20
+              },
+              { "type": "null" }
+            ]
+          },
+          "value": { "type": ["integer", "string"], "maxLength": 40 },
+          "default_value": { "type": ["integer", "string"], "maxLength": 40 },
+          "source": { "type": "string", "enum": ["default", "organization"] },
+          "override": { "type": "string", "enum": ["locked", "restrict_only", "allowed"] },
+          "can_write": { "type": "boolean" },
+          "effect": { "type": "string", "enum": ["immediate", "next_run", "restart"] },
+          "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "updated_at": {
+            "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["user_id", "name"],
+                "properties": {
+                  "user_id": {
+                    "type": "string",
+                    "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+                    "maxLength": 30
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      { "type": "null" }
+                    ]
+                  }
+                }
+              },
+              { "type": "null" }
+            ]
+          }
+        }
+      },
+      "ChangeSetting": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value"],
+        "properties": {
+          "value": {
+            "anyOf": [{ "type": ["integer", "string"], "maxLength": 40 }, { "type": "null" }]
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^(\\n|[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])*$",
+            "maxLength": 500
+          }
+        }
+      },
+      "SettingChangePage": {
+        "type": "object",
+        "required": ["data", "page"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SettingChange" },
+            "maxItems": 100
+          },
+          "page": {
+            "type": "object",
+            "required": ["next_cursor", "has_more"],
+            "properties": {
+              "next_cursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "has_more": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "SettingChange": {
+        "type": "object",
+        "required": ["revision", "value", "reason", "changed_by", "changed_at"],
+        "properties": {
+          "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "value": {
+            "anyOf": [{ "type": ["integer", "string"], "maxLength": 40 }, { "type": "null" }]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(\\n|[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])*$",
+                "maxLength": 500
+              },
+              { "type": "null" }
+            ]
+          },
+          "changed_by": {
+            "type": "object",
+            "required": ["user_id", "name"],
+            "properties": {
+              "user_id": {
+                "type": "string",
+                "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+                "maxLength": 30
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  { "type": "null" }
+                ]
+              }
+            }
+          },
+          "changed_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Entitlements": {
+        "type": "object",
+        "required": ["plan_code", "source", "valid_from", "valid_until", "items"],
+        "properties": {
+          "plan_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                "minLength": 1,
+                "maxLength": 41
+              },
+              { "type": "null" }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              { "type": "string", "enum": ["manual_dev", "billing_provider"] },
+              { "type": "null" }
+            ]
+          },
+          "valid_from": {
+            "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
+          },
+          "valid_until": {
+            "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
+          },
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Entitlement" },
+            "maxItems": 100
+          }
+        }
+      },
+      "Entitlement": {
+        "type": "object",
+        "required": ["key", "kind", "reading", "used", "limit_kind", "limit", "unit", "period"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "kind": { "type": "string", "enum": ["allowance", "feature"] },
+          "reading": {
+            "type": "string",
+            "enum": ["measured", "unknown", "unavailable", "not_metered"]
+          },
+          "used": {
+            "anyOf": [
+              { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
+          "limit_kind": {
+            "type": "string",
+            "enum": ["limited", "unlimited", "not_configured", "unknown", "not_included"]
+          },
+          "limit": {
+            "anyOf": [
+              { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "period": { "anyOf": [{ "type": "string", "enum": ["month"] }, { "type": "null" }] }
+        }
+      },
+      "AuditEventPage": {
+        "type": "object",
+        "required": ["data", "page"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/AuditEvent" },
+            "maxItems": 100
+          },
+          "page": {
+            "type": "object",
+            "required": ["next_cursor", "has_more"],
+            "properties": {
+              "next_cursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "has_more": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "required": [
+          "sequence",
+          "occurred_at",
+          "action",
+          "outcome",
+          "actor",
+          "client_id",
+          "session_ref",
+          "target",
+          "details",
+          "reason_code",
+          "policy_version",
+          "decision_id",
+          "correlation_id",
+          "entry_hash",
+          "previous_hash"
+        ],
+        "properties": {
+          "sequence": { "type": "string", "pattern": "^[1-9][0-9]{0,17}$", "maxLength": 18 },
+          "occurred_at": { "type": "string", "format": "date-time" },
+          "action": { "type": "string", "maxLength": 255 },
+          "outcome": { "type": "string", "enum": ["allowed", "denied"] },
+          "actor": {
+            "type": "object",
+            "required": ["type", "id", "name"],
+            "properties": {
+              "type": {
+                "anyOf": [
+                  { "type": "string", "enum": ["user", "service", "system"] },
+                  { "type": "null" }
+                ]
+              },
+              "id": { "type": "string", "maxLength": 255 },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  { "type": "null" }
+                ]
+              }
+            }
+          },
+          "client_id": { "anyOf": [{ "type": "string", "maxLength": 255 }, { "type": "null" }] },
+          "session_ref": { "anyOf": [{ "type": "string", "maxLength": 255 }, { "type": "null" }] },
+          "target": {
+            "type": "object",
+            "required": ["type", "id"],
+            "properties": {
+              "type": { "type": "string", "maxLength": 255 },
+              "id": { "type": "string", "maxLength": 255 }
+            }
+          },
+          "details": { "type": "object", "additionalProperties": true },
+          "reason_code": { "anyOf": [{ "type": "string", "maxLength": 255 }, { "type": "null" }] },
+          "policy_version": {
+            "anyOf": [{ "type": "string", "maxLength": 255 }, { "type": "null" }]
+          },
+          "decision_id": { "anyOf": [{ "type": "string", "maxLength": 255 }, { "type": "null" }] },
+          "correlation_id": { "type": "string", "maxLength": 255 },
+          "entry_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "previous_hash": {
+            "anyOf": [{ "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }, { "type": "null" }]
+          }
+        }
+      },
+      "AuditVerification": {
+        "type": "object",
+        "required": ["valid", "checked", "last", "first_invalid_sequence", "complete", "head"],
+        "properties": {
+          "valid": { "type": "boolean" },
+          "checked": { "type": "integer", "minimum": 0, "maximum": 1000 },
+          "last": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["sequence", "entry_hash"],
+                "properties": {
+                  "sequence": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,17}$",
+                    "maxLength": 18
+                  },
+                  "entry_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "first_invalid_sequence": {
+            "anyOf": [
+              { "type": "string", "pattern": "^[1-9][0-9]{0,17}$", "maxLength": 18 },
+              { "type": "null" }
+            ]
+          },
+          "complete": { "type": "boolean" },
+          "head": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["sequence", "entry_hash"],
+                "properties": {
+                  "sequence": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,17}$",
+                    "maxLength": 18
+                  },
+                  "entry_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+                }
+              },
+              { "type": "null" }
+            ]
+          }
+        }
       }
     }
   }
