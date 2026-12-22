@@ -23,6 +23,7 @@ export {
   type SearchHit,
 } from "./selectors";
 export { FIXTURE_SNAPSHOT, PERSONAS, TEST_CURRENCY } from "./fixtures";
+export { PREVIEW_COPY, PreviewToolsButton, ServiceNotice, SourceChip } from "./ui";
 export {
   ALLOCATION_SERIES,
   INCIDENT_TREND,

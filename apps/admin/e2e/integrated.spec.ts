@@ -18,7 +18,14 @@ const APP = fileURLToPath(new URL("..", import.meta.url));
  * the fixtures themselves (tests/fixture-values.ts). DEC-1D-140 allows them in the isolated preview
  * only; none may reach the integrated build.
  */
-const FIXTURE_ONLY = fixtureValues();
+const FIXTURE_ONLY = [
+  ...fixtureValues(),
+  // The preview's own interface: the persona selector and its labels (src/preview/ui.tsx).
+  "Isolated fixture preview",
+  "Preview tools",
+  "Preview persona",
+  "Synthetic preview data",
+];
 
 function files(dir: string, ext = /\.(js|mjs|html|json|rsc|txt|body|meta)$/): string[] {
   if (!existsSync(dir)) return [];

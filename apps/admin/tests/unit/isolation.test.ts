@@ -90,15 +90,25 @@ describe("fixture isolation", () => {
     }
   });
 
-  it("defines the preview tools menu only in the shell, which only the fixture-preview branch renders", () => {
-    const withMenu = sources.filter((f) => f.text.includes("Preview tools")).map((f) => f.path);
-    expect(withMenu).toEqual(["components/shell/Shell.tsx"]);
-    const importers = sources
-      .filter((f) =>
-        /from\s+["'](\.\/Shell|\.\.\/shell\/Shell|@\/components\/shell\/Shell)["']/.test(f.text),
-      )
-      .map((f) => f.path);
-    expect(importers).toEqual(["components/shell/ConsoleRoot.tsx"]);
+  it("keeps the persona selector and the preview's labels in src/preview, out of the integrated build", () => {
+    // The integrated build replaces ./runtime with ./disabled, so text that lives only in
+    // src/preview (other than the stub) cannot reach its bundle; scripts/scan-bundles.mjs and
+    // e2e/integrated.spec.ts check the built output.
+    for (const label of [
+      "Preview tools",
+      "Preview persona",
+      "Isolated fixture preview",
+      "Synthetic preview data",
+    ]) {
+      const holders = sources.filter((f) => f.text.includes(label)).map((f) => f.path);
+      expect(holders.length, label).toBeGreaterThan(0);
+      for (const path of holders) {
+        expect(
+          path.startsWith("preview/") && path !== "preview/disabled.ts",
+          `${label} in ${path}`,
+        ).toBe(true);
+      }
+    }
   });
 
   it("writes no value of the synthetic dataset into code outside src/preview", () => {

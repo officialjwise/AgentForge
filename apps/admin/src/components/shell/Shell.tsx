@@ -11,7 +11,6 @@ import {
   ClipboardCheck,
   Coins,
   Cpu,
-  FlaskConical,
   KeyRound,
   Keyboard,
   LayoutDashboard,
@@ -21,7 +20,6 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  RotateCcw,
   Rocket,
   ScrollText,
   Search,
@@ -56,10 +54,11 @@ import {
   actions,
   actorOf,
   notifications,
-  PERSONAS,
+  PREVIEW_COPY,
+  PreviewToolsButton,
   type PreviewState,
 } from "@/preview/runtime";
-import { Toaster, toast } from "../ui/Toaster";
+import { Toaster } from "../ui/Toaster";
 import { Tooltip } from "../ui/Tooltip";
 import { CommandPalette } from "./CommandPalette";
 import { Mark } from "./Logo";
@@ -338,111 +337,6 @@ function NotificationsMenu({ s, close }: { s: PreviewState; close: () => void })
   );
 }
 
-const DATA_STATES = ["populated", "loading", "empty", "error", "stale", "unavailable"] as const;
-
-/** Preview-only tools. This component, the persona list and the fixtures are absent from integrated builds. */
-function PreviewTools({
-  s,
-  close,
-  pathname,
-}: {
-  s: PreviewState;
-  close: () => void;
-  pathname: string;
-}) {
-  return (
-    <div className="preview-tools">
-      <p className="popover-title">Preview tools</p>
-      <p className="preview-note">{messages.preview.personaHint}</p>
-      <div role="menu" aria-label="Preview persona">
-        {PERSONAS.map((p) => {
-          const principal = s.staff.find((x) => x.id === p.principalId);
-          return (
-            <button
-              key={p.role}
-              type="button"
-              role="menuitemradio"
-              aria-checked={s.personaRole === p.role}
-              className="menu-item persona-item"
-              data-menu-item
-              onClick={() => {
-                actions.setPersona(p.role);
-                toast({
-                  tone: "info",
-                  title: `Persona: ${ROLES[p.role].label}`,
-                  body: `${principal?.name ?? ""} (synthetic). No authority is granted.`,
-                });
-                close();
-              }}
-            >
-              <Avatar name={principal?.name ?? ROLES[p.role].label} size="sm" />
-              <span className="min-w-0">
-                <span className="block font-medium">{ROLES[p.role].label}</span>
-                <span className="menu-sub truncate">
-                  {principal?.name} · {p.primaryTask}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="menu-sep" />
-      <fieldset className="preview-field">
-        <legend className="popover-title">{messages.preview.pool}</legend>
-        {(
-          [
-            ["dual", "Several eligible approvers"],
-            ["single_operator", "One administrator (single-operator mode)"],
-          ] as const
-        ).map(([v, l]) => (
-          <label key={v} className="menu-check">
-            <input
-              type="radio"
-              name="approver-pool"
-              data-menu-item
-              checked={s.pool === v}
-              onChange={() => actions.setApproverPool(v)}
-            />
-            {l}
-          </label>
-        ))}
-      </fieldset>
-      <div className="menu-sep" />
-      <p className="popover-title">Data state on this page</p>
-      <div className="state-links">
-        {DATA_STATES.map((st) => (
-          <Link
-            key={st}
-            href={st === "populated" ? pathname : `${pathname}?state=${st}`}
-            className="state-link"
-            data-menu-item
-            onClick={close}
-          >
-            {st}
-          </Link>
-        ))}
-      </div>
-      <div className="menu-sep" />
-      <button
-        type="button"
-        className="menu-item"
-        data-menu-item
-        onClick={() => {
-          actions.resetPreview();
-          toast({
-            tone: "info",
-            title: "Preview data reset",
-            body: "Synthetic records restored to the fixture snapshot.",
-          });
-          close();
-        }}
-      >
-        <RotateCcw size={15} aria-hidden="true" /> {messages.preview.reset}
-      </button>
-    </div>
-  );
-}
-
 /* Breadcrumbs -------------------------------------------------------------------------------- */
 
 function crumbs(pathname: string): { label: string; href?: string; mono?: boolean }[] {
@@ -597,7 +491,7 @@ export function Shell({ state, children }: { state: PreviewState; children: Reac
         <Shield size={12} aria-hidden="true" />
         <strong>{messages.env.label}</strong>
         <span className="env-sep" aria-hidden="true" />
-        <span className="env-detail">{messages.env.preview}</span>
+        <span className="env-detail">{PREVIEW_COPY.band}</span>
       </div>
       <div className="app-shell" data-collapsed={collapsed ? "true" : "false"}>
         {tablet ? (
@@ -664,22 +558,7 @@ export function Shell({ state, children }: { state: PreviewState; children: Reac
               <span className="search-label">Search…</span>
               <kbd>{mod} K</kbd>
             </button>
-            <Popover
-              label={`Preview tools. Persona: ${persona.label}`}
-              panelLabel="Preview tools"
-              triggerClassName="preview-chip"
-              fixed
-              trigger={
-                <>
-                  <FlaskConical size={13} aria-hidden="true" />
-                  <span className="preview-chip-text">{persona.short}</span>
-                  <ChevronDown size={12} aria-hidden="true" />
-                </>
-              }
-              panelClassName="popover-wide"
-            >
-              {(close) => <PreviewTools s={state} close={close} pathname={pathname} />}
-            </Popover>
+            <PreviewToolsButton s={state} pathname={pathname} />
             <Popover
               label={unread ? `Notifications, ${unread} unread` : "Notifications"}
               panelLabel="Notifications"

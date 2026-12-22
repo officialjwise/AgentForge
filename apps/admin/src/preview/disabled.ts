@@ -32,4 +32,12 @@ export const WORKERS = [] as unknown as typeof Real.WORKERS;
 export const INCIDENT_TREND: typeof Real.INCIDENT_TREND = [];
 export const TICKET_TREND: typeof Real.TICKET_TREND = [];
 export const SECURITY_TREND: typeof Real.SECURITY_TREND = [];
+export const PREVIEW_COPY: typeof Real.PREVIEW_COPY = {
+  band: "",
+  walkthroughBand: "",
+  server: "",
+} as unknown as typeof Real.PREVIEW_COPY;
+export const PreviewToolsButton = (() => null) as unknown as typeof Real.PreviewToolsButton;
+export const SourceChip = (() => null) as unknown as typeof Real.SourceChip;
+export const ServiceNotice = (() => null) as unknown as typeof Real.ServiceNotice;
 export type { Outcome, PreviewState, QueueItem, SearchHit } from "./runtime";

@@ -12,14 +12,16 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { Alert, Badge, EmptyState, Skeleton } from "@agentforge/ui/react";
-import { Popover } from "../shell/Popover";
 import { CLASS_LABEL } from "@/domain/matrix";
-import { panel, type PanelId } from "@/domain/panels";
+import type { PanelId } from "@/domain/panels";
 import { CODE_TEXT } from "@/domain/decide";
 import type { Outcome } from "@/preview/runtime";
-import { FIXTURE_SNAPSHOT } from "@/preview/runtime";
+import { FIXTURE_SNAPSHOT, PREVIEW_COPY, ServiceNotice, SourceChip } from "@/preview/runtime";
+
+// Preview-only labels live in src/preview/ui.tsx (absent from the integrated build); re-exported here
+// so screens keep importing them from the kit.
+export { ServiceNotice, SourceChip };
 import { formatUtc } from "@/lib/format";
-import { messages } from "@/messages/en";
 
 export function ClassChip({ cls }: { cls: string }) {
   const short = cls === "B or C²" ? "B/C" : cls === "D to read" ? "D" : cls;
@@ -68,47 +70,6 @@ export function PageHeader({
   );
 }
 
-/**
- * Labels the page's data as synthetic and discloses where real data will come from: the owning
- * service, its phase, the matrix rows behind the page and the test that covers it.
- */
-export function SourceChip({ panelId }: { panelId: PanelId }) {
-  const p = panel(panelId);
-  return (
-    <Popover
-      label={`Synthetic preview data: source details for ${p.label}`}
-      panelLabel="Data source"
-      triggerClassName="source-chip"
-      align="left"
-      trigger={
-        <>
-          <FlaskConical size={12} aria-hidden="true" /> Synthetic preview
-        </>
-      }
-    >
-      {() => (
-        <div className="source-panel">
-          <p className="popover-title">Data source</p>
-          <dl className="kv kv-tight">
-            <dt>Data</dt>
-            <dd>Synthetic fixtures in this browser</dd>
-            <dt>Service</dt>
-            <dd>{p.service}</dd>
-            <dt>Owning phase</dt>
-            <dd className="mono">{p.owningPhase}</dd>
-            <dt>Status</dt>
-            <dd>Not built: the integrated build shows this page as unavailable</dd>
-            <dt>Matrix rows</dt>
-            <dd className="mono">{p.rows.join(", ")}</dd>
-            <dt>Covered by</dt>
-            <dd className="mono">{p.test}</dd>
-          </dl>
-        </div>
-      )}
-    </Popover>
-  );
-}
-
 /** A small tag for a panel whose figures are synthetic. */
 export function SyntheticTag() {
   return (
@@ -124,20 +85,6 @@ export function Freshness({ window }: { window?: string }) {
     <p className="subtle" style={{ fontSize: "var(--af-text-xs)" }}>
       Synthetic snapshot {formatUtc(FIXTURE_SNAPSHOT)}
       {window ? ` · window: ${window}` : ""} · not a measurement
-    </p>
-  );
-}
-
-/** One-line notice for pages whose owning service belongs to a later phase. */
-export function ServiceNotice({ panelId, children }: { panelId: PanelId; children?: ReactNode }) {
-  const p = panel(panelId);
-  return (
-    <p className="notice-line" role="note">
-      <FlaskConical size={14} aria-hidden="true" />
-      <span>
-        <strong>Synthetic preview data.</strong> {p.service} ({p.owningPhase}) is not built: no
-        value here is measured and no action reaches a system.{children ? <> {children}</> : null}
-      </span>
     </p>
   );
 }
@@ -255,7 +202,7 @@ export function OutcomeAlert({ outcome }: { outcome: Outcome | null }) {
     >
       <p>{outcome.message}</p>
       <p className="subtle" style={{ marginTop: "0.375rem", fontSize: "var(--af-text-xs)" }}>
-        {messages.preview.server} Code <span className="mono">{outcome.code}</span>
+        {PREVIEW_COPY.server} Code <span className="mono">{outcome.code}</span>
         {outcome.auditId ? (
           <>
             {" · "}

@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+/**
+ * Scans the console's build output for material no frontend may hold, and the integrated build
+ * for anything of the fixture preview. Mirrors the pattern names of the customer web's scan
+ * (Session 4) so the two can be compared. Reads files only; starts nothing.
+ *
+ * Usage, from apps/admin after `pnpm build` and `pnpm build:preview`:
+ *   node scripts/scan-bundles.mjs
+ * Exit 0 when every pattern has no hit, 1 otherwise, 2 when a build is missing.
+ */
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const APP = process.cwd();
+const TEXT = /\.(js|mjs|cjs|json|html|rsc|txt|body|meta|css|map)$/;
+
+/** No frontend may hold these, in any build, client or server output. */
+const SECRETS = {
+  client_secret: /client[_-]?secret/i,
+  private_key: /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  bearer_literal: /Bearer\s+[A-Za-z0-9._~+/-]{20,}/,
+  jwt_literal: /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/,
+  oidc_library: /oidc-client|openid-client|next-auth|@auth\/core|keycloak-js|oauth4webapi/i,
+  home_path: /\/Users\/[A-Za-z]|\/home\/[a-z][a-z0-9_-]*\//,
+  next_public: /NEXT_PUBLIC_(?!AF_ADMIN_MODE\b)[A-Z0-9_]+/,
+  token_storage:
+    /(localStorage|sessionStorage)\.setItem\(\s*["'`][^"'`]*(token|session|jwt|auth|secret)/i,
+};
+
+/** Fixture-preview material: none of it may reach the integrated build. */
+const PREVIEW_ONLY = {
+  preview_banner: /Isolated fixture preview/,
+  synthetic_dataset: /Synthetic preview data|synthetic dataset/,
+  role_switch: /Preview tools|Preview persona/,
+  sample_ids: /\b(APR-1051|SEC-5521|INC-0142|org-northwind|org-kestrel|stf-super)\b/,
+  sample_orgs: /Northwind Labs|Kestrel Freight|Orbitwise Education|Lumen Grid/,
+  test_currency_amount: /\b\d[\d,]*\.\d\d XTS\b/,
+};
+
+function files(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? files(path) : TEXT.test(name) ? [path] : [];
+  });
+}
+
+let total = 0;
+function scan(title, dir, patterns) {
+  const list = files(dir);
+  if (!list.length) {
+    process.stdout.write(`== ${title}: missing (${relative(APP, dir)}); build it first\n`);
+    process.exitCode = 2;
+    return;
+  }
+  process.stdout.write(`== ${title}: ${list.length} files\n`);
+  const texts = list.map((f) => [f, readFileSync(f, "utf8")]);
+  for (const [name, re] of Object.entries(patterns)) {
+    const hits = texts.filter(([, t]) => re.test(t)).map(([f]) => relative(APP, f));
+    total += hits.length;
+    process.stdout.write(
+      `${hits.length ? "HIT " : "ok  "} ${name}${hits.length ? `: ${hits.length} file(s), e.g. ${hits.slice(0, 3).join(", ")}` : ""}\n`,
+    );
+  }
+  process.stdout.write("\n");
+}
+
+const integrated = join(APP, ".next-integrated");
+const preview = join(APP, ".next-preview");
+scan("integrated client (static)", join(integrated, "static"), { ...SECRETS, ...PREVIEW_ONLY });
+scan("integrated server", join(integrated, "server"), { ...SECRETS, ...PREVIEW_ONLY });
+scan("preview client (static), secrets only", join(preview, "static"), SECRETS);
+scan("preview server, secrets only", join(preview, "server"), SECRETS);
+
+// Fail-closed cross-check: the preview patterns do find the dataset in the preview build.
+const crossCheck = files(join(preview, "static")).some((f) =>
+  PREVIEW_ONLY.sample_orgs.test(readFileSync(f, "utf8")),
+);
+process.stdout.write(
+  `cross-check: the preview client contains the synthetic dataset: ${crossCheck}\n`,
+);
+if (!crossCheck) process.exitCode = 2;
+process.stdout.write(`TOTAL HITS ${total}\n`);
+if (total && !process.exitCode) process.exitCode = 1;

@@ -20,7 +20,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Button, buttonProps } from "@agentforge/ui/react";
 import { formatUtc } from "@/lib/format";
 import { messages } from "@/messages/en";
-import { actorOf, usePreviewState } from "@/preview/runtime";
+import { actorOf, PREVIEW_COPY, usePreviewState } from "@/preview/runtime";
 import { ROLES } from "@/domain/roles";
 import { AuthSplit } from "./AuthSplit";
 import type { FlowId } from "./flows";
@@ -136,9 +136,7 @@ export function AuthFlow({ flow }: { flow: FlowId }) {
     <>
       <strong>{messages.env.label}</strong>
       <span className="env-sep" aria-hidden="true" />
-      <span className="env-detail">
-        Isolated fixture preview · synthetic walkthrough · no credential is collected
-      </span>
+      <span className="env-detail">{PREVIEW_COPY.walkthroughBand}</span>
     </>
   );
   const persona = me
