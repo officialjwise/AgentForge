@@ -297,8 +297,11 @@ composer drafts (device state). None of them is built into the integrated build
       with `If-Match`; every PATCH needs at least one field, and names with direction-changing marks
       are 422.
     - Session items: `id`, `clients`, `device` (nullable), `second_factor`, `signed_in_at`,
-      `last_active_at`, `current`. No address or location: **done in the preview** (the CLI sits in
-      its browser's row, `tests/unit/sessions.test.ts`).
+      `last_active_at`, `current`. `clients` are identifiers (`forge-web`, `forge-cli`; the
+      extension and IDE get their own in Phases 11 and 12) and `device` is shown as sent. No
+      address or location. **Done in the preview:** forge-web is left out because the device names
+      the browser, forge-cli reads "Forge CLI", any other identifier "Another AgentForge app", and a
+      null device "Unknown device" (`tests/unit/sessions.test.ts`).
     - Not coming: `/me/settings` (appearance stays a device setting, as drawn) and a
       resend-verification endpoint.
     - Not in this commit yet: service identities, settings, usage, audit, cases, entitlements,
