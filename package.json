@@ -21,7 +21,19 @@
     "format:check": "prettier --check .",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "contracts:export": "pnpm --filter @agentforge/api-gateway contracts:export",
-    "contracts:check": "pnpm --filter @agentforge/api-gateway contracts:check"
+    "contracts:check": "pnpm --filter @agentforge/api-gateway contracts:check",
+    "identity:start": "node infrastructure/identity/cli.mjs start",
+    "identity:stop": "node infrastructure/identity/cli.mjs stop",
+    "identity:restart": "node infrastructure/identity/cli.mjs restart",
+    "identity:status": "node infrastructure/identity/cli.mjs status",
+    "identity:info": "node infrastructure/identity/cli.mjs info",
+    "identity:users": "node infrastructure/identity/cli.mjs users",
+    "identity:credentials": "node infrastructure/identity/cli.mjs credentials",
+    "identity:otp": "node infrastructure/identity/cli.mjs otp",
+    "identity:providers": "node infrastructure/identity/cli.mjs providers",
+    "identity:provision": "node infrastructure/identity/cli.mjs provision",
+    "identity:check": "node infrastructure/identity/cli.mjs check",
+    "identity:test": "node --test infrastructure/identity/identity.test.mjs"
   },
   "devDependencies": {
     "prettier": "3.10.2"

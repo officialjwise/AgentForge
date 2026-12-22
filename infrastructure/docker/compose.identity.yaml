@@ -1,0 +1,88 @@
+# Local identity provider and mail catcher for development. Synthetic accounts only.
+#
+# This is its own Compose project with its own volume, so stopping, testing or removing the
+# application stack (compose.dev.yaml) never touches Keycloak's data. Start it with
+# `pnpm identity:start`, which creates the credentials, starts the services and provisions both
+# realms. Every published port is bound to loopback. See docs/setup/local-development.md.
+name: agentforge-identity
+services:
+  identity-db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    mem_limit: 256m
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=40"]
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD:?run pnpm identity:start}
+    volumes:
+      - identity_data:/var/lib/postgresql/data
+    networks: [identity]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-d", "keycloak", "-U", "keycloak"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  mailpit:
+    # Catches every message locally. It has no relay configured and accepts only reserved
+    # .test recipients (RFC 2606), so nothing can leave this machine through it.
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    mem_limit: 64m
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=16m"]
+    command:
+      - --smtp-allowed-recipients=@([a-z0-9-]+\.)*test$$
+      - --disable-version-check
+      - --max=500
+    ports:
+      - "127.0.0.1:${MAIL_UI_PORT:-58025}:8025"
+      - "127.0.0.1:${SMTP_PORT:-51025}:1025"
+    networks: [identity, mail]
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
+    # 1 GiB is an experimental local limit, not a production size (ADR-0034).
+    mem_limit: 1g
+    depends_on:
+      identity-db: { condition: service_healthy }
+      mailpit: { condition: service_started }
+    command: ["start-dev"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?run pnpm identity:start}
+      KC_DB_POOL_MAX_SIZE: "15"
+      KC_HOSTNAME: http://localhost:${KC_PORT:-58080}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_LOG_LEVEL: warn
+      JAVA_OPTS_KC_HEAP: "-XX:InitialRAMPercentage=10 -XX:MaxRAMPercentage=50"
+      # Read once, when the master realm is first created. The provisioner signs in with this
+      # client, so no temporary human administrator ever exists.
+      KC_BOOTSTRAP_ADMIN_CLIENT_ID: ${KC_PROVISIONER_ID:-agentforge-provisioner}
+      KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: ${KC_PROVISIONER_SECRET:?run pnpm identity:start}
+    ports: ["127.0.0.1:${KC_PORT:-58080}:8080"]
+    networks: [identity, mail]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          while read -r line <&3; do [[ $$line == *'"UP"'* ]] && exit 0; done; exit 1
+      interval: 5s
+      timeout: 4s
+      start_period: 120s
+      retries: 24
+networks:
+  # Keycloak's database is reachable from Keycloak only.
+  identity:
+    internal: true
+  mail:
+volumes:
+  identity_data:

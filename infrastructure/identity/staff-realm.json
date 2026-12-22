@@ -1,0 +1,292 @@
+{
+  "realm": "agentforge-staff",
+  "settings": {
+    "displayName": "AgentForge staff",
+    "enabled": true,
+    "sslRequired": "external",
+    "registrationAllowed": false,
+    "registrationEmailAsUsername": true,
+    "loginWithEmailAllowed": true,
+    "duplicateEmailsAllowed": false,
+    "editUsernameAllowed": false,
+    "rememberMe": false,
+    "verifyEmail": true,
+    "resetPasswordAllowed": false,
+    "passwordPolicy": "length(16) and maxLength(128) and notUsername(undefined) and notEmail(undefined) and passwordHistory(10)",
+    "bruteForceProtected": true,
+    "permanentLockout": false,
+    "failureFactor": 3,
+    "waitIncrementSeconds": 300,
+    "maxFailureWaitSeconds": 3600,
+    "minimumQuickLoginWaitSeconds": 60,
+    "quickLoginCheckMilliSeconds": 1000,
+    "maxDeltaTimeSeconds": 43200,
+    "accessTokenLifespan": 300,
+    "accessCodeLifespan": 60,
+    "accessCodeLifespanLogin": 600,
+    "accessCodeLifespanUserAction": 300,
+    "ssoSessionIdleTimeout": 900,
+    "ssoSessionMaxLifespan": 28800,
+    "revokeRefreshToken": true,
+    "refreshTokenMaxReuse": 0,
+    "defaultSignatureAlgorithm": "ES256",
+    "otpPolicyType": "totp",
+    "otpPolicyAlgorithm": "HmacSHA1",
+    "otpPolicyDigits": 6,
+    "otpPolicyPeriod": 30,
+    "otpPolicyLookAheadWindow": 1,
+    "otpPolicyCodeReusable": false,
+    "webAuthnPolicyRpEntityName": "AgentForge staff",
+    "webAuthnPolicyRpId": "",
+    "webAuthnPolicySignatureAlgorithms": ["ES256"],
+    "webAuthnPolicyAttestationConveyancePreference": "none",
+    "webAuthnPolicyUserVerificationRequirement": "required",
+    "webAuthnPolicyAvoidSameAuthenticatorRegister": true,
+    "eventsEnabled": true,
+    "eventsExpiration": 2592000,
+    "adminEventsEnabled": true,
+    "adminEventsDetailsEnabled": false,
+    "smtpServer": {
+      "host": "${SMTP_RELAY_HOST}",
+      "port": "${SMTP_RELAY_PORT}",
+      "from": "no-reply@staff.agentforge.test",
+      "fromDisplayName": "AgentForge staff (local development)",
+      "auth": "false",
+      "ssl": "false",
+      "starttls": "false"
+    },
+    "attributes": {
+      "acr.loa.map": "{\"pwd\":\"1\",\"mfa\":\"2\",\"phr\":\"3\"}"
+    }
+  },
+  "roles": [
+    {
+      "name": "synthetic-account",
+      "description": "Identity label for generated development accounts. Grants no platform role."
+    }
+  ],
+  "groups": [
+    {
+      "name": "Synthetic staff",
+      "description": "Generated development staff. Platform roles are granted in AgentForge under its approval rules, never here.",
+      "roles": ["synthetic-account"],
+      "children": ["Governance", "Operations", "Assurance"]
+    }
+  ],
+  "scopes": [
+    {
+      "name": "forge-admin-api",
+      "description": "Adds the AgentForge administration API audience and the authentication-method claim",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "mappers": [
+        {
+          "name": "administration API audience",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "forge-admin-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "authentication methods",
+          "protocolMapper": "oidc-amr-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "defaultScopes": ["basic", "acr", "forge-admin-api"],
+  "clients": [
+    {
+      "clientId": "forge-admin-console",
+      "name": "AgentForge staff console",
+      "description": "Confidential client held by the administration API. Sign-in without a second factor is refused.",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "${ADMIN_ORIGIN}/admin/v1/auth/callback",
+        "${ADMIN_API_ORIGIN}/admin/v1/auth/callback"
+      ],
+      "webOrigins": [],
+      "key": "STAFF_OIDC_CLIENT_KEY",
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "default.acr.values": "mfa",
+        "minimum.acr.value": "mfa",
+        "post.logout.redirect.uris": "${ADMIN_ORIGIN}/auth/signed-out##${ADMIN_API_ORIGIN}/livez",
+        "backchannel.logout.url": "${ADMIN_API_CONTAINER_ORIGIN}/admin/v1/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": ["basic", "acr", "forge-admin-api", "profile", "email"],
+      "optionalScopes": []
+    }
+  ],
+  "flows": [
+    {
+      "alias": "agentforge-staff-browser-v1",
+      "description": "Password, then a second factor; a passkey or security key where phishing resistance is required",
+      "bind": "browserFlow",
+      "steps": [
+        { "authenticator": "auth-cookie", "requirement": "ALTERNATIVE" },
+        {
+          "flow": "sign-in",
+          "requirement": "ALTERNATIVE",
+          "steps": [
+            {
+              "flow": "password",
+              "requirement": "CONDITIONAL",
+              "steps": [
+                {
+                  "authenticator": "conditional-level-of-authentication",
+                  "requirement": "REQUIRED",
+                  "config": { "loa-condition-level": "1", "loa-max-age": "28800" }
+                },
+                {
+                  "authenticator": "auth-username-password-form",
+                  "requirement": "REQUIRED",
+                  "config": {
+                    "default.reference.value": "pwd",
+                    "default.reference.maxAge": "28800"
+                  }
+                }
+              ]
+            },
+            {
+              "flow": "second-factor",
+              "requirement": "CONDITIONAL",
+              "steps": [
+                {
+                  "authenticator": "conditional-level-of-authentication",
+                  "requirement": "REQUIRED",
+                  "config": { "loa-condition-level": "2", "loa-max-age": "900" }
+                },
+                {
+                  "authenticator": "auth-otp-form",
+                  "requirement": "REQUIRED",
+                  "config": {
+                    "default.reference.value": "otp",
+                    "default.reference.maxAge": "900"
+                  }
+                }
+              ]
+            },
+            {
+              "flow": "phishing-resistant",
+              "requirement": "CONDITIONAL",
+              "steps": [
+                {
+                  "authenticator": "conditional-level-of-authentication",
+                  "requirement": "REQUIRED",
+                  "config": { "loa-condition-level": "3", "loa-max-age": "900" }
+                },
+                {
+                  "authenticator": "webauthn-authenticator",
+                  "requirement": "REQUIRED",
+                  "config": {
+                    "default.reference.value": "hwk",
+                    "default.reference.maxAge": "900"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "requiredActions": ["CONFIGURE_TOTP", "webauthn-register"],
+  "identityProviders": [],
+  "users": [
+    {
+      "email": "petra.owner@staff.agentforge.test",
+      "name": ["Petra", "Owner"],
+      "group": "Governance",
+      "mfa": true,
+      "application_role": "platform_owner"
+    },
+    {
+      "email": "otto.owner@staff.agentforge.test",
+      "name": ["Otto", "Owner"],
+      "group": "Governance",
+      "mfa": true,
+      "application_role": "platform_owner (independent approver)"
+    },
+    {
+      "email": "sam.super@staff.agentforge.test",
+      "name": ["Sam", "Super"],
+      "group": "Operations",
+      "mfa": true,
+      "application_role": "super_administrator"
+    },
+    {
+      "email": "ines.infra@staff.agentforge.test",
+      "name": ["Ines", "Infra"],
+      "group": "Operations",
+      "mfa": true,
+      "application_role": "infrastructure_administrator"
+    },
+    {
+      "email": "selma.security@staff.agentforge.test",
+      "name": ["Selma", "Security"],
+      "group": "Assurance",
+      "mfa": true,
+      "application_role": "security_administrator"
+    },
+    {
+      "email": "simon.security@staff.agentforge.test",
+      "name": ["Simon", "Security"],
+      "group": "Assurance",
+      "mfa": true,
+      "application_role": "security_administrator (independent approver)"
+    },
+    {
+      "email": "fiona.finance@staff.agentforge.test",
+      "name": ["Fiona", "Finance"],
+      "group": "Operations",
+      "mfa": true,
+      "application_role": "finance_administrator"
+    },
+    {
+      "email": "aiko.aiops@staff.agentforge.test",
+      "name": ["Aiko", "AiOps"],
+      "group": "Operations",
+      "mfa": true,
+      "application_role": "ai_operations_administrator"
+    },
+    {
+      "email": "rene.release@staff.agentforge.test",
+      "name": ["Rene", "Release"],
+      "group": "Operations",
+      "mfa": true,
+      "application_role": "release_manager"
+    },
+    {
+      "email": "sunny.support@staff.agentforge.test",
+      "name": ["Sunny", "Support"],
+      "group": "Operations",
+      "mfa": true,
+      "application_role": "customer_support_agent"
+    },
+    {
+      "email": "pavel.auditor@staff.agentforge.test",
+      "name": ["Pavel", "Auditor"],
+      "group": "Assurance",
+      "mfa": true,
+      "application_role": "platform_auditor"
+    }
+  ]
+}
