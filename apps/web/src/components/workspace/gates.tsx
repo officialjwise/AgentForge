@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { EmptyState } from "@agentforge/ui/react";
+import { OWN_ORG_SLUG } from "@/data/preview";
 import { useOrgContext } from "@/preview/context";
 import { usePreviewState, useStore } from "@/preview/store";
 import { Mark } from "@/components/shell/Logo";
@@ -35,7 +36,12 @@ function Standalone({ children }: { children: ReactNode }) {
         <div className="auth-panel">{children}</div>
         <footer className="auth-foot">
           <span className="preview-pill-static">Preview · Sample data</span>
-          <Link href="/">
+          {/*
+            Straight to the workspace, where "/" redirects. "/" is outside the preview's route group:
+            leaving the group remounts the preview state, which silently signed a signed-out user back
+            in (the preview keeps no session in storage, DEC-1D-160).
+          */}
+          <Link href={`/${OWN_ORG_SLUG}`}>
             <ArrowLeft size={14} aria-hidden="true" /> Back to the workspace preview
           </Link>
         </footer>
