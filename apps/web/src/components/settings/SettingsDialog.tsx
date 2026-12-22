@@ -128,10 +128,16 @@ export function SettingsDialog() {
   const sectionId: SettingsSectionId | null = requested ?? (narrow ? null : DEFAULT_SECTION);
   const section = sectionId ? sectionById(sectionId)! : null;
   const allowed = section ? visible(section) : true;
+  // ctx.can is memoised with the context, so it changes only when the role or the data does.
+  const can = ctx.can;
   const results = useMemo(
-    () => searchSettings(INDEX, query, (id) => visible(sectionById(id)!)),
-    [query, ctx.role],
-  ); // eslint-disable-line react-hooks/exhaustive-deps
+    () =>
+      searchSettings(INDEX, query, (id) => {
+        const s = sectionById(id)!;
+        return s.capability === null || can(s.capability);
+      }),
+    [query, can],
+  );
 
   // Open and close the native modal with the URL; remember and restore the opener's focus.
   useEffect(() => {
