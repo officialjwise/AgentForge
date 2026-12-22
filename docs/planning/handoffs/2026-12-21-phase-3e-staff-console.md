@@ -59,11 +59,15 @@ Written for: Daniel and the coordinating session (Session 1).
 | Unit tests | macOS | `dfc21a7` | `pnpm exec vitest run --maxWorkers=1` in `apps/admin` | 0 | PASS | 6 files, 115 tests |
 | Fixture-literal mutation | macOS | `dfc21a7` | the old literals restored in `AuthFlow.tsx`, isolation tests run, file restored | 1, then 0 | PASS | the new test named both literals |
 | Matrix mutation | macOS | `245ad1b` | row 3's Owner cell set to `X`, tests run, restored | 1, then 0 | PASS | the cell-by-cell test caught the change |
-| Preview build | macOS | | `pnpm --filter @agentforge/admin build:preview` | | NOT RUN | held (DEC-1D-136 lab window) |
-| Preview e2e | macOS | | `pnpm --filter @agentforge/admin test:e2e` | | NOT RUN | held |
-| Integrated build | macOS | | `pnpm --filter @agentforge/admin build` | | NOT RUN | held |
-| Integrated isolation e2e | macOS | | `pnpm --filter @agentforge/admin test:integrated` | | NOT RUN | held |
-| Private gallery | macOS | | `pnpm --filter @agentforge/admin gallery` | | NOT RUN | held |
+| Lint, typecheck | macOS | `de7c838` | `pnpm --filter @agentforge/admin lint`; `… typecheck` | 0, 0 | PASS | window of 2026-12-22 |
+| Unit tests | macOS | `de7c838` | `pnpm --filter @agentforge/admin test -- --maxWorkers=1` | 0 | PASS | 8 files, 130 tests, including pricing (`593152e`) and CSP |
+| Preview build, baseline | macOS | `be1d630` | `/usr/bin/time -l pnpm --filter @agentforge/admin build:preview` | 0 | PASS | 11.99 s, 564 MB; for the nonce cost comparison |
+| Preview build | macOS | `de7c838` | the same | 0 | PASS | 10.85 s, 590 MB; every route dynamic |
+| Preview e2e | macOS | `de7c838` | `pnpm --filter @agentforge/admin test:e2e` | 1 | FAIL | 67 passed, 84 failed, 2 skipped; the same 84 fail on the `be1d630` build (control), so none comes from the nonce change; evidence README |
+| Integrated build | macOS | `de7c838` | `/usr/bin/time -l pnpm --filter @agentforge/admin build` | 0 | PASS | 10.96 s, 610 MB |
+| Integrated e2e | macOS | `de7c838` | `pnpm --filter @agentforge/admin test:integrated` | 0 | PASS | 34 of 34, isolation and CSP |
+| CSP nonce spec | macOS | `de7c838` | in both e2e runs above | | PASS | 6 of 6 in each build; the fixture's four injected cases all blocked |
+| Private gallery | macOS | `de7c838` | `pnpm --filter @agentforge/admin gallery` | 0 | PASS | 75 screenshots, 16 before-and-after pairs, private folder |
 
 Evidence files: [docs/evidence/phase-3e/README.md](../../evidence/phase-3e/README.md).
 
@@ -82,9 +86,7 @@ Evidence files: [docs/evidence/phase-3e/README.md](../../evidence/phase-3e/READM
 
 | Item | Status | Missing prerequisite | Command to run later |
 |---|---|---|---|
-| Preview build, desktop and mobile e2e, axe | NOT RUN | The coordinator's go-ahead after the lab window | `pnpm --filter @agentforge/admin build:preview && pnpm --filter @agentforge/admin test:e2e` |
-| Integrated build and isolation e2e | NOT RUN | Same | `pnpm --filter @agentforge/admin build && pnpm --filter @agentforge/admin test:integrated` |
-| Private gallery (nine personas, dark and light, tablet and mobile, before and after) | NOT RUN | Same, after the preview build | `AF_ADMIN_GALLERY_DIR=<private folder> AF_ADMIN_GALLERY_BEFORE=<private folder>/before-ee3205b pnpm --filter @agentforge/admin gallery` |
+| Preview e2e: 84 failures found by the first run (axe accessible-name and contrast, focus, four journeys, a 4 px overflow at 320 px, mobile sidebar and breadcrumbs) | FAIL, not fixed | Another coordinated window with rebuilds | fix, `pnpm --filter @agentforge/admin build:preview && pnpm --filter @agentforge/admin test:e2e` |
 | 3E-3 over the registry, 3E-4 | BLOCKED | 3A registry contract, 3B, 3C | prompt 3E sections 2 and 5 |
 | Root `pnpm format:check` scanned `apps/admin/.next-dev`, `.next-preview` and `.next-integrated` when they existed | Resolved by the coordinator | `.prettierignore` gains `apps/admin/.next-*/` in the coordinator's `d956c76` (local, unpublished) | none |
 | Manual screen-reader pass; WebKit and Firefox; performance | NOT RUN | Manual session | |
@@ -101,7 +103,7 @@ Register: [docs/planning/deferred-capabilities.md](../deferred-capabilities.md),
 | DC-ADM-008 (panels without a port at 11C) | updated by the coordinator (status note, register 0.41): in 3E every panel exists in the preview with synthetic data (DEC-1D-140) and is unavailable in the integrated build | deferred to 11C | DEC-1D-140; ADR-0036 |
 | DC-ADM-009 and DC-ADM-010 (thresholds, durations) | none; no value is used anywhere | unchanged | ADR-0036 section 5 |
 | DC-WEB-002 (new): promotion of console components to `packages/ui` | added by the coordinator (register 0.41) | deferred pending 3D's review | ADR-0036 section 7 |
-| New: 3E Playwright, integrated isolation and gallery runs | add suggested if still NOT RUN at the boundary | NOT RUN | section 6 |
+| New: 3E Playwright, integrated isolation and gallery runs | ran 2026-12-22; add a register row for the 84 preview e2e failures if still open at the boundary | integrated PASS, preview FAIL | section 6 |
 
 ## 7. Lab cleanup checklist
 
@@ -231,7 +233,8 @@ A fresh session resumes from Git alone:
 
 - **Where:** worktree `<3E worktree>`, branch `feat/3e-staff-console`. The head is the commit that adds this section (`git log -1`), with a clean working tree. Base `ce32d4a` (3D-1's unpublished commits); `origin/main` was `ca951cc` when this was written.
 - **Verified** (section 4): lint, typecheck, format, 115 unit tests, the fixture-literal and matrix mutation checks. Commits from `c3e8285` on changed only the e2e specs, a test script and documentation, so rerun lint, typecheck and the unit tests at the head first.
-- **Pending** (section 6): preview build, preview e2e, integrated build, integrated isolation e2e, private gallery, then the evidence and handoff update.
+- **Ran on 2026-12-22** (section 4): the nonce change's checks and measurement, the pricing test, and the six steps. Pending (section 6): fixing the 84 preview e2e failures, in another coordinated window.
+- **Window of 2026-12-22:** steps 0 to 6 below ran; results are in section 4 and the evidence README. They stay here as the procedure for the next window.
 - **Next step, only when Session 1 opens this session's window** (it comes after Session 4's). Run these one at a time, from the root, checking memory pressure before each:
   0. The CSP nonce change (DEC-1D-161, ADR-0036 section 8), written before the window and committed as validation pending. Its checks come first, under identical conditions before and after:
      - baseline: `git switch --detach be1d630`, `pnpm --filter @agentforge/admin build:preview` (time and peak memory with `/usr/bin/time -l`, and the route table), serve it on 3301 with `start:preview`'s variables, record the server's `ps -o rss=`, run `node apps/admin/scripts/measure-render.mjs http://127.0.0.1:3301 50`, record the memory again, stop the server; then `git switch feat/3e-staff-console`;
@@ -253,4 +256,4 @@ A fresh session resumes from Git alone:
   - The CSP nonce change (section 9.2) is implemented first in this session's window, before the six steps.
   - Never stop another session's processes. A plain `git commit` uses the DEC-1D-151 identity; keep the Claude co-author trailer. DEC-1D-118: no subagents, new sessions or model changes.
 
-> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, apps/admin/CLAUDE.md, this handoff and ADR-0036. In `feat/3e-staff-console`, run the NOT RUN checks of section 6 one at a time when the coordinator confirms the Mac is free, fix real defects, capture the private gallery, update the evidence and this handoff with the actual results, commit locally and stop. Do not push.
+> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, apps/admin/CLAUDE.md, this handoff and ADR-0036. In `feat/3e-staff-console`, fix the 84 preview e2e failures recorded in `docs/evidence/phase-3e/README.md` (real defects in the console first, then spec locators), without weakening any check. Run the preview build and e2e one at a time, only when the coordinator allocates a window, then update the evidence and this handoff, commit locally and stop. Do not push.

@@ -24,11 +24,56 @@ Run from `apps/admin` in the worktree unless stated. Exit codes are the shell's,
 | Unit tests | `pnpm exec vitest run --maxWorkers=1` | 0 | PASS, 6 files, 115 tests: matrix 59, decisions 24, store journeys 14, isolation 9, configuration 6, charts 3 |
 | Fixture-literal mutation check | the old literals put back into `src/components/auth/AuthFlow.tsx`, isolation tests run, file restored | 1, then 0 | PASS: "writes no value of the synthetic dataset into code outside src/preview" failed naming both literals, and passed after the restore |
 | Matrix mutation check | row 3's Owner cell changed to `X` in `src/domain/matrix.ts`, tests run, file restored with `git checkout` | 1, then 0 | PASS: the matrix test failed on "row 3 matches the document cell by cell", and passed again after the restore |
-| Preview build | `pnpm build:preview` | | NOT RUN: held by the coordinating session for the DEC-1D-136 lab window (8 GiB Mac) |
-| Preview e2e (desktop and mobile) | `pnpm test:e2e` (serves `.next-preview` on 3301) | | NOT RUN: same hold |
-| Integrated build | `pnpm build` | | NOT RUN: same hold |
-| Integrated isolation e2e | `pnpm test:integrated` (serves `.next-integrated` on 3302) | | NOT RUN: same hold |
-| Private gallery | `pnpm gallery` with `AF_ADMIN_GALLERY_DIR` | | NOT RUN: same hold |
+
+The rows below ran on 2026-12-22 in the window the coordinating session allocated (DEC-1D-161), at `de7c838` unless stated, one step at a time. Raw logs and measurements are kept in the private review folder outside Git.
+
+| Check | Command | Exit | Result |
+|---|---|---|---|
+| Lint | `pnpm --filter @agentforge/admin lint` from the root | 0 | PASS |
+| Typecheck | `pnpm --filter @agentforge/admin typecheck` (`next typegen && tsc --noEmit`) | 0 | PASS |
+| Unit tests | `pnpm --filter @agentforge/admin test -- --maxWorkers=1` | 0 | PASS, 8 files, 130 tests: the 115 above, pricing 3 (`593152e`), CSP and proxy 12 |
+| Preview build, baseline | `pnpm --filter @agentforge/admin build:preview` at `be1d630` (before the nonce change), clean output directory, under `/usr/bin/time -l` | 0 | PASS. 11.99 s, maximum resident set 564 MB. 18 routes static or prerendered, 5 dynamic |
+| Preview build | the same at `de7c838` | 0 | PASS. 10.85 s, maximum resident set 590 MB. All 22 routes dynamic, plus the proxy |
+| Preview e2e (desktop and mobile) | `pnpm --filter @agentforge/admin test:e2e` (serves `.next-preview` on 3301) | 1 | FAIL: 67 passed, 84 failed, 2 skipped. The first run of these specs. None of the failures comes from the nonce change (control below) |
+| Control: the same e2e on the baseline build | the identical specs against the `be1d630` build, swapped into `.next-preview` | 1 | 62 passed, 89 failed, 2 skipped: the same 84 failures, plus 5 of the 6 CSP tests, which fail without a nonce as designed. No test fails at `de7c838` alone |
+| Integrated build | `pnpm --filter @agentforge/admin build` under `/usr/bin/time -l` | 0 | PASS. 10.96 s, maximum resident set 610 MB. All routes dynamic |
+| Integrated e2e | `pnpm --filter @agentforge/admin test:integrated` (serves `.next-integrated` on 3302) | 0 | PASS, 34 of 34: no synthetic value in the bundle (and the cross-check that the values exist in the preview bundle), the unavailable state and no preview controls on every route, and the CSP spec |
+| Private gallery | `pnpm --filter @agentforge/admin gallery` with `AF_ADMIN_GALLERY_DIR` and `AF_ADMIN_GALLERY_BEFORE` | 0 | PASS: 75 screenshots after, 16 before-and-after pairs, in the private folder |
+
+### CSP nonce (DEC-1D-161, ADR-0036 section 8)
+
+- In both builds, `e2e/csp.spec.ts` passed 6 of 6:
+  - every script in the document carries the response's nonce;
+  - two requests get two different nonces;
+  - `script-src` has no `'unsafe-inline'` or `'unsafe-eval'`;
+  - `Cache-Control` is `private, no-store`;
+  - the other security headers are unchanged;
+  - framework scripts, hydration and the theme script run with no policy violation.
+- The controlled local fixture injected four cases into a served document, and all four were blocked in both builds: an inline script, a script with a wrong nonce, an external script without a nonce, and an inline event handler.
+- On the baseline build the same spec fails, which shows it can fail.
+- The other preview e2e specs run under the enforced policy, and the integrated route checks fail on any console error.
+
+Measured cost of dynamic rendering. Both builds were served with `next start` on 3301 with the preview variables, after one warm-up request. The measurement was `node scripts/measure-render.mjs http://127.0.0.1:3301 50`: one copy of the script for both runs, 5 warm-up and 50 sequential requests per route. Times are in milliseconds:
+
+| Route | Status | Bytes before → after | Headers p50 / p95, before | after | Full body p50 / p95, before | after |
+|---|---|---|---|---|---|---|
+| `/` | 200 | 11963 → 12443 | 1.24 / 2.90 | 3.99 / 7.37 | 1.49 / 3.26 | 4.57 / 7.94 |
+| `/configuration` | 200 | 11999 → 12375 | 1.22 / 1.52 | 3.59 / 5.00 | 1.45 / 2.04 | 4.02 / 6.16 |
+| `/approvals` | 200 | 11988 → 12364 | 1.16 / 1.77 | 3.34 / 4.82 | 1.38 / 2.42 | 3.72 / 5.20 |
+| `/audit` | 200 | 12226 → 12649 | 1.03 / 1.32 | 3.16 / 4.44 | 1.20 / 1.59 | 3.58 / 4.83 |
+| `/auth/sign-in` | 200 | 17840 → 18100 | 1.17 / 1.45 | 3.75 / 5.00 | 1.38 / 1.76 | 4.29 / 5.43 |
+| `/no-such-route` | 404 | 10035 → 10500 | 0.99 / 1.57 | 2.94 / 4.09 | 1.20 / 2.20 | 3.30 / 4.41 |
+
+Server resident memory (`ps -o rss=`) before and after those 300 requests: 88 MB and 107 MB at `be1d630`, 125 MB and 184 MB at `de7c838`. Each document is rendered per request instead of served prerendered, about 2.5 to 3 times slower and a few hundred bytes larger, with more server memory. On one local machine these are single-digit milliseconds. These are local measurements on an 8 GiB Mac with other sessions idle, not a load test or a production figure.
+
+### Preview e2e failures, recorded as they happened
+
+All 84 also fail on the baseline build, so they predate the nonce change. They are defects in the console or in the specs, found by their first run, and are not fixed yet:
+- axe: `label-content-name-mismatch` on 72 route and persona checks (1 to 4 elements each), where a control's accessible name does not contain its visible text; `color-contrast` on 4 (3 elements each);
+- focus: the focus-indicator walk (tab stop 10), and focus containment in the confirmation dialog, on desktop and mobile;
+- journeys: 4 desktop journeys whose row-action menu item detaches from the page during the click; the configuration journey's "Done (simulated)" never appears;
+- layout: a 4 px horizontal overflow on `/approvals` at 320 px, on desktop and mobile;
+- mobile: the sidebar collapse and the breadcrumbs.
 
 Defects found and fixed during this session's checks, all of the same kind: a fixture value written into code that the integrated build compiles, even though it never renders there.
 - The step-up walkthrough named a synthetic approval and organization. Found by the new isolation test from source, before a build; fixed in `dfc21a7`.
