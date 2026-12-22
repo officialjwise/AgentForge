@@ -1,10 +1,16 @@
 # Phase 2A: Linux validation runbook
 
-**For:** Session 1, which owns the lab and its schedule. **Written by:** the Phase 2A session, on the Mac, on 2026-12-21.
+**For:** Session 1, which owns the lab and its schedule. **Written by:** the Phase 2A session, on the Mac, on 2026-12-21. **Revised:** 2026-12-22, after the first Linux run. This is revision 3 (section 12).
 
-**Status: not executed.** Nothing in this file has run on Linux. The `cmake`, `ctest` and harness commands are the ones the Mac runs and the `evidence-fuzz-smoke` CI job use; the vector comparison in step 4 was run on the Mac with `shasum -a 256` in place of `sha256sum`. Treat the first Linux run as the test of this runbook as well as of the code, and record any command that had to change.
+**Status: revision 2 was executed once; this revision has not been executed as written.** Session 1 ran revision 2, the text at commit `d5301e0`, in the lab on 2026-12-22. The results are in section 9 of the evidence record, [README.md](README.md). That run was also the first test of the runbook, and it found three defects in it. This revision corrects them and changes nothing else that produces a result:
 
-**What a run of this runbook can show.** That the 2A library builds on Ubuntu 24.04 `aarch64`, reproduces all 162 golden files byte for byte, passes its tests plainly, under ASan with UBSan and under TSan, and survives 10 minutes of sanitizer-backed fuzzing per harness. It is a **local Linux result on one ARM64 guest**. It does not replace hosted CI (section 9), and it says nothing about x86-64.
+- Sections 6 and 7 now build with Clang 18, the compiler of hosted CI's sanitizer jobs. Revision 2 named no compiler, so the lab used its default, GCC.
+- The `--timeout` options of steps 32, 42 and 43 are removed. They had no effect.
+- The disk precondition of section 3 is based on the sizes measured in that run.
+
+Sections 4, 5 and 8 are as they ran, or as they were skipped, on 2026-12-22. Sections 6 and 7 in their revised form have not run. The nearest evidence is that run's supplementary steps 60 to 62 and 70 to 72: the same compiler, presets, options and tests, in separately named build trees, with the presets' sanitizer options passed by hand.
+
+**What a run of this runbook can show.** That the 2A library builds on Ubuntu 24.04 `aarch64`, reproduces all 162 golden files byte for byte, passes its tests plainly, under ASan with UBSan and under TSan, and survives 10 minutes of sanitizer-backed fuzzing per harness. It is a **local Linux result on one ARM64 guest**. It does not replace hosted CI (section 9), and it says nothing about x86-64. The sanitizer results are Clang 18 results; the plain build of section 4 is a GCC result.
 
 ## 1. Rules for this run
 
@@ -17,9 +23,9 @@
 
 ## 2. Commit identity
 
-Run exactly one commit: the **validation commit** named in the handoff `docs/planning/handoffs/2026-12-21-phase-2a-round-2-handoff-for-session-1.md`. It is the commit that contains this revision of the runbook; the branch tip after it adds only handoff files. Do not run a branch name.
+Run exactly one commit: the **validation commit** named in the handoff `docs/planning/handoffs/2026-12-21-phase-2a-round-2-handoff-for-session-1.md`. Do not run a branch name.
 
-This revision replaces the one validated against `738a4b4`. That commit is no longer the one to run: the second review round changed the library, the schemas and the golden vectors after it (evidence record, section 8).
+The validation commit of the run of 2026-12-22 is `d5301e0191f3b4d2e65c9fa47aa51bb2ac9b62cc`. It contains revision 2 of this runbook, not this one. Commits after it on the candidate branch change documents only, this file among them, so a later run of this revision on `d5301e0` tests the same library, schemas and vectors. The owner approved the corrections as a documents-only change that keeps revision 2 and its results as they are (DEC-1D-156, recorded in coordination records not yet published). The first revision was written against `738a4b4`, which is no longer a commit to run: the second review round changed the library, the schemas and the golden vectors after it (evidence record, section 8).
 
 On the Mac, in the repository (Session 1 runs this; it pushes to the lab's bare repository only, never to GitHub):
 
@@ -99,11 +105,12 @@ Continue only if all of these hold. Otherwise stop and record which did not.
 |---|---|---|
 | Host | `agentforge-lab`, `aarch64`, Ubuntu 24.04 | Stop: wrong target |
 | Memory available | At least 1,200 MiB | Stop; try again when the guest is idle |
-| Disk free in `$HOME` | At least 6 GiB. Four build trees are created; on the Mac the `dev` tree with every target is 662 MB and the `asan` tree with the evidence targets is 178 MB, and Linux sizes are not measured | Stop; free space is Session 1's decision |
+| Disk free in `$HOME` | At least 2 GiB. Four build trees are created. Measured in this guest on 2026-12-22 at `d5301e0`: `ci-linux` 246 MB, `asan` 269 MB and `tsan` 160 MB with Clang 18, `fuzz` 221 MB, together 0.90 GB; the run directory was 9 MB. The GCC `asan` and `tsan` trees of that run were 398 MB and 199 MB. 2 GiB is about twice the measured need; the factor is a margin, not a measurement | Stop; free space is Session 1's decision |
 | Other work | No build, test or collector running | Wait |
 | vcpkg baseline | Equal to `builtin-baseline` in `vcpkg.json` | Stop |
 | `setarch`, `sha256sum` | Present | The sanitizer and fuzz steps (6 to 8) are **BLOCKED** without `setarch`; step 4 without `sha256sum` |
-| Clang runtimes | `libclang_rt.fuzzer` and `libclang_rt.asan` for `aarch64` listed | Step 8 is **BLOCKED**. Steps 6 and 7 still run, with GCC |
+| Clang 18 and its runtimes | `clang-18` present; `libclang_rt.fuzzer` and `libclang_rt.asan` for `aarch64` listed | Sections 6, 7 and 8 are **BLOCKED**. They are not run with GCC in their place (section 6) |
+| No sanitizer tree from another compiler | `build/asan` and `build/tsan` do not exist in this checkout | Stop. A tree configured earlier keeps its compiler, whatever `CC` says. Removing it is Session 1's decision |
 | `node`, `pnpm` | Present, with a populated store | Step 5 is **NOT RUN** in the lab |
 | `dpkg.log` | Read it. The guest's unattended upgrades changed GCC and libbpf on 2026-12-19 | Record the versions actually used; do not compare with an older run without saying so |
 
@@ -171,29 +178,47 @@ Expected: `Tests 306 passed (306)` in 10 files; typecheck exit 0. If Node is abs
 
 ## 6. ASan and UBSan
 
-One combined preset: a result here is a result for both sanitizers.
+One combined preset: a result here is a result for both sanitizers. Compiler: Clang 18, as in the `native-sanitizers` job of hosted CI.
 
 ```bash
-step 30-asan-configure cmake --preset asan
+step 30-asan-configure env CC=clang-18 CXX=clang++-18 cmake --preset asan
+grep -E '^CMAKE_CXX_COMPILER:' build/asan/CMakeCache.txt | tee "$RUN/30-asan-compiler.txt"
 step 31-asan-build     cmake --build --preset asan --parallel 1 --target $EVIDENCE_TARGETS
-step 32-asan-tests     setarch "$(uname -m)" -R ctest --preset asan -R '^EvidenceIntegrity\.' --output-on-failure --timeout 600
+step 32-asan-tests     setarch "$(uname -m)" -R ctest --preset asan -R '^EvidenceIntegrity\.' --output-on-failure
 grep -E 'tests passed|tests failed' "$RUN/32-asan-tests.log"
+grep -cE 'ERROR: AddressSanitizer|runtime error:' "$RUN/32-asan-tests.log"
 ```
 
-Expected: 99 of 99. `setarch -R` switches off address-space randomization for the run, as the CI sanitizer jobs do. Record the compiler from `build/asan/CMakeCache.txt` (`CMAKE_CXX_COMPILER`).
+Expected: the compiler line names `clang++-18`; 99 of 99; 0 lines with a sanitizer error. If the compiler line names anything else, stop before step 31: the result would not be the one this section describes. `setarch -R` switches off address-space randomization for the run, as the CI sanitizer jobs do.
+
+**Sanitizer configuration.** It comes from the presets and is not changed for a run:
+
+| Where | Setting |
+|---|---|
+| Configure preset `asan` | `AGENTFORGE_SANITIZE=address;undefined`, `Debug` |
+| Test preset `asan` | `ASAN_OPTIONS=strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1` |
+| Test preset `asan` | `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1` |
+| Configure preset `tsan` (section 7) | `AGENTFORGE_SANITIZE=thread`, `Debug` |
+| Test preset `tsan` (section 7) | `TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1` |
+
+**Time limits.** The limits that apply are the ones the build gives each test: 300 s for every discovered test, 120 s for the generator comparison and for each corpus replay. `ctest --timeout` sets a limit only for tests that have none, so it changes nothing here and this revision does not pass it. A test that reaches its limit is a FAIL (section 10).
+
+**GCC is not part of this section.** On 2026-12-22 the same preset built with the guest's GCC 13.3.0 passed 96 of 99 tests and hit the time limit on three, with no sanitizer report; the cost came from `detect_stack_use_after_return=1` and is unexplained (evidence record, 9.3; deferred-capabilities register, DC-VAL-007). That step is recorded as a FAIL and stays one. A GCC sanitizer build made for that investigation uses its own tree (`-B build/asan-gcc`) and is recorded as a diagnostic, never as step 32.
 
 ## 7. TSan, separately
 
-TSan cannot be combined with ASan, so it has its own build tree.
+TSan cannot be combined with ASan, so it has its own build tree. Compiler: Clang 18, as in section 6. The time limits are the tests' own, as in section 6.
 
 ```bash
-step 40-tsan-configure  cmake --preset tsan
+step 40-tsan-configure  env CC=clang-18 CXX=clang++-18 cmake --preset tsan
+grep -E '^CMAKE_CXX_COMPILER:' build/tsan/CMakeCache.txt | tee "$RUN/40-tsan-compiler.txt"
 step 41-tsan-build      cmake --build --preset tsan --parallel 1 --target evidence_integrity_tests
-step 42-tsan-concurrent setarch "$(uname -m)" -R ctest --preset tsan -R 'EvidenceIntegrity.*Concurrent' --output-on-failure --timeout 600
-step 43-tsan-all        setarch "$(uname -m)" -R ctest --preset tsan -R '^EvidenceIntegrity\.' -E 'GoldenVectors|FuzzCorpusReplay' --output-on-failure --timeout 900
+step 42-tsan-concurrent setarch "$(uname -m)" -R ctest --preset tsan -R 'EvidenceIntegrity.*Concurrent' --output-on-failure
+step 43-tsan-all        setarch "$(uname -m)" -R ctest --preset tsan -R '^EvidenceIntegrity\.' -E 'GoldenVectors|FuzzCorpusReplay' --output-on-failure
+grep -cE 'WARNING: ThreadSanitizer' "$RUN/42-tsan-concurrent.log" "$RUN/43-tsan-all.log"
 ```
 
-Step 42 is the required one: `EvidenceIntegrity.VerificationConcurrent.SharedInputsVerifyIdenticallyOnEveryThread`, 1 of 1. Step 43 runs the rest of the unit and property tests under TSan (96 tests; the generator and replay executables are not built in this tree). Record the two results separately.
+Expected: the compiler line names `clang++-18`; 0 lines with a ThreadSanitizer warning in either log. Step 42 is the required one: `EvidenceIntegrity.VerificationConcurrent.SharedInputsVerifyIdenticallyOnEveryThread`, 1 of 1. Step 43 runs the rest of the unit and property tests under TSan (96 tests; the generator and replay executables are not built in this tree). Record the two results separately.
 
 ## 8. Sanitizer-backed fuzzing, 10 minutes per harness
 
@@ -250,6 +275,7 @@ Report the lab result and the CI result in separate rows. Neither one may be wri
 | A precondition of section 3 fails | BLOCKED | Stop before building. Record which |
 | Configure or build fails | FAIL | Keep the log. Do not edit the checkout. Report the first error with its file and line to the 2A session |
 | A test fails | FAIL | Keep the log. Rerun that one test once with `--output-on-failure` to capture output, not to get a pass; record both runs. A test that fails once and passes once is a finding, reported as flaky |
+| A test reaches its time limit with no sanitizer report | FAIL | Keep the log and the build tree. Record the same test's time in the plain build of step 12. A rerun through `ctest` meets the same limit. The limit and the sanitizer options are not changed to obtain a pass; a run with other options is a diagnostic, recorded as one |
 | The golden vectors differ | FAIL | Keep both SHA-256 lists and `$RUN/regen`. Name the first differing file |
 | A sanitizer reports | FAIL | Keep the full report. It names the test or input and a stack. Do not add a suppression |
 | A fuzz harness writes an artifact | FAIL | Keep the artifact (it is generated bytes, not sensitive). Reproduce once: `setarch "$(uname -m)" -R build/fuzz/native/evidence-integrity/fuzz/fuzz_<harness> <artifact>`, and keep that output |
@@ -283,3 +309,15 @@ Artifacts, all under `$RUN` in the guest:
 Session 1 copies the directory to the Mac (without `regen/` and the fuzz corpora unless a failure needs them) and decides where the sanitized record goes; the 2A convention is `docs/evidence/phase-2a/lab-runs/<run name>/` with `summary.tsv`, `environment.txt`, the `.sha256` lists, the final lines of each log and `SHA256SUMS`. The record states: the commit, the guest (`aarch64`, kernel, compilers actually used), each step's label and exit status, and that it is a lab result.
 
 Clean-up is Session 1's decision and is not part of the validation: `git -C ~/src/AgentForge worktree remove ~/src/AgentForge-2a` removes the checkout and its build trees; `$RUN` is kept until the record is written.
+
+## 12. Revisions of this runbook
+
+| Revision | Where | What |
+|---|---|---|
+| 1 | Written against `738a4b4` | The first text. Never executed. Superseded when the second review round changed the library and the vectors |
+| 2 | The text at `d5301e0` | Executed once, by Session 1, on 2026-12-22 on `d5301e0` (evidence record, section 9). Sections 6 and 7 named no compiler and ran with GCC 13.3.0; step 32 failed on three time limits |
+| 3 | This text, a documents-only change after `d5301e0` | Sections 6 and 7 build with Clang 18 and check the compiler line; the `--timeout` options are removed; the disk precondition is 2 GiB, from measured sizes; a precondition and a failure row are added for what the run met. Not executed as written |
+
+In the record of 2026-12-22, steps 30 to 43 are GCC results and steps 60 to 72 are the Clang results. In a record made with this revision, steps 30 to 43 are Clang results. A record always names the revision it ran.
+
+Two things the run of 2026-12-22 did by the owner's approval are not written into the steps above, because the measured sizes make them unnecessary: the removal of each build tree after its section passed, and the saving of each tree's size, configuration, compiler, test log and executable digests before removal (DEC-1D-154). If a later run has less than 2 GiB free, that procedure needs Session 1's decision again.
