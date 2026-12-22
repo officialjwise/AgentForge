@@ -171,3 +171,17 @@ Added 2026-12-21 after the sections above, which stay as recorded.
 All passed.
 
 **Not yet run at the amended revision:** the integration, relay crash and outage tests (an isolated run is planned with the coordinator), and hosted CI, which needs Daniel's authorization. The outage evidence above still has no commit SHA.
+
+## Isolated validation of the amended revision, 2026-12-22
+
+Added after the sections above, which stay as recorded. The [isolated run](isolated-validation-2026-12-22.md) tested `fffa330556e95a08a57f3412fbae853db42caeda`, which contains both amendments. Daniel accepted its results on 2026-12-22 within their demonstrated scope.
+
+| Point left open above | State after the run |
+| --- | --- |
+| Integration tests at the amended revision | Passed, 9 of 9, through `/api/v1`. Locally, 3A-F01 is now "Pass, `/api/v1` only" |
+| Relay crash test at the amended revision | Passed: one SIGKILL during 1,000 publications, 0 missing, 0 duplicate stream IDs, 1,000 effects |
+| Outage evidence without a commit SHA (3A-F07, 3A-F09, [O](#outages)) | Replaced by a run bound to `fffa330`: NATS and PostgreSQL each degraded and recovered |
+| Migration from an empty database (3A-N05) | Passed again, clean history of 3. This run was not a timed benchmark |
+| ADR-0027, ADR-0028 and ADR-0029 | Accepted by Daniel on 2026-12-22, within their documented Phase 3A scope |
+
+**Still open:** hosted CI on the exact head of PR #18, whose result is recorded on the pull request, and Daniel's merge decision. Real authentication and membership authorization are Phase 3B. The benchmarks (3A-N01, N03, N06 and N08) were not repeated at `fffa330`.

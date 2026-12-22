@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Plan, not yet run. The results will be appended to [acceptance.md](acceptance.md) with the exact commit SHA |
+| Status | Run on 2026-12-22 at `fffa330556e95a08a57f3412fbae853db42caeda`; every scenario passed, V7 under a revised criterion. Results: [isolated-validation-2026-12-22.md](isolated-validation-2026-12-22.md). Below, only V3's wording and V7's criterion changed after the run, and both changes are marked |
 | Date | 2026-12-21 |
 | Scope | The pre-merge candidate of the Phase 3A control plane (the `/api/v1`-only routes and the conventions section 4.3 subject tokens) |
 | Scheduling | Coordinated with the coordinator session: one heavy local job at a time, after the Phase 2A lab validation, and only when the Mac's memory pressure allows |
@@ -52,11 +52,11 @@ Each command's exit status is recorded. A failure stops the sequence. Teardown r
 |---|---|---|---|---|
 | V1 | Migrate on an empty database | `migrate up` applies 3 migrations; `status` reports clean history 3 | Not applicable | Both exit 0, and the reported count is 3 |
 | V2 | Integration suite through `/api/v1` | Every test passes: tenant isolation under forced row-level security, pooled connections without carried-over scope, idempotent replay, untrusted role claims, inbox effects and the SDK round trip | Not applicable | 9 of 9 pass, exit 0 |
-| V3 | Relay crash, 1,000 iterations | The relay process is killed at injected points and restarted | Restarted relay resumes from unpublished outbox rows | 1,000 unique deliveries, 0 missing, 0 duplicate stream IDs, 1,000 effects |
+| V3 | Relay crash during 1,000 publications (corrected on 2026-12-22; this row first said "1,000 iterations" and "killed at injected points") | The relay process is killed once, with SIGKILL, after some but not all events are published, and is restarted | Restarted relay resumes from unpublished outbox rows | 1,000 unique deliveries, 0 missing, 0 duplicate stream IDs, 1,000 effects |
 | V4 | NATS stopped | `/readyz` is not ready and `/healthz` returns 200. A tenant create commits locally, and one relay step records one retry | NATS restarted with `--wait`; readiness returns | Readiness recovers, and the relay publishes the queued event (`published` = 1) |
 | V5 | PostgreSQL stopped | `/readyz` is not ready and `/healthz` returns 200. A tenant list returns `dependency.unavailable` | PostgreSQL restarted with `--wait`; readiness returns | Readiness recovers, and the script prints "postgres degraded and recovered" and exits 0 |
 | V6 | Subject tokens | The stream is created with `af.dev.control.*.tenant.created.v1` | Not applicable | `stream:setup` exits 0 and readiness accepts the subjects |
-| V7 | Isolation and cleanup | The existing `agentforge-3a` containers keep running throughout | `down -v` removes only the verify project | The `agentforge-3a` containers have unchanged uptime; the verify project lists no containers and no volumes afterwards |
+| V7 | Isolation and cleanup | The existing `agentforge-3a` containers keep running throughout | `down -v` removes only the verify project | Revised, approved by the owner on 2026-12-22: the existing `agentforge-3a` containers and volumes remain unchanged; the verify project lists no containers and no volumes afterwards. The original criterion was unchanged uptime, which assumed that stack was running |
 
 ## What this run does not show
 
@@ -65,4 +65,4 @@ Each command's exit status is recorded. A failure stops the sequence. Teardown r
 - Any hosted environment, a different architecture or a production configuration.
 - Anything about authentication beyond the synthetic test authenticator. OIDC is Phase 3B.
 
-The record will state the Mac's model and macOS version, Docker Desktop's version, Node and pnpm versions, memory pressure before and after, and wall time.
+The plan asked the record to state the Mac's model and macOS version, Docker Desktop's version, Node and pnpm versions, memory pressure before and after, and wall time.
