@@ -1,3 +1,4 @@
+import { ORG_ROLE_LABELS, type OrgRole } from "@/lib/roles";
 import type { PreviewRole } from "./types";
 
 /**
@@ -7,12 +8,24 @@ import type { PreviewRole } from "./types";
  */
 export const PREVIEW_ROLES: readonly PreviewRole[] = ["owner", "admin", "member", "billing", "security"];
 
+/**
+ * The 3B role each preview role stands for (approved mapping, 2026-12-22 handoff). The 3B `auditor`
+ * role has no preview counterpart; its fixture is in tests/unit/roles.test.ts.
+ */
+export const PREVIEW_TO_ORG_ROLE: Record<PreviewRole, OrgRole> = {
+  owner: "org_owner",
+  admin: "org_admin",
+  member: "member",
+  billing: "billing_admin",
+  security: "security_admin",
+};
+
 export const ROLE_LABELS: Record<PreviewRole, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  member: "Member",
-  billing: "Billing manager",
-  security: "Security analyst",
+  owner: ORG_ROLE_LABELS[PREVIEW_TO_ORG_ROLE.owner],
+  admin: ORG_ROLE_LABELS[PREVIEW_TO_ORG_ROLE.admin],
+  member: ORG_ROLE_LABELS[PREVIEW_TO_ORG_ROLE.member],
+  billing: ORG_ROLE_LABELS[PREVIEW_TO_ORG_ROLE.billing],
+  security: ORG_ROLE_LABELS[PREVIEW_TO_ORG_ROLE.security],
 };
 
 export const ROLE_SUMMARIES: Record<PreviewRole, string> = {
