@@ -1,0 +1,186 @@
+# Forge Web: integration inventory against the committed 3B contract
+
+**Records cited.** Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
+Status: design-side inventory for 3D-4, prepared without integrating anything. It compares the
+customer preview (apps/web, synthetic data only) with Session 2's committed 3B contract,
+`packages/contracts/openapi/control-plane.v1.json` and `packages/contracts/errors/error-codes.v1.json`
+at revision `fe08cb2` of the 3B branch (93 operations, 84 schemas, 32 error codes). That revision is
+not yet on `main`; when 3B merges, re-run the comparison against `main` before relying on this file.
+The route and action ledger (`3d4-route-action-ledger.md`) stays the working agreement; this file
+adds what the committed contract settles, what it does not provide, and which screen states are
+still missing. Nothing here is connected, and nothing here is accepted: 3D-4 and the owner's
+acceptance remain open.
+
+Status words in the tables:
+
+- **drawn**: the preview draws the screen, the action and the states the contract can produce.
+- **partial**: the screen exists; a field, action or state the contract has is not drawn yet.
+- **not drawn**: the contract has the operation; the preview has no control for it.
+- **BFF only**: the gateway or the web server calls it; no screen does.
+- **not for Forge Web**: belongs to another surface (platform administration, the identity provider).
+
+## 1. What the committed contract confirms from the ledger
+
+Checked one by one against the schemas, not the prose (private script; summary here):
+
+- `Problem`: `type`, `title`, `status`, `code`, `retryable`, `correlation_id` required; optional
+  `reason` with 17 values: `account_disabled`, `already_decided`, `already_invited`,
+  `already_member`, `archived`, `case_closed`, `current_session`, `email_unverified`,
+  `exceeds_restriction`, `invitation_account_mismatch`, `last_owner`, `locked`, `request_expired`,
+  `requester_left`, `scope_changed`, `scope_not_permitted`, `sign_in_again`.
+- Every code the ledger relies on exists, including `auth.step_up_required`, `auth.session_revoked`,
+  `auth.csrf_invalid`, `tenant.suspended`, `entitlement.limit_reached`, `policy.self_elevation`,
+  `policy.separation_of_duties` and `evidence.store_unavailable`. There is no `invitation.invalid`.
+- `GET /api/v1/auth/providers` returns `{ methods: [{ id: password|google|github|sso, available }],
+  self_registration }`, as `src/lib/auth-providers.ts` reads it.
+- `GET /api/v1/auth/login` takes `return` (1 to 1024 characters), `login_hint`, `provider`
+  (`google`, `github`), `prompt` (`create`, `login`), `acr` (`mfa`) and `action`. Failure words on
+  `/auth/sign-in?error=`: `cancelled`, `expired`, `unavailable`, `account_disabled`,
+  `registration_closed`, `failed`; after an action, `action_status` is `completed`, `cancelled` or
+  `failed`.
+- Session, sign-out (`200 { end_session_url }`), `Me`, `UpdateMe` (with `If-Match`), session items
+  (`id`, `clients`, `device`, `second_factor`, `signed_in_at`, `last_active_at`, `current`),
+  `InvitationOffer` (`member_of`, nullable `inviter_name`), `Invitation.delivery`
+  (`queued`/`sent`/`failed`/null), `Membership` and `Organization` with `permissions` and
+  `policy_version`, `Entitlement` with `reading` and `limit_kind`, settings with `can_write` and
+  `revision`, service identities, audit events and every case, evidence, verification and export
+  shape described in ledger items 13 to 15.
+- Cursor pages (`{ data, page }`, `limit` 1 to 100, default 25) on every list.
+
+## 2. Differences the committed contract adds (new since the ledger's last comparison)
+
+| # | Contract fact | Preview today | For 3D-4 |
+|---|---|---|---|
+| C1 | `action=update_email` exists beside `update_profile`, `update_password`, `add_authenticator`, `add_passkey`, `replace_recovery_codes`, `link_google`, `link_github` | Security & login says e-mail, password and second factor are managed at the identity provider, with no link to each step | Offer each change as a link to `GET /api/v1/auth/login?action=…&return=/settings…` and show the returned `action_status` (completed, cancelled, failed). No working Disconnect for sign-in providers (Session 2's request); a link is fine |
+| C2 | `CreateServiceIdentity` requires `name`, `kind` (`runtime_worker`, `collector`, `automation`, `integration`) and `allowed_actions`; optional `public_key` | API Access form asks for name, scopes and expiry; no kind, no public key | Add a kind choice; map "scopes" to `allowed_actions`; drop expiry (ledger item 14); offer "use a public key instead" (then no secret is ever shown) |
+| C3 | `Setting.effect` is `immediate`, `next_run` or `restart`; `override` can be `locked`, `restrict_only` or `allowed`; `group` is `members` or `security` | Fixtures use `effect: "immediately"` and their own section names | Read `effect` and `override` from the item; draw `locked` and `allowed` as well as `restrict_only` |
+| C4 | `Organization.status` and `Membership.status`: `active`, `suspended`, `pending_deletion` | No suspended or pending-deletion state anywhere. **Correction to the ledger:** section 4 lists "suspended (`tenant.suspended`)" among the states drawn for the organization switcher; the preview does not draw it (only "Organization not found" exists, `components/workspace/gates.tsx`) | Draw both states in the switcher, the Organizations list and on entry to the organization (read-only notice, no actions) |
+| C5 | `Environment.class` is `development`, `test`, `staging` or `production`; the item has `id`, `name`, `class`, `revision` and times only | The preview's environment has `tier` without `test`, plus `status`, `url`, `region`, `autoDeploy`, `protected` and variables | Add `test`. Health, URL, region, auto-deploy, protection and variables have no 3B source (Phases 4 and 9): draw them as unavailable against the real server, not as sample values |
+| C6 | `Member.is_you`, `Member.teams`; `Invitation.invited_by`, `sent_at`, `send_count`; `Project.status` `archived` | The preview derives "you" from the user ID and shows no send count | Use `is_you`; show "sent N times" only if useful; archived projects read-only |
+| C7 | `GET /orgs/{org}/invitations` filters by `status` (`pending`, `accepted`, `declined`, `revoked`, `expired`) | The list shows every invitation with its status | Optional filter; no change required |
+
+## 3. Every operation, by screen
+
+### Health and sign-in
+
+| Operation | Forge Web use | Status |
+|---|---|---|
+| `GET /livez`, `/healthz`, `/readyz` | The web server's own readiness may read `/readyz`; no screen | BFF only |
+| `GET /api/v1/auth/login` (`startSignIn`) | Sign-in, sign-up (`prompt=create`), step-up (`acr=mfa`, `prompt=login`), account actions (C1) | partial: account action links and the step-up prompt (section 5, S1, S2) |
+| `GET /api/v1/auth/callback` (`finishSignIn`) | Gateway only; the browser lands on `return` | BFF only |
+| `GET /api/v1/auth/providers` (`listSignInMethods`) | Sign-in and sign-up methods, registration flag, discovery outage | drawn |
+| `GET /api/v1/auth/session` (`getSession`) | BFF reads it; CSRF token stays server-side | BFF only |
+| `POST /api/v1/auth/backchannel-logout` | Identity provider to gateway | not for Forge Web |
+| `POST /api/v1/sessions/current/revoke` (`signOut`) | Sign out; follow `end_session_url` | drawn |
+
+### Your account
+
+| Operation | Forge Web use | Status |
+|---|---|---|
+| `GET /api/v1/me` | Profile, account menu | drawn |
+| `PATCH /api/v1/me` | Profile: display name, title, time zone; last organization | partial: no "changed elsewhere" (412) state on Profile; last organization is device state in the preview |
+| `GET /api/v1/me/sessions` | Settings → Sessions | drawn |
+| `DELETE /api/v1/me/sessions/{session_id}` | Revoke one; 409 `current_session` | partial: step-up prompt (`sign_in_again`) not drawn |
+| `POST /api/v1/me/sessions/revoke-others` | Revoke all others | partial: step-up prompt not drawn |
+
+### Tenants
+
+| Operation | Forge Web use | Status |
+|---|---|---|
+| `GET/POST /api/v1/tenants`, `GET /api/v1/tenants/{tenant_id}` | Platform provisioning (create is bearer only) | not for Forge Web |
+
+### Organizations and people
+
+| Operation | Forge Web use | Status |
+|---|---|---|
+| `GET /api/v1/me/organizations` | Select organization, switcher, account Organizations | partial: `suspended`, `pending_deletion` (C4) |
+| `POST /api/v1/orgs` | Create organization | drawn |
+| `GET /api/v1/orgs/{org_id}` | Organization entry, permissions | drawn |
+| `PATCH /api/v1/orgs/{org_id}` | Rename the organization | not drawn: Settings → General has no organization name control |
+| `GET /orgs/{org_id}/members`, `GET .../members/{user_id}` | Members list and detail | drawn |
+| `PATCH .../members/{user_id}` | Change role (`If-Match`) | drawn; `policy.self_elevation` shares the "not allowed" state |
+| `DELETE .../members/{user_id}` | Remove member | drawn (no test yet) |
+| `POST /orgs/{org_id}/leave` | Leave organization | drawn (no test yet) |
+| `GET/POST /orgs/{org_id}/teams`, `GET .../teams/{team_id}` | Teams list, create, detail | drawn |
+| `PATCH .../teams/{team_id}` | Rename, describe a team | not drawn |
+| `DELETE .../teams/{team_id}` | Delete a team | not drawn |
+| `GET .../teams/{team_id}/members`, `PUT/DELETE .../members/{user_id}` | Team membership | drawn |
+| `GET/POST /orgs/{org_id}/invitations` | Invitations list, invite | drawn (seat limit and duplicate states: no test yet) |
+| `POST .../invitations/{id}/resend`, `DELETE .../invitations/{id}` | Resend, revoke | drawn (no test yet) |
+| `POST /api/v1/invitations/lookup` | Invitation page, token from the fragment | drawn |
+| `GET /api/v1/invitations/pending`, `GET /api/v1/me/invitations` | After sign-in, after a reload | drawn in the preview's terms; the server calls are 3D-4 |
+| `POST /api/v1/invitations/accept`, `/decline` | Accept, decline | partial: `email_unverified` state not drawn (ledger item 9) |
+
+### Projects and environments
+
+| Operation | Forge Web use | Status |
+|---|---|---|
+| `GET/POST /orgs/{org_id}/projects`, `GET .../projects/{project_id}` | Projects list, create, detail | drawn |
+| `PATCH .../projects/{project_id}` | Edit name, description, visibility | not drawn |
+| `POST .../archive`, `POST .../restore` | Archive and restore | not drawn: the list filters by "Archived" but offers neither action |
+| `GET .../projects/{project_id}/members`, `PUT/DELETE .../members/{user_id}` | Project access (409 `archived`) | not drawn |
+| `GET .../environments` | Environments page | partial (C5) |
+| `POST/PATCH/DELETE .../environments[/{environment_id}]` | Create, rename, delete an environment (409 `archived`) | not drawn |
+
+### API access, settings, usage, audit
+
+| Operation | Forge Web use | Status |
+|---|---|---|
+| `GET/POST /orgs/{org_id}/service-identities`, `GET .../{id}` | API Access list, create, detail | partial (C2) |
+| `PATCH .../{id}` | Rename, change actions | not drawn |
+| `POST .../{id}/rotate` | Rotate: new client ID and secret once; null secret means already shown | not drawn |
+| `POST .../{id}/disable` | Revoke | drawn as Revoke (ledger item 14) |
+| `GET /orgs/{org_id}/settings`, `PUT .../settings/{key}` | General and Security policy | partial (C3); preview keys without a server side must not appear as working controls in an integrated build |
+| `GET .../settings/{key}/revisions` | Setting history with reasons (`audit.read`) | not drawn |
+| `GET /orgs/{org_id}/entitlements` | Usage | drawn; only items the server sends |
+| `GET /orgs/{org_id}/audit-events` | Recent Activity (filters `outcome`, `action`, `actor_id`, `target_id`, `from`, `to`) | partial: the page has no filters and reads sample activity |
+| `GET .../audit-events/verification` | Check the audit hash chain | not drawn |
+
+### Cases and evidence (3B API; screens 14 to 16, owners Phases 2, 8, 11A)
+
+| Operation | Forge Web use | Status |
+|---|---|---|
+| `POST/GET /orgs/{org_id}/cases`, `GET/PATCH .../cases/{case_id}` | Open, list, read, retitle a case | partial: list and detail drawn; open and retitle not drawn |
+| `POST .../close`, `POST .../reopen` | Close, reopen (step-up) | not drawn |
+| `PUT .../scope`, `GET .../scope/revisions` | Case scope and its history | not drawn |
+| `GET .../members`, `PUT/DELETE .../members/{user_id}` | Case roles | not drawn (preview has "request access", which has no 3B endpoint) |
+| `GET .../evidence`, `.../evidence/{id}`, `.../evidence/{id}/raw` | Evidence list, record, raw (step-up) | partial: 503 `evidence.store_unavailable` replaces the empty state at 3D-4; `completeness: not_reported` never shown as complete |
+| `GET .../timeline`, `GET .../custody` | Timeline, custody (provisional) | partial |
+| `POST/GET .../verifications`, `GET .../verifications/{id}` | Request and read verifications | not drawn |
+| `POST/GET .../exports`, `GET .../exports/{id}`, `POST .../approve`, `/reject`, `/cancel` | Export requests and their decisions | not drawn |
+
+## 4. Operations the screens need that 3B does not provide
+
+| Screen | Needs | Owner, phase |
+|---|---|---|
+| Subscription, plan change, invoices, payment methods | subscription read, scheduled change, invoice list, payment method list, default and removal | billing, 14C |
+| Inbox Updates, notification bell and center, Settings → Notifications | a notification feed (list, unread count, mark read), per-category preferences (`notifications.me.*`), organization rules (`notifications.*`) | notifications, Phase 10 |
+| Security & login (C1) | the list of sign-in providers connected to the account, so the screen can say which are connected; actions alone cannot show state | identity (Session 2) — ask before 3D-4 |
+| Investigations | notes, hypotheses, linked findings, access requests | Phase 8 |
+| Repositories, tasks, conversations, agents, changes, reviews, tests | everything | Phases 5, 5A, 6 |
+| Environments (C5), deployments, logs, monitoring | health, URL, region, auto-deploy, protection, variables, deployments, rollback | Phases 4, 9, 10 |
+| Findings | list and triage | Phase 8 |
+| Integrations | list, connect, disconnect | Phases 5, 10 |
+| Models, agent limits | `models.*`, `agents.*`, `coding.me.*` settings | Phase 6 |
+
+## 5. Frontend states still to draw (design work, no backend needed to draw them)
+
+| # | State | Triggered by | Where |
+|---|---|---|---|
+| S1 | Step-up: "confirm it's you" before the change, then return and retry with the same `Idempotency-Key` | 401 `auth.step_up_required`; `reason: sign_in_again` → `prompt=login`, otherwise `acr=mfa` | revoke sessions, service identities create/change/rotate, security settings, granting `org_owner`, reading cases and the audit trail as a privileged role, reopening a case |
+| S2 | Account action result: "Your e-mail address was changed", "cancelled", "didn't complete" | `action` and `action_status` on the return address | Security & login, Profile |
+| S3 | Organization suspended; organization scheduled for deletion | `status` on the organization item; 403 `tenant.suspended` | switcher, Organizations, organization entry |
+| S4 | Verify your address first | 403 `auth.forbidden` `reason: email_unverified` on accept | invitation page |
+| S5 | Archived project: read-only, "This project is archived", no retry | `Project.status: archived`; 409 `reason: archived` | project detail, project access, environments |
+| S6 | Changed by someone else | 412 `precondition.failed` | Profile, member role, team, project, settings (settings already draw it) |
+| S7 | One mapping from every `Problem.code` (32) and `reason` (17) to a screen state, with the correlation ID | every error | a shared module; the preview maps only the settings write codes (`src/lib/settings.ts`) |
+| S8 | Rotate result: new client ID and the secret once; "already shown" for a null secret; public-key identities never show a secret | rotate, create | API Access |
+| S9 | `evidence.store_unavailable` instead of "No evidence records"; `scope_confirmed: false` notice | 503; case item | Investigations, Evidence |
+
+## 6. How this was checked
+
+Read-only comparison of `fe08cb2:packages/contracts/openapi/control-plane.v1.json` (schemas,
+parameters, enums, response codes) with the preview's source on the design branch, plus a list of
+the preview store's actions (`src/preview/store.tsx`). No server, browser or network request was involved, and no claim
+here rests on a running system.
