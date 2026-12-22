@@ -880,6 +880,58 @@ TEST_F(SenderTest, SendsHeartbeatsWhenIdleAndEndsAfterThreeSilentIntervals) {
   EXPECT_TRUE(receiver().accept()) << "the sender reconnects";
 }
 
+TEST_F(SenderTest, UnacknowledgedBatchEndsTheSessionAtTheAckDeadlineAndIsResentUnchanged) {
+  // DC-SEN-028: a receiver that stays live (it answers heartbeats) but never acknowledges a batch
+  // must not hold the window open for ever.
+  const auto stored = append_live(1);
+  auto options = sender_options();
+  options.ack_timeout = 1500ms;
+  start(options);
+  ServerLimits limits;
+  limits.heartbeat_interval_ms = 1000;
+  ASSERT_TRUE(receiver().open(std::nullopt, limits));
+  const auto first = receiver().batch();
+  ASSERT_TRUE(first.has_value());
+
+  // Before the deadline the receiver's heartbeat keeps the session open.
+  clock().advance(1'000'000'000);
+  receiver().send(HeartbeatV1{kStartNs + 1'000'000'000});
+  EXPECT_FALSE(receiver().closed(kQuiet)) << "no deadline before 1.5 s";
+  EXPECT_EQ(status().ack_timeouts, 0U);
+
+  clock().advance(500'000'000);
+  EXPECT_TRUE(receiver().closed());
+  ASSERT_TRUE(eventually([&] { return status().ack_timeouts == 1; }));
+  EXPECT_EQ(status().heartbeat_timeouts, 0U) << "the receiver was live";
+  EXPECT_EQ(status().quarantined, 0U);
+  EXPECT_EQ(pending(), 1U) << "the batch stays in the spool";
+
+  ASSERT_TRUE(receiver().open(std::nullopt, limits));
+  const auto resent = receiver().batch();
+  ASSERT_TRUE(resent.has_value());
+  EXPECT_EQ(resent->payload, stored[0].payload);
+  EXPECT_EQ(resent->batch.batch_id, first->batch.batch_id);
+  receiver().ack(resent->batch.batch_id);
+  EXPECT_TRUE(eventually([&] { return pending() == 0; }));
+  EXPECT_EQ(status().ack_timeouts, 1U);
+}
+
+TEST_F(SenderTest, AckDeadlineIsOffByDefault) {
+  append_live(1);
+  start();
+  ServerLimits limits;
+  limits.heartbeat_interval_ms = 1000;
+  ASSERT_TRUE(receiver().open(std::nullopt, limits));
+  ASSERT_TRUE(receiver().batch().has_value());
+  clock().advance(1'000'000'000);
+  receiver().send(HeartbeatV1{kStartNs + 1'000'000'000});
+  clock().advance(1'000'000'000);
+  receiver().send(HeartbeatV1{kStartNs + 2'000'000'000});
+  EXPECT_FALSE(receiver().closed(kQuiet));
+  EXPECT_EQ(status().ack_timeouts, 0U);
+  EXPECT_EQ(pending(), 1U);
+}
+
 TEST_F(SenderTest, ConfiguredHeartbeatShorterThanTheAnnouncedOneApplies) {
   auto options = sender_options();
   options.heartbeat_interval = 400ms;
@@ -1259,7 +1311,20 @@ TEST(SenderCreate, ValidatesOptions) {
   options = sender_options();
   options.backoff.cap = 1ms;  // below the base
   EXPECT_EQ(create(options, live_stream()).error().code, ErrorCode::invalid_argument);
+
+  options = sender_options();
+  options.ack_timeout = -1ms;
+  EXPECT_EQ(create(options, live_stream()).error().code, ErrorCode::invalid_argument);
 }
+
+// The payload loss_batch_payload makes for the record of IsDeterministicAndDecodes.
+constexpr std::string_view kGoldenLossBatch =
+    R"({"message":"batch","batch_id":"333435363738393a3b3c3d3e3f404142",)"
+    R"("collector_id":"collector-01","boot_id":"5f1e2d3c-4b5a-4968-8776-655443322110",)"
+    R"("stream_epoch":"7","stream_nonce":"3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",)"
+    R"("first_sequence":"41","last_sequence":"60","count":0,"created_monotonic_ns":"123456",)"
+    R"("events":[],"loss_markers":[{"from_sequence":"41","to_sequence":"60","stage":"spool",)"
+    R"("reason":"spool_budget"}]})";
 
 TEST(LossBatchPayload, IsDeterministicAndDecodes) {
   spool::RecordMeta meta;
@@ -1334,6 +1399,7 @@ TEST(SenderNames, AreStable) {
   EXPECT_EQ(to_string(SenderState::backoff), "backoff");
   EXPECT_EQ(to_string(SessionEnd::limits_exceeded), "limits_exceeded");
   EXPECT_EQ(to_string(SessionEnd::retryable_rejection), "retryable_rejection");
+  EXPECT_EQ(to_string(SessionEnd::ack_timeout), "ack_timeout");
 }
 
 }  // namespace

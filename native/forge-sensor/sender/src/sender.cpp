@@ -115,6 +115,7 @@ constexpr std::string_view kBatchPrefix = R"({"message":"batch","batch_id":")";
     case SessionEnd::protocol_violation:
     case SessionEnd::hello_ack_timeout:
     case SessionEnd::heartbeat_timeout:
+    case SessionEnd::ack_timeout:
     case SessionEnd::version_mismatch:
     case SessionEnd::retryable_rejection:
     case SessionEnd::spool_error:
@@ -167,6 +168,8 @@ std::string_view to_string(SessionEnd end) noexcept {
       return "hello_ack_timeout";
     case SessionEnd::heartbeat_timeout:
       return "heartbeat_timeout";
+    case SessionEnd::ack_timeout:
+      return "ack_timeout";
     case SessionEnd::version_mismatch:
       return "version_mismatch";
     case SessionEnd::retryable_rejection:
@@ -241,6 +244,8 @@ class Sender::Session {
     /// The record's spool creation time, and whether it was written in the live stream's boot.
     std::uint64_t created_monotonic_ns{0};
     bool current_boot{false};
+    /// The clock time the BATCH was written (DC-SEN-028's deadline counts from it).
+    std::uint64_t sent_ns{0};
   };
   /// A durable ACK's latency sample, taken when the spool applies the acknowledgment.
   struct AckSample {
@@ -544,7 +549,7 @@ Sender::Session::Flow Sender::Session::send_record(const spool::SpoolRecord& rec
   }
   in_flight_.push_back(InFlight{record.meta.id, batch_id_of(record.meta.id), frame_bytes, events,
                                 record.meta.created_monotonic_ns,
-                                record.meta.boot_id == sender_.live_stream().boot_id});
+                                record.meta.boot_id == sender_.live_stream().boot_id, now()});
   in_flight_bytes_ += frame_bytes;
   sender_.update([loss, frame_bytes](SenderStatus& current) {
     ++current.batches_sent;
@@ -580,6 +585,12 @@ std::optional<SessionEnd> Sender::Session::idle_end() {
 
 std::optional<SessionEnd> Sender::Session::keep_alive() {
   const std::uint64_t current = now();
+  // DC-SEN-028: heartbeats keep the session alive, but not a window that never drains.
+  if (options_.ack_timeout.count() > 0 && !in_flight_.empty() &&
+      current >= add_saturating(in_flight_.front().sent_ns, to_ns(options_.ack_timeout))) {
+    sender_.update([](SenderStatus& status) { ++status.ack_timeouts; });
+    return SessionEnd::ack_timeout;
+  }
   if (current >= add_saturating(last_received_ns_, liveness_ns_)) {
     sender_.update([](SenderStatus& status) { ++status.heartbeat_timeouts; });
     return protocol_failure(ProtocolErrorCode::heartbeat_timeout,
@@ -879,6 +890,9 @@ Result<std::unique_ptr<Sender>> Sender::create(SenderOptions options, spool::Spo
     return fail<Created>(ErrorCode::invalid_argument, "the window and chunk must be at least 1");
   }
   const std::chrono::milliseconds least{1};
+  if (options.ack_timeout.count() < 0) {
+    return fail<Created>(ErrorCode::invalid_argument, "ack_timeout must be 0 (off) or positive");
+  }
   if (options.connect_timeout < least || options.write_timeout < least ||
       options.hello_ack_timeout < least || options.heartbeat_interval < least ||
       options.resync_interval < least || options.settle_retry_interval < least) {

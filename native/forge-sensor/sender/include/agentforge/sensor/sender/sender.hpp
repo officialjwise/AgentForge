@@ -75,6 +75,12 @@ struct SenderOptions {
   /// section 7.3); the default, the protocol's maximum, leaves it to the receiver. The liveness
   /// timeout is always three of the announced intervals.
   std::chrono::milliseconds heartbeat_interval{60'000};
+  /// DC-SEN-028: the acknowledgment deadline. When the oldest BATCH in flight has had no ACK for
+  /// this long, the session ends (SessionEnd::ack_timeout) and the sender backs off; the batch
+  /// stays in the spool and is resent byte for byte by the next session. A receiver that keeps the
+  /// session alive with heartbeats but never acknowledges no longer holds the window full for good.
+  /// Zero disables it (the behaviour before DC-SEN-028); otherwise at least 1 ms.
+  std::chrono::milliseconds ack_timeout{0};
   /// Longest single wait of the sender thread (1 ms to 1 s): a connection read, an idle wait. It
   /// bounds how late a notify(), a deadline of the Clock or a stop is noticed.
   std::chrono::milliseconds poll_slice{50};
@@ -139,6 +145,9 @@ enum class SessionEnd : std::uint8_t {
   protocol_violation,
   hello_ack_timeout,
   heartbeat_timeout,
+  /// DC-SEN-028: the oldest BATCH in flight had no ACK within SenderOptions::ack_timeout. The
+  /// sender closes the connection without an ERROR (no 1.x code names it) and backs off.
+  ack_timeout,
   /// HELLO_ACK named a protocol version this sender does not speak.
   version_mismatch,
   /// ACK rejected with a retryable reason: the record is sent again after backoff.
@@ -197,6 +206,8 @@ struct SenderStatus {
   std::size_t settle_retries_pending{0};
   std::uint64_t heartbeats_sent{0};
   std::uint64_t heartbeat_timeouts{0};
+  /// Sessions ended by the acknowledgment deadline (SessionEnd::ack_timeout, DC-SEN-028).
+  std::uint64_t ack_timeouts{0};
   /// Records that did not fit the receiver's announced limits (SessionEnd::limits_exceeded).
   std::uint64_t limit_blocks{0};
   /// BATCHes sent and not yet acknowledged, and their frame bytes.

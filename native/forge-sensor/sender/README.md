@@ -1,5 +1,7 @@
 # forge-sensor sender
 
+Records cited: decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 The sender drains the encrypted spool to a receiver with transport protocol v1. It is the collector side of [sensor-transport-v1.md](../../../packages/contracts/transport/sensor-transport-v1.md) (sections 7 to 9 and 11) and implements ADR-0023 decisions 4 and 5. It is Phase 1D work.
 
 It is portable. It is written against `transport::Connector` and `transport::Connection` only. Production passes the TLS connector; the tests pass the in-memory network of `transport/testing/` and play the receiver themselves.
@@ -67,6 +69,7 @@ Everything else stays pending. A later session sends it again, oldest first, wit
 
 - **In-flight window.** At most `max_in_flight_batches` BATCHes (default 16) and `max_in_flight_bytes` frame bytes (default 8 MiB) are sent without an ACK. One BATCH is always allowed when none is in flight. ACKs must arrive in send order (spec section 7.2). An ACK that is not for the oldest in-flight batch gives ERROR `unexpected_message` and a reconnect.
 - **Heartbeats.** The sender sends HEARTBEAT after one heartbeat interval without sending anything. Three intervals with no frame from the receiver give ERROR `heartbeat_timeout` and a reconnect. Protocol time comes from the injected `Clock`, so tests use `FakeClock`.
+- **Acknowledgment deadline (DC-SEN-028).** Heartbeats prove liveness, not progress. With `SenderOptions::ack_timeout` above zero, a session whose oldest in-flight BATCH has had no ACK for that long ends (`SessionEnd::ack_timeout`, counted in `ack_timeouts`), without an ERROR frame. The sender backs off and reconnects, and the batch stays in the spool and is resent with the same bytes. The default is 0 (off). No configuration key sets it yet: its value is left to the Phase 2 ingestion review (DEC-1D-97).
 - **Stop.** `stop(timeout)` stops new batches and processes ACKs until nothing is in flight or `timeout` (real time) passes. It then sends ERROR `shutting_down` and closes. A connect or write already in progress finishes first, so no frame is half-written. Unacknowledged records stay in the spool for the next run.
 - **Non-durable ACKs.** Records acknowledged only `durable: false` keep an idle live session for `resync_interval`. The session then reopens, so HELLO_ACK coverage or a resend can settle them. An older stream that ends with such records is parked for the same interval, so no session repeats without progress.
 

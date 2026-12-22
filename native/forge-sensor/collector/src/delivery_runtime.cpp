@@ -33,6 +33,7 @@ bool session_failure(sender::SessionEnd end) noexcept {
     case sender::SessionEnd::protocol_violation:
     case sender::SessionEnd::hello_ack_timeout:
     case sender::SessionEnd::heartbeat_timeout:
+    case sender::SessionEnd::ack_timeout:
     case sender::SessionEnd::retryable_rejection:
       return true;
     default:
