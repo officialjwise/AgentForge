@@ -259,3 +259,12 @@ A first, read-only look at compatibility, made by Session 3 on the Mac without a
 - No existing commit is rewritten to make the names uniform.
 
 The candidate and the validation sequence above are unchanged.
+
+**Lab disk space and the removal of temporary build trees, from Daniel, 2026-12-22 (DEC-1D-153, DEC-1D-154).** Session 1 started the lab and its preflight was clean, but the guest had 5.13 GiB free and the runbook's precondition is 6 GiB, so the run did not start. The 6 GiB figure is a margin chosen without a Linux measurement. Daniel approved this session's option over freeing space by removing preserved builds, with no further approval needed:
+
+- The run is still the runbook on exactly `d5301e0`, sections in order. Each temporary 2A build tree (`build/ci-linux`, `build/asan`, `build/tsan`, `build/fuzz`, in the 2A lab checkout only) is removed after its own section succeeds.
+- Before a tree is removed, everything of evidential value that lives only inside it is saved outside it: its size, its `CMakeCache.txt`, the compiler lines, `Testing/Temporary/LastTest.log`, the dependency install log and the SHA-256 of each built executable. The step logs, the digest lists and the fuzz corpora are already written outside the trees.
+- A tree whose section failed is kept for diagnosis. `build/fuzz` is kept if a harness wrote an artifact. Historical builds, earlier run records and other checkouts are not touched.
+- Free space is read before each section and after each removal.
+
+This is a deviation from the runbook as it stands at `d5301e0`, approved by Daniel. It changes no command that produces a result and no commit. It is written in the run record and will be noted beside the Linux rows of the evidence record. Checked by this session on 2026-12-22: no later section reads an earlier tree. Section 4 uses `build/ci-linux` only; section 5 uses no build tree; sections 6, 7 and 8 each use their own tree; the fuzz reproduction of section 10 applies only while `build/fuzz` exists. Two lines of the runbook read a tree after its section: the compiler line from `build/asan/CMakeCache.txt`, which the saved copy answers, and the final `du` of all four trees in section 11, which the saved sizes replace.
