@@ -62,6 +62,8 @@ Sign-in facts from Session 2's staff realm (2026-12-22), which the walkthroughs 
 - A code from an authenticator app is an ordinary second factor. Only a passkey gives the phishing-resistant level, and the identity provider starts passkey setup when that level is requested and none exists. The console's step-up therefore asks for a passkey.
 - A passkey will be able to replace the code at the second sign-in step. That needs no console change.
 - The hosted sign-in pages, with their AgentForge staff theme, are the identity provider's and Session 2's. The console never shows a credential field.
+- At the second step a staff member may use either the authenticator app or a passkey. Staff have no recovery codes. Lost access goes through governed recovery (3C, OD-18).
+- The hosted signed-out page links "Sign in again" to `/auth/sign-in` on the console's origin. 3E-4 keeps that route name: today it is the sign-in walkthrough, and in 3E-4 it starts the staff sign-in through the staff session instance.
 
 ## Stand-in exports to replace
 
