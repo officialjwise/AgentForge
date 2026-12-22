@@ -244,6 +244,17 @@ describe("registration follows self_registration", () => {
     ]);
     expect(inn.links).not.toContain("Create an account");
   });
+  it("closed: sign-up says registration isn't open once, and still says the preview creates no account", async () => {
+    const { text } = await screenWith("sign-up", "closed");
+    expect(text.split("Registration isn’t open").length - 1).toBe(1);
+    expect(text).toContain("creates no account");
+  });
+  it("open: the preview note says registration isn't open yet", async () => {
+    const { text } = await screenWith("sign-up", null);
+    expect(text).toContain(
+      "Registration isn’t open yet. This walk-through uses sample data and creates no account.",
+    );
+  });
   it("the email note on sign-up gives the provider's order: address, verification link, then password", async () => {
     const { text } = await screenWith("sign-up", "email");
     const i = text.indexOf("name and address");
