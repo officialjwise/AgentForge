@@ -367,9 +367,9 @@ Step 32 ran `ctest --preset asan` on the GCC-built tree for 22 minutes 34 second
 - An existing sensor test binary, built by ASan on 2026-12-07 and run against the same runtime, shows normal overhead with the fake stack on: 104 ms against 71 ms, and 108 ms against 99 ms. So the runtime is not slow for all code.
 - Clang's ASan with the fake stack on ran the two corpus replays of step 52 in 0.03 s each. They exercise little code.
 
-**Not established.** Why GCC's fake stack costs the evidence tests a factor of several hundred on this guest. Whether x86-64 shows it. Clang's ASan does not show the cost on the full suite in this guest (9.6). Guest memory and competing work are ruled out: 1,593 MiB was available and nothing else was running during the first timed-out test.
+**Not established** (tracked in the deferred-capabilities register as DC-VAL-007, written by the coordinator). Why GCC's fake stack costs the evidence tests a factor of several hundred on this guest. Whether x86-64 shows it. Clang's ASan does not show the cost on the full suite in this guest (9.6). Guest memory and competing work are ruled out: 1,593 MiB was available and nothing else was running during the first timed-out test.
 
-**Two defects in the runbook, both this session's.**
+**Two defects in the runbook, both this session's** (related items of DC-VAL-007; a documents-only revision of the runbook is owed).
 
 1. `--timeout 600` (steps 32 and 42) and `--timeout 900` (step 43) have no effect. The build gives every discovered evidence test a `TIMEOUT` property of 300 s, and 120 s to the vector and replay tests; `ctest --timeout` only sets the limit of tests that have none.
 2. Sections 6 and 7 do not name a compiler, so the lab used its default, GCC. Hosted CI builds the sanitizer jobs with `clang-18`. The ASan and TSan results of sections 6 and 7 are therefore GCC results. The Clang results are section 8's and the supplementary runs of 9.6.
