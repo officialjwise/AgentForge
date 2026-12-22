@@ -83,6 +83,24 @@ Two shared-primitive gaps were reported to the coordinator for Session 4, and th
 - the `Dialog`'s focus trapping;
 - the `PanelHeader` actions wrapper and `.af-segmented` wrapping.
 
+### Bundle scan of the `612e0a3` builds
+
+`node scripts/scan-bundles.mjs` reads the build output only. It mirrors the customer web's pattern names. Exit code 1, 23 hits, all in the integrated build's preview patterns.
+
+- **Secret patterns, 0 hits in all four outputs.** The patterns are `client_secret`, `private_key`, `bearer_literal`, `jwt_literal`, `oidc_library`, `home_path`, `next_public` other than the mode name, and `token_storage`. The outputs:
+
+  | Output | Files |
+  |---|---|
+  | preview client | 39 |
+  | preview server | 523 |
+  | integrated client | 37 |
+  | integrated server | 523 |
+- **Synthetic data, 0 hits in the integrated build:** identifiers, organization names and test-currency amounts. The cross-check found them in the preview build, so the check can fail.
+- **Finding:** the integrated build still carried the preview's own interface as code that never renders. That is the persona selector and the "Isolated fixture preview", "Preview tools" and "Synthetic preview data" text: 3 client files and 5 server files. The integrated e2e passed because nothing rendered it.
+  - The statement that the persona selector is absent from the integrated bundle (ADR-0036 section 2, `src/preview/runtime.ts`) is therefore **not verified for the `612e0a3` integrated build**.
+  - `ea7b9c1` moves that interface into `src/preview/ui.tsx`, behind the runtime alias.
+  - The integrated e2e and the scan check the rebuilt output in the next coordinated window.
+
 ### CSP nonce (DEC-1D-161, ADR-0036 section 8)
 
 - In both builds, `e2e/csp.spec.ts` passed 6 of 6:
