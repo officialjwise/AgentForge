@@ -5,6 +5,7 @@ import { format, resolveConfig } from "prettier";
 import openapiTS, { astToString } from "openapi-typescript";
 import { operations } from "../dist/app.module.js";
 import { createTenantBody, tenant, tenantPage } from "../dist/modules/tenancy/operations.js";
+import { comparePaths, compatible } from "./compatible.mjs";
 import { document, registry } from "./openapi.mjs";
 const base = "../../packages/contracts/";
 const errors = "errors/error-codes.v1.json",
@@ -43,29 +44,7 @@ if (check) {
     if (!isDeepStrictEqual(previous(name), JSON.parse(readFileSync(base + name))))
       throw Error("Immutable schema changed: " + name);
   }
-  function compatible(a, b, path) {
-    if (isDeepStrictEqual(a, b)) return;
-    if (path.endsWith("/enum") && Array.isArray(b) && a.every((item) => b.includes(item))) return;
-    // A further way to authenticate breaks no client. Requiring it where nothing was needed does.
-    if (path.endsWith("/security") && a.length && Array.isArray(b))
-      if (a.every((item) => b.some((other) => isDeepStrictEqual(item, other)))) return;
-    if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a))
-      throw Error("Breaking change at " + path);
-    for (const k of Object.keys(a))
-      if (!["description", "summary"].includes(k)) compatible(a[k], b[k], path + "/" + k);
-    for (const k of [
-      "required",
-      "pattern",
-      "minimum",
-      "maximum",
-      "maxLength",
-      "minLength",
-      "enum",
-      "additionalProperties",
-    ])
-      if (k in b && !(k in a)) throw Error("New constraint at " + path);
-  }
-  compatible(previous(snapshot).paths, doc.paths, "paths");
+  comparePaths(previous(snapshot).paths, doc.paths);
   compatible(previous(snapshot).components, doc.components, "components");
   compatible(previous(errors), registry, "errors");
   console.log("Snapshot and client match. Compared with " + ref);

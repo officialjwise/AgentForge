@@ -14,7 +14,7 @@
     "db:reset": "node --env-file=../../.env dist/db/migrate.js reset",
     "contracts:export": "pnpm build && node scripts/contracts.mjs",
     "contracts:check": "pnpm build && node scripts/contracts.mjs --check",
-    "test": "node --test scripts/license.test.mjs && tsc && node --test --experimental-test-coverage --test-concurrency=1 coverage/test/unit/*.js",
+    "test": "node --test scripts/*.test.mjs && tsc && node --test --experimental-test-coverage --test-concurrency=1 coverage/test/unit/*.js",
     "test:integration": "pnpm build && tsc && NODE_ENV=test TEST_AUTH=1 AF_STAGE=development node --env-file=../../.env --test --test-concurrency=1 coverage/test/integration/*.test.js",
     "test:authz-matrix": "tsc && node --test coverage/test/unit/matrix.js",
     "test:isolation": "node scripts/isolation.mjs",
