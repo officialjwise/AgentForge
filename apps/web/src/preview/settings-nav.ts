@@ -76,6 +76,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
     id: "notifications", group: "Personal", label: "Notifications", summary: "What reaches you, and the organization's notification rules.", capability: "settings.view", scope: "personal",
     anchors: [
       { id: "yours", label: "Your notifications", keywords: ["email", "alerts", "me"] },
+      { id: "categories", label: "By category", keywords: ["in app", "email", "updates", "always sent", "security messages"] },
       { id: "rules", label: "Organization rules", keywords: ["digest", "approvals", "findings alerts"] },
     ],
     keywords: ["email", "alerts", "notify"],
@@ -229,14 +230,29 @@ export interface SettingsSearchEntry {
   kind: "section" | "group" | "setting";
   key: string | null;
   sectionId: SettingsSectionId;
+  /** A second section the person must also be able to see, or null. */
+  alsoRequires: SettingsSectionId | null;
   haystack: string;
+}
+
+/**
+ * Notification categories about an area only some roles can open. A person who can't see Billing
+ * doesn't receive billing messages, so the preference is neither shown nor found for them.
+ */
+const CATEGORY_REQUIRES: Readonly<Record<string, SettingsSectionId>> = {
+  "notifications.me.category.billing": "billing",
+};
+
+/** The section a setting's visibility also depends on, beyond its own section. */
+export function settingAlsoRequires(key: string): SettingsSectionId | null {
+  return CATEGORY_REQUIRES[key] ?? null;
 }
 
 /** Which dialog section shows a registry definition (organization layer), and the element id of its control. */
 export function registryPlacement(def: SettingDef): { location: string; target: string; sectionId: SettingsSectionId } {
   switch (def.section) {
     case "interface": return { location: "appearance", target: `pref-${def.key}`, sectionId: "appearance" };
-    case "personal-notifications": return { location: "notifications.yours", target: `pref-${def.key}`, sectionId: "notifications" };
+    case "personal-notifications": return { location: def.key.startsWith("notifications.me.category.") ? "notifications.categories" : "notifications.yours", target: `pref-${def.key}`, sectionId: "notifications" };
     case "personal-models": return { location: "models.yours", target: `pref-${def.key}`, sectionId: "models" };
     case "general": return { location: "general.defaults", target: `setting-${def.key}`, sectionId: "general" };
     case "security": return { location: "general.security", target: `setting-${def.key}`, sectionId: "general" };
@@ -249,9 +265,9 @@ export function registryPlacement(def: SettingDef): { location: string; target: 
 export function buildSearchIndex(): SettingsSearchEntry[] {
   const out: SettingsSearchEntry[] = [];
   for (const s of SETTINGS_SECTIONS) {
-    out.push({ id: `s-${s.id}`, label: s.label, trail: s.group, location: s.id, target: null, kind: "section", key: null, sectionId: s.id, haystack: [s.label, s.group, s.summary, ...s.keywords].join(" ").toLowerCase() });
+    out.push({ id: `s-${s.id}`, label: s.label, trail: s.group, location: s.id, target: null, kind: "section", key: null, sectionId: s.id, alsoRequires: null, haystack: [s.label, s.group, s.summary, ...s.keywords].join(" ").toLowerCase() });
     for (const a of s.anchors) {
-      out.push({ id: `a-${s.id}-${a.id}`, label: a.label, trail: `${s.group} › ${s.label}`, location: `${s.id}.${a.id}`, target: `section-${a.id}`, kind: "group", key: null, sectionId: s.id, haystack: [a.label, s.label, ...a.keywords].join(" ").toLowerCase() });
+      out.push({ id: `a-${s.id}-${a.id}`, label: a.label, trail: `${s.group} › ${s.label}`, location: `${s.id}.${a.id}`, target: `section-${a.id}`, kind: "group", key: null, sectionId: s.id, alsoRequires: null, haystack: [a.label, s.label, ...a.keywords].join(" ").toLowerCase() });
     }
   }
   for (const def of settingRegistry) {
@@ -267,6 +283,7 @@ export function buildSearchIndex(): SettingsSearchEntry[] {
       kind: "setting",
       key: def.key,
       sectionId: place.sectionId,
+      alsoRequires: settingAlsoRequires(def.key),
       haystack: [def.label, def.key, def.description, ...(def.keywords ?? [])].join(" ").toLowerCase(),
     });
   }
@@ -276,7 +293,7 @@ export function buildSearchIndex(): SettingsSearchEntry[] {
     const personal = personalPlacement(def);
     if (!personal) continue;
     const section = sectionById(personal.sectionId)!;
-    out.push({ id: `k-${def.key}-${personal.sectionId}-mine`, label: def.label, trail: `${section.group} › ${section.label} · your preference`, location: personal.location, target: personal.target, kind: "setting", key: def.key, sectionId: personal.sectionId, haystack: [def.label, def.key, def.description, ...(def.keywords ?? [])].join(" ").toLowerCase() });
+    out.push({ id: `k-${def.key}-${personal.sectionId}-mine`, label: def.label, trail: `${section.group} › ${section.label} · your preference`, location: personal.location, target: personal.target, kind: "setting", key: def.key, sectionId: personal.sectionId, alsoRequires: settingAlsoRequires(def.key), haystack: [def.label, def.key, def.description, ...(def.keywords ?? [])].join(" ").toLowerCase() });
   }
   return out;
 }
@@ -304,6 +321,6 @@ export function searchSettings(index: readonly SettingsSearchEntry[], query: str
     return 3;
   };
   return index
-    .filter((e) => visible(e.sectionId) && words.every((w) => e.haystack.includes(w) || e.label.toLowerCase().includes(w)))
+    .filter((e) => visible(e.sectionId) && (e.alsoRequires === null || visible(e.alsoRequires)) && words.every((w) => e.haystack.includes(w) || e.label.toLowerCase().includes(w)))
     .sort((a, b) => score(a) - score(b) || (SECTION_ORDER.get(a.sectionId)! - SECTION_ORDER.get(b.sectionId)!) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 }

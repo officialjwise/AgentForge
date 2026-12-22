@@ -1,6 +1,6 @@
 "use client";
 
-import { Laptop, LogOut, Plus } from "lucide-react";
+import { Laptop, Lock, LogOut, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,6 +9,7 @@ import { settingRegistry } from "@/data/preview";
 import { PAGE_SIZES, resetPref, setPref, useOverrides, usePrefs, type Density, type PageSize, type PrefKey, type Prefs, type ThemePref } from "@/lib/prefs";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
+import { sectionById, settingAlsoRequires } from "@/preview/settings-nav";
 import { useStore } from "@/preview/store";
 import { Status, Time } from "@/components/workspace/ui";
 import { InlineConfirm } from "../InlineConfirm";
@@ -393,12 +394,36 @@ export function AppearancePanel() {
 /* Notifications ------------------------------------------------------------------------------ */
 
 export function NotificationsPanel() {
+  const ctx = useOrgContext();
   const personal = settingRegistry.filter((d) => d.section === "personal-notifications");
+  const isCategory = (key: string) => key.startsWith("notifications.me.category.");
+  // Billing messages reach only people who can open Billing; others don't see the preference.
+  const applies = (key: string) => {
+    const required = settingAlsoRequires(key);
+    const cap = required ? (sectionById(required)?.capability ?? null) : null;
+    return cap === null || ctx.can(cap);
+  };
   return (
     <>
       <SettingsGroup id="yours" title="Your notifications" description="Saved for your account as you change them.">
         <ScopeLine scope="personal" />
-        {personal.map((def) => (
+        {personal.filter((d) => !isCategory(d.key)).map((def) => (
+          <PersonalSettingRow key={def.key} def={def} />
+        ))}
+      </SettingsGroup>
+      <SettingsGroup id="categories" title="By category" description="Where updates reach you: by email and in the inbox, in the inbox only, or not at all.">
+        <Row
+          label={
+            <span className="inline-flex items-center gap-1.5">
+              <Lock size={14} aria-hidden="true" />
+              Always sent
+            </span>
+          }
+          hint="Account security, sign-in changes, access granted to AgentForge staff, critical incidents and failed payments always reach you by email and in the inbox. They can’t be turned off."
+        >
+          <span className="text-sm muted">Email and in app</span>
+        </Row>
+        {personal.filter((d) => isCategory(d.key) && applies(d.key)).map((def) => (
           <PersonalSettingRow key={def.key} def={def} />
         ))}
       </SettingsGroup>

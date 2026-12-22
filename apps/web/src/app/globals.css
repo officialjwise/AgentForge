@@ -2140,6 +2140,7 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 }
 .inbox-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--af-space-1);
   padding: 0 var(--af-space-4) var(--af-space-3);
   border-bottom: 1px solid var(--af-color-border);
@@ -2218,6 +2219,68 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   margin: 0.375rem 0 0;
   font-size: var(--af-text-xs);
   color: var(--af-color-text-subtle);
+}
+/* Updates (design draft): grouped by day, unread marked by a dot and by text for screen readers. */
+.inbox-dot {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--af-color-bg);
+  border-radius: var(--af-radius-full);
+  background: var(--af-color-accent-fill);
+}
+.inbox-updates {
+  flex: 1;
+  overflow-y: auto;
+}
+.inbox-updates .inbox-list {
+  flex: none;
+  overflow: visible;
+  padding-top: 0;
+}
+.inbox-updates-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--af-space-3) var(--af-space-5) 0;
+  font-size: var(--af-text-xs);
+  color: var(--af-color-text-subtle);
+}
+.inbox-link-button {
+  min-height: 2rem;
+  padding: 0 var(--af-space-2);
+  border: 0;
+  border-radius: var(--af-radius-sm);
+  background: transparent;
+  color: var(--af-color-accent-strong);
+  font: inherit;
+  cursor: pointer;
+}
+.inbox-link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.inbox-link-button:disabled {
+  color: var(--af-color-text-subtle);
+  cursor: default;
+}
+.inbox-group-title {
+  margin: var(--af-space-3) var(--af-space-5) var(--af-space-1);
+  font-size: var(--af-text-xs);
+  font-weight: var(--af-weight-semibold);
+  letter-spacing: var(--af-tracking-caps);
+  text-transform: uppercase;
+  color: var(--af-color-text-subtle);
+}
+.inbox-unread-mark {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--af-radius-full);
+}
+.inbox-item[data-unread] .inbox-unread-mark {
+  background: var(--af-color-accent-fill);
 }
 .inbox-empty {
   flex: 1;
