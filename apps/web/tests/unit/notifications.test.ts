@@ -28,13 +28,24 @@ describe("inbox updates (design draft)", () => {
   it("leaves out what the person did themselves", () => {
     const ctx = contextFor("owner");
     const me = ctx.data.users.find((u) => u.id === ctx.data.currentUserId)!;
-    // A synthetic decision of the person's own, newer than everything else in the seed.
+    // Decisions record who decided as display text: the person's name, or "You" for one made in
+    // the preview. Synthetic decisions of both forms, newer than everything else in the seed.
     const review = ctx.scoped.reviews[0]!;
-    review.decisions.push({ by: me.id, decision: "approved", at: "2099-01-01T00:00:00Z", note: "" });
+    review.decisions.push({ by: me.name, decision: "approved", at: "2099-01-01T00:00:00Z", note: "" });
+    review.decisions.push({ by: "You", decision: "changes_requested", at: "2099-01-02T00:00:00Z", note: "" });
     const items = collectUpdates(ctx, {});
-    expect(items.some((i) => i.at === "2099-01-01T00:00:00Z")).toBe(false);
+    expect(items.some((i) => i.at.startsWith("2099-"))).toBe(false);
     expect(items.some((i) => i.id === `join-${me.id}`)).toBe(false);
     expect(items.some((i) => i.tag.endsWith(`by ${me.name}`))).toBe(false);
+  });
+
+  it("names the person who decided a review", () => {
+    const ctx = contextFor("owner");
+    const other = ctx.data.users.find((u) => u.id !== ctx.data.currentUserId)!;
+    ctx.scoped.reviews[0]!.decisions.push({ by: other.name, decision: "approved", at: "2099-01-01T00:00:00Z", note: "" });
+    const item = collectUpdates(ctx, {}).find((i) => i.at === "2099-01-01T00:00:00Z");
+    expect(item?.tag).toBe(`Approved by ${other.name}`);
+    for (const i of collectUpdates(ctx, {})) expect(i.tag).not.toMatch(/\bSomeone\b|by u-/);
   });
 
   it("links only inside the organization, never with a token", () => {
