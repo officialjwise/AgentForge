@@ -51,7 +51,7 @@ The review's commits are listed in section 7.2.
 | Corpus replay | `EvidenceIntegrity.FuzzCorpusReplay.*` (in the run above, no sanitizer) | `5379b42` | 0 | **PASS** |
 | Contracts and TypeScript cross-check | `pnpm exec vitest run` in `packages/contracts` | `5379b42` | 0 | **PASS**, 237 of 237 in 10 files |
 | Contracts typecheck | `pnpm run typecheck` in `packages/contracts` | `5379b42` | 0 | **PASS** |
-| Formatting (repository) | `node_modules/.bin/prettier --check .` | the final tree, including these docs | 0 | **PASS** |
+| Formatting (repository) | `node_modules/.bin/prettier --check .` | the final tree | 0 | **PASS**. The repository's `.prettierignore` excludes every Markdown file, so this check, here and in sections 7.4 and 8.4, covers the source, schema and configuration files and not these documents (wording corrected on 2026-12-22; the result is unchanged) |
 | Native formatting | `clang-format --dry-run --Werror` (18.1.8) on every evidence C++ file | `46c5bf3` | 0 | **PASS** |
 | Static analysis | `clang-tidy -p build/dev --quiet --extra-arg=-isysroot…/MacOSX15.sdk` (18.1.8) on 28 files from `build/dev` and the benchmark from `build/bench` | `46c5bf3` | 0 | **PASS**: 66 distinct findings fixed, 0 left |
 | Portability script | `bash scripts/check-native-portability.sh` | `5379b42` | 0 | **PASS** (it covers ForgeSensor only; see the handoff) |
