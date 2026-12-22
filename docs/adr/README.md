@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Living index. Update it in the same pull request that adds an ADR or changes an ADR's status. |
-| Last updated | 2026-12-22 (ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
+| Last updated | 2026-12-22 (index rows for ADR-0024 to ADR-0026, from Phase 2A, and ADR-0030 and ADR-0039, from Phase 3D, added, all Proposed, beside ADR-0036 from Phase 3E (PR #26); the next free number corrected; earlier the same day, ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
 | Owner | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions) |
 | Process | [ADR-0001](ADR-0001-record-architecture-decisions.md) |
 
@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0024.**
+**ADR-0033**, then **ADR-0048** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0031, ADR-0032, ADR-0034 to ADR-0038, ADR-0040 and ADR-0042 to ADR-0047 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -50,9 +50,15 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0021](ADR-0021-sensor-placement-and-coverage-reporting.md) | Sensor placement and coverage reporting on managed workers | Proposed (direction approved by the owner, DEC-PAM-17; acceptance pending; depends on Phase 1D and OD-30) | 2026-12-08 | Phase 9C (after 1D, 2B, 2C) |
 | [ADR-0022](ADR-0022-provider-cost-attribution.md) | Provider cost attribution and reconciliation | Proposed (direction approved by the owner, DEC-PAM-18, DEC-PAM-33; acceptance pending; thresholds and prices open) | 2026-12-08 | Phase 9C, Phase 14C |
 | [ADR-0023](ADR-0023-sensor-transport-protocol-and-spool.md) | ForgeSensor transport protocol, durable encrypted spool and OpenSSL | Proposed (Phase 1D; decisions 1, 2 and 12 approved by the owner, DEC-1D-05 to DEC-1D-07) | 2026-12-08 | Phase 1D |
+| [ADR-0024](ADR-0024-evidence-canonicalization-hashing-and-merkle.md) | Evidence canonicalization, tagged hashing, Merkle trees and identifiers | Proposed (Phase 2A; implemented and merged, formal acceptance open) | 2026-12-21 | Phase 2A, before Phase 2B stores any evidence |
+| [ADR-0025](ADR-0025-evidence-signatures-keys-and-verification-policy.md) | Evidence signatures, key records and verification policy v1 | Proposed (Phase 2A; implemented and merged, formal acceptance open) | 2026-12-21 | Phase 2A; key custody in Phase 2C and Phase 9B |
+| [ADR-0026](ADR-0026-evidence-envelope-chains-and-checkpoints.md) | Evidence envelope v1, source records, chains, checkpoints and anchors | Proposed (Phase 2A; implemented and merged, formal acceptance open; the clock fields are provisional) | 2026-12-21 | Phase 2A, except the clock fields and sections 4A and 5; production anchors in Phase 9B (OD-07) |
 | [ADR-0027](ADR-0027-control-plane-http.md) | Control plane HTTP boundary, conventions and event subjects | Accepted (2026-12-22); the documentation origin stays open (OD-03) | 2026-12-21 | Before Phase 3B adds a second event type (event subject layout) |
 | [ADR-0028](ADR-0028-control-plane-postgres.md) | Control plane PostgreSQL access, migrations, tenant isolation and transactional delivery | Accepted (2026-12-22) | 2026-12-21 | Phase 3A |
 | [ADR-0029](ADR-0029-typescript-client.md) | Private TypeScript client generated from the control plane OpenAPI document | Accepted (2026-12-22); external package publication not authorized | 2026-12-21 | Before any consumer outside this repository (package scope and registry) |
+| [ADR-0030](ADR-0030-customer-web-workspace-foundation.md) | Customer web workspace foundation and shared workspace primitives | Proposed (Phase 3D; merged in PR #25, acceptance is the owner's) | 2026-12-21 | Phase 3D-3 (settings over the 3A registry contract) and Phase 3D-4 (BFF integration, CSP nonces, session handling) |
+| [ADR-0036](ADR-0036-staff-console-foundation-and-preview-isolation.md) | Staff console foundation, fixture-preview isolation and simulated decisions | Proposed (written by the Phase 3E session; acceptance is the owner's) | 2026-12-21 | Phase 3E-4 (staff sign-in and the real administration API, after 3C), Phase 11C |
+| [ADR-0039](ADR-0039-voice-interaction-customer-workspace.md) | Voice interaction in the customer workspace | Proposed (Phase 3D; merged in PR #25, acceptance is the owner's) | 2026-12-21 | Before any server-side speech, a model call from voice, or audio storage; at the latest Phase 6 and Phase 11A |
 
 No ADR is Superseded, Deprecated or Rejected yet.
 

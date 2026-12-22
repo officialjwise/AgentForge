@@ -1,0 +1,7 @@
+# Build outputs of the three modes (next.config.ts AF_ADMIN_DIST_DIR) and test artifacts.
+/.next-dev/
+/.next-preview/
+/.next-integrated/
+/.next/
+/test-results/
+/playwright-report/
