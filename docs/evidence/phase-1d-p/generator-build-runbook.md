@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Run 2026-12-22, 01:27Z to 01:31Z, on `019f82d`: all steps PASS ([README](README.md) section 2).** Earlier: **prepared 2026-12-21, not run.** The lab VM was found in state `aborted` at 16:4x UTC. Starting it is Daniel's action, so nothing below has run on the lab |
+| Status | **Run 2026-12-22, 01:27:00Z to 01:28:07Z, on `019f82d`: all steps PASS ([README](README.md) section 2).** Earlier: **prepared 2026-12-21, not run.** The lab VM was found in state `aborted` at 16:4x UTC. Starting it is Daniel's action, so nothing below has run on the lab |
 | Authorization | DEC-1D-125: a non-root build of the workload generators on `agentforge-lab`. Before it: the package log, the toolchain baseline, available storage, evidence integrity and the relevant clock guards. Existing builds preserved. No sudo, privileged profiling, package installation or live benchmark |
 | What is built | `af_capacity_workload` (W-file, W-exec, W-net; `native/forge-sensor/tools/posix/`) and `af_exit0` (the static program W-exec spawns), from one exact commit of `feat/1d-p-0` |
 
