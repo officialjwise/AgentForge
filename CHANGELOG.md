@@ -12,7 +12,8 @@ releasable artifacts exist; until then entries are grouped by phase.
 of 2*. Each compile-database source goes to exactly one shard, so together they lint the same
 169 sources with the same checks and the same 30-minute timeout as the single job did. The single
 job took 23.6 minutes of clang-tidy on 2026-12-22 and was cancelled at the timeout on another run
-that day. The hosted check list grows from 15 jobs to 16.
+that day. The hosted check list grows from 15 jobs to 16. DC-VAL-008 is recorded in coordination
+records not yet published.
 
 ### Phase 3A: API foundation and persistence (2026-12-22; PR #18, merge `6760995`)
 
