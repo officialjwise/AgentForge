@@ -106,6 +106,13 @@
   padding: var(--af-panel-padding, 1.25rem);
   border-bottom: 1px solid var(--af-color-border);
 }
+/* Actions keep their natural width beside the title, move under it when there is no room, and
+   never push past the panel: on a narrow panel they shrink to its width and their content wraps. */
+.af-panel-actions {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
 .af-panel-title {
   margin: 0;
   font-size: var(--af-text-base);
@@ -337,6 +344,8 @@
 /* Segmented radio group (theme, density) */
 .af-segmented {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 2px;
   gap: 2px;
   border: 1px solid var(--af-color-border-strong);

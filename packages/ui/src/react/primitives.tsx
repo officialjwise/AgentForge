@@ -111,7 +111,7 @@ export function PanelHeader({
         </Heading>
         {description ? <p className="af-panel-description">{description}</p> : null}
       </div>
-      {actions ? <div style={{ flex: "none" }}>{actions}</div> : null}
+      {actions ? <div className="af-panel-actions">{actions}</div> : null}
     </div>
   );
 }
