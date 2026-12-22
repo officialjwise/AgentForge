@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import catalogue from "../catalogue.v1.json" with { type: "json" };
-import { buildGallery, esc, slots } from "../gallery/build.ts";
+import { buildGallery, esc, registryRows, schemeCopies, slots } from "../gallery/build.ts";
 import { resolveInside } from "../gallery/serve.ts";
 
 const T = catalogue.templates;
@@ -65,6 +65,39 @@ describe("visual-review gallery (development only)", () => {
       expect(h, h).toMatch(
         /^(#[a-z-]+|screens\/[A-Za-z0-9._-]+\.png|theme\/[A-Za-z0-9._-]+\.png)$/,
       );
+  });
+
+  it("makes light and dark copies by switching only the one dark block", () => {
+    const html = "<style>a{color:red}@media (prefers-color-scheme:dark){a{color:blue}}</style>";
+    const c = schemeCopies(html);
+    expect(c.switched).toBe(true);
+    expect(c.light).toBe("<style>a{color:red}@media not all{a{color:blue}}</style>");
+    expect(c.dark).toBe("<style>a{color:red}@media all{a{color:blue}}</style>");
+    for (const odd of ["<p>no dark rules</p>", html + html]) {
+      const o = schemeCopies(odd);
+      expect(o).toEqual({ light: odd, dark: odd, switched: false });
+    }
+    expect(page).toContain("scheme copies unavailable: shown as sent");
+  });
+
+  it("reads owner and status from the e-mail package's own preview index", () => {
+    const index =
+      '<tr><td>EM-001</td><td><a href="EM-001-account.welcome.html">Welcome</a></td><td><a href="EM-001-account.welcome.txt">Text</a></td><td>api-gateway</td><td>active</td></tr>';
+    expect(registryRows(index).get("EM-001-account.welcome")).toEqual({
+      owner: "api-gateway",
+      status: "active",
+    });
+    const shown = buildGallery({
+      emails: new Map([
+        [
+          "EM-001-account.welcome",
+          { html: "x", text: "y", registry: { owner: "api-gateway", status: "active" } },
+        ],
+      ]),
+      generatedAt: "x",
+    });
+    expect(shown).toContain("registry: active");
+    expect(page).toContain("registry status not supplied");
   });
 
   it("labels a missing input instead of drawing an empty section", () => {

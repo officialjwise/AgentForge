@@ -23,11 +23,17 @@ import catalogue from "../catalogue.v1.json" with { type: "json" };
 import { families, glyph, palette, tones, type ToneName } from "../handoff/email-tokens.ts";
 
 export type Entry = (typeof catalogue.templates)[number];
+/** One message as the e-mail package rendered it, with the status and owner its own index lists. */
+export interface RenderedEmail {
+  html: string;
+  text: string;
+  registry?: { owner: string; status: string };
+}
 type Action = { label: string; route_hint?: string } | null;
 
 export interface GalleryInput {
   /** Rendered e-mails: `<id>-<key>.html` and `.txt` pairs from the e-mail package. */
-  emails?: Map<string, { html: string; text: string }>;
+  emails?: Map<string, RenderedEmail>;
   /** Customer screen screenshots, by file name. */
   screens?: string[];
   /** Hosted sign-in theme screenshots, by file name. */
@@ -114,12 +120,12 @@ ${(
       `.chip.t-${t}{background:var(--${t}-fill);color:var(--${t}-fg);border-color:var(--${t}-rule)}`,
   )
   .join("\n")}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;border-top-width:4px}
 .card .subject{font-weight:600;margin:8px 0 4px}
 .card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px;margin:10px 0 0}
 .card dt{color:var(--muted)}
-.card dd{margin:0}
+.card dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .slot{font:12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--inset);border:1px dashed var(--border-strong);border-radius:4px;padding:1px 4px}
 .mail{background:var(--card);border:1px solid var(--border);border-radius:12px;margin:0 0 24px;overflow:hidden}
 .mail > .head{padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--border)}
@@ -129,7 +135,7 @@ ${(
 pre.text{margin:0;padding:16px;white-space:pre-wrap;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);border-top:1px solid var(--border)}
 select,button{font:inherit;font-size:13px;padding:4px 8px;border-radius:6px;border:1px solid var(--border-strong);background:var(--card);color:var(--text);min-height:32px}
 button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:12px}
 .shots figure{margin:0;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px}
 .shots img{width:100%;height:auto;display:block;border-radius:4px}
 .shots figcaption{font-size:12px;color:var(--muted);margin-top:6px;word-break:break-word}
@@ -146,20 +152,18 @@ document.getElementById("scheme").addEventListener("click",()=>{root.dataset.sch
 for(const m of document.querySelectorAll(".mail")){
   const f=m.querySelector("iframe");
   m.querySelector("select.w").addEventListener("change",e=>{f.style.width=e.target.value+"px";});
-  m.querySelector("select.s").addEventListener("change",e=>{f.style.colorScheme=e.target.value;f.style.background=e.target.value==="dark"?"#08090b":"#fff";});
+  m.querySelector("select.s").addEventListener("change",e=>{f.src=f.dataset.base+"."+e.target.value+".html";});
 }
 for(const s of document.querySelectorAll("select.all-w"))s.addEventListener("change",e=>{for(const f of document.querySelectorAll(".mail iframe"))f.style.width=e.target.value+"px";for(const x of document.querySelectorAll("select.w"))x.value=e.target.value;});
 for(const s of document.querySelectorAll("select.all-s"))s.addEventListener("change",e=>{for(const m of document.querySelectorAll(".mail")){const x=m.querySelector("select.s");x.value=e.target.value;x.dispatchEvent(new Event("change"));}});
 `;
 
-function emailSection(
-  entries: Entry[],
-  emails: Map<string, { html: string; text: string }>,
-): string {
+function emailSection(entries: Entry[], emails: Map<string, RenderedEmail>): string {
   const rows = entries
     .filter((t) => emails.has(emailFile(t)))
     .map((t) => {
-      const { text } = emails.get(emailFile(t))!;
+      const { text, html, registry: reg } = emails.get(emailFile(t))!;
+      const switched = schemeCopies(html).switched;
       const tone = familyTone(t.design.layout_family);
       const widthOpts = WIDTHS.map(
         (w) => `<option value="${w}"${w === 600 ? " selected" : ""}>${w} px</option>`,
@@ -167,10 +171,10 @@ function emailSection(
       return `<article class="mail" id="${esc(t.id)}-${esc(t.key)}" aria-labelledby="h-${esc(t.key)}">
 <div class="head"><span class="chip t-${tone}"><span aria-hidden="true">${esc(glyph[tone])}</span>${esc(t.design.layout_family)}</span>
 <h3 id="h-${esc(t.key)}">${esc(t.id)} · ${esc(t.name)}</h3>
-<span class="chip">${esc(t.status)}</span><span class="chip">owner ${esc(t.owner)}</span>${t.design.mandatory ? '<span class="chip t-security">mandatory</span>' : ""}
+<span class="chip">${reg ? `registry: ${esc(reg.status)}` : "registry status not supplied"}</span><span class="chip">owner ${esc(reg?.owner ?? t.owner)}</span>${t.design.mandatory ? '<span class="chip t-security">mandatory</span>' : ""}${switched ? "" : '<span class="chip t-warning">scheme copies unavailable: shown as sent</span>'}
 <div class="controls"><label>Width <select class="w" aria-label="Frame width for ${esc(t.id)} ${esc(t.key)}">${widthOpts}</select></label>
 <label>Scheme <select class="s" aria-label="Colour scheme for ${esc(t.id)} ${esc(t.key)}"><option value="light">Light</option><option value="dark">Dark</option></select></label></div></div>
-<div class="frame-wrap"><iframe title="${esc(t.id)} ${esc(t.name)}, rendered by the e-mail package" src="emails/${esc(emailFile(t))}.html" sandbox="" loading="lazy" referrerpolicy="no-referrer" style="width:600px;color-scheme:light"></iframe></div>
+<div class="frame-wrap"><iframe title="${esc(t.id)} ${esc(t.name)}, rendered by the e-mail package" src="emails/${esc(emailFile(t))}.light.html" data-base="emails/${esc(emailFile(t))}" sandbox="" loading="lazy" referrerpolicy="no-referrer" style="width:600px"></iframe></div>
 <details><summary class="meta" style="padding:8px 16px">Plain-text part</summary><pre class="text">${esc(text)}</pre></details>
 </article>`;
     });
@@ -212,6 +216,8 @@ export function buildGallery(input: GalleryInput): string {
   const emails = input.emails ?? new Map();
   const rendered = T.filter((t) => emails.has(emailFile(t)));
   const byStatus = (s: string) => T.filter((t) => t.status === s).length;
+  const regCount = (s: string) =>
+    [...emails.values()].filter((e) => e.registry?.status === s).length;
   const allW = WIDTHS.map(
     (w) => `<option value="${w}"${w === 600 ? " selected" : ""}>${w} px</option>`,
   ).join("");
@@ -234,7 +240,8 @@ delivered message and not an end-to-end notification test. Cards without a templ
 No e-mail client compatibility (Outlook, Gmail, Apple Mail) has been tested. Built ${esc(input.generatedAt)}.</p>
 <table class="status" aria-label="Catalogue summary"><tr><th>Messages in the catalogue</th><td>${T.length} (EM-001 to EM-100)</td></tr>
 <tr><th>Rendered by the e-mail package</th><td>${rendered.length}</td></tr>
-<tr><th>Registry status</th><td>active ${byStatus("active")}, prepared ${byStatus("prepared")}, design only ${byStatus("design_only")}</td></tr></table>
+<tr><th>E-mail registry status (from the e-mail package)</th><td>${regCount("active")} active, ${regCount("prepared")} prepared${rendered.length - regCount("active") - regCount("prepared") ? `, ${rendered.length - regCount("active") - regCount("prepared")} other or not supplied` : ""}</td></tr>
+<tr><th>Design catalogue status</th><td>${[...new Set(T.map((t) => t.status))].map((s) => `${s.replace("_", " ")} ${byStatus(s)}`).join(", ")}</td></tr></table>
 
 <h2 id="screens">Customer screens (Forge Web preview)</h2>
 <p class="meta">Screenshots of the local preview build on synthetic sample data. Open any image for full size.</p>
@@ -246,6 +253,9 @@ ${shots("Sign-in screenshots", "theme", input.themeShots ?? [])}
 
 <h2 id="emails">Rendered e-mails</h2>
 <p class="meta">Each frame is the e-mail package's own HTML in a sandbox: no scripts, no navigation out. Width and scheme apply to the frame.
+A frame cannot be told which scheme to prefer, so each message is copied twice: Light with its one
+<code>prefers-color-scheme: dark</code> block switched off, Dark with that block always on, which is what a client that honours the
+dark rules shows. Nothing else in the HTML changes.
 All frames: <label>width <select class="all-w" aria-label="Width of every frame">${allW}</select></label>
 <label>scheme <select class="all-s" aria-label="Colour scheme of every frame"><option value="light">Light</option><option value="dark">Dark</option></select></label></p>
 ${rendered.length ? emailSection(T, emails) : '<p class="meta">No rendered e-mails were supplied to this build.</p>'}
@@ -259,8 +269,22 @@ ${rendered.length ? emailSection(T, emails) : '<p class="meta">No rendered e-mai
 `;
 }
 
-function readEmails(dir: string): Map<string, { html: string; text: string }> {
-  const out = new Map<string, { html: string; text: string }>();
+const DARK_RULES = "@media (prefers-color-scheme:dark)";
+/**
+ * Light and dark copies of a rendered message for side-by-side review. The message must contain
+ * exactly one dark block; otherwise both copies are the original, unchanged, and the gallery says so.
+ */
+export function schemeCopies(html: string): { light: string; dark: string; switched: boolean } {
+  if (html.split(DARK_RULES).length !== 2) return { light: html, dark: html, switched: false };
+  return {
+    light: html.replace(DARK_RULES, "@media not all"),
+    dark: html.replace(DARK_RULES, "@media all"),
+    switched: true,
+  };
+}
+
+function readEmails(dir: string): Map<string, RenderedEmail> {
+  const out = new Map<string, RenderedEmail>();
   for (const f of readdirSync(dir).filter((x) => /^EM-\d{3}-[a-z0-9._]+\.html$/.test(x))) {
     const name = f.slice(0, -5);
     const txt = join(dir, name + ".txt");
@@ -269,7 +293,23 @@ function readEmails(dir: string): Map<string, { html: string; text: string }> {
       text: existsSync(txt) ? readFileSync(txt, "utf8") : "",
     });
   }
+  const index = join(dir, "index.html");
+  if (existsSync(index))
+    for (const [name, registry] of registryRows(readFileSync(index, "utf8")))
+      if (out.has(name)) out.get(name)!.registry = registry;
   return out;
+}
+
+/**
+ * Owner and status per message from the e-mail package's preview index (its `mail:preview` page:
+ * one row per message, `<td>id</td><td><a href="name.html">…</a></td><td>…</td><td>owner</td><td>status</td>`).
+ */
+export function registryRows(index: string): Map<string, { owner: string; status: string }> {
+  const rows = new Map<string, { owner: string; status: string }>();
+  const row =
+    /<tr><td>EM-\d{3}<\/td><td><a href="([^"]+)\.html">[\s\S]*?<\/td><td>[\s\S]*?<\/td><td>([^<]*)<\/td><td>([^<]*)<\/td><\/tr>/g;
+  for (const m of index.matchAll(row)) rows.set(m[1]!, { owner: m[2]!, status: m[3]! });
+  return rows;
 }
 const pngs = (dir: string) =>
   readdirSync(dir)
@@ -292,10 +332,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const screensDir = arg("--screens");
   const themeDir = arg("--theme-shots");
   mkdirSync(join(out, "emails"), { recursive: true });
-  const emails = emailsDir
-    ? readEmails(emailsDir)
-    : new Map<string, { html: string; text: string }>();
-  for (const [name, { html }] of emails) writeFileSync(join(out, "emails", name + ".html"), html);
+  const emails = emailsDir ? readEmails(emailsDir) : new Map<string, RenderedEmail>();
+  for (const [name, { html }] of emails) {
+    const schemes = schemeCopies(html);
+    writeFileSync(join(out, "emails", name + ".light.html"), schemes.light);
+    writeFileSync(join(out, "emails", name + ".dark.html"), schemes.dark);
+  }
   const copyAll = (dir: string | undefined, sub: string) => {
     if (!dir) return [];
     mkdirSync(join(out, sub), { recursive: true });
