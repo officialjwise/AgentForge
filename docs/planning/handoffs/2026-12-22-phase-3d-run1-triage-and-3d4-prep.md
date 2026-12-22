@@ -1,4 +1,4 @@
-# Handoff: Forge Web, first browser run, fixes, and 3D-4 preparation
+# Handoff: Forge Web, browser runs 1 and 2, fixes, and 3D-4 preparation
 
 **Written for:** Session 1 (coordinator), Session 2 (3B identity) and a session resuming Session 4's
 Forge Web work. **Date:** 2026-12-22. **Session:** 4 (Forge Web customer experience).
@@ -12,7 +12,7 @@ Forge Web work. **Date:** 2026-12-22. **Session:** 4 (Forge Web customer experie
   differ only in the three publication-scrubbed files (README gallery line, `gallery-lib.ts`, the 3D-1
   handoff).
 - After the run ended at 11:27 the dev server hot-reloaded the brand-link label and hydration fixes
-  (section 4); neither changes what is drawn.
+  (section 6); neither changes what is drawn.
 - Functional, accessibility, production-build and integration acceptance are still pending.
   Visual acceptance does not close the functional verification gate. Major visual redesign stops;
   later work keeps the approved direction.
@@ -31,20 +31,26 @@ Forge Web work. **Date:** 2026-12-22. **Session:** 4 (Forge Web customer experie
 
 ### Classification of the 98 failures
 
-| Root cause | Tests | Kind | Status |
+Each test is counted once, under its cause; the rows add up to 98. An earlier version of this table
+counted causes rather than tests (the brand link in 58 axe tests, contrast in 6), and two tests had
+both, so its rows added up to 100. Counted from the run log: 62 axe tests failed, 56 on the brand link
+only, 2 on the brand link and contrast (ch-88, r-51), 4 on contrast only. A test stops at its first
+failed assertion, so a test counted under one cause can hide another; run 2 found three that way.
+
+| Root cause | Tests | Kind | Status after run 2 |
 |---|---|---|---|
-| Brand link named "Home" but showing "AgentForge" (axe label-content-name-mismatch, WCAG 2.5.3) | 58 axe | Application defect | Fixed, `efbbe75` |
-| Resolved diff comments at 80% opacity: subtle timestamp about 3.55:1 in dark | 2 axe (ch-88, r-51) | Application defect | Fixed, `c52a049` |
-| Accent badges and avatars in four Settings sections, dark theme only (Members, Organizations, Payment Methods, Sessions) | 4 axe | Not yet determined | The tokens compute at 4.7 to 5.4:1 on the dialog surfaces, so the measured colours are needed; `c0e3ead` makes the failure print them |
-| Hydration mismatch on `/auth/select-organization` and `/auth/invitation/<token>` with sample data on | 2 | Application defect | Fixed, `52caaae`, with a unit test that fails on the old code |
-| Creating a team showed an unsaved-changes question for an already saved form; Escape then answered it | 1 (sample-data reset) | Application defect (probable cause) | Fixed, `a89a3c4`; to be confirmed in the rerun |
-| Tab left the Settings dialog after 20 presses (native modal) | 1 | Application defect (against the recorded design) | Fixed, `cbec2b2`; to be confirmed |
-| Phone Settings shows one section with Back, no section list | 17 mobile | Outdated test (design recorded in `workspace-preview.md`) | Corrected, `5f6d496` |
-| localStorage also holds the sample-data switch (D22) | 1 (journey 6) | Outdated test | Corrected, `5f6d496`; still exactly two non-sensitive keys |
-| Name patterns without the space Chromium puts before a hidden suffix; case-sensitive `navTo`; ambiguous locators; two races; preview controls behind the modal | 10 | Test errors (never matched the product) | Corrected, `5f6d496` |
-| Skip link not first in the Tab order | 1 | Suspected dev mode (the Next.js dev-tools button is first) | Check on the production build |
-| Unknown routes return 200, not 404 | 2 (desktop, mobile) | Suspected dev mode | Check on the production build: status and the not-found screen |
-| Usage expects "Unknown, not zero"; Northwind has no unknown metered value, only an unknown allowance shown as "Unknown" | 1 (journey 5) | Open: test or product wording | Unchanged; needs a decision |
+| Brand link named "Home" but showing "AgentForge" (axe label-content-name-mismatch, WCAG 2.5.3) | 56 axe | Application defect | Fixed, `efbbe75`; passed |
+| The brand link, and resolved diff comments at 80% opacity (subtle timestamp about 3.55:1 in dark) | 2 axe (ch-88, r-51) | Application defects (two) | Fixed, `efbbe75` and `c52a049`; passed |
+| Accent badges and avatars in four Settings sections, dark theme only (Members, Organizations, Payment Methods, Sessions) | 4 axe | Application defect, measured in run 2 | See run 2 |
+| Hydration mismatch on `/auth/select-organization` and `/auth/invitation/<token>` with sample data on | 2 | Application defect | Fixed, `52caaae`, with a unit test that fails on the old code; passed |
+| Creating a team showed an unsaved-changes question for an already saved form; Escape then answered it | 1 (sample-data reset) | Application defect | Fixed, `a89a3c4`; passed, so the cause is confirmed |
+| Tab left the Settings dialog after 20 presses (native modal) | 1 | Application defect (against the recorded design) | Fixed, `cbec2b2`; the Tab steps passed, and the test then found a focus-return defect (run 2) |
+| Phone Settings shows one section with Back, no section list | 17 mobile | Outdated test (design recorded in `workspace-preview.md`) | Corrected, `5f6d496`; passed |
+| localStorage also holds the sample-data switch (D22) | 1 (journey 6) | Outdated test | Corrected, `5f6d496`; the step passed, still exactly two non-sensitive keys; the journey then failed later (run 2) |
+| Name patterns without the space Chromium puts before a hidden suffix; case-sensitive `navTo`; ambiguous locators; two races; preview controls behind the modal | 10 | Test errors (never matched the product) | Corrected, `5f6d496`; passed, journey 1 then failed later (run 2) |
+| Skip link not focused by the first Tab | 1 | Not dev mode: a test race (run 2) | See run 2 |
+| Unknown routes return 200, not 404 | 2 (desktop, mobile) | Application defect, confirmed on the production build | See run 2 |
+| Usage expects "Unknown, not zero"; Northwind has no unknown metered value, only an unknown allowance shown as "Unknown" | 1 (journey 5) | Test, by Daniel's decision | See run 2 |
 | Environment or resource | 0 | None | |
 
 ### Other checks on the fixes
@@ -53,16 +59,61 @@ Forge Web work. **Date:** 2026-12-22. **Session:** 4 (Forge Web customer experie
 - `pnpm typecheck` exited 2 while dev-server types existed in `.next/dev/types`; the source was
   clean. `68786f1` gives typecheck its own `tsconfig.typecheck.json`, so it exits 0 on its own.
 
-## 3. Next verification, in Session 1's schedule
+## 3. Playwright run 2: the 98, on the production build
 
-1. Production build (`build:preview`), `start:preview` on 127.0.0.1, then the 98 failed tests with
-   one worker. Answers the 404 and skip-link questions and gives the contrast measurements.
+| Item | Value |
+|---|---|
+| Revision | `bf2ae46`, the server built from a clean tree |
+| Target | `build:preview` then `start:preview` on 127.0.0.1:3201: production build |
+| Scope | Only run 1's 98 failures (`--last-failed`), desktop and mobile, 1 worker |
+| Time | 11:59:20 to about 12:02:40 UTC (3.2 min); build 11:57:03 to 11:57:18, peak 425 MB |
+| Result | **83 passed, 15 failed, 0 skipped; exit 1** |
+| Resources | No stop rule fired |
+| Kept | Log, the 15 failure contexts and a SHA-256 list in Daniel's private review folder, outside Git |
+
+`5f6d496` (publication `f403630`) is validated except journeys 5 and 6. `c0e3ead` (`7cc7898`) is
+validated: it printed the colours below.
+
+**HTTP status on the production build (curl):**
+
+| Path | Status |
+|---|---|
+| `/auth/bogus`, `/account/bogus`, `/my-org/nope`, `/my-org/projects/a/b` | 404 |
+| `/northwind/nope`, `/northwind/projects/a/b` | 200, a defect: the not-found title and noindex were sent, with the gate's wait state |
+| `/no-such-org` | 200, by design: the in-app "Organization not found" state |
+
+**The 15, each counted once:**
+
+| Root cause | Tests | Kind | Status |
+|---|---|---|---|
+| Unknown paths of a sample organization answer 200: the organization gate renders its wait state on the server, so the page's `notFound()` never reaches the HTML | 2 (desktop, mobile) | Application defect | `062cf91`, a slot outside the gate answers 404 |
+| The reveal highlight (1.6 s) tints the group behind accent badges and avatars: #a597ff on #424062, 3.95:1, 11 and 12 px; about 5.1:1 afterwards | 4 axe, dark | Application defect | `d6682e7`, a ring and halo without a fill |
+| More tiles named by `aria-label` while their visible text also holds the description (axe 4.14, WCAG 2.5.3, 15 tiles) | 1 axe (More overlay) | Application defect, hidden by the brand link in run 1 | `065083c`, the link holds only the name |
+| The More panel runs past the bottom of a 900 px window (288 to 1033 px from the rail, 220 to 965 px from the full sidebar) | 1 (collapsed-sidebar entries) | Application defect | `065083c`, the panel moves up to fit |
+| Settings opened from the account menu returns focus to the main content, not the Account menu button | 2 (dialog accessibility; draft regression) | Application defect, hidden in run 1 | `8e4ee96`, focus goes back to the menu button |
+| "Back to the workspace preview" links to `/`, outside the preview route group: the preview state remounts and a signed-out user is signed in again | 1 (journey 6) | Application defect, and the journey still expected `/northwind` (since `fa3036d`) | `b8ffa99`; expectations corrected in `d50ecec` |
+| Chromium reports the two font preloads as unused on the sign-in screens | 1 (journey 1) | Application, probable cause the prefetch of `/` | `b8ffa99`; unverified |
+| The speech stand-in hears its transcript once per page, and the dictation step used it | 1 axe (voice) | Test error | `d50ecec`, two tests on their own pages |
+| The skip-link test pressed Tab before the workspace rendered; a scripted check showed the first Tab reaches the skip link | 1 | Test race | `d50ecec`, waits for the main heading |
+| Journey 5 expects "Unknown, not zero" in Northwind | 1 | Test, by Daniel's decision | Pending: keep the Evidence retention allowance as "Unknown" with supporting text, correct the test, add a separate scenario with unknown measured usage that is never shown as zero, and keep zero, unknown, unavailable, unlimited, not configured and not included distinct |
+
+Six distinct application defects if the font warnings share the Back link's cause, seven if they do
+not (to be shown by the rerun); three test problems; one test waiting for the Usage work. The regression tests are in `dc3f175`. None of the
+seven commits after `bf2ae46` has been linted, type-checked, built or run yet.
+
+## 4. Next verification, in Session 1's schedule
+
+1. In Session 4's next window: eslint, typecheck and vitest one at a time; one `build:preview`;
+   `start:preview` on 127.0.0.1:3201. Then, with one worker, run 2's 15 by name, not
+   `--last-failed`: the voice test is now two tests with new names, and the new regression tests have
+   never failed. Add the three regression tests in `dc3f175`. Stop the server and confirm the port is
+   closed.
 2. The complete desktop and mobile suite on the corrected revision.
 3. `build:integrated` with `test:isolation`, website checks, the private gallery (`GALLERY_ROOT`
    required on the publication branch).
 4. Update the checklist statuses in `apps/web/docs/workspace-preview.md` from the real results.
 
-## 4. 3D-4 preparation with Session 2 (DEC-1D-160 (6), (7); DEC-1D-161 (4))
+## 5. 3D-4 preparation with Session 2 (DEC-1D-160 (6), (7); DEC-1D-161 (4))
 
 **Ownership.** 3B builds the reusable browser-session module (cookies, CSRF, renewal, logout and
 logout everywhere, active sessions, step-up, organization switching, recovery and e-mail
@@ -109,7 +160,7 @@ simulated until 3B connects them; on-device dictation and Talk to AgentForge wit
 **ADR numbers.** ADR-0030 and ADR-0039 belong to 3D (coordination commit `d4e2956`); ADR-0039 keeps
 its number, so "provisional" in earlier notes no longer applies.
 
-## 5. Commits since the restart handoff (oldest first)
+## 6. Commits since the restart handoff (oldest first)
 
 | Commit | Kind | What |
 |---|---|---|
@@ -120,10 +171,20 @@ its number, so "provisional" in earlier notes no longer applies.
 | `a89a3c4` | Fix | New team opens without a spurious unsaved-changes question |
 | `cbec2b2` | Fix | Tab stays inside Settings |
 | `c0e3ead` | Tests | [validation pending] axe contrast failures print the measured colours |
-| `5f6d496` | Tests | [validation pending] Outdated tests and test errors from run 1 |
-| this commit | Docs | This handoff |
+| `5f6d496` | Tests | Outdated tests and test errors from run 1; validated by run 2 except journeys 5 and 6 |
+| `bf2ae46` | Docs | This handoff, first version |
+| `062cf91` | Fix | [validation pending] 404 for unknown paths of a sample organization |
+| `8e4ee96` | Fix | [validation pending] Focus returns to the menu button when an item is chosen |
+| `065083c` | Fix | [validation pending] More stays inside the window; tiles named by their visible text |
+| `d6682e7` | Fix | [validation pending] Reveal highlight without a fill |
+| `b8ffa99` | Fix | [validation pending] Signed out stays signed out on the way back to the workspace |
+| `dc3f175` | Tests | [validation pending] Regression tests for run 2's application defects |
+| `d50ecec` | Tests | [validation pending] Three tests corrected (voice, skip link, journey 6) |
+| this commit | Docs | This handoff: run 1's counts by unique test, run 2 |
 
-## 6. Holds
+These are `feat/3d-customer-web` hashes; the publication branch has its own for the same changes.
+
+## 7. Holds
 
 - `feat/3d-customer-web` is never pushed (home paths in `b277755` and `ce32d4a`). New commits reach
   `publish/3d-customer-web` by replaying them under A5, explicit refspec, fast-forward only.
