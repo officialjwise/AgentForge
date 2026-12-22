@@ -48,7 +48,9 @@ evidence and redaction rules.
    ("AgentForge (sample)", "Sample replies"). "Use as task draft" hands what you said to the
    composer, and the normal task flow, with its plan approval, applies from there.
 6. **The person starts it.** The microphone opens only from the Dictate button or the Talk dialog.
-   It is never opened automatically, and closing or navigating releases it.
+   It is never opened automatically, and closing or navigating releases it. Mute closes the
+   microphone stream, not only recognition, and a start abandoned while it waits for a prompt or a
+   download releases whatever it opens later.
 7. **States are explicit.** Dictation: checking, unsupported, speech pack needed, downloading,
    asking for the microphone, listening (level and timer), finishing, microphone blocked, no
    microphone, error. Conversation: getting ready, speech pack needed, listening, thinking, speaking,
@@ -56,7 +58,9 @@ evidence and redaction rules.
 
 Code: `apps/web/src/components/workspace/voice.ts` (the adapter) and `VoiceInput.tsx` (state and UI).
 Tests: unit tests for availability, refusal without on-device support, result parsing, error
-mapping and sample replies; browser tests with stand-ins for recognition and the microphone.
+mapping and sample replies; unit tests of the dictation hook and the conversation session with fake
+recognisers and microphones (cancellation races, mute, cleanup, no automatic start); browser tests
+with stand-ins for recognition and the microphone.
 
 ## Options for production (open; owner decision required)
 

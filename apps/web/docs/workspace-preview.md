@@ -172,8 +172,15 @@ Two ways to speak, both on the device only; the decision record is
   **Download speech pack**.
 - **States shown:** checking, unsupported, speech pack needed, downloading, asking for the
   microphone, listening, finishing, microphone blocked, no microphone and error (with Try again).
-  Browser tests replace recognition and the microphone with stand-ins; real-browser behaviour,
-  real speech and on-device accuracy are not verified.
+- **Microphone lifetime:** the microphone opens only when you press Dictate or open Talk to
+  AgentForge, never on page load. **Mute** closes the microphone itself (the browser's recording
+  indicator goes off) and **Unmute** reopens it; muting does not cut off a reply being spoken.
+  Cancel, Done, End, Escape, a recognition failure and leaving the page all release it. A start that
+  is cancelled or ended while it still waits for the availability check, the speech pack download or
+  the microphone prompt gives up and releases anything it opened afterwards.
+- **Tests:** unit tests with fake recognisers and microphones (`tests/unit/voice-session.test.tsx`)
+  cover those races and the cleanup; browser tests replace recognition and the microphone with
+  stand-ins. Real-browser behaviour, real speech and on-device accuracy are not verified.
 
 ## Search
 
@@ -216,6 +223,8 @@ handoff). Visual acceptance of every item is Daniel's.
 | D24 | Reduced motion: overlays, recording dot, level bars, orb | Built | CSS `prefers-reduced-motion`; Playwright runs with reduced motion |
 | D25 | axe on More, inbox, picker, dictation, conversation and blocked states | Built | `accessibility.spec` |
 | D26 | No horizontal overflow on Home at 1440, 1024, 768, 390, 320 | Built | `responsive.spec` |
+| D27 | Microphone opens only on Dictate or Talk; Mute closes it; Cancel, Done, End, failure and leaving release it, also mid-prompt | Built; Tested (unit tests pass) | `voice-session.test.tsx` |
+| D28 | Voice keyboard use: native buttons, Escape ends Talk and returns focus, Mute keeps focus while unmuting | Built | `voice.spec`, `accessibility.spec` |
 
 ## Decisions
 
