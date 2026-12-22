@@ -250,3 +250,12 @@ Received by Session 3 from Daniel on 2026-12-21, after this handoff and the publ
 - The validated candidate, the evidence and these records are preserved.
 
 A first, read-only look at compatibility, made by Session 3 on the Mac without a checkout: `git merge-tree --write-tree publish/2a-evidence-envelope publish/3a-api-foundation` (`d5301e0` with 3A's pull request head `9425992`) exits 0, with no conflict. The two files both branches change merge cleanly: the merged `package.json` parses and keeps both sets of exports, and the merged `ci.yml` parses with both new jobs, `evidence-fuzz-smoke` and `control-plane`. This shows that the texts merge. It does not show that the merged tree builds or passes its tests: nothing was built or run on it.
+
+**Commit identity, from Daniel, 2026-12-22 (DEC-1D-151).** From this decision on, every commit is made as Daniel Amoako Kodua, his `officialjwise` GitHub account, with that account's no-reply address. The repository's own Git configuration sets it for every worktree; the per-commit `Bot` override is no longer used. The Claude co-author trailer stays. For 2A, Daniel decided, with no further approval needed:
+
+- Commits made before the decision keep the author name `Bot`. That covers the 26 commits of the candidate through `d5301e0` and the local record commits that are replayed onto it later. A replay by `git cherry-pick` keeps the original author, date, message and patch; only the committer of the new commit carries the new name.
+- Commits made after the decision carry the new name as author on both branches.
+- The publication checks therefore report one approved no-reply address under two author names. This is an accepted historical exception, not a finding. A third name, or any other address, is still a finding.
+- No existing commit is rewritten to make the names uniform.
+
+The candidate and the validation sequence above are unchanged.
