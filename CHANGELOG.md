@@ -6,6 +6,15 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### CI: clang-tidy in two shards (DC-VAL-008)
+
+`native-lint` runs as a two-job matrix, *Native lint (clang-tidy 18, shard 1 of 2)* and *shard 2
+of 2*. Each compile-database source goes to exactly one shard, so together they lint the same
+169 sources with the same checks and the same 30-minute timeout as the single job did. The single
+job took 23.6 minutes of clang-tidy on 2026-12-22 and was cancelled at the timeout on another run
+that day. The hosted check list grows from 15 jobs to 16. DC-VAL-008 is recorded in coordination
+records not yet published.
+
 ### Phase 3A: API foundation and persistence (2026-12-22; PR #18, merge `6760995`)
 
 Delivered in `services/api-gateway` and `infrastructure/docker`, with the generated TypeScript SDK and the

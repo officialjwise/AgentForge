@@ -167,13 +167,22 @@ jobs:
       - name: Portable sources include no operating-system headers (NFR-SEN-007)
         run: bash scripts/check-native-portability.sh
 
+  # Two shards (DC-VAL-008, recorded in coordination records not yet published): one job
+  # linting every source took 23 to 30 minutes against a 30-minute timeout. Together the
+  # shards lint the same files with the same checks.
   native-lint:
-    name: Native lint (clang-tidy 18)
+    name: Native lint (clang-tidy 18, shard ${{ matrix.shard }} of 2)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       CC: clang-18
       CXX: clang++-18
+      SHARD: ${{ matrix.shard }}
+      SHARDS: 2
     steps:
       - name: Check out
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -201,9 +210,18 @@ jobs:
           clang-tidy-18 --version
           jq -r '.[].file' build/ci-linux/compile_commands.json | sort -u >"$RUNNER_TEMP/in-db.txt"
           : >"$RUNNER_TEMP/lint.txt"
+          : >"$RUNNER_TEMP/all.txt"
+          index=0
+          total=0
           while IFS= read -r -d '' file; do
             if grep -qxF "$PWD/$file" "$RUNNER_TEMP/in-db.txt"; then
-              printf '%s\0' "$file" >>"$RUNNER_TEMP/lint.txt"
+              printf '%s\n' "$file" >>"$RUNNER_TEMP/all.txt"
+              # Every database source goes to exactly one shard: the one numbered (index mod SHARDS) + 1.
+              if (( index % SHARDS + 1 == SHARD )); then
+                printf '%s\0' "$file" >>"$RUNNER_TEMP/lint.txt"
+                total=$((total + 1))
+              fi
+              index=$((index + 1))
             elif [[ "$file" == native/forge-sensor/linux/* ]]; then
               echo "linted by native-ebpf-compile: $file"
             else
@@ -211,6 +229,10 @@ jobs:
               exit 1
             fi
           done < <(git ls-files -z 'native/*.cpp')
+          # Both shards must print the same digest: they split the same list.
+          echo "shard $SHARD of $SHARDS: $total of $index sources in the compile database"
+          echo "full list sha256: $(sha256sum <"$RUNNER_TEMP/all.txt" | cut -d' ' -f1)"
+          tr '\0' '\n' <"$RUNNER_TEMP/lint.txt"
           xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/ci-linux --quiet <"$RUNNER_TEMP/lint.txt"
 
   native-linux:
