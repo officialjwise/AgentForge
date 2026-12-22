@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { configuration, identity } from "../../src/config/config";
 import { createApp } from "../../src/app.module";
-import { authenticator, fixture, service, sink } from "../fixtures";
+import { project } from "../../src/api/http";
+import { list, nullable, record, text } from "../../src/api/schema";
+import { authenticator, fixture, quiet, service, sink } from "../fixtures";
 import { context, parseParent } from "../../src/common/correlation/context";
 import { randomUUID } from "node:crypto";
 import { external } from "../../src/common/ids";
@@ -162,6 +164,44 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
     [],
   );
   assert.equal(answers()[0]!.client_request_id, hints["x-client-request-id"]);
+});
+
+test("an answer holds what the contract names and nothing else", () => {
+  const person = record({ name: text(20), nickname: nullable(text(20)) }, ["nickname"]);
+  const answer = record({
+    data: list(person),
+    owner: nullable(person),
+    details: { type: "object" },
+  });
+  const row = { name: "Ama", token_hash: "secret" };
+  assert.deepEqual(
+    project(answer, {
+      data: [row, { ...row, nickname: null }],
+      owner: { ...row, tenant_id: "secret" },
+      details: { free: { form: true } },
+      sealed: "secret",
+    }),
+    {
+      data: [{ name: "Ama" }, { name: "Ama", nickname: null }],
+      owner: { name: "Ama" },
+      details: { free: { form: true } },
+    },
+  );
+  assert.deepEqual(project(answer, { data: [], owner: null }), { data: [], owner: null });
+});
+
+test("registration that is switched off", async (t) => {
+  const id = identity({ ...fixture, AUTH_SELF_REGISTRATION: "false" });
+  const app = await createApp(configuration(fixture), id, { log: quiet });
+  t.after(() => app.close());
+  const ask = (path: string) => app.inject({ url: "/api/v1/auth/" + path });
+  assert.equal((await ask("providers")).json().self_registration, false);
+  const { statusCode, headers } = await ask("login?prompt=create&return=/projects");
+  assert.equal(statusCode, 302);
+  const to = id.webOrigin + "/auth/sign-in?error=registration_closed&return=%2Fprojects";
+  assert.equal(headers.location, to);
+  // Nothing was begun, so the browser keeps nothing.
+  assert.equal(headers["set-cookie"], undefined);
 });
 
 test("rate budget returns a typed 429 and retry window", async (t) => {

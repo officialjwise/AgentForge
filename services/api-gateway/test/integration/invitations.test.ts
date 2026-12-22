@@ -5,7 +5,16 @@ import { token } from "../../src/common/crypto";
 import { internal, uuid } from "../../src/common/ids";
 import { limits } from "../../src/config/config";
 import { now } from "../fixtures";
-import { cfg, id, setup, type Answer, type Asker, type Person, type Setup } from "./setup";
+import {
+  cfg,
+  id,
+  meanwhile,
+  setup,
+  type Answer,
+  type Asker,
+  type Person,
+  type Setup,
+} from "./setup";
 import { scoped } from "../../src/db/transaction";
 const PATH = "/api/v1/invitations/";
 const linkOf = (value: unknown) => /#token=([\w-]{43})$/.exec(String(value))![1]!;
@@ -246,6 +255,23 @@ test("invitations", async (t) => {
     assert.deepEqual([r.code, r.json.reason], ["resource.conflict", "already_member"]);
     assert.ok(!JSON.stringify(r.json).includes(org.slug));
     assert.equal((await owner.as("DELETE", org.url + "/invitations/" + made.id)).status, 204);
+  });
+  await t.test("withdrawn at the moment somebody accepts it", async () => {
+    const guest = await fresh();
+    const { json: made } = await invite(owner.as, org, guest.email);
+    const body = { token: await tokenFor(f, guest.email) };
+    const late = await meanwhile(
+      f,
+      org,
+      () => guest.as("POST", PATH + "accept", { body }),
+      (tx) =>
+        tx.query(
+          "UPDATE control.invitations SET status='revoked',decided_at=now(),decided_by=$2 WHERE id=$1",
+          [internal("inv", made.id), owner.id],
+        ),
+    );
+    assert.deepEqual([late.status, late.code], [404, "resource.not_found"]);
+    assert.equal((await guest.as("GET", org.url)).status, 404);
   });
   await t.test("sending again replaces the link", async () => {
     const guest = await fresh();

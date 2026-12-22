@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import type { PoolClient } from "pg";
 import Ajv from "ajv/dist/2020";
 import formats from "ajv-formats";
 import { active, document } from "@agentforge/email";
@@ -405,6 +406,35 @@ export const fact = (action: string): Fact => ({
   details: {},
   correlation_id: external("req"),
 });
+// Holds an organization while a request arrives, and lets it go on after the change. This is what
+// happens when two people act at the same moment.
+export async function meanwhile(
+  f: Setup,
+  org: Place,
+  request: () => Promise<Answer>,
+  change: (tx: PoolClient) => Promise<unknown>,
+) {
+  const held = await f.db.connect();
+  try {
+    await held.query("BEGIN");
+    await held.query("SELECT set_config('app.tenant_id',$1,true)", [org.tenant]);
+    const { rows } = await held.query<{ pid: number }>(
+      "SELECT pg_backend_pid() AS pid FROM control.organizations WHERE id=$1 FOR UPDATE",
+      [org.uuid],
+    );
+    const answer = request();
+    await waitFor(async () => {
+      const waiting = "SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))";
+      return !!(await f.db.query(waiting, [rows[0]!.pid])).rowCount;
+    }, 5000);
+    await change(held);
+    await held.query("COMMIT");
+    return await answer;
+  } finally {
+    // A test that failed must not leave its lock behind.
+    held.release(true);
+  }
+}
 export async function waitFor(fn: () => Promise<boolean>, max = 60000) {
   const end = Date.now() + max;
   while (!(await fn())) {

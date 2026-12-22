@@ -4,7 +4,7 @@ import test from "node:test";
 import { matrix, permissions } from "../../src/authz/engine";
 import { external, internal, uuid } from "../../src/common/ids";
 import { now } from "../fixtures";
-import { id, setup, waitFor, type Person, type Setup } from "./setup";
+import { id, meanwhile, setup, type Person, type Setup } from "./setup";
 const missing = (prefix: "usr" | "team" | "prj" | "env") => external(prefix);
 // One organization with someone in every role.
 async function staffed(f: Setup) {
@@ -314,25 +314,21 @@ test("people", async (t) => {
     const { org, owner, admin } = await staffed(f);
     const target = await f.person();
     await f.join(org, target, "member");
-    const held = await f.db.connect();
-    try {
-      await held.query("BEGIN");
-      await held.query("SELECT set_config('app.tenant_id',$1,true)", [org.tenant]);
-      await held.query("SELECT 1 FROM control.organizations WHERE id=$1 FOR UPDATE", [org.uuid]);
-      const waiting = admin.as("PATCH", org.url + "/members/" + target.wire, {
-        body: { role: "org_admin" },
-        revision: 1,
-      });
-      await blocked(f);
-      await held.query(
-        "UPDATE control.role_grants SET revoked_at=now(),revoked_by=$2 WHERE principal_id=$1 AND organization_id=$3",
-        [admin.id, owner.id, org.uuid],
-      );
-      await held.query("COMMIT");
-      assert.equal((await waiting).status, 404);
-    } finally {
-      held.release();
-    }
+    const late = await meanwhile(
+      f,
+      org,
+      () =>
+        admin.as("PATCH", org.url + "/members/" + target.wire, {
+          body: { role: "org_admin" },
+          revision: 1,
+        }),
+      (tx) =>
+        tx.query(
+          "UPDATE control.role_grants SET revoked_at=now(),revoked_by=$2 WHERE principal_id=$1 AND organization_id=$3",
+          [admin.id, owner.id, org.uuid],
+        ),
+    );
+    assert.equal(late.status, 404);
     const { json } = await owner.as("GET", org.url + "/members/" + target.wire);
     assert.equal(json.role, "member");
   });
@@ -366,15 +362,6 @@ test("people", async (t) => {
     assert.equal(json.data[0].id, invited.json.id);
   });
 });
-// Waits until another transaction queues behind the lock on an organization.
-const blocked = (f: Setup) =>
-  waitFor(async () => {
-    const { rows } = await f.db.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM pg_stat_activity
- WHERE wait_event_type='Lock' AND query LIKE '%control.organizations%FOR UPDATE%'`,
-    );
-    return rows[0]!.n > 0;
-  }, 5000);
 
 test("teams", async (t) => {
   const f = await setup();
