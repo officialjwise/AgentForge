@@ -47,6 +47,7 @@
 
 #include "agentforge/sensor/clock.hpp"
 #include "agentforge/sensor/result.hpp"
+#include "agentforge/sensor/sender/latency_window.hpp"
 #include "agentforge/sensor/spool/spool.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/connection.hpp"
@@ -98,6 +99,10 @@ struct SenderOptions {
   std::chrono::milliseconds resync_interval{30'000};
   /// Clock time between retries of a spool acknowledge or quarantine that failed.
   std::chrono::milliseconds settle_retry_interval{1'000};
+  /// Measurement only (1D-P.2 I-4, P-c, DC-SEN-031): the sliding window of
+  /// SenderStatus::spool_ack_latency and the most samples it holds.
+  std::chrono::milliseconds latency_window{60'000};
+  std::size_t latency_window_samples{16'384};
 };
 
 enum class SenderState : std::uint8_t {
@@ -212,6 +217,18 @@ struct SenderStatus {
   std::optional<std::uint64_t> oldest_pending_age_ns;
   /// The configured option, reported so health shows which settlement rule is in force.
   bool settle_on_coverage{true};
+  /// 1D-P.2 I-4 (P-c, DC-SEN-031): spool append (the record's created_monotonic_ns) to the receipt
+  /// of its durable ACK, on the Clock's monotonic time, over SenderOptions::latency_window. One
+  /// sample per record, when the spool applies the acknowledgment; settlement by HELLO_ACK
+  /// coverage is not an ACK and gives none. Measurement only; not in health.
+  LatencyPercentiles spool_ack_latency;
+  /// Samples taken since start().
+  std::uint64_t spool_ack_latency_samples{0};
+  /// Durable acknowledgments not sampled: the record was written in another boot (its monotonic
+  /// time is in another domain), or its time is ahead of the ACK's.
+  std::uint64_t spool_ack_latency_excluded{0};
+  /// Samples that left the window early because of SenderOptions::latency_window_samples.
+  std::uint64_t spool_ack_latency_bounded_out{0};
 };
 
 class Sender {
@@ -292,6 +309,9 @@ class Sender {
   void defer(const transport::StreamIdentity& stream);
   template <typename Change>
   void update(Change&& change);
+  /// A durable acknowledgment the spool applied: one spool_ack_latency sample, or an exclusion.
+  void record_spool_ack(std::uint64_t created_monotonic_ns, std::uint64_t acked_ns,
+                        bool current_boot);
 
   SenderOptions options_;
   spool::Spool& spool_;
@@ -312,6 +332,8 @@ class Sender {
   bool started_{false};
   std::chrono::steady_clock::time_point stop_deadline_;
   SenderStatus status_;
+  /// Under mutex_.
+  LatencyWindow spool_ack_window_;
   /// Serializes stop() callers around the join.
   std::mutex stop_mutex_;
   std::thread thread_;

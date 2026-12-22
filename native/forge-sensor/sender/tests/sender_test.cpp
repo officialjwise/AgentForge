@@ -481,6 +481,63 @@ TEST_F(SenderTest, HappyPathTrimsDurablyAcknowledgedBatchesAndPicksUpNewOnes) {
   EXPECT_FALSE(receiver().is_closed());
 }
 
+// 1D-P.2 I-4 (P-c): spool append to durable ACK, one sample per applied acknowledgment, on the
+// Clock's monotonic time. The spool stores these records with created_monotonic_ns 1000.
+TEST_F(SenderTest, SamplesSpoolAppendToDurableAckLatency) {
+  append_live(3);
+  start();
+  ASSERT_TRUE(receiver().accept());
+  ASSERT_TRUE(receiver().hello().has_value());
+  receiver().hello_ack();
+  const std::array<std::uint64_t, 3> advances{0, 2'000'000, 3'000'000};
+  std::uint64_t taken = 0;
+  for (const std::uint64_t advance : advances) {
+    const auto received = receiver().batch();
+    ASSERT_TRUE(received.has_value());
+    // Advanced before the ACK is sent, and each ACK processed before the next advance, so each
+    // sample's acknowledgment time is known exactly.
+    clock().advance(advance);
+    receiver().ack(received->batch.batch_id);
+    ++taken;
+    ASSERT_TRUE(eventually([&] { return status().spool_ack_latency_samples == taken; }));
+  }
+  const auto current = status();
+  const std::uint64_t base = kStartNs - 1000;
+  EXPECT_EQ(current.spool_ack_latency.samples, 3U);
+  EXPECT_EQ(current.spool_ack_latency.window_ms, 60'000U);
+  EXPECT_EQ(current.spool_ack_latency.p50_ns, std::optional<std::uint64_t>(base + 2'000'000));
+  EXPECT_EQ(current.spool_ack_latency.p95_ns, std::optional<std::uint64_t>(base + 5'000'000));
+  EXPECT_EQ(current.spool_ack_latency.max_ns, std::optional<std::uint64_t>(base + 5'000'000));
+  EXPECT_EQ(current.spool_ack_latency_excluded, 0U);
+  EXPECT_EQ(current.spool_ack_latency_bounded_out, 0U);
+
+  // The window is measured from the Clock: after it has passed, no sample is in it, and the
+  // cumulative count stays.
+  clock().advance(61'000'000'000ULL);
+  const auto later = status();
+  EXPECT_EQ(later.spool_ack_latency.samples, 0U);
+  EXPECT_FALSE(later.spool_ack_latency.p50_ns.has_value());
+  EXPECT_EQ(later.spool_ack_latency_samples, 3U);
+}
+
+// A record written in another boot has a creation time in another monotonic domain: its durable
+// ACK settles it but gives no sample, and is counted as excluded.
+TEST_F(SenderTest, ExcludesRecordsOfAnotherBootFromSpoolAckLatency) {
+  append_live(1);  // boot '0'
+  start(sender_options(), stream(4, '1'));
+  ASSERT_TRUE(receiver().accept());
+  ASSERT_TRUE(receiver().hello().has_value());
+  receiver().hello_ack();
+  const auto received = receiver().batch();
+  ASSERT_TRUE(received.has_value());
+  receiver().ack(received->batch.batch_id);
+  ASSERT_TRUE(eventually([&] { return status().spool_ack_latency_excluded == 1; }));
+  const auto current = status();
+  EXPECT_EQ(current.durable_acks, 1U);
+  EXPECT_EQ(current.spool_ack_latency_samples, 0U);
+  EXPECT_EQ(current.spool_ack_latency.samples, 0U);
+}
+
 TEST_F(SenderTest, NonDurableAcksKeepRecordsUntilAResyncSettlesThem) {
   auto options = sender_options();
   options.resync_interval = 5s;
