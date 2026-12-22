@@ -12,6 +12,7 @@ import { FilterSelect, Status, Time } from "@/components/workspace/ui";
 import { modelLabel } from "@/components/screens/shared";
 import { InlineConfirm } from "../InlineConfirm";
 import { BackLink, Row, ScopeLine, SettingsGroup, SettingsLink } from "../common";
+import { describeEntitlement } from "../entitlement-display";
 import { useSettingsNav } from "../settings-context";
 import { NotFoundHere } from "./workspace";
 
@@ -32,48 +33,32 @@ const fmt = (n: number) => n.toLocaleString("en");
 
 /* Usage -------------------------------------------------------------------------------------- */
 
-const STATE_LABEL: Record<Entitlement["state"], string> = {
-  ok: "Within limit",
-  near_limit: "Near limit",
-  exceeded: "Over limit",
-  not_included: "Not in plan",
-  unknown: "Unknown",
-};
-
 function MeterRow({ e, now }: { e: Entitlement; now: string }) {
-  const measurable = e.limit !== null && e.used !== null;
-  const pct = measurable ? Math.min(100, Math.round((e.used! / e.limit!) * 100)) : 0;
-  const over = measurable && e.used! > e.limit! ? e.used! - e.limit! : 0;
+  const v = describeEntitlement(e);
   return (
     <li className="meter-row" data-state={e.state}>
       <span className="meter-label">{e.label}</span>
       <span className="meter-bar">
-        {measurable ? (
-          <span
-            className="meter-track"
-            role="meter"
-            aria-label={e.label}
-            aria-valuemin={0}
-            aria-valuemax={e.limit!}
-            aria-valuenow={Math.min(e.used!, e.limit!)}
-            aria-valuetext={`${fmt(e.used!)} of ${fmt(e.limit!)} ${e.unit}${over ? `, ${fmt(over)} over` : ""}`}
-          >
-            <span className="meter-fill" style={{ width: `${pct}%` }} />
+        {v.meter ? (
+          <span className="meter-track" role="meter" aria-label={e.label} aria-valuemin={0} aria-valuemax={v.meter.max} aria-valuenow={v.meter.value} aria-valuetext={v.meter.text}>
+            <span className="meter-fill" style={{ width: `${Math.min(100, Math.round((v.meter.value / v.meter.max) * 100))}%` }} />
           </span>
         ) : (
+          // No measurement against a limit: no bar is drawn, so nothing reads as an empty (zero) meter.
           <span className="meter-track" data-empty aria-hidden="true" />
         )}
       </span>
       <span className="meter-value tabular">
-        {measurable ? (
+        {v.meter ? (
           <>
             {fmt(e.used!)} <span className="subtle">/ {fmt(e.limit!)} {e.unit}</span>
-            {over ? <span className="tone-danger"> · {fmt(over)} over</span> : null}
+            {v.over ? <span className="tone-danger"> · {fmt(v.over)} over</span> : null}
           </>
-        ) : e.state === "not_included" ? (
-          <span className="subtle">Not in plan</span>
         ) : (
-          <span className="subtle">Unknown, not zero: no measurement reported</span>
+          <span className="subtle">
+            {v.value}
+            {v.note ? `. ${v.note}` : ""}
+          </span>
         )}
       </span>
       <span className="meter-reset">
@@ -84,7 +69,7 @@ function MeterRow({ e, now }: { e: Entitlement; now: string }) {
         ) : null}
       </span>
       <span className="meter-state">
-        <Status value={e.state} label={STATE_LABEL[e.state]} />
+        <Status value={v.status.value} label={v.status.label} />
       </span>
     </li>
   );
@@ -134,23 +119,15 @@ export function UsagePanel() {
         )}
       </SettingsGroup>
       <SettingsGroup id="entitlements" title="Included in your plan" description="Allowances and features, separate from metered usage.">
-        {others.map((e) => (
-          <Row key={e.key} label={e.label}>
-            {e.kind === "feature" ? (
-              <Status value={e.state === "not_included" ? "not_included" : "ok"} label={e.state === "not_included" ? "Not in plan" : "Included"} />
-            ) : e.limit !== null && e.used !== null ? (
-              <span className="tabular text-sm">
-                {fmt(e.used)} of {fmt(e.limit)} {e.unit}
-              </span>
-            ) : e.limit !== null ? (
-              <span className="tabular text-sm">
-                {fmt(e.limit)} {e.unit}
-              </span>
-            ) : (
-              <span className="text-sm subtle">{e.state === "unknown" ? "Unknown" : "Unlimited"}</span>
-            )}
-          </Row>
-        ))}
+        {others.map((e) => {
+          const v = describeEntitlement(e);
+          const numeric = e.kind !== "feature" && ((e.reading === "measured" && e.used !== null) || (e.limitKind === "limited" && e.limit !== null));
+          return (
+            <Row key={e.key} label={e.label} hint={e.kind === "feature" ? undefined : (v.note ?? undefined)}>
+              {e.kind === "feature" ? <Status value={v.status.value} label={v.status.label} /> : <span className={numeric ? "tabular text-sm" : "text-sm subtle"}>{v.value}</span>}
+            </Row>
+          );
+        })}
       </SettingsGroup>
       <SettingsGroup id="breakdown" title="Breakdown" description="Where the usage comes from, on request.">
         {periods.length === 0 ? (
@@ -263,7 +240,7 @@ function SubscriptionGroup() {
             <span className="text-sm tabular">{plan.samplePrice}</span>
           </Row>
           <Row label="Seats">
-            <span className="text-sm tabular">{seats?.used !== null && seats?.used !== undefined ? `${seats.used} of ${sub.seatsIncluded} used` : `${sub.seatsIncluded} included`}</span>
+            <span className="text-sm tabular">{seats?.reading === "measured" && seats.used !== null ? `${seats.used} of ${sub.seatsIncluded} used` : `${sub.seatsIncluded} included`}</span>
           </Row>
           {pending ? (
             <Row label={`Changing to ${pending.name}`} hint={`Takes effect ${formatDate(sub.pendingChange!.effectiveAt)}. Until then you keep ${plan.name}.`} status="Simulated">
@@ -317,9 +294,12 @@ function PlanChange() {
   const currentPlan = ctx.data.plans.find((p) => p.id === current);
   const target = ctx.data.plans.find((p) => p.id === choice);
   const downgrade = choice ? order.indexOf(choice) < order.indexOf(current) : false;
-  const seats = ctx.scoped.entitlements.find((e) => e.key === "seats")?.used ?? 0;
+  // Seats in use, only when measured: an unknown count is not taken as zero.
+  const seatEnt = ctx.scoped.entitlements.find((e) => e.key === "seats");
+  const seats = seatEnt?.reading === "measured" ? seatEnt.used : null;
   const seatLimit = target?.seatLimit ?? null;
-  const overSeats = downgrade && seatLimit !== null && seats > seatLimit;
+  const overSeats = downgrade && seatLimit !== null && seats !== null && seats > seatLimit;
+  const seatsUnchecked = downgrade && seatLimit !== null && seats === null;
 
   return (
     <>
@@ -366,6 +346,11 @@ function PlanChange() {
           {overSeats ? (
             <Alert tone="warning" title="More members than the new plan allows">
               {seats} people are members; {target.name} allows {seatLimit}. Remove members before the renewal, or the change will not apply.
+            </Alert>
+          ) : null}
+          {seatsUnchecked ? (
+            <Alert tone="info" title="Seats in use are not reported">
+              This preview can&apos;t compare them with the {seatLimit} seats {target.name} allows. The server checks the seat count when the change applies.
             </Alert>
           ) : null}
           {downgrade ? (

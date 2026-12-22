@@ -154,15 +154,23 @@ export const subscriptions: Subscription[] = [
 const RESET_DAYS = 10;
 
 export const entitlements: Entitlement[] = [
-  { orgId: "org-northwind", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 2000, used: 1640, state: "near_limit", kind: "metered", resetsAt: inDays(RESET_DAYS) },
-  { orgId: "org-northwind", key: "model.tokens.monthly", label: "Model tokens this month", unit: "million tokens", limit: 50, used: 31.2, state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
-  { orgId: "org-northwind", key: "compute.minutes.monthly", label: "Managed compute this month", unit: "minutes", limit: 6000, used: 6120, state: "exceeded", kind: "metered", resetsAt: inDays(RESET_DAYS) },
-  { orgId: "org-northwind", key: "seats", label: "Seats", unit: "seats", limit: 8, used: 6, state: "ok", kind: "allowance", resetsAt: null },
-  { orgId: "org-northwind", key: "sso", label: "Single sign-on", unit: "", limit: null, used: null, state: "not_included", kind: "feature", resetsAt: null },
-  { orgId: "org-northwind", key: "evidence.retention", label: "Evidence retention", unit: "days", limit: null, used: null, state: "unknown", kind: "allowance", resetsAt: null },
-  { orgId: "org-harbor", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 500, used: 120, state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
-  { orgId: "org-harbor", key: "seats", label: "Seats", unit: "seats", limit: 3, used: 3, state: "near_limit", kind: "allowance", resetsAt: null },
-  { orgId: "org-mine", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 50, used: 0, state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-northwind", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 2000, limitKind: "limited", used: 1640, reading: "measured", state: "near_limit", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-northwind", key: "model.tokens.monthly", label: "Model tokens this month", unit: "million tokens", limit: 50, limitKind: "limited", used: 31.2, reading: "measured", state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-northwind", key: "compute.minutes.monthly", label: "Managed compute this month", unit: "minutes", limit: 6000, limitKind: "limited", used: 6120, reading: "measured", state: "exceeded", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-northwind", key: "seats", label: "Seats", unit: "seats", limit: 8, limitKind: "limited", used: 6, reading: "measured", state: "ok", kind: "allowance", resetsAt: null },
+  { orgId: "org-northwind", key: "sso", label: "Single sign-on", unit: "", limit: null, limitKind: "not_included", used: null, reading: "not_metered", state: "not_included", kind: "feature", resetsAt: null },
+  // An allowance whose value the plan does not report: shown as Unknown, never as none or unlimited.
+  { orgId: "org-northwind", key: "evidence.retention", label: "Evidence retention", unit: "days", limit: null, limitKind: "unknown", used: null, reading: "not_metered", state: "unknown", kind: "allowance", resetsAt: null },
+  { orgId: "org-harbor", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 500, limitKind: "limited", used: 120, reading: "measured", state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  // Harbor's other readings, so every case can be seen: usage not reported (unknown, not zero), a
+  // measurement that can't be read (unavailable), an unlimited allowance and one not configured.
+  { orgId: "org-harbor", key: "model.tokens.monthly", label: "Model tokens this month", unit: "million tokens", limit: 20, limitKind: "limited", used: null, reading: "unknown", state: "unknown", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-harbor", key: "compute.minutes.monthly", label: "Managed compute this month", unit: "minutes", limit: 1000, limitKind: "limited", used: null, reading: "unavailable", state: "unavailable", kind: "metered", resetsAt: inDays(RESET_DAYS) },
+  { orgId: "org-harbor", key: "seats", label: "Seats", unit: "seats", limit: 3, limitKind: "limited", used: 3, reading: "measured", state: "near_limit", kind: "allowance", resetsAt: null },
+  { orgId: "org-harbor", key: "repositories", label: "Connected repositories", unit: "repositories", limit: null, limitKind: "unlimited", used: null, reading: "not_metered", state: "ok", kind: "allowance", resetsAt: null },
+  { orgId: "org-harbor", key: "spending.cap.monthly", label: "Monthly spending cap", unit: "", limit: null, limitKind: "not_configured", used: null, reading: "not_metered", state: "not_configured", kind: "allowance", resetsAt: null },
+  // A measured zero: nothing has run yet.
+  { orgId: "org-mine", key: "agent.runs.monthly", label: "Agent runs this month", unit: "runs", limit: 50, limitKind: "limited", used: 0, reading: "measured", state: "ok", kind: "metered", resetsAt: inDays(RESET_DAYS) },
 ];
 
 const usageRow = (period: string, projectId: string, model: string, k: number): UsageRecord => ({

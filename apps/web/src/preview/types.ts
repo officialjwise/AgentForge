@@ -426,14 +426,27 @@ export interface Subscription {
   renewsAt: IsoTime;
   pendingChange: { planId: PlanId; effectiveAt: IsoTime } | null;
 }
+/**
+ * What is known about consumption. `used` is a number only for `measured`, where 0 is a real, measured
+ * zero. `unknown`: nothing was reported. `unavailable`: a measurement exists but cannot be read now.
+ * `not_metered`: the entitlement has no consumption (a retention period, a feature).
+ */
+export type UsageReading = "measured" | "unknown" | "unavailable" | "not_metered";
+/**
+ * What is known about the limit. `limit` is a number only for `limited`. `not_configured`: the
+ * organization has not set one. `not_included`: the plan does not include it.
+ */
+export type LimitKind = "limited" | "unlimited" | "not_configured" | "unknown" | "not_included";
 export interface Entitlement {
   orgId: string;
   key: string;
   label: string;
   unit: string;
   limit: number | null;
+  limitKind: LimitKind;
   used: number | null;
-  state: "ok" | "near_limit" | "exceeded" | "not_included" | "unknown";
+  reading: UsageReading;
+  state: "ok" | "near_limit" | "exceeded" | "not_included" | "unknown" | "unavailable" | "not_configured";
   /** `metered`: measured usage against a limit that resets. `allowance`: a fixed allowance such as seats. `feature`: included or not. */
   kind: "metered" | "allowance" | "feature";
   /** When a metered limit resets; null for allowances and features. */
