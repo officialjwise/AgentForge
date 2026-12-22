@@ -32,7 +32,8 @@ Fixed
   hexadecimal credentials such as `12e4…` were parsed as numbers in the NATS configuration. This happened
   intermittently, for about one value set in five. Compose now passes the credentials in quotes, and a
   deterministic test (`infrastructure/docker/nats-config.test.mjs`) checks fixed values of the failing
-  shapes against the pinned server, with an unquoted control (PR #19).
+  shapes against the pinned server, with an unquoted control (PR #19, merge `06e379d`, after 14 of
+  14 jobs on its head `4023be0`, run 51059914565).
 
 ### Phase 1D: ForgeSensor transport, spool and delivery (in progress; PR #17)
 
