@@ -204,3 +204,46 @@ test("an invitation token in the link fragment leaves the address bar at once an
   const hrefs = await page.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
   for (const h of hrefs) expect(h, h).not.toContain("orbit-sample");
 });
+
+test("sign-in methods follow discovery: email only, Google, GitHub, both, unavailable", async ({ page, baseURL }) => {
+  const watch = watchPage(page, baseURL!);
+  const methods = async () => (await page.locator(".provider-choices button").allTextContents()).map((t) => t.trim());
+  const cases: [string, string[]][] = [
+    ["email", ["Continue with email"]],
+    ["google", ["Continue with Google", "Continue with email"]],
+    ["github", ["Continue with GitHub", "Continue with email"]],
+    ["social", ["Continue with GitHub", "Continue with Google", "Continue with email"]],
+    ["unavailable", ["Try again"]],
+  ];
+  for (const [providers, expected] of cases) {
+    await page.goto(`/auth/sign-in?providers=${providers}`);
+    await expect(mainHeading(page)).toHaveText("Sign in to AgentForge");
+    await expect.poll(methods, providers).toEqual(expected);
+    await expect(page.locator('input[type="password"]'), providers).toHaveCount(0);
+  }
+  await expect(page.getByText("Sign-in options can’t be loaded")).toBeVisible();
+  // A single social provider takes the full width of the form.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/auth/sign-in?providers=google");
+  const [btn, form] = await Promise.all([page.getByRole("button", { name: "Continue with Google" }).boundingBox(), page.locator(".provider-choices").boundingBox()]);
+  expect(Math.abs(btn!.width - form!.width)).toBeLessThan(2);
+  expect(watch.external).toEqual([]);
+  expect(watch.problems).toEqual([]);
+});
+
+test("email and Google hand-offs can be cancelled and can fail, without a session", async ({ page }) => {
+  for (const [providers, button, name] of [["email", "Continue with email", "AgentForge sign-in"], ["google", "Continue with Google", "Google"]] as const) {
+    await page.goto(`/auth/sign-in?providers=${providers}`);
+    await page.getByRole("button", { name: button }).click();
+    const sample = page.getByRole("group", { name });
+    await expect(sample.getByText(`Not a real ${name} page`)).toBeVisible();
+    await expect(sample.locator("input")).toHaveCount(0);
+    await sample.getByRole("button", { name: "Cancel at the provider" }).click();
+    await expect(page.getByText("Nothing was changed. You are still signed out.")).toBeVisible();
+    await page.getByRole("button", { name: `Try ${name} again` }).click();
+    await page.getByRole("button", { name: "Simulate a provider error" }).click();
+    await expect(page.getByText(new RegExp(`${name} didn.t finish`))).toBeVisible();
+    await page.getByRole("button", { name: "Choose another method" }).click();
+    await expect(page.getByRole("button", { name: button })).toBeFocused();
+  }
+});
