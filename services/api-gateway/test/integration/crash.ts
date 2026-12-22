@@ -22,6 +22,7 @@ async function main() {
       ).rows.map((r) => [r.id, r.tenant_id]),
     );
     assert.equal(expected.size, 1000);
+    await f.first(f.ids);
     stop = launch();
     const count = () => delivered(f.relayDb, f.ids);
     await waitFor(async () => (await count()) > 0);

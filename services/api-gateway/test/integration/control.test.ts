@@ -29,12 +29,6 @@ test("control plane with disposable dependencies", async (t) => {
   t.after(() => Promise.all([delivery.end(), reader.end()]));
   const stored = async (tenant: string) =>
     (await relayDb.query("SELECT * FROM control.outbox_events WHERE tenant_id=$1", [tenant])).rows;
-  // The relay takes the event that has waited longest, and other suites leave theirs behind.
-  const next = (tenant: string) =>
-    relayDb.query("UPDATE control.outbox_events SET available_at=$2 WHERE tenant_id=$1", [
-      tenant,
-      new Date(0),
-    ]);
   await migrate(f.admin);
   assert.equal(await current(db), true);
   const sdk = controlPlane({ baseUrl: f.baseUrl, headers: f.headers });
@@ -267,7 +261,7 @@ test("control plane with disposable dependencies", async (t) => {
   });
   await t.test("JetStream acknowledgement, scope checks and transactional inbox", async () => {
     const relay = new Relay(delivery, worker, f.broker, quiet);
-    await next(id);
+    await f.first([id]);
     assert.equal(await relay.step(), true);
     const waiting = await stored(id);
     assert.equal(waiting.length, 1);
@@ -320,7 +314,7 @@ test("control plane with disposable dependencies", async (t) => {
       sink((line) => lines.push(line)),
     );
     for (let attempt = 1; attempt <= worker.attempts; attempt++) {
-      await next(lost);
+      await f.first([lost]);
       assert.equal(await relay.step(), true);
       const [row] = await stored(lost);
       assert.deepEqual(
@@ -339,7 +333,7 @@ test("control plane with disposable dependencies", async (t) => {
     );
     assert.ok(!lines.join().includes("undeliverable"));
     // The broker is back, and the event stays where an operator can look at it.
-    await next(lost);
+    await f.first([lost]);
     await new Relay(delivery, worker, f.broker, quiet).step();
     assert.equal((await stored(lost))[0].published_at, null);
   });

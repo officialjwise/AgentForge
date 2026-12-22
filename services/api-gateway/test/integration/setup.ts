@@ -330,6 +330,12 @@ export async function setup(options: Options = {}) {
     );
     return rows.map((r) => r.event);
   };
+  // The relay takes the event that has waited longest, and other suites leave theirs behind.
+  const first = (tenants: readonly string[]) =>
+    relayDb.query("UPDATE control.outbox_events SET available_at=$2 WHERE tenant_id=ANY($1)", [
+      tenants,
+      new Date(0),
+    ]);
   const create = async (slug: string) => {
     const r = await ask("provisioner", "POST", "/api/v1/tenants", {
       body: { slug, display_name: "Synthetic" },
@@ -381,6 +387,7 @@ export async function setup(options: Options = {}) {
     account,
     mails,
     events,
+    first,
     create,
     close,
     startup,

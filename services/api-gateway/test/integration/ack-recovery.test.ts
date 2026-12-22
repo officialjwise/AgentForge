@@ -18,12 +18,9 @@ test("crash after broker ack leaves a retryable row and one consumer effect", as
   const f = await setup();
   t.after(f.close);
   const { relayDb, db } = f;
-  // Run only on the isolated fixture, with no competing relay or backlog.
-  const pending = await relayDb.query(
-    "SELECT 1 FROM control.outbox_events WHERE published_at IS NULL AND dead_lettered_at IS NULL LIMIT 1",
-  );
-  assert.equal(pending.rowCount, 0, "Drain the local fixture relay first");
+  // Run only on the isolated fixture, with no competing relay.
   const id = await f.create("ack-" + randomUUID());
+  await f.first([id]);
   const topic = subject(cfg.stage, external("tnt", id));
   const events = await relayDb.query<{ id: string }>(
     "SELECT event->>'event_id' id FROM control.outbox_events WHERE tenant_id=$1",

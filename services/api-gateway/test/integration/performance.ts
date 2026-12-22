@@ -70,13 +70,12 @@ async function lists() {
   const store = syntheticStore(),
     f = await setup({ store });
   try {
-    const admin = await f.person(),
-      org = await f.seeded(admin);
-    await f.join(org, admin, "security_admin");
-    const lead = await f.join(org, await f.person(), "member");
+    const org = await f.seeded(await f.person()),
+      admin = await f.join(org, await f.person(), "security_admin"),
+      lead = await f.join(org, await f.person(), "member");
     const body = {
       title: "Ten thousand records",
-      scope: { purpose: "incident_response", source_ids: [source] },
+      scope: { purpose: "exercise", source_ids: [source] },
     };
     const made = await admin.as("POST", org.url + "/cases", { body });
     assert.equal(made.status, 201, JSON.stringify(made.json));
