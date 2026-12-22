@@ -13,5 +13,7 @@ const unpublished = Object.keys(report).filter((id) => !published.includes(id));
 for (const id of missing) console.error("No cross-tenant test for " + id);
 for (const id of unpublished) console.error("Tested and not in the contract: " + id);
 const cases = Object.values(report).reduce((a, b) => a + b, 0);
-console.log(`${published.length} operations, ${cases} cross-tenant cases, ${missing.length} without`);
+console.log(
+  `${published.length} operations, ${cases} cross-tenant cases, ${missing.length} without`,
+);
 if (missing.length || unpublished.length || !published.length) process.exit(1);

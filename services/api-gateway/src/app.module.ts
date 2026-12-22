@@ -18,8 +18,17 @@ import { pool } from "./db/transaction";
 import { ManualDevProvider } from "./entitlements/provider";
 import { Health, Readiness } from "./health/health.controller";
 import { healthOperations } from "./health/operations";
+import { assemble } from "./identity/assemble";
+import { customerServices, IdentityAuthenticator } from "./identity/authenticator";
+import { customers } from "./identity/realm";
 import { Mailer } from "./mail/queue";
 import { Broker } from "./messaging/nats";
+import { Accounts } from "./modules/identity/accounts";
+import { MeController } from "./modules/identity/me.controller";
+import { Me } from "./modules/identity/me.service";
+import { identityOperations } from "./modules/identity/operations";
+import { SignInController } from "./modules/identity/signin.controller";
+import { SignIn } from "./modules/identity/signin.service";
 import { InvitationsController } from "./modules/tenancy/invitations.controller";
 import { Invitations } from "./modules/tenancy/invitations.service";
 import { MembersController } from "./modules/tenancy/members.controller";
@@ -35,7 +44,7 @@ import { TenantsController } from "./modules/tenancy/tenants.controller";
 import { Tenants } from "./modules/tenancy/tenants.service";
 // Everything the customer API can do. The contract, the client library, the Postman collection and
 // the isolation tests are all derived from this list.
-export const operations = check([...healthOperations, ...tenancyOperations]);
+export const operations = check([...healthOperations, ...identityOperations, ...tenancyOperations]);
 @Module({})
 class AppModule {}
 export interface Options {
@@ -44,19 +53,37 @@ export interface Options {
   readonly log?: Logger;
   // Tests inspect every answer before undocumented members are removed from it.
   readonly inspect?: Inspect;
+  // Tests let time pass for tokens, keys and remembered answers without waiting.
+  readonly now?: () => number;
 }
 export async function createApp(cfg: Config, id: Identity, options: Options = {}) {
-  const { log = logger(), auth = { authenticate: async () => undefined } } = options;
+  const { log = logger(), now = Date.now } = options;
   const db = pool(cfg),
     broker = new Broker(cfg);
-  const checks = new Readiness({
-    postgres: async () => !!(await db.query("SELECT 1")).rowCount,
-    migrations: () => current(db),
-    jetstream: () => broker.ready(),
-  });
   const vault = new Vault(id.secrets);
   const mail = new Mailer(new Vault(cfg.mailSecrets));
-  const access = new Access(db, cfg, log);
+  const realm = customers(id);
+  const { provider, keys, tokens, sessions, login } = assemble(realm, {
+    db,
+    retry: cfg,
+    vault,
+    observer: new Accounts(vault, mail, id.webOrigin + "/"),
+    log,
+    now,
+  });
+  const auth =
+    options.auth ??
+    new IdentityAuthenticator(realm, tokens, sessions, customerServices(db, cfg, id));
+  const checks = new Readiness(
+    {
+      postgres: async () => !!(await db.query("SELECT 1")).rowCount,
+      migrations: () => current(db),
+      jetstream: () => broker.ready(),
+    },
+    // Signed-in people keep working for a while without it, so its failure takes nothing down.
+    { identity: () => keys.healthy() },
+  );
+  const access = new Access(db, cfg, log, now);
   const entitlements = new ManualDevProvider();
   const adapter = new FastifyAdapter({
     bodyLimit: cfg.body,
@@ -109,6 +136,8 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
       module: AppModule,
       controllers: [
         Health,
+        SignInController,
+        MeController,
         TenantsController,
         OrganizationsController,
         MembersController,
@@ -118,6 +147,8 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
       ],
       providers: [
         provide(Readiness, checks),
+        provide(SignIn, new SignIn(id, realm, login, sessions, tokens, provider, access)),
+        provide(Me, new Me(access, sessions, mail)),
         provide(Tenants, new Tenants(access)),
         provide(Organizations, new Organizations(access, entitlements)),
         provide(Members, new Members(access, mail)),
@@ -138,6 +169,7 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
       callers: new Limiter(cfg.callerRate),
       visitors: new Limiter(cfg.visitorRate),
       paging: cfg,
+      now,
     }),
   );
   await app.init();

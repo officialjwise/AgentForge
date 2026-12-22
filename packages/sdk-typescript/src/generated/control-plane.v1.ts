@@ -54,6 +54,201 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/auth/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Send the browser to the sign-in page
+     * @description Open it as a page, not with fetch. When the sign-in is done, the browser returns to `return` with a session cookie. When it fails, it returns to /auth/sign-in with `error`: cancelled, expired, unavailable, account_disabled, registration_closed or failed. After an `action`, the return address carries `action` and `action_status` (completed, cancelled or failed).
+     */
+    get: operations["startSignIn"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Finish a sign-in
+     * @description The identity provider sends the browser here. Nothing else calls it.
+     */
+    get: operations["finishSignIn"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/providers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Which ways to sign in are offered */
+    get: operations["listSignInMethods"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/session": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Who is signed in
+     * @description Answers 401 when nobody is. A page reads the CSRF token here and sends it as X-CSRF-Token with every request that changes something. The token, the end and the idle time are null for a request with an access token.
+     */
+    get: operations["getSession"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/backchannel-logout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Take note that a session ended at the identity provider
+     * @description OpenID Connect Back-Channel Logout. The signed token is the only credential.
+     */
+    post: operations["receiveLogout"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sessions/current/revoke": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign out
+     * @description Ends this sign-in everywhere it was used, including a command line that was approved in this browser. `end_session_url` is null when the identity provider confirmed the end. Otherwise send the browser there.
+     */
+    post: operations["signOut"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read your profile
+     * @description Name and email belong to the identity provider. Change them with an `action` of the sign-in.
+     */
+    get: operations["getMe"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change your profile
+     * @description Null clears a member. The time zone is an IANA name. The last organization only decides what opens first and must be one of yours.
+     */
+    patch: operations["updateMe"];
+    trace?: never;
+  };
+  "/api/v1/me/sessions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List where you are signed in */
+    get: operations["listMySessions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/me/sessions/{session_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * End one of your sessions
+     * @description Your current session is refused with reason current_session. Sign out instead.
+     */
+    delete: operations["endMySession"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/me/sessions/revoke-others": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** End every session except this one */
+    post: operations["endOtherSessions"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/tenants": {
     parameters: {
       query?: never;
@@ -644,15 +839,18 @@ export interface components {
        * @enum {string}
        */
       reason?:
+        | "account_disabled"
         | "already_invited"
         | "already_member"
         | "archived"
+        | "current_session"
         | "email_unverified"
         | "exceeds_restriction"
         | "invitation_account_mismatch"
         | "last_owner"
         | "locked"
-        | "scope_not_permitted";
+        | "scope_not_permitted"
+        | "sign_in_again";
       failed?: string[];
       errors?: {
         pointer: string;
@@ -686,6 +884,70 @@ export interface components {
         next_cursor: string | null;
         has_more: boolean;
       };
+    };
+    SignInMethods: {
+      methods: {
+        /** @enum {string} */
+        id: "password" | "google" | "github" | "sso";
+        available: boolean;
+      }[];
+      self_registration: boolean;
+    };
+    Session: {
+      user: {
+        id: string;
+        name: string | null;
+        display_name: string | null;
+        email: string | null;
+        email_verified: boolean;
+      };
+      csrf_token: string | null;
+      signed_in_at: string | null;
+      second_factor_at: string | null;
+      expires_at: string | null;
+      idle_timeout_seconds: number | null;
+    };
+    SignedOut: {
+      end_session_url: string | null;
+    };
+    Me: {
+      id: string;
+      name: string | null;
+      email: string | null;
+      email_verified: boolean;
+      display_name: string | null;
+      title: string | null;
+      time_zone: string | null;
+      last_organization_id: string | null;
+      revision: number;
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      updated_at: string;
+    };
+    UpdateMe: {
+      display_name?: string | null;
+      title?: string | null;
+      time_zone?: string | null;
+      last_organization_id?: string | null;
+    };
+    AccountSessionPage: {
+      data: components["schemas"]["AccountSession"][];
+      page: {
+        next_cursor: string | null;
+        has_more: boolean;
+      };
+    };
+    AccountSession: {
+      id: string;
+      clients: string[];
+      device: string | null;
+      second_factor: boolean;
+      /** Format: date-time */
+      signed_in_at: string;
+      /** Format: date-time */
+      last_active_at: string;
+      current: boolean;
     };
     MembershipPage: {
       data: components["schemas"]["Membership"][];
@@ -1124,6 +1386,7 @@ export interface operations {
           "application/json": {
             /** @constant */
             status: "ok";
+            degraded?: "identity"[];
           };
         };
       };
@@ -1163,6 +1426,1261 @@ export interface operations {
       };
       /** @description service.unavailable */
       503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  startSignIn: {
+    parameters: {
+      query?: {
+        return?: string;
+        login_hint?: string;
+        provider?: "google" | "github";
+        prompt?: "create" | "login";
+        acr?: "mfa";
+        action?:
+          | "update_profile"
+          | "update_password"
+          | "add_authenticator"
+          | "add_passkey"
+          | "replace_recovery_codes"
+          | "link_google"
+          | "link_github";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect */
+      302: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          Location?: string;
+          "Set-Cookie"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  finishSignIn: {
+    parameters: {
+      query?: {
+        code?: string;
+        state?: string;
+        iss?: string;
+        session_state?: string;
+        error?: string;
+        error_description?: string;
+        kc_action?: string;
+        kc_action_status?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect */
+      302: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          Location?: string;
+          "Set-Cookie"?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listSignInMethods: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SignInMethods"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Session"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.forbidden */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  receiveLogout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/x-www-form-urlencoded": {
+          logout_token: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.unsupported_media_type */
+      415: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  signOut: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Set-Cookie"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SignedOut"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getMe: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Me"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.forbidden */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateMe: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The ETag of the version you read. */
+        "If-Match": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateMe"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Me"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.failed */
+      412: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.unsupported_media_type */
+      415: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.required */
+      428: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listMySessions: {
+    parameters: {
+      query?: {
+        limit?: number;
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccountSessionPage"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.forbidden */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  endMySession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      204: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.conflict */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  endOtherSessions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      204: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;

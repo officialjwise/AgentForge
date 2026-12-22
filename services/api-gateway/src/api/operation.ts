@@ -34,6 +34,10 @@ export interface Operation {
   readonly unmetered?: boolean;
   // Only a service can be allowed to call it, so a browser session is no way in.
   readonly serviceOnly?: boolean;
+  // The caller must have proved who they are within the last 15 minutes.
+  readonly recent?: boolean;
+  // Skips query members it does not know. OAuth asks this of a callback address.
+  readonly tolerant?: boolean;
   readonly errors?: readonly Code[];
 }
 export const paging = {
@@ -69,6 +73,7 @@ export function codesOf(op: Operation) {
   add(op.access !== "public", "auth.unauthenticated", "auth.session_revoked");
   add(op.access === "user" || op.action, "auth.forbidden");
   add(op.action, "resource.not_found", "tenant.suspended", "auth.step_up_required");
+  add(op.recent, "auth.step_up_required");
   add(op.idempotent, "precondition.required", "idempotency.key_reused", "idempotency.in_progress");
   add(op.revision, "precondition.required", "precondition.failed");
   add(!op.unmetered, "dependency.unavailable");

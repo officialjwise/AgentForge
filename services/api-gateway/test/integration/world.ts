@@ -14,7 +14,8 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
     member = await f.person("Kofi Boateng");
   const place = await f.seeded(owner, state);
   await f.join(place, member, "member");
-  const team = uuid(),
+  const session = uuid(),
+    team = uuid(),
     project = uuid(),
     environment = uuid(),
     invitation = uuid();
@@ -69,7 +70,16 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
       created_by: owner.id,
     });
   });
+  // The owner's browser, so that others can try to reach it.
+  await scoped(f.db, cfg, { actor: owner.id }, (tx) =>
+    tx.query(
+      `INSERT INTO control.auth_sessions (id,user_id,issuer,sid_hash,client_id)
+ VALUES ($1,$2,'https://issuer.test/realm',$3,'forge-web')`,
+      [session, owner.id, randomBytes(32)],
+    ),
+  );
   const ids: Record<string, string> = {
+    session_id: external("ses", session),
     tenant_id: place.tenant_id,
     org_id: place.id,
     user_id: member.wire,

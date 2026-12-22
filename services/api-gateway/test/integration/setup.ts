@@ -19,6 +19,7 @@ import type { Sealed } from "../../src/mail/queue";
 import { Broker } from "../../src/messaging/nats";
 import type { ControlEvent } from "../../src/outbox/writer";
 import { authenticator, now, service, user } from "../fixtures";
+import type { Issuer } from "../issuer";
 export const cfg = configuration(process.env),
   worker = configuration(process.env, "relay"),
   owner = configuration(process.env, "owner"),
@@ -84,7 +85,9 @@ export interface Place {
   readonly tenant: string;
 }
 export type Setup = Awaited<ReturnType<typeof setup>>;
-export async function setup(options: { readonly rate?: number } = {}) {
+// With an issuer the application signs people in for real. Without one, tests name their callers.
+export async function setup(options: { readonly rate?: number; readonly issuer?: Issuer } = {}) {
+  const { issuer } = options;
   const known = new Map<string, Principal>();
   const ids: string[] = [];
   const lines: string[] = [];
@@ -101,8 +104,12 @@ export async function setup(options: { readonly rate?: number } = {}) {
       visitorRate: options.rate ?? 100000,
       rate: 1000000,
     },
-    id,
-    { auth: authenticator(process.env, known), log, inspect },
+    issuer ? { ...id, issuer: issuer.url, provisioner: "svc-provisioner" } : id,
+    {
+      ...(issuer ? { now: issuer.clock.now } : { auth: authenticator(process.env, known) }),
+      log,
+      inspect,
+    },
   );
   await app.listen(0, "127.0.0.1");
   const baseUrl = await app.getUrl();

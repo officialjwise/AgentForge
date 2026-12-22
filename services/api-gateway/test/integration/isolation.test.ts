@@ -169,10 +169,64 @@ const guessed = async ({ op, theirs, stranger }: Case) => {
   assert.equal(real.status, 404);
   assert.deepEqual(comparable(real), comparable(absent));
 };
+// What a stranger reads about themselves is about themselves.
+const own = async ({ op, theirs, stranger }: Case) => {
+  const a = await stranger.as(op.method, op.path);
+  assert.equal(a.status, 200);
+  silent(op, a, theirs);
+};
+// The way to the sign-in page and back knows nobody yet, so it can only send the browser away.
+const redirect = async ({ op, f, theirs }: Case) => {
+  const a = await f.ask(undefined, op.method, op.path);
+  assert.equal(a.status, 302);
+  silent(op, a, theirs);
+};
 const elsewhere: Readonly<Record<string, (c: Case) => Promise<void>>> = {
   live: nothing,
   health: nothing,
   ready: nothing,
+  startSignIn: redirect,
+  finishSignIn: redirect,
+  listSignInMethods: nothing,
+  getSession: own,
+  getMe: own,
+  signOut: own,
+  listMySessions: empty,
+  // A notice without the provider's signature ends nobody's session.
+  async receiveLogout({ op, theirs, f }) {
+    const a = await f.ask(undefined, op.method, op.path, {
+      body: new URLSearchParams({ logout_token: "e30.e30.e30" }).toString(),
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+    });
+    assert.deepEqual([a.status, a.code], [400, "request.malformed"]);
+    silent(op, a, theirs);
+  },
+  // Another tenant's organization is refused like one that does not exist.
+  async updateMe({ op, theirs, stranger }) {
+    const change = (last_organization_id: string) =>
+      stranger.as(op.method, op.path, { body: { last_organization_id }, revision: 1 });
+    const real = await change(theirs.id);
+    const absent = await change(unknownId({ pattern: "^org_[0-7]" } as never));
+    assert.equal(real.status, 422);
+    assert.deepEqual(comparable(real), comparable(absent));
+  },
+  async endMySession({ op, theirs, stranger, f }) {
+    const end = (session_id: string) => send(op, stranger.as, { session_id });
+    const real = await end(theirs.ids.session_id!);
+    assert.equal(real.status, 404);
+    assert.deepEqual(comparable(real), comparable(await end(unknown(op).session_id!)));
+    const { rowCount } = await scoped(f.db, cfg, { actor: theirs.owner.id }, (tx) =>
+      tx.query("SELECT 1 FROM control.auth_sessions WHERE revoked_at IS NULL"),
+    );
+    assert.equal(rowCount, 1);
+  },
+  async endOtherSessions({ op, theirs, stranger, f }) {
+    assert.equal((await stranger.as(op.method, op.path)).status, 204);
+    const { rowCount } = await scoped(f.db, cfg, { actor: theirs.owner.id }, (tx) =>
+      tx.query("SELECT 1 FROM control.auth_sessions WHERE revoked_at IS NULL"),
+    );
+    assert.equal(rowCount, 1);
+  },
   listTenants: empty,
   listMyOrganizations: empty,
   listMyInvitations: empty,

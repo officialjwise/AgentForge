@@ -2,6 +2,7 @@ import { limits } from "../../config/config";
 import type { Operation } from "../../api/operation";
 import {
   body,
+  change,
   email,
   flag,
   id,
@@ -171,7 +172,7 @@ export const updateOrganization = {
   action: "organization.update",
   status: 200,
   params: org,
-  body: named("UpdateOrganization", body({ name: text(limits.name), slug }, ["name", "slug"])),
+  body: named("UpdateOrganization", change({ name: text(limits.name), slug })),
   response: organization,
   revision: true,
   errors: ["resource.conflict"],
@@ -329,10 +330,7 @@ export const updateTeam = {
   action: "team.manage",
   status: 200,
   params: team,
-  body: named(
-    "UpdateTeam",
-    body({ name: text(100), description: note(500) }, ["name", "description"]),
-  ),
+  body: named("UpdateTeam", change({ name: text(100), description: note(500) })),
   response: teamView,
   revision: true,
   errors: ["resource.conflict"],
@@ -568,7 +566,7 @@ export const updateProject = {
   action: "project.update",
   status: 200,
   params: project,
-  body: named("UpdateProject", body(projectFields, ["name", "slug", "description", "visibility"])),
+  body: named("UpdateProject", change(projectFields)),
   response: projectView,
   revision: true,
   errors: ["resource.conflict"],

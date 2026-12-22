@@ -30,6 +30,14 @@ export const readiness = {
   path: "/readyz",
   summary: "Whether every dependency works",
   description: "A 503 names the dependencies that failed. A degraded one does not fail readiness.",
+  response: {
+    ...live,
+    properties: {
+      ...live.properties,
+      // Only there when something is degraded.
+      degraded: { type: "array", maxItems: 1, items: { type: "string", enum: ["identity"] } },
+    },
+  },
   errors: ["service.unavailable"],
 } as const satisfies Operation;
 export const healthOperations = [liveness, health, readiness] as const;

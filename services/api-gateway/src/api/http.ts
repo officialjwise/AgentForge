@@ -129,6 +129,7 @@ function query(op: Operation, raw: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(raw)) {
     const type = Object.hasOwn(schema.properties, name) && schema.properties[name]!.type;
+    if (!type && op.tolerant) continue;
     if (!type) throw new Problem("request.malformed");
     if (typeof value !== "string") throw invalidField("/" + name);
     out[name] =
@@ -176,12 +177,21 @@ function csrf(req: FastifyRequest, principal: Principal, origin: string) {
   )
     throw new Problem("auth.csrf_invalid");
 }
+const recently = 15 * 60;
+function recent({ authTime = 0, mfaAt = 0 }: Principal, now: number) {
+  if (now / 1000 - Math.max(authTime, mfaAt) > recently)
+    throw new Problem("auth.step_up_required", undefined, undefined, {
+      reason: "sign_in_again",
+      challenge: { maxAge: recently },
+    });
+}
 export interface Rules {
   readonly auth: Authenticator;
   readonly origin: string;
   readonly callers: Limiter;
   readonly visitors: Limiter;
   readonly paging: Pick<Config, "cursor" | "cursorTtl">;
+  readonly now: () => number;
 }
 export class Pipeline implements CanActivate {
   constructor(private readonly rules: Rules) {}
@@ -210,6 +220,7 @@ export class Pipeline implements CanActivate {
     if (op.access === "public" && unsafe(op.method) && !op.form)
       if (req.headers.origin !== undefined && req.headers.origin !== this.rules.origin)
         throw new Problem("auth.csrf_invalid");
+    if (op.recent && principal) recent(principal, this.rules.now());
     const params = { ...(req.params as object) };
     const values = query(op, req.query as Record<string, unknown>);
     const { params: schema } = shape(op);
