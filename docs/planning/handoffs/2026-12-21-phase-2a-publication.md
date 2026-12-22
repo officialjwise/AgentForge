@@ -142,7 +142,7 @@ Each was replayed from the local history with `git cherry-pick`, with the origin
 | `6286b2e` | `422380b` | Daniel Amoako Kodua | Revise the 2A Linux runbook after its first run (revision 3) |
 | `224f9a9` | `5c81aa0` | Daniel Amoako Kodua | Record the owner's decision on the 2A ASan step (option A) |
 
-Three local commits are not replayed. They hold session restart and continuation notes, which are working records of the local sessions and not part of 2A.
+The local commits that hold session restart and continuation notes are not replayed. Those notes are working records of the local sessions and not part of 2A; there were three such commits when this section was written.
 
 **Author names.** Commits made before the owner's commit identity decision keep the author name `Bot`; later ones carry the owner's name. Both use the same GitHub no-reply address. The owner accepted this as a historical exception, and no commit was rewritten to make the names uniform.
 
