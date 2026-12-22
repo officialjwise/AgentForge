@@ -6,6 +6,14 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### CI: clang-tidy in two shards (DC-VAL-008)
+
+`native-lint` runs as a two-job matrix, *Native lint (clang-tidy 18, shard 1 of 2)* and *shard 2
+of 2*. Each compile-database source goes to exactly one shard, so together they lint the same
+169 sources with the same checks and the same 30-minute timeout as the single job did. The single
+job took 23.6 minutes of clang-tidy on 2026-12-22 and was cancelled at the timeout on another run
+that day. The hosted check list grows from 15 jobs to 16.
+
 ### Phase 1D: ForgeSensor transport, spool and delivery (in progress; PR #17)
 
 From branch `feat/forgesensor-transport-spool`. Built and tested on macOS, on Linux x86-64 in CI
