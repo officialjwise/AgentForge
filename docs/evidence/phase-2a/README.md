@@ -303,3 +303,107 @@ Section 5 is kept as written. What changed:
 - The strict parser in the contract tests is test code. Section 6's statement that 3B needs a reviewed parser before TypeScript code accepts untrusted evidence stands.
 - The limits of the TypeScript reference's independence are stated at the top of `packages/contracts/test/evidence-vectors.test.ts`: both sides were written from the same documents by the same project; the hand-written tables fix verdicts and policy outcomes, not every item; item details are not recomputed; the inputs are the generator's.
 - Everything in this section is a portable result on one Mac.
+
+## 9. Linux lab run of 2026-12-22 on `d5301e0`
+
+Session 1 ran the runbook (`linux-validation-runbook.md`) in the local lab on the publication candidate `d5301e0191f3b4d2e65c9fa47aa51bb2ac9b62cc`, under the owner's conditional authorization (DEC-1D-139). Run `20261222T002259Z-2a-validation`. This session did not run anything in the lab. It read the private copy of the run record, checked its `SHA256SUMS` (72 of 72 files; the digest of `SHA256SUMS` is `cd2454024e296e4fa70dff563a0104370b5608e40553e412816b6068e966f857`) and read the result lines below from the step logs. The raw record is kept privately by the coordinator and is not in the repository.
+
+**One section failed.** Section 6 (ASan and UBSan) is a FAIL: three tests hit their time limits. No sanitizer reported an error anywhere. Phase 2A is not accepted, and the ASan gate has not passed.
+
+### 9.1 Environment
+
+| Item | Value |
+|---|---|
+| Host | `agentforge-lab`, a VirtualBox guest: Ubuntu 24.04.5 LTS, `aarch64`, kernel `6.8.0-155-generic`, 2 vCPUs, 1,953 MiB memory, no swap |
+| Compilers | GCC 13.3.0 (`13.3.0-6ubuntu2~24.04.2`), the lab default; Clang 18.1.3 |
+| Build tools | CMake 3.28.3, Ninja 1.11.1; vcpkg baseline `20cea6e1fcc975e6c3cc4dc406b8030e12bcbe31`, equal to `vcpkg.json` |
+| Compiler per build tree | `ci-linux`, `asan` and `tsan`: GNU 13.3.0. `fuzz`: Clang 18.1.3. All `Debug`, one build job |
+| Node | Absent |
+| Package changes | The guest's unattended upgrades last changed packages on 2026-12-19 and 2026-12-21, before the run |
+
+### 9.2 Results by step
+
+Exit codes are from the run's `summary.tsv`.
+
+| Section | Steps | Exit | Result |
+|---|---|---|---|
+| 3. Preconditions | | | **PASS, with a deviation** on disk space (9.4). Every other precondition was met |
+| 4. Plain build and tests | 10, 11, 12 | 0, 0, 0 | **PASS**: `100% tests passed, 0 tests failed out of 99`, 5.56 s |
+| 4. Golden vectors, checked | 13 | 0 | **PASS**: `evidence_vectors: 162 fixture files and 68 corpus files match` |
+| 4. Golden vectors, regenerated | 14 and the lists | 0 | **PASS**: 162 and 68 lines; the checked-in and regenerated lists are identical. Digests of the lists: `379e5b9c…f14a` and `b5a206af…cf75`, equal to the Mac values of 8.4 and of the runbook |
+| 5. Contract tests | | | **NOT RUN**: the lab has no Node toolchain |
+| 6. ASan and UBSan, build | 30, 31 | 0, 0 | Built |
+| 6. ASan and UBSan, tests | 32 | 8 | **FAIL**: 96 of 99 passed, 3 timed out (9.3). 0 lines with `ERROR: AddressSanitizer`, 0 with `runtime error:` |
+| 6. Rerun of each failed test, once | 33 (three) | 8, 8, 8 | **FAIL** again, each on the same time limit. The failures are not flaky |
+| 7. TSan, build | 40, 41 | 0, 0 | Built |
+| 7. TSan, the concurrent test | 42 | 0 | **PASS**: 1 of 1, 3.50 s |
+| 7. TSan, all but the vectors and replays | 43 | 0 | **PASS**: 96 of 96, 22.58 s; the slowest test 12.83 s. 0 lines with `WARNING: ThreadSanitizer` in either log |
+| 8. Fuzz build and corpus replay | 50, 51, 52 | 0, 0, 0 | **PASS**: 2 of 2 replays |
+| 8. `fuzz_json_parser`, 10 minutes | 53 | 0 | **PASS**: `Done 3104497 runs in 601 second(s)`, 5,165 runs per second, peak 481 MB, no artifact, 50 seeds |
+| 8. `fuzz_merkle_proof`, 10 minutes | 53 | 0 | **PASS**: `Done 4338017 runs in 601 second(s)`, 7,217 runs per second, peak 500 MB, no artifact, 18 seeds |
+
+The fuzz harnesses are built with Clang and run with ASan and UBSan.
+
+### 9.3 The ASan failure
+
+Step 32 ran `ctest --preset asan` on the GCC-built tree for 22 minutes 34 seconds.
+
+| Test | Plain build | ASan, step 32 | ASan with only the fake stack off | TSan |
+|---|---|---|---|---|
+| `Property.MerkleProofsVerifyForRandomSizesUpTo4096` | 3.30 s | **timeout, 300.10 s** | 7.71 s | 12.83 s |
+| `VerificationConcurrent.SharedInputsVerifyIdenticallyOnEveryThread` | 0.64 s | **timeout, 300.12 s** | 1.48 s | 3.49 s |
+| `GoldenVectors.MatchGenerator` | 0.24 s | **timeout, 120.07 s** | 0.52 s | not in step 43 |
+| `Merkle.EveryInclusionProofVerifiesForSizesUpTo70` | 0.58 s | 267.23 s | 1.33 s | 2.36 s |
+| `Security.SaltsAreUniqueAcross100000Records` | 0.31 s | 207.46 s | 0.75 s | 1.79 s |
+| `Canonical.RejectsBuiltValuesAboveTheDocumentLimit` | 0.08 s | 106.04 s | 0.22 s | 0.66 s |
+| `Property.CanonicalizationIsIdempotentAndMemberOrderIndependent` | 0.01 s | 4.53 s | 0.14 s | 0.05 s |
+
+**The cause, as far as it is established.** Session 1 ran diagnostics outside the runbook, on the kept `asan` tree, changing no file. They are diagnostics, not step results, and they do not turn step 32 into a pass.
+
+- One option of the `asan` test preset carries the whole cost: `detect_stack_use_after_return=1`, ASan's "fake stack". On the canonicalization test the preset's options give 4,394 ms; the same options with that one set to `0` give 18 ms. Changing how allocation stack traces are captured (`malloc_context_size`, `fast_unwind_on_malloc`) changes nothing measurable. This session's first hypothesis, the allocation stack capture, was wrong.
+- With only that option off, the three tests that timed out pass with exit 0 and no report (the middle column for the first two; `evidence_vectors --check` in 0.55 s for the third).
+- **Supplementary run:** the whole suite on the same tree with only that option off: `100% tests passed, 0 tests failed out of 99`, 13.96 s, 0 ASan or UBSan error lines.
+- The runtime is the system `libasan.so.8` that comes with GCC 13.3.0.
+- An existing sensor test binary, built by ASan on 2026-12-07 and run against the same runtime, shows normal overhead with the fake stack on: 104 ms against 71 ms, and 108 ms against 99 ms. So the runtime is not slow for all code.
+- Clang's ASan with the fake stack on ran the two corpus replays of step 52 in 0.03 s each. They exercise little code.
+
+**Not established.** Why GCC's fake stack costs the evidence tests a factor of several hundred on this guest. Whether Clang's ASan shows the same cost on the full suite. Whether x86-64 shows it. Guest memory and competing work are ruled out: 1,593 MiB was available and nothing else was running during the first timed-out test.
+
+**Two defects in the runbook, both this session's.**
+
+1. `--timeout 600` (steps 32 and 42) and `--timeout 900` (step 43) have no effect. The build gives every discovered evidence test a `TIMEOUT` property of 300 s, and 120 s to the vector and replay tests; `ctest --timeout` only sets the limit of tests that have none.
+2. Sections 6 and 7 do not name a compiler, so the lab used its default, GCC. Hosted CI builds the sanitizer jobs with `clang-18`. The lab's ASan and TSan results are therefore GCC results. The only Clang sanitizer results of this run are section 8's.
+
+### 9.4 Deviations from the runbook
+
+All are in the run's own notes.
+
+| Deviation | Detail | Approved by |
+|---|---|---|
+| Disk precondition | The guest had 5,348,749,312 bytes free at the start, below the 6 GiB precondition. Steps 10 to 12 ran in that state. From step 13 on, 7,761,707,008 bytes were free, after the coordinator moved two historical build trees out of the guest | Daniel (DEC-1D-154, DEC-1D-155) |
+| Build trees removed in sequence | `build/ci-linux`, `build/tsan` and `build/fuzz` were each removed after their section passed, with their size, configuration, compiler, test log, dependency log and executable digests saved first. `build/asan` is kept, because its section failed. Section 11's size line reports the saved sizes: 246,040,706, 398,101,676, 198,523,791 and 220,741,651 bytes for `ci-linux`, `asan`, `tsan` and `fuzz` | Daniel (DEC-1D-154) |
+| Reruns of section 10 | Done as written. They go through `ctest`, so they hit the same limits and add no test output | In the runbook |
+| Diagnostics | The option comparison, the three single-test runs, the supplementary suite and the sensor comparison of 9.3. Labelled as diagnostics in the run record | Session 1's call, within the validation authorization |
+
+The 6 GiB precondition was a margin chosen without a Linux measurement. The four trees together measured 1.06 GB.
+
+### 9.5 What this run shows, and what it does not
+
+It shows, on Linux ARM64 at `d5301e0`:
+
+- The 162 fixture files and 68 corpus files are byte-identical to what the Linux build of the generator produces, and equal to the Mac's.
+- The 99 native tests pass in the plain build.
+- TSan (GCC) reports nothing on the 96 tests of step 43, the concurrent test included.
+- Ten minutes of fuzzing per harness under Clang's ASan and UBSan found nothing.
+- ASan and UBSan (GCC) report nothing on the 96 tests that finished with the preset's options, and nothing on all 99 with the fake stack off.
+
+It does not show:
+
+- An ASan pass as the runbook defines it. Step 32 failed.
+- Stack-use-after-return checking for the three tests that timed out.
+- The sanitizer jobs as hosted CI builds them (Clang 18). No Clang ASan or TSan run of the test suite exists yet.
+- Anything on x86-64.
+- The contract tests on Linux.
+- Hosted CI. NOT RUN.
+
+Publication was conditional on a successful Linux validation. That condition is not met as written, so nothing was replayed onto the candidate and nothing was pushed. What happens next is the owner's decision.
