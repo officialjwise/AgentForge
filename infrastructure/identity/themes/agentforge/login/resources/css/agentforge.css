@@ -909,9 +909,11 @@ html:not([data-theme="light"]) .mark-on-light {
   border-radius: var(--af-radius-md);
   background: var(--af-color-surface-1);
 }
+/* As wide as the address. If the link does not fit beside it, the link moves to the next line and the
+   address stays in one piece. */
 .auth-account-text {
   display: flex;
-  flex: 1 1 12rem;
+  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
 }
@@ -925,11 +927,6 @@ html:not([data-theme="light"]) .mark-on-light {
 .auth-account > .af-btn {
   flex: none;
   margin-inline-start: calc(-1 * var(--af-space-3));
-}
-@media (min-width: 420px) {
-  .auth-account > .af-btn {
-    margin-inline-start: 0;
-  }
 }
 
 /* Choices: ways to sign in, several authenticator apps, several passkeys */
