@@ -194,7 +194,7 @@ Read by the `pnpm services:*` and `pnpm identity:*` commands and the Compose fil
 
 ### Credentials of the local identity stack
 
-Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm identity:start` creates every value except the four that belong to Google and GitHub. The gateway's `OIDC_*_KEY` variables hold the same keys.
+Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm identity:start` creates every value except the last five, which are yours to fill in. The gateway's `OIDC_*_KEY` variables hold the same keys.
 
 | Variable | What it is for | Value | Default | Needed for | From |
 |---|---|---|---|---|---|
@@ -211,6 +211,8 @@ Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm ident
 | `KC_GOOGLE_CLIENT_SECRET` | Its secret. | Secret. From Google Cloud |  | Google sign-in | Daniel |
 | `KC_GITHUB_CLIENT_ID` | Client ID of the GitHub OAuth app. See [GitHub sign-in](oauth-github.md). | From GitHub |  | GitHub sign-in | Daniel |
 | `KC_GITHUB_CLIENT_SECRET` | Its secret. | Secret. From GitHub |  | GitHub sign-in | Daniel |
+| `DEV_MAIL_ADDRESSES` | Real addresses that the local mail catcher accepts as well. Without this it takes only `.test` addresses. It keeps the messages and never forwards one. | Email addresses, separated by commas |  | Trying a real Google or GitHub account | Daniel |
+| `MAIL_RECIPIENTS` | What the mail catcher accepts. The commands make it from `DEV_MAIL_ADDRESSES`. | A regular expression |  | Development | Scripts |
 
 ### Keycloak's pages and messages
 

@@ -118,7 +118,7 @@ export const groups = [
   {
     title: "Credentials of the local identity stack",
     about:
-      "Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm identity:start` creates every value except the four that belong to Google and GitHub. The gateway's `OIDC_*_KEY` variables hold the same keys.",
+      "Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm identity:start` creates every value except the last five, which are yours to fill in. The gateway's `OIDC_*_KEY` variables hold the same keys.",
     variables: {
       KC_DB_PASSWORD: { ...made, value: "Random text", about: "Password of Keycloak's database." },
       KC_PROVISIONER_ID: {
@@ -184,6 +184,19 @@ export const groups = [
         secret: true,
         value: "From GitHub",
         about: "Its secret.",
+      },
+      DEV_MAIL_ADDRESSES: {
+        source: "owner",
+        needed: "Trying a real Google or GitHub account",
+        value: "Email addresses, separated by commas",
+        about:
+          "Real addresses that the local mail catcher accepts as well. Without this it takes only `.test` addresses. It keeps the messages and never forwards one.",
+      },
+      MAIL_RECIPIENTS: {
+        source: "script",
+        needed: "Development",
+        value: "A regular expression",
+        about: "What the mail catcher accepts. The commands make it from `DEV_MAIL_ADDRESSES`.",
       },
     },
   },

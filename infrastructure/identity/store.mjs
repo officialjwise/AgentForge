@@ -31,8 +31,8 @@ export const signingKey = () =>
     .privateKey.export({ type: "pkcs8", format: "der" })
     .toString("base64url");
 
-// Every value here is generated locally. Provider credentials start empty: only the owner can
-// obtain them, and an empty pair keeps that sign-in method disabled.
+// Every value here is generated locally, except the last five. Those start empty and are the owner's
+// to fill in. An empty pair of provider credentials keeps that sign-in method disabled.
 const generated = {
   KC_DB_PASSWORD: random,
   KC_PROVISIONER_ID: () => "agentforge-provisioner",
@@ -50,6 +50,7 @@ const generated = {
   KC_GOOGLE_CLIENT_SECRET: () => "",
   KC_GITHUB_CLIENT_ID: () => "",
   KC_GITHUB_CLIENT_SECRET: () => "",
+  DEV_MAIL_ADDRESSES: () => "",
 };
 export function parse(text) {
   const out = {};

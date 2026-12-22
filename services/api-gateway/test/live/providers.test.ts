@@ -122,6 +122,13 @@ test("signing in with Google and GitHub", async (t) => {
       const sent = (await f.mails(who.email)).map((m) => m.template);
       assert.deepEqual(sent, ["account.welcome"]);
     });
+  await t.test("an address that no message can reach", async () => {
+    // The local mail catcher refuses it, as it takes only .test addresses.
+    const at = await begin("?provider=google");
+    await simulated.approve(at.page, someone(people.address("lost").replace(/test$/, "example")));
+    assert.equal(at.page.left, undefined);
+    assert.match(at.page.text, /We couldn’t send the email\. Try again in a few minutes/);
+  });
   await t.test("a provider that does not know the whole name", async () => {
     const who = someone(people.address("mononym"), "Kwame");
     const at = await begin("?provider=github");

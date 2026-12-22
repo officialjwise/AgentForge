@@ -31,6 +31,15 @@ export const variables = {
   API_CONTAINER_ORIGIN: "http://host.docker.internal:" + (env.API_PORT ?? "3001"),
   ADMIN_API_CONTAINER_ORIGIN: "http://host.docker.internal:" + (env.ADMIN_PORT ?? "3002"),
 };
+// What the mail catcher accepts, as the one regular expression it takes: every reserved .test
+// address, and the owner's own ones for trying a real Google or GitHub account.
+export function recipients(list) {
+  const own = list.split(",").flatMap((address) => address.trim() || []);
+  if (!own.every((address) => /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(address)))
+    throw Error("DEV_MAIL_ADDRESSES needs email addresses, separated by commas");
+  const exact = (address) => "^" + address.toLowerCase().replace(/[.+]/g, "\\$&") + "$";
+  return ["@([a-z0-9-]+\\.)*test$", ...own.map(exact)].join("|");
+}
 function compose(args, options = {}) {
   const s = secrets();
   return spawnSync("docker", ["compose", "-p", project, "-f", file, ...args], {
@@ -42,6 +51,7 @@ function compose(args, options = {}) {
       KC_DB_PASSWORD: s.KC_DB_PASSWORD,
       KC_PROVISIONER_ID: s.KC_PROVISIONER_ID,
       KC_PROVISIONER_SECRET: s.KC_PROVISIONER_SECRET,
+      MAIL_RECIPIENTS: recipients(s.DEV_MAIL_ADDRESSES),
     },
   });
 }

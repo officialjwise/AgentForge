@@ -121,6 +121,8 @@ function complete() {
   }
   return out;
 }
+// Built in, and still to be decided for each server.
+const decided = ["AUTH_PROVIDERS", "AUTH_SELF_REGISTRATION"];
 const server = (stage) => {
   const out = [...heading("Process"), "NODE_ENV=production", "AF_STAGE=" + stage];
   for (const group of names) {
@@ -129,7 +131,7 @@ const server = (stage) => {
         v.group === group &&
         name !== "NODE_ENV" &&
         v.services.some((s) => s !== "compose") &&
-        (v.source === "local" || v.source === "generated" || v.source === "owner") &&
+        (["local", "generated", "owner"].includes(v.source) || decided.includes(name)) &&
         !(v.optional && v.source === "generated") &&
         name !== "AF_STAGE",
     );
@@ -138,7 +140,8 @@ const server = (stage) => {
     for (const [name, v] of list) {
       const who = v.services.filter((s) => s !== "compose").map((s) => readers[s]);
       out.push("", ...wrap(`${v.about} Read by: ${who.join(", ")}.`));
-      out.push((v.optional ? "# " : "") + name + "=");
+      if (decided.includes(name)) out.push(`# ${name}=${v.default}`);
+      else out.push((v.optional ? "# " : "") + name + "=");
     }
   }
   return out;

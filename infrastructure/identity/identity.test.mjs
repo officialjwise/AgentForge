@@ -11,7 +11,7 @@ const dir = mkdtempSync(join(tmpdir(), "af-identity-"));
 process.env.AGENTFORGE_DEV_HOME = dir;
 const { home, parse, publicJwk, secrets, users } = await import("./store.mjs");
 const { configDigest, providerState, realms, substitute } = await import("./provision.mjs");
-const { variables } = await import("./cli.mjs");
+const { recipients, variables } = await import("./cli.mjs");
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 test("generated credentials are private, complete and never replaced", () => {
@@ -104,6 +104,20 @@ test("external sign-in is off without credentials and never links by address alo
     providerState("github", { KC_GITHUB_CLIENT_ID: "a", KC_GITHUB_CLIENT_SECRET: "b" }).state,
     "configured",
   );
+});
+test("the mail catcher takes .test addresses and exactly those the owner names", () => {
+  const takes = (list, address) => new RegExp(recipients(list)).test(address);
+  const own = " Ama.K+try@example.com, esi@example.org";
+  for (const address of ["max.member@northwind.test", "x@staff.agentforge.test"])
+    for (const list of ["", own]) assert.ok(takes(list, address), address);
+  for (const address of ["ama.k+try@example.com", "esi@example.org"]) {
+    assert.ok(takes(own, address), address);
+    assert.ok(!takes("", address), address);
+  }
+  for (const address of ["amaxk+try@example.com", "wesi@example.org", "esi@example.org.net"])
+    assert.ok(!takes(own, address), address);
+  for (const list of ["example.com", "a@b", "a@example.com|.*", "a@example.com b@example.com"])
+    assert.throws(() => recipients(list), /DEV_MAIL_ADDRESSES/, list);
 });
 test("the digest follows the file, the keys and the provider credentials", () => {
   const s = secrets();

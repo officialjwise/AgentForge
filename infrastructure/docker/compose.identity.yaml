@@ -23,8 +23,9 @@ services:
       timeout: 2s
       retries: 30
   mailpit:
-    # Catches every message locally. It has no relay configured and accepts only reserved
-    # .test recipients (RFC 2606), so nothing can leave this machine through it.
+    # Catches every message. It has no relay, so nothing can leave this machine through it. It
+    # refuses recipients other than reserved .test addresses (RFC 2606) and DEV_MAIL_ADDRESSES,
+    # which shows at once when something would write to a real person.
     image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     mem_limit: 128m
     user: "65534:65534"
@@ -33,7 +34,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp:size=16m"]
     command:
-      - --smtp-allowed-recipients=@([a-z0-9-]+\.)*test$$
+      - --smtp-allowed-recipients=${MAIL_RECIPIENTS:?run pnpm identity:start}
       - --disable-version-check
       - --max=500
     ports:
