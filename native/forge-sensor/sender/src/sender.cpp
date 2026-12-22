@@ -700,6 +700,13 @@ std::optional<SessionEnd> Sender::Session::on_message(const HeartbeatV1& /*heart
 
 std::optional<SessionEnd> Sender::Session::on_message(const ErrorV1& error) {
   sender_.update([&error](SenderStatus& current) { current.last_receiver_error = error.code; });
+  // A receiver that refuses our version at HELLO (ERROR unsupported_version before HELLO_ACK) is
+  // the version mismatch health names, like a HELLO_ACK of another major: a receiver may require a
+  // minimum minor (Phase 2B wire question W9). The spool is kept and the sender backs off and
+  // retries, as for every receiver error; nothing is quarantined.
+  if (!streaming_ && error.code == ProtocolErrorCode::unsupported_version) {
+    return SessionEnd::version_mismatch;
+  }
   return SessionEnd::receiver_error;
 }
 

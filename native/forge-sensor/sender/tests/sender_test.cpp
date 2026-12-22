@@ -951,6 +951,37 @@ TEST_F(SenderTest, HelloAckNamingAnotherVersionClosesWithoutSendingAndRetries) {
   EXPECT_TRUE(eventually([&] { return pending() == 0; }));
 }
 
+// W9 (Phase 2B wire questions): a receiver that requires a later minor refuses the session at HELLO
+// with ERROR unsupported_version. Health shows a version mismatch, not a failed session; the record
+// stays in the spool, nothing is quarantined, and a receiver that accepts 1.0 still gets it. The
+// same code while streaming stays a receiver error.
+TEST_F(SenderTest, VersionRefusedAtHelloIsAVersionMismatchAndKeepsTheSpool) {
+  const auto stored = append_live(1);
+  start();
+  ASSERT_TRUE(receiver().accept());
+  ASSERT_TRUE(receiver().hello().has_value());
+  receiver().send(ErrorV1{ProtocolErrorCode::unsupported_version, "signed batches required"});
+  EXPECT_TRUE(receiver().closed());
+  ASSERT_TRUE(eventually([&] { return status().reconnects == 1; }));
+  EXPECT_EQ(status().last_session_end, SessionEnd::version_mismatch);
+  EXPECT_EQ(status().last_receiver_error,
+            std::optional<ProtocolErrorCode>(ProtocolErrorCode::unsupported_version));
+  EXPECT_EQ(status().quarantined, 0U);
+  EXPECT_EQ(pending(), 1U) << "the record stays in the spool";
+
+  ASSERT_TRUE(receiver().open());
+  const auto sent = receiver().batch();
+  ASSERT_TRUE(sent.has_value());
+  EXPECT_EQ(sent->payload, stored[0].payload);
+  receiver().send(ErrorV1{ProtocolErrorCode::unsupported_version, "while streaming"});
+  EXPECT_TRUE(receiver().closed());
+  ASSERT_TRUE(eventually([&] { return status().reconnects == 2; }));
+  EXPECT_EQ(status().last_session_end, SessionEnd::receiver_error)
+      << "after HELLO_ACK the code is an ordinary receiver error";
+  EXPECT_EQ(status().quarantined, 0U);
+  EXPECT_TRUE(receiver().accept());
+}
+
 TEST_F(SenderTest, UnreadableFrameWhileStreamingSendsAnErrorAndReconnects) {
   const auto stored = append_live(1);
   start();
