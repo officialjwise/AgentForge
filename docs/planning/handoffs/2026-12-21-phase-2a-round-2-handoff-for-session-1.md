@@ -268,3 +268,13 @@ The candidate and the validation sequence above are unchanged.
 - Free space is read before each section and after each removal.
 
 This is a deviation from the runbook as it stands at `d5301e0`, approved by Daniel. It changes no command that produces a result and no commit. It is written in the run record and will be noted beside the Linux rows of the evidence record. Checked by this session on 2026-12-22: no later section reads an earlier tree. Section 4 uses `build/ci-linux` only; section 5 uses no build tree; sections 6, 7 and 8 each use their own tree; the fuzz reproduction of section 10 applies only while `build/fuzz` exists. Two lines of the runbook read a tree after its section: the compiler line from `build/asan/CMakeCache.txt`, which the saved copy answers, and the final `du` of all four trees in section 11, which the saved sizes replace.
+
+**The result of the Linux run and the ASan step, from Daniel, 2026-12-22 (DEC-1D-156, recorded in coordination records not yet published).** Session 1 ran the runbook on `d5301e0` on 2026-12-22. Every section passed except section 6: with the lab's default compiler, GCC 13.3.0, three tests reached their time limits under ASan, with no sanitizer report. The same tests pass under Clang 18 with the same options. The results are in section 9 of the evidence record (`docs/evidence/phase-2a/README.md`). Because a mandatory step failed, this session stopped and reported to Daniel before doing anything to the candidate. Daniel decided:
+
+- `d5301e0` stays the tested implementation candidate. It is not changed.
+- The Clang sanitizer evidence is accepted within its demonstrated scope. The GCC ASan step stays a FAIL, and the unexplained cost stays an open investigation (DC-VAL-007).
+- The Linux results and the runbook corrections are added as documents-only commits. The tested implementation revision and the later documentation commits are kept distinct: the validated commit is `d5301e0`, and the published tip is a later commit that differs from it in documents only.
+- The implementation is not changed for the GCC slowdown unless the investigation finds a genuine defect.
+- The compatibility and publication requirements above are unchanged. No push happens before 3A is in `main`, its CI run on `main` has passed and Session 1 has confirmed that 2A is compatible with the updated `main`.
+
+This session's reading of the decision, for the conditions above: where the authorization says that the Linux validation succeeded, the condition is now that the validation ran, its one failed step is recorded as failed, and the owner accepted the evidence as section 9.7 of the evidence record states. Nothing else in the authorization changes.

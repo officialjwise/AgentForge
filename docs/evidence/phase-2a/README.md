@@ -1,11 +1,11 @@
 # Phase 2A evidence: evidence envelope and integrity engine
 
-This file records what was run for Phase 2A, where it ran and what it returned. Every number is copied from real command output of 2026-12-21. Sections 1 to 6 are the record of the original implementation and are kept as written, with its commits and outcomes. Section 7 is the review of the same day: what it found, what it corrected, and what was rerun on which tree. Section 8 is the second round, after the owner's decisions of the same day (DEC-1D-134, DEC-1D-135). Where they differ, the later section is the later statement. Everything here is a **portable test** on one Mac. Nothing ran on Linux, in the lab or in hosted CI, and nothing has been pushed (DEC-1D-116). Result labels: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE ([SESSION-PROTOCOL.md](../../../prompts/SESSION-PROTOCOL.md)).
+This file records what was run for Phase 2A, where it ran and what it returned. Every number is copied from real command output of 2026-12-21. Sections 1 to 6 are the record of the original implementation and are kept as written, with its commits and outcomes. Section 7 is the review of the same day: what it found, what it corrected, and what was rerun on which tree. Section 8 is the second round, after the owner's decisions of the same day (DEC-1D-134, DEC-1D-135). Section 9 is the Linux lab run of 2026-12-22 on the publication candidate, and the owner's decision on it. Where they differ, the later section is the later statement. Everything in sections 1 to 8 is a **portable test** on one Mac. Section 9 is a local Linux result on one ARM64 guest. Nothing ran in hosted CI, and nothing has been pushed (DEC-1D-116). Result labels: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE ([SESSION-PROTOCOL.md](../../../prompts/SESSION-PROTOCOL.md)).
 
 **What this evidence shows and what it does not.** The library, the contracts and an independent TypeScript implementation agree byte for byte on every golden vector on this Mac. Every negative vector is rejected with its documented code, and the chain, checkpoint and policy scenarios give their documented outcomes. It does not show:
 
-- the same on Linux or x86-64 (NFR-FOR-001 needs Linux CI);
-- sanitizer-clean behaviour, which is blocked on this Mac;
+- the same on x86-64 or in hosted CI (NFR-FOR-001 needs Linux CI). Section 9 shows it on Linux ARM64 in the lab;
+- sanitizer-clean behaviour beyond the scope section 9 states. The sanitizers are blocked on this Mac, and one sanitizer step of the lab run failed (9.3, 9.7);
 - any property of stored, ingested or anchored evidence (2B and later).
 
 A verified record shows that its content matches what its source signed. It does not show that the source told the truth (threat model R-01, R-02).
@@ -406,7 +406,7 @@ It does not show:
 - The contract tests on Linux.
 - Hosted CI. NOT RUN.
 
-Publication was conditional on a successful Linux validation. That condition is not met as written, so nothing was replayed onto the candidate and nothing was pushed. What happens next is the owner's decision.
+Publication was conditional on a successful Linux validation. That condition is not met as written, so nothing was replayed onto the candidate and nothing was pushed. What happens next is the owner's decision. That decision is in 9.7.
 
 ### 9.6 Supplementary runs with Clang 18, as hosted CI builds the sanitizer jobs
 
@@ -427,3 +427,30 @@ What follows from them:
 - The fake-stack cost belongs to GCC 13.3.0's ASan in this guest. Clang's ASan runs the same tests with the same option in normal time.
 - That hosted CI on x86-64 will behave like Clang on ARM64 is an inference until a hosted run shows it.
 - Whether these results satisfy the ASan condition for publication, with step 32 recorded as failed, is the owner's decision. This record does not claim the gate passed.
+
+### 9.7 The owner's decision of 2026-12-22
+
+This session put two options to Daniel after the run. Option A: keep `d5301e0` unchanged, record step 32 as failed, and accept the Clang 18 sanitizer runs as the sanitizer evidence for publication. Option B: change the candidate so that the GCC step passes, which would make a new candidate and a new run of the affected sections. Daniel approved option A (DEC-1D-156, recorded in coordination records not yet published).
+
+What the decision fixes:
+
+- **The tested implementation revision is `d5301e0191f3b4d2e65c9fa47aa51bb2ac9b62cc`.** Every result in this section belongs to that commit. Commits after it on the candidate branch change documents only, so the branch tip that is published is a later commit with the same library, schemas, vectors, build files and workflows. `git diff --stat d5301e0 <tip> -- . ':(exclude)docs'` prints nothing when that holds, and the publication checks test it.
+- **Step 32 stays FAIL.** It is an owner-approved deviation from the validation as the runbook defined it. The outcome is not relabelled here or anywhere else.
+- **The accepted sanitizer evidence, and its scope.** Step 62 (ASan and UBSan, Clang 18.1.3, `AGENTFORGE_SANITIZE=address;undefined`, the `asan` test preset's own options with the fake stack on, all 99 evidence tests, no report), step 72 (TSan, Clang 18.1.3, 96 tests, no warning), steps 42 and 43 (TSan, GCC), the two fuzz runs of step 53, and the GCC suite with the fake stack off as a supplement. The scope is what ran: Linux ARM64, one guest, at `d5301e0`. Steps 62 and 72 are supplementary steps, outside the runbook as it stood at `d5301e0`. The coordinator compared the preserved configuration of step 62 with the `asan` presets at `d5301e0` and found the same sanitizers, options and test selection as step 32.
+- **DC-VAL-007 stays open.** The cause of the GCC cost is not established. The implementation is not changed to work around it. If the investigation finds a defect in the implementation, the affected validation is reopened.
+- **The runbook is corrected, documents only.** Revision 3 of `linux-validation-runbook.md` builds sections 6 and 7 with Clang 18, drops the `--timeout` options and bases the disk precondition on the measured sizes. Revision 2, the text at `d5301e0`, is the one this run used. Revision 3 has not been executed as written.
+
+What the decision does not do:
+
+- It does not accept Phase 2A. Acceptance is the owner's, after hosted CI.
+- It does not say that GCC's ASan passes, or that anything passes on x86-64 or in hosted CI. Those are NOT RUN.
+- It does not change the conditions for the push (DEC-1D-139 as amended, DEC-1D-146): 3A merged into `main` first, its CI run on `main` passed, and the coordinator's confirmation that 2A is compatible with the updated `main`.
+
+| Sanitizer evidence at `d5301e0`, Linux ARM64 | Result |
+|---|---|
+| ASan and UBSan, GCC 13.3.0, the runbook's step 32 | **FAIL** (three time limits, no sanitizer report); kept as recorded |
+| ASan and UBSan, Clang 18.1.3, step 62 | **PASS**, 99 of 99; accepted by the owner as the ASan evidence for publication, within its scope |
+| TSan, GCC 13.3.0, steps 42 and 43 | **PASS**, 1 of 1 and 96 of 96 |
+| TSan, Clang 18.1.3, step 72 | **PASS**, 96 of 96 |
+| Fuzzing under ASan and UBSan, Clang 18.1.3, step 53 | **PASS**, 601 s per harness, no artifact |
+| Any sanitizer on x86-64; hosted CI | **NOT RUN** |
