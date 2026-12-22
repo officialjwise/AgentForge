@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "services/*"
 
 # Only allow install scripts for packages that genuinely need them.
 onlyBuiltDependencies:

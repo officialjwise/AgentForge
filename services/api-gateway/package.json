@@ -1,0 +1,48 @@
+{
+  "name": "@agentforge/api-gateway",
+  "private": true,
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "node scripts/boundaries.mjs && node scripts/check-nats-license.mjs",
+    "typecheck": "tsc --noEmit",
+    "dev": "pnpm build && node --env-file=../../.env dist/main.js",
+    "relay": "node --env-file=../../.env dist/outbox/relay.main.js",
+    "db:migrate": "node --env-file=../../.env dist/db/migrate.js up",
+    "db:status": "node --env-file=../../.env dist/db/migrate.js status",
+    "db:reset": "node --env-file=../../.env dist/db/migrate.js reset",
+    "contracts:export": "pnpm build && node scripts/contracts.mjs",
+    "contracts:check": "pnpm build && node scripts/contracts.mjs --check",
+    "test": "node --test scripts/license.test.mjs && tsc && node --test --experimental-test-coverage --test-concurrency=1 coverage/test/unit/*.js",
+    "test:integration": "pnpm build && tsc && NODE_ENV=test TEST_AUTH=1 AF_STAGE=development node --env-file=../../.env --test --test-concurrency=1 coverage/test/integration/*.test.js",
+    "test:relay-crash": "pnpm build && tsc && NODE_ENV=test TEST_AUTH=1 AF_STAGE=development node --env-file=../../.env coverage/test/integration/crash.js",
+    "bench": "pnpm build && tsc && NODE_ENV=test TEST_AUTH=1 AF_STAGE=development node --env-file=../../.env coverage/test/integration/bench.js",
+    "stream:setup": "node --env-file=../../.env dist/messaging/setup.js",
+    "test:outages": "pnpm build && tsc && NODE_ENV=test TEST_AUTH=1 AF_STAGE=development node --env-file=../../.env coverage/test/integration/failure.js",
+    "bench:idle": "node --env-file=../../.env scripts/idle.mjs"
+  },
+  "dependencies": {
+    "@agentforge/contracts": "workspace:*",
+    "@nestjs/common": "12.7.4",
+    "@nestjs/core": "12.7.4",
+    "@nestjs/platform-fastify": "12.7.4",
+    "@nats-io/jetstream": "3.5.0",
+    "@nats-io/transport-node": "3.5.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "fastify": "5.12.10",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@agentforge/sdk-typescript": "workspace:*",
+    "@types/node": "22.20.7",
+    "@types/pg": "8.23.1",
+    "fast-check": "5.0.1",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}
