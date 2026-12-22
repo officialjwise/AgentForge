@@ -223,6 +223,48 @@ describe("Dialog focus wrap (regression: Tab left a modal dialog in Chromium)", 
     dialog.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
   });
+  it("Tab after focus has left the dialog (to the body) returns to the first element", () => {
+    const { reason } = open();
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    expect(document.activeElement).toBe(reason);
+  });
+  it("Shift+Tab after focus has left returns to the last element", () => {
+    const { del } = open();
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.keyDown(document.body, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(del);
+  });
+  it("skips controls inside a disabled fieldset", () => {
+    HTMLElement.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
+    render(
+      <Dialog open titleId="t2" onClose={() => {}}>
+        <h2 id="t2">Edit</h2>
+        <button type="button">First</button>
+        <fieldset disabled>
+          <button type="button">Locked</button>
+        </fieldset>
+      </Dialog>,
+    );
+    const firstButton = screen.getByText("First");
+    firstButton.focus();
+    // "First" is the only usable control, so Tab is handled (wrapped) rather than passed to "Locked".
+    expect(fireEvent.keyDown(firstButton, { key: "Tab" })).toBe(false);
+    expect(document.activeElement).toBe(firstButton);
+  });
+  it("only the topmost open dialog acts", () => {
+    HTMLElement.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
+    render(
+      <>
+        <Dialog open titleId="a" onClose={() => {}}><h2 id="a">Under</h2><button type="button">Under button</button></Dialog>
+        <Dialog open titleId="b" onClose={() => {}}><h2 id="b">Top</h2><button type="button">Top button</button></Dialog>
+      </>,
+    );
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByText("Top button"));
+  });
   it("other keys are not touched", () => {
     const { dialog, del } = open();
     del.focus();
