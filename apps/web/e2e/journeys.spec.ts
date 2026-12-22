@@ -153,7 +153,12 @@ test("5. usage → plan change review → invoice → masked payment methods, th
   await page.goto(`/${ORG}?settings=usage`);
   const dialog = settingsDialog(page);
   await expect(dialog.getByRole("meter").first()).toBeVisible();
-  await expect(dialog.getByText(/Unknown, not zero/).first()).toBeVisible();
+  // Northwind's usage is all measured. Its evidence retention allowance is not reported, so it reads
+  // Unknown with a note, and is not presented as unknown usage (Daniel's decision, 2026-12-22).
+  const retention = dialog.locator(".sd-row").filter({ hasText: "Evidence retention" });
+  await expect(retention).toContainText("Unknown");
+  await expect(retention).toContainText("This plan does not report a value. Unknown is not none and not unlimited.");
+  await expect(dialog.getByText(/Unknown, not zero/)).toHaveCount(0);
   await dialog.getByRole("link", { name: "Billing", exact: true }).click();
   await dialog.getByRole("link", { name: "Change plan" }).click();
   await dialog.getByRole("radio", { name: /^Pro\b/ }).check();

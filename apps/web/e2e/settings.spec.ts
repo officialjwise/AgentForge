@@ -187,3 +187,37 @@ test("organization switching: the dialog follows the organization, and drafts st
   await page.getByRole("menuitem", { name: /^Northwind Labs/ }).click();
   await expect(page.getByLabel("Describe the task")).toHaveValue("A Northwind-only draft about the retry policy");
 });
+
+test("usage keeps zero, unknown, unavailable, unlimited, not configured and not included apart", async ({ page }) => {
+  // Harbor's sample usage holds the cases Northwind does not: usage not reported, a measurement that
+  // can't be read, an unlimited allowance and one not configured. The billing role may open Usage.
+  await page.goto("/harbor?as=billing&settings=usage");
+  const dialog = settingsDialog(page);
+  const meterRow = (label: string) => dialog.locator(".meter-row").filter({ hasText: label });
+  const row = (label: string) => dialog.locator(".sd-row").filter({ hasText: label });
+
+  // Measured: a meter with the numbers.
+  await expect(meterRow("Agent runs this month").getByRole("meter")).toHaveAttribute("aria-valuetext", "120 of 500 runs");
+  // Unknown usage: no meter, never a number, never zero.
+  const tokens = meterRow("Model tokens this month");
+  await expect(tokens).toContainText("Unknown, not zero");
+  await expect(tokens.getByRole("meter")).toHaveCount(0);
+  expect(await tokens.locator(".meter-value").innerText()).not.toMatch(/\d/);
+  await expect(tokens.locator(".meter-state")).toHaveText("Unknown");
+  // Unavailable usage: also no meter and no number, and labelled apart from unknown.
+  const compute = meterRow("Managed compute this month");
+  await expect(compute).toContainText("Unavailable, not zero");
+  await expect(compute.getByRole("meter")).toHaveCount(0);
+  expect(await compute.locator(".meter-value").innerText()).not.toMatch(/\d/);
+  await expect(compute.locator(".meter-state")).toHaveText("Unavailable");
+  // Allowances: unlimited and not configured read as such.
+  await expect(row("Connected repositories")).toContainText("Unlimited");
+  await expect(row("Monthly spending cap")).toContainText("Not configured");
+  await expect(row("Monthly spending cap")).toContainText("No value is set for this organization.");
+
+  // Northwind: not in plan; and a new organization's measured zero is a zero, with a meter.
+  await page.goto(`/${ORG}?settings=usage`);
+  await expect(row("Single sign-on")).toContainText("Not in plan");
+  await page.goto("/my-org?settings=usage");
+  await expect(meterRow("Agent runs this month").getByRole("meter")).toHaveAttribute("aria-valuetext", "0 of 50 runs");
+});
