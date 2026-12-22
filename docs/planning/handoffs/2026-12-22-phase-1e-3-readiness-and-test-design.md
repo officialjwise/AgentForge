@@ -12,7 +12,7 @@
 
 | # | Prerequisite | Source | State on 2026-12-22 | What closes it |
 |---|---|---|---|---|
-| P1 | The 1E-2 architecture is accepted | Prompt 01e section 7; FR-SEN-032 | **Met**, within the design scope. The three commitments flagged in the ADRs were decided by the owner later on 2026-12-22 (their "Owner decisions" sections); they set requirements for the plan and authorize no implementation | Nothing further |
+| P1 | The 1E-2 architecture is accepted | Prompt 01e section 7; FR-SEN-032 | **Met**, within the design scope. The three commitments flagged in the ADRs were decided by the owner later on 2026-12-22 (DEC-1D-162, recorded in coordination records not yet published; their "Owner decisions" sections); they set requirements for the plan and authorize no implementation | Nothing further |
 | P2 | The overhead of the syscall hooks is measured in the lab with a recorded method, and a budget is derived from it | Prompt 01e section 7; DC-SEN-020; DEC-1D-34 (the measurement uses the approved 1D-P capacity harness, with comparative regression tests) | Not met. The harness is Phase 1D-P work in progress | A recorded lab measurement of the existing hooks, in-scope and out-of-scope tasks, and an owner-approved budget |
 | P3 | A privacy review of the fields | Prompt 01e section 7 | Not done. The privacy assessments of the two ADRs are input to it, not the review | A review of the exact field list of the 1E-3 plan, confirmed by the owner |
 | P4 | The delivery capacity of the sensor is known | Prompt 01e section 14; DC-SEN-023 | Not met for this purpose: 1E-3's plan has to state its record rate against a measured capacity | The integrated delivery baseline of Phase 1D-P |
@@ -134,7 +134,7 @@ This section states the problem and what any design has to pass. It proposes no 
 
 **The test any design has to pass.** A workload performs a known number of reads and writes on known files while userspace empties the table as often as it can, with the table sized so small that it overflows. Afterwards: the per-file counts plus the overflow count equal the known numbers exactly, in every run, on every CPU count the lab offers. A design that cannot pass this is not built.
 
-**The owner's requirements (2026-12-22).** Five are mandatory for the design and for its acceptance: no silent eviction of accumulated counts; explicit and observable overflow accounting; no lost increments during collection and draining; bounded resource consumption; honest reporting of incomplete measurements. Aggregation per process and file identity is the preferred direction, subject to validation of correctness, resource consumption, identity stability and concurrency. If the guarantees cannot be demonstrated, the capability stays unverified.
+**The owner's requirements (DEC-1D-162, 2026-12-22).** Five are mandatory for the design and for its acceptance: no silent eviction of accumulated counts; explicit and observable overflow accounting; no lost increments during collection and draining; bounded resource consumption; honest reporting of incomplete measurements. Aggregation per process and file identity is the preferred direction, subject to validation of correctness, resource consumption, identity stability and concurrency. If the guarantees cannot be demonstrated, the capability stays unverified.
 
 The test above covers the first three. The other two add:
 

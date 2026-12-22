@@ -217,7 +217,7 @@ Daniel accepted this ADR and ADR-0032 together on 2026-12-22, within the archite
 | Counting `io_uring_setup` calls of in-scope tasks as a coverage indicator | Accepted in principle. The field is approved with the slice that implements it. The `io_uring` coverage limitation is register entry DC-SEN-052, severity High |
 | Evaluating the function entry hook alternative in the lab | Not authorized. No laboratory execution and no new hook is authorized by this acceptance |
 
-Two items of this ADR were not spelled out in the report the owner accepted. They were flagged to him before their acceptance was recorded, and he decided them later on 2026-12-22 (recorded in coordination records not yet published). That decision does not independently authorize the implementation of 1E-3 or additional kernel privileges, and it does not change the decisions above.
+Two items of this ADR were not spelled out in the report the owner accepted. They were flagged to him before their acceptance was recorded, and he decided them later on 2026-12-22 (decision DEC-1D-162, recorded in coordination records not yet published). That decision does not independently authorize the implementation of 1E-3 or additional kernel privileges, and it does not change the decisions above.
 
 1. **The counting table of 1E-3 ("Bounds and eviction").** The following are mandatory design and acceptance requirements for the conditional 1E-3 implementation:
    - no silent eviction of accumulated counts;
