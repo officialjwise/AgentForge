@@ -28,7 +28,7 @@ import { CLASS_LABEL, matrixRow } from "@/domain/matrix";
 import { ROLES } from "@/domain/roles";
 import { formatUtc } from "@/lib/format";
 import { actions, actorOf, usePreviewState, type PreviewState } from "@/preview/runtime";
-import { useActionDialog } from "../../ui/ActionDialog";
+import { useActionDialog, type ActionRequest } from "../../ui/ActionDialog";
 import { GuardedButton } from "../../ui/Guarded";
 import { ClassChip, PageHeader, RowRef, StateBadge, UnavailableReason } from "../../ui/kit";
 import { TabPanel, Tabs, type TabSpec } from "../../ui/Tabs";
@@ -45,9 +45,20 @@ const EFFECT: Record<ConfigEntry["changeEffect"], string> = {
   next_session: "Applies from the next session",
 };
 
-function Editor({ s, e }: { s: PreviewState; e: ConfigEntry }) {
+/**
+ * The editor is keyed by the active revision so the form resets after a change; the confirmation
+ * dialog lives in the parent, so an activation does not unmount it and its outcome stays visible.
+ */
+function Editor({
+  s,
+  e,
+  dlg,
+}: {
+  s: PreviewState;
+  e: ConfigEntry;
+  dlg: { open: (request: ActionRequest) => void };
+}) {
   const me = actorOf(s);
-  const dlg = useActionDialog();
   const current = effectiveValue(e);
   const base = activeRevision(e)?.rev ?? null;
   const [value, setValue] = useState<string>(current ?? "");
@@ -192,7 +203,6 @@ function Editor({ s, e }: { s: PreviewState; e: ConfigEntry }) {
         </Button>
         {dirty ? <Badge tone="warning">Unsaved change</Badge> : null}
       </div>
-      {dlg.element}
     </div>
   );
 }
@@ -366,6 +376,7 @@ function History({ s, e }: { s: PreviewState; e: ConfigEntry }) {
 
 export function ConfigDetail({ configKey }: { configKey: string }) {
   const s = usePreviewState();
+  const dlg = useActionDialog();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -402,6 +413,7 @@ export function ConfigDetail({ configKey }: { configKey: string }) {
   );
   return (
     <div className="stack">
+      {dlg.element}
       <PageHeader
         panelId="configuration"
         title={<span className="mono break-anywhere">{e.key}</span>}
@@ -444,7 +456,12 @@ export function ConfigDetail({ configKey }: { configKey: string }) {
                     </Alert>
                   </div>
                 ) : null}
-                <Editor key={`${e.key}-${activeRevision(e)?.rev ?? "none"}`} s={s} e={e} />
+                <Editor
+                  key={`${e.key}-${activeRevision(e)?.rev ?? "none"}`}
+                  s={s}
+                  e={e}
+                  dlg={dlg}
+                />
               </PanelBody>
             </Panel>
           </TabPanel>

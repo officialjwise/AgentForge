@@ -135,11 +135,13 @@ export function Popover({
         id={triggerId}
         type="button"
         className={triggerClassName}
-        aria-label={label}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={toggle}
       >
+        {/* The name is the hidden description followed by the visible text, so the words a user sees
+            are part of what assistive technology announces (WCAG 2.5.3, Label in Name). */}
+        <span className="af-sr-only">{label} </span>
         {trigger}
       </button>
       {open ? (

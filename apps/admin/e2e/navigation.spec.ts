@@ -88,7 +88,8 @@ test("the navigation drawer opens and closes on small screens", async ({ page, i
 test("breadcrumbs reflect nested pages", async ({ page, isMobile }) => {
   await openAs(page, "platform_owner", "/configuration/security.policy.egress.default");
   const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-  const parent = crumbs.getByRole("link", { name: "Configuration" });
+  // includeHidden: below 640 px the parent crumb is display:none, which leaves the accessibility tree.
+  const parent = crumbs.getByRole("link", { name: "Configuration", includeHidden: true });
   await expect(parent).toHaveCount(1);
   // Below 640 px the trail shows only the current page; the parent stays in the markup (globals.css).
   if (isMobile) await expect(parent).toBeHidden();

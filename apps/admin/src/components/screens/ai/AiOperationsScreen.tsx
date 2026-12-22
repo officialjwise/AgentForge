@@ -314,7 +314,9 @@ export function AiOperationsScreen() {
                     aria-current={state === "current" ? "step" : undefined}
                     className="class-chip"
                     data-cls={state === "current" ? "B" : undefined}
-                    style={{ opacity: state === "next" ? 0.6 : 1 }}
+                    // Upcoming stages are marked by a dashed border, not by dimming: dimmed text
+                    // fell below the AA contrast ratio.
+                    style={state === "next" ? { borderStyle: "dashed" } : undefined}
                   >
                     {state === "done" ? <Check size={12} aria-hidden="true" /> : null} {st.label}
                     <span className="af-sr-only"> ({state})</span>

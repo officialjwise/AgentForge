@@ -522,17 +522,12 @@ export function Shell({ state, children }: { state: PreviewState; children: Reac
 
   const brand = (opts: { inDrawer?: boolean }) => (
     <div className="side-head">
-      <Link
-        href="/"
-        className="brand-link"
-        aria-label="AgentForge staff console, overview"
-        onClick={opts.inDrawer ? closeDrawer : undefined}
-      >
+      <Link href="/" className="brand-link" onClick={opts.inDrawer ? closeDrawer : undefined}>
         <Mark size={22} />
         <span className="brand-name nav-label">
-          <b>AgentForge</b>
-          <small>Staff console</small>
+          <b>AgentForge</b> <small>Staff console</small>
         </span>
+        <span className="af-sr-only">, overview</span>
       </Link>
       {opts.inDrawer ? (
         <button
@@ -663,7 +658,6 @@ export function Shell({ state, children }: { state: PreviewState; children: Reac
               type="button"
               className="search-trigger"
               onClick={() => setPaletteOpen(true)}
-              aria-label={`Search (${mod} K)`}
               aria-keyshortcuts={isMac() ? "Meta+K" : "Control+K"}
             >
               <Search size={14} aria-hidden="true" />

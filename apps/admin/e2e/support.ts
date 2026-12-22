@@ -117,20 +117,30 @@ export function documentOverflow(page: Page) {
   );
 }
 
-/** The innermost elements that reach past the viewport's right edge, for a failure message. */
+/**
+ * The outermost elements that reach past the viewport's right edge and are not clipped by a
+ * scrolling or hidden-overflow ancestor: the ones that widen the page. For a failure message.
+ */
 export function overflowCulprits(page: Page) {
   return page.evaluate(() => {
     const width = document.documentElement.clientWidth;
+    const clipped = (el: HTMLElement) => {
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        if (getComputedStyle(p).overflowX !== "visible") return true;
+      }
+      return false;
+    };
     const over = Array.from(document.body.querySelectorAll<HTMLElement>("*")).filter((el) => {
       const r = el.getBoundingClientRect();
-      return r.width > 0 && r.right > width + 0.5;
+      return r.width > 0 && r.right > width + 0.5 && !clipped(el);
     });
     return over
-      .filter((el) => !over.some((o) => o !== el && el.contains(o)))
+      .filter((el) => !over.some((o) => o !== el && o.contains(el)))
       .slice(0, 5)
       .map((el) => {
         const cls = typeof el.className === "string" ? el.className.split(" ")[0] : "";
-        return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""} right=${Math.round(el.getBoundingClientRect().right)}`;
+        const r = el.getBoundingClientRect();
+        return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""} left=${Math.round(r.left)} right=${Math.round(r.right)}`;
       });
   });
 }

@@ -80,6 +80,36 @@ pnpm --filter @agentforge/admin gallery
 
 Writes PNGs, `manifest.json` (origin, commit, route, persona, viewport, theme, state) and `index.html` with before-and-after pairs, outside Git. Synthetic data only. Visual acceptance is the owner's.
 
+## Environment and configuration
+
+The console has no `.env` file and needs no secret today. No variable below is a secret, and none reaches the browser except `NEXT_PUBLIC_AF_ADMIN_MODE`, which only names the build mode.
+
+| Variable | Side | Required in | Secret | Source and default |
+|---|---|---|---|---|
+| `AF_ADMIN_FIXTURE_PREVIEW` | build time, server | fixture preview only (`1`) | no | the `build:preview`, `start:preview` and `dev` scripts; unset means integrated |
+| `NEXT_PUBLIC_AF_ADMIN_MODE` | build-time public | every build | no | derived in `next.config.ts` from the variable above: `fixture-preview` or `integrated`; never set by hand |
+| `AF_ADMIN_DIST_DIR` | build and start | every build | no | the package scripts: `.next-dev`, `.next-preview` or `.next-integrated`; default `.next` |
+| `NEXT_TELEMETRY_DISABLED` | build and start | every script | no | the package scripts, `1` |
+| `NODE_ENV` | build time | every build | no | set by Next.js; only `development` (`next dev`) adds the CSP's development allowances |
+| `AF_E2E_TARGET` | test only | integrated e2e (`integrated`) | no | `test:integrated` |
+| `PLAYWRIGHT_BASE_URL` | test only | optional | no | an already running server instead of the configured one |
+| `CI` | test only | CI | no | the CI runner; forbids `test.only` and does not reuse servers |
+| `AF_ADMIN_GALLERY_DIR`, `AF_ADMIN_GALLERY_BEFORE` | test only | gallery | no | a private folder outside Git |
+
+The CSP nonce is not configuration: `src/proxy.ts` makes one per request.
+
+3E-4 will add the staff session settings. 3C owns them, because the staff session instance is 3B's module mounted by 3C on the administration entry point. They stay server-side, and none of them is read by this app's browser code:
+- the staff realm's issuer, the client ID and the token audience;
+- the callback URL on the console's own origin;
+- the session store and its keys;
+- the administration API base URL.
+
+The staff client is expected to be confidential, with any client secret held by 3C's server, not by this app; whether to also use PKCE is 3C's design. The following are owner or 3C decisions, not values this app can choose:
+- the console's origin;
+- the network restriction or identity-aware access in front of it (ADR-0016; an IP allowlist alone is not enough);
+- phishing-resistant MFA for production staff (ADR-0017);
+- the cooling-off, recovery and break-glass durations (OD-17 to OD-19).
+
 ## Known limitations
 
 - Every decision is simulated in the browser. Server enforcement, sessions, step-up and the audit hash chain are 3C and 3E-4.

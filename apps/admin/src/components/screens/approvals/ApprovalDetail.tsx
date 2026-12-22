@@ -55,37 +55,41 @@ function Decision({ s, a }: { s: PreviewState; a: Approval }) {
   const open = a.state === "proposed" || a.state === "cooling_off";
 
   if (!open) {
+    // The dialog stays mounted after the decision so its outcome remains visible.
     return (
-      <Panel aria-labelledby="decision">
-        <PanelHeader id="decision" title="Decision" />
-        <PanelBody>
-          {a.state === "refused_no_independent_approver" ? (
-            <Alert tone="danger" title="Refused: no independent approver">
-              {a.decisionReason ??
-                "Class C needs a genuinely independent second person and never falls back to self-approval."}
-            </Alert>
-          ) : (
-            <dl className="kv">
-              <dt>Outcome</dt>
-              <dd>
-                <StateBadge state={a.state} />
-              </dd>
-              <dt>Decided by</dt>
-              <dd>
-                {a.approverId
-                  ? staffName(s, a.approverId)
-                  : a.state === "cancelled"
-                    ? `${staffName(s, a.proposerId)} (proposer)`
-                    : "—"}
-              </dd>
-              <dt>Decided at</dt>
-              <dd>{a.decidedAt ? formatUtc(a.decidedAt) : "—"}</dd>
-              <dt>Reason</dt>
-              <dd>{a.decisionReason ?? "—"}</dd>
-            </dl>
-          )}
-        </PanelBody>
-      </Panel>
+      <>
+        <Panel aria-labelledby="decision">
+          <PanelHeader id="decision" title="Decision" />
+          <PanelBody>
+            {a.state === "refused_no_independent_approver" ? (
+              <Alert tone="danger" title="Refused: no independent approver">
+                {a.decisionReason ??
+                  "Class C needs a genuinely independent second person and never falls back to self-approval."}
+              </Alert>
+            ) : (
+              <dl className="kv">
+                <dt>Outcome</dt>
+                <dd>
+                  <StateBadge state={a.state} />
+                </dd>
+                <dt>Decided by</dt>
+                <dd>
+                  {a.approverId
+                    ? staffName(s, a.approverId)
+                    : a.state === "cancelled"
+                      ? `${staffName(s, a.proposerId)} (proposer)`
+                      : "—"}
+                </dd>
+                <dt>Decided at</dt>
+                <dd>{a.decidedAt ? formatUtc(a.decidedAt) : "—"}</dd>
+                <dt>Reason</dt>
+                <dd>{a.decisionReason ?? "—"}</dd>
+              </dl>
+            )}
+          </PanelBody>
+        </Panel>
+        {dlg.element}
+      </>
     );
   }
 
