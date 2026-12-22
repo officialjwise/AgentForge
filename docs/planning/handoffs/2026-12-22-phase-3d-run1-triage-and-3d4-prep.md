@@ -234,7 +234,14 @@ window.
 | `0ba276f` | Fix | [validation pending] `src/lib/roles.ts`: the six 3B roles, display only; preview roles map onto them |
 | `7180c53` | Tests | [validation pending] Role mapping unit tests with an isolated `auditor` fixture |
 | `5effea7` | Docs | `apps/web/docs/3d4-route-action-ledger.md`, sent to Session 2 |
-| this commit | Docs | This handoff: the commits above |
+| `65e6834` | Docs | This handoff: the commits above |
+| `efafd6b`…`dba3e7b` | | (see the ledger) partial window at `dba3e7b`: typecheck, vitest 131, `build:integrated`, `test:isolation` 3/3, bundle scan 0 hits, all exit 0; validates `90e9d87`, `efafd6b`, `0ba276f`, `7180c53` |
+| `33f367e`, `ce1aefb` | Fix, Tests | [validation pending] One state for any unusable invitation link (DEC-1D-160 (4)); its browser test |
+| `f1703ea`, `b64153f`, `e8015d4` | Data, Tests | Withdrawn sample invitation; unit tests: the four cases identical signed in and signed out (lint fix in `e8015d4`) |
+| `e0eab9f`, `8363135`, `c4e6293` | Fix, Tests | [validation pending] Fragment invitation links: read once, removed, memory only, no referrer |
+| `302c887`, `b440afc`, `dcb537e` | Fix, Tests | [validation pending] Sign-in methods from discovery; Continue with email (Daniel's instruction); tests for each scenario, cancel and failure |
+| `dd61ab9`, `002fee1`, `49b8a08`, `ffca71b` | Fix, Tests | [validation pending] packages/ui: Dialog focus wrap; panel header actions and segmented controls wrap; unit and browser tests |
+| this commit | Docs | This handoff and the ledger: the work above |
 
 These are `feat/3d-customer-web` hashes; the publication branch has its own for the same changes.
 

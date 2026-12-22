@@ -224,9 +224,28 @@ composer drafts (device state). None of them is built into the integrated build
 8. **Providers.** `GET /api/v1/auth/providers` reports whether password, Google and GitHub sign-in
    are available, so the buttons follow real state.
 
-Left for 3D-4: the invitation route reads the token from the fragment instead of the path
-(`/auth/invitation/<token>` today), the sign-in buttons follow `auth/providers`, and route entry
-37 names the 3B session.
+Prepared in the preview (2026-12-22, Daniel's instruction):
+
+- **Invitation links.** `/auth/invitation#token=…` works: `src/lib/invitation-link.ts` reads one
+  URL-safe token (8 to 512 characters, provisional), removes the fragment from the address bar and
+  the history entry at once, and the screen holds the token in memory only (never browser storage,
+  a cookie, a link or the sign-in return path). Invitation pages send `Referrer-Policy:
+  no-referrer`. Unknown, expired, withdrawn and already-used links render identically within each
+  authentication state. The path form `/auth/invitation/<token>` remains for the preview's own
+  sample links and is removed at 3D-4. **Open with Session 2:** how the token survives the OIDC
+  sign-in round trip without browser storage (proposal: lookup binds a short-lived, single-use
+  pending invitation to the pre-login BFF session).
+- **Sign-in methods.** `src/lib/auth-providers.ts` reads the discovery answer (provisional:
+  `{ methods: [{ id: "password" | "google" | "github" | "sso", available }] }`), ignoring unknown
+  or malformed entries; anything else is "discovery unavailable", which offers no method and a Try
+  again. Each method is independent. Order: GitHub, Google, or, email, company SSO. Email and
+  password are entered at the identity provider; apps/web has no password field. The preview picks
+  an answer with `?providers=` (email, google, github, social, none, unavailable). **Open with
+  Session 2:** SSO in this list or per e-mail domain; one answer for sign-in and sign-up or a
+  registration flag; the code for a discovery outage.
+
+Left for 3D-4: the invitation page calls lookup, accept and decline with the token in the body;
+the BFF reads `GET /api/v1/auth/providers` server-side; route entry 37 names the 3B session.
 
 ## 11. Open items (before Session 2's answers)
 
