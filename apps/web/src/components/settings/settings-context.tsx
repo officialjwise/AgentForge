@@ -208,8 +208,12 @@ export function SettingsNavProvider({ orgSlug, children }: { orgSlug: string; ch
   );
 }
 
-/** Registers a form's unsaved state with the dialog while it is dirty. */
-export function useUnsavedChanges(isDirty: boolean, form: DirtyForm) {
+/**
+ * Registers a form's unsaved state with the dialog while it is dirty. Returns `release`, which a form
+ * calls when it has just saved and moves on in the same handler: the registration would otherwise
+ * last until the next render and make that move ask about edits that are already saved.
+ */
+export function useUnsavedChanges(isDirty: boolean, form: DirtyForm): () => void {
   const { setDirty } = useSettingsNav();
   const id = useId();
   const latest = useRef(form);
@@ -221,4 +225,5 @@ export function useUnsavedChanges(isDirty: boolean, form: DirtyForm) {
     setDirty(id, { label: form.label, save: () => latest.current.save(), discard: () => latest.current.discard() });
     return () => setDirty(id, null);
   }, [isDirty, setDirty, id, form.label]);
+  return useCallback(() => setDirty(id, null), [setDirty, id]);
 }

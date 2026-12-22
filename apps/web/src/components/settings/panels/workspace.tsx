@@ -291,6 +291,7 @@ function TeamsGroup() {
     else if (all.some((t) => t.name.toLowerCase() === n.toLowerCase())) setError("A team with this name already exists.");
     else {
       const id = store.createTeam(ctx.org!.id, n, description.trim());
+      release();
       reset();
       nav.open(`people/team/${id}`);
       return true;
@@ -298,7 +299,7 @@ function TeamsGroup() {
     queueMicrotask(() => document.getElementById("team-name")?.focus());
     return false;
   }
-  useUnsavedChanges(creating && (name !== "" || description !== ""), { label: "New team", save: create, discard: reset });
+  const release = useUnsavedChanges(creating && (name !== "" || description !== ""), { label: "New team", save: create, discard: reset });
 
   return (
     <SettingsGroup
