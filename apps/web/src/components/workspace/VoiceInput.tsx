@@ -79,6 +79,10 @@ export function useDictation(onText: (text: string) => void): Dictation {
   }, []);
 
   useEffect(() => () => {
+    // Leaving the page also ends a start that is still waiting for the microphone prompt, so the
+    // microphone is not opened after the composer has gone.
+    attempt.current++;
+    cancelled.current = true;
     recognizer.current?.abort();
     release();
   }, [release]);
@@ -319,57 +323,90 @@ export class TalkSession {
   private timer: number | null = null;
   /** Whether a reply is being prepared or spoken; listening resumes only when it has finished. */
   private replying: "no" | "processing" | "speaking" = "no";
+  /**
+   * Raised by stop, mute and unmute. A step that awaited something (the availability check, the speech
+   * pack download, the microphone prompt) carries on only if no such change happened meanwhile.
+   */
+  private epoch = 0;
 
   constructor(private readonly view: TalkView) {}
+
+  /** Opens the microphone for this epoch; a stale or failed open leaves it closed. */
+  private async openMicrophone(epoch: number): Promise<boolean> {
+    let opened: LevelMeter;
+    try {
+      opened = await openLevelMeter(this.view.level);
+    } catch (err) {
+      if (epoch !== this.epoch) return false;
+      this.live = false;
+      this.view.phase(isPermissionError(err) ? "denied" : "error");
+      return false;
+    }
+    if (epoch !== this.epoch || !this.live) {
+      opened.stop();
+      return false;
+    }
+    this.meter?.stop();
+    this.meter = opened;
+    return true;
+  }
 
   get isMuted(): boolean {
     return this.muted;
   }
 
+  /** Whether the microphone stream is open; it is closed while muted, after a failure and after stop(). */
+  get microphoneOpen(): boolean {
+    return this.meter !== null;
+  }
+
   async connect(): Promise<void> {
     this.stop();
+    const epoch = this.epoch;
     this.live = true;
     this.muted = false;
     this.view.phase("connecting");
     const availability = await onDeviceAvailability();
-    if (!this.live) return;
+    if (epoch !== this.epoch) return;
     if (availability === "downloadable") return this.view.phase("needs-download");
     if (availability !== "available") return this.view.phase("unsupported");
-    try {
-      this.meter = await openLevelMeter(this.view.level);
-    } catch (err) {
-      this.live = false;
-      return this.view.phase(isPermissionError(err) ? "denied" : "error");
-    }
-    if (!this.live) {
-      this.meter.stop();
-      this.meter = null;
-      return;
-    }
-    this.listen();
+    if (await this.openMicrophone(epoch)) this.listen();
   }
 
   async download(): Promise<void> {
+    const epoch = this.epoch;
     this.view.phase("connecting");
-    if (await installOnDevice()) await this.connect();
+    const ok = await installOnDevice();
+    // Ending the conversation during the download must not open the microphone afterwards.
+    if (epoch !== this.epoch || !this.live) return;
+    if (ok) await this.connect();
     else this.view.phase("error");
   }
 
   toggleMute(): void {
+    if (!this.live) return;
+    this.epoch++;
     if (this.muted) {
       this.muted = false;
+      const epoch = this.epoch;
       // During a reply, show what is happening; the reply's end starts listening again.
-      if (this.replying !== "no") this.view.phase(this.replying);
-      else this.listen();
+      this.view.phase(this.replying !== "no" ? this.replying : "connecting");
+      void this.openMicrophone(epoch).then((open) => {
+        if (open && this.replying === "no") this.listen();
+      });
       return;
     }
+    // Muting closes the microphone itself, so the browser's recording indicator goes off too.
     this.muted = true;
     this.dropRecognizer();
+    this.meter?.stop();
+    this.meter = null;
     this.view.interim("");
     this.view.phase("muted");
   }
 
   stop(): void {
+    this.epoch++;
     this.live = false;
     this.replying = "no";
     if (this.timer !== null) window.clearTimeout(this.timer);
@@ -499,7 +536,8 @@ export function TalkDialog({ open, onClose, onUseDraft }: { open: boolean; onClo
   }
 
   const yours = turns.filter((t) => t.who === "you").map((t) => t.text);
-  const canMute = phase === "listening" || phase === "muted" || phase === "speaking" || phase === "processing";
+  // Includes "connecting", so the button keeps focus while unmuting reopens the microphone.
+  const canMute = phase === "connecting" || phase === "listening" || phase === "muted" || phase === "speaking" || phase === "processing";
   const failed = phase === "denied" || phase === "unsupported" || phase === "error";
 
   return (
