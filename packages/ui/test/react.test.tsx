@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  PanelHeader,
   Alert,
   Badge,
   Button,
@@ -184,6 +185,60 @@ describe("Dialog", () => {
     );
     expect(dialog.hasAttribute("open")).toBe(false);
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("Dialog focus wrap (regression: Tab left a modal dialog in Chromium)", () => {
+  const rects = HTMLElement.prototype.getClientRects;
+  afterEach(() => {
+    HTMLElement.prototype.getClientRects = rects;
+  });
+  function open() {
+    // jsdom has no layout: report every element as rendered.
+    HTMLElement.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
+    render(
+      <Dialog open titleId="t" onClose={() => {}} actions={<><button type="button">Cancel</button><button type="button">Delete</button></>}>
+        <h2 id="t">Delete?</h2>
+        <input aria-label="Reason" />
+      </Dialog>,
+    );
+    return { dialog: document.querySelector("dialog")!, reason: screen.getByLabelText("Reason"), cancel: screen.getByText("Cancel"), del: screen.getByText("Delete") };
+  }
+  it("Tab on the last element goes to the first", () => {
+    const { dialog, reason, del } = open();
+    del.focus();
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(document.activeElement).toBe(reason);
+  });
+  it("Shift+Tab on the first element goes to the last", () => {
+    const { dialog, reason, del } = open();
+    reason.focus();
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(del);
+  });
+  it("Tab in the middle is left to the browser", () => {
+    const { dialog, reason } = open();
+    reason.focus();
+    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    dialog.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+  it("other keys are not touched", () => {
+    const { dialog, del } = open();
+    del.focus();
+    const event = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+    dialog.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(del);
+  });
+});
+
+describe("PanelHeader actions", () => {
+  it("sit in a wrapper that may shrink and wrap, with no inline flex rule", () => {
+    render(<PanelHeader title="Members" actions={<button type="button">Invite</button>} />);
+    const wrapper = screen.getByText("Invite").parentElement!;
+    expect(wrapper.className).toBe("af-panel-actions");
+    expect(wrapper.getAttribute("style")).toBeNull();
   });
 });
 
