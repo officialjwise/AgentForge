@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { IDENTITY_PROVIDERS } from "../src/preview/identity-providers";
-import { ORG, mainHeading, watchPage } from "./helpers";
+import { ORG, OWN_ORG, mainHeading, openAccountMenu, watchPage } from "./helpers";
 
 /**
  * Sign in and Create account: a split layout, providers from typed configuration, and a sample
@@ -137,4 +137,22 @@ test("choose an organization lists invitations apart; create an organization val
   await expect(page.getByLabel("Address")).toHaveValue("lantern-robotics");
   await page.getByRole("button", { name: "Create organization" }).click();
   await expect(page).toHaveURL(/\/lantern-robotics$/);
+});
+
+test("after signing out, Back to the workspace preview stays signed out (regression)", async ({ page, baseURL }) => {
+  const watch = watchPage(page, baseURL!);
+  await page.goto(`/${ORG}`);
+  await openAccountMenu(page);
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/auth\/signed-out$/);
+  await page.getByRole("link", { name: "Back to the workspace preview" }).click();
+  // The workspace URL shows the signed-out entry, not a workspace: the session did not come back.
+  await expect(page).toHaveURL(new RegExp(`/${OWN_ORG}$`));
+  await expect(mainHeading(page)).toHaveText(/You.re signed out/);
+  await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", `/auth/sign-in?return=%2F${OWN_ORG}`);
+  // Chromium reports a preload nobody used a few seconds after load: wait past that, then expect none.
+  await page.waitForTimeout(4000);
+  expect(watch.problems).toEqual([]);
+  expect(watch.external).toEqual([]);
 });

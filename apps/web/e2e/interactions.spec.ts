@@ -142,6 +142,20 @@ test.describe("keyboard", () => {
     await expect(trigger).toBeFocused();
   });
 
+  test("choosing a menu item returns focus to its button (regression)", async ({ page }) => {
+    await page.goto(`/${ORG}`);
+    // An item that changes a value: focus was lost to the page when the menu closed.
+    await pickProject(page, "Warehouse inventory synchronisation and demand forecasting");
+    await expect(page.getByRole("button", { name: /^Warehouse inventory synchronisation and demand forecasting\s?, project$/ })).toBeFocused();
+    // An item that opens a dialog: closing the dialog returns to the button that opened the menu.
+    await openAccountMenu(page);
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await expect(settingsDialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Account menu/ })).toBeFocused();
+  });
+
   test("the account menu reaches its last item on a short screen", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 480 });
     await page.goto(`/${ORG}`);

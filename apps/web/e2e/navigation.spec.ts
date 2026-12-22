@@ -83,9 +83,12 @@ test.describe("signed-out screens render", () => {
 });
 
 test("unknown routes are not found", async ({ page }) => {
-  for (const path of ["/auth/bogus", `/${ORG}/nope`, `/${ORG}/projects/a/b`, "/account/bogus"]) {
+  // Both the HTTP status and the screen, for a sample organization too (regression: its unknown
+  // paths answered 200 behind the organization gate's wait state).
+  for (const path of ["/auth/bogus", `/${ORG}/nope`, `/${ORG}/projects/a/b`, "/account/bogus", `/${OWN_ORG}/nope`]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(404);
+    await expect(page.getByRole("heading", { level: 1, name: "This page doesn't exist" }), path).toBeVisible();
   }
   // An organization slug that does not exist renders the in-app "not found" state: organizations can
   // be created inside the preview tab, so the server cannot know them in advance.
@@ -192,6 +195,31 @@ test("the sidebar has five primary entries, and More groups the rest", async ({ 
   await section.getByRole("link", { name: "Timeline" }).click();
   await expect(mainHeading(page)).toHaveText("Timeline");
   await expect(nav.getByRole("button", { name: /^More\s?, current section Security & Forensics$/ })).toBeVisible();
+});
+
+test("More stays inside the window from the full sidebar and from the rail (regression)", async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 1024, "desktop sidebar");
+  await page.goto(`/${ORG}`);
+  for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(size);
+    for (const toggle of ["Collapse sidebar", "Expand sidebar"]) {
+      const where = `${size.width}×${size.height}, before "${toggle}"`;
+      await sidebar(page).getByRole("button", { name: /^More/ }).click();
+      const dialog = moreDialog(page);
+      await expect(dialog).toBeVisible();
+      await dialog.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)));
+      const box = (await dialog.boundingBox())!;
+      expect(box.y, `${where}: top`).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, `${where}: bottom`).toBeLessThanOrEqual(size.height);
+      // The last destination can be reached (the panel scrolls when it is taller than the window).
+      const last = dialog.getByRole("link").last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last, where).toBeInViewport();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await page.getByRole("button", { name: toggle }).click();
+    }
+  }
 });
 
 test("every page entry opens from a collapsed sidebar", async ({ page }) => {
