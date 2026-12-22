@@ -44,6 +44,16 @@ function limitNote(kind: Entitlement["limitKind"]): string | null {
   }
 }
 
+/**
+ * Seats in use against a plan's seat limit, for a plan change. Only a measured count is compared:
+ * an unknown count is reported as unchecked, never taken as zero (which would let a downgrade pass).
+ */
+export function seatCheck(seats: Entitlement | undefined, seatLimit: number | null): { used: number | null; over: boolean; unchecked: boolean } {
+  const used = seats && seats.reading === "measured" ? seats.used : null;
+  if (seatLimit === null) return { used, over: false, unchecked: false };
+  return used === null ? { used, over: false, unchecked: true } : { used, over: used > seatLimit, unchecked: false };
+}
+
 export function describeEntitlement(e: Entitlement): EntitlementView {
   const status = { value: e.state, label: STATE_LABEL[e.state] };
 

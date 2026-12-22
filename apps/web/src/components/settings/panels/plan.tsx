@@ -12,7 +12,7 @@ import { FilterSelect, Status, Time } from "@/components/workspace/ui";
 import { modelLabel } from "@/components/screens/shared";
 import { InlineConfirm } from "../InlineConfirm";
 import { BackLink, Row, ScopeLine, SettingsGroup, SettingsLink } from "../common";
-import { describeEntitlement } from "../entitlement-display";
+import { describeEntitlement, seatCheck } from "../entitlement-display";
 import { useSettingsNav } from "../settings-context";
 import { NotFoundHere } from "./workspace";
 
@@ -295,11 +295,11 @@ function PlanChange() {
   const target = ctx.data.plans.find((p) => p.id === choice);
   const downgrade = choice ? order.indexOf(choice) < order.indexOf(current) : false;
   // Seats in use, only when measured: an unknown count is not taken as zero.
-  const seatEnt = ctx.scoped.entitlements.find((e) => e.key === "seats");
-  const seats = seatEnt?.reading === "measured" ? seatEnt.used : null;
   const seatLimit = target?.seatLimit ?? null;
-  const overSeats = downgrade && seatLimit !== null && seats !== null && seats > seatLimit;
-  const seatsUnchecked = downgrade && seatLimit !== null && seats === null;
+  const check = seatCheck(ctx.scoped.entitlements.find((e) => e.key === "seats"), seatLimit);
+  const seats = check.used;
+  const overSeats = downgrade && check.over;
+  const seatsUnchecked = downgrade && check.unchecked;
 
   return (
     <>
