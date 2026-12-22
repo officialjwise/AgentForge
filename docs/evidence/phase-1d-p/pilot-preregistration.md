@@ -85,7 +85,7 @@ A pilot that misses these is reported as not usable, with the cause, and is repe
 | 1 | I-3: spool counters exported in the delivery summary (accessor, unit test, smoke-tool member) | Not started | Mac compile at memory pressure level 1; the tool compiles in the lab or CI |
 | 2 | I-4 verification: clang-tidy on the sender files, collector and loopback builds and tests, ASan and UBSan, then the Linux build | Code and fake-clock unit tests done | Mac builds at level 1; Linux in a lab window or CI |
 | 3 | P-f: `--delivery` in `file-net-capacity` mode | **Written locally** (step schema 1.4, `configuration` I1 or I2, a `delivery` member, a 120 s drain; the classifier counts spool, transport, sender and receiver losses, and an unknown value makes a step invalid). Mac tests: classifier 20 new checks, 6 of 6 mutations caught. **Not run in the lab.** One assumption to check on the first lab run: the receiver's `records.events` equals the spool's `sink_accepted` when nothing is lost (lifecycle records are counted apart) | A lab window; its first run is a non-privileged dry run of everything before the loader |
-| 4 | A fixed-point interleaved repetition driver implementing section 3's order | Not written | Harness work, with a portable test against a fake `run-file-net.sh` |
+| 4 | A fixed-point interleaved repetition driver implementing section 3's order | **Written locally:** `run-pilot.sh` with its rules in `capacity-pilot-lib.sh`. Mac tests: 46 checks in 6 ledger scenarios (the exact 30-line order, refusals, extras and their cap, the generator-limited boundary at three, stop on a failed repetition and on low disk), mutations caught; `--plan` output equals the library's. **Not run on Linux** | Its first lab run: `--plan` and the refusals, then the series |
 | 5 | P-a: Release lab build of loader, receiver and tools at the pilot's exact commit, with digests | Not built | A lab window (non-root) |
 | 6 | A VM start, and Daniel present for the privileged loader runs | Not authorized | Daniel |
 
@@ -112,7 +112,13 @@ VBoxManage startvm agentforge-lab --type headless
 | B6 | Clock guard snapshot, before | Exit 0 |
 | B7 | Mac: `sysctl kern.memorystatus_vm_pressure_level` = 1 for 60 s; `pmset -g batt` on AC; no Docker or browser process | All hold |
 
-**C. Daniel: the series** (interactive, `ssh -t agentforge-lab`, in the checkout of the pilot's commit). The driver of prerequisite 4 runs the 30 repetitions in section 3's order; for each, it calls `run-file-net.sh --mode file-net-capacity --rate <point> --seconds 60 --ring-bytes 4194304 --format json [--delivery]`, which prints every privileged command (`setpriv` with `CAP_BPF` and `CAP_PERFMON` only, and the `bpftool` checks) before sudo prompts. Daniel types the password at sudo's own prompt; it is never read, stored or logged. The exact driver command is added here when the driver exists and has passed its portable test, not before.
+**C. Daniel: the series** (interactive, `ssh -t agentforge-lab`, in the checkout of the pilot's commit). The driver of prerequisite 4 runs the 30 repetitions in section 3's order; for each, it calls `run-file-net.sh --mode file-net-capacity --rate <point> --seconds 60 --ring-bytes 4194304 --format json [--delivery]`, which prints every privileged command (`setpriv` with `CAP_BPF` and `CAP_PERFMON` only, and the `bpftool` checks) before sudo prompts. Daniel types the password at sudo's own prompt; it is never read, stored or logged. The driver exists and its rules pass their portable test; the driver itself has not run on Linux. The command, with the pilot's exact commit and its Release build (prerequisite 5):
+
+```bash
+ssh -t agentforge-lab 'cd ~/src/AgentForge-1dp-<sha12> && bash native/forge-sensor/tests/lab/run-pilot.sh --confirm-host agentforge-lab --build-dir ~/agentforge-lab-builds/1dp-<sha12>-release'
+```
+
+Its defaults are the pre-registered values (rates 1000,2500,6000; 5 rounds; 60 s; 4 MiB ring; at most 2 extras per cell; 1,000 ppm; stop below 2 GiB free). Before the series, `run-pilot.sh --plan` is run in the lab and its output compared with section 3.
 
 **D. Session 1, after the series:** clock guard after and judge; toolchain after, compared with B2; `bpftool` shows no `af_` program, map or link left (the harness's own check, read from its output); evidence transfer (section 6).
 
