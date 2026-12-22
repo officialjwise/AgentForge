@@ -93,7 +93,10 @@ export async function indexed(administrator: Pool) {
     // Two suites that hide the same indexes would block each other.
     await tx.query("SELECT pg_advisory_xact_lock(hashtext('explain'))");
     await tx.query("SET LOCAL search_path=control");
-    await tx.query("SET LOCAL enable_seqscan=off");
+    // The other joins read one side from end to end, which says nothing about an index for the
+    // lookup. On small tables they win or lose with every change of the statistics.
+    for (const way of ["seqscan", "mergejoin", "hashjoin"])
+      await tx.query("SELECT set_config($1,'off',true)", ["enable_" + way]);
     const { rows } = await tx.query<{ name: string; first: string }>(
       `SELECT c.relname AS name,pg_get_indexdef(i.indexrelid,1,true) AS first
  FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE c.relnamespace='control'::regnamespace`,

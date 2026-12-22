@@ -95,13 +95,13 @@ test("the check names what is wrong and never says a value", () => {
   complete(file, template(""));
   const secret = read(file).SESSION_SECRET;
   const text = readFileSync(file, "utf8").replace(/^MAIL_SECRET=.*/m, "MAIL_SECRET=" + secret);
-  writeFileSync(file, text + "WEB_ORIGIN=http://app.example.com\nMISSPELLED=private\n");
+  writeFileSync(file, text + "WEB_ORIGIN=http://app.example.com\nMISSPELLED=never-shown\n");
   const { status, stdout, stderr } = cli(["check", "--file", file]);
   assert.equal(status, 1);
   assert.match(stdout, /Customer API +missing or invalid: WEB_ORIGIN, MAIL_SECRET\n/);
   assert.match(stdout, /Relay +ready\n/);
   assert.match(stdout, /Not a setting +MISSPELLED\n/);
-  assert.doesNotMatch(stdout + stderr, /app\.example|private/);
+  assert.doesNotMatch(stdout + stderr, /app\.example|never-shown/);
   assert.ok(!(stdout + stderr).includes(secret));
   const own = cli(["check", "--environment"], { NODE_ENV: "production" });
   assert.equal(own.status, 1);
