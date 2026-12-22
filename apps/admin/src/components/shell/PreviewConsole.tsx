@@ -7,12 +7,7 @@ import { Badge, buttonProps, Panel, PanelBody, PanelHeader, Skeleton } from "@ag
 import { matrixRow, verbsOf } from "@/domain/matrix";
 import { panelForPath, panelVisible, type Panel as PanelT } from "@/domain/panels";
 import { ROLE_IDS, ROLES } from "@/domain/roles";
-import {
-  actions,
-  actorOf,
-  usePreviewState,
-  type PreviewState,
-} from "@/preview/runtime";
+import { actions, actorOf, usePreviewState, type PreviewState } from "@/preview/runtime";
 import { Shell } from "./Shell";
 
 /**
