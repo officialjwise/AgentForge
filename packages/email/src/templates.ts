@@ -138,9 +138,10 @@ export const templates: Readonly<Record<string, Template>> = {
     reason: t("You get this email because a password reset was requested for this address."),
   })),
   "account.password_changed": define<"time", "ip_address">(({ time, ip_address }, t, audience) => ({
-    heading: t("Your password was changed"),
+    // Also sent for the first password, so the words fit both cases.
+    heading: t("Your account has a new password"),
     blocks: [
-      text(t("If you changed it, there is nothing to do.")),
+      text(t("If you chose it yourself, there is nothing to do.")),
       facts(fact(t("Time"), time), fact(t("Network address"), ip_address)),
       intruder(t, audience),
     ],

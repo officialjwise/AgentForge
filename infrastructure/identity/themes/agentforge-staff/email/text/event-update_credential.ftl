@@ -4,11 +4,11 @@
 <#assign time = event.date?string("d MMMM yyyy, HH:mm") + " UTC">
 <#assign kind = (event.getDetail("credential_type"))!"">
 <#if kind == "password">
-${msg("af.your-password-was-changed")}
+${msg("af.your-account-has-a-new-password")}
 
 <#if (user.firstName!"")?matches("[\\p{L}\\p{M}'’ -]{1,40}")>${msg("af.hi", user.firstName)}<#else>${msg("af.hi-2")}</#if>
 
-${msg("af.if-you-changed-it-there-is-nothing")}
+${msg("af.if-you-chose-it-yourself-there-is")}
 
 ${msg("af.time")}: ${time}
 ${msg("af.network-address")}: ${(event.ipAddress)!"-"}

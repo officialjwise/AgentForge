@@ -113,7 +113,7 @@
     {
       "id": "EM-005",
       "key": "account.password_changed",
-      "name": "Password changed",
+      "name": "Password set or changed",
       "category": "account_authentication",
       "purpose": "Lets the owner notice a change they did not make.",
       "family": "security_alert",
@@ -122,10 +122,10 @@
       "sensitivity": "security",
       "channels": ["email", "in_app"],
       "owner": "keycloak",
-      "trigger": "the password changes",
+      "trigger": "a password is set or changed",
       "status": "active",
       "subject": "Your AgentForge sign-in details changed",
-      "preview": "Your password was changed.",
+      "preview": "Your account has a new password.",
       "variables": [
         {
           "name": "time",

@@ -364,6 +364,9 @@ async function accounts(kc, at, spec, stored) {
   return created;
 }
 
+// A step a person can be asked to take. An entry is its name, or its name and settings.
+const requiredActions = (spec) =>
+  (spec.requiredActions ?? []).map((a) => (typeof a === "string" ? { alias: a, config: {} } : a));
 export function configDigest(spec, vars, secrets) {
   const keys = spec.clients.filter((c) => c.key).map((c) => publicJwk(secrets[c.key]).kid);
   const providers = spec.identityProviders.map((p) => {
@@ -390,10 +393,11 @@ export async function provisionRealm(kc, file, vars, secrets, stored, force = fa
   await clients(kc, at, spec, scopeId, secrets);
   await flows(kc, at, spec);
   const providers = await identityProviders(kc, at, spec, secrets);
-  for (const alias of spec.requiredActions ?? []) {
-    const action = await kc.get(at + "/authentication/required-actions/" + alias);
-    if (!action.enabled)
-      await kc.put(at + "/authentication/required-actions/" + alias, { ...action, enabled: true });
+  for (const { alias, config } of requiredActions(spec)) {
+    const path = at + "/authentication/required-actions/" + alias;
+    const action = await kc.get(path);
+    const wanted = { ...action, enabled: true, config: { ...action.config, ...config } };
+    if (!same(action, wanted)) await kc.put(path, wanted);
   }
   const created = await accounts(kc, at, spec, stored);
   // Written last: an interrupted run has no digest, so the next one finishes the work.
@@ -439,6 +443,8 @@ export async function drift(kc, file, vars, secrets) {
     if (k === "attributes" || k === "smtpServer") {
       for (const [a, x] of Object.entries(v))
         if (String(live[k]?.[a]) !== String(x)) out.push(k + "." + a);
+    } else if (k === "eventsListeners") {
+      if (!same([...(live[k] ?? [])].sort(), [...v].sort())) out.push(k);
     } else if (!same(live[k], v)) out.push(k);
   for (const c of spec.clients) {
     const l = (await kc.get(at + "/clients?clientId=" + encodeURIComponent(c.clientId)))[0];
@@ -469,6 +475,11 @@ export async function drift(kc, file, vars, secrets) {
     if (listed.find((s) => s.name === name)?.attributes?.["gui.order"] !== String(i + 1))
       out.push("scope " + name + ".gui.order");
   for (const f of spec.flows) if (f.bind && live[f.bind] !== f.alias) out.push(f.bind);
+  for (const { alias, config } of requiredActions(spec)) {
+    const l = await kc.get(at + "/authentication/required-actions/" + alias);
+    if (!l.enabled || Object.entries(config).some(([k, v]) => l.config?.[k] !== v))
+      out.push("required action " + alias);
+  }
   for (const p of spec.identityProviders) {
     const l = await kc.get(at + "/identity-provider/instances/" + p.alias, [404]);
     if (!l || l.enabled !== (providerState(p.alias, secrets).state === "configured"))

@@ -63,6 +63,11 @@ services:
       # client, so no temporary human administrator ever exists.
       KC_BOOTSTRAP_ADMIN_CLIENT_ID: ${KC_PROVISIONER_ID:-agentforge-provisioner}
       KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: ${KC_PROVISIONER_SECRET:?run pnpm identity:start}
+      # What Keycloak announces by email. A failed sign-in is left out: anyone could fill a mailbox
+      # with it. Keycloak also reports a password or authenticator change under an older name;
+      # listing one name keeps one event from sending two messages.
+      KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS: >-
+        UPDATE_CREDENTIAL,REMOVE_CREDENTIAL,USER_DISABLED_BY_TEMPORARY_LOCKOUT,FEDERATED_IDENTITY_LINK,REMOVE_FEDERATED_IDENTITY
       # Shown on every sign-in page and in every message, so this is never mistaken for production.
       AGENTFORGE_ENVIRONMENT_LABEL: Local development
       AGENTFORGE_CUSTOMER_URL: ${WEB_ORIGIN:-http://localhost:3200}

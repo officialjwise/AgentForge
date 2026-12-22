@@ -45,6 +45,7 @@ const generated = {
   STAFF_OIDC_CLIENT_KEY: signingKey,
   STAFF_OIDC_API_KEY: signingKey,
   DEV_SERVICE_KEY: signingKey,
+  DEV_PROVISIONER_KEY: signingKey,
   KC_GOOGLE_CLIENT_ID: () => "",
   KC_GOOGLE_CLIENT_SECRET: () => "",
   KC_GITHUB_CLIENT_ID: () => "",

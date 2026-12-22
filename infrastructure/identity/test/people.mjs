@@ -74,14 +74,39 @@ export async function signIn(who, client = customer, query = {}) {
   const page = await start(client, query);
   return page.submit("kc-form-login", { username: who.email, password: who.password });
 }
+// The messages an address has received, newest first. It waits until there are as many as expected.
+// The link is kept apart, so a failing test never prints one that works.
+export async function letters(email, expected = 1) {
+  const query = encodeURIComponent("to:" + email);
+  for (let i = 0; ; i++) {
+    const { messages } = await (await fetch(`${inbox}/search?query=${query}`)).json();
+    if (messages.length >= expected || i === 60)
+      return Promise.all(
+        messages.map(async ({ ID }) => {
+          const { Subject, From, Text, HTML } = await (
+            await fetch(`${inbox}/message/${ID}`)
+          ).json();
+          const link = /https?:\/\/[^\s<>"]+action-token[^\s<>"]+/.exec(Text)?.[0];
+          const hide = (body) =>
+            body
+              .replaceAll("\r\n", "\n")
+              .replace(/action-token\?[^\s<>"]+/g, "action-token?[hidden]");
+          const letter = {
+            subject: Subject,
+            from: From.Address,
+            text: hide(Text),
+            html: hide(HTML),
+          };
+          return Object.defineProperty(letter, "link", { value: link, enumerable: false });
+        }),
+      );
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
 export async function linkSentTo(email) {
   for (let i = 0; i < 60; i++) {
-    const query = encodeURIComponent("to:" + email);
-    const { messages } = await (await fetch(`${inbox}/search?query=${query}`)).json();
-    if (messages[0]) {
-      const mail = await (await fetch(`${inbox}/message/${messages[0].ID}`)).json();
-      return /https?:\/\/[^\s<>"]+action-token[^\s<>"]+/.exec(mail.Text)[0];
-    }
+    const link = (await letters(email)).map((l) => l.link).find(Boolean);
+    if (link) return link;
     await new Promise((r) => setTimeout(r, 250));
   }
   throw Error("No message arrived");

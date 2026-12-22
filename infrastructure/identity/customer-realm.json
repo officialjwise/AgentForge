@@ -3,6 +3,7 @@
   "settings": {
     "displayName": "AgentForge",
     "loginTheme": "agentforge-customer",
+    "emailTheme": "agentforge-customer",
     "enabled": true,
     "sslRequired": "external",
     "registrationAllowed": true,
@@ -42,6 +43,7 @@
     "otpPolicyLookAheadWindow": 1,
     "otpPolicyCodeReusable": false,
     "eventsEnabled": true,
+    "eventsListeners": ["jboss-logging", "email"],
     "eventsExpiration": 604800,
     "adminEventsEnabled": true,
     "adminEventsDetailsEnabled": false,
@@ -193,6 +195,25 @@
       "scopeMappings": {
         "realm-management": ["create-client"]
       }
+    },
+    {
+      "clientId": "svc-dev-provisioner",
+      "name": "Synthetic tenant provisioner",
+      "description": "Development service account for creating tenants (POST /api/v1/tenants), as the platform's own provisioning will.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "key": "DEV_PROVISIONER_KEY",
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": ["basic", "forge-api"],
+      "optionalScopes": []
     },
     {
       "clientId": "svc-dev-runtime",
@@ -456,7 +477,13 @@
     "CONFIGURE_TOTP",
     "webauthn-register",
     "CONFIGURE_RECOVERY_AUTHN_CODES",
-    "delete_credential"
+    "delete_credential",
+    {
+      "alias": "UPDATE_EMAIL",
+      "config": {
+        "verifyEmail": "true"
+      }
+    }
   ],
   "identityProviders": [
     {

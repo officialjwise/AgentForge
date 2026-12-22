@@ -3,6 +3,7 @@
   "settings": {
     "displayName": "AgentForge staff",
     "loginTheme": "agentforge-staff",
+    "emailTheme": "agentforge-staff",
     "enabled": true,
     "sslRequired": "external",
     "registrationAllowed": false,
@@ -46,6 +47,7 @@
     "webAuthnPolicyUserVerificationRequirement": "required",
     "webAuthnPolicyAvoidSameAuthenticatorRegister": true,
     "eventsEnabled": true,
+    "eventsListeners": ["jboss-logging", "email"],
     "eventsExpiration": 2592000,
     "adminEventsEnabled": true,
     "adminEventsDetailsEnabled": false,
