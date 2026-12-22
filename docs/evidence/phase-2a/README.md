@@ -367,12 +367,12 @@ Step 32 ran `ctest --preset asan` on the GCC-built tree for 22 minutes 34 second
 - An existing sensor test binary, built by ASan on 2026-12-07 and run against the same runtime, shows normal overhead with the fake stack on: 104 ms against 71 ms, and 108 ms against 99 ms. So the runtime is not slow for all code.
 - Clang's ASan with the fake stack on ran the two corpus replays of step 52 in 0.03 s each. They exercise little code.
 
-**Not established.** Why GCC's fake stack costs the evidence tests a factor of several hundred on this guest. Whether Clang's ASan shows the same cost on the full suite. Whether x86-64 shows it. Guest memory and competing work are ruled out: 1,593 MiB was available and nothing else was running during the first timed-out test.
+**Not established.** Why GCC's fake stack costs the evidence tests a factor of several hundred on this guest. Whether x86-64 shows it. Clang's ASan does not show the cost on the full suite in this guest (9.6). Guest memory and competing work are ruled out: 1,593 MiB was available and nothing else was running during the first timed-out test.
 
 **Two defects in the runbook, both this session's.**
 
 1. `--timeout 600` (steps 32 and 42) and `--timeout 900` (step 43) have no effect. The build gives every discovered evidence test a `TIMEOUT` property of 300 s, and 120 s to the vector and replay tests; `ctest --timeout` only sets the limit of tests that have none.
-2. Sections 6 and 7 do not name a compiler, so the lab used its default, GCC. Hosted CI builds the sanitizer jobs with `clang-18`. The lab's ASan and TSan results are therefore GCC results. The only Clang sanitizer results of this run are section 8's.
+2. Sections 6 and 7 do not name a compiler, so the lab used its default, GCC. Hosted CI builds the sanitizer jobs with `clang-18`. The ASan and TSan results of sections 6 and 7 are therefore GCC results. The Clang results are section 8's and the supplementary runs of 9.6.
 
 ### 9.4 Deviations from the runbook
 
@@ -401,9 +401,29 @@ It does not show:
 
 - An ASan pass as the runbook defines it. Step 32 failed.
 - Stack-use-after-return checking for the three tests that timed out.
-- The sanitizer jobs as hosted CI builds them (Clang 18). No Clang ASan or TSan run of the test suite exists yet.
+- The sanitizer jobs of hosted CI. The supplementary runs of 9.6 use the same compiler and options on ARM64; they are not the runbook's steps and not a hosted run.
 - Anything on x86-64.
 - The contract tests on Linux.
 - Hosted CI. NOT RUN.
 
 Publication was conditional on a successful Linux validation. That condition is not met as written, so nothing was replayed onto the candidate and nothing was pushed. What happens next is the owner's decision.
+
+### 9.6 Supplementary runs with Clang 18, as hosted CI builds the sanitizer jobs
+
+After the runbook's sections, Session 1 built two more trees from the same clean checkout of `d5301e0` with `CC=clang-18 CXX=clang++-18`, in separate directories, and ran the test commands of steps 32 and 43 on them with the presets' own options passed by hand. No file changed. These are supplementary steps outside the runbook, proposed by this session and run on Session 1's call. They are not steps 32, 42 or 43, and step 32 stays a FAIL.
+
+| Steps | What | Exit | Result |
+|---|---|---|---|
+| 60, 61 | Configure and build `build/asan-clang` with the `asan` preset; the cache shows `/usr/bin/clang++-18`, Clang 18.1.3 | 0, 0 | Built |
+| 62 | The 99 evidence tests with `ASAN_OPTIONS=strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1` and `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1`, the fake stack **on** | 0 | **PASS**: `100% tests passed, 0 tests failed out of 99`, 19.07 s. 0 lines with `ERROR: AddressSanitizer`, 0 with `runtime error:`. Slowest: the Merkle property test 11.37 s, the concurrent test 2.28 s |
+| 70, 71 | Configure and build `build/tsan-clang` with the `tsan` preset; Clang 18.1.3 | 0, 0 | Built |
+| 72 | The 96 tests of step 43 with `TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1` | 0 | **PASS**: `100% tests passed, 0 tests failed out of 96`, 20.87 s, the concurrent test included (3.03 s). 0 lines with `WARNING: ThreadSanitizer` |
+
+Both trees were removed after their steps passed, with their records saved (269,214,002 and 160,330,604 bytes). The run record's `SHA256SUMS` keeps the state at the end of section 11; a second list, `SHA256SUMS.after-supplementary`, covers all 96 top-level files, and this session checked it on the private copy (96 of 96; its digest is `9eabb04ebf6e98ea352028d3a34ca40f56b2ac035a345c0a7dab0a537dc3fc44`).
+
+What follows from them:
+
+- With the compiler and the options of hosted CI's sanitizer jobs, ASan and UBSan report nothing on all 99 tests and TSan reports nothing on its 96, on Linux ARM64, at the unchanged candidate. Stack-use-after-return checking was on, so the three tests that timed out under GCC are covered here.
+- The fake-stack cost belongs to GCC 13.3.0's ASan in this guest. Clang's ASan runs the same tests with the same option in normal time.
+- That hosted CI on x86-64 will behave like Clang on ARM64 is an inference until a hosted run shows it.
+- Whether these results satisfy the ASan condition for publication, with step 32 recorded as failed, is the owner's decision. This record does not claim the gate passed.
