@@ -94,8 +94,9 @@ Verification at `51f9dc8` (the merge of `main` in `3f79bb8`, then the Prettier f
   tests on the desktop and mobile projects with one worker (370 passed, 4 skipped as not applying
   to that viewport, 0 failed) and 3 isolation tests, all exit 0.
 - packages/ui: typecheck and 81 unit tests, exit 0. apps/website: lint, typecheck, 45 unit tests
-  and its build, exit 0; its 273 Playwright tests last ran on the branch before the merge, which
-  changed no file under `apps/` or `packages/ui`.
+  and its build, exit 0, before the formatting commit; its 273 Playwright tests last ran on the
+  branch before the merge. Neither the merge nor the formatting changed a file the website uses
+  (it imports only the `packages/ui` tokens).
 - `pnpm format:check` with the apps/web build folders present, exit 0.
 - A manual keyboard walk of the shell, the command palette, the Settings dialog and sign-in, a
   200% zoom check and a reduced-motion check.
