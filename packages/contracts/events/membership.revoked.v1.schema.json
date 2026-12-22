@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["organization_id", "user_id", "role", "revoked_by", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "organization_id": {
+      "type": "string",
+      "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "user_id": {
+      "type": "string",
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "role": {
+      "type": "string",
+      "enum": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"]
+    },
+    "revoked_by": {
+      "type": "string",
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "reason": {
+      "type": "string",
+      "enum": ["removed", "left"]
+    }
+  }
+}

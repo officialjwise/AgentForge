@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["organization_id", "service_identity_id", "kind", "created_by"],
+  "additionalProperties": false,
+  "properties": {
+    "organization_id": {
+      "type": "string",
+      "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "service_identity_id": {
+      "type": "string",
+      "pattern": "^svc_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["runtime_worker", "collector", "automation", "integration", "internal"]
+    },
+    "created_by": {
+      "type": "string",
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    }
+  }
+}

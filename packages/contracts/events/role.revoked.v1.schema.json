@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["organization_id", "user_id", "role", "scope_type", "scope_id", "revoked_by"],
+  "additionalProperties": false,
+  "properties": {
+    "organization_id": {
+      "type": "string",
+      "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "user_id": {
+      "type": "string",
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "org_owner",
+        "org_admin",
+        "security_admin",
+        "billing_admin",
+        "auditor",
+        "member",
+        "project_admin",
+        "project_maintainer",
+        "project_developer",
+        "project_viewer",
+        "case_lead",
+        "case_investigator",
+        "case_viewer"
+      ]
+    },
+    "scope_type": {
+      "type": "string",
+      "enum": ["organization", "project", "case"]
+    },
+    "scope_id": {
+      "type": "string",
+      "pattern": "^(org|prj|case)_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "revoked_by": {
+      "type": "string",
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    }
+  }
+}
