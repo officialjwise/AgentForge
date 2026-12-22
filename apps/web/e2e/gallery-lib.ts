@@ -25,6 +25,7 @@ export const GROUPS = [
   "Short screens",
   "Light theme",
   "Zoom 200%",
+  "Sign-in screens",
   "States",
 ] as const;
 export type Group = (typeof GROUPS)[number];

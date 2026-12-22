@@ -227,6 +227,57 @@ test("capture private gallery", async ({ browser }) => {
     }
   }
 
+  // 4b. Sign-in screens at 1440 and 390, dark and light: the reference for the identity
+  // provider's hosted pages and e-mails (Session 2 builds them; Session 4 compares). The sign-in
+  // variants are taken signed out (the preview starts signed in, and a full load would sign it in
+  // again): sign out from the account menu, follow the in-app link, then change `?providers=`
+  // with history.pushState, which the router syncs to useSearchParams.
+  {
+    const PAGES: Array<{ id: string; title: string; path: string }> = [
+      { id: "sign-up", title: "Create account", path: "/auth/sign-up" },
+      { id: "sign-up-closed", title: "Create account: registration closed", path: "/auth/sign-up?providers=closed" },
+      { id: "verify-email", title: "Check your inbox", path: "/auth/verify-email" },
+      { id: "recover", title: "Can't sign in", path: "/auth/recover" },
+      { id: "mfa", title: "Second step", path: "/auth/mfa" },
+      { id: "mfa-recovery", title: "Lost second factor", path: "/auth/mfa-recovery" },
+      { id: "invitation", title: "Invitation", path: "/auth/invitation/orbit-sample" },
+      { id: "invitation-unusable", title: "Invitation that can't be used", path: "/auth/invitation/no-such-link" },
+    ];
+    const SIGNED_OUT: Array<{ id: string; title: string; search: string }> = [
+      { id: "sign-in", title: "Sign in", search: "" },
+      { id: "sign-in-email", title: "Sign in: email only", search: "?providers=email" },
+      { id: "sign-in-unavailable", title: "Sign in: methods can't be loaded", search: "?providers=unavailable" },
+    ];
+    for (const [w, h] of [[1440, 900], [390, 844]] as const) {
+      for (const theme of ["dark", "light"] as Theme[]) {
+        const { ctx, page } = await context(browser, w, h, theme, {}, { touch: w < 768 });
+        const meta = (id: string, title: string, state: string): ShotMeta => ({ id: `auth-${id}-${w}-${theme}`, title, viewport: vpLabel(w, h), theme, state, group: "Sign-in screens" });
+        for (const s of PAGES) {
+          await attempt(run, `auth-${s.id}-${w}-${theme}`, s.title, async () => {
+            await open(page, s.path);
+            await shot(run, page, meta(s.id, s.title, "default"));
+          });
+        }
+        await attempt(run, `auth-sign-in-${w}-${theme}`, "Sign in, signed out", async () => {
+          await open(page, `/${ORG}`);
+          await page.getByRole("button", { name: /^Account menu/ }).click();
+          await page.getByRole("menuitem", { name: "Sign out" }).click();
+          await page.waitForURL(/\/auth\/signed-out$/);
+          await page.getByRole("link", { name: "Sign in", exact: true }).click();
+          await page.waitForURL(/\/auth\/sign-in/);
+          for (const v of SIGNED_OUT) {
+            await page.evaluate((search) => window.history.pushState(null, "", `/auth/sign-in${search}`), v.search);
+            await page.getByRole("heading", { level: 1, name: "Sign in to AgentForge" }).waitFor();
+            await settle(page);
+            if (await page.getByText("You’re already signed in").isVisible()) throw new Error("still signed in");
+            await shot(run, page, meta(v.id, v.title, "signed out"));
+          }
+        });
+        await ctx.close();
+      }
+    }
+  }
+
   // 5. Short screens: the account area stays reachable; the dialog fits.
   for (const [w, h] of [[1440, 600], [1024, 560], [390, 560]] as const) {
     const { ctx, page } = await context(browser, w, h, "dark", {}, { touch: w < 768 });
