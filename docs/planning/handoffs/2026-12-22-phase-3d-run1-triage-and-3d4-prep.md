@@ -95,7 +95,7 @@ validated: it printed the colours below.
 | Chromium reports the two font preloads as unused on the sign-in screens | 1 (journey 1) | Application, probable cause the prefetch of `/` | `b8ffa99`; unverified |
 | The speech stand-in hears its transcript once per page, and the dictation step used it | 1 axe (voice) | Test error | `d50ecec`, two tests on their own pages |
 | The skip-link test pressed Tab before the workspace rendered; a scripted check showed the first Tab reaches the skip link | 1 | Test race | `d50ecec`, waits for the main heading |
-| Journey 5 expects "Unknown, not zero" in Northwind | 1 | Test, by Daniel's decision: keep the Evidence retention allowance as "Unknown" with supporting text, correct the test, add a separate scenario with unknown measured usage that is never shown as zero, and keep zero, unknown, unavailable, unlimited, not configured and not included distinct | `c2e4d88` (application), `3caefb2` (tests and the journey) |
+| Journey 5 expects "Unknown, not zero" in Northwind | 1 | Test, by Daniel's decision: keep the Evidence retention allowance as "Unknown" with supporting text, correct the test, add a separate scenario with unknown measured usage that is never shown as zero, and keep zero, unknown, unavailable, unlimited, not configured and not included distinct | `c2e4d88` (application), `3caefb2` (tests and the journey). The journey was changed on Daniel's instruction, not adapted to pass. His words: "Retain the distinction between an unknown allowance and unknown measured consumption. Keep the existing Evidence retention allowance displayed as Unknown with accurate supporting text. Correct the test to reflect the actual allowance semantics. Add a separate synthetic usage scenario where the measured consumption is unknown, and verify that it is never rendered as zero. Maintain distinct semantics for zero, unknown, unavailable, unlimited, not configured and not included." |
 
 Six distinct application defects if the font warnings share the Back link's cause, seven if they do
 not (to be shown by the rerun); three test problems; one test changed by Daniel's Usage decision. The
@@ -188,7 +188,9 @@ its number, so "provisional" in earlier notes no longer applies.
 | `3b2217d` | Docs | This handoff: run 1's counts by unique test, run 2 |
 | `c2e4d88` | Fix | [validation pending] Usage keeps the six meanings apart; unknown seats are not zero |
 | `3caefb2` | Tests | [validation pending] Usage unit and browser tests; journey 5 per Daniel's decision |
-| this commit | Docs | This handoff: the Usage commits |
+| `b8c34ef` | Docs | This handoff: the Usage commits |
+| (next two) | Fix, Tests | [validation pending] `seatCheck` as a pure function, and its unit test (unknown seats unchecked, never zero) |
+| this commit | Docs | Daniel's wording beside journey 5 |
 
 These are `feat/3d-customer-web` hashes; the publication branch has its own for the same changes.
 
