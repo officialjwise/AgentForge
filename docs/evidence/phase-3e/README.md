@@ -117,7 +117,7 @@ Two shared-primitive gaps were reported to the coordinator for Session 4, and th
 - **It is still not a working console:** the integrated build is a temporary integration boundary, not a working administration console (`apps/admin/docs/3e-4-integration-inventory.md`).
 
 **Known intermittent defect: chart bars offset (resolved at `2382f9e`, see the chart fix window).** The column charts sometimes draw their bars offset from their category labels and grid lines, although all three use the same measured width.
-- Seen in the `de7c838` and `b797883` galleries, not in `612e0a3`, so it predates the fix work.
+- Seen in the `de7c838` and `b797883` galleries. It predates the fix work. This entry first said `612e0a3` was aligned. Comparing it with the fixed runs later showed offsets there too, in 11 chart screenshots, so all three galleries before the fix captured the defect in some charts.
 - Its cause is not yet diagnosed; that needs a browser window.
 - The six differing screenshots are this defect, not a change in the preview's design.
 
