@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0033**, then **ADR-0048** onward. ADR-0031, ADR-0032 and ADR-0034 to ADR-0047 are reserved for work on branches that have not merged (recorded in coordination records not yet published); a reserved number is never reused for something else.
+**ADR-0033**, then **ADR-0048** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0031, ADR-0032, ADR-0034 to ADR-0038, ADR-0040 and ADR-0042 to ADR-0047 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
