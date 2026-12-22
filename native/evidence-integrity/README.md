@@ -59,7 +59,7 @@ build/dev/native/evidence-integrity/evidence_vectors --write packages/contracts 
 
 The TypeScript cross-check in `packages/contracts/test/evidence-vectors.test.ts` recomputes every positive vector and the chain, stream, checkpoint and policy outcomes independently, checks the order of report items, and rejects every negative vector with a strict parser of its own: `pnpm --filter @agentforge/contracts exec vitest run`.
 
-The Linux run (plain, ASan with UBSan, TSan, and 10 minutes of sanitizer-backed fuzzing per harness) is described step by step in [docs/evidence/phase-2a/linux-validation-runbook.md](../../docs/evidence/phase-2a/linux-validation-runbook.md). It has not been executed.
+The Linux run (plain, ASan with UBSan, TSan, and 10 minutes of sanitizer-backed fuzzing per harness) is described step by step in [docs/evidence/phase-2a/linux-validation-runbook.md](../../docs/evidence/phase-2a/linux-validation-runbook.md). It was run in the lab on Linux ARM64 on 2026-12-22 on `d5301e0`, with one failed section (ASan and UBSan: three tests hit their time limits, no sanitizer error); results are in section 9 of the [evidence record](../../docs/evidence/phase-2a/README.md).
 
 Fuzzing, on Linux with Clang 18 and libFuzzer, as the `evidence-fuzz-smoke` CI job does. The fuzz preset is Linux-only, and fuzzers run under `setarch -R` (DEC-0B-11):
 
