@@ -409,12 +409,12 @@ export const profile: Profile = {
 };
 
 export const sessions: UserSession[] = [
-  // No address or location: the server records neither. A command line approved in a browser is
+  // No address or location: the server records neither. `clients` are identifiers; `device` is shown as sent. A command line approved in a browser is
   // part of that browser's session, so it appears in its row, not as a session of its own.
   {
     id: "sess-current",
-    device: "Mac",
-    clients: ["Chrome (this browser)", "Forge CLI (planned)"],
+    device: "Chrome on macOS",
+    clients: ["forge-web", "forge-cli"],
     secondFactor: true,
     signedInAt: ago(5 * H),
     lastSeenAt: ago(1),
@@ -423,8 +423,8 @@ export const sessions: UserSession[] = [
   },
   {
     id: "sess-linux",
-    device: "Linux workstation",
-    clients: ["Firefox"],
+    device: "Firefox on Linux",
+    clients: ["forge-web"],
     secondFactor: true,
     signedInAt: ago(3 * D),
     lastSeenAt: ago(9 * H),
@@ -434,7 +434,7 @@ export const sessions: UserSession[] = [
   {
     id: "sess-win",
     device: null,
-    clients: ["Edge"],
+    clients: ["forge-web"],
     secondFactor: false,
     signedInAt: ago(9 * D),
     lastSeenAt: ago(2 * D),

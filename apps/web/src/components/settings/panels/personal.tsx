@@ -425,9 +425,7 @@ export function LoginPanel() {
               <div className="sd-list-main">
                 <Laptop size={18} aria-hidden="true" className="subtle flex-none" />
                 <div className="min-w-0">
-                  <span className="sd-row-label">
-                    {sessionClients(s)} · {s.device ?? "Unknown device"}
-                  </span>
+                  <span className="sd-row-label">{sessionLabel(s)}</span>
                   <p className="sd-row-hint">
                     Signed in <Time iso={s.signedInAt} now={ctx.data.now} />{" "}
                     {s.secondFactor ? "with a second factor" : "without a second factor"} · last
@@ -442,11 +440,7 @@ export function LoginPanel() {
                   <Status value="revoked" />
                 ) : (
                   <Button size="sm" variant="ghost" onClick={() => setRevoke(s.id)}>
-                    Revoke
-                    <span className="af-sr-only">
-                      {" "}
-                      {sessionClients(s)} on {s.device ?? "an unknown device"}
-                    </span>
+                    Revoke<span className="af-sr-only"> {sessionLabel(s)}</span>
                   </Button>
                 )}
               </div>
@@ -486,11 +480,24 @@ export function LoginPanel() {
   );
 }
 
-/** The clients signed in through one session, in words. */
-export function sessionClients(s: Pick<UserSession, "clients">): string {
-  return s.clients.length
-    ? new Intl.ListFormat("en", { type: "conjunction" }).format(s.clients)
-    : "Unknown client";
+/**
+ * 3B sends client identifiers, not labels. The browser application is left out because `device`
+ * already names the browser; an identifier this screen doesn't know (a later extension or IDE)
+ * reads "Another AgentForge app" rather than breaking.
+ */
+export function clientLabel(id: string): string | null {
+  if (id === "forge-web") return null;
+  if (id === "forge-cli") return "Forge CLI";
+  return "Another AgentForge app";
+}
+
+/** A session in words: the device as the server names it, then any other app signed in through it. */
+export function sessionLabel(s: Pick<UserSession, "clients" | "device">): string {
+  const apps = [...new Set(s.clients.map(clientLabel).filter((l): l is string => l !== null))];
+  const device = s.device ?? "Unknown device";
+  return apps.length
+    ? `${device} · with ${new Intl.ListFormat("en", { type: "conjunction" }).format(apps)}`
+    : device;
 }
 
 /* Appearance --------------------------------------------------------------------------------- */
