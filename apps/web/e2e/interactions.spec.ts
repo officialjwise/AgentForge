@@ -167,6 +167,10 @@ test.describe("keyboard", () => {
 
   test("skip link moves focus to the main content", async ({ page }) => {
     await page.goto(`/${ORG}/projects`);
+    // The first Tab once the workspace has rendered. A sample organization renders in the browser
+    // (the server shows the organization gate's empty wait state), and a Tab pressed before that
+    // has nothing to reach; the test raced it.
+    await expect(mainHeading(page)).toBeVisible();
     await page.keyboard.press("Tab");
     const skip = page.getByRole("link", { name: /Skip to/ });
     await expect(skip).toBeFocused();

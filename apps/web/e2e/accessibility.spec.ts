@@ -149,13 +149,20 @@ test("axe: collapsed rail", async ({ page }) => {
   await scan(page, "collapsed rail");
 });
 
-test("axe: dictation and voice conversation states", async ({ page }) => {
+// The speech stand-in hears its transcript once per page, so dictation and the conversation each
+// get their own page: in one page the dictation step used up the words the conversation answers.
+test("axe: dictation states", async ({ page }) => {
   await stubVoice(page, { transcript: "Fix the flaky checkout test" });
   await open(page, `/${ORG}`);
   await page.getByRole("button", { name: "Dictate" }).click();
   await expect(page.getByText("Listening", { exact: true })).toBeVisible();
   await scan(page, "dictation listening");
   await page.getByRole("button", { name: "Done" }).click();
+});
+
+test("axe: voice conversation states", async ({ page }) => {
+  await stubVoice(page, { transcript: "Fix the flaky checkout test" });
+  await open(page, `/${ORG}`);
   await page.getByRole("button", { name: "Talk to AgentForge" }).click();
   const talk = page.getByRole("dialog", { name: "Talk to AgentForge" });
   await expect(talk.getByText("AgentForge (sample)")).toBeVisible({ timeout: 8000 });

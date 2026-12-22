@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORG, mainHeading, navTo, openAccountMenu, openSettings, pickSegment, settingsDialog, signInThroughProvider, watchPage } from "./helpers";
+import { ORG, OWN_ORG, mainHeading, navTo, openAccountMenu, openSettings, pickSegment, settingsDialog, signInThroughProvider, watchPage } from "./helpers";
 
 /**
  * The click-through journeys. Each starts from a fresh tab (fresh sample data) and moves only by
@@ -204,11 +204,14 @@ test("6. preference → reload → persistence → sign out → signed-out entry
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
   // A workspace URL while signed out shows the signed-out entry, which signs back in to that URL.
+  // Since the preview opens as a new account, the workspace preview is your own organization; the
+  // URL is awaited first because the signed-out screen it leaves has the same heading.
   await page.getByRole("link", { name: "Back to the workspace preview" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${OWN_ORG}$`));
   await expect(page.getByRole("heading", { name: /You.re signed out/ })).toBeVisible();
-  await page.getByRole("link", { name: "Sign in" }).first().click();
-  await expect(page).toHaveURL(/\/auth\/sign-in\?return=%2Fnorthwind/);
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/auth/sign-in\\?return=%2F${OWN_ORG}$`));
   await signInThroughProvider(page);
-  await expect(page).toHaveURL(new RegExp(`/${ORG}$`));
-  await expect(mainHeading(page)).toHaveText("What do you want to work on?");
+  await expect(page).toHaveURL(new RegExp(`/${OWN_ORG}$`));
+  await expect(mainHeading(page)).toHaveText("Start with a project");
 });
