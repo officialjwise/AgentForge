@@ -65,7 +65,7 @@ test.describe("dictation", () => {
     await stubVoice(page, { availability: "downloadable", transcript: "Explain the retry policy" });
     await page.goto(`/${ORG}`);
     await page.getByRole("button", { name: "Dictate" }).click();
-    await expect(page.getByText(/needs the browser's English speech pack/)).toBeVisible();
+    await expect(page.locator(".dictation-message").filter({ hasText: /needs the browser's English speech pack/ })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __afRecognitionStarts?: number }).__afRecognitionStarts ?? 0)).toBe(0);
     await page.getByRole("button", { name: "Download speech pack" }).click();
     await expect(page.getByLabel("Describe the task")).toHaveValue("Explain the retry policy");

@@ -32,7 +32,12 @@ test.describe("every settings entry opens the Settings dialog at its section", (
       await expect(dialog).toBeVisible();
       const section = sectionById(parseLocation(e.settings!)!.section!)!;
       await expect(dialog.getByRole("heading", { level: 3, name: section.label, exact: true })).toBeVisible();
-      await expect(dialog.getByRole("link", { name: section.label, exact: true })).toHaveAttribute("aria-current", "page");
+      if ((page.viewportSize()?.width ?? 1440) < 768) {
+        // Phones show one section at a time with a way back to the list (workspace-preview.md, Settings dialog).
+        await expect(dialog.getByRole("button", { name: "Back to all settings" })).toBeVisible();
+      } else {
+        await expect(dialog.getByRole("link", { name: section.label, exact: true })).toHaveAttribute("aria-current", "page");
+      }
       expect(watch.problems).toEqual([]);
       expect(watch.external).toEqual([]);
     });
@@ -186,7 +191,7 @@ test("the sidebar has five primary entries, and More groups the rest", async ({ 
   await expect(section.getByRole("link", { name: "Findings" })).toHaveAttribute("aria-current", "page");
   await section.getByRole("link", { name: "Timeline" }).click();
   await expect(mainHeading(page)).toHaveText("Timeline");
-  await expect(nav.getByRole("button", { name: /More, current section Security & Forensics/ })).toBeVisible();
+  await expect(nav.getByRole("button", { name: /^More\s?, current section Security & Forensics$/ })).toBeVisible();
 });
 
 test("every page entry opens from a collapsed sidebar", async ({ page }) => {

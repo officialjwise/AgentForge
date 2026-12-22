@@ -42,7 +42,8 @@ test("1. signed out → organization → project → repository → new task →
   await expect(page.getByText(/No agent ran/)).toBeVisible();
 
   await page.getByRole("link", { name: "Conversation", exact: true }).click();
-  await expect(page.getByText("Add a unit test that proves the jitter never exceeds the capped delay.")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/${ORG}/conversations/`));
+  await expect(page.getByRole("list", { name: "Messages" }).getByText("Add a unit test that proves the jitter never exceeds the capped delay.")).toBeVisible();
   await expect(page.getByText(/This is a scripted preview/)).toBeVisible();
 
   await navTo(page, "Code Changes");
@@ -101,7 +102,7 @@ test("3. deployment → logs → monitoring, including an environment without me
   await page.getByRole("navigation", { name: "Operations pages" }).getByRole("link", { name: "Monitoring" }).click();
   await expect(page.getByText("Stale").first()).toBeVisible();
   await expect(page.getByText("Unavailable").first()).toBeVisible();
-  await page.getByLabel("Environment").selectOption({ label: "inventory-sync · development" });
+  await page.getByLabel("Environment", { exact: true }).selectOption({ label: "inventory-sync · development" });
   await expect(page.getByRole("heading", { name: "Monitoring unavailable for this environment" })).toBeVisible();
 });
 
@@ -192,8 +193,9 @@ test("6. preference → reload → persistence → sign out → signed-out entry
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
   await expect(settingsDialog(page).getByRole("radio", { name: "Light" })).toBeChecked();
-  const stored = await page.evaluate(() => Object.keys(localStorage));
-  expect(stored).toEqual(["af-web-prefs"]);
+  // Only the two non-sensitive preference keys (DEC-1D-160 (6)): appearance and the sample-data switch.
+  const stored = await page.evaluate(() => Object.keys(localStorage).sort());
+  expect(stored).toEqual(["af-web-prefs", "af-web-preview-sample"]);
   await settingsDialog(page).getByRole("button", { name: "Close settings" }).click();
 
   await openAccountMenu(page);

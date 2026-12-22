@@ -28,7 +28,7 @@ test("draft → Settings → Appearance → close: the draft and the page are in
 
   await expect(page).toHaveURL(new RegExp(`/${ORG}$`));
   await expect(prompt).toHaveValue("Find out why the rounding test fails on Mondays");
-  await expect(page.getByRole("button", { name: /^Warehouse inventory synchronisation and demand forecasting, project$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Warehouse inventory synchronisation and demand forecasting\s?, project$/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Account menu/ })).toBeFocused();
 
   // The draft also survives moving to another page and back.
@@ -44,8 +44,10 @@ test("diff → Settings search “Invoices” → close: same file state and scr
   await firstToggle.click();
   await expect(firstToggle).toHaveAttribute("aria-expanded", "false");
   await page.locator(".diff-file").nth(1).scrollIntoViewIfNeeded();
+  const start = await page.evaluate(() => window.scrollY);
   await page.mouse.wheel(0, 240);
-  await page.waitForFunction(() => window.scrollY > 0);
+  await page.waitForFunction((y) => window.scrollY > y, start);
+  await expect.poll(async () => { const a = await page.evaluate(() => window.scrollY); await page.waitForTimeout(150); return a === (await page.evaluate(() => window.scrollY)); }).toBe(true);
   const before = await page.evaluate(() => window.scrollY);
 
   await openSettings(page);

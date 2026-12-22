@@ -130,7 +130,8 @@ export async function openSettings(page: Page) {
 /** Opens a primary entry directly, or another page through More. */
 export async function navTo(page: Page, label: string) {
   const nav = sidebar(page);
-  const direct = nav.getByRole("link", { name: label, exact: true });
+  // Entry labels are title case ("New Task"); the sidebar writes them in sentence case ("New task").
+  const direct = nav.getByRole("link", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") });
   if (await direct.count()) {
     await direct.click();
   } else {

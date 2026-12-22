@@ -6,6 +6,8 @@ test.describe("roles and denial", () => {
     await page.goto(`/${ORG}?settings=account`);
     const dialog = settingsDialog(page);
     await expect(dialog.getByRole("link", { name: "Usage", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
 
     await chooseRole(page, "Member");
     await page.goto(`/${ORG}?as=member&settings=account`);
@@ -117,6 +119,7 @@ test.describe("keyboard", () => {
 
   test("the palette finds a setting and opens Settings at it", async ({ page }) => {
     await page.goto(`/${ORG}/reviews`);
+    await expect(mainHeading(page)).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByRole("combobox", { name: /Search pages, projects, tasks/ }).fill("invoice");
     await page.keyboard.press("Enter");
@@ -242,7 +245,7 @@ test.describe("forms and states", () => {
     // Permission mode, from the chip inside the card.
     await page.getByRole("button", { name: /, permission mode$/ }).click();
     await page.getByRole("menu", { name: "Permission mode" }).getByRole("menuitem", { name: /^Ask/ }).click();
-    await expect(page.getByRole("button", { name: /^Ask, permission mode$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Ask\s?, permission mode$/ })).toBeVisible();
     // Runs on: only the sample cloud sandbox is offered; the others say they are planned.
     await page.getByRole("button", { name: /, runs on$/ }).click();
     await page.getByRole("menu", { name: "Runs on" }).getByRole("menuitem", { name: /^This computer/ }).click();
@@ -250,7 +253,7 @@ test.describe("forms and states", () => {
     // Model and effort.
     await page.getByRole("button", { name: /, model and effort$/ }).click();
     await page.getByRole("menu", { name: "Model, effort and agent" }).getByRole("menuitem", { name: /^High$/ }).click();
-    await expect(page.getByRole("button", { name: /High, model and effort$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /High\s?, model and effort$/ })).toBeVisible();
     await page.getByRole("button", { name: "Start task" }).click();
     await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks/t-p\\d+$`));
   });
