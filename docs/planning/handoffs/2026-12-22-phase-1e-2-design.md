@@ -174,3 +174,23 @@ Commits: `7d6abb6` (the two ADRs), `12edf6b` (register, traceability, threat mod
 ## 12. Next-session instruction
 
 > Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, the latest handoff and prompts/01e-extended-file-network-telemetry.md completely. Continue 1E-2 from Daniel's decisions on ADR-0031 and ADR-0032 only: record each decision in the ADR and the shared records, revise what he asks for, write no code, load nothing in the lab, report results and stop at the slice boundary.
+
+## 13. After the stop point: the owner's decisions of 2026-12-22
+
+Sections 1 to 12 describe the state when the two ADRs were Proposed. Daniel then decided (DEC-1D-158, recorded in coordination records not yet published):
+
+| Subject | Decision | Where it is recorded on this branch |
+|---|---|---|
+| ADR-0031 and ADR-0032 | Accepted together, within the architectural and privacy design scope of the [owner decision report](2026-12-22-phase-1e-2-owner-decision-report.md). Not authorized: implementation, additional privileges, new kernel hooks, laboratory execution, changes to production security policy, claims of complete filesystem coverage | The Status and "Owner decisions" of each ADR |
+| Commitments in the ADRs that the report did not spell out | Flagged to him and **not yet accepted**: the three rules for the counting table of 1E-3 and the aggregation key (ADR-0031); rule 12, the in-memory table from identity to policy decision (ADR-0032); the calls named as included in both calls tables | "Owner decisions" of each ADR |
+| Limitations 1, 3, 4, 5, 6 and 10 of section 6A | Own register entries, with the recommended severities and targets | DC-SEN-051 to DC-SEN-056 in the register, sections 3.1 and 3.2 |
+| Limitations 2 and 7 | Tracked in existing entries | DC-SEN-005 and DC-SEN-012 |
+| Limitation 8 | Tracked under OD-05 | The coordinating session's decision log, not this branch |
+| Limitation 9 | This handoff, section 6 | No register entry |
+| 1E-1 | Still waits for the 1D-P.3 baseline and the owner's review | Unchanged |
+| 1E-3 | Still conditional on its three prerequisites, and on a separately reviewed implementation plan. The first prerequisite is met | FR-SEN-032 in the traceability matrix; DC-SEN-056 |
+
+The register rows DC-SEN-051 to DC-SEN-056 are written here because this branch publishes them; the coordinating session's register records only the allocation of the identifiers. On `main` the sensor entries end at DC-SEN-045, so the rows follow that entry here, and the coordinating session places DC-SEN-046 to DC-SEN-050 before them when the branches are integrated.
+
+A note on dependencies and test design for a later implementing slice is in [2026-12-22-phase-1e-3-readiness-and-test-design.md](2026-12-22-phase-1e-3-readiness-and-test-design.md). It starts nothing.
+
