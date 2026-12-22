@@ -517,10 +517,11 @@ export interface ApiKey {
 
 export interface UserSession {
   id: string;
-  device: string;
-  client: string;
-  approximateLocation: string;
-  address: string;
+  /** Null when the server can't name the device. */
+  device: string | null;
+  /** Everything signed in through this session: a command line approved in a browser is listed here. */
+  clients: string[];
+  secondFactor: boolean;
   signedInAt: IsoTime;
   lastSeenAt: IsoTime;
   current: boolean;

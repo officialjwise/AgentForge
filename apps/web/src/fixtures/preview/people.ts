@@ -409,23 +409,23 @@ export const profile: Profile = {
 };
 
 export const sessions: UserSession[] = [
+  // No address or location: the server records neither. A command line approved in a browser is
+  // part of that browser's session, so it appears in its row, not as a session of its own.
   {
     id: "sess-current",
     device: "Mac",
-    client: "Chrome (this browser)",
-    approximateLocation: "Sample city A",
-    address: "198.51.100.•••",
+    clients: ["Chrome (this browser)", "Forge CLI (planned)"],
+    secondFactor: true,
     signedInAt: ago(5 * H),
     lastSeenAt: ago(1),
     current: true,
     revoked: false,
   },
   {
-    id: "sess-cli",
+    id: "sess-linux",
     device: "Linux workstation",
-    client: "Forge CLI (planned)",
-    approximateLocation: "Sample city A",
-    address: "198.51.100.•••",
+    clients: ["Firefox"],
+    secondFactor: true,
     signedInAt: ago(3 * D),
     lastSeenAt: ago(9 * H),
     current: false,
@@ -433,10 +433,9 @@ export const sessions: UserSession[] = [
   },
   {
     id: "sess-win",
-    device: "Windows laptop",
-    client: "Edge",
-    approximateLocation: "Sample city B",
-    address: "203.0.113.•••",
+    device: null,
+    clients: ["Edge"],
+    secondFactor: false,
     signedInAt: ago(9 * D),
     lastSeenAt: ago(2 * D),
     current: false,

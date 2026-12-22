@@ -29,6 +29,7 @@ import {
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
 import { useStore } from "@/preview/store";
+import type { UserSession } from "@/preview/types";
 import { Status, Time } from "@/components/workspace/ui";
 import { InlineConfirm } from "../InlineConfirm";
 import {
@@ -394,7 +395,7 @@ export function LoginPanel() {
       <SettingsGroup
         id="sessions"
         title="Sessions"
-        description="Where you are signed in. Addresses are shortened; the full address is kept only in the security audit."
+        description="Where you are signed in. A command line you approved in a browser is part of that browser’s session: signing that browser out signs it out too."
         actions={
           others.length ? (
             <Button size="sm" variant="secondary" onClick={() => setAll(true)}>
@@ -425,11 +426,12 @@ export function LoginPanel() {
                 <Laptop size={18} aria-hidden="true" className="subtle flex-none" />
                 <div className="min-w-0">
                   <span className="sd-row-label">
-                    {s.client} · {s.device}
+                    {sessionClients(s)} · {s.device ?? "Unknown device"}
                   </span>
                   <p className="sd-row-hint">
-                    {s.approximateLocation} · <span className="af-mono">{s.address}</span> · last
-                    seen <Time iso={s.lastSeenAt} now={ctx.data.now} />
+                    Signed in <Time iso={s.signedInAt} now={ctx.data.now} />{" "}
+                    {s.secondFactor ? "with a second factor" : "without a second factor"} · last
+                    active <Time iso={s.lastSeenAt} now={ctx.data.now} />
                   </p>
                 </div>
               </div>
@@ -443,7 +445,7 @@ export function LoginPanel() {
                     Revoke
                     <span className="af-sr-only">
                       {" "}
-                      {s.client} on {s.device}
+                      {sessionClients(s)} on {s.device ?? "an unknown device"}
                     </span>
                   </Button>
                 )}
@@ -482,6 +484,13 @@ export function LoginPanel() {
       </SettingsGroup>
     </>
   );
+}
+
+/** The clients signed in through one session, in words. */
+export function sessionClients(s: Pick<UserSession, "clients">): string {
+  return s.clients.length
+    ? new Intl.ListFormat("en", { type: "conjunction" }).format(s.clients)
+    : "Unknown client";
 }
 
 /* Appearance --------------------------------------------------------------------------------- */
