@@ -1,0 +1,5 @@
+# Separate build outputs (see next.config.ts)
+.next-preview/
+.next-integrated/
+test-results/
+playwright-report/

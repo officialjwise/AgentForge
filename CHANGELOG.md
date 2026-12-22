@@ -55,6 +55,74 @@ Fixed
   shapes against the pinned server, with an unquoted control (PR #19, merge `06e379d`, after 14 of
   14 jobs on its head `4023be0`, run 51059914565).
 
+### Phase 3D: customer web workspace (preview; 2026-12-22)
+
+A design preview of the customer workspace in `apps/web`, on the shared design system in
+`packages/ui`. Every screen runs on synthetic fixtures in the browser tab, behind clearly labelled
+preview states. There is no live backend, sign-in, session, payment or e-mail delivery: nothing
+talks to the control plane, signs anyone in, stores a credential or moves money. ADR-0030 and
+ADR-0039 are Proposed. Phase 3D is not formally accepted; visual acceptance is the owner's.
+
+Added
+
+- The workspace shell: a collapsible sidebar with five primary entries (New task, Search,
+  Projects, Agents, More), a More overlay for the other areas, an organization switcher, the
+  account menu, the Inbox drawer and dark, light and system themes with two densities.
+- Work screens on sample data: projects, tasks and the task composer, agents, repositories, code
+  changes, reviews, tests, environments, findings, investigations, evidence, timeline,
+  deployments, operations, activity and members, each with its empty, loading, error and
+  not-permitted states.
+- A Settings dialog with search, deep links and an unsaved-changes guard, over a typed settings
+  registry; Usage shows zero, unknown, unavailable, unlimited, not configured and not included
+  as different states, and never draws a missing measurement as zero.
+- Sign-in and account journeys drawn against the identity contract (sign-in methods from
+  discovery, sign-up when registration is open, second step, recovery, invitations by link
+  fragment with one state for every unusable link). The sign-in hand-off to a provider is
+  simulated and labelled as such.
+- Voice input for the composer and search, which starts only on an explicit press and never
+  turns the microphone on by itself; the shipped headers do not yet allow the microphone.
+- A command palette (⌘K or Ctrl K) over pages, settings and actions.
+- Two builds: a fixture preview (`build:preview`, port 3201) and an integrated build
+  (`build:integrated`, port 3202) that leaves the preview out; an `isolation` Playwright project
+  checks that no preview text reaches the integrated build.
+- `apps/web/docs/3d4-route-action-ledger.md`: what each screen will need from the server in 3D-4.
+
+Verification at `51f9dc8` (the merge of `main` in `3f79bb8`, then the Prettier formatting of the
+3D files and the build-folder ignore entry; local macOS, Chromium only):
+
+- apps/web: lint, typecheck, 181 unit tests, the preview and integrated builds, 374 Playwright
+  tests on the desktop and mobile projects with one worker (370 passed, 4 skipped as not applying
+  to that viewport, 0 failed) and 3 isolation tests, all exit 0.
+- packages/ui: typecheck and 81 unit tests, exit 0. apps/website: lint, typecheck, 45 unit tests
+  and its build, exit 0, before the formatting commit; its 273 Playwright tests last ran on the
+  branch before the merge. Neither the merge nor the formatting changed a file the website uses
+  (it imports only the `packages/ui` tokens).
+- `pnpm format:check` with the apps/web build folders present, exit 0.
+- A manual keyboard walk of the shell, the command palette, the Settings dialog and sign-in, a
+  200% zoom check and a reduced-motion check.
+- Hosted CI runs lint, typecheck and unit tests for apps/web and packages/ui through `pnpm -r`. It
+  does not run the apps/web builds, its Playwright projects or the isolation project; those run
+  locally only.
+
+Outstanding: 3D-4, the integration with the live control plane and identity, is separately
+assigned and has not started in this change.
+
+Known limitations
+
+- The Content-Security-Policy keeps `'unsafe-inline'` in `script-src`; nonces come with 3D-4 or
+  the shared web foundation.
+- `Permissions-Policy` sends `microphone=()`, so voice input cannot reach the microphone in these
+  builds; it needs `microphone=(self)` before voice ships.
+- The integrated build's server source maps (not served; `.map` requests return 404) still contain
+  the fixture label's default text; client bundles contain none.
+- The command palette lets Tab pass once to the browser at the end of its cycle, while the
+  Settings dialog wraps.
+- After the command palette has been used, closing Settings with Escape sometimes returns focus to
+  the task composer instead of the account menu (1 of 4 keyboard walks at `51f9dc8`). The automated
+  focus-return tests pass; the fix is a follow-up.
+- The accessibility walk is keyboard in Chromium plus visual inspection. No screen reader,
+  forced colours, Firefox, WebKit, touch or speech input was tested.
+
 ### Phase 1D: ForgeSensor transport, spool and delivery (in progress; PR #17)
 
 *Update, 2026-12-22.* PR #17 was squash-merged as `ca951cc` on 2026-12-20, after 13 of 13 CI jobs
