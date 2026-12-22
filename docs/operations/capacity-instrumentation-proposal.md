@@ -1,8 +1,10 @@
 # ForgeSensor capacity evaluation: per-stage instrumentation proposal
 
+Records cited: decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 | Field | Value |
 | --- | --- |
-| Status | **Proposal**, for Daniel's review with the 1D-P.0 approval |
+| Status | **Proposal**, for Daniel's review with the 1D-P.0 approval. Implementation started under DEC-1D-149 (acceptance remains Daniel's): I-4 in `ffc8c43`; I-1 and I-2 as `tests/lab/capacity-health.jq` in `f1eac65` (portable tests 34 of 34 on the Mac; not yet wired into `run-file-net.sh`, not yet run on lab data); I-3 not started |
 | Slice | 1D-P.0 deliverable; implemented in 1D-P.2 |
 | Covers | Capacity methodology A-6 (per-stage throughput), P-b (queue high-water mark per step), P-c (delivery latency, DC-SEN-031), P-d (commit-state counters, P-3) |
 | Base | `feat/1d-p-0` at `106aeb9` |
