@@ -1,0 +1,65 @@
+# Captured 2026-12-21 on the Mac (dev build) at 06ca9fa plus one new test, before the fix (finding R9).
+# Command: build/dev/native/evidence-integrity/evidence_integrity_tests --gtest_filter=ManifestChain.AMissingTailOfTheLinkedEpochIsAbsentDataNotAMismatch --gtest_color=no; exit status 1.
+Running main() from <vcpkg>/buildtrees/gtest/src/v1.18.0-e6987f02b9.clean/googletest/src/gtest_main.cc
+Note: Google Test filter = ManifestChain.AMissingTailOfTheLinkedEpochIsAbsentDataNotAMismatch
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ManifestChain
+[ RUN      ] ManifestChain.AMissingTailOfTheLinkedEpochIsAbsentDataNotAMismatch
+native/evidence-integrity/tests/unit/evidence_objects_test.cpp:399: Failure
+Value of: has_item(items, Status::failed, ReasonCode::epoch_link_mismatch)
+  Actual: true
+Expected: false
+manifest:sha256:ed83ac89919fe93fd9986a1abbe7a1034f3c9ce3b36ac19d8563c67af6adefb5 manifest_chain verified link_verified first manifest of the epoch
+manifest:sha256:60d3e10767f86e853f4c37b4fe5b11cbcafe51bcf055660d16490d4ea2456eec manifest_chain verified link_verified 
+manifest:sha256:42ad5380ad6410ea4cc558b5fc7c828a28b206078abc2c22dd4e0f1ff91f0e2f manifest_chain verified link_verified first manifest of the epoch
+manifest:sha256:ed83ac89919fe93fd9986a1abbe7a1034f3c9ce3b36ac19d8563c67af6adefb5 epoch_link verified first_epoch_declared 
+manifest:sha256:42ad5380ad6410ea4cc558b5fc7c828a28b206078abc2c22dd4e0f1ff91f0e2f epoch_link failed epoch_link_mismatch previous_epoch differs from that epoch's last manifest
+
+
+native/evidence-integrity/tests/unit/evidence_objects_test.cpp:401: Failure
+Value of: has_item(items, Status::unverifiable, ReasonCode::sequence_gap_undeclared)
+  Actual: false
+Expected: true
+manifest:sha256:ed83ac89919fe93fd9986a1abbe7a1034f3c9ce3b36ac19d8563c67af6adefb5 manifest_chain verified link_verified first manifest of the epoch
+manifest:sha256:60d3e10767f86e853f4c37b4fe5b11cbcafe51bcf055660d16490d4ea2456eec manifest_chain verified link_verified 
+manifest:sha256:42ad5380ad6410ea4cc558b5fc7c828a28b206078abc2c22dd4e0f1ff91f0e2f manifest_chain verified link_verified first manifest of the epoch
+manifest:sha256:ed83ac89919fe93fd9986a1abbe7a1034f3c9ce3b36ac19d8563c67af6adefb5 epoch_link verified first_epoch_declared 
+manifest:sha256:42ad5380ad6410ea4cc558b5fc7c828a28b206078abc2c22dd4e0f1ff91f0e2f epoch_link failed epoch_link_mismatch previous_epoch differs from that epoch's last manifest
+
+
+native/evidence-integrity/tests/unit/evidence_objects_test.cpp:403: Failure
+Expected equality of these values:
+  decide_verdict(items, true)
+    Which is: 1-byte object <01>
+  Verdict::incomplete
+    Which is: 1-byte object <02>
+
+native/evidence-integrity/tests/unit/evidence_objects_test.cpp:408: Failure
+Value of: has_item(declared_items, Status::warning, ReasonCode::sequence_gap_declared)
+  Actual: false
+Expected: true
+manifest:sha256:ed83ac89919fe93fd9986a1abbe7a1034f3c9ce3b36ac19d8563c67af6adefb5 manifest_chain verified link_verified first manifest of the epoch
+manifest:sha256:60d3e10767f86e853f4c37b4fe5b11cbcafe51bcf055660d16490d4ea2456eec manifest_chain verified link_verified 
+manifest:sha256:42ad5380ad6410ea4cc558b5fc7c828a28b206078abc2c22dd4e0f1ff91f0e2f manifest_chain verified link_verified first manifest of the epoch
+manifest:sha256:ed83ac89919fe93fd9986a1abbe7a1034f3c9ce3b36ac19d8563c67af6adefb5 epoch_link verified first_epoch_declared 
+manifest:sha256:42ad5380ad6410ea4cc558b5fc7c828a28b206078abc2c22dd4e0f1ff91f0e2f epoch_link failed epoch_link_mismatch previous_epoch differs from that epoch's last manifest
+
+
+native/evidence-integrity/tests/unit/evidence_objects_test.cpp:410: Failure
+Expected equality of these values:
+  decide_verdict(declared_items, true)
+    Which is: 1-byte object <01>
+  Verdict::incomplete
+    Which is: 1-byte object <02>
+
+[  FAILED  ] ManifestChain.AMissingTailOfTheLinkedEpochIsAbsentDataNotAMismatch
+[----------] 1 test from ManifestChain
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran.
+[  PASSED  ] 0 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] ManifestChain.AMissingTailOfTheLinkedEpochIsAbsentDataNotAMismatch
+
+ 1 FAILED TEST

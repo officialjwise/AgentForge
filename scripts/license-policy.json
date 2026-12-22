@@ -15,6 +15,16 @@
   ],
   "exceptions": [
     {
+      "packages": ["tweetnacl"],
+      "versions": ["1.0.3"],
+      "license": "Unlicense",
+      "use": "Unmodified transitive dependency of the private API gateway through @nats-io/nkeys. Limited to 1.0.3, checked by the gateway lint script.",
+      "status": "approved",
+      "approved_by": "Daniel Amoako Kodua (product owner)",
+      "approved_on": "2026-12-21",
+      "reference": "ADR-0009 section 2 and the 2026-12-21 Phase 3A owner approval"
+    },
+    {
       "packages": ["axe-core", "@axe-core/playwright"],
       "license": "MPL-2.0",
       "use": "Accessibility checks in the website's end-to-end tests. Used unmodified during testing; not distributed.",

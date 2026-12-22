@@ -1,0 +1,6 @@
+{
+  "description": "-(2^53)",
+  "expected_error": "json_number_out_of_range",
+  "input_base64url": "Wy05MDA3MTk5MjU0NzQwOTkyXQ",
+  "vector_version": "1"
+}

@@ -148,6 +148,7 @@ shipped. Details and checksums are in `apps/explainer/README.md`.
 | numpy, scipy, soundfile | 2.5.5, 1.18.1, 0.14.0 | BSD-3-Clause | Original procedural score and mix |
 | ffmpeg, cwebp | 7.1.1, libwebp | GPL (build with libx264), BSD-3-Clause | Local encoding only, not distributed |
 | ws (security override) | 8.23.1 | MIT | Replaces ws 8.21.0 pinned by @remotion/renderer (GHSA-37g9-w4hg-h9qr) |
+| semver (security override) | 7.8.6 | ISC | Replaces semver 7.5.3 pinned by @remotion/cli, @remotion/studio and @remotion/studio-server (GHSA-rfgr-cjwv-66j6); its lru-cache 6.0.0 and yallist 4.0.0 dependencies leave the tree |
 | mediabunny, @mediabunny/aac-encoder, flac-encoder, mp3-encoder; memfs, fs-monkey; argparse | 1.66.0; 3.4.3, 1.0.3; 2.0.1 | MPL-2.0; Unlicense; Python-2.0 | Transitive packages of the Remotion Studio and media packages, used unmodified while rendering; not distributed. Owner-approved exceptions in `scripts/license-policy.json` (DEC-WEB-01) |
 
 The music is original work synthesised for the film; no samples, loops or presets were used. The
@@ -167,3 +168,9 @@ recorded in `docs/design/reference-study.md`.
 
 The AgentForge name, wordmark, mark and app icon in `packages/ui/src/brand/` are original,
 provisional assets created for this project. Final brand approval rests with the owner.
+
+## Private API gateway and generated client (Phase 3A)
+
+See the [direct dependency inventory and versions](docs/api/phase-3a.md#direct-dependency-notices). Preserve upstream licenses and applicable NOTICE files with any future build artifact. This change authorizes no distribution.
+
+On 2026-12-21 Daniel approved one exception under ADR-0009 §2 for **tweetnacl 1.0.3** (TweetNaCl-js contributors, [Unlicense text as installed](services/api-gateway/notices/tweetnacl-1.0.3.LICENSE)). It is used unmodified, only as a transitive dependency of the official NATS JavaScript clients through @nats-io/nkeys in the private API gateway. A change to the version, license, code or scope requires fresh review. The blanket license allowlist is unchanged. The gateway lint guard checks the resolved dependency paths, version, license and file hashes in addition to the repository license inventory.

@@ -1,0 +1,6 @@
+{
+  "description": "UTF-8 encoding of U+D800",
+  "expected_error": "json_invalid_utf8",
+  "input_base64url": "WyLtoIAiXQ",
+  "vector_version": "1"
+}

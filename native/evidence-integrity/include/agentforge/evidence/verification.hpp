@@ -1,0 +1,208 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "agentforge/evidence/json.hpp"
+#include "agentforge/evidence/result.hpp"
+
+namespace agentforge::evidence {
+
+/// Outcome of one check. `warning` is a verified result with a caveat the reader must see;
+/// `unverifiable` means the inputs cannot establish the property either way.
+enum class VerificationStatus : std::uint8_t { verified, warning, unverifiable, failed };
+
+inline constexpr std::array<std::string_view, 4> kVerificationStatusNames{"verified", "warning",
+                                                                          "unverifiable", "failed"};
+
+/// Stable reason codes (verification report v1). Spelling is the contract; append only.
+enum class ReasonCode : std::uint8_t {
+  // Verified.
+  signature_valid,
+  key_retired_within_grace,
+  key_retired_proven_before,
+  key_expired_proven_before,
+  hash_matches,
+  root_matches,
+  fields_match,
+  inclusion_valid,
+  link_verified,
+  first_record_of_epoch,
+  first_epoch_declared,
+  epoch_link_verified,
+  checkpoint_consistent,
+  anchor_matches,
+  // Signatures and keys.
+  algorithm_not_allowed,
+  algorithm_mismatch,
+  key_untrusted,
+  key_purpose_mismatch,
+  test_key_rejected,
+  signature_malformed,
+  signature_invalid,
+  key_not_yet_valid,
+  key_expired,
+  key_retired,
+  key_revoked,
+  key_revoked_later,
+  key_validity_unproven,
+  // Content, batches and proofs.
+  malformed,
+  hash_mismatch,
+  root_mismatch,
+  field_mismatch,
+  inclusion_invalid,
+  // Chains (record and manifest chains share these).
+  chain_break,
+  sequence_gap_declared,
+  sequence_gap_undeclared,
+  duplicate,
+  equivocation,
+  epoch_link_missing,
+  epoch_link_mismatch,
+  ordering_inconsistent,
+  // Checkpoints and anchors.
+  checkpoint_inconsistent,
+  anchor_mismatch,
+  anchor_not_independent,
+  // Stream ends (appended 2026-12-21; ADR-0026 section 5).
+  stream_end_verified,
+  stream_end_mismatch,
+  record_after_stream_end,
+  stream_end_unclean,
+  stream_end_unknown,
+  stream_end_not_reported,
+};
+
+inline constexpr std::array<std::string_view, 49> kReasonCodeNames{
+    "signature_valid",
+    "key_retired_within_grace",
+    "key_retired_proven_before",
+    "key_expired_proven_before",
+    "hash_matches",
+    "root_matches",
+    "fields_match",
+    "inclusion_valid",
+    "link_verified",
+    "first_record_of_epoch",
+    "first_epoch_declared",
+    "epoch_link_verified",
+    "checkpoint_consistent",
+    "anchor_matches",
+    "algorithm_not_allowed",
+    "algorithm_mismatch",
+    "key_untrusted",
+    "key_purpose_mismatch",
+    "test_key_rejected",
+    "signature_malformed",
+    "signature_invalid",
+    "key_not_yet_valid",
+    "key_expired",
+    "key_retired",
+    "key_revoked",
+    "key_revoked_later",
+    "key_validity_unproven",
+    "malformed",
+    "hash_mismatch",
+    "root_mismatch",
+    "field_mismatch",
+    "inclusion_invalid",
+    "chain_break",
+    "sequence_gap_declared",
+    "sequence_gap_undeclared",
+    "duplicate",
+    "equivocation",
+    "epoch_link_missing",
+    "epoch_link_mismatch",
+    "ordering_inconsistent",
+    "checkpoint_inconsistent",
+    "anchor_mismatch",
+    "anchor_not_independent",
+    "stream_end_verified",
+    "stream_end_mismatch",
+    "record_after_stream_end",
+    "stream_end_unclean",
+    "stream_end_unknown",
+    "stream_end_not_reported",
+};
+
+[[nodiscard]] std::string_view to_string(VerificationStatus status) noexcept;
+[[nodiscard]] std::string_view to_string(ReasonCode reason) noexcept;
+
+/// One check of one subject. `subject` names what was checked ("manifest:<hash>",
+/// "record:<source_id>/<epoch>/<sequence>", "key:<key_id>", ...); `check` names the property
+/// ("signature", "merkle_root", "record_chain", ...); `detail` is bounded and redacted.
+struct VerificationItem {
+  std::string subject;
+  std::string check;
+  VerificationStatus status = VerificationStatus::failed;
+  ReasonCode reason = ReasonCode::malformed;
+  std::string detail;
+
+  friend bool operator==(const VerificationItem&, const VerificationItem&) = default;
+};
+
+enum class Verdict : std::uint8_t { pass, fail, incomplete };
+[[nodiscard]] std::string_view to_string(Verdict verdict) noexcept;
+
+/// Verdict rules (verification report v1): `fail` when any item failed; otherwise `incomplete`
+/// when any item is unverifiable, when any item reports a sequence gap (declared or undeclared)
+/// or an unclean stream end (allowing warnings never turns absent or possibly absent records into
+/// a pass), when other warnings are present and not explicitly allowed, or when there are no items
+/// at all; otherwise `pass`. A failed item is never outweighed: no rule turns `fail` into
+/// `incomplete`.
+[[nodiscard]] Verdict decide_verdict(const std::vector<VerificationItem>& items,
+                                     bool allow_warnings) noexcept;
+
+/// The verdict of one verification scope (chain.hpp, verify_streams) and its item counts per
+/// status, in the order of VerificationStatus.
+struct ScopeVerdict {
+  std::string scope;
+  Verdict verdict = Verdict::incomplete;
+  std::array<std::int64_t, 4> counts{};
+
+  friend bool operator==(const ScopeVerdict&, const ScopeVerdict&) = default;
+};
+
+/// What the report records about the policy and inputs that produced it (never run time).
+struct ReportContext {
+  std::string policy_version;
+  bool allow_test_keys = false;
+  std::string unknown_key_outcome;  // "failed" or "unverifiable"
+  bool allow_non_independent_anchors = false;
+  bool allow_warnings = false;
+  std::string mode;                                  // "submission" or "historical"
+  std::optional<std::string> verification_time_utc;  // a trust input, not the run time
+};
+
+/// A verification report: items in a deterministic order (by subject, check, status, reason,
+/// detail), status counts and the verdict. Its canonical JSON is byte-identical for identical
+/// inputs on every platform (NFR-FOR-001); run metadata (wall-clock run time, host) belongs in a
+/// separate file.
+struct VerificationReport {
+  ReportContext context;
+  std::vector<VerificationItem> items;
+  Verdict verdict = Verdict::incomplete;
+  /// Per-scope verdicts, sorted by scope name; absent when the verification was not scoped (the
+  /// report then has no `scopes` member).
+  std::optional<std::vector<ScopeVerdict>> scopes;
+};
+
+[[nodiscard]] VerificationReport make_report(ReportContext context,
+                                             std::vector<VerificationItem> items);
+/// The same, with the scope verdicts of a scoped verification. The scopes must have been decided
+/// under the context's allow_warnings.
+[[nodiscard]] VerificationReport make_report(ReportContext context,
+                                             std::vector<VerificationItem> items,
+                                             std::vector<ScopeVerdict> scopes);
+[[nodiscard]] JsonValue report_to_json(const VerificationReport& report);
+/// canonicalize_unbounded(report_to_json(report)): a report is an output, not a signed evidence
+/// object, and may exceed the profile's 1 MiB document size when it has many items.
+[[nodiscard]] Result<std::string> canonical_report(const VerificationReport& report);
+
+}  // namespace agentforge::evidence

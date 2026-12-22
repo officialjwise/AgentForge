@@ -1,0 +1,5 @@
+# Golden vectors are byte-exact and generated (evidence_vectors --write). Editors must not add a
+# final newline or trim trailing whitespace: either would change the bytes the hashes cover.
+[*]
+insert_final_newline = false
+trim_trailing_whitespace = false

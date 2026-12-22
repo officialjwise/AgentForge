@@ -1,0 +1,6 @@
+{
+  "description": "1.0 is not an integer in this profile",
+  "expected_error": "json_number_fraction",
+  "input_base64url": "WzEuMF0",
+  "vector_version": "1"
+}

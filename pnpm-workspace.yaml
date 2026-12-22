@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "services/*"
 
 # Only allow install scripts for packages that genuinely need them.
 onlyBuiltDependencies:
@@ -9,5 +10,10 @@ onlyBuiltDependencies:
 
 # Security override: @remotion/renderer 4.0.548 pins ws 8.21.0, affected by GHSA-37g9-w4hg-h9qr
 # (high). 8.23.1 is the patched release on the same major line. Remove once Remotion updates.
+# Security override: @remotion/cli, @remotion/studio and @remotion/studio-server 4.0.548 pin
+# semver 7.5.3, affected by GHSA-rfgr-cjwv-66j6 (moderate). 7.8.6 is the patched release on the
+# same major line. Remove once Remotion updates. Tracked as DC-WEB-003, recorded in coordination
+# records not yet published.
 overrides:
   "ws@>=8.0.0 <8.23.0": 8.23.1
+  "semver@>=7.0.0 <7.8.6": 7.8.6

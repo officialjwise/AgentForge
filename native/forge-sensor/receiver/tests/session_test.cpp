@@ -2,10 +2,12 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -16,6 +18,8 @@
 #include "agentforge/sensor/clock.hpp"
 #include "agentforge/sensor/receiver/batch_store.hpp"
 #include "agentforge/sensor/receiver/enrollment.hpp"
+#include "agentforge/sensor/result.hpp"
+#include "agentforge/sensor/transport/connection.hpp"
 #include "agentforge/sensor/transport/testing/memory_connection.hpp"
 #include "memory_file_system.hpp"
 #include "receiver_test_support.hpp"
@@ -64,11 +68,47 @@ bool eventually(const Condition& condition) {
   return true;
 }
 
-// One session over an in-memory connection, with a fake clock and an in-memory store.
+// Forwards to another connection. After its first successful write it advances the fake clock,
+// as a peer does that acts on a frame before the writing thread runs again.
+class AdvanceAfterFirstWrite final : public transport::Connection {
+ public:
+  AdvanceAfterFirstWrite(std::unique_ptr<transport::Connection> inner, FakeClock& clock,
+                         std::chrono::milliseconds advance)
+      : inner_(std::move(inner)), clock_(clock), advance_(advance) {}
+
+  Result<std::size_t, transport::ConnectionError> read_some(
+      std::span<std::uint8_t> out, std::chrono::milliseconds timeout) override {
+    return inner_->read_some(out, timeout);
+  }
+  Result<void, transport::ConnectionError> write_all(std::span<const std::uint8_t> bytes,
+                                                     std::chrono::milliseconds timeout) override {
+    auto written = inner_->write_all(bytes, timeout);
+    if (written && !advanced_) {
+      advanced_ = true;
+      clock_.advance(static_cast<std::uint64_t>(advance_.count()) * kNanosecondsPerMillisecond);
+    }
+    return written;
+  }
+  void close() noexcept override { inner_->close(); }
+  [[nodiscard]] const std::string& peer_identity() const noexcept override {
+    return inner_->peer_identity();
+  }
+
+ private:
+  std::unique_ptr<transport::Connection> inner_;
+  FakeClock& clock_;
+  std::chrono::milliseconds advance_;
+  bool advanced_ = false;
+};
+
+// One session over an in-memory connection, with a fake clock and an in-memory store. With
+// `advance_after_first_write` above zero, the clock moves by that much right after the session's
+// first write (its HELLO_ACK).
 class SessionHarness {
  public:
   explicit SessionHarness(SessionSettings settings = fast_settings(), TestHooks hooks = {},
-                          const std::string& identity = "collector-1")
+                          const std::string& identity = "collector-1",
+                          std::chrono::milliseconds advance_after_first_write = 0ms)
       : clock(test_boot_id(), 1'000'000'000, std::nullopt) {
     StoreOptions options;
     options.directory = "/state";
@@ -80,6 +120,10 @@ class SessionHarness {
     auto pair = transport::testing::make_memory_connection_pair(identity);
     client = std::make_unique<TestClient>(std::move(pair.client));
     server = std::move(pair.server);
+    if (advance_after_first_write > 0ms) {
+      server = std::make_unique<AdvanceAfterFirstWrite>(std::move(server), clock,
+                                                        advance_after_first_write);
+    }
     thread = std::thread([this] {
       end = Session(*server, *context).run();
       finished.store(true);
@@ -425,6 +469,20 @@ TEST(Session, SendsHeartbeatsWhileIdleAndTimesOutASilentCollector) {
   expect_error_and_close(harness, ProtocolErrorCode::heartbeat_timeout);
   EXPECT_EQ(harness.context->counters().heartbeat_timeouts.load(), 1U);
   EXPECT_EQ(harness.context->counters().heartbeats_sent.load(), 2U);
+}
+
+// Regression for a race seen once under ASan in hosted CI: the session took its send time after
+// the write, so a peer that advanced the clock as soon as it read HELLO_ACK pushed the first
+// heartbeat back by one interval. Here the clock moves one interval inside the write, every time.
+TEST(Session, TheSendTimeIsTakenBeforeTheFrameIsWritten) {
+  SessionSettings settings = fast_settings();
+  settings.limits.heartbeat_interval_ms = 1000;
+  SessionHarness harness(settings, {}, "collector-1", 1000ms);
+  ASSERT_TRUE(harness.client->hello(test_stream()).has_value());
+  // One interval has passed since HELLO_ACK was sent, so the heartbeat is due without any
+  // further advance of the clock.
+  EXPECT_TRUE(as<transport::HeartbeatV1>(harness.client->receive(2000ms)).has_value());
+  EXPECT_EQ(harness.context->counters().heartbeats_sent.load(), 1U);
 }
 
 TEST(Session, AConnectionWithoutHelloIsClosedAfterTheHelloTimeout) {

@@ -1,0 +1,11 @@
+{
+  "description": "a string of 65,537 bytes (the limit is 65,536)",
+  "expected_error": "json_string_too_long",
+  "input_repeat": {
+    "count": 65537,
+    "prefix": "\"",
+    "suffix": "\"",
+    "unit": "a"
+  },
+  "vector_version": "1"
+}

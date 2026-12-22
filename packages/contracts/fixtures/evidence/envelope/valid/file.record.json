@@ -1,0 +1,70 @@
+{
+  "event": {
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "cgroup_id": "4242",
+    "collector_id": "synthetic-collector-0001",
+    "config_version": "test-config-1",
+    "dirfd": {
+      "fd": null,
+      "kind": "cwd"
+    },
+    "errno": null,
+    "flags": {
+      "abi": "linux_arm",
+      "names": [
+        "O_WRONLY",
+        "O_CREAT",
+        "O_TRUNC"
+      ],
+      "raw": "577"
+    },
+    "mode": 420,
+    "monotonic_ns": "1100000000",
+    "new_dirfd": null,
+    "new_path": null,
+    "new_path_redaction": null,
+    "new_path_truncated": null,
+    "observed_time_utc": "2026-01-01T00:00:01.100000000Z",
+    "operation": "open",
+    "path": "/srv/synthetic/work/alpha.txt",
+    "path_redaction": "verbatim",
+    "path_resolution": "unresolved_requested",
+    "path_truncated": false,
+    "process": {
+      "comm": "syn-shell",
+      "pid": 4100,
+      "start_time_ns": "1000000000",
+      "uid": 1000
+    },
+    "redaction_policy_version": "synthetic-policy-1",
+    "result": "ok",
+    "schema": "agentforge.sensor.file_event",
+    "schema_version": "1.1",
+    "sequence": "1",
+    "source_kind": "synthetic_fixture",
+    "stream_epoch": "1",
+    "synthetic_workload_id": "wl-synthetic-0001",
+    "tid": 4101,
+    "time_uncertainty_ns": null,
+    "workload": {
+      "attribution_method": "configured_cgroup",
+      "confidence": "high",
+      "container_id": null,
+      "id": "wl-synthetic-0001",
+      "resolution_method": "static_cgroup_map",
+      "run_id": null,
+      "workload_class": "synthetic_test",
+      "workspace_id": null
+    }
+  },
+  "event_type": "sensor.file",
+  "ordering": {
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "source_id": "synthetic-collector-0001",
+    "source_sequence": "1",
+    "stream_epoch": "1"
+  },
+  "predecessor_hash": null,
+  "record_version": "1",
+  "salt": "a9f81a194f324b2c43047565cb057c93"
+}

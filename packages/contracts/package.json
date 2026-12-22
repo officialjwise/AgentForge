@@ -7,6 +7,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./schemas/evidence/anchor-receipt.v1.schema.json": "./schemas/evidence/anchor-receipt.v1.schema.json",
+    "./schemas/evidence/batch-manifest.v1.schema.json": "./schemas/evidence/batch-manifest.v1.schema.json",
+    "./schemas/evidence/checkpoint.v1.schema.json": "./schemas/evidence/checkpoint.v1.schema.json",
+    "./schemas/evidence/envelope.v1.schema.json": "./schemas/evidence/envelope.v1.schema.json",
+    "./schemas/evidence/inclusion-proof.v1.schema.json": "./schemas/evidence/inclusion-proof.v1.schema.json",
+    "./schemas/evidence/key-record.v1.schema.json": "./schemas/evidence/key-record.v1.schema.json",
+    "./schemas/evidence/source-record.v1.schema.json": "./schemas/evidence/source-record.v1.schema.json",
+    "./schemas/evidence/verification-report.v1.schema.json": "./schemas/evidence/verification-report.v1.schema.json",
+    "./schemas/evidence/event-types.json": "./schemas/evidence/event-types.json",
     "./schemas/sensor/capability-report.v1.schema.json": "./schemas/sensor/capability-report.v1.schema.json",
     "./schemas/sensor/file-event.v1.schema.json": "./schemas/sensor/file-event.v1.schema.json",
     "./schemas/sensor/health.v1.schema.json": "./schemas/sensor/health.v1.schema.json",
@@ -18,7 +27,10 @@
     "./schemas/transport/error.v1.schema.json": "./schemas/transport/error.v1.schema.json",
     "./schemas/transport/heartbeat.v1.schema.json": "./schemas/transport/heartbeat.v1.schema.json",
     "./schemas/transport/hello-ack.v1.schema.json": "./schemas/transport/hello-ack.v1.schema.json",
-    "./schemas/transport/hello.v1.schema.json": "./schemas/transport/hello.v1.schema.json"
+    "./schemas/transport/hello.v1.schema.json": "./schemas/transport/hello.v1.schema.json",
+    "./errors/*": "./errors/*",
+    "./events/*": "./events/*",
+    "./settings/v1": "./settings/v1.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

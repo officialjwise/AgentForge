@@ -1,0 +1,69 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import type { Pool, PoolClient } from "pg";
+import { pool, transaction } from "./transaction";
+import { configuration } from "../config/config";
+const files = readdirSync("migrations")
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .map((name, i) => {
+    if (
+      !/^\d{4}_[a-z0-9_]+\.sql$/.test(name) ||
+      !name.startsWith(String(i + 1).padStart(4, "0") + "_")
+    )
+      throw Error("Migration numbering");
+    const sql = readFileSync("migrations/" + name, "utf8");
+    return { name, sql, digest: createHash("sha256").update(sql).digest("hex") };
+  });
+async function history(db: Pool | PoolClient) {
+  const { rows } = await db.query<{ name: string; digest: string }>(
+    "SELECT name,digest FROM control.migrations ORDER BY name",
+  );
+  if (rows.some((r, i) => files[i]?.name !== r.name || files[i]?.digest !== r.digest))
+    throw Error("Incompatible migration history");
+  return rows.length;
+}
+export async function current(db: Pool) {
+  return files.length > 0 && (await history(db)) === files.length;
+}
+export async function migrate(db: Pool) {
+  await transaction(db, async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock(hashtext('agentforge.control.migrate'))");
+    await tx.query(
+      "CREATE SCHEMA IF NOT EXISTS control; CREATE TABLE IF NOT EXISTS control.migrations(name text PRIMARY KEY,digest text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())",
+    );
+    for (const f of files.slice(await history(tx))) {
+      await tx.query(f.sql);
+      await tx.query("INSERT INTO control.migrations(name,digest) VALUES($1,$2)", [
+        f.name,
+        f.digest,
+      ]);
+    }
+  });
+}
+async function run() {
+  const config = configuration(process.env, "owner");
+  const db = pool(config);
+  try {
+    const cmd = process.argv[2];
+    if (cmd === "reset") {
+      if (
+        config.stage !== "test" ||
+        config.db.host !== "127.0.0.1" ||
+        process.env.CONFIRM_RESET !== "disposable-agentforge"
+      )
+        throw Error("Reset refused");
+      await db.query("DROP SCHEMA control CASCADE");
+    }
+    if (cmd === "up" || cmd === "reset") await migrate(db);
+    if (!(await current(db))) throw Error("Migrations pending");
+    console.log("Migration history clean", files.length);
+  } finally {
+    await db.end();
+  }
+}
+if (require.main === module)
+  void run().catch(() => {
+    console.error("Migration failed or pending. Check local roles, reset guard and history.");
+    process.exitCode = 1;
+  });

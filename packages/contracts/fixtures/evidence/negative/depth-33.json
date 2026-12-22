@@ -1,0 +1,6 @@
+{
+  "description": "33 nested arrays (the limit is 32)",
+  "expected_error": "json_depth_exceeded",
+  "input_base64url": "W1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1d",
+  "vector_version": "1"
+}
