@@ -27,7 +27,7 @@ Inputs:
 | Unavailable services | Every page draws `?state=error` with the code and correlation ID and never stale data; sign-in methods show "can't be loaded" and Try again | registry, `src/lib/auth-providers.ts` |
 | Invitations | Fragment links (`#token=`), read once, removed from the URL, memory only, `Referrer-Policy: no-referrer`; one state for the four unusable cases | `src/lib/invitation-link.ts`, `src/components/screens/auth.tsx`, three test files |
 | Sign-in methods | Discovery model; GitHub, Google, email (at the identity provider), company SSO, each independent | `src/lib/auth-providers.ts`, `tests/unit/auth-providers.test.tsx`, `e2e/auth.spec.ts` |
-| Shipping build | No preview route, fixture, simulated sign-in, role or sample switch; no secret pattern (bundle scan, 0 hits at `dba3e7b`) | `e2e/isolation.spec.ts`, private scan script |
+| Shipping build | No preview route, fixture, simulated sign-in, role or sample switch; no secret pattern (bundle scan, 0 hits on the code published as `98b2965`) | `e2e/isolation.spec.ts`, private scan script |
 | Environment | `.env.example`, placeholders only; no secret belongs in apps/web | `apps/web/.env.example` |
 
 ## 2. Order of work once authorized
