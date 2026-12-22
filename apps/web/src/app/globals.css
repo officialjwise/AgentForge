@@ -3718,26 +3718,27 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   gap: var(--af-space-2);
   margin-top: var(--af-space-4);
 }
-/* Where search lands: a brief highlight of the row or group it found. */
+/*
+ * Where search lands: a brief highlight of the row or group it found. It is a ring and a halo
+ * around the target, never a fill: a tinted background behind accent badges and avatars dropped
+ * their text to 3.95:1 while it lasted (WCAG 1.4.3).
+ */
 .sd-flash {
   animation: sd-flash 1.6s var(--af-ease-out);
 }
 @keyframes sd-flash {
   0%,
   35% {
-    background: var(--af-color-accent-soft);
-    box-shadow: 0 0 0 0.375rem var(--af-color-accent-soft);
+    box-shadow: 0 0 0 1px var(--af-color-accent-line), 0 0 0 0.375rem var(--af-color-accent-soft);
   }
   100% {
-    background: transparent;
-    box-shadow: 0 0 0 0.375rem transparent;
+    box-shadow: 0 0 0 1px transparent, 0 0 0 0.375rem transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .sd-flash {
     animation: none;
-    background: var(--af-color-accent-soft);
-    box-shadow: 0 0 0 0.375rem var(--af-color-accent-soft);
+    box-shadow: 0 0 0 1px var(--af-color-accent-line), 0 0 0 0.375rem var(--af-color-accent-soft);
   }
 }
 
