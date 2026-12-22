@@ -124,6 +124,24 @@ Known limitations
 - The accessibility walk is keyboard in Chromium plus visual inspection. No screen reader,
   forced colours, Firefox, WebKit, touch or speech input was tested.
 
+Follow-up 1 (after the merge; still fixtures only)
+
+- The sign-up page says once that registration isn't open, when the server reports it closed.
+- Settings → Security & login lists sessions as the account session the identity API describes: a
+  device (or "Unknown device"), the apps signed in through it in words ("with Forge CLI") rather
+  than client identifiers, whether a second factor was used, and when it was signed in and last
+  active. No network address or location is shown.
+- The 3D-4 ledger gains entries for organizations, sign-in, sessions and profile, service
+  identities, settings, usage, audit, cases and evidence. They follow the 3B OpenAPI draft, which
+  is not merged and may change.
+- The Settings search lists its real dependency (`ctx.can`) instead of a lint override that the
+  formatting had detached, so `apps/web` lints with no warnings.
+
+Verified locally (macOS, Chromium) on the branch before this entry: lint with 0 warnings,
+typecheck, 188 unit tests, the preview build, 374 Playwright tests on the desktop and mobile
+projects with one worker (370 passed, 4 skipped, 0 failed), and a targeted browser check of the
+sign-up note and the session rows at 390 and 1440 px (48 of 48 passed), all exit 0.
+
 ### Phase 3E: staff Platform Administration Console (preview; 2026-12-22)
 
 A design preview of the staff console in `apps/admin`, on the shared design system in

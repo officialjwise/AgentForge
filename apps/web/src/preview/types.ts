@@ -517,10 +517,11 @@ export interface ApiKey {
 
 export interface UserSession {
   id: string;
-  device: string;
-  client: string;
-  approximateLocation: string;
-  address: string;
+  /** Shown as the server sends it ("Chrome on macOS"); null when it can't name the device. */
+  device: string | null;
+  /** Client identifiers (`forge-web`, `forge-cli`, later others); a command line approved in a browser is listed in that browser's session. */
+  clients: string[];
+  secondFactor: boolean;
   signedInAt: IsoTime;
   lastSeenAt: IsoTime;
   current: boolean;
