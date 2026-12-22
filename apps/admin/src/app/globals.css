@@ -2650,11 +2650,16 @@ a.bar-row:hover {
   }
 }
 
-/* Motion preferences */
+/* Motion preferences.
+   Reduced motion turns transitions off. It must not shorten them instead: transition-property
+   defaults to "all", so a short duration on every element made every animatable property
+   transition, SVG geometry included (a rect's x and width, a path's d). Chart marks then lagged
+   their own labels and grid for a frame after each resize, which screenshots caught. Nothing here
+   relies on transitionend. Animations run once, at once. */
 html[data-motion="reduce"] *,
 html[data-motion="reduce"] *::before,
 html[data-motion="reduce"] *::after {
-  transition-duration: 0.01ms !important;
+  transition: none !important;
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
 }
@@ -2662,7 +2667,7 @@ html[data-motion="reduce"] *::after {
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }

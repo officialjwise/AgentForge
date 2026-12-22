@@ -101,6 +101,32 @@ test("the confirmation dialog keeps focus inside while open and closes with Esca
   await expect(dialog).toHaveCount(0);
 });
 
+test("under reduced motion no chart mark transitions, so marks never lag their axes", async ({
+  page,
+}) => {
+  // Regression: a global 0.01ms transition made SVG geometry (rect x and width, path d) transition
+  // after each resize, so bars and lines were drawn a frame behind their labels and grid.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openAs(page, "finance_admin", "/");
+  const marks = () =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll(".chart-box svg rect, .chart-box svg path")).map(
+        (el) => getComputedStyle(el).transitionProperty,
+      ),
+    );
+  const props = await marks();
+  expect(props.length).toBeGreaterThan(0);
+  expect(new Set(props)).toEqual(new Set(["none"]));
+  await page.setViewportSize({ width: 1200, height: 900 });
+  const running = await page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest?.(".chart-box")).length,
+  );
+  expect(running).toBe(0);
+});
+
 test("reduced motion is honoured", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openAs(page, "platform_owner");
