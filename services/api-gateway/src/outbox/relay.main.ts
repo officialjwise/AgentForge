@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Smtp } from "@agentforge/email";
 import { Vault } from "../common/crypto";
 import { logger } from "../common/logging";
-import { configuration, delivery } from "../config/config";
+import { configuration, delivery, reason, verify } from "../config/config";
 import { pool } from "../db/transaction";
 import { Courier } from "../mail/courier";
 import { Broker } from "../messaging/nats";
@@ -16,6 +16,7 @@ interface Worker {
   step(): Promise<boolean>;
 }
 async function main() {
+  verify(process.env, "relay");
   const cfg = configuration(process.env, "relay"),
     post = delivery(process.env),
     log = logger(),
@@ -56,10 +57,6 @@ async function main() {
   }
 }
 void main().catch((e) => {
-  console.error(
-    e instanceof Error && /^Invalid configuration for [A-Z_]+$/.test(e.message)
-      ? e.message
-      : "Relay startup failed",
-  );
+  console.error(reason(e, "Relay startup failed"));
   process.exitCode = 1;
 });

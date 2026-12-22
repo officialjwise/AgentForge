@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { pool, transaction } from "./transaction";
-import { configuration } from "../config/config";
+import { configuration, reason, verify } from "../config/config";
 const files = readdirSync("migrations")
   .filter((f) => f.endsWith(".sql"))
   .sort()
@@ -42,6 +42,7 @@ export async function migrate(db: Pool) {
   });
 }
 async function run() {
+  verify(process.env, "migrate");
   const config = configuration(process.env, "owner");
   const db = pool(config);
   try {
@@ -63,7 +64,12 @@ async function run() {
   }
 }
 if (require.main === module)
-  void run().catch(() => {
-    console.error("Migration failed or pending. Check local roles, reset guard and history.");
+  void run().catch((e) => {
+    const refused = (e as { code?: string }).code === "28P01";
+    console.error(
+      refused
+        ? "PostgreSQL refuses PG_OWNER_PASSWORD. Its volume was created with other passwords: use that checkout's .env, or give this one its own COMPOSE_PROJECT_NAME and ports."
+        : reason(e, "Migration failed or pending. Check local roles, reset guard and history."),
+    );
     process.exitCode = 1;
   });

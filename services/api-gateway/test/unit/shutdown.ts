@@ -23,7 +23,10 @@ test("only explicit synthetic test mode permits the fixture; the standalone entr
       timeout: 5000,
     });
     assert.equal(result.status, 1);
-    assert.equal(result.stderr.trim(), "Invalid configuration for TEST_AUTH");
+    assert.match(
+      result.stderr,
+      /^Invalid configuration for TEST_AUTH\. See docs\/setup\/[\w-]+\.md$/m,
+    );
   }
 });
 
@@ -86,6 +89,7 @@ test(
         ...fixture,
         PG_RELAY_PASSWORD: fixture.PG_APP_PASSWORD,
         NATS_RELAY_PASSWORD: fixture.NATS_APP_PASSWORD,
+        MAIL_DELIVERY: "smtp",
         RELAY_POLL_MS: "30000",
       },
       stdio: ["ignore", "pipe", "ignore"],

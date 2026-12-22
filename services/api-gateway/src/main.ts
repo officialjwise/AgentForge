@@ -1,7 +1,8 @@
-import { configuration, identity, invalid } from "./config/config";
+import { configuration, identity, invalid, reason, verify } from "./config/config";
 import { createApp } from "./app.module";
 async function main() {
   if (process.env.TEST_AUTH !== undefined) invalid("TEST_AUTH");
+  verify(process.env, "api");
   const cfg = configuration(process.env);
   const app = await createApp(cfg, identity(process.env));
   let closing = false;
@@ -22,10 +23,6 @@ async function main() {
   }
 }
 void main().catch((e) => {
-  console.error(
-    e instanceof Error && /^Invalid configuration for [A-Z_]+$/.test(e.message)
-      ? e.message
-      : "Gateway startup failed",
-  );
+  console.error(reason(e, "Gateway startup failed"));
   process.exitCode = 1;
 });

@@ -29,9 +29,15 @@ export const limits = {
   pendingExports: 20,
 } as const;
 export type Environment = Record<string, string | undefined>;
-export function invalid(key: string): never {
-  throw new Error("Invalid configuration for " + key);
+const complaint = "Invalid configuration for ";
+export function invalid(...names: string[]): never {
+  throw new Error(complaint + names.join(", "));
 }
+// What a process prints when it cannot start. Any other error could repeat a secret.
+export const reason = (e: unknown, other: string) =>
+  e instanceof Error && e.message.startsWith(complaint)
+    ? e.message + ". See docs/setup/environment-variables.md"
+    : other;
 type Value<V> = V extends { kind: "integer" }
   ? number
   : V extends { kind: "flag" }
@@ -247,6 +253,40 @@ export function delivery(env: Environment) {
       setting: environment ? { environment } : {},
     },
   };
+}
+// Everything that is wrong with the settings of one process, so it takes one round to repair them.
+export function problems(env: Environment, service: Exclude<Service, "compose">): string[] {
+  const found = new Set<string>();
+  const attempt = <T>(fn: () => T): T | undefined => {
+    try {
+      return fn();
+    } catch (e) {
+      const { message } = e as Error;
+      if (!message.startsWith(complaint)) throw e;
+      found.add(message.slice(complaint.length));
+      return undefined;
+    }
+  };
+  const stage = attempt(() => stageOf(env));
+  if (!stage) return [...found];
+  const off = attempt(() => read(env, "MAIL_DELIVERY", stage)) === "off";
+  const seen = new Set<string>();
+  for (const name of Object.keys(variables) as Name[]) {
+    const { services: readers, group, kind }: Variable = variables[name];
+    if (!readers.includes(service) || (off && group === "Email")) continue;
+    attempt(() => read(env, name, stage));
+    // Whoever learns one of them must not learn another.
+    const value = kind === "secret" || kind === "key" ? env[name] : undefined;
+    if (value && seen.has(value)) found.add(name);
+    if (value) seen.add(value);
+  }
+  // Rules that concern more than one of them.
+  if (service === "relay") attempt(() => delivery(env));
+  return [...found];
+}
+export function verify(env: Environment, service: Exclude<Service, "compose">) {
+  const found = problems(env, service);
+  if (found.length) invalid(...found);
 }
 // What the customer API needs besides the database and the broker.
 export function identity(env: Environment) {
