@@ -292,7 +292,7 @@ function SignIn() {
   });
   return (
     <>
-      <Heading title="Sign in to AgentForge">One account for the web workspace, the CLI, the extension and the IDE.</Heading>
+      <Heading title="Sign in to AgentForge">Use your AgentForge account to open the web workspace.</Heading>
       {session.signedIn && handoff.phase === "idle" ? <Alert tone="info" title="You’re already signed in" actions={<Link className="af-btn" data-variant="secondary" data-size="sm" href={ret ?? `/${session.lastOrgSlug}`}>Continue</Link>}>Signing in again replaces this preview session.</Alert> : null}
       {rejected ? <Alert tone="warning" title="Return address ignored">The link asked to return somewhere outside the workspace, so you will choose an organization instead.</Alert> : null}
       {handoff.phase === "idle" ? (
