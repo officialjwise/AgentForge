@@ -698,11 +698,17 @@ export function NotificationsPanel() {
         description="Saved for your account as you change them."
       >
         <ScopeLine scope="personal" />
-        {personal.filter((d) => !isCategory(d.key)).map((def) => (
-          <PersonalSettingRow key={def.key} def={def} />
-        ))}
+        {personal
+          .filter((d) => !isCategory(d.key))
+          .map((def) => (
+            <PersonalSettingRow key={def.key} def={def} />
+          ))}
       </SettingsGroup>
-      <SettingsGroup id="categories" title="By category" description="Where updates reach you: by email and in the inbox, in the inbox only, or not at all.">
+      <SettingsGroup
+        id="categories"
+        title="By category"
+        description="Where updates reach you: by email and in the inbox, in the inbox only, or not at all."
+      >
         <Row
           label={
             <span className="inline-flex items-center gap-1.5">
@@ -714,9 +720,11 @@ export function NotificationsPanel() {
         >
           <span className="text-sm muted">Email and in app</span>
         </Row>
-        {personal.filter((d) => isCategory(d.key) && applies(d.key)).map((def) => (
-          <PersonalSettingRow key={def.key} def={def} />
-        ))}
+        {personal
+          .filter((d) => isCategory(d.key) && applies(d.key))
+          .map((def) => (
+            <PersonalSettingRow key={def.key} def={def} />
+          ))}
       </SettingsGroup>
       <div className="sd-divider" />
       <ScopeLine scope="organization" />
