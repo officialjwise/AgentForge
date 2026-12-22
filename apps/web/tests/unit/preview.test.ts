@@ -2,10 +2,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { destinationFor, safeReturn, withReturn } from "@/components/screens/auth";
 import { titleFrom, validateComposer } from "@/components/workspace/TaskComposer";
 import { loadPreviewSeed } from "@/data/preview";
-import { CAPABILITIES, PREVIEW_ROLES, ROLE_CAPABILITIES, can, isPreviewRole } from "@/preview/capabilities";
+import {
+  CAPABILITIES,
+  PREVIEW_ROLES,
+  ROLE_CAPABILITIES,
+  can,
+  isPreviewRole,
+} from "@/preview/capabilities";
 import { readDataState, scope } from "@/preview/context";
-import { ACCOUNT_SECTIONS, ENTRIES, GROUPS, MORE_GROUPS, ORG_ROUTES, RESERVED_SLUGS, matchOrgRoute, orgHref } from "@/preview/routes";
-import { LEGACY_ACCOUNT_LOCATIONS, SETTINGS_SECTIONS, buildSearchIndex, formatLocation, legacyOrgLocation, parseLocation, searchSettings, withSettings } from "@/preview/settings-nav";
+import {
+  ACCOUNT_SECTIONS,
+  ENTRIES,
+  GROUPS,
+  MORE_GROUPS,
+  ORG_ROUTES,
+  RESERVED_SLUGS,
+  matchOrgRoute,
+  orgHref,
+} from "@/preview/routes";
+import {
+  LEGACY_ACCOUNT_LOCATIONS,
+  SETTINGS_SECTIONS,
+  buildSearchIndex,
+  formatLocation,
+  legacyOrgLocation,
+  parseLocation,
+  searchSettings,
+  withSettings,
+} from "@/preview/settings-nav";
 import { PreviewStore } from "@/preview/store";
 
 describe("the 37 workspace entries", () => {
@@ -22,7 +46,9 @@ describe("the 37 workspace entries", () => {
   });
 
   it("opens every settings and account page entry in the Settings dialog at a known section", () => {
-    for (const e of ENTRIES.filter((x) => x.kind === "page" && (x.group === "settings" || x.group === "account"))) {
+    for (const e of ENTRIES.filter(
+      (x) => x.kind === "page" && (x.group === "settings" || x.group === "account"),
+    )) {
       expect(e.settings, e.id).toBeDefined();
       expect(parseLocation(e.settings!)?.section, e.id).not.toBeNull();
     }
@@ -64,7 +90,10 @@ describe("matchOrgRoute", () => {
   it("prefers a static segment over a parameter", () => {
     expect(matchOrgRoute(["projects", "new"])?.route.screen).toBe("project-new");
     expect(matchOrgRoute(["tasks", "new"])?.route.screen).toBe("task-new");
-    expect(matchOrgRoute(["projects", "inventory-sync"])).toMatchObject({ route: { screen: "project" }, params: { project: "inventory-sync" } });
+    expect(matchOrgRoute(["projects", "inventory-sync"])).toMatchObject({
+      route: { screen: "project" },
+      params: { project: "inventory-sync" },
+    });
   });
 
   it("rejects unknown, too deep and malformed paths", () => {
@@ -82,7 +111,8 @@ describe("matchOrgRoute", () => {
 
   it("reserves the top-level route names", () => {
     const seed = loadPreviewSeed();
-    for (const o of seed.organizations) expect(RESERVED_SLUGS as readonly string[]).not.toContain(o.slug);
+    for (const o of seed.organizations)
+      expect(RESERVED_SLUGS as readonly string[]).not.toContain(o.slug);
   });
 });
 
@@ -110,7 +140,8 @@ describe("role capabilities", () => {
   });
 
   it("only grants capabilities that exist", () => {
-    for (const role of PREVIEW_ROLES) for (const c of ROLE_CAPABILITIES[role]) expect(CAPABILITIES).toContain(c);
+    for (const role of PREVIEW_ROLES)
+      for (const c of ROLE_CAPABILITIES[role]) expect(CAPABILITIES).toContain(c);
   });
 });
 
@@ -122,7 +153,8 @@ describe("organization scoping", () => {
       const s = scope(seed, org.id, "populated");
       for (const [name, rows] of Object.entries(s)) {
         if (!Array.isArray(rows)) continue;
-        for (const row of rows as { orgId?: string }[]) if ("orgId" in row) expect(row.orgId, `${org.id} ${name}`).toBe(org.id);
+        for (const row of rows as { orgId?: string }[])
+          if ("orgId" in row) expect(row.orgId, `${org.id} ${name}`).toBe(org.id);
       }
     }
   });
@@ -148,7 +180,9 @@ describe("organization scoping", () => {
   });
 
   it("uses a realistic long project name by default", () => {
-    const longest = Math.max(...scope(seed, "org-northwind", "populated").projects.map((p) => p.name.length));
+    const longest = Math.max(
+      ...scope(seed, "org-northwind", "populated").projects.map((p) => p.name.length),
+    );
     expect(longest).toBeGreaterThanOrEqual(40);
   });
 });
@@ -188,8 +222,16 @@ describe("preview store", () => {
 
   const newTask = () =>
     store.createTask({
-      orgId: "org-northwind", projectId: store.get().data.projects.find((p) => p.orgId === "org-northwind")!.id, repoId: null, branch: null,
-      title: "Explain the retry policy", prompt: "Explain how the retry policy decides its delays.", agentId: "software-engineer", model: "anthropic-balanced", effort: "low", permissionMode: "ask",
+      orgId: "org-northwind",
+      projectId: store.get().data.projects.find((p) => p.orgId === "org-northwind")!.id,
+      repoId: null,
+      branch: null,
+      title: "Explain the retry policy",
+      prompt: "Explain how the retry policy decides its delays.",
+      agentId: "software-engineer",
+      model: "anthropic-balanced",
+      effort: "low",
+      permissionMode: "ask",
     });
 
   it("creates a task and its conversation, then runs a scripted, labelled preview", () => {
@@ -231,7 +273,8 @@ describe("preview store", () => {
 
   it("adds a membership when an invitation is accepted, once only", () => {
     expect(store.acceptInvitation("inv-orbit")).toBe("orbit");
-    const memberships = () => store.get().data.memberships.filter((m) => m.orgId === "org-orbit" && m.userId === "u-ada");
+    const memberships = () =>
+      store.get().data.memberships.filter((m) => m.orgId === "org-orbit" && m.userId === "u-ada");
     expect(memberships()).toHaveLength(1);
     expect(memberships()[0]!.role).toBe("member");
     expect(store.acceptInvitation("inv-orbit")).toBeNull();
@@ -239,15 +282,27 @@ describe("preview store", () => {
   });
 
   it("rejects a settings save made against a stale revision", () => {
-    expect(store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 10, "owner", 7)).toEqual({ ok: true });
+    expect(
+      store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 10, "owner", 7),
+    ).toEqual({ ok: true });
     expect(store.get().data.orgSettingsRevision["org-northwind"]).toBe(8);
-    const stale = store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 12, "owner", 7);
+    const stale = store.writeOrgSetting(
+      "org-northwind",
+      "org.invitations.expiryDays",
+      12,
+      "owner",
+      7,
+    );
     expect(stale).toMatchObject({ ok: false, code: "stale_revision" });
   });
 
   it("applies the same rules as the settings API: roles and limits", () => {
-    expect(store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 10, "member", 7)).toMatchObject({ ok: false, code: "forbidden" });
-    expect(store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 20, "owner", 7)).toMatchObject({ ok: false, code: "exceeds_restriction" });
+    expect(
+      store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 10, "member", 7),
+    ).toMatchObject({ ok: false, code: "forbidden" });
+    expect(
+      store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 20, "owner", 7),
+    ).toMatchObject({ ok: false, code: "exceeds_restriction" });
   });
 
   it("creates a new organization with the user as its only owner and empty data", () => {
@@ -255,7 +310,9 @@ describe("preview store", () => {
     const d = store.get().data;
     const org = d.organizations.find((o) => o.slug === "fjord")!;
     expect(org.planId).toBe("free");
-    expect(d.memberships.filter((m) => m.orgId === org.id)).toEqual([expect.objectContaining({ userId: "u-ada", role: "owner" })]);
+    expect(d.memberships.filter((m) => m.orgId === org.id)).toEqual([
+      expect.objectContaining({ userId: "u-ada", role: "owner" }),
+    ]);
     expect(scope(d, org.id, "populated").projects).toEqual([]);
   });
 
@@ -295,14 +352,28 @@ describe("sign-in return address", () => {
   });
 
   it("rejects other sites, protocol-relative links, scripts and auth loops", () => {
-    for (const bad of ["https://evil.example", "//evil.example", "javascript:alert(1)", "/\\evil.example", "/auth/sign-in", "northwind", "", null]) {
+    for (const bad of [
+      "https://evil.example",
+      "//evil.example",
+      "javascript:alert(1)",
+      "/\\evil.example",
+      "/auth/sign-in",
+      "northwind",
+      "",
+      null,
+    ]) {
       expect(safeReturn(bad), String(bad)).toBeNull();
     }
   });
 });
 
 describe("new task validation", () => {
-  const ok = { projectId: "p-1", repoId: "r-1", prompt: "Find out why the rounding test fails sometimes.", permissionMode: "edit" as const };
+  const ok = {
+    projectId: "p-1",
+    repoId: "r-1",
+    prompt: "Find out why the rounding test fails sometimes.",
+    permissionMode: "edit" as const,
+  };
 
   it("accepts a complete draft", () => {
     expect(validateComposer(ok)).toEqual({});
@@ -329,13 +400,17 @@ describe("new task validation", () => {
 
 describe("sign-in destinations", () => {
   it("carries the return address through every step", () => {
-    expect(withReturn("/auth/sign-up", "/northwind/reviews")).toBe("/auth/sign-up?return=%2Fnorthwind%2Freviews");
+    expect(withReturn("/auth/sign-up", "/northwind/reviews")).toBe(
+      "/auth/sign-up?return=%2Fnorthwind%2Freviews",
+    );
     expect(withReturn("/auth/sign-up", null)).toBe("/auth/sign-up");
   });
 
   it("returns to the saved page only inside the chosen organization", () => {
     expect(destinationFor("northwind", "/northwind/reviews/r-51")).toBe("/northwind/reviews/r-51");
-    expect(destinationFor("northwind", "/northwind?settings=billing")).toBe("/northwind?settings=billing");
+    expect(destinationFor("northwind", "/northwind?settings=billing")).toBe(
+      "/northwind?settings=billing",
+    );
     expect(destinationFor("orbit", "/northwind/reviews/r-51")).toBe("/orbit");
     expect(destinationFor("north", "/northwind")).toBe("/north");
     expect(destinationFor("northwind", null)).toBe("/northwind");
@@ -347,7 +422,11 @@ describe("settings dialog locations", () => {
     const loc = parseLocation("people/member/u-kwame")!;
     expect(loc).toEqual({ section: "people", anchor: null, item: ["member", "u-kwame"] });
     expect(formatLocation(loc)).toBe("people/member/u-kwame");
-    expect(parseLocation("billing.invoices")).toEqual({ section: "billing", anchor: "invoices", item: [] });
+    expect(parseLocation("billing.invoices")).toEqual({
+      section: "billing",
+      anchor: "invoices",
+      item: [],
+    });
   });
 
   it("opens the section list for unknown or malformed values instead of guessing", () => {
@@ -359,19 +438,30 @@ describe("settings dialog locations", () => {
   });
 
   it("keeps other parameters when opening or closing", () => {
-    expect(withSettings("/northwind/changes/c-1", "?as=viewer", "billing.invoices")).toBe("/northwind/changes/c-1?as=viewer&settings=billing.invoices");
-    expect(withSettings("/northwind", "?as=viewer&settings=usage", null)).toBe("/northwind?as=viewer");
+    expect(withSettings("/northwind/changes/c-1", "?as=viewer", "billing.invoices")).toBe(
+      "/northwind/changes/c-1?as=viewer&settings=billing.invoices",
+    );
+    expect(withSettings("/northwind", "?as=viewer&settings=usage", null)).toBe(
+      "/northwind?as=viewer",
+    );
   });
 
   it("maps every older settings, people and billing route to the dialog", () => {
-    const cases: Record<string, string> = { "billing/invoices": "billing.invoices", members: "people.members", usage: "usage", "settings/security": "general.security", settings: "general" };
+    const cases: Record<string, string> = {
+      "billing/invoices": "billing.invoices",
+      members: "people.members",
+      usage: "usage",
+      "settings/security": "general.security",
+      settings: "general",
+    };
     for (const [path, location] of Object.entries(cases)) {
       const match = matchOrgRoute(path.split("/"));
       expect(match, path).not.toBeNull();
       expect(legacyOrgLocation(match!), path).toBe(location);
     }
     expect(legacyOrgLocation(matchOrgRoute(["reviews"])!)).toBeNull();
-    for (const location of Object.values(LEGACY_ACCOUNT_LOCATIONS)) expect(parseLocation(location)?.section).not.toBeNull();
+    for (const location of Object.values(LEGACY_ACCOUNT_LOCATIONS))
+      expect(parseLocation(location)?.section).not.toBeNull();
   });
 
   it("finds sections, labels, synonyms and keys", () => {
@@ -391,7 +481,17 @@ describe("settings dialog locations", () => {
 });
 
 describe("pins, recents, drafts and personal settings", () => {
-  const draft = { prompt: "Investigate the flaky rounding test", projectId: "p-1", repoId: "", branch: "", agentId: "software-engineer", model: "anthropic-balanced", effort: "medium" as const, permissionMode: "ask" as const, expanded: false };
+  const draft = {
+    prompt: "Investigate the flaky rounding test",
+    projectId: "p-1",
+    repoId: "",
+    branch: "",
+    agentId: "software-engineer",
+    model: "anthropic-balanced",
+    effort: "medium" as const,
+    permissionMode: "ask" as const,
+    expanded: false,
+  };
 
   it("pins and unpins an item per organization", () => {
     const store = new PreviewStore({ sample: true });

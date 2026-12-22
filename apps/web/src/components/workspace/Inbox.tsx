@@ -3,7 +3,15 @@
 import { ArrowRight, Bell, History, Inbox as InboxIcon, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Badge } from "@agentforge/ui/react";
 import { useOrgContext, type OrgContext } from "@/preview/context";
 import { usePreviewState } from "@/preview/store";
@@ -31,15 +39,63 @@ export function useAttention(): { attention: AttentionItem[]; recent: Task[] } {
   const { scoped, data } = ctx;
   return useMemo(() => {
     const tasks = [...scoped.tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    const invites = data.invitations.filter((i) => i.email === data.profile.email && i.status === "pending");
+    const invites = data.invitations.filter(
+      (i) => i.email === data.profile.email && i.status === "pending",
+    );
     const attention: AttentionItem[] = [
-      ...scoped.reviews.filter((r) => r.status === "awaiting").map((r) => ({ id: r.id, label: scoped.changes.find((c) => c.id === r.changeId)?.title ?? r.changeId.toUpperCase(), href: ctx.href(`reviews/${r.id}`), tag: "Review", tone: "warning" as const })),
-      ...tasks.filter((t) => t.status === "awaiting_approval").map((t) => ({ id: t.id, label: t.title, href: ctx.href(`tasks/${t.id}`), tag: "Approve plan", tone: "warning" as const })),
-      ...(ctx.can("findings.view") ? scoped.findings.filter((f) => (f.severity === "critical" || f.severity === "high") && (f.status === "open" || f.status === "triaged")).map((f) => ({ id: f.id, label: f.title, href: ctx.href(`findings/${f.id}`), tag: f.severity === "critical" ? "Critical finding" : "High finding", tone: "danger" as const })) : []),
-      ...scoped.repositories.filter((r) => r.connection === "error").map((r) => ({ id: r.id, label: `${r.fullName}: ${r.connectionDetail}`, href: ctx.href(`repositories/${r.id}`), tag: "Repository", tone: "danger" as const })),
-      ...invites.map((i) => ({ id: i.id, label: `Join ${data.organizations.find((o) => o.id === i.orgId)?.name ?? "an organization"}`, href: `/auth/invitation/${i.token ?? ""}`, tag: "Invitation", tone: "accent" as const })),
+      ...scoped.reviews
+        .filter((r) => r.status === "awaiting")
+        .map((r) => ({
+          id: r.id,
+          label: scoped.changes.find((c) => c.id === r.changeId)?.title ?? r.changeId.toUpperCase(),
+          href: ctx.href(`reviews/${r.id}`),
+          tag: "Review",
+          tone: "warning" as const,
+        })),
+      ...tasks
+        .filter((t) => t.status === "awaiting_approval")
+        .map((t) => ({
+          id: t.id,
+          label: t.title,
+          href: ctx.href(`tasks/${t.id}`),
+          tag: "Approve plan",
+          tone: "warning" as const,
+        })),
+      ...(ctx.can("findings.view")
+        ? scoped.findings
+            .filter(
+              (f) =>
+                (f.severity === "critical" || f.severity === "high") &&
+                (f.status === "open" || f.status === "triaged"),
+            )
+            .map((f) => ({
+              id: f.id,
+              label: f.title,
+              href: ctx.href(`findings/${f.id}`),
+              tag: f.severity === "critical" ? "Critical finding" : "High finding",
+              tone: "danger" as const,
+            }))
+        : []),
+      ...scoped.repositories
+        .filter((r) => r.connection === "error")
+        .map((r) => ({
+          id: r.id,
+          label: `${r.fullName}: ${r.connectionDetail}`,
+          href: ctx.href(`repositories/${r.id}`),
+          tag: "Repository",
+          tone: "danger" as const,
+        })),
+      ...invites.map((i) => ({
+        id: i.id,
+        label: `Join ${data.organizations.find((o) => o.id === i.orgId)?.name ?? "an organization"}`,
+        href: `/auth/invitation/${i.token ?? ""}`,
+        tag: "Invitation",
+        tone: "accent" as const,
+      })),
     ];
-    const recent = tasks.filter((t) => t.status !== "awaiting_approval" && t.status !== "cancelled").slice(0, 8);
+    const recent = tasks
+      .filter((t) => t.status !== "awaiting_approval" && t.status !== "cancelled")
+      .slice(0, 8);
     return { attention, recent };
   }, [ctx, scoped, data]);
 }
@@ -68,7 +124,10 @@ export function useUpdates(): UpdateItem[] {
 }
 
 /** The pure part of useUpdates, so it can be tested without rendering. */
-export function collectUpdates(ctx: Pick<OrgContext, "scoped" | "data" | "org" | "can" | "href">, userSettings: Readonly<Record<string, SettingValue>>): UpdateItem[] {
+export function collectUpdates(
+  ctx: Pick<OrgContext, "scoped" | "data" | "org" | "can" | "href">,
+  userSettings: Readonly<Record<string, SettingValue>>,
+): UpdateItem[] {
   const { scoped, data } = ctx;
   const off = (c: UpdateCategory) => userSettings[`notifications.me.category.${c}`] === "off";
   const me = data.currentUserId;
@@ -81,7 +140,9 @@ export function collectUpdates(ctx: Pick<OrgContext, "scoped" | "data" | "org" |
   const items: UpdateItem[] = [
     ...scoped.reviews.flatMap((r) =>
       r.decisions
-        .filter((d) => !mine(d.by) && (d.decision === "approved" || d.decision === "changes_requested"))
+        .filter(
+          (d) => !mine(d.by) && (d.decision === "approved" || d.decision === "changes_requested"),
+        )
         .map((d, i) => ({
           id: `${r.id}-d${i}`,
           label: scoped.changes.find((c) => c.id === r.changeId)?.title ?? r.changeId.toUpperCase(),
@@ -92,7 +153,15 @@ export function collectUpdates(ctx: Pick<OrgContext, "scoped" | "data" | "org" |
           category: "code" as const,
         })),
     ),
-    ...scoped.testRuns.map((t) => ({ id: t.id, label: t.label, href: ctx.href(`tests/${t.id}`), tag: t.status === "passed" ? "Tests passed" : "Tests failed", tone: t.status === "passed" ? ("success" as const) : ("danger" as const), at: t.startedAt, category: "code" as const })),
+    ...scoped.testRuns.map((t) => ({
+      id: t.id,
+      label: t.label,
+      href: ctx.href(`tests/${t.id}`),
+      tag: t.status === "passed" ? "Tests passed" : "Tests failed",
+      tone: t.status === "passed" ? ("success" as const) : ("danger" as const),
+      at: t.startedAt,
+      category: "code" as const,
+    })),
     ...(ctx.can("deployments.view")
       ? scoped.deployments
           .filter((d) => d.status !== "in_progress")
@@ -100,17 +169,38 @@ export function collectUpdates(ctx: Pick<OrgContext, "scoped" | "data" | "org" |
             id: d.id,
             label: `${d.version} to ${scoped.environments.find((e) => e.id === d.environmentId)?.name ?? "an environment"}`,
             href: ctx.href(`deployments/${d.id}`),
-            tag: d.status === "succeeded" ? "Deployed" : d.status === "failed" ? "Deployment failed" : "Rolled back",
-            tone: d.status === "succeeded" ? ("success" as const) : d.status === "failed" ? ("danger" as const) : ("warning" as const),
+            tag:
+              d.status === "succeeded"
+                ? "Deployed"
+                : d.status === "failed"
+                  ? "Deployment failed"
+                  : "Rolled back",
+            tone:
+              d.status === "succeeded"
+                ? ("success" as const)
+                : d.status === "failed"
+                  ? ("danger" as const)
+                  : ("warning" as const),
             at: d.finishedAt ?? d.startedAt,
             category: "deployments" as const,
           }))
       : []),
     ...scoped.memberships
       .filter((m) => m.userId !== me)
-      .map((m) => ({ id: `join-${m.userId}`, label: `${name(m.userId)} joined ${ctx.org?.name ?? "the organization"}`, href: ctx.href("members"), tag: "New member", tone: "info" as const, at: m.joinedAt, category: "organization" as const })),
+      .map((m) => ({
+        id: `join-${m.userId}`,
+        label: `${name(m.userId)} joined ${ctx.org?.name ?? "the organization"}`,
+        href: ctx.href("members"),
+        tag: "New member",
+        tone: "info" as const,
+        at: m.joinedAt,
+        category: "organization" as const,
+      })),
   ];
-  return items.filter((i) => !off(i.category)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20);
+  return items
+    .filter((i) => !off(i.category))
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 20);
 }
 
 /** In the preview, updates older than a day start read; newer ones start unread. */
@@ -119,7 +209,12 @@ export function initiallyUnread(items: UpdateItem[], now: string): Set<string> {
   return new Set(items.filter((i) => Date.parse(now) - Date.parse(i.at) < day).map((i) => i.id));
 }
 
-const InboxContext = createContext<{ open: (view?: InboxView) => void; isOpen: boolean; unread: ReadonlySet<string>; markRead: (ids: readonly string[]) => void } | null>(null);
+const InboxContext = createContext<{
+  open: (view?: InboxView) => void;
+  isOpen: boolean;
+  unread: ReadonlySet<string>;
+  markRead: (ids: readonly string[]) => void;
+} | null>(null);
 
 export function useInbox() {
   const value = useContext(InboxContext);
@@ -146,7 +241,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     () => ({
       isOpen: view !== null,
       open: (v: InboxView = "attention") => {
-        opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        opener.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setView(v);
       },
       unread,
@@ -174,11 +270,24 @@ export function InboxButton() {
   const { attention } = useAttention();
   const n = attention.length;
   return (
-    <button type="button" className="icon-button inbox-button" aria-haspopup="dialog" aria-expanded={inbox.isOpen} aria-controls="inbox-drawer" onClick={() => inbox.open("attention")} data-count={n || undefined}>
+    <button
+      type="button"
+      className="icon-button inbox-button"
+      aria-haspopup="dialog"
+      aria-expanded={inbox.isOpen}
+      aria-controls="inbox-drawer"
+      onClick={() => inbox.open("attention")}
+      data-count={n || undefined}
+    >
       <InboxIcon size={19} aria-hidden="true" />
       <span className="af-sr-only">
-        Inbox{n ? `, ${n} ${n === 1 ? "item needs" : "items need"} your attention` : ", nothing needs your attention"}
-        {inbox.unread.size ? `, ${inbox.unread.size} unread ${inbox.unread.size === 1 ? "update" : "updates"}` : ""}
+        Inbox
+        {n
+          ? `, ${n} ${n === 1 ? "item needs" : "items need"} your attention`
+          : ", nothing needs your attention"}
+        {inbox.unread.size
+          ? `, ${inbox.unread.size} unread ${inbox.unread.size === 1 ? "update" : "updates"}`
+          : ""}
       </span>
       {n ? (
         <span className="inbox-count tabular" aria-hidden="true">
@@ -191,7 +300,15 @@ export function InboxButton() {
   );
 }
 
-function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView: (v: InboxView) => void; onClose: () => void }) {
+function InboxDrawer({
+  view,
+  onView,
+  onClose,
+}: {
+  view: InboxView | null;
+  onView: (v: InboxView) => void;
+  onClose: () => void;
+}) {
   const ctx = useOrgContext();
   const pathname = usePathname();
   const ref = useRef<HTMLDialogElement>(null);
@@ -217,9 +334,24 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
   }, [pathname]);
 
   const tabs: { id: InboxView; label: string; count: number; icon: ReactNode }[] = [
-    { id: "attention", label: "Needs your attention", count: attention.length, icon: <InboxIcon size={15} aria-hidden="true" /> },
-    { id: "recent", label: "Recent tasks", count: recent.length, icon: <History size={15} aria-hidden="true" /> },
-    { id: "updates", label: "Updates", count: unread.size, icon: <Bell size={15} aria-hidden="true" /> },
+    {
+      id: "attention",
+      label: "Needs your attention",
+      count: attention.length,
+      icon: <InboxIcon size={15} aria-hidden="true" />,
+    },
+    {
+      id: "recent",
+      label: "Recent tasks",
+      count: recent.length,
+      icon: <History size={15} aria-hidden="true" />,
+    },
+    {
+      id: "updates",
+      label: "Updates",
+      count: unread.size,
+      icon: <Bell size={15} aria-hidden="true" />,
+    },
   ];
   const today = ctx.data.now.slice(0, 10);
   const groups = [
@@ -244,13 +376,24 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
             <h2 id="inbox-title" className="inbox-title">
               Inbox
             </h2>
-            <button type="button" className="icon-button" aria-label="Close inbox" onClick={() => ref.current?.close()}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close inbox"
+              onClick={() => ref.current?.close()}
+            >
               <X size={18} aria-hidden="true" />
             </button>
           </header>
           <div role="group" aria-label="Show" className="inbox-tabs">
             {tabs.map((t) => (
-              <button key={t.id} type="button" className="inbox-tab" aria-pressed={view === t.id} onClick={() => onView(t.id)}>
+              <button
+                key={t.id}
+                type="button"
+                className="inbox-tab"
+                aria-pressed={view === t.id}
+                onClick={() => onView(t.id)}
+              >
                 {t.icon}
                 <span>{t.label}</span>
                 <span className="inbox-tab-count tabular">{t.count}</span>
@@ -259,7 +402,10 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
           </div>
           {view === "attention" ? (
             attention.length === 0 ? (
-              <p className="inbox-empty">Nothing is waiting for you. Reviews, plans to approve and urgent findings appear here.</p>
+              <p className="inbox-empty">
+                Nothing is waiting for you. Reviews, plans to approve and urgent findings appear
+                here.
+              </p>
             ) : (
               <ul className="inbox-list" aria-label="Needs your attention">
                 {attention.map((a) => (
@@ -279,12 +425,20 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
             )
           ) : view === "updates" ? (
             updates.length === 0 ? (
-              <p className="inbox-empty">No updates yet. Review decisions, test runs, deployments and new members appear here.</p>
+              <p className="inbox-empty">
+                No updates yet. Review decisions, test runs, deployments and new members appear
+                here.
+              </p>
             ) : (
               <div className="inbox-updates">
                 <div className="inbox-updates-bar">
                   <span>{unread.size ? `${unread.size} unread` : "All read"}</span>
-                  <button type="button" className="inbox-link-button" disabled={unread.size === 0} onClick={() => markRead(updates.map((u) => u.id))}>
+                  <button
+                    type="button"
+                    className="inbox-link-button"
+                    disabled={unread.size === 0}
+                    onClick={() => markRead(updates.map((u) => u.id))}
+                  >
                     Mark all as read
                   </button>
                 </div>
@@ -297,10 +451,19 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
                       {g.items.map((u) => {
                         const isUnread = unread.has(u.id);
                         return (
-                          <li key={u.id} className="inbox-item" data-link data-unread={isUnread || undefined}>
+                          <li
+                            key={u.id}
+                            className="inbox-item"
+                            data-link
+                            data-unread={isUnread || undefined}
+                          >
                             <span className="inbox-unread-mark" aria-hidden="true" />
                             <div className="min-w-0 flex-1">
-                              <Link href={u.href} className="inbox-item-title inbox-item-stretch" onClick={() => markRead([u.id])}>
+                              <Link
+                                href={u.href}
+                                className="inbox-item-title inbox-item-stretch"
+                                onClick={() => markRead([u.id])}
+                              >
                                 {isUnread ? <span className="af-sr-only">Unread: </span> : null}
                                 {u.label}
                               </Link>
@@ -338,15 +501,30 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
                       </p>
                     </div>
                     {t.status !== "completed" ? (
-                      <Link href={ctx.href(`tasks/${t.id}`)} className="af-btn" data-variant="secondary" data-size="sm">
+                      <Link
+                        href={ctx.href(`tasks/${t.id}`)}
+                        className="af-btn"
+                        data-variant="secondary"
+                        data-size="sm"
+                      >
                         Resume<span className="af-sr-only"> {t.title}</span>
                       </Link>
                     ) : t.changeId ? (
-                      <Link href={ctx.href(`changes/${t.changeId}`)} className="af-btn" data-variant="secondary" data-size="sm">
+                      <Link
+                        href={ctx.href(`changes/${t.changeId}`)}
+                        className="af-btn"
+                        data-variant="secondary"
+                        data-size="sm"
+                      >
                         Review changes<span className="af-sr-only"> of {t.title}</span>
                       </Link>
                     ) : (
-                      <Link href={ctx.href(`tasks/${t.id}`)} className="af-btn" data-variant="secondary" data-size="sm">
+                      <Link
+                        href={ctx.href(`tasks/${t.id}`)}
+                        className="af-btn"
+                        data-variant="secondary"
+                        data-size="sm"
+                      >
                         View result<span className="af-sr-only"> of {t.title}</span>
                       </Link>
                     )}

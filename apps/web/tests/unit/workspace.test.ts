@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Search } from "lucide-react";
 import { filterCommands, type Command } from "@/components/workspace/search-model";
-import { appendDictation, classifyRecognitionError, createOnDeviceRecognizer, onDeviceAvailability, readResults, sampleReply } from "@/components/workspace/voice";
+import {
+  appendDictation,
+  classifyRecognitionError,
+  createOnDeviceRecognizer,
+  onDeviceAvailability,
+  readResults,
+  sampleReply,
+} from "@/components/workspace/voice";
 import { formatSeconds } from "@/components/workspace/VoiceInput";
 import { OWN_ORG_ID, loadNewAccountSeed, loadPreviewSeed } from "@/data/preview";
 import { scope } from "@/preview/context";
@@ -12,7 +19,22 @@ describe("a new account", () => {
   it("has one organization of your own and no sample records", () => {
     const seed = loadNewAccountSeed();
     expect(seed.organizations.map((o) => o.id)).toEqual([OWN_ORG_ID]);
-    for (const key of ["projects", "repositories", "tasks", "conversations", "changes", "reviews", "findings", "deployments", "invoices", "paymentMethods", "apiKeys", "activity", "invitations", "teams"] as const) {
+    for (const key of [
+      "projects",
+      "repositories",
+      "tasks",
+      "conversations",
+      "changes",
+      "reviews",
+      "findings",
+      "deployments",
+      "invoices",
+      "paymentMethods",
+      "apiKeys",
+      "activity",
+      "invitations",
+      "teams",
+    ] as const) {
       expect(seed[key], key).toEqual([]);
     }
     expect(seed.users).toHaveLength(1);
@@ -29,7 +51,12 @@ describe("a new account", () => {
 
   it("shows what you create in a new organization", () => {
     const store = new PreviewStore();
-    const project = store.createProject(OWN_ORG_ID, { name: "First project", slug: "first-project", description: "", visibility: "organization" });
+    const project = store.createProject(OWN_ORG_ID, {
+      name: "First project",
+      slug: "first-project",
+      description: "",
+      visibility: "organization",
+    });
     const scoped = scope(store.get().data, OWN_ORG_ID, "populated");
     expect(scoped.projects.map((p) => p.id)).toEqual([project.id]);
   });
@@ -85,8 +112,22 @@ describe("identity providers", () => {
 });
 
 describe("search", () => {
-  const cmd = (id: string, type: Command["type"], label: string, keywords = ""): Command => ({ id, type, label, section: type, keywords, icon: Search, run: () => undefined });
-  const all = [cmd("a", "page", "Projects"), cmd("b", "project", "Payments API", "billing"), cmd("c", "task", "Fix flaky checkout test"), cmd("d", "action", "New project"), cmd("e", "setting", "Theme", "appearance dark light")];
+  const cmd = (id: string, type: Command["type"], label: string, keywords = ""): Command => ({
+    id,
+    type,
+    label,
+    section: type,
+    keywords,
+    icon: Search,
+    run: () => undefined,
+  });
+  const all = [
+    cmd("a", "page", "Projects"),
+    cmd("b", "project", "Payments API", "billing"),
+    cmd("c", "task", "Fix flaky checkout test"),
+    cmd("d", "action", "New project"),
+    cmd("e", "setting", "Theme", "appearance dark light"),
+  ];
 
   it("filters by type", () => {
     expect(filterCommands(all, "", "task").map((c) => c.id)).toEqual(["c"]);
@@ -177,7 +218,10 @@ describe("voice", () => {
       { isFinal: true, 0: { transcript: "login bug" } },
       { isFinal: false, 0: { transcript: " on mobile" } },
     ];
-    expect(readResults({ resultIndex: 0, results })).toEqual({ final: "Fix the login bug", interim: "on mobile" });
+    expect(readResults({ resultIndex: 0, results })).toEqual({
+      final: "Fix the login bug",
+      interim: "on mobile",
+    });
     expect(readResults({ resultIndex: 2, results })).toEqual({ final: "", interim: "on mobile" });
   });
 
@@ -189,7 +233,13 @@ describe("voice", () => {
   });
 
   it("gives scripted sample replies that never claim work was done", () => {
-    for (const said of ["the tests are failing", "review my pull request", "there is a crash", "hello", "something else entirely"]) {
+    for (const said of [
+      "the tests are failing",
+      "review my pull request",
+      "there is a crash",
+      "hello",
+      "something else entirely",
+    ]) {
       const reply = sampleReply(said);
       expect(reply.length).toBeGreaterThan(20);
       expect(reply).not.toMatch(/\b(I (have|fixed|deployed|merged|ran))\b/i);

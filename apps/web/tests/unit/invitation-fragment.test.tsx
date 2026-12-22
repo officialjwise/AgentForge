@@ -42,13 +42,26 @@ async function open(url: string, setup?: (s: PreviewStore) => void): Promise<HTM
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => root!.render(<PreviewProvider><Capture onStore={keep} /></PreviewProvider>));
+  await act(async () =>
+    root!.render(
+      <PreviewProvider>
+        <Capture onStore={keep} />
+      </PreviewProvider>,
+    ),
+  );
   await act(async () => {
     captured!.setSampleData(true, false);
     setup?.(captured!);
   });
   window.history.replaceState(null, "", url);
-  await act(async () => root!.render(<PreviewProvider><Capture onStore={keep} /><AuthScreen step="invitation" /></PreviewProvider>));
+  await act(async () =>
+    root!.render(
+      <PreviewProvider>
+        <Capture onStore={keep} />
+        <AuthScreen step="invitation" />
+      </PreviewProvider>,
+    ),
+  );
   return container;
 }
 
@@ -75,10 +88,23 @@ describe("invitation token in the URL fragment", () => {
   it("survives the in-app sign-in round trip from memory, without a fragment", async () => {
     await open("/auth/invitation#token=orbit-sample", (s) => s.signOut());
     // Leave for sign-in and come back in the same session: same provider, a URL without any token.
-    await act(async () => root!.render(<PreviewProvider><Capture onStore={keep} /></PreviewProvider>));
+    await act(async () =>
+      root!.render(
+        <PreviewProvider>
+          <Capture onStore={keep} />
+        </PreviewProvider>,
+      ),
+    );
     act(() => captured!.signIn());
     window.history.replaceState(null, "", "/auth/invitation");
-    await act(async () => root!.render(<PreviewProvider><Capture onStore={keep} /><AuthScreen step="invitation" /></PreviewProvider>));
+    await act(async () =>
+      root!.render(
+        <PreviewProvider>
+          <Capture onStore={keep} />
+          <AuthScreen step="invitation" />
+        </PreviewProvider>,
+      ),
+    );
     expect(container!.textContent).toContain("Join Orbit Freight");
     expect(container!.textContent).toContain("Accept and join (simulated)");
   });
@@ -91,7 +117,13 @@ describe("invitation token in the URL fragment", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     window.history.replaceState(null, "", "/auth/invitation");
-    await act(async () => root!.render(<PreviewProvider><AuthScreen step="invitation" /></PreviewProvider>));
+    await act(async () =>
+      root!.render(
+        <PreviewProvider>
+          <AuthScreen step="invitation" />
+        </PreviewProvider>,
+      ),
+    );
     expect(container.textContent).toContain("This invitation can’t be used");
   });
 

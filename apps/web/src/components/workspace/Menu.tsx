@@ -4,8 +4,23 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 export type MenuItem =
-  | { type: "link"; href: string; label: string; icon?: ReactNode; detail?: string; current?: boolean }
-  | { type: "action"; label: string; onSelect: () => void; icon?: ReactNode; detail?: string; danger?: boolean; current?: boolean }
+  | {
+      type: "link";
+      href: string;
+      label: string;
+      icon?: ReactNode;
+      detail?: string;
+      current?: boolean;
+    }
+  | {
+      type: "action";
+      label: string;
+      onSelect: () => void;
+      icon?: ReactNode;
+      detail?: string;
+      danger?: boolean;
+      current?: boolean;
+    }
   | { type: "separator" }
   | { type: "heading"; label: string };
 
@@ -53,14 +68,18 @@ export function MenuButton({
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
-  const focusables = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemradio]") ?? []);
+  const focusables = () =>
+    Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemradio]") ?? [],
+    );
 
   useEffect(() => {
     if (!open) return;
     focusables()[0]?.focus();
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) setOpen(false);
+      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target))
+        setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -120,9 +139,19 @@ export function MenuButton({
         {children}
       </button>
       {open ? (
-        <div ref={menuRef} id={menuId} role="menu" aria-label={menuLabel ?? label} className="menu" data-align={align} data-placement={placement} onKeyDown={onMenuKey}>
+        <div
+          ref={menuRef}
+          id={menuId}
+          role="menu"
+          aria-label={menuLabel ?? label}
+          className="menu"
+          data-align={align}
+          data-placement={placement}
+          onKeyDown={onMenuKey}
+        >
           {items.map((item, i) => {
-            if (item.type === "separator") return <div key={`sep-${i}`} role="separator" className="menu-separator" />;
+            if (item.type === "separator")
+              return <div key={`sep-${i}`} role="separator" className="menu-separator" />;
             if (item.type === "heading")
               return (
                 <div key={`h-${i}`} role="presentation" className="menu-heading">
@@ -131,17 +160,35 @@ export function MenuButton({
               );
             const content = (
               <>
-                {item.icon ? <span className="menu-icon" aria-hidden="true">{item.icon}</span> : null}
+                {item.icon ? (
+                  <span className="menu-icon" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                ) : null}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{item.label}</span>
-                  {item.detail ? <span className="menu-detail block truncate">{item.detail}</span> : null}
+                  {item.detail ? (
+                    <span className="menu-detail block truncate">{item.detail}</span>
+                  ) : null}
                 </span>
-                {item.current ? <span className="menu-check" aria-hidden="true">✓</span> : null}
+                {item.current ? (
+                  <span className="menu-check" aria-hidden="true">
+                    ✓
+                  </span>
+                ) : null}
               </>
             );
             if (item.type === "link") {
               return (
-                <Link key={item.href + item.label} href={item.href} role="menuitem" className="menu-item" aria-current={item.current ? "true" : undefined} tabIndex={-1} onClick={() => close(false)}>
+                <Link
+                  key={item.href + item.label}
+                  href={item.href}
+                  role="menuitem"
+                  className="menu-item"
+                  aria-current={item.current ? "true" : undefined}
+                  tabIndex={-1}
+                  onClick={() => close(false)}
+                >
                   {content}
                 </Link>
               );

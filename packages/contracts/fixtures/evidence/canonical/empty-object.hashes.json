@@ -1,0 +1,9 @@
+{
+  "hashes": [
+    {
+      "hash": "sha256:9f6e1cd9c71a6c715b2c10fce38c7f81d9b75376d9cad8a3eb78f543f6c4875d",
+      "tag": "agentforge/evidence/v1/raw-object"
+    }
+  ],
+  "profile": "agentforge-jcs-1"
+}

@@ -16,7 +16,15 @@ import { useSettingsNav, useUnsavedChanges } from "./settings-context";
 /* Navigation inside the dialog ------------------------------------------------------------- */
 
 /** A link to another place in the Settings dialog. A real URL, so it also works in a new tab. */
-export function SettingsLink({ to, target, children, ...rest }: { to: string; target?: string; children: ReactNode } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "target" | "onClick">) {
+export function SettingsLink({
+  to,
+  target,
+  children,
+  ...rest
+}: { to: string; target?: string; children: ReactNode } & Omit<
+  AnchorHTMLAttributes<HTMLAnchorElement>,
+  "href" | "target" | "onClick"
+>) {
   const pathname = usePathname();
   const search = useSearchParams();
   const nav = useSettingsNav();
@@ -48,9 +56,26 @@ export function BackLink({ to, children }: { to: string; children: ReactNode }) 
 /* Layout ------------------------------------------------------------------------------------- */
 
 /** One titled group of rows inside a settings section. Its id is the anchor search jumps to. */
-export function SettingsGroup({ id, title, description, actions, children }: { id: string; title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function SettingsGroup({
+  id,
+  title,
+  description,
+  actions,
+  children,
+}: {
+  id: string;
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <section className="sd-group" aria-labelledby={`section-${id}-title`} id={`section-${id}`} tabIndex={-1}>
+    <section
+      className="sd-group"
+      aria-labelledby={`section-${id}-title`}
+      id={`section-${id}`}
+      tabIndex={-1}
+    >
       <div className="sd-group-head">
         <div className="min-w-0">
           <h4 id={`section-${id}-title`} className="sd-group-title">
@@ -71,19 +96,39 @@ export function ScopeLine({ scope }: { scope: "personal" | "organization" }) {
   if (scope === "personal") {
     return (
       <p className="sd-scope">
-        <UserRound size={14} aria-hidden="true" /> Only you. These choices follow your account in every organization.
+        <UserRound size={14} aria-hidden="true" /> Only you. These choices follow your account in
+        every organization.
       </p>
     );
   }
   return (
     <p className="sd-scope" data-scope="organization">
-      <Building2 size={14} aria-hidden="true" /> Applies to everyone in <strong className="font-medium">{ctx.org?.name}</strong> · you are {ROLE_LABELS[ctx.role]}
+      <Building2 size={14} aria-hidden="true" /> Applies to everyone in{" "}
+      <strong className="font-medium">{ctx.org?.name}</strong> · you are {ROLE_LABELS[ctx.role]}
     </p>
   );
 }
 
 /** A flat settings row: label and explanation on the left, the control on the right. */
-export function Row({ id, label, labelFor, hint, status, details, error, children }: { id?: string; label: ReactNode; labelFor?: string; hint?: ReactNode; status?: ReactNode; details?: ReactNode; error?: string; children: ReactNode }) {
+export function Row({
+  id,
+  label,
+  labelFor,
+  hint,
+  status,
+  details,
+  error,
+  children,
+}: {
+  id?: string;
+  label: ReactNode;
+  labelFor?: string;
+  hint?: ReactNode;
+  status?: ReactNode;
+  details?: ReactNode;
+  error?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="sd-row" id={id}>
       <div className="sd-row-text">
@@ -116,7 +161,15 @@ const PERSISTENCE: Record<Persistence, string> = {
 };
 
 /** Raw key, source, revision and a Copy key action, collapsed by default. */
-export function KeyDetails({ def, source, revision }: { def: SettingDef; source: string; revision?: number }) {
+export function KeyDetails({
+  def,
+  source,
+  revision,
+}: {
+  def: SettingDef;
+  source: string;
+  revision?: number;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <details className="sd-details">
@@ -132,7 +185,11 @@ export function KeyDetails({ def, source, revision }: { def: SettingDef; source:
         </div>
         <div>
           <dt>Stored in</dt>
-          <dd>{Object.values(def.persistence).map((p) => PERSISTENCE[p]).join("; ")}</dd>
+          <dd>
+            {Object.values(def.persistence)
+              .map((p) => PERSISTENCE[p])
+              .join("; ")}
+          </dd>
         </div>
         {revision !== undefined ? (
           <div>
@@ -157,7 +214,8 @@ export function KeyDetails({ def, source, revision }: { def: SettingDef; source:
           );
         }}
       >
-        {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} {copied ? "Copied" : "Copy key"}
+        {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{" "}
+        {copied ? "Copied" : "Copy key"}
         <span className="af-sr-only"> {def.key}</span>
       </button>
       <span className="af-sr-only" role="status">
@@ -172,9 +230,12 @@ export function KeyDetails({ def, source, revision }: { def: SettingDef; source:
 /** The effective organization value of a setting and where it comes from. Unset (null) inherits. */
 export function orgEffective(def: SettingDef, orgValue: SettingValue | null | undefined) {
   const platform = def.layers.platform;
-  if (platform?.locked) return { value: platform.value, source: "platform" as const, locked: true, set: false };
-  if (orgValue !== null && orgValue !== undefined) return { value: orgValue, source: "organization" as const, locked: false, set: true };
-  if (platform) return { value: platform.value, source: "platform" as const, locked: false, set: false };
+  if (platform?.locked)
+    return { value: platform.value, source: "platform" as const, locked: true, set: false };
+  if (orgValue !== null && orgValue !== undefined)
+    return { value: orgValue, source: "organization" as const, locked: false, set: true };
+  if (platform)
+    return { value: platform.value, source: "platform" as const, locked: false, set: false };
   return { value: def.default, source: "default" as const, locked: false, set: false };
 }
 
@@ -196,11 +257,45 @@ const EFFECT: Record<SettingDef["effect"], string> = {
 };
 
 /** A typed control for a registry definition. */
-export function SettingControl({ def, id, value, disabled, describedBy, invalid, onChange }: { def: SettingDef; id: string; value: SettingValue; disabled: boolean; describedBy?: string; invalid?: boolean; onChange: (v: SettingValue) => void }) {
-  if (def.type === "boolean") return <Switch id={id} checked={Boolean(value)} label={def.label} describedBy={describedBy} disabled={disabled} onCheckedChange={(v) => onChange(v)} />;
+export function SettingControl({
+  def,
+  id,
+  value,
+  disabled,
+  describedBy,
+  invalid,
+  onChange,
+}: {
+  def: SettingDef;
+  id: string;
+  value: SettingValue;
+  disabled: boolean;
+  describedBy?: string;
+  invalid?: boolean;
+  onChange: (v: SettingValue) => void;
+}) {
+  if (def.type === "boolean")
+    return (
+      <Switch
+        id={id}
+        checked={Boolean(value)}
+        label={def.label}
+        describedBy={describedBy}
+        disabled={disabled}
+        onCheckedChange={(v) => onChange(v)}
+      />
+    );
   if (def.type === "enum" || def.allowed) {
     return (
-      <select id={id} className="af-select sd-select" value={String(value)} disabled={disabled} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => onChange(def.type === "integer" ? Number(e.target.value) : e.target.value)}>
+      <select
+        id={id}
+        className="af-select sd-select"
+        value={String(value)}
+        disabled={disabled}
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        onChange={(e) => onChange(def.type === "integer" ? Number(e.target.value) : e.target.value)}
+      >
         {(def.allowed ?? []).map((v) => (
           <option key={String(v)} value={String(v)}>
             {def.labels?.[String(v)] ?? `${v}${def.unit ? ` ${def.unit}` : ""}`}
@@ -211,7 +306,20 @@ export function SettingControl({ def, id, value, disabled, describedBy, invalid,
   }
   return (
     <span className="sd-number">
-      <input id={id} className="af-input" type="number" inputMode="numeric" min={def.bounds?.min} max={def.bounds?.max} step={1} value={Number.isNaN(Number(value)) ? "" : String(value)} disabled={disabled} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => onChange(e.target.value === "" ? Number.NaN : Number(e.target.value))} />
+      <input
+        id={id}
+        className="af-input"
+        type="number"
+        inputMode="numeric"
+        min={def.bounds?.min}
+        max={def.bounds?.max}
+        step={1}
+        value={Number.isNaN(Number(value)) ? "" : String(value)}
+        disabled={disabled}
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        onChange={(e) => onChange(e.target.value === "" ? Number.NaN : Number(e.target.value))}
+      />
       {def.unit ? <span className="sd-unit">{def.unit}</span> : null}
     </span>
   );
@@ -231,7 +339,15 @@ export interface OrgFormGroup {
  * saved; the dialog asks before they are lost. Each write goes through the same rules the server
  * will apply, and the revision guards against another administrator's save.
  */
-export function OrgSettingsForm({ label, groups, children }: { label: string; groups: readonly OrgFormGroup[]; children?: ReactNode }) {
+export function OrgSettingsForm({
+  label,
+  groups,
+  children,
+}: {
+  label: string;
+  groups: readonly OrgFormGroup[];
+  children?: ReactNode;
+}) {
   const ctx = useOrgContext();
   const store = useStore();
   const org = ctx.org!;
@@ -286,7 +402,8 @@ export function OrgSettingsForm({ label, groups, children }: { label: string; gr
     setErrors(nextErrors);
     setOpenedAt(rev);
     setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => nextErrors[k] || stale)));
-    if (ok && Object.keys(nextErrors).length === 0 && !stale) setSaved(`${ok} ${ok === 1 ? "change" : "changes"} saved. Revision ${rev}.`);
+    if (ok && Object.keys(nextErrors).length === 0 && !stale)
+      setSaved(`${ok} ${ok === 1 ? "change" : "changes"} saved. Revision ${rev}.`);
     const first = Object.keys(nextErrors)[0];
     if (first) queueMicrotask(() => document.getElementById(`setting-${first}`)?.focus());
     return Object.keys(nextErrors).length === 0 && !stale;
@@ -335,7 +452,15 @@ export function OrgSettingsForm({ label, groups, children }: { label: string; gr
           {defs
             .filter((d) => d.section === g.section)
             .map((def) => (
-              <OrgSettingRow key={def.key} def={def} revision={openedAt} orgValue={values[def.key] ?? null} draftValue={def.key in draft ? draft[def.key]! : undefined} error={errors[def.key]} onChange={(v) => change(def.key, v)} />
+              <OrgSettingRow
+                key={def.key}
+                def={def}
+                revision={openedAt}
+                orgValue={values[def.key] ?? null}
+                draftValue={def.key in draft ? draft[def.key]! : undefined}
+                error={errors[def.key]}
+                onChange={(v) => change(def.key, v)}
+              />
             ))}
         </SettingsGroup>
       ))}
@@ -356,7 +481,11 @@ export function OrgSettingsForm({ label, groups, children }: { label: string; gr
           <span className="sim-tag">Simulated save</span>
           {dirty ? (
             // Preview only: the Settings dialog is modal, so the conflict case is triggered from here.
-            <button type="button" className="sd-text-button" onClick={() => store.simulateConcurrentEdit(org.id)}>
+            <button
+              type="button"
+              className="sd-text-button"
+              onClick={() => store.simulateConcurrentEdit(org.id)}
+            >
               Simulate another admin&apos;s save
             </button>
           ) : null}
@@ -368,20 +497,37 @@ export function OrgSettingsForm({ label, groups, children }: { label: string; gr
           </Button>
         </div>
       ) : (
-        <p className="sd-readonly">Read-only for {ROLE_LABELS[ctx.role]}. Owners and admins change these settings.</p>
+        <p className="sd-readonly">
+          Read-only for {ROLE_LABELS[ctx.role]}. Owners and admins change these settings.
+        </p>
       )}
     </form>
   );
 }
 
-function OrgSettingRow({ def, orgValue, draftValue, error, revision, onChange }: { def: SettingDef; orgValue: SettingValue | null; draftValue: SettingValue | null | undefined; error?: string; revision: number; onChange: (v: SettingValue | null) => void }) {
+function OrgSettingRow({
+  def,
+  orgValue,
+  draftValue,
+  error,
+  revision,
+  onChange,
+}: {
+  def: SettingDef;
+  orgValue: SettingValue | null;
+  draftValue: SettingValue | null | undefined;
+  error?: string;
+  revision: number;
+  onChange: (v: SettingValue | null) => void;
+}) {
   const ctx = useOrgContext();
   const eff = orgEffective(def, orgValue);
   const isEntitled = entitled(ctx, def);
   const writers = def.writers.organization ?? [];
   const writable = writers.includes(ctx.role) && !eff.locked && isEntitled;
   const pendingReset = draftValue === null;
-  const shown = draftValue !== undefined ? (draftValue ?? orgEffective(def, null).value) : eff.value;
+  const shown =
+    draftValue !== undefined ? (draftValue ?? orgEffective(def, null).value) : eff.value;
   const id = `setting-${def.key}`;
   const hintId = `${id}-hint`;
   const inheritFrom = def.layers.platform ? "the AgentForge platform" : "the AgentForge default";
@@ -390,19 +536,38 @@ function OrgSettingRow({ def, orgValue, draftValue, error, revision, onChange }:
   if (eff.locked) {
     status = (
       <>
-        <Lock size={12} aria-hidden="true" /> Locked by AgentForge for every organization: {displayValue(def, eff.value)}.
+        <Lock size={12} aria-hidden="true" /> Locked by AgentForge for every organization:{" "}
+        {displayValue(def, eff.value)}.
       </>
     );
   } else if (!isEntitled) {
     status = <>Not in your plan. {def.entitlement!.reason}</>;
   } else if (pendingReset) {
-    status = <>Will inherit {displayValue(def, orgEffective(def, null).value)} from {inheritFrom} when saved.</>;
+    status = (
+      <>
+        Will inherit {displayValue(def, orgEffective(def, null).value)} from {inheritFrom} when
+        saved.
+      </>
+    );
   } else if (eff.set) {
-    status = <>Set for {ctx.org?.name}. Without it: {displayValue(def, orgEffective(def, null).value)} from {inheritFrom}.</>;
+    status = (
+      <>
+        Set for {ctx.org?.name}. Without it: {displayValue(def, orgEffective(def, null).value)} from{" "}
+        {inheritFrom}.
+      </>
+    );
   } else {
     status = <>Inherited from {inheritFrom}.</>;
   }
-  const hint = [def.description, def.bounds ? `${def.bounds.min} to ${def.bounds.max}${def.unit ? ` ${def.unit}` : ""}.` : null, def.zeroMeans ? `${def.zeroMeans}.` : null, def.restriction?.scope === "platform" ? def.restriction.reason : null, EFFECT[def.effect]].filter(Boolean).join(" ");
+  const hint = [
+    def.description,
+    def.bounds ? `${def.bounds.min} to ${def.bounds.max}${def.unit ? ` ${def.unit}` : ""}.` : null,
+    def.zeroMeans ? `${def.zeroMeans}.` : null,
+    def.restriction?.scope === "platform" ? def.restriction.reason : null,
+    EFFECT[def.effect],
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div className="sd-row" data-dirty={draftValue !== undefined || undefined}>
@@ -416,17 +581,39 @@ function OrgSettingRow({ def, orgValue, draftValue, error, revision, onChange }:
         </p>
         <p className="sd-row-status" data-locked={eff.locked || undefined}>
           {status}
-          {!writable && isEntitled && !eff.locked ? ` Changed by ${writers.length ? writers.map((r) => ROLE_LABELS[r]).join(" or ") : "nobody here"}.` : null}
+          {!writable && isEntitled && !eff.locked
+            ? ` Changed by ${writers.length ? writers.map((r) => ROLE_LABELS[r]).join(" or ") : "nobody here"}.`
+            : null}
         </p>
         {error ? (
           <p className="af-error" id={`${id}-error`} role="alert">
             {error}
           </p>
         ) : null}
-        <KeyDetails def={def} source={eff.locked ? "Platform (locked)" : eff.source === "organization" ? `Organization: ${ctx.org?.name}` : eff.source === "platform" ? "Platform" : "Built-in default"} revision={revision} />
+        <KeyDetails
+          def={def}
+          source={
+            eff.locked
+              ? "Platform (locked)"
+              : eff.source === "organization"
+                ? `Organization: ${ctx.org?.name}`
+                : eff.source === "platform"
+                  ? "Platform"
+                  : "Built-in default"
+          }
+          revision={revision}
+        />
       </div>
       <div className="sd-row-control">
-        <SettingControl def={def} id={id} value={shown} disabled={!writable} describedBy={hintId} invalid={!!error} onChange={(v) => onChange(v)} />
+        <SettingControl
+          def={def}
+          id={id}
+          value={shown}
+          disabled={!writable}
+          describedBy={hintId}
+          invalid={!!error}
+          onChange={(v) => onChange(v)}
+        />
         {writable && eff.set && !pendingReset ? (
           <button type="button" className="sd-text-button" onClick={() => onChange(null)}>
             Use inherited value<span className="af-sr-only"> for {def.label}</span>
@@ -440,7 +627,17 @@ function OrgSettingRow({ def, orgValue, draftValue, error, revision, onChange }:
 /* Personal (account) settings ---------------------------------------------------------------- */
 
 /** A personal setting that saves on change (simulated for your account in this tab). */
-export function PersonalSettingRow({ def, inherited, inheritedFrom, allowed }: { def: SettingDef; inherited?: SettingValue; inheritedFrom?: string; allowed?: readonly SettingValue[] }) {
+export function PersonalSettingRow({
+  def,
+  inherited,
+  inheritedFrom,
+  allowed,
+}: {
+  def: SettingDef;
+  inherited?: SettingValue;
+  inheritedFrom?: string;
+  allowed?: readonly SettingValue[];
+}) {
   const ctx = useOrgContext();
   const store = useStore();
   const { ui } = usePreviewState();
@@ -471,7 +668,18 @@ export function PersonalSettingRow({ def, inherited, inheritedFrom, allowed }: {
         </>
       }
       error={error ?? undefined}
-      details={<KeyDetails def={def} source={own !== undefined ? "Your account" : inheritedFrom ? `Inherited: ${inheritedFrom}` : "Built-in default"} />}
+      details={
+        <KeyDetails
+          def={def}
+          source={
+            own !== undefined
+              ? "Your account"
+              : inheritedFrom
+                ? `Inherited: ${inheritedFrom}`
+                : "Built-in default"
+          }
+        />
+      }
     >
       <SettingControl
         def={shownDef}

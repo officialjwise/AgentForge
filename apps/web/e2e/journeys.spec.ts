@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { ORG, OWN_ORG, mainHeading, navTo, openAccountMenu, openSettings, pickSegment, settingsDialog, signInThroughProvider, watchPage } from "./helpers";
+import {
+  ORG,
+  OWN_ORG,
+  mainHeading,
+  navTo,
+  openAccountMenu,
+  openSettings,
+  pickSegment,
+  settingsDialog,
+  signInThroughProvider,
+  watchPage,
+} from "./helpers";
 
 /**
  * The click-through journeys. Each starts from a fresh tab (fresh sample data) and moves only by
@@ -7,7 +18,10 @@ import { ORG, OWN_ORG, mainHeading, navTo, openAccountMenu, openSettings, pickSe
  * Every simulated action must say so on screen.
  */
 
-test("1. signed out → organization → project → repository → new task → conversation → diff → review → tests → evidence", async ({ page, baseURL }) => {
+test("1. signed out → organization → project → repository → new task → conversation → diff → review → tests → evidence", async ({
+  page,
+  baseURL,
+}) => {
   const watch = watchPage(page, baseURL!);
   await page.goto(`/${ORG}`);
   await openAccountMenu(page);
@@ -26,15 +40,27 @@ test("1. signed out → organization → project → repository → new task →
   await expect(mainHeading(page)).toHaveText("What do you want to work on?");
 
   await navTo(page, "Projects");
-  await page.getByRole("link", { name: /Warehouse inventory synchronisation/ }).first().click();
-  await page.locator("#main").getByRole("link", { name: /^Repositories/ }).first().click();
+  await page
+    .getByRole("link", { name: /Warehouse inventory synchronisation/ })
+    .first()
+    .click();
+  await page
+    .locator("#main")
+    .getByRole("link", { name: /^Repositories/ })
+    .first()
+    .click();
   await expect(page).toHaveURL(/tab=repositories/);
-  await page.getByRole("link", { name: /northwind\/inventory-sync/ }).first().click();
+  await page
+    .getByRole("link", { name: /northwind\/inventory-sync/ })
+    .first()
+    .click();
   await expect(mainHeading(page)).toContainText("inventory-sync");
   await page.getByRole("link", { name: /^Start a task on / }).click();
 
   await expect(mainHeading(page)).toHaveText("New task");
-  await page.getByLabel("Describe the task").fill("Add a unit test that proves the jitter never exceeds the capped delay.");
+  await page
+    .getByLabel("Describe the task")
+    .fill("Add a unit test that proves the jitter never exceeds the capped delay.");
   await page.getByRole("button", { name: "Start task" }).click();
   await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks/t-p\\d+$`));
   await expect(mainHeading(page)).toContainText("Add a unit test that proves the jitter");
@@ -43,7 +69,11 @@ test("1. signed out → organization → project → repository → new task →
 
   await page.getByRole("link", { name: "Conversation", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/${ORG}/conversations/`));
-  await expect(page.getByRole("list", { name: "Messages" }).getByText("Add a unit test that proves the jitter never exceeds the capped delay.")).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Messages" })
+      .getByText("Add a unit test that proves the jitter never exceeds the capped delay."),
+  ).toBeVisible();
   await expect(page.getByText(/This is a scripted preview/)).toBeVisible();
 
   await navTo(page, "Code Changes");
@@ -64,12 +94,17 @@ test("1. signed out → organization → project → repository → new task →
   expect(watch.external).toEqual([]);
 });
 
-test("2. finding → investigation → evidence → timeline, with a restricted case and uncertain times", async ({ page }) => {
+test("2. finding → investigation → evidence → timeline, with a restricted case and uncertain times", async ({
+  page,
+}) => {
   await page.goto(`/${ORG}/findings`);
   await page.getByRole("link", { name: /F-15/ }).click();
   await page.getByRole("link", { name: /INV-4/ }).click();
   await expect(mainHeading(page)).toContainText("Outbound connection during a pipeline build");
-  await page.getByRole("link", { name: /^EV-\d+$/ }).first().click();
+  await page
+    .getByRole("link", { name: /^EV-\d+$/ })
+    .first()
+    .click();
   await expect(page).toHaveURL(new RegExp(`/${ORG}/evidence/ev-\\d+$`));
   await page.getByRole("link", { name: "INV-4" }).click();
   await page.getByRole("link", { name: "Open timeline" }).click();
@@ -84,7 +119,12 @@ test("2. finding → investigation → evidence → timeline, with a restricted 
   await page.getByRole("link", { name: /INV-5 Restricted case/ }).click();
   await expect(page.getByRole("heading", { name: "This case is restricted" })).toBeVisible();
   await page.getByRole("button", { name: "Request access" }).click();
-  await expect(page.getByRole("status").filter({ hasText: /simulated/ }).first()).toBeVisible();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: /simulated/ })
+      .first(),
+  ).toBeVisible();
 
   // Events of unknown time are listed apart rather than guessed into place.
   await navTo(page, "Timeline");
@@ -92,26 +132,44 @@ test("2. finding → investigation → evidence → timeline, with a restricted 
   await expect(page.getByText(/restricted case/)).toBeVisible();
 });
 
-test("3. deployment → logs → monitoring, including an environment without metrics", async ({ page }) => {
+test("3. deployment → logs → monitoring, including an environment without metrics", async ({
+  page,
+}) => {
   await page.goto(`/${ORG}/deployments`);
-  await page.getByRole("link", { name: /1\.8\.0-rc\.2|D-77/ }).first().click();
+  await page
+    .getByRole("link", { name: /1\.8\.0-rc\.2|D-77/ })
+    .first()
+    .click();
   await expect(page).toHaveURL(new RegExp(`/${ORG}/deployments/d-77$`));
   await page.locator("#main").getByRole("link", { name: "Logs" }).click();
   await expect(page).toHaveURL(/logs\?env=env-inv-staging/);
-  await expect(page.getByRole("region", { name: "Log lines for inventory-sync · staging" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Operations pages" }).getByRole("link", { name: "Monitoring" }).click();
+  await expect(
+    page.getByRole("region", { name: "Log lines for inventory-sync · staging" }),
+  ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Operations pages" })
+    .getByRole("link", { name: "Monitoring" })
+    .click();
   await expect(page.getByText("Stale").first()).toBeVisible();
   await expect(page.getByText("Unavailable").first()).toBeVisible();
-  await page.getByLabel("Environment", { exact: true }).selectOption({ label: "inventory-sync · development" });
-  await expect(page.getByRole("heading", { name: "Monitoring unavailable for this environment" })).toBeVisible();
+  await page
+    .getByLabel("Environment", { exact: true })
+    .selectOption({ label: "inventory-sync · development" });
+  await expect(
+    page.getByRole("heading", { name: "Monitoring unavailable for this environment" }),
+  ).toBeVisible();
 });
 
-test("4. invite → accept a sample invitation → change organization → isolation", async ({ page }) => {
+test("4. invite → accept a sample invitation → change organization → isolation", async ({
+  page,
+}) => {
   await page.goto(`/${ORG}?settings=people.invitations`);
   const dialog = settingsDialog(page);
   await dialog.getByLabel("Email address").fill("not-an-email");
   await dialog.getByRole("button", { name: "Send invitation" }).click();
-  await expect(dialog.getByText("Enter an email address like name@example.test.").first()).toBeVisible();
+  await expect(
+    dialog.getByText("Enter an email address like name@example.test.").first(),
+  ).toBeVisible();
   await dialog.getByLabel("Email address").fill("lin.zhou@example.test");
   await dialog.getByRole("button", { name: "Send invitation" }).click();
   await expect(dialog.getByText("lin.zhou@example.test", { exact: true })).toBeVisible();
@@ -140,16 +198,22 @@ test("4. invite → accept a sample invitation → change organization → isola
 
 test("4b. switching organization from the menu keeps data apart", async ({ page }) => {
   await page.goto(`/${ORG}/projects`);
-  await expect(page.getByText("Warehouse inventory synchronisation and demand forecasting").first()).toBeVisible();
+  await expect(
+    page.getByText("Warehouse inventory synchronisation and demand forecasting").first(),
+  ).toBeVisible();
   await openAccountMenu(page);
   await page.getByRole("menuitem", { name: /^Harbor & Pine Studio/ }).click();
   await expect(page).toHaveURL(/\/harbor$/);
   await navTo(page, "Projects");
-  await expect(page.getByText("Warehouse inventory synchronisation and demand forecasting")).toHaveCount(0);
+  await expect(
+    page.getByText("Warehouse inventory synchronisation and demand forecasting"),
+  ).toHaveCount(0);
   await expect(page.getByText("Booking service").first()).toBeVisible();
 });
 
-test("5. usage → plan change review → invoice → masked payment methods, then denied to a member", async ({ page }) => {
+test("5. usage → plan change review → invoice → masked payment methods, then denied to a member", async ({
+  page,
+}) => {
   await page.goto(`/${ORG}?settings=usage`);
   const dialog = settingsDialog(page);
   await expect(dialog.getByRole("meter").first()).toBeVisible();
@@ -157,7 +221,9 @@ test("5. usage → plan change review → invoice → masked payment methods, th
   // Unknown with a note, and is not presented as unknown usage (Daniel's decision, 2026-12-22).
   const retention = dialog.locator(".sd-row").filter({ hasText: "Evidence retention" });
   await expect(retention).toContainText("Unknown");
-  await expect(retention).toContainText("This plan does not report a value. Unknown is not none and not unlimited.");
+  await expect(retention).toContainText(
+    "This plan does not report a value. Unknown is not none and not unlimited.",
+  );
   await expect(dialog.getByText(/Unknown, not zero/)).toHaveCount(0);
   await dialog.getByRole("link", { name: "Billing", exact: true }).click();
   await dialog.getByRole("link", { name: "Change plan" }).click();
@@ -198,7 +264,7 @@ test("6. preference → reload → persistence → sign out → signed-out entry
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
   await expect(settingsDialog(page).getByRole("radio", { name: "Light" })).toBeChecked();
-  // Only the two non-sensitive preference keys (DEC-1D-160 (6)): appearance and the sample-data switch.
+  // Only the two non-sensitive preference keys: appearance and the sample-data switch.
   const stored = await page.evaluate(() => Object.keys(localStorage).sort());
   expect(stored).toEqual(["af-web-prefs", "af-web-preview-sample"]);
   await settingsDialog(page).getByRole("button", { name: "Close settings" }).click();

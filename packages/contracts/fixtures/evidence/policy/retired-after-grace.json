@@ -1,0 +1,102 @@
+{
+  "context": {
+    "existence": null,
+    "mode": "submission",
+    "verification_time_utc": "2026-06-03T00:00:00Z"
+  },
+  "description": "submission after accept_until_utc",
+  "expected_report": {
+    "inputs": {
+      "mode": "submission",
+      "verification_time_utc": "2026-06-03T00:00:00Z"
+    },
+    "items": [
+      {
+        "check": "signature",
+        "detail": "after accept_until_utc",
+        "reason": "key_retired",
+        "status": "failed",
+        "subject": "manifest:sha256:d8426565d94a3c7258842e348aab063a2d97796826848c8557fba3d1b5e77849"
+      }
+    ],
+    "policy": {
+      "allow_non_independent_anchors": false,
+      "allow_test_keys": true,
+      "allow_warnings": false,
+      "policy_version": "1",
+      "unknown_key_outcome": "failed"
+    },
+    "profile": "agentforge-jcs-1",
+    "report_version": "1",
+    "summary": {
+      "failed": 1,
+      "unverifiable": 0,
+      "verified": 0,
+      "warning": 0
+    },
+    "verdict": "fail"
+  },
+  "policy": {
+    "allow_non_independent_anchors": false,
+    "allow_test_keys": true,
+    "allow_warnings": false,
+    "policy_version": "1",
+    "unknown_key_outcome": "failed"
+  },
+  "signed_manifest": {
+    "manifest": {
+      "alg": "ed25519",
+      "batch_id": "bat_01jg000000e008000000000069",
+      "boot_id": "00000000-0000-4000-8000-000000000001",
+      "collector_binary_digest": null,
+      "collector_id": "golden-source",
+      "collector_version": "0.0.0-synthetic",
+      "config_version": "test-config-1",
+      "created_monotonic_ns": "1000000201",
+      "created_utc_claimed": "2026-01-01T00:00:02Z",
+      "first_predecessor_hash": null,
+      "first_sequence": "1",
+      "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+      "last_record_hash": "sha256:22ec59c0433b15ce564d5c60f37f688d4228192c9a2390db25813891c07e9622",
+      "last_sequence": "2",
+      "loss_marker_count": 0,
+      "manifest_version": "1",
+      "merkle_root": "sha256:04bc715ecc149ee9f35feed2f9a42c816f45536cc47b0f66b61355085518afe1",
+      "prev_manifest_hash": null,
+      "previous_epoch": null,
+      "previous_epoch_reason": "first_epoch_of_source",
+      "record_count": 2,
+      "source_id": "golden-source",
+      "source_type": "synthetic_fixture",
+      "stream_epoch": "1"
+    },
+    "signature": {
+      "alg": "ed25519",
+      "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+      "value": "EKYyWG2rjGxXCfcU8XYC_VapmIS7XN4sSRjKWULi9MeahXqT7vvMEdP36B0xN1VopPzjrbEZAKd7fIqfulycCg"
+    }
+  },
+  "trust": [
+    {
+      "alg": "ed25519",
+      "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+      "key_record_version": "1",
+      "owner": {
+        "id": "golden-collector",
+        "type": "collector"
+      },
+      "public_key": "J4fjMOJIuk8pZNjLG4NYT0q-_805Q1iP_mrROXc9fL4",
+      "purpose": "batch_signing",
+      "retirement": {
+        "accept_until_utc": "2026-06-02T00:00:00Z",
+        "retired_at_utc": "2026-06-01T00:00:00Z"
+      },
+      "revocation": null,
+      "status": "retired",
+      "test_only": true,
+      "valid_from_utc": "2026-01-01T00:00:00Z",
+      "valid_until_utc": null
+    }
+  ],
+  "vector_version": "1"
+}

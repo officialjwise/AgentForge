@@ -1,4 +1,11 @@
-import { ENTRIES, GROUPS, matchOrgRoute, type EntryDef, type GroupId, type RouteMatch } from "@/preview/routes";
+import {
+  ENTRIES,
+  GROUPS,
+  matchOrgRoute,
+  type EntryDef,
+  type GroupId,
+  type RouteMatch,
+} from "@/preview/routes";
 import type { PreviewData } from "@/preview/types";
 
 export interface Where {
@@ -13,10 +20,12 @@ export interface Where {
 export function whereIs(pathname: string): Where {
   const segments = pathname.split("/").filter(Boolean);
   // Former account pages only redirect into the Settings dialog.
-  if (segments[0] === "account") return { kind: "account", orgSlug: null, match: null, entry: null, group: "account" };
-  if (segments.length === 0 || segments[0] === "auth") return { kind: "other", orgSlug: null, match: null, entry: null, group: null };
+  if (segments[0] === "account")
+    return { kind: "account", orgSlug: null, match: null, entry: null, group: "account" };
+  if (segments.length === 0 || segments[0] === "auth")
+    return { kind: "other", orgSlug: null, match: null, entry: null, group: null };
   const match = matchOrgRoute(segments.slice(1));
-  const entry = match ? ENTRIES.find((e) => e.id === match.route.entry) ?? null : null;
+  const entry = match ? (ENTRIES.find((e) => e.id === match.route.entry) ?? null) : null;
   return { kind: "org", orgSlug: segments[0] ?? null, match, entry, group: entry?.group ?? null };
 }
 
@@ -29,7 +38,12 @@ export function entityLabel(match: RouteMatch, data: PreviewData): string | null
   const p = match.params;
   switch (match.route.screen) {
     case "project":
-      return (data.projects.find((x) => x.slug === p.project) ?? (data.stressProject.slug === p.project ? data.stressProject : null))?.name ?? null;
+      return (
+        (
+          data.projects.find((x) => x.slug === p.project) ??
+          (data.stressProject.slug === p.project ? data.stressProject : null)
+        )?.name ?? null
+      );
     case "repository":
       return data.repositories.find((x) => x.id === p.repo)?.fullName ?? null;
     case "task":
@@ -45,7 +59,8 @@ export function entityLabel(match: RouteMatch, data: PreviewData): string | null
     case "investigation":
     case "evidence-item":
     case "deployment": {
-      const id = p.change ?? p.review ?? p.run ?? p.finding ?? p.investigation ?? p.evidence ?? p.deployment;
+      const id =
+        p.change ?? p.review ?? p.run ?? p.finding ?? p.investigation ?? p.evidence ?? p.deployment;
       return id ? id.toUpperCase() : null;
     }
     case "environment":

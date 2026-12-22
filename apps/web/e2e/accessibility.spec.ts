@@ -1,6 +1,18 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, SETTINGS_DETAILS, entryUrl, mainHeading, openAccountMenu, setTheme, settingsDialog, stubVoice } from "./helpers";
+import {
+  AUTH_PATHS,
+  DETAIL_PATHS,
+  ORG,
+  PAGE_ENTRIES,
+  SETTINGS_DETAILS,
+  entryUrl,
+  mainHeading,
+  openAccountMenu,
+  setTheme,
+  settingsDialog,
+  stubVoice,
+} from "./helpers";
 
 /**
  * Automated WCAG 2.2 AA checks (axe-core tags wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa plus
@@ -12,10 +24,17 @@ async function scan(page: Page, label: string) {
   const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   // Contrast failures also say which colours axe measured, so a failure can be traced to a token.
   const detail = (n: (typeof results.violations)[number]["nodes"][number]) => {
-    const d = n.any.find((c) => c.id === "color-contrast")?.data as { fgColor?: string; bgColor?: string; contrastRatio?: number; fontSize?: string } | undefined;
+    const d = n.any.find((c) => c.id === "color-contrast")?.data as
+      { fgColor?: string; bgColor?: string; contrastRatio?: number; fontSize?: string } | undefined;
     return d?.fgColor ? ` [${d.fgColor} on ${d.bgColor}, ${d.contrastRatio}:1, ${d.fontSize}]` : "";
   };
-  const summary = results.violations.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.nodes.slice(0, 2).map((n) => n.target.join(" ") + detail(n)).join(" | ")}`);
+  const summary = results.violations.map(
+    (v) =>
+      `${v.impact}: ${v.id} (${v.nodes.length}) ${v.nodes
+        .slice(0, 2)
+        .map((n) => n.target.join(" ") + detail(n))
+        .join(" | ")}`,
+  );
   expect(summary, `axe violations on ${label}`).toEqual([]);
 }
 
@@ -76,7 +95,19 @@ test.describe("axe: signed-out screens", () => {
 
 test("axe: states, denial, menus, dialogs and form errors", async ({ page }) => {
   test.setTimeout(120_000);
-  for (const path of [`/${ORG}?state=empty`, `/${ORG}/projects?state=loading`, `/${ORG}/tasks?state=error`, `/${ORG}/projects?state=stress`, `/${ORG}?as=member&settings=usage`, `/${ORG}?as=admin&settings=billing/plan-change`, "/auth/sign-in?providers=email", "/auth/sign-in?providers=google", "/auth/sign-in?providers=unavailable", "/auth/sign-up?providers=closed", "/auth/invitation/withdrawn-sample"]) {
+  for (const path of [
+    `/${ORG}?state=empty`,
+    `/${ORG}/projects?state=loading`,
+    `/${ORG}/tasks?state=error`,
+    `/${ORG}/projects?state=stress`,
+    `/${ORG}?as=member&settings=usage`,
+    `/${ORG}?as=admin&settings=billing/plan-change`,
+    "/auth/sign-in?providers=email",
+    "/auth/sign-in?providers=google",
+    "/auth/sign-in?providers=unavailable",
+    "/auth/sign-up?providers=closed",
+    "/auth/invitation/withdrawn-sample",
+  ]) {
     await page.goto(path);
     await page.locator("#main").waitFor();
     await scan(page, path);
@@ -86,7 +117,10 @@ test("axe: states, denial, menus, dialogs and form errors", async ({ page }) => 
   await openAccountMenu(page);
   await scan(page, "account menu open");
   await page.keyboard.press("Escape");
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /^More/ }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: /^More/ })
+    .click();
   await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
   await scan(page, "More overlay open");
   await page.keyboard.press("Escape");
@@ -144,7 +178,9 @@ test("axe: mobile drawer and mobile settings", async ({ page }) => {
 });
 
 test("axe: collapsed rail", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("af-web-prefs", JSON.stringify({ "ui.sidebar.collapsed": true })));
+  await page.addInitScript(() =>
+    localStorage.setItem("af-web-prefs", JSON.stringify({ "ui.sidebar.collapsed": true })),
+  );
   await open(page, `/${ORG}`);
   await scan(page, "collapsed rail");
 });
@@ -174,6 +210,8 @@ test("axe: microphone blocked", async ({ page }) => {
   await stubVoice(page, { micDenied: true });
   await open(page, `/${ORG}`);
   await page.getByRole("button", { name: "Dictate" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Microphone access is blocked" })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Microphone access is blocked" }),
+  ).toBeVisible();
   await scan(page, "dictation denied");
 });

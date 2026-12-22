@@ -1,0 +1,37 @@
+{
+  "record_version": "1",
+  "ordering": {
+    "source_id": "synthetic-collector-0001",
+    "stream_epoch": "1",
+    "source_sequence": "4",
+    "boot_id": "00000000-0000-4000-8000-000000000001"
+  },
+  "salt": "0890d284af4817433884fd8ec6e3aa25",
+  "predecessor_hash": "sha256:ab8dbe3c53572976f6cf32e5da9c61aa0ec20ee408f30768be57b929835918b5",
+  "event_type": "sensor.lifecycle",
+  "event": {
+    "schema": "agentforge.sensor.lifecycle_event",
+    "schema_version": "1.0",
+    "lifecycle_type": "loss_marker",
+    "source_kind": "synthetic_fixture",
+    "collector_id": "synthetic-collector-0001",
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "stream_epoch": "1",
+    "sequence": "4",
+    "monotonic_ns": "1000004000",
+    "observed_time_utc": "2026-01-01T00:00:04Z",
+    "config_version": "test-config-1",
+    "build": null,
+    "hooks": null,
+    "hook_change": null,
+    "loss_marker": {
+      "stage": "pipeline",
+      "from_sequence": null,
+      "to_sequence": null,
+      "count": "2",
+      "reason": "pipeline_loss"
+    },
+    "loss": null,
+    "uptime_ns": null
+  }
+}

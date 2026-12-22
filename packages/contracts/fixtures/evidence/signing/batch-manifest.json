@@ -1,0 +1,106 @@
+{
+  "canonical_manifest": "{\"alg\":\"ed25519\",\"batch_id\":\"bat_01jg000000e008000000000001\",\"boot_id\":\"00000000-0000-4000-8000-000000000001\",\"collector_binary_digest\":null,\"collector_id\":\"synthetic-collector-0001\",\"collector_version\":\"0.0.0-synthetic\",\"config_version\":\"test-config-1\",\"created_monotonic_ns\":\"1000000001\",\"created_utc_claimed\":\"2026-01-01T00:00:02Z\",\"first_predecessor_hash\":null,\"first_sequence\":\"1\",\"key_id\":\"kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d\",\"last_record_hash\":\"sha256:d1573ad8b501b91d7634c9196fb6e3d56ea8e5a28470d77fa26b9d65b3502990\",\"last_sequence\":\"1\",\"loss_marker_count\":0,\"manifest_version\":\"1\",\"merkle_root\":\"sha256:f4e10d0ee1e9d448a126632965e99f51893bd0d316b7f5bf9cc8ebc0303d79d3\",\"prev_manifest_hash\":null,\"previous_epoch\":null,\"previous_epoch_reason\":\"first_epoch_of_source\",\"record_count\":1,\"source_id\":\"synthetic-collector-0001\",\"source_type\":\"synthetic_fixture\",\"stream_epoch\":\"1\"}",
+  "key_label": "golden-collector",
+  "key_record": {
+    "alg": "ed25519",
+    "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+    "key_record_version": "1",
+    "owner": {
+      "id": "golden-collector",
+      "type": "collector"
+    },
+    "public_key": "J4fjMOJIuk8pZNjLG4NYT0q-_805Q1iP_mrROXc9fL4",
+    "purpose": "batch_signing",
+    "retirement": null,
+    "revocation": null,
+    "status": "active",
+    "test_only": true,
+    "valid_from_utc": "2026-01-01T00:00:00Z",
+    "valid_until_utc": null
+  },
+  "manifest_hash": "sha256:c2d02e56e4271a47e05acd56a1a07113de4ebd91ad6a46d3c336a8dc7e2b584a",
+  "records": [
+    {
+      "event": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "cgroup_id": "4242",
+        "collector_id": "synthetic-collector-0001",
+        "config_version": "test-config-1",
+        "event_type": "process_exec",
+        "exit_code": null,
+        "monotonic_ns": "1000050000",
+        "observed_time_utc": "2026-01-01T00:00:01.000050000Z",
+        "parent": null,
+        "process": {
+          "comm": "syn-shell",
+          "pid": 4100,
+          "start_time_ns": "1000000000",
+          "uid": 1000
+        },
+        "schema": "agentforge.sensor.process_event",
+        "schema_version": "1.2",
+        "sequence": "1",
+        "source_kind": "synthetic_fixture",
+        "stream_epoch": "1",
+        "synthetic_workload_id": "wl-synthetic-0001",
+        "time_uncertainty_ns": null,
+        "workload": {
+          "attribution_method": "configured_cgroup",
+          "confidence": "high",
+          "container_id": null,
+          "id": "wl-synthetic-0001",
+          "resolution_method": "static_cgroup_map",
+          "run_id": null,
+          "workload_class": "synthetic_test",
+          "workspace_id": null
+        }
+      },
+      "event_type": "sensor.process",
+      "ordering": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "source_id": "synthetic-collector-0001",
+        "source_sequence": "1",
+        "stream_epoch": "1"
+      },
+      "predecessor_hash": null,
+      "record_version": "1",
+      "salt": "ee9fb25038ba9695061245f0e7c13ab4"
+    }
+  ],
+  "seed_rule": "seed = SHA-256(\"agentforge/evidence/test-key/v1/\" + label)",
+  "signature_tag": "agentforge/evidence/v1/sig/batch-manifest",
+  "signed_manifest": {
+    "manifest": {
+      "alg": "ed25519",
+      "batch_id": "bat_01jg000000e008000000000001",
+      "boot_id": "00000000-0000-4000-8000-000000000001",
+      "collector_binary_digest": null,
+      "collector_id": "synthetic-collector-0001",
+      "collector_version": "0.0.0-synthetic",
+      "config_version": "test-config-1",
+      "created_monotonic_ns": "1000000001",
+      "created_utc_claimed": "2026-01-01T00:00:02Z",
+      "first_predecessor_hash": null,
+      "first_sequence": "1",
+      "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+      "last_record_hash": "sha256:d1573ad8b501b91d7634c9196fb6e3d56ea8e5a28470d77fa26b9d65b3502990",
+      "last_sequence": "1",
+      "loss_marker_count": 0,
+      "manifest_version": "1",
+      "merkle_root": "sha256:f4e10d0ee1e9d448a126632965e99f51893bd0d316b7f5bf9cc8ebc0303d79d3",
+      "prev_manifest_hash": null,
+      "previous_epoch": null,
+      "previous_epoch_reason": "first_epoch_of_source",
+      "record_count": 1,
+      "source_id": "synthetic-collector-0001",
+      "source_type": "synthetic_fixture",
+      "stream_epoch": "1"
+    },
+    "signature": {
+      "alg": "ed25519",
+      "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+      "value": "s85JnmDA9yBU5FjF8yB3A9cWWl-q6bRB2pfoOiTGWvibdc8YUavLTkyEayUr59acDTIwL6DEu6Ka0FeVcG43Cw"
+    }
+  },
+  "vector_version": "1"
+}

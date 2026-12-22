@@ -26,10 +26,26 @@ export function usePaged<T>(rows: readonly T[]) {
   const [page, setPage] = useState(0);
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const current = Math.min(page, pages - 1);
-  return { rows: rows.slice(current * size, current * size + size), page: current, pages, setPage, size };
+  return {
+    rows: rows.slice(current * size, current * size + size),
+    page: current,
+    pages,
+    setPage,
+    size,
+  };
 }
 
-export function Pager({ page, pages, setPage, label }: { page: number; pages: number; setPage: (p: number) => void; label: string }) {
+export function Pager({
+  page,
+  pages,
+  setPage,
+  label,
+}: {
+  page: number;
+  pages: number;
+  setPage: (p: number) => void;
+  label: string;
+}) {
   if (pages <= 1) return null;
   return (
     <nav aria-label={`${label} pages`} className="pager">
@@ -39,7 +55,12 @@ export function Pager({ page, pages, setPage, label }: { page: number; pages: nu
       <span className="text-sm muted" aria-live="polite">
         Page {page + 1} of {pages}
       </span>
-      <Button size="sm" variant="secondary" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={page >= pages - 1}
+        onClick={() => setPage(page + 1)}
+      >
         Next
       </Button>
     </nav>
@@ -47,7 +68,19 @@ export function Pager({ page, pages, setPage, label }: { page: number; pages: nu
 }
 
 /** One row of a list: a primary link and wrapping metadata, so nothing truncates mid-word on a phone. */
-export function ListRow({ href, title, meta, aside, children }: { href: string; title: ReactNode; meta?: ReactNode; aside?: ReactNode; children?: ReactNode }) {
+export function ListRow({
+  href,
+  title,
+  meta,
+  aside,
+  children,
+}: {
+  href: string;
+  title: ReactNode;
+  meta?: ReactNode;
+  aside?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <li className="list-row">
       <div className="min-w-0">
@@ -64,7 +97,9 @@ export function ListRow({ href, title, meta, aside, children }: { href: string; 
 
 export function TaskRow({ task }: { task: Task }) {
   const ctx = useOrgContext();
-  const project = ctx.scoped.projects.find((p) => p.id === task.projectId) ?? ctx.data.projects.find((p) => p.id === task.projectId);
+  const project =
+    ctx.scoped.projects.find((p) => p.id === task.projectId) ??
+    ctx.data.projects.find((p) => p.id === task.projectId);
   return (
     <ListRow
       href={ctx.href(`tasks/${task.id}`)}
@@ -78,7 +113,9 @@ export function TaskRow({ task }: { task: Task }) {
         <>
           <span className="break-anywhere">{project?.name ?? "Unknown project"}</span>
           <span aria-hidden="true">·</span>
-          <span>{ctx.data.agents.find((a) => a.id === task.agentId)?.name ?? task.agentId} agent</span>
+          <span>
+            {ctx.data.agents.find((a) => a.id === task.agentId)?.name ?? task.agentId} agent
+          </span>
           <span aria-hidden="true">·</span>
           <span>
             updated <Time iso={task.updatedAt} now={ctx.data.now} />

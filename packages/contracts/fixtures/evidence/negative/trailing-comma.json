@@ -1,0 +1,6 @@
+{
+  "description": "a comma before ]",
+  "expected_error": "json_invalid_syntax",
+  "input_base64url": "WzEsXQ",
+  "vector_version": "1"
+}

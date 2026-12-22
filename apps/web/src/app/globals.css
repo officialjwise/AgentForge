@@ -44,9 +44,7 @@ html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
   text-rendering: optimizeLegibility;
-  font-feature-settings:
-    "cv11",
-    "ss03";
+  font-feature-settings: "cv11", "ss03";
 }
 body {
   margin: 0;
@@ -219,7 +217,9 @@ html:not([data-layout="phone"]) .menu-button {
   letter-spacing: -0.005em;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--af-duration-fast) var(--af-ease-out), color var(--af-duration-fast) var(--af-ease-out);
+  transition:
+    background-color var(--af-duration-fast) var(--af-ease-out),
+    color var(--af-duration-fast) var(--af-ease-out);
 }
 .nav-link:hover {
   background: var(--af-color-surface-2);
@@ -357,13 +357,33 @@ html:not([data-layout="phone"]) .menu-button {
   font-size: 0.6875rem;
   font-weight: var(--af-weight-semibold);
 }
-.side-project-chip[data-hue="0"] { --chip-bg: color-mix(in srgb, #8b7cf6 26%, transparent); --chip-fg: #c9c0ff; }
-.side-project-chip[data-hue="1"] { --chip-bg: color-mix(in srgb, #38bdf8 24%, transparent); --chip-fg: #a5dcf7; }
-.side-project-chip[data-hue="2"] { --chip-bg: color-mix(in srgb, #34d399 22%, transparent); --chip-fg: #a7e9cf; }
-.side-project-chip[data-hue="3"] { --chip-bg: color-mix(in srgb, #f59e0b 22%, transparent); --chip-fg: #f6d199; }
-.side-project-chip[data-hue="4"] { --chip-bg: color-mix(in srgb, #f472b6 22%, transparent); --chip-fg: #f7bedb; }
-.side-project-chip[data-hue="5"] { --chip-bg: color-mix(in srgb, #a3e635 20%, transparent); --chip-fg: #d2ef9f; }
-html[data-theme="light"] .side-project-chip { --chip-fg: var(--af-color-text); }
+.side-project-chip[data-hue="0"] {
+  --chip-bg: color-mix(in srgb, #8b7cf6 26%, transparent);
+  --chip-fg: #c9c0ff;
+}
+.side-project-chip[data-hue="1"] {
+  --chip-bg: color-mix(in srgb, #38bdf8 24%, transparent);
+  --chip-fg: #a5dcf7;
+}
+.side-project-chip[data-hue="2"] {
+  --chip-bg: color-mix(in srgb, #34d399 22%, transparent);
+  --chip-fg: #a7e9cf;
+}
+.side-project-chip[data-hue="3"] {
+  --chip-bg: color-mix(in srgb, #f59e0b 22%, transparent);
+  --chip-fg: #f6d199;
+}
+.side-project-chip[data-hue="4"] {
+  --chip-bg: color-mix(in srgb, #f472b6 22%, transparent);
+  --chip-fg: #f7bedb;
+}
+.side-project-chip[data-hue="5"] {
+  --chip-bg: color-mix(in srgb, #a3e635 20%, transparent);
+  --chip-fg: #d2ef9f;
+}
+html[data-theme="light"] .side-project-chip {
+  --chip-fg: var(--af-color-text);
+}
 .side-empty {
   padding: var(--af-space-1) var(--af-space-2);
   font-size: var(--af-text-xs);
@@ -594,10 +614,15 @@ html[data-theme="light"] .more-panel::backdrop {
   animation: more-in 160ms var(--af-ease-out);
 }
 @keyframes more-in {
-  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .more-panel[open] { animation: none; }
+  .more-panel[open] {
+    animation: none;
+  }
 }
 .more-inner {
   padding: var(--af-space-5) var(--af-space-5) var(--af-space-4);
@@ -631,7 +656,9 @@ html[data-theme="light"] .more-panel::backdrop {
   gap: var(--af-space-4) var(--af-space-5);
 }
 @media (min-width: 640px) {
-  .more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .more-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .more-group-title {
   display: flex;
@@ -663,7 +690,9 @@ html[data-theme="light"] .more-panel::backdrop {
   border: 1px solid transparent;
   border-radius: 0.75rem;
   color: var(--af-color-text);
-  transition: background-color 120ms var(--af-ease-out), border-color 120ms var(--af-ease-out);
+  transition:
+    background-color 120ms var(--af-ease-out),
+    border-color 120ms var(--af-ease-out);
 }
 .more-link,
 .more-link:hover {
@@ -733,7 +762,9 @@ html[data-theme="light"] .more-panel::backdrop {
   color: var(--af-color-text-subtle);
 }
 @media (hover: hover) and (min-width: 768px) {
-  .more-foot { display: block; }
+  .more-foot {
+    display: block;
+  }
 }
 
 /* Subnavigation inside a More section (Activity, Development, Security & Forensics, Operations) */
@@ -1109,7 +1140,9 @@ html[data-theme="light"] .more-panel::backdrop {
   animation: more-in 140ms var(--af-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
-  .palette[open] { animation: none; }
+  .palette[open] {
+    animation: none;
+  }
 }
 .palette::backdrop {
   background: rgb(8 9 12 / 0.42);
@@ -1141,7 +1174,8 @@ html[data-theme="light"] .palette::backdrop {
   background: var(--af-color-surface-1);
 }
 .palette-input:focus-within {
-  border-color: var(--af-color-accent-line);
+  /* The field's only focus indicator (the input hides its outline): at least 3:1 against the surface. */
+  border-color: var(--af-color-border-focus);
 }
 .palette-input input {
   flex: 1;
@@ -1722,12 +1756,19 @@ html[data-theme="light"] .palette::backdrop {
   border: 1px solid var(--af-color-border-strong);
   border-radius: 1.25rem;
   background: var(--af-color-surface-1);
-  box-shadow: var(--af-shadow-md), 0 0 0 0 transparent;
-  transition: border-color var(--af-duration-fast) var(--af-ease-out), box-shadow var(--af-duration-base) var(--af-ease-out);
+  box-shadow:
+    var(--af-shadow-md),
+    0 0 0 0 transparent;
+  transition:
+    border-color var(--af-duration-fast) var(--af-ease-out),
+    box-shadow var(--af-duration-base) var(--af-ease-out);
 }
 .composer-card:focus-within {
-  border-color: var(--af-color-accent-line);
-  box-shadow: var(--af-shadow-md), 0 0 0 4px var(--af-color-accent-soft);
+  /* The textarea's only focus indicator: the border must reach 3:1; the soft halo is decoration. */
+  border-color: var(--af-color-border-focus);
+  box-shadow:
+    var(--af-shadow-md),
+    0 0 0 4px var(--af-color-accent-soft);
 }
 .composer-card[data-invalid] {
   border-color: var(--af-color-danger);
@@ -1780,7 +1821,10 @@ html[data-theme="light"] .palette::backdrop {
   font-weight: var(--af-weight-medium);
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--af-duration-fast) var(--af-ease-out), color var(--af-duration-fast) var(--af-ease-out), border-color var(--af-duration-fast) var(--af-ease-out);
+  transition:
+    background var(--af-duration-fast) var(--af-ease-out),
+    color var(--af-duration-fast) var(--af-ease-out),
+    border-color var(--af-duration-fast) var(--af-ease-out);
 }
 .composer-chip:hover,
 .composer-picker:hover,
@@ -1822,7 +1866,9 @@ html[data-theme="light"] .palette::backdrop {
   background: transparent;
   color: var(--af-color-text-muted);
   cursor: pointer;
-  transition: background var(--af-duration-fast) var(--af-ease-out), color var(--af-duration-fast) var(--af-ease-out);
+  transition:
+    background var(--af-duration-fast) var(--af-ease-out),
+    color var(--af-duration-fast) var(--af-ease-out);
 }
 .composer-icon:hover {
   background: var(--af-color-surface-2);
@@ -1888,7 +1934,9 @@ html[data-theme="light"] .palette::backdrop {
   font-size: var(--af-text-sm);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--af-duration-fast) var(--af-ease-out), color var(--af-duration-fast) var(--af-ease-out);
+  transition:
+    border-color var(--af-duration-fast) var(--af-ease-out),
+    color var(--af-duration-fast) var(--af-ease-out);
 }
 .suggestion:hover {
   border-color: var(--af-color-border-strong);
@@ -1993,7 +2041,9 @@ html[data-theme="light"] .palette::backdrop {
   animation: rec-pulse 1.4s var(--af-ease-in-out) infinite;
 }
 @keyframes rec-pulse {
-  50% { opacity: 0.35; }
+  50% {
+    opacity: 0.35;
+  }
 }
 .level-bars {
   display: inline-flex;
@@ -2009,8 +2059,12 @@ html[data-theme="light"] .palette::backdrop {
   transition: height 80ms linear;
 }
 @media (prefers-reduced-motion: reduce) {
-  .rec-dot { animation: none; }
-  .level-bars span { transition: none; }
+  .rec-dot {
+    animation: none;
+  }
+  .level-bars span {
+    transition: none;
+  }
 }
 
 /* First steps for an organization with no projects yet. */
@@ -2118,10 +2172,15 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   animation: inbox-in 200ms var(--af-ease-out);
 }
 @keyframes inbox-in {
-  from { transform: translateX(1.5rem); opacity: 0; }
+  from {
+    transform: translateX(1.5rem);
+    opacity: 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .inbox-drawer[open] { animation: none; }
+  .inbox-drawer[open] {
+    animation: none;
+  }
 }
 .inbox-body {
   display: flex;
@@ -2326,7 +2385,9 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   animation: more-in 180ms var(--af-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
-  .talk-dialog[open] { animation: none; }
+  .talk-dialog[open] {
+    animation: none;
+  }
 }
 .talk-body {
   display: flex;
@@ -2376,10 +2437,19 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   height: 9rem;
   margin-bottom: var(--af-space-4);
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--af-color-accent) 55%, white 10%), var(--af-color-accent-fill) 60%, color-mix(in srgb, var(--af-color-accent-fill) 70%, black) 100%);
-  box-shadow: 0 0 0 calc(6px + 28px * var(--level)) var(--af-color-accent-soft), 0 20px 60px color-mix(in srgb, var(--af-color-accent) 30%, transparent);
+  background: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in srgb, var(--af-color-accent) 55%, white 10%),
+    var(--af-color-accent-fill) 60%,
+    color-mix(in srgb, var(--af-color-accent-fill) 70%, black) 100%
+  );
+  box-shadow:
+    0 0 0 calc(6px + 28px * var(--level)) var(--af-color-accent-soft),
+    0 20px 60px color-mix(in srgb, var(--af-color-accent) 30%, transparent);
   transform: scale(calc(1 + 0.08 * var(--level)));
-  transition: transform 90ms linear, box-shadow 90ms linear;
+  transition:
+    transform 90ms linear,
+    box-shadow 90ms linear;
 }
 .talk-orb span {
   width: 40%;
@@ -2401,11 +2471,19 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   opacity: 0.55;
 }
 @keyframes orb-breathe {
-  50% { transform: scale(0.94); opacity: 0.8; }
+  50% {
+    transform: scale(0.94);
+    opacity: 0.8;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .talk-orb { transition: none; transform: none; }
-  .talk-body .talk-orb { animation: none !important; }
+  .talk-orb {
+    transition: none;
+    transform: none;
+  }
+  .talk-body .talk-orb {
+    animation: none !important;
+  }
 }
 .talk-phase {
   margin: 0;
@@ -3792,16 +3870,22 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 @keyframes sd-flash {
   0%,
   35% {
-    box-shadow: 0 0 0 1px var(--af-color-accent-line), 0 0 0 0.375rem var(--af-color-accent-soft);
+    box-shadow:
+      0 0 0 1px var(--af-color-accent-line),
+      0 0 0 0.375rem var(--af-color-accent-soft);
   }
   100% {
-    box-shadow: 0 0 0 1px transparent, 0 0 0 0.375rem transparent;
+    box-shadow:
+      0 0 0 1px transparent,
+      0 0 0 0.375rem transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .sd-flash {
     animation: none;
-    box-shadow: 0 0 0 1px var(--af-color-accent-line), 0 0 0 0.375rem var(--af-color-accent-soft);
+    box-shadow:
+      0 0 0 1px var(--af-color-accent-line),
+      0 0 0 0.375rem var(--af-color-accent-soft);
   }
 }
 
@@ -3900,7 +3984,11 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   overflow: hidden;
 }
 .meter-track[data-empty] {
-  background: repeating-linear-gradient(90deg, var(--af-color-surface-3) 0 0.25rem, transparent 0.25rem 0.5rem);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--af-color-surface-3) 0 0.25rem,
+    transparent 0.25rem 0.5rem
+  );
 }
 .meter-fill,
 .bar-fill {
@@ -4020,7 +4108,8 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 }
 @media (min-width: 960px) {
   .auth-split {
-    grid-template-columns: minmax(24rem, 44fr) minmax(0, 56fr);
+    /* The form column stays the larger one: the brand panel supports, it does not lead. */
+    grid-template-columns: minmax(23rem, 5fr) minmax(0, 7fr);
   }
 }
 .auth-aside {
@@ -4063,8 +4152,9 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 }
 .auth-tagline {
   margin: 0;
-  font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+  font-size: clamp(1.625rem, 2.3vw, 2.0625rem);
   line-height: 1.15;
+  text-wrap: balance;
   font-weight: var(--af-weight-semibold);
   letter-spacing: -0.02em;
   color: #f7f6fc;
@@ -4139,7 +4229,82 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 .auth-flow figcaption {
   margin-top: var(--af-space-3);
   font-size: 0.75rem;
+  letter-spacing: 0.01em;
   color: #8f8ca8;
+}
+.auth-flow-step {
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+.auth-flow-step:hover {
+  border-color: rgb(255 255 255 / 0.14);
+  background: rgb(22 23 36 / 0.82);
+}
+/* Security points: the same rows, without the connecting line (they are facts, not a sequence). */
+.auth-points {
+  display: grid;
+  gap: var(--af-space-3);
+  max-width: 24rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-points .auth-flow-step:last-child {
+  border-color: rgb(255 255 255 / 0.08);
+}
+/* The role catalogue: quiet chips, one per server role. */
+.auth-roles {
+  display: grid;
+  gap: var(--af-space-3);
+  max-width: 24rem;
+}
+.auth-roles p {
+  margin: 0;
+}
+.auth-roles ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--af-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-roles li {
+  padding: 0.3125rem 0.75rem;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: var(--af-radius-full);
+  background: rgb(18 19 30 / 0.72);
+  font-size: 0.8125rem;
+  color: #dcdaea;
+}
+/* A short staggered entrance, only when the visitor allows motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .auth-aside .auth-flow-step,
+  .auth-aside .auth-roles li {
+    animation: auth-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .auth-aside li:nth-child(2) {
+    animation-delay: 60ms;
+  }
+  .auth-aside li:nth-child(3) {
+    animation-delay: 120ms;
+  }
+  .auth-aside li:nth-child(4) {
+    animation-delay: 180ms;
+  }
+  .auth-aside li:nth-child(5) {
+    animation-delay: 240ms;
+  }
+  .auth-aside li:nth-child(6) {
+    animation-delay: 300ms;
+  }
+}
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .auth-main {
   display: flex;
@@ -4332,7 +4497,9 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   font-size: 0.875rem;
   font-weight: var(--af-weight-medium);
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 .provider-btn[data-provider] {
   min-height: 2.75rem;

@@ -21,7 +21,10 @@ export function slugify(name: string): string {
 }
 
 /** Client-side hints only. The server validates again and is the authority (design section 1). */
-export function validateProject(draft: ProjectDraft, existingSlugs: readonly string[]): ProjectErrors {
+export function validateProject(
+  draft: ProjectDraft,
+  existingSlugs: readonly string[],
+): ProjectErrors {
   const errors: ProjectErrors = {};
   const name = draft.name.trim();
   if (name.length === 0) errors.name = "Enter a project name.";
@@ -32,9 +35,12 @@ export function validateProject(draft: ProjectDraft, existingSlugs: readonly str
   else if (draft.slug.length < 3 || draft.slug.length > 40)
     errors.slug = "The identifier must be 3 to 40 characters.";
   else if (!SLUG.test(draft.slug))
-    errors.slug = "Use lowercase letters, numbers and single hyphens, with no hyphen at either end.";
-  else if (existingSlugs.includes(draft.slug)) errors.slug = "This identifier is already used by another project.";
+    errors.slug =
+      "Use lowercase letters, numbers and single hyphens, with no hyphen at either end.";
+  else if (existingSlugs.includes(draft.slug))
+    errors.slug = "This identifier is already used by another project.";
 
-  if (draft.description.length > 200) errors.description = "The description can be at most 200 characters.";
+  if (draft.description.length > 200)
+    errors.description = "The description can be at most 200 characters.";
   return errors;
 }

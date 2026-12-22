@@ -40,7 +40,13 @@ async function mount(token: string): Promise<void> {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => root!.render(<PreviewProvider><Capture onStore={keep} /></PreviewProvider>));
+  await act(async () =>
+    root!.render(
+      <PreviewProvider>
+        <Capture onStore={keep} />
+      </PreviewProvider>,
+    ),
+  );
   await act(async () => {
     captured!.setSampleData(true, false);
     captured!.signIn();
@@ -56,7 +62,8 @@ async function mount(token: string): Promise<void> {
   );
 }
 
-const button = (name: string) => [...container!.querySelectorAll("button")].find((b) => b.textContent?.trim() === name);
+const button = (name: string) =>
+  [...container!.querySelectorAll("button")].find((b) => b.textContent?.trim() === name);
 
 describe("declining an invitation", () => {
   it("joins nothing, drops the held token and leaves the link unusable", async () => {

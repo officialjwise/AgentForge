@@ -1,0 +1,6 @@
+{
+  "description": "a raw tab inside a string",
+  "expected_error": "json_control_character",
+  "input_base64url": "WyJhCWIiXQ",
+  "vector_version": "1"
+}

@@ -1,5 +1,7 @@
 # Handoff: Forge Web, browser runs 1 and 2, fixes, and 3D-4 preparation
 
+**Records cited.** Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 **Written for:** Session 1 (coordinator), Session 2 (3B identity) and a session resuming Session 4's
 Forge Web work. **Date:** 2026-12-22. **Session:** 4 (Forge Web customer experience).
 

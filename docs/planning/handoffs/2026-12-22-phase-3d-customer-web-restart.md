@@ -1,5 +1,7 @@
 # Handoff: Forge Web customer workspace, second design revision (restart point)
 
+**Records cited.** Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 **Written for:** a fresh session resuming Session 4's Forge Web work after a coordinated restart.
 **Date:** 2026-12-22. **Session:** 4 (Forge Web customer experience). **Coordinator:** Session 1.
 

@@ -245,7 +245,13 @@ export interface Review {
   reviewers: string[];
   requestedAt: IsoTime;
   comments: ReviewComment[];
-  decisions: { by: string; decision: ReviewStatus; at: IsoTime; note: string; simulated?: boolean }[];
+  decisions: {
+    by: string;
+    decision: ReviewStatus;
+    at: IsoTime;
+    note: string;
+    simulated?: boolean;
+  }[];
 }
 
 export interface TestCase {
@@ -335,7 +341,8 @@ export interface Investigation {
   accessRequested?: boolean;
 }
 
-export type EvidenceSource = "agent tool log" | "git provider" | "ci system" | "runtime sensor" | "cloud audit";
+export type EvidenceSource =
+  "agent tool log" | "git provider" | "ci system" | "runtime sensor" | "cloud audit";
 export interface Evidence {
   id: string;
   orgId: string;
@@ -446,7 +453,14 @@ export interface Entitlement {
   limitKind: LimitKind;
   used: number | null;
   reading: UsageReading;
-  state: "ok" | "near_limit" | "exceeded" | "not_included" | "unknown" | "unavailable" | "not_configured";
+  state:
+    | "ok"
+    | "near_limit"
+    | "exceeded"
+    | "not_included"
+    | "unknown"
+    | "unavailable"
+    | "not_configured";
   /** `metered`: measured usage against a limit that resets. `allowance`: a fixed allowance such as seats. `feature`: included or not. */
   kind: "metered" | "allowance" | "feature";
   /** When a metered limit resets; null for allowances and features. */
@@ -503,10 +517,11 @@ export interface ApiKey {
 
 export interface UserSession {
   id: string;
-  device: string;
-  client: string;
-  approximateLocation: string;
-  address: string;
+  /** Shown as the server sends it ("Chrome on macOS"); null when it can't name the device. */
+  device: string | null;
+  /** Client identifiers (`forge-web`, `forge-cli`, later others); a command line approved in a browser is listed in that browser's session. */
+  clients: string[];
+  secondFactor: boolean;
   signedInAt: IsoTime;
   lastSeenAt: IsoTime;
   current: boolean;
@@ -518,7 +533,16 @@ export interface ActivityItem {
   orgId: string;
   at: IsoTime;
   actor: string;
-  kind: "project" | "task" | "change" | "review" | "test" | "deployment" | "finding" | "member" | "settings";
+  kind:
+    | "project"
+    | "task"
+    | "change"
+    | "review"
+    | "test"
+    | "deployment"
+    | "finding"
+    | "member"
+    | "settings";
   summary: string;
   /** Path inside the organization, without the organization prefix. */
   href: string;

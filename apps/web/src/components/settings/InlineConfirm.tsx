@@ -7,7 +7,21 @@ import { Button } from "@agentforge/ui/react";
  * A confirmation shown in place, under the row it concerns, instead of a second dialog on top of
  * Settings. It states the impact, takes focus, and Escape or Cancel returns to the triggering button.
  */
-export function InlineConfirm({ title, children, confirmLabel, danger, onConfirm, onCancel }: { title: string; children: ReactNode; confirmLabel: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
+export function InlineConfirm({
+  title,
+  children,
+  confirmLabel,
+  danger,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  children: ReactNode;
+  confirmLabel: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();

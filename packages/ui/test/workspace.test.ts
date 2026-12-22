@@ -15,7 +15,8 @@ function block(selector: string): Record<string, string> {
   expect(start, `selector ${selector} present`).toBeGreaterThanOrEqual(0);
   const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
   const out: Record<string, string> = {};
-  for (const match of body.matchAll(/(--af-[a-z0-9-]+):\s*([^;]+);/g)) out[match[1]!] = match[2]!.trim();
+  for (const match of body.matchAll(/(--af-[a-z0-9-]+):\s*([^;]+);/g))
+    out[match[1]!] = match[2]!.trim();
   return out;
 }
 
@@ -23,13 +24,21 @@ const dark = block('html[data-surface="workspace"][data-theme="dark"]');
 const light = block('html[data-surface="workspace"][data-theme="light"]');
 const isHex = (v: string | undefined): v is string => /^#[0-9a-f]{6}$/i.test(v ?? "");
 
-const surfaces = ["--af-color-bg", "--af-color-bg-raised", "--af-color-surface-1", "--af-color-surface-2", "--af-color-surface-3"] as const;
+const surfaces = [
+  "--af-color-bg",
+  "--af-color-bg-raised",
+  "--af-color-surface-1",
+  "--af-color-surface-2",
+  "--af-color-surface-3",
+] as const;
 
 describe("workspace dark surface", () => {
   it("only overrides roles that tokens.css defines, plus the documented accent fill", () => {
     const known = new Set(Object.keys(themeTokens.dark));
     for (const name of Object.keys(dark)) {
-      expect(known.has(name) || name === "--af-color-accent-fill", `${name} is a known role`).toBe(true);
+      expect(known.has(name) || name === "--af-color-accent-fill", `${name} is a known role`).toBe(
+        true,
+      );
     }
   });
 
@@ -47,24 +56,48 @@ describe("workspace dark surface", () => {
     expect(contrastRatio(dark["--af-color-text-subtle"]!, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(surfaces)("keeps accent, status and ember colors at 4.5:1 and the focus ring at 3:1 on %s", (surface) => {
-    const bg = dark[surface]!;
-    for (const role of ["accent", "accent-strong", "success", "warning", "danger", "info", "ember"]) {
-      const value = dark[`--af-color-${role}`] ?? themeTokens.dark[`--af-color-${role}` as keyof typeof themeTokens.dark];
-      expect(contrastRatio(String(value), bg), `${role} on ${surface}`).toBeGreaterThanOrEqual(4.5);
-    }
-    expect(contrastRatio(dark["--af-color-border-focus"]!, bg)).toBeGreaterThanOrEqual(3);
-  });
+  it.each(surfaces)(
+    "keeps accent, status and ember colors at 4.5:1 and the focus ring at 3:1 on %s",
+    (surface) => {
+      const bg = dark[surface]!;
+      for (const role of [
+        "accent",
+        "accent-strong",
+        "success",
+        "warning",
+        "danger",
+        "info",
+        "ember",
+      ]) {
+        const value =
+          dark[`--af-color-${role}`] ??
+          themeTokens.dark[`--af-color-${role}` as keyof typeof themeTokens.dark];
+        expect(contrastRatio(String(value), bg), `${role} on ${surface}`).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+      expect(contrastRatio(dark["--af-color-border-focus"]!, bg)).toBeGreaterThanOrEqual(3);
+    },
+  );
 
   it("keeps the primary action readable: on-accent text on the accent fill at 4.5:1", () => {
-    expect(contrastRatio(dark["--af-color-on-accent"]!, dark["--af-color-accent-fill"]!)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(dark["--af-color-on-accent"]!, dark["--af-color-accent-strong"]!)).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(dark["--af-color-on-accent"]!, dark["--af-color-accent-fill"]!),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(dark["--af-color-on-accent"]!, dark["--af-color-accent-strong"]!),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 });
 
 describe("workspace light surface", () => {
   it("fills the primary action with a color white text can sit on at 4.5:1", () => {
-    expect(contrastRatio(String(themeTokens.light["--af-color-on-accent"]), light["--af-color-accent-fill"]!)).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(
+        String(themeTokens.light["--af-color-on-accent"]),
+        light["--af-color-accent-fill"]!,
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 });
 

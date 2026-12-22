@@ -12,7 +12,9 @@ const isDev = process.env.NODE_ENV !== "production";
  */
 const fixturePreview = isDev || process.env.AF_WEB_FIXTURE_PREVIEW === "1";
 if (fixturePreview && !isDev && (process.env.VERCEL || process.env.AF_WEB_INTEGRATED === "1")) {
-  throw new Error("The fixture preview cannot be built for a deployment (VERCEL or AF_WEB_INTEGRATED is set).");
+  throw new Error(
+    "The fixture preview cannot be built for a deployment (VERCEL or AF_WEB_INTEGRATED is set).",
+  );
 }
 
 /**
@@ -73,7 +75,10 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // Invitation pages send no Referer at all, so no part of an invitation URL can leave the page.
       { source: "/auth/invitation", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
-      { source: "/auth/invitation/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      {
+        source: "/auth/invitation/:path*",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
     ];
   },
 };

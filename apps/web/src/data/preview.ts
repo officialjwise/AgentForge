@@ -29,7 +29,8 @@ export function loadPreviewSeed(): PreviewData {
  */
 export function loadNewAccountSeed(): PreviewData {
   const seed = structuredClone(previewSeed);
-  const own = <T extends { orgId: string }>(rows: T[]): T[] => rows.filter((r) => r.orgId === OWN_ORG_ID);
+  const own = <T extends { orgId: string }>(rows: T[]): T[] =>
+    rows.filter((r) => r.orgId === OWN_ORG_ID);
   const me = seed.users.find((u) => u.id === seed.currentUserId)!;
   const neutral = { name: "You", email: "you@example.test", title: "", timezone: "UTC" };
   return {
@@ -67,7 +68,12 @@ export function loadNewAccountSeed(): PreviewData {
     orgSettings: { [OWN_ORG_ID]: seed.orgSettings[OWN_ORG_ID] ?? {} },
     orgSettingsRevision: { [OWN_ORG_ID]: seed.orgSettingsRevision[OWN_ORG_ID] ?? 1 },
     // ?state=stress still has its long-value project, in your own organization.
-    stressProject: { ...seed.stressProject, orgId: OWN_ORG_ID, ownerId: seed.currentUserId, name: seed.stressProject.name.replace(/^Northwind\s+/, "Organization-wide ") },
+    stressProject: {
+      ...seed.stressProject,
+      orgId: OWN_ORG_ID,
+      ownerId: seed.currentUserId,
+      name: seed.stressProject.name.replace(/^Northwind\s+/, "Organization-wide "),
+    },
   };
 }
 

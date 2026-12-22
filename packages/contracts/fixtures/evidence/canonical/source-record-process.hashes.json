@@ -1,0 +1,9 @@
+{
+  "hashes": [
+    {
+      "hash": "sha256:d1573ad8b501b91d7634c9196fb6e3d56ea8e5a28470d77fa26b9d65b3502990",
+      "tag": "agentforge/evidence/v1/source-record"
+    }
+  ],
+  "profile": "agentforge-jcs-1"
+}

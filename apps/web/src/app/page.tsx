@@ -12,10 +12,14 @@ export const metadata: Metadata = { title: "Workspace" };
 export default function RootPage() {
   if (process.env.AF_WEB_FIXTURE_PREVIEW === "1") redirect("/my-org");
   return (
-    <main id="main" tabIndex={-1} className="mx-auto grid min-h-dvh max-w-xl place-items-center p-6 outline-none">
+    <main
+      id="main"
+      tabIndex={-1}
+      className="mx-auto grid min-h-dvh max-w-xl place-items-center p-6 outline-none"
+    >
       <EmptyState headingLevel={1} title="AgentForge workspace">
-        Sign-in is not connected in this build. The workspace opens once the identity service and the
-        backend-for-frontend are integrated (Phase 3D-4).
+        Sign-in is not connected in this build. The workspace opens once the identity service and
+        the backend-for-frontend are integrated (Phase 3D-4).
       </EmptyState>
     </main>
   );

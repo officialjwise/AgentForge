@@ -4,13 +4,41 @@ import { Clock, FileSearch, Lock, ShieldAlert, ShieldCheck } from "lucide-react"
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Alert, Badge, Button, EmptyState, Panel, PanelBody, PanelHeader, SelectField, TextAreaField } from "@agentforge/ui/react";
+import {
+  Alert,
+  Badge,
+  Button,
+  EmptyState,
+  Panel,
+  PanelBody,
+  PanelHeader,
+  SelectField,
+  TextAreaField,
+} from "@agentforge/ui/react";
 import { formatDate } from "@/lib/format";
 import { useOrgContext, type OrgContext } from "@/preview/context";
 import { entryById } from "@/preview/routes";
 import { useStore } from "@/preview/store";
-import type { Evidence, EvidenceSource, FindingStatus, Investigation, Severity, TimelineEvent } from "@/preview/types";
-import { DetailList, FilterSelect, NoResults, NotInOrg, PageHeader, ResultCount, SearchBox, Status, Time, Toolbar } from "@/components/workspace/ui";
+import type {
+  Evidence,
+  EvidenceSource,
+  FindingStatus,
+  Investigation,
+  Severity,
+  TimelineEvent,
+} from "@/preview/types";
+import {
+  DetailList,
+  FilterSelect,
+  NoResults,
+  NotInOrg,
+  PageHeader,
+  ResultCount,
+  SearchBox,
+  Status,
+  Time,
+  Toolbar,
+} from "@/components/workspace/ui";
 import type { ScreenProps } from "./registry";
 import { ListRow, Pager, usePaged } from "./shared";
 
@@ -23,7 +51,10 @@ export function canSeeCase(ctx: OrgContext, inv: Investigation | undefined | nul
 }
 
 function evidenceVisible(ctx: OrgContext, ev: Evidence): boolean {
-  return canSeeCase(ctx, ctx.scoped.investigations.find((i) => i.id === ev.investigationId));
+  return canSeeCase(
+    ctx,
+    ctx.scoped.investigations.find((i) => i.id === ev.investigationId),
+  );
 }
 
 function uncertainty(ms: number | null): string {
@@ -40,29 +71,116 @@ export function Findings({ entryId }: ScreenProps) {
   const [query, setQuery] = useState("");
   const [severity, setSeverity] = useState<"all" | Severity>("all");
   const [status, setStatus] = useState<"all" | "unresolved" | FindingStatus>("unresolved");
-  const all = [...ctx.scoped.findings].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.detectedAt.localeCompare(a.detectedAt));
-  const rows = all.filter((f) => (severity === "all" || f.severity === severity) && (status === "all" ? true : status === "unresolved" ? f.status === "open" || f.status === "triaged" : f.status === status) && (!query || `${f.id} ${f.title} ${f.location}`.toLowerCase().includes(query.toLowerCase())));
+  const all = [...ctx.scoped.findings].sort(
+    (a, b) =>
+      SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+      b.detectedAt.localeCompare(a.detectedAt),
+  );
+  const rows = all.filter(
+    (f) =>
+      (severity === "all" || f.severity === severity) &&
+      (status === "all"
+        ? true
+        : status === "unresolved"
+          ? f.status === "open" || f.status === "triaged"
+          : f.status === status) &&
+      (!query || `${f.id} ${f.title} ${f.location}`.toLowerCase().includes(query.toLowerCase())),
+  );
   const paged = usePaged(rows);
   return (
     <div className="stack">
-      <PageHeader title="Findings" lede="Results from secret, dependency and static scans and from runtime rules. Each finding names its source." entry={entryById(entryId)} />
+      <PageHeader
+        title="Findings"
+        lede="Results from secret, dependency and static scans and from runtime rules. Each finding names its source."
+        entry={entryById(entryId)}
+      />
       {all.length === 0 ? (
-        <Panel><PanelBody><EmptyState icon={<ShieldCheck size={22} />} title="No findings">No scanner or rule has reported anything for this organization. That means nothing was found by the scans that ran, not that nothing is wrong.</EmptyState></PanelBody></Panel>
+        <Panel>
+          <PanelBody>
+            <EmptyState icon={<ShieldCheck size={22} />} title="No findings">
+              No scanner or rule has reported anything for this organization. That means nothing was
+              found by the scans that ran, not that nothing is wrong.
+            </EmptyState>
+          </PanelBody>
+        </Panel>
       ) : (
         <Panel>
           <PanelBody>
             <Toolbar>
-              <SearchBox label="Search findings" value={query} onChange={setQuery} placeholder="ID, title or location" />
-              <FilterSelect label="Severity" value={severity} onChange={setSeverity} options={[{ value: "all", label: "All severities" }, { value: "critical", label: "Critical" }, { value: "high", label: "High" }, { value: "medium", label: "Medium" }, { value: "low", label: "Low" }]} />
-              <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: "unresolved", label: "Unresolved" }, { value: "all", label: "All" }, { value: "open", label: "Open" }, { value: "triaged", label: "Triaged" }, { value: "accepted_risk", label: "Accepted risk" }, { value: "false_positive", label: "False positive" }, { value: "fixed", label: "Fixed" }]} />
+              <SearchBox
+                label="Search findings"
+                value={query}
+                onChange={setQuery}
+                placeholder="ID, title or location"
+              />
+              <FilterSelect
+                label="Severity"
+                value={severity}
+                onChange={setSeverity}
+                options={[
+                  { value: "all", label: "All severities" },
+                  { value: "critical", label: "Critical" },
+                  { value: "high", label: "High" },
+                  { value: "medium", label: "Medium" },
+                  { value: "low", label: "Low" },
+                ]}
+              />
+              <FilterSelect
+                label="Status"
+                value={status}
+                onChange={setStatus}
+                options={[
+                  { value: "unresolved", label: "Unresolved" },
+                  { value: "all", label: "All" },
+                  { value: "open", label: "Open" },
+                  { value: "triaged", label: "Triaged" },
+                  { value: "accepted_risk", label: "Accepted risk" },
+                  { value: "false_positive", label: "False positive" },
+                  { value: "fixed", label: "Fixed" },
+                ]}
+              />
             </Toolbar>
             <ResultCount shown={rows.length} total={all.length} noun="findings" />
           </PanelBody>
-          {rows.length === 0 ? <PanelBody><NoResults onClear={() => { setQuery(""); setSeverity("all"); setStatus("all"); }} /></PanelBody> : (
+          {rows.length === 0 ? (
+            <PanelBody>
+              <NoResults
+                onClear={() => {
+                  setQuery("");
+                  setSeverity("all");
+                  setStatus("all");
+                }}
+              />
+            </PanelBody>
+          ) : (
             <ul className="row-list">
               {paged.rows.map((f) => (
-                <ListRow key={f.id} href={ctx.href(`findings/${f.id}`)} title={<><span className="af-mono subtle">{f.id.toUpperCase()}</span> {f.title}</>} aside={<span className="flex flex-wrap gap-1 justify-end"><Status value={f.severity} /><Status value={f.status} /></span>}
-                  meta={<><span>{f.source}</span><span aria-hidden="true">·</span><span className="af-mono break-anywhere">{f.location}</span><span aria-hidden="true">·</span><span>{ctx.userName(f.assigneeId)}</span><span aria-hidden="true">·</span><Time iso={f.detectedAt} now={ctx.data.now} /></>} />
+                <ListRow
+                  key={f.id}
+                  href={ctx.href(`findings/${f.id}`)}
+                  title={
+                    <>
+                      <span className="af-mono subtle">{f.id.toUpperCase()}</span> {f.title}
+                    </>
+                  }
+                  aside={
+                    <span className="flex flex-wrap gap-1 justify-end">
+                      <Status value={f.severity} />
+                      <Status value={f.status} />
+                    </span>
+                  }
+                  meta={
+                    <>
+                      <span>{f.source}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="af-mono break-anywhere">{f.location}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{ctx.userName(f.assigneeId)}</span>
+                      <span aria-hidden="true">·</span>
+                      <Time iso={f.detectedAt} now={ctx.data.now} />
+                    </>
+                  }
+                />
               ))}
             </ul>
           )}
@@ -90,8 +208,13 @@ export function FindingDetail({ params }: ScreenProps) {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if ((nextStatus === "accepted_risk" || nextStatus === "false_positive") && note.trim().length < 10) {
-      setError("Accepting a risk or marking a false positive needs a reason of at least 10 characters.");
+    if (
+      (nextStatus === "accepted_risk" || nextStatus === "false_positive") &&
+      note.trim().length < 10
+    ) {
+      setError(
+        "Accepting a risk or marking a false positive needs a reason of at least 10 characters.",
+      );
       document.getElementById("triage-note")?.focus();
       return;
     }
@@ -104,12 +227,20 @@ export function FindingDetail({ params }: ScreenProps) {
 
   return (
     <div className="stack">
-      <PageHeader title={<><span className="af-mono subtle">{finding.id.toUpperCase()}</span> {finding.title}</>} />
+      <PageHeader
+        title={
+          <>
+            <span className="af-mono subtle">{finding.id.toUpperCase()}</span> {finding.title}
+          </>
+        }
+      />
       <div className="meta-line" style={{ marginTop: "-0.5rem" }}>
         <Status value={finding.severity} />
         <Status value={finding.status} />
         <span>{finding.source}</span>
-        <span>detected <Time iso={finding.detectedAt} now={ctx.data.now} /></span>
+        <span>
+          detected <Time iso={finding.detectedAt} now={ctx.data.now} />
+        </span>
       </div>
       <div className="split">
         <div className="stack">
@@ -117,12 +248,24 @@ export function FindingDetail({ params }: ScreenProps) {
             <PanelHeader title="What was found" />
             <PanelBody>
               <p style={{ marginTop: 0 }}>{finding.description}</p>
-              <DetailList items={[
-                { term: "Location", value: <span className="af-mono break-anywhere">{finding.location}</span> },
-                { term: "Project", value: project ? <Link href={ctx.href(`projects/${project.slug}`)}>{project.name}</Link> : "Unknown" },
-                { term: "Suggested fix", value: finding.remediation },
-                { term: "Assignee", value: ctx.userName(finding.assigneeId) },
-              ]} />
+              <DetailList
+                items={[
+                  {
+                    term: "Location",
+                    value: <span className="af-mono break-anywhere">{finding.location}</span>,
+                  },
+                  {
+                    term: "Project",
+                    value: project ? (
+                      <Link href={ctx.href(`projects/${project.slug}`)}>{project.name}</Link>
+                    ) : (
+                      "Unknown"
+                    ),
+                  },
+                  { term: "Suggested fix", value: finding.remediation },
+                  { term: "Assignee", value: ctx.userName(finding.assigneeId) },
+                ]}
+              />
             </PanelBody>
           </Panel>
           <Panel>
@@ -131,8 +274,16 @@ export function FindingDetail({ params }: ScreenProps) {
               {finding.history.map((h, i) => (
                 <li key={i} className="list-row">
                   <div className="min-w-0">
-                    <div className="meta-line" style={{ marginTop: 0 }}><strong className="font-medium">{h.by}</strong><span>{h.action}</span><Time iso={h.at} now={ctx.data.now} /></div>
-                    {h.note ? <p className="text-sm" style={{ margin: "0.25rem 0 0" }}>{h.note}</p> : null}
+                    <div className="meta-line" style={{ marginTop: 0 }}>
+                      <strong className="font-medium">{h.by}</strong>
+                      <span>{h.action}</span>
+                      <Time iso={h.at} now={ctx.data.now} />
+                    </div>
+                    {h.note ? (
+                      <p className="text-sm" style={{ margin: "0.25rem 0 0" }}>
+                        {h.note}
+                      </p>
+                    ) : null}
                   </div>
                 </li>
               ))}
@@ -145,8 +296,18 @@ export function FindingDetail({ params }: ScreenProps) {
               <PanelHeader title="Investigation" />
               <PanelBody>
                 {canSeeCase(ctx, inv) && ctx.can("investigations.view") ? (
-                  <Link href={ctx.href(`investigations/${inv.id}`)} className="af-btn" data-variant="secondary"><FileSearch size={16} aria-hidden="true" /> {inv.id.toUpperCase()} {inv.title}</Link>
-                ) : <p className="text-sm muted" style={{ margin: 0 }}>Linked to an investigation you cannot open.</p>}
+                  <Link
+                    href={ctx.href(`investigations/${inv.id}`)}
+                    className="af-btn"
+                    data-variant="secondary"
+                  >
+                    <FileSearch size={16} aria-hidden="true" /> {inv.id.toUpperCase()} {inv.title}
+                  </Link>
+                ) : (
+                  <p className="text-sm muted" style={{ margin: 0 }}>
+                    Linked to an investigation you cannot open.
+                  </p>
+                )}
               </PanelBody>
             </Panel>
           ) : null}
@@ -156,24 +317,58 @@ export function FindingDetail({ params }: ScreenProps) {
                 <PanelHeader title="Triage" description="Recorded in the finding's history." />
                 <PanelBody>
                   <div className="stack" style={{ gap: "1rem" }}>
-                    <SelectField id="triage-status" label="Status" value={nextStatus} onChange={(e) => setStatus(e.target.value as FindingStatus)}>
+                    <SelectField
+                      id="triage-status"
+                      label="Status"
+                      value={nextStatus}
+                      onChange={(e) => setStatus(e.target.value as FindingStatus)}
+                    >
                       <option value="open">Open</option>
                       <option value="triaged">Triaged</option>
                       <option value="accepted_risk">Accepted risk</option>
                       <option value="false_positive">False positive</option>
                       <option value="fixed">Fixed</option>
                     </SelectField>
-                    <SelectField id="triage-assignee" label="Assignee" value={nextAssignee} onChange={(e) => setAssignee(e.target.value)}>
+                    <SelectField
+                      id="triage-assignee"
+                      label="Assignee"
+                      value={nextAssignee}
+                      onChange={(e) => setAssignee(e.target.value)}
+                    >
                       <option value="">Unassigned</option>
-                      {ctx.scoped.memberships.map((m) => <option key={m.userId} value={m.userId}>{ctx.userName(m.userId)}</option>)}
+                      {ctx.scoped.memberships.map((m) => (
+                        <option key={m.userId} value={m.userId}>
+                          {ctx.userName(m.userId)}
+                        </option>
+                      ))}
                     </SelectField>
-                    <TextAreaField id="triage-note" label="Note" hint="Required when accepting a risk or marking a false positive." rows={3} value={note} error={error} onChange={(e) => { setNote(e.target.value); if (error) setError(undefined); }} />
+                    <TextAreaField
+                      id="triage-note"
+                      label="Note"
+                      hint="Required when accepting a risk or marking a false positive."
+                      rows={3}
+                      value={note}
+                      error={error}
+                      onChange={(e) => {
+                        setNote(e.target.value);
+                        if (error) setError(undefined);
+                      }}
+                    />
                   </div>
                 </PanelBody>
-                <div className="form-actions"><span style={{ flex: 1 }} /><Button type="submit" variant="primary">Save triage</Button></div>
+                <div className="form-actions">
+                  <span style={{ flex: 1 }} />
+                  <Button type="submit" variant="primary">
+                    Save triage
+                  </Button>
+                </div>
               </Panel>
             </form>
-          ) : <Alert tone="info" title="Read-only">Owners, admins and security analysts can triage findings.</Alert>}
+          ) : (
+            <Alert tone="info" title="Read-only">
+              Owners, admins and security analysts can triage findings.
+            </Alert>
+          )}
         </div>
       </div>
     </div>
@@ -189,22 +384,77 @@ export function Investigations({ entryId }: ScreenProps) {
   const rows = all.filter((i) => status === "all" || i.status === status);
   return (
     <div className="stack">
-      <PageHeader title="Investigations" lede="Cases that collect findings and evidence. Restricted cases are visible only to their members." entry={entryById(entryId)} />
+      <PageHeader
+        title="Investigations"
+        lede="Cases that collect findings and evidence. Restricted cases are visible only to their members."
+        entry={entryById(entryId)}
+      />
       {all.length === 0 ? (
-        <Panel><PanelBody><EmptyState icon={<FileSearch size={22} />} title="No investigations">A case is opened from a finding when it needs a closer look.</EmptyState></PanelBody></Panel>
+        <Panel>
+          <PanelBody>
+            <EmptyState icon={<FileSearch size={22} />} title="No investigations">
+              A case is opened from a finding when it needs a closer look.
+            </EmptyState>
+          </PanelBody>
+        </Panel>
       ) : (
         <Panel>
           <PanelBody>
-            <Toolbar><FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }, { value: "all", label: "All" }]} /></Toolbar>
+            <Toolbar>
+              <FilterSelect
+                label="Status"
+                value={status}
+                onChange={setStatus}
+                options={[
+                  { value: "open", label: "Open" },
+                  { value: "closed", label: "Closed" },
+                  { value: "all", label: "All" },
+                ]}
+              />
+            </Toolbar>
             <ResultCount shown={rows.length} total={all.length} noun="investigations" />
           </PanelBody>
-          {rows.length === 0 ? <PanelBody><NoResults onClear={() => setStatus("all")} /></PanelBody> : (
+          {rows.length === 0 ? (
+            <PanelBody>
+              <NoResults onClear={() => setStatus("all")} />
+            </PanelBody>
+          ) : (
             <ul className="row-list">
               {rows.map((i) => {
                 const visible = canSeeCase(ctx, i);
                 return (
-                  <ListRow key={i.id} href={ctx.href(`investigations/${i.id}`)} title={<><span className="af-mono subtle">{i.id.toUpperCase()}</span> {visible ? i.title : "Restricted case"}</>} aside={<span className="flex flex-wrap gap-1 justify-end">{i.restricted ? <Badge tone="warning">Restricted</Badge> : null}<Status value={i.status} /></span>}
-                    meta={visible ? <><span>{i.findingIds.length} findings</span><span aria-hidden="true">·</span><span>{i.evidenceIds.length} evidence records</span><span aria-hidden="true">·</span><span>opened <Time iso={i.openedAt} now={ctx.data.now} /> by {ctx.userName(i.openedBy)}</span></> : <span>You are not a member of this case.</span>} />
+                  <ListRow
+                    key={i.id}
+                    href={ctx.href(`investigations/${i.id}`)}
+                    title={
+                      <>
+                        <span className="af-mono subtle">{i.id.toUpperCase()}</span>{" "}
+                        {visible ? i.title : "Restricted case"}
+                      </>
+                    }
+                    aside={
+                      <span className="flex flex-wrap gap-1 justify-end">
+                        {i.restricted ? <Badge tone="warning">Restricted</Badge> : null}
+                        <Status value={i.status} />
+                      </span>
+                    }
+                    meta={
+                      visible ? (
+                        <>
+                          <span>{i.findingIds.length} findings</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{i.evidenceIds.length} evidence records</span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            opened <Time iso={i.openedAt} now={ctx.data.now} /> by{" "}
+                            {ctx.userName(i.openedBy)}
+                          </span>
+                        </>
+                      ) : (
+                        <span>You are not a member of this case.</span>
+                      )
+                    }
+                  />
                 );
               })}
             </ul>
@@ -221,17 +471,35 @@ export function InvestigationDetail({ params }: ScreenProps) {
   const inv = ctx.scoped.investigations.find((i) => i.id === params.investigation);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | undefined>();
-  if (!inv) return <NotInOrg kind="Investigation" back="investigations" backLabel="All investigations" />;
+  if (!inv)
+    return <NotInOrg kind="Investigation" back="investigations" backLabel="All investigations" />;
 
   if (!canSeeCase(ctx, inv)) {
     return (
       <div className="stack" style={{ maxWidth: "44rem" }}>
-        <EmptyState headingLevel={1} icon={<Lock size={22} />} title="This case is restricted"
-          actions={inv.accessRequested ? <Badge tone="info">Access requested</Badge> : <Button variant="primary" onClick={() => store.requestCaseAccess(inv.id)}>Request access</Button>}>
-          {inv.id.toUpperCase()} is visible only to its case members. Your organization role does not grant access to restricted cases. A case owner decides on requests.
+        <EmptyState
+          headingLevel={1}
+          icon={<Lock size={22} />}
+          title="This case is restricted"
+          actions={
+            inv.accessRequested ? (
+              <Badge tone="info">Access requested</Badge>
+            ) : (
+              <Button variant="primary" onClick={() => store.requestCaseAccess(inv.id)}>
+                Request access
+              </Button>
+            )
+          }
+        >
+          {inv.id.toUpperCase()} is visible only to its case members. Your organization role does
+          not grant access to restricted cases. A case owner decides on requests.
         </EmptyState>
-        <p className="text-xs subtle" style={{ textAlign: "center" }}>Nothing about the case is sent to your browser: not its title, findings or evidence.</p>
-        <div style={{ textAlign: "center" }}><Link href={ctx.href("investigations")}>Back to investigations</Link></div>
+        <p className="text-xs subtle" style={{ textAlign: "center" }}>
+          Nothing about the case is sent to your browser: not its title, findings or evidence.
+        </p>
+        <div style={{ textAlign: "center" }}>
+          <Link href={ctx.href("investigations")}>Back to investigations</Link>
+        </div>
       </div>
     );
   }
@@ -254,28 +522,77 @@ export function InvestigationDetail({ params }: ScreenProps) {
 
   return (
     <div className="stack">
-      <PageHeader title={<><span className="af-mono subtle">{inv.id.toUpperCase()}</span> {inv.title}</>} lede={inv.summary}
-        actions={<Link href={ctx.href(`timeline?investigation=${inv.id}`)} className="af-btn" data-variant="primary"><Clock size={16} aria-hidden="true" /> Open timeline</Link>} />
+      <PageHeader
+        title={
+          <>
+            <span className="af-mono subtle">{inv.id.toUpperCase()}</span> {inv.title}
+          </>
+        }
+        lede={inv.summary}
+        actions={
+          <Link
+            href={ctx.href(`timeline?investigation=${inv.id}`)}
+            className="af-btn"
+            data-variant="primary"
+          >
+            <Clock size={16} aria-hidden="true" /> Open timeline
+          </Link>
+        }
+      />
       <div className="meta-line" style={{ marginTop: "-0.5rem" }}>
         <Status value={inv.status} />
         {inv.restricted ? <Badge tone="warning">Restricted</Badge> : null}
-        <span>opened <Time iso={inv.openedAt} now={ctx.data.now} /> by {ctx.userName(inv.openedBy)}</span>
+        <span>
+          opened <Time iso={inv.openedAt} now={ctx.data.now} /> by {ctx.userName(inv.openedBy)}
+        </span>
         <span>members {inv.caseMemberIds.map((id) => ctx.userName(id)).join(", ")}</span>
       </div>
-      {missing.length ? <Alert tone="warning" title={`${missing.length} evidence ${missing.length === 1 ? "record is" : "records are"} missing`}>Gaps are shown, not filled in. Conclusions that depend on missing records stay uncertain.</Alert> : null}
+      {missing.length ? (
+        <Alert
+          tone="warning"
+          title={`${missing.length} evidence ${missing.length === 1 ? "record is" : "records are"} missing`}
+        >
+          Gaps are shown, not filled in. Conclusions that depend on missing records stay uncertain.
+        </Alert>
+      ) : null}
       <div className="split">
         <div className="stack">
           <Panel>
-            <PanelHeader title="Hypotheses" description="Explanations under consideration, each with the evidence it rests on. None is a conclusion." />
-            {inv.hypotheses.length === 0 ? <PanelBody><p className="muted">No hypotheses recorded.</p></PanelBody> : (
+            <PanelHeader
+              title="Hypotheses"
+              description="Explanations under consideration, each with the evidence it rests on. None is a conclusion."
+            />
+            {inv.hypotheses.length === 0 ? (
+              <PanelBody>
+                <p className="muted">No hypotheses recorded.</p>
+              </PanelBody>
+            ) : (
               <ul className="row-list">
                 {inv.hypotheses.map((h, i) => (
                   <li key={i} className="list-row">
                     <div className="min-w-0">
                       <p style={{ margin: 0 }}>{h.text}</p>
                       <div className="meta-line">
-                        <Badge tone={h.confidence === "high" ? "success" : h.confidence === "medium" ? "warning" : "neutral"}>{h.confidence} confidence</Badge>
-                        {h.evidenceIds.map((id) => <Link key={id} className="af-mono text-xs" href={ctx.href(`evidence/${id}`)}>{id.toUpperCase()}</Link>)}
+                        <Badge
+                          tone={
+                            h.confidence === "high"
+                              ? "success"
+                              : h.confidence === "medium"
+                                ? "warning"
+                                : "neutral"
+                          }
+                        >
+                          {h.confidence} confidence
+                        </Badge>
+                        {h.evidenceIds.map((id) => (
+                          <Link
+                            key={id}
+                            className="af-mono text-xs"
+                            href={ctx.href(`evidence/${id}`)}
+                          >
+                            {id.toUpperCase()}
+                          </Link>
+                        ))}
                       </div>
                     </div>
                   </li>
@@ -285,17 +602,45 @@ export function InvestigationDetail({ params }: ScreenProps) {
           </Panel>
           <Panel>
             <PanelHeader title="Case notes" />
-            {inv.notes.length === 0 ? <PanelBody><p className="muted">No notes yet.</p></PanelBody> : (
+            {inv.notes.length === 0 ? (
+              <PanelBody>
+                <p className="muted">No notes yet.</p>
+              </PanelBody>
+            ) : (
               <ul className="row-list">
                 {inv.notes.map((n, i) => (
-                  <li key={i} className="list-row"><div className="min-w-0"><div className="meta-line" style={{ marginTop: 0 }}><strong className="font-medium">{n.by}</strong><Time iso={n.at} now={ctx.data.now} /></div><p className="text-sm" style={{ margin: "0.25rem 0 0" }}>{n.body}</p></div></li>
+                  <li key={i} className="list-row">
+                    <div className="min-w-0">
+                      <div className="meta-line" style={{ marginTop: 0 }}>
+                        <strong className="font-medium">{n.by}</strong>
+                        <Time iso={n.at} now={ctx.data.now} />
+                      </div>
+                      <p className="text-sm" style={{ margin: "0.25rem 0 0" }}>
+                        {n.body}
+                      </p>
+                    </div>
+                  </li>
                 ))}
               </ul>
             )}
             {ctx.can("findings.triage") ? (
               <form onSubmit={onAdd} noValidate className="panel-form">
-                <TextAreaField id="case-note" label="Add a note" rows={3} value={note} error={error} onChange={(e) => { setNote(e.target.value); if (error) setError(undefined); }} />
-                <div><Button type="submit" variant="secondary">Add note</Button></div>
+                <TextAreaField
+                  id="case-note"
+                  label="Add a note"
+                  rows={3}
+                  value={note}
+                  error={error}
+                  onChange={(e) => {
+                    setNote(e.target.value);
+                    if (error) setError(undefined);
+                  }}
+                />
+                <div>
+                  <Button type="submit" variant="secondary">
+                    Add note
+                  </Button>
+                </div>
               </form>
             ) : null}
           </Panel>
@@ -303,11 +648,43 @@ export function InvestigationDetail({ params }: ScreenProps) {
         <div className="stack">
           <Panel>
             <PanelHeader title="Findings" />
-            {findings.length ? <ul className="row-list">{findings.map((f) => <ListRow key={f.id} href={ctx.href(`findings/${f.id}`)} title={f.title} aside={<Status value={f.severity} />} />)}</ul> : <PanelBody><p className="muted">No findings linked.</p></PanelBody>}
+            {findings.length ? (
+              <ul className="row-list">
+                {findings.map((f) => (
+                  <ListRow
+                    key={f.id}
+                    href={ctx.href(`findings/${f.id}`)}
+                    title={f.title}
+                    aside={<Status value={f.severity} />}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <PanelBody>
+                <p className="muted">No findings linked.</p>
+              </PanelBody>
+            )}
           </Panel>
           <Panel>
-            <PanelHeader title="Evidence" actions={<Link className="text-sm" href={ctx.href(`evidence?investigation=${inv.id}`)}>All for this case</Link>} />
-            {evidence.length ? <ul className="row-list">{evidence.map((e) => <EvidenceRow key={e.id} ev={e} />)}</ul> : <PanelBody><p className="muted">No evidence linked.</p></PanelBody>}
+            <PanelHeader
+              title="Evidence"
+              actions={
+                <Link className="text-sm" href={ctx.href(`evidence?investigation=${inv.id}`)}>
+                  All for this case
+                </Link>
+              }
+            />
+            {evidence.length ? (
+              <ul className="row-list">
+                {evidence.map((e) => (
+                  <EvidenceRow key={e.id} ev={e} />
+                ))}
+              </ul>
+            ) : (
+              <PanelBody>
+                <p className="muted">No evidence linked.</p>
+              </PanelBody>
+            )}
           </Panel>
         </div>
       </div>
@@ -320,8 +697,36 @@ export function InvestigationDetail({ params }: ScreenProps) {
 function EvidenceRow({ ev }: { ev: Evidence }) {
   const ctx = useOrgContext();
   return (
-    <ListRow href={ctx.href(`evidence/${ev.id}`)} title={<><span className="af-mono subtle">{ev.id.toUpperCase()}</span> {ev.title}</>} aside={ev.available ? <Badge tone="neutral">Recorded</Badge> : <Badge tone="warning">Missing</Badge>}
-      meta={<><span>{ev.source}</span><span aria-hidden="true">·</span><span>{ev.collectedAt ? <Time iso={ev.collectedAt} now={ctx.data.now} /> : "no collection time"}</span><span aria-hidden="true">·</span><span>time {uncertainty(ev.timeUncertaintyMs)}</span></>} />
+    <ListRow
+      href={ctx.href(`evidence/${ev.id}`)}
+      title={
+        <>
+          <span className="af-mono subtle">{ev.id.toUpperCase()}</span> {ev.title}
+        </>
+      }
+      aside={
+        ev.available ? (
+          <Badge tone="neutral">Recorded</Badge>
+        ) : (
+          <Badge tone="warning">Missing</Badge>
+        )
+      }
+      meta={
+        <>
+          <span>{ev.source}</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {ev.collectedAt ? (
+              <Time iso={ev.collectedAt} now={ctx.data.now} />
+            ) : (
+              "no collection time"
+            )}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>time {uncertainty(ev.timeUncertaintyMs)}</span>
+        </>
+      }
+    />
   );
 }
 
@@ -344,32 +749,86 @@ export function EvidenceList({ entryId }: ScreenProps) {
   const investigation = search.get("investigation");
   const visible = ctx.scoped.evidence.filter((e) => evidenceVisible(ctx, e));
   const hidden = ctx.scoped.evidence.length - visible.length;
-  const rows = visible.filter((e) => (!task || e.taskId === task) && (!investigation || e.investigationId === investigation) && (source === "all" || e.source === source) && (availability === "all" || (availability === "recorded" ? e.available : !e.available)));
+  const rows = visible.filter(
+    (e) =>
+      (!task || e.taskId === task) &&
+      (!investigation || e.investigationId === investigation) &&
+      (source === "all" || e.source === source) &&
+      (availability === "all" || (availability === "recorded" ? e.available : !e.available)),
+  );
   const paged = usePaged(rows);
   return (
     <div className="stack">
-      <PageHeader title="Evidence" lede="Records collected from tools, Git, CI, runtime sensors and cloud audit, each with its custody and gaps." entry={entryById(entryId)} />
-      <Alert tone="info" title="Synthetic records, not evidence">Every record here is sample data. Digests are placeholders, nothing can be verified, and no sensor or cloud audit runs in this preview.</Alert>
+      <PageHeader
+        title="Evidence"
+        lede="Records collected from tools, Git, CI, runtime sensors and cloud audit, each with its custody and gaps."
+        entry={entryById(entryId)}
+      />
+      <Alert tone="info" title="Synthetic records, not evidence">
+        Every record here is sample data. Digests are placeholders, nothing can be verified, and no
+        sensor or cloud audit runs in this preview.
+      </Alert>
       {task || investigation ? (
         <div className="filter-chip-row">
-          <span className="text-sm">Showing records for <strong className="af-mono">{(task ?? investigation)!.toUpperCase()}</strong></span>
-          <Button size="sm" variant="ghost" onClick={() => router.push(ctx.href("evidence"))}>Show all</Button>
+          <span className="text-sm">
+            Showing records for{" "}
+            <strong className="af-mono">{(task ?? investigation)!.toUpperCase()}</strong>
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => router.push(ctx.href("evidence"))}>
+            Show all
+          </Button>
         </div>
       ) : null}
       {visible.length === 0 ? (
-        <Panel><PanelBody><EmptyState icon={<ShieldAlert size={22} />} title="No evidence records">Records appear when tasks run, code is pushed or builds complete.</EmptyState></PanelBody></Panel>
+        <Panel>
+          <PanelBody>
+            <EmptyState icon={<ShieldAlert size={22} />} title="No evidence records">
+              Records appear when tasks run, code is pushed or builds complete.
+            </EmptyState>
+          </PanelBody>
+        </Panel>
       ) : (
         <Panel>
           <PanelBody>
             <Toolbar>
               <FilterSelect label="Source" value={source} onChange={setSource} options={SOURCES} />
-              <FilterSelect label="Availability" value={availability} onChange={setAvailability} options={[{ value: "all", label: "All" }, { value: "recorded", label: "Recorded" }, { value: "missing", label: "Missing (gaps)" }]} />
+              <FilterSelect
+                label="Availability"
+                value={availability}
+                onChange={setAvailability}
+                options={[
+                  { value: "all", label: "All" },
+                  { value: "recorded", label: "Recorded" },
+                  { value: "missing", label: "Missing (gaps)" },
+                ]}
+              />
             </Toolbar>
             <ResultCount shown={rows.length} total={visible.length} noun="records" />
           </PanelBody>
-          {rows.length === 0 ? <PanelBody><NoResults onClear={() => { setSource("all"); setAvailability("all"); router.push(ctx.href("evidence")); }} /></PanelBody> : <ul className="row-list">{paged.rows.map((e) => <EvidenceRow key={e.id} ev={e} />)}</ul>}
+          {rows.length === 0 ? (
+            <PanelBody>
+              <NoResults
+                onClear={() => {
+                  setSource("all");
+                  setAvailability("all");
+                  router.push(ctx.href("evidence"));
+                }}
+              />
+            </PanelBody>
+          ) : (
+            <ul className="row-list">
+              {paged.rows.map((e) => (
+                <EvidenceRow key={e.id} ev={e} />
+              ))}
+            </ul>
+          )}
           <Pager {...paged} label="Evidence" />
-          {hidden > 0 ? <div className="panel-foot text-xs subtle">{hidden} {hidden === 1 ? "record belongs" : "records belong"} to restricted cases and {hidden === 1 ? "is" : "are"} not listed.</div> : null}
+          {hidden > 0 ? (
+            <div className="panel-foot text-xs subtle">
+              {hidden} {hidden === 1 ? "record belongs" : "records belong"} to restricted cases and{" "}
+              {hidden === 1 ? "is" : "are"} not listed.
+            </div>
+          ) : null}
         </Panel>
       )}
     </div>
@@ -379,37 +838,106 @@ export function EvidenceList({ entryId }: ScreenProps) {
 export function EvidenceDetail({ params }: ScreenProps) {
   const ctx = useOrgContext();
   const ev = ctx.scoped.evidence.find((e) => e.id === params.evidence);
-  if (!ev || !evidenceVisible(ctx, ev)) return <NotInOrg kind="Evidence record" back="evidence" backLabel="All evidence" />;
+  if (!ev || !evidenceVisible(ctx, ev))
+    return <NotInOrg kind="Evidence record" back="evidence" backLabel="All evidence" />;
   const inv = ctx.scoped.investigations.find((i) => i.id === ev.investigationId);
   const task = ctx.scoped.tasks.find((t) => t.id === ev.taskId);
   return (
     <div className="stack">
-      <PageHeader title={<><span className="af-mono subtle">{ev.id.toUpperCase()}</span> {ev.title}</>} />
+      <PageHeader
+        title={
+          <>
+            <span className="af-mono subtle">{ev.id.toUpperCase()}</span> {ev.title}
+          </>
+        }
+      />
       <div className="meta-line" style={{ marginTop: "-0.5rem" }}>
-        {ev.available ? <Badge tone="neutral">Recorded</Badge> : <Badge tone="warning">Missing</Badge>}
+        {ev.available ? (
+          <Badge tone="neutral">Recorded</Badge>
+        ) : (
+          <Badge tone="warning">Missing</Badge>
+        )}
         <span>{ev.source}</span>
-        {inv ? <Link href={ctx.href(`investigations/${inv.id}`)}>{inv.id.toUpperCase()}</Link> : null}
-        {task ? <Link href={ctx.href(`tasks/${task.id}`)}>Task {task.id.toUpperCase()}</Link> : null}
+        {inv ? (
+          <Link href={ctx.href(`investigations/${inv.id}`)}>{inv.id.toUpperCase()}</Link>
+        ) : null}
+        {task ? (
+          <Link href={ctx.href(`tasks/${task.id}`)}>Task {task.id.toUpperCase()}</Link>
+        ) : null}
       </div>
-      {ev.gaps.length ? <Alert tone="warning" title="Known gaps"><ul>{ev.gaps.map((g) => <li key={g}>{g}</li>)}</ul></Alert> : null}
+      {ev.gaps.length ? (
+        <Alert tone="warning" title="Known gaps">
+          <ul>
+            {ev.gaps.map((g) => (
+              <li key={g}>{g}</li>
+            ))}
+          </ul>
+        </Alert>
+      ) : null}
       <div className="split">
         <Panel>
           <PanelHeader title="Record" />
           <PanelBody>
-            <DetailList items={[
-              { term: "Collected", value: ev.collectedAt ? <><time dateTime={ev.collectedAt}>{formatDate(ev.collectedAt)}</time> <span className="subtle">({uncertainty(ev.timeUncertaintyMs)})</span></> : <span className="subtle">Unknown: not collected</span> },
-              { term: "Digest", value: <span className="af-mono break-anywhere">{ev.digest}</span> },
-              { term: "Integrity verification", value: <span>Unavailable: <span className="muted">the evidence service is not connected, so no signature or hash chain can be checked.</span></span> },
-              { term: "Redaction", value: ev.redaction },
-            ]} />
+            <DetailList
+              items={[
+                {
+                  term: "Collected",
+                  value: ev.collectedAt ? (
+                    <>
+                      <time dateTime={ev.collectedAt}>{formatDate(ev.collectedAt)}</time>{" "}
+                      <span className="subtle">({uncertainty(ev.timeUncertaintyMs)})</span>
+                    </>
+                  ) : (
+                    <span className="subtle">Unknown: not collected</span>
+                  ),
+                },
+                {
+                  term: "Digest",
+                  value: <span className="af-mono break-anywhere">{ev.digest}</span>,
+                },
+                {
+                  term: "Integrity verification",
+                  value: (
+                    <span>
+                      Unavailable:{" "}
+                      <span className="muted">
+                        the evidence service is not connected, so no signature or hash chain can be
+                        checked.
+                      </span>
+                    </span>
+                  ),
+                },
+                { term: "Redaction", value: ev.redaction },
+              ]}
+            />
           </PanelBody>
         </Panel>
         <Panel>
-          <PanelHeader title="Chain of custody" description="Who handled the record, when and why." />
-          {ev.custody.length === 0 ? <PanelBody><p className="muted">No custody entries: the record was never collected.</p></PanelBody> : (
+          <PanelHeader
+            title="Chain of custody"
+            description="Who handled the record, when and why."
+          />
+          {ev.custody.length === 0 ? (
+            <PanelBody>
+              <p className="muted">No custody entries: the record was never collected.</p>
+            </PanelBody>
+          ) : (
             <ol className="row-list">
               {ev.custody.map((c, i) => (
-                <li key={i} className="list-row"><div className="min-w-0"><div className="meta-line" style={{ marginTop: 0 }}><strong className="font-medium">{c.actor}</strong><span>{c.action}</span><Time iso={c.at} now={ctx.data.now} /></div>{c.note ? <p className="text-sm" style={{ margin: "0.25rem 0 0" }}>{c.note}</p> : null}</div></li>
+                <li key={i} className="list-row">
+                  <div className="min-w-0">
+                    <div className="meta-line" style={{ marginTop: 0 }}>
+                      <strong className="font-medium">{c.actor}</strong>
+                      <span>{c.action}</span>
+                      <Time iso={c.at} now={ctx.data.now} />
+                    </div>
+                    {c.note ? (
+                      <p className="text-sm" style={{ margin: "0.25rem 0 0" }}>
+                        {c.note}
+                      </p>
+                    ) : null}
+                  </div>
+                </li>
               ))}
             </ol>
           )}
@@ -429,42 +957,115 @@ export function TimelineScreen({ entryId }: ScreenProps) {
   const [relation, setRelation] = useState<"all" | TimelineEvent["relation"]>("all");
   const cases = ctx.scoped.investigations.filter((i) => canSeeCase(ctx, i));
   const hiddenCases = ctx.scoped.investigations.length - cases.length;
-  const visible = ctx.scoped.timeline.filter((t) => canSeeCase(ctx, ctx.scoped.investigations.find((i) => i.id === t.investigationId)));
+  const visible = ctx.scoped.timeline.filter((t) =>
+    canSeeCase(
+      ctx,
+      ctx.scoped.investigations.find((i) => i.id === t.investigationId),
+    ),
+  );
   const rows = visible
-    .filter((t) => (investigation === "all" || t.investigationId === investigation) && (relation === "all" || t.relation === relation))
+    .filter(
+      (t) =>
+        (investigation === "all" || t.investigationId === investigation) &&
+        (relation === "all" || t.relation === relation),
+    )
     .sort((a, b) => (a.at === null ? 1 : b.at === null ? -1 : a.at.localeCompare(b.at)));
   const timed = rows.filter((r) => r.at !== null);
   const untimed = rows.filter((r) => r.at === null);
   return (
     <div className="stack">
-      <PageHeader title="Timeline" lede="Events in time order, with each time's uncertainty. Order between close events with overlapping uncertainty is not known." entry={entryById(entryId)} />
+      <PageHeader
+        title="Timeline"
+        lede="Events in time order, with each time's uncertainty. Order between close events with overlapping uncertainty is not known."
+        entry={entryById(entryId)}
+      />
       {visible.length === 0 ? (
-        <Panel><PanelBody><EmptyState icon={<Clock size={22} />} title="No timeline events">Events appear once an investigation has evidence.</EmptyState></PanelBody></Panel>
+        <Panel>
+          <PanelBody>
+            <EmptyState icon={<Clock size={22} />} title="No timeline events">
+              Events appear once an investigation has evidence.
+            </EmptyState>
+          </PanelBody>
+        </Panel>
       ) : (
         <Panel>
           <PanelBody>
             <Toolbar>
-              <FilterSelect label="Investigation" value={investigation} onChange={(v) => router.replace(v === "all" ? ctx.href("timeline") : ctx.href(`timeline?investigation=${v}`), { scroll: false })} options={[{ value: "all", label: "All cases you can see" }, ...cases.map((i) => ({ value: i.id, label: `${i.id.toUpperCase()} ${i.title}` }))]} />
-              <FilterSelect label="Relationship" value={relation} onChange={setRelation} options={[{ value: "all", label: "All" }, { value: "observed", label: "Observed" }, { value: "corroborated", label: "Corroborated" }, { value: "inferred", label: "Inferred" }, { value: "unknown", label: "Unknown" }]} />
+              <FilterSelect
+                label="Investigation"
+                value={investigation}
+                onChange={(v) =>
+                  router.replace(
+                    v === "all" ? ctx.href("timeline") : ctx.href(`timeline?investigation=${v}`),
+                    { scroll: false },
+                  )
+                }
+                options={[
+                  { value: "all", label: "All cases you can see" },
+                  ...cases.map((i) => ({ value: i.id, label: `${i.id.toUpperCase()} ${i.title}` })),
+                ]}
+              />
+              <FilterSelect
+                label="Relationship"
+                value={relation}
+                onChange={setRelation}
+                options={[
+                  { value: "all", label: "All" },
+                  { value: "observed", label: "Observed" },
+                  { value: "corroborated", label: "Corroborated" },
+                  { value: "inferred", label: "Inferred" },
+                  { value: "unknown", label: "Unknown" },
+                ]}
+              />
             </Toolbar>
             <ResultCount shown={rows.length} total={visible.length} noun="events" />
-            <p className="text-xs muted" style={{ margin: 0 }}><strong>Observed</strong>: recorded by the source. <strong>Corroborated</strong>: matched by an independent source. <strong>Inferred</strong>: deduced, not recorded. Time proximity alone never establishes cause.</p>
+            <p className="text-xs muted" style={{ margin: 0 }}>
+              <strong>Observed</strong>: recorded by the source. <strong>Corroborated</strong>:
+              matched by an independent source. <strong>Inferred</strong>: deduced, not recorded.
+              Time proximity alone never establishes cause.
+            </p>
           </PanelBody>
-          {rows.length === 0 ? <PanelBody><NoResults onClear={() => { setRelation("all"); router.replace(ctx.href("timeline")); }} /></PanelBody> : (
+          {rows.length === 0 ? (
+            <PanelBody>
+              <NoResults
+                onClear={() => {
+                  setRelation("all");
+                  router.replace(ctx.href("timeline"));
+                }}
+              />
+            </PanelBody>
+          ) : (
             <>
               <ol className="timeline" aria-label="Events with known times">
-                {timed.map((t) => <TimelineItem key={t.id} event={t} />)}
+                {timed.map((t) => (
+                  <TimelineItem key={t.id} event={t} />
+                ))}
               </ol>
               {untimed.length ? (
                 <>
                   <h2 className="timeline-subhead">Time unknown</h2>
-                  <p className="text-sm muted" style={{ margin: "0 var(--af-panel-padding) 0.5rem" }}>These events have no reliable time, so they are listed apart rather than guessed into place.</p>
-                  <ol className="timeline" aria-label="Events without a known time">{untimed.map((t) => <TimelineItem key={t.id} event={t} />)}</ol>
+                  <p
+                    className="text-sm muted"
+                    style={{ margin: "0 var(--af-panel-padding) 0.5rem" }}
+                  >
+                    These events have no reliable time, so they are listed apart rather than guessed
+                    into place.
+                  </p>
+                  <ol className="timeline" aria-label="Events without a known time">
+                    {untimed.map((t) => (
+                      <TimelineItem key={t.id} event={t} />
+                    ))}
+                  </ol>
                 </>
               ) : null}
             </>
           )}
-          {hiddenCases > 0 ? <div className="panel-foot text-xs subtle">Events from {hiddenCases} restricted {hiddenCases === 1 ? "case are" : "cases are"} not shown.</div> : null}
+          {hiddenCases > 0 ? (
+            <div className="panel-foot text-xs subtle">
+              Events from {hiddenCases} restricted {hiddenCases === 1 ? "case are" : "cases are"}{" "}
+              not shown.
+            </div>
+          ) : null}
         </Panel>
       )}
     </div>
@@ -478,18 +1079,45 @@ function TimelineItem({ event: t }: { event: TimelineEvent }) {
       <span className="timeline-dot" aria-hidden="true" />
       <div className="min-w-0">
         <div className="meta-line" style={{ marginTop: 0 }}>
-          {t.at ? <time dateTime={t.at} className="af-mono text-xs">{formatDate(t.at)}</time> : <span className="text-xs subtle">Time unknown</span>}
+          {t.at ? (
+            <time dateTime={t.at} className="af-mono text-xs">
+              {formatDate(t.at)}
+            </time>
+          ) : (
+            <span className="text-xs subtle">Time unknown</span>
+          )}
           {t.at ? <span className="text-xs subtle">{uncertainty(t.uncertaintyMs)}</span> : null}
-          <Badge tone={t.relation === "corroborated" ? "success" : t.relation === "observed" ? "info" : t.relation === "inferred" ? "warning" : "neutral"}>{t.relation}</Badge>
-          {t.ordering !== "observed" ? <span className="text-xs subtle">order {t.ordering}</span> : null}
+          <Badge
+            tone={
+              t.relation === "corroborated"
+                ? "success"
+                : t.relation === "observed"
+                  ? "info"
+                  : t.relation === "inferred"
+                    ? "warning"
+                    : "neutral"
+            }
+          >
+            {t.relation}
+          </Badge>
+          {t.ordering !== "observed" ? (
+            <span className="text-xs subtle">order {t.ordering}</span>
+          ) : null}
         </div>
-        <p style={{ margin: "0.25rem 0 0" }}><strong className="font-medium">{t.actor}</strong>: {t.summary}</p>
+        <p style={{ margin: "0.25rem 0 0" }}>
+          <strong className="font-medium">{t.actor}</strong>: {t.summary}
+        </p>
         <div className="meta-line">
           <span>{t.source}</span>
-          {t.evidenceId ? <Link className="af-mono" href={ctx.href(`evidence/${t.evidenceId}`)}>{t.evidenceId.toUpperCase()}</Link> : <span>no evidence record</span>}
+          {t.evidenceId ? (
+            <Link className="af-mono" href={ctx.href(`evidence/${t.evidenceId}`)}>
+              {t.evidenceId.toUpperCase()}
+            </Link>
+          ) : (
+            <span>no evidence record</span>
+          )}
         </div>
       </div>
     </li>
   );
 }
-

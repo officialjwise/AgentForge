@@ -8,7 +8,9 @@ import { ORG, OWN_ORG, mainHeading, openAccountMenu, watchPage } from "./helpers
  * field asks for a credential.
  */
 
-test("providers come from configuration, GitHub and Google first, two columns on desktop", async ({ page }) => {
+test("providers come from configuration, GitHub and Google first, two columns on desktop", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/auth/sign-in");
   const group = page.getByRole("group", { name: "Continue with a provider" });
@@ -27,7 +29,9 @@ test("providers come from configuration, GitHub and Google first, two columns on
   expect(form!.x).toBeGreaterThan(1440 / 3);
 });
 
-test("GitHub and Google only, each with its official mark, which loads and follows the theme", async ({ page }) => {
+test("GitHub and Google only, each with its official mark, which loads and follows the theme", async ({
+  page,
+}) => {
   await page.goto("/auth/sign-in");
   const group = page.getByRole("group", { name: "Continue with a provider" });
   await expect(group.getByRole("button")).toHaveCount(2);
@@ -38,14 +42,25 @@ test("GitHub and Google only, each with its official mark, which loads and follo
     await expect(shown).toHaveCount(1);
     // Decorative: the button's text names the provider.
     await expect(shown).toHaveAttribute("alt", "");
-    const loaded = await shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
+    const loaded = await shown.evaluate(
+      (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
+    );
     expect(loaded, `${id} mark loaded`).toBe(true);
   }
   // Dark theme: the white Invertocat; light theme: the black one. Google's G is the same in both.
-  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute("src", /github-invertocat-white\.svg$/);
+  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute(
+    "src",
+    /github-invertocat-white\.svg$/,
+  );
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
-  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute("src", /github-invertocat-black\.svg$/);
-  await expect(group.locator('button[data-provider="google"] img:visible')).toHaveAttribute("src", /google-g\.svg$/);
+  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute(
+    "src",
+    /github-invertocat-black\.svg$/,
+  );
+  await expect(group.locator('button[data-provider="google"] img:visible')).toHaveAttribute(
+    "src",
+    /google-g\.svg$/,
+  );
 });
 
 test("phone: compact header, form first, brand panel hidden", async ({ page }) => {
@@ -54,17 +69,24 @@ test("phone: compact header, form first, brand panel hidden", async ({ page }) =
   await expect(page.getByRole("complementary", { name: "About AgentForge" })).toBeHidden();
   await expect(page.locator(".auth-compact-brand")).toBeVisible();
   await expect(mainHeading(page)).toHaveText("Create your account");
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("pending, cancel, error, retry and return to the saved page (regression)", async ({ page, baseURL }) => {
+test("pending, cancel, error, retry and return to the saved page (regression)", async ({
+  page,
+  baseURL,
+}) => {
   const watch = watchPage(page, baseURL!);
   await page.goto(`/auth/sign-in?return=${encodeURIComponent(`/${ORG}/reviews/r-51`)}`);
   await expect(page.getByText(`/${ORG}/reviews/r-51`)).toBeVisible();
 
   await page.getByRole("button", { name: "Continue with GitHub" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Opening GitHub to sign in" })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Opening GitHub to sign in" }),
+  ).toBeVisible();
   const sample = page.getByRole("group", { name: "GitHub" });
   await expect(sample).toBeVisible();
   await expect(sample.getByText("Not a real GitHub page")).toBeVisible();
@@ -100,7 +122,9 @@ test("the second step keeps the destination", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/${ORG}/logs$`));
 });
 
-test("create account → verify → choose an organization, with the destination kept", async ({ page }) => {
+test("create account → verify → choose an organization, with the destination kept", async ({
+  page,
+}) => {
   await page.goto(`/auth/sign-up?return=${encodeURIComponent(`/${ORG}/projects`)}`);
   await page.getByRole("button", { name: "Sign up with GitHub" }).click();
   await page.getByRole("button", { name: "Finish at the provider (sample)" }).click();
@@ -111,10 +135,16 @@ test("create account → verify → choose an organization, with the destination
   await expect(page).toHaveURL(new RegExp(`/${ORG}/projects$`));
 });
 
-test("choose an organization lists invitations apart; create an organization validates, with Back and Cancel", async ({ page }) => {
+test("choose an organization lists invitations apart; create an organization validates, with Back and Cancel", async ({
+  page,
+}) => {
   await page.goto("/auth/select-organization");
-  await expect(page.getByRole("list", { name: "Your organizations" }).getByRole("link")).toHaveCount(3);
-  await expect(page.getByRole("region", { name: "Invitations" }).getByRole("link", { name: /Orbit Freight/ })).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Your organizations" }).getByRole("link"),
+  ).toHaveCount(3);
+  await expect(
+    page.getByRole("region", { name: "Invitations" }).getByRole("link", { name: /Orbit Freight/ }),
+  ).toBeVisible();
 
   await page.getByRole("link", { name: "Create an organization" }).click();
   await expect(mainHeading(page)).toHaveText("Create an organization");
@@ -139,7 +169,10 @@ test("choose an organization lists invitations apart; create an organization val
   await expect(page).toHaveURL(/\/lantern-robotics$/);
 });
 
-test("after signing out, Back to the workspace preview stays signed out (regression)", async ({ page, baseURL }) => {
+test("after signing out, Back to the workspace preview stays signed out (regression)", async ({
+  page,
+  baseURL,
+}) => {
   const watch = watchPage(page, baseURL!);
   await page.goto(`/${ORG}`);
   await openAccountMenu(page);
@@ -150,20 +183,27 @@ test("after signing out, Back to the workspace preview stays signed out (regress
   await expect(page).toHaveURL(new RegExp(`/${OWN_ORG}$`));
   await expect(mainHeading(page)).toHaveText(/You.re signed out/);
   await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", `/auth/sign-in?return=%2F${OWN_ORG}`);
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
+    "href",
+    `/auth/sign-in?return=%2F${OWN_ORG}`,
+  );
   // Chromium reports a preload nobody used a few seconds after load: wait past that, then expect none.
   await page.waitForTimeout(4000);
   expect(watch.problems).toEqual([]);
   expect(watch.external).toEqual([]);
 });
 
-test("an invitation link that can't be used looks the same whatever the reason (regression)", async ({ page }) => {
+test("an invitation link that can't be used looks the same whatever the reason (regression)", async ({
+  page,
+}) => {
   // Public redemption answers 404 for unknown, expired, withdrawn and used invitations alike, so the
-  // screen must not tell them apart or name the organization (DEC-1D-160 (4)).
+  // screen must not tell them apart or name the organization.
   await page.addInitScript(() => localStorage.setItem("af-web-preview-sample", "on"));
   const generic = async (what: string) => {
     await expect(mainHeading(page), what).toHaveText("This invitation can’t be used");
-    await expect(page.locator("main"), what).not.toContainText(/Northwind|Orbit Freight|@|You already joined|This invitation expired|was withdrawn|Join /);
+    await expect(page.locator("main"), what).not.toContainText(
+      /Northwind|Orbit Freight|@|You already joined|This invitation expired|was withdrawn|Join /,
+    );
   };
   await page.goto("/auth/invitation/no-such-link");
   await generic("unknown link");
@@ -182,7 +222,9 @@ test("an invitation link that can't be used looks the same whatever the reason (
   await generic("used invitation");
 });
 
-test("an invitation token in the link fragment leaves the address bar at once and is never sent", async ({ page }) => {
+test("an invitation token in the link fragment leaves the address bar at once and is never sent", async ({
+  page,
+}) => {
   await page.addInitScript(() => localStorage.setItem("af-web-preview-sample", "on"));
   const urls: string[] = [];
   const referers: string[] = [];
@@ -198,16 +240,25 @@ test("an invitation token in the link fragment leaves the address bar at once an
   await expect(mainHeading(page)).toHaveText("Join Orbit Freight");
   await expect.poll(() => page.url()).not.toContain("#");
   expect(new URL(page.url()).pathname).toBe("/auth/invitation");
-  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie);
+  const stored = await page.evaluate(
+    () =>
+      JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie,
+  );
   expect(stored).not.toContain("orbit-sample");
   for (const u of [...urls, ...referers]) expect(u, u).not.toContain("orbit-sample");
-  const hrefs = await page.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+  const hrefs = await page
+    .locator("a[href]")
+    .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
   for (const h of hrefs) expect(h, h).not.toContain("orbit-sample");
 });
 
-test("sign-in methods follow discovery: email only, Google, GitHub, both, unavailable", async ({ page, baseURL }) => {
+test("sign-in methods follow discovery: email only, Google, GitHub, both, unavailable", async ({
+  page,
+  baseURL,
+}) => {
   const watch = watchPage(page, baseURL!);
-  const methods = async () => (await page.locator(".provider-choices button").allTextContents()).map((t) => t.trim());
+  const methods = async () =>
+    (await page.locator(".provider-choices button").allTextContents()).map((t) => t.trim());
   const cases: [string, string[]][] = [
     ["email", ["Continue with email"]],
     ["google", ["Continue with Google", "Continue with email"]],
@@ -225,14 +276,22 @@ test("sign-in methods follow discovery: email only, Google, GitHub, both, unavai
   // A single social provider takes the full width of the form.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/auth/sign-in?providers=google");
-  const [btn, form] = await Promise.all([page.getByRole("button", { name: "Continue with Google" }).boundingBox(), page.locator(".provider-choices").boundingBox()]);
+  const [btn, form] = await Promise.all([
+    page.getByRole("button", { name: "Continue with Google" }).boundingBox(),
+    page.locator(".provider-choices").boundingBox(),
+  ]);
   expect(Math.abs(btn!.width - form!.width)).toBeLessThan(2);
   expect(watch.external).toEqual([]);
   expect(watch.problems).toEqual([]);
 });
 
-test("email and Google hand-offs can be cancelled and can fail, without a session", async ({ page }) => {
-  for (const [providers, button, name] of [["email", "Continue with email", "AgentForge sign-in"], ["google", "Continue with Google", "Google"]] as const) {
+test("email and Google hand-offs can be cancelled and can fail, without a session", async ({
+  page,
+}) => {
+  for (const [providers, button, name] of [
+    ["email", "Continue with email", "AgentForge sign-in"],
+    ["google", "Continue with Google", "Google"],
+  ] as const) {
     await page.goto(`/auth/sign-in?providers=${providers}`);
     await page.getByRole("button", { name: button }).click();
     const sample = page.getByRole("group", { name });

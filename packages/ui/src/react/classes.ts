@@ -11,7 +11,12 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
  * so navigation stays an anchor and an action stays a button.
  */
 export function buttonProps(
-  options: { variant?: ButtonVariant; size?: ButtonSize; iconOnly?: boolean; className?: string } = {},
+  options: {
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    iconOnly?: boolean;
+    className?: string;
+  } = {},
 ) {
   const { variant = "secondary", size = "md", iconOnly = false, className } = options;
   return {

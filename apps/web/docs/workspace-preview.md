@@ -225,6 +225,29 @@ handoff). Visual acceptance of every item is Daniel's.
 | D26 | No horizontal overflow on Home at 1440, 1024, 768, 390, 320 | Built | `responsive.spec` |
 | D27 | Microphone opens only on Dictate or Talk; Mute closes it; Cancel, Done, End, failure and leaving release it, also mid-prompt | Built; Tested (unit tests pass) | `voice-session.test.tsx` |
 | D28 | Voice keyboard use: native buttons, Escape ends Talk and returns focus, Mute keeps focus while unmuting | Built | `voice.spec`, `accessibility.spec` |
+| D29 | Focus is visible at 3:1 where a control hides its outline (search field, composer, More tiles, talk control) | Built; Tested (unit test passes) | `focus-indicators.test.ts`; keyboard walk below |
+
+### Verification record (local, 2026-12-22)
+
+Full window on the published head `de54162`, one machine, Chromium, Playwright with one worker:
+lint, typecheck, unit tests (177), `packages/ui` typecheck and tests (81), preview and integrated
+builds, isolation (3), bundle scan and the website's lint, typecheck, tests (45), build and
+Playwright (273) passed. Playwright desktop and mobile: 369 passed, 1 failed, 4 skipped. The
+failure was a test that pressed ⌘K before the page was ready; with the wait every other search test
+uses, `voice.spec` passed 33 of 33 over three repeats. The bundle scan's only hit was the default
+fixture label inside server source maps, which the integrated server does not serve (requests for
+`.map` paths return 404).
+
+Keyboard walk (Playwright driving the keyboard, screenshots inspected; not a screen-reader or
+assistive-technology test by a person): the workspace shell, Settings, the command palette and
+sign-in are fully reachable with no trap, and Escape returns focus. With reduced motion nothing
+animates; at 200 % zoom on a 1280 px window six screens have no horizontal scroll. It found the
+search field and composer focus borders at 1.75:1 to 1.94:1, fixed in D29. Not covered: screen
+readers, forced colours, Firefox and WebKit, touch and speech input. The command palette lets Tab
+pass to the browser at the end of its cycle and come back, where the Settings dialog wraps; both
+keep focus off the page behind.
+
+The final run at the merge with main is the one that counts for the pull request.
 
 ## Decisions
 

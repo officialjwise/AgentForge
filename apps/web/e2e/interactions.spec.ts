@@ -1,8 +1,21 @@
 import { expect, test } from "@playwright/test";
-import { ORG, chooseRole, mainHeading, openAccountMenu, openPreviewControls, pickProject, pickSegment, setPrefs, settingsDialog, sidebar } from "./helpers";
+import {
+  ORG,
+  chooseRole,
+  mainHeading,
+  openAccountMenu,
+  openPreviewControls,
+  pickProject,
+  pickSegment,
+  setPrefs,
+  settingsDialog,
+  sidebar,
+} from "./helpers";
 
 test.describe("roles and denial", () => {
-  test("each role sees only the settings it may open, and a denied section says why", async ({ page }) => {
+  test("each role sees only the settings it may open, and a denied section says why", async ({
+    page,
+  }) => {
     await page.goto(`/${ORG}?settings=account`);
     const dialog = settingsDialog(page);
     await expect(dialog.getByRole("link", { name: "Usage", exact: true })).toBeVisible();
@@ -26,18 +39,26 @@ test.describe("roles and denial", () => {
 
   test("an unknown ?as= value is ignored", async ({ page }) => {
     await page.goto(`/${ORG}?as=root&settings=usage`);
-    await expect(settingsDialog(page).getByRole("heading", { level: 3, name: "Usage" })).toBeVisible();
+    await expect(
+      settingsDialog(page).getByRole("heading", { level: 3, name: "Usage" }),
+    ).toBeVisible();
     await expect(settingsDialog(page).getByText(/You can't open/)).toHaveCount(0);
   });
 
   test("the last owner cannot be demoted", async ({ page }) => {
     await page.goto(`/${ORG}?settings=people/member/u-ada`);
-    await expect(settingsDialog(page).getByText(/This is the only owner/).first()).toBeVisible();
+    await expect(
+      settingsDialog(page)
+        .getByText(/This is the only owner/)
+        .first(),
+    ).toBeVisible();
   });
 });
 
 test.describe("sidebar recovery (regression)", () => {
-  test("collapse → reload → expand → navigate, by keyboard, across viewport changes", async ({ page }) => {
+  test("collapse → reload → expand → navigate, by keyboard, across viewport changes", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/${ORG}`);
     const collapse = page.getByRole("button", { name: "Collapse sidebar" });
@@ -74,7 +95,11 @@ test.describe("sidebar recovery (regression)", () => {
   });
 
   test("the toggle works by touch", async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, storageState: test.info().project.use.storageState });
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      hasTouch: true,
+      storageState: test.info().project.use.storageState,
+    });
     const page = await context.newPage();
     await page.goto(`/${ORG}`);
     await page.getByRole("button", { name: "Collapse sidebar" }).tap();
@@ -84,7 +109,9 @@ test.describe("sidebar recovery (regression)", () => {
     await context.close();
   });
 
-  test("on a tablet the toggle opens the drawer and leaves the desktop choice alone", async ({ page }) => {
+  test("on a tablet the toggle opens the drawer and leaves the desktop choice alone", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 820, height: 1000 });
     await page.goto(`/${ORG}`);
     await page.getByRole("button", { name: "Expand sidebar" }).click();
@@ -99,14 +126,18 @@ test.describe("sidebar recovery (regression)", () => {
 });
 
 test.describe("keyboard", () => {
-  test("command palette opens with the shortcut, filters, and opens a result with Enter", async ({ page }) => {
+  test("command palette opens with the shortcut, filters, and opens a result with Enter", async ({
+    page,
+  }) => {
     await page.goto(`/${ORG}`);
     await expect(mainHeading(page)).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
     const box = page.getByRole("combobox", { name: /Search pages, projects, tasks/ });
     await expect(box).toBeFocused();
     await box.fill("timeline");
-    await expect(page.locator("dialog.palette").getByRole("option", { name: "Timeline" })).toHaveAttribute("aria-selected", "true");
+    await expect(
+      page.locator("dialog.palette").getByRole("option", { name: "Timeline" }),
+    ).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/${ORG}/timeline$`));
 
@@ -124,7 +155,9 @@ test.describe("keyboard", () => {
     await page.getByRole("combobox", { name: /Search pages, projects, tasks/ }).fill("invoice");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/${ORG}/reviews\\?settings=billing\\.invoices$`));
-    await expect(settingsDialog(page).getByRole("heading", { name: "Invoices" }).first()).toBeVisible();
+    await expect(
+      settingsDialog(page).getByRole("heading", { name: "Invoices" }).first(),
+    ).toBeVisible();
   });
 
   test("account menu: arrow keys move, Escape closes and returns focus", async ({ page }) => {
@@ -146,7 +179,11 @@ test.describe("keyboard", () => {
     await page.goto(`/${ORG}`);
     // An item that changes a value: focus was lost to the page when the menu closed.
     await pickProject(page, "Warehouse inventory synchronisation and demand forecasting");
-    await expect(page.getByRole("button", { name: /^Warehouse inventory synchronisation and demand forecasting\s?, project$/ })).toBeFocused();
+    await expect(
+      page.getByRole("button", {
+        name: /^Warehouse inventory synchronisation and demand forecasting\s?, project$/,
+      }),
+    ).toBeFocused();
     // An item that opens a dialog: closing the dialog returns to the button that opened the menu.
     await openAccountMenu(page);
     await page.getByRole("menuitem", { name: "Settings" }).click();
@@ -178,7 +215,9 @@ test.describe("keyboard", () => {
     await expect(page.locator("#main")).toBeFocused();
   });
 
-  test("mobile drawer opens, traps focus, closes with Escape and on navigation", async ({ page }) => {
+  test("mobile drawer opens, traps focus, closes with Escape and on navigation", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/${ORG}`);
     const open = page.getByRole("button", { name: "Open navigation menu" });
@@ -199,7 +238,11 @@ test.describe("keyboard", () => {
 
 test.describe("display preferences", () => {
   test("theme, density and the collapsed rail apply before paint and persist", async ({ page }) => {
-    await setPrefs(page, { "ui.theme": "light", "ui.density": "compact", "ui.sidebar.collapsed": true });
+    await setPrefs(page, {
+      "ui.theme": "light",
+      "ui.density": "compact",
+      "ui.sidebar.collapsed": true,
+    });
     await page.goto(`/${ORG}`);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
@@ -222,7 +265,9 @@ test.describe("display preferences", () => {
     await expect(async () => {
       await rows.selectOption("25");
       await rows.selectOption("50");
-      await expect(settingsDialog(page).getByText(/limits tables to 25/)).toBeVisible({ timeout: 1000 });
+      await expect(settingsDialog(page).getByText(/limits tables to 25/)).toBeVisible({
+        timeout: 1000,
+      });
     }).toPass({ timeout: 15_000 });
   });
 });
@@ -247,10 +292,14 @@ test.describe("forms and states", () => {
     await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks/new`));
   });
 
-  test("home: the composer's pickers choose project, repository, mode and model, then start a task", async ({ page }) => {
+  test("home: the composer's pickers choose project, repository, mode and model, then start a task", async ({
+    page,
+  }) => {
     await page.goto(`/${ORG}`);
     await expect(page.getByLabel("Describe the task")).toBeFocused();
-    await page.getByLabel("Describe the task").fill("Explain how the retry policy picks its delays.");
+    await page
+      .getByLabel("Describe the task")
+      .fill("Explain how the retry policy picks its delays.");
     await pickProject(page, "Warehouse inventory synchronisation and demand forecasting");
     // The repository picker appears once a project is chosen, with its first connected repository.
     const repo = page.getByRole("button", { name: /, repository and branch$/ });
@@ -262,15 +311,24 @@ test.describe("forms and states", () => {
     await expect(repo).toBeFocused();
     // Permission mode, from the chip inside the card.
     await page.getByRole("button", { name: /, permission mode$/ }).click();
-    await page.getByRole("menu", { name: "Permission mode" }).getByRole("menuitem", { name: /^Ask/ }).click();
+    await page
+      .getByRole("menu", { name: "Permission mode" })
+      .getByRole("menuitem", { name: /^Ask/ })
+      .click();
     await expect(page.getByRole("button", { name: /^Ask\s?, permission mode$/ })).toBeVisible();
     // Runs on: only the sample cloud sandbox is offered; the others say they are planned.
     await page.getByRole("button", { name: /, runs on$/ }).click();
-    await page.getByRole("menu", { name: "Runs on" }).getByRole("menuitem", { name: /^This computer/ }).click();
+    await page
+      .getByRole("menu", { name: "Runs on" })
+      .getByRole("menuitem", { name: /^This computer/ })
+      .click();
     await expect(page.getByText(/is planned and not available in this preview/)).toBeVisible();
     // Model and effort.
     await page.getByRole("button", { name: /, model and effort$/ }).click();
-    await page.getByRole("menu", { name: "Model, effort and agent" }).getByRole("menuitem", { name: /^High$/ }).click();
+    await page
+      .getByRole("menu", { name: "Model, effort and agent" })
+      .getByRole("menuitem", { name: /^High$/ })
+      .click();
     await expect(page.getByRole("button", { name: /High\s?, model and effort$/ })).toBeVisible();
     await page.getByRole("button", { name: "Start task" }).click();
     await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks/t-p\\d+$`));
@@ -286,18 +344,27 @@ test.describe("forms and states", () => {
     await expect(page).toHaveURL(new RegExp(`/${ORG}$`));
   });
 
-  test("home: the inbox holds what needs attention and recent tasks, in a drawer", async ({ page }) => {
+  test("home: the inbox holds what needs attention and recent tasks, in a drawer", async ({
+    page,
+  }) => {
     await page.goto(`/${ORG}`);
     // Neither list sits under the composer.
     await expect(page.getByRole("heading", { name: "Needs your attention" })).toHaveCount(0);
     await expect(page.locator("#main").getByRole("list", { name: "Recent tasks" })).toHaveCount(0);
-    const notice = page.getByRole("status").filter({ hasText: /need your attention|needs your attention/ });
+    const notice = page
+      .getByRole("status")
+      .filter({ hasText: /need your attention|needs your attention/ });
     await expect(notice).toBeVisible();
     await notice.getByRole("button", { name: "Open inbox" }).click();
     const drawer = page.getByRole("dialog", { name: "Inbox" });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("button", { name: /^Needs your attention/ })).toHaveAttribute("aria-pressed", "true");
-    await expect(drawer.getByRole("list", { name: "Needs your attention" }).getByRole("listitem").first()).toBeVisible();
+    await expect(drawer.getByRole("button", { name: /^Needs your attention/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(
+      drawer.getByRole("list", { name: "Needs your attention" }).getByRole("listitem").first(),
+    ).toBeVisible();
     await drawer.getByRole("button", { name: /^Recent tasks/ }).click();
     await expect(drawer.getByRole("list", { name: "Recent tasks" })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -316,17 +383,24 @@ test.describe("forms and states", () => {
     await expect(page.getByRole("button", { name: /^Inbox,/ })).toBeVisible();
   });
 
-  test("home: Resume only for unfinished tasks; completed work offers its result", async ({ page }) => {
+  test("home: Resume only for unfinished tasks; completed work offers its result", async ({
+    page,
+  }) => {
     await page.goto(`/${ORG}`);
     await page.getByRole("button", { name: /^Recent tasks/ }).click();
-    const list = page.getByRole("dialog", { name: "Inbox" }).getByRole("list", { name: "Recent tasks" });
+    const list = page
+      .getByRole("dialog", { name: "Inbox" })
+      .getByRole("list", { name: "Recent tasks" });
     await expect(list).toBeVisible();
     const rows = list.getByRole("listitem");
     const count = await rows.count();
     for (let i = 0; i < count; i++) {
       const row = rows.nth(i);
       const completed = await row.getByText("Completed", { exact: true }).count();
-      if (completed) await expect(row.getByRole("link", { name: /^(Review changes|View result)/ })).toBeVisible();
+      if (completed)
+        await expect(
+          row.getByRole("link", { name: /^(Review changes|View result)/ }),
+        ).toBeVisible();
       else await expect(row.getByRole("link", { name: /^Resume/ })).toBeVisible();
     }
   });
@@ -342,7 +416,9 @@ test.describe("forms and states", () => {
     await expect(dialog.getByLabel("Invitation expiry")).toHaveValue("7");
   });
 
-  test("settings: a value above the platform limit is refused with the reason", async ({ page }) => {
+  test("settings: a value above the platform limit is refused with the reason", async ({
+    page,
+  }) => {
     await page.goto(`/${ORG}?settings=general`);
     const dialog = settingsDialog(page);
     await dialog.getByLabel("Invitation expiry").fill("20");
@@ -360,17 +436,25 @@ test.describe("forms and states", () => {
     await dialog.getByRole("checkbox").first().check();
     await dialog.getByRole("button", { name: "Create key" }).click();
     await expect(dialog.getByText(/afk_sample_/).first()).toBeVisible();
-    await expect(dialog.getByText(/No secret was generated|No secret is generated|generates no secret/).first()).toBeVisible();
+    await expect(
+      dialog
+        .getByText(/No secret was generated|No secret is generated|generates no secret/)
+        .first(),
+    ).toBeVisible();
   });
 
   test("review: requesting changes needs a note", async ({ page }) => {
     await page.goto(`/${ORG}/reviews/r-51`);
     await pickSegment(page, "Decision", "Request changes");
     await page.getByRole("button", { name: "Submit decision" }).click();
-    await expect(page.getByText("Say what needs to change (at least 5 characters).").first()).toBeVisible();
+    await expect(
+      page.getByText("Say what needs to change (at least 5 characters).").first(),
+    ).toBeVisible();
   });
 
-  test("a shared confirmation dialog keeps Tab and Shift+Tab inside, closes with Escape and returns focus (regression)", async ({ page }) => {
+  test("a shared confirmation dialog keeps Tab and Shift+Tab inside, closes with Escape and returns focus (regression)", async ({
+    page,
+  }) => {
     await page.goto(`/${ORG}/reviews/r-51`);
     await pickSegment(page, "Decision", "Approve");
     const submit = page.getByRole("button", { name: "Submit decision" });
@@ -391,7 +475,9 @@ test.describe("forms and states", () => {
     await expect(submit).toBeFocused();
   });
 
-  test("review: wide diff with line numbers, collapsible files, wrapping and the latest test first", async ({ page }) => {
+  test("review: wide diff with line numbers, collapsible files, wrapping and the latest test first", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/${ORG}/reviews/r-51`);
     const files = page.getByRole("region", { name: /^Diff of / });
@@ -407,7 +493,9 @@ test.describe("forms and states", () => {
     await expect(page.locator(".diff-view")).toHaveAttribute("data-wrap", "true");
     await expect(page.getByText("Latest ·", { exact: false }).first()).toBeVisible();
     // The diff scrolls inside each file, never the page.
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
@@ -462,8 +550,11 @@ test.describe("forms and states", () => {
     await openAccountMenu(page);
     const menu = page.getByRole("menu", { name: "Account" });
     await expect(menu.getByText("Switch organization")).toBeVisible();
-    for (const label of [/^Ada Example/, /^Harbor & Pine Studio/, /^Settings$/, /^Sign out$/]) await expect(menu.getByRole("menuitem", { name: label })).toBeVisible();
+    for (const label of [/^Ada Example/, /^Harbor & Pine Studio/, /^Settings$/, /^Sign out$/])
+      await expect(menu.getByRole("menuitem", { name: label })).toBeVisible();
     await menu.getByRole("menuitem", { name: /^Ada Example/ }).click();
-    await expect(settingsDialog(page).getByRole("heading", { level: 3, name: "Account" })).toBeVisible();
+    await expect(
+      settingsDialog(page).getByRole("heading", { level: 3, name: "Account" }),
+    ).toBeVisible();
   });
 });

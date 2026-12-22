@@ -1,0 +1,200 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { configuration } from "../../src/config/config";
+import { createApp } from "../../src/app.module";
+import { authenticator, fixture } from "../fixtures";
+import { context, parseParent } from "../../src/common/correlation/context";
+import { randomUUID } from "node:crypto";
+import { external } from "../../src/common/ids";
+import { Writable } from "node:stream";
+import { logger } from "../../src/common/logging";
+import { spawnSync } from "node:child_process";
+
+test("bad config fails closed without values, production excludes test auth", () => {
+  assert.throws(() => configuration({ ...fixture, API_PORT: "65536" }), /API_PORT/);
+  assert.throws(() => configuration({ ...fixture, CURSOR_SECRET: "private" }), /CURSOR_SECRET$/);
+  assert.throws(() => configuration({ ...fixture, AF_STAGE: "production" }), /AF_STAGE/);
+  assert.throws(() => configuration({ ...fixture, NODE_ENV: "production" }), /TEST_AUTH/);
+  assert.throws(() => authenticator({ ...fixture, NODE_ENV: "development" }));
+  assert.throws(() => authenticator({ ...fixture, TEST_AUTH: "0" }));
+  const child = spawnSync(process.execPath, ["coverage/src/main.js"], {
+    env: { ...fixture, NODE_ENV: "production" },
+    encoding: "utf8",
+  });
+  assert.equal(child.status, 1);
+  assert.match(child.stderr, /TEST_AUTH/);
+  assert.ok(!child.stderr.includes(fixture.CURSOR_SECRET));
+});
+test("client claims cannot grant provisioning or tenant membership", async (t) => {
+  const log = logger();
+  log.level = "silent";
+  const app = await createApp(
+    configuration(fixture),
+    { authenticate: async () => ({ id: "reader", tenants: [], provision: false }) },
+    log,
+  );
+  t.after(() => app.close());
+  const tenant = external("tnt");
+  const headers = {
+    "x-tenant-id": tenant,
+    "x-role": "admin",
+    "x-actor-id": "owner",
+    "x-provision": "true",
+    "idempotency-key": randomUUID(),
+  };
+  const payload = { slug: "valid", display_name: "Synthetic" };
+  for (const url of ["/api/v1/tenants"]) {
+    const request = { url, method: "POST" as const, headers, payload };
+    const denied = await app.inject(request);
+    assert.equal(denied.statusCode, 403);
+    assert.equal(denied.json().code, "auth.forbidden");
+    const fields = await app.inject({
+      ...request,
+      payload: { ...payload, role: "owner", provision: true, tenant_id: tenant },
+    });
+    assert.equal(fields.statusCode, 422);
+    assert.equal((await app.inject({ ...request, url: url + "?role=owner" })).statusCode, 400);
+    assert.equal((await app.inject({ url: url + "/" + tenant, headers })).statusCode, 404);
+    assert.deepEqual((await app.inject({ url, headers })).json().data, []);
+  }
+});
+test("traceparent v00 rejects invalid flags width, version and zero ids", () => {
+  const valid = "00-" + "1".repeat(32) + "-" + "2".repeat(16) + "-01";
+  assert.equal(parseParent(valid), valid);
+  const linked = context({ traceparent: valid });
+  assert.equal(linked.remote_parent, valid);
+  assert.notEqual(linked.traceparent, valid);
+  for (const v of [valid + "0", valid.replaceAll("2", "0"), valid.replace(/^00/, "ff"), undefined])
+    assert.equal(parseParent(v), undefined);
+});
+test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) => {
+  let output = "";
+  const log = logger(
+    new Writable({
+      write(chunk, _, done) {
+        output += chunk.toString();
+        done();
+      },
+    }),
+  );
+  const config = configuration(fixture);
+  const app = await createApp(config, authenticator(fixture), log);
+  t.after(() => app.close());
+  const hints = {
+    "x-client-request-id": randomUUID(),
+    "x-request-id": "spoof",
+    authorization: "Bearer synthetic",
+    cookie: "secret-cookie",
+    "set-cookie": "secret-set",
+  };
+  // /v1/tenants was an alias until the pre-merge amendment; it must stay unrouted.
+  for (const url of [
+    "/livez",
+    "/healthz",
+    "/missing?token=secret-query",
+    "/v1/tenants",
+    "/readyz",
+  ]) {
+    const r = await app.inject({ url, headers: hints });
+    const unrouted = url.includes("missing") || url === "/v1/tenants";
+    assert.equal(r.statusCode, unrouted ? 404 : url === "/readyz" ? 503 : 200);
+    assert.match(String(r.headers["x-request-id"]), /^req_[0-7][a-z0-9]{25}$/);
+    if (r.statusCode > 299) {
+      assert.equal(r.json().correlation_id, r.headers["x-request-id"]);
+      assert.equal(r.json().code, url === "/readyz" ? "service.unavailable" : "resource.not_found");
+      if (url === "/readyz")
+        assert.deepEqual(r.json().failed, ["postgres", "migrations", "jetstream"]);
+      assert.match(String(r.headers["content-type"]), /application\/problem\+json/);
+      assert.ok(!r.body.includes("127.0.0.1"));
+    }
+  }
+  const req = {
+    method: "POST" as const,
+    url: "/api/v1/tenants",
+    headers: { ...hints, "idempotency-key": randomUUID() },
+  };
+  const r = await app.inject({
+    ...req,
+    payload: {
+      password: "secret-pass",
+      token: "secret-token",
+      secret: "secret-body",
+      client_secret: "secret-client",
+      slug: "'; SELECT",
+      display_name: 42,
+    },
+  });
+  assert.equal(r.statusCode, 422);
+  assert.equal(r.json().errors.length, 6);
+  assert.deepEqual(
+    r
+      .json()
+      .errors.map((e: { pointer: string }) => e.pointer)
+      .sort(),
+    ["/client_secret", "/display_name", "/password", "/secret", "/slug", "/token"],
+  );
+  assert.equal(r.json().type, "about:blank");
+  assert.equal(r.json().status, 422);
+  assert.equal(r.json().retryable, false);
+  assert.ok(r.json().title);
+  assert.equal(r.json().correlation_id, r.headers["x-request-id"]);
+  assert.equal(
+    (await app.inject({ ...req, payload: { display_name: "x".repeat(1048577) } })).statusCode,
+    413,
+  );
+  assert.equal((await app.inject({ url: "/api/v1/tenants" })).statusCode, 401);
+  assert.equal(
+    (await app.inject({ url: "/api/v1/tenants?tenant_id=x", headers: hints })).statusCode,
+    400,
+  );
+  assert.equal(
+    (await app.inject({ ...req, headers: hints, payload: { slug: "ok", display_name: "OK" } }))
+      .statusCode,
+    428,
+  );
+  assert.doesNotMatch(output, /secret-|Bearer|spoof|client_secret|password/);
+  const logs = output
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.ok(logs.length >= 9 && logs.every((l) => l.request_id && l.trace_id));
+  assert.equal(logs[0].client_request_id, hints["x-client-request-id"]);
+});
+
+test("rate budget returns a typed 429 and retry window", async (t) => {
+  const log = logger();
+  log.level = "silent";
+  const app = await createApp({ ...configuration(fixture), rate: 1 }, undefined, log);
+  t.after(() => app.close());
+  assert.equal((await app.inject({ url: "/livez" })).statusCode, 200);
+  const response = await app.inject({ url: "/livez" });
+  assert.equal(response.statusCode, 429);
+  assert.equal(response.json().code, "rate_limit.exceeded");
+  assert.equal(response.headers["retry-after"], "60");
+  assert.equal(response.json().correlation_id, response.headers["x-request-id"]);
+});
+
+test("production seam denies synthetic headers, oversized page and nested body fail closed", async (t) => {
+  const log = logger();
+  log.level = "silent";
+  const cfg = configuration(fixture);
+  const standard = await createApp(cfg, undefined, log);
+  t.after(() => standard.close());
+  const headers = { authorization: "Bearer synthetic" };
+  const denied = await standard.inject({ url: "/api/v1/tenants", headers });
+  assert.equal(denied.statusCode, 401);
+  const app = await createApp(cfg, authenticator(fixture), log);
+  t.after(() => app.close());
+  for (const q of ["?limit=0", "?limit=101", "?cursor=spoof", "/org_01234"]) {
+    const response = await app.inject({ url: "/api/v1/tenants" + q, headers });
+    assert.equal(response.statusCode, 422);
+  }
+  const response = await app.inject({
+    url: "/api/v1/tenants",
+    method: "POST",
+    headers,
+    payload: { slug: "ok", display_name: { a: { b: { c: [] } } }, tenant_id: "caller-controlled" },
+  });
+  assert.equal(response.statusCode, 422);
+  assert.equal(response.json().code, "request.validation_failed");
+});

@@ -6,7 +6,212 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Fixed: receiver heartbeat timing (2026-12-22)
+
+The receiver session took its send time after writing a frame, so a collector that acted on the
+frame before the session's thread ran again could push the next heartbeat back by up to the time
+it took. This failed `Session.SendsHeartbeatsWhileIdleAndTimesOutASilentCollector` once under ASan
+on the post-merge run of `04d3580` (run 51098485735). The send time is now taken before the
+write, so heartbeats can only come early. A new test,
+`Session.TheSendTimeIsTakenBeforeTheFrameIsWritten`, advances the clock inside the write and fails
+on the old code every time. The sender takes its send time the same way; it has not failed and is
+not changed here.
+
+### CI: clang-tidy in two shards (DC-VAL-008)
+
+`native-lint` runs as a two-job matrix, *Native lint (clang-tidy 18, shard 1 of 2)* and *shard 2
+of 2*. Each compile-database source goes to exactly one shard, so together they lint the same
+sources (176 on 2026-12-22, 88 per shard) with the same checks and the same 30-minute timeout as
+the single job did. The single job took 23.6 minutes of clang-tidy on 2026-12-22 and was cancelled
+at the timeout on another run that day; the shards took 11.7 and 15.9 minutes on PR #23 (merged as
+`04d3580`). The hosted check list grows from 15 jobs to 16. DC-VAL-008 is recorded in coordination
+records not yet published.
+
+### Phase 3A: API foundation and persistence (2026-12-22; PR #18, merge `6760995`)
+
+Delivered in `services/api-gateway` and `infrastructure/docker`, with the generated TypeScript SDK and the
+Phase 3A contracts. Merged after 14 of 14 CI jobs passed on the exact head `89f659c` (run 51052294185).
+ADR-0027, ADR-0028 and ADR-0029 are Accepted. The owner decisions that approved the validation
+evidence are recorded in coordination records not yet published. Requirement dispositions, commands
+and tested revisions are in [the 3A acceptance record](docs/evidence/phase-3a/acceptance.md). Integration
+with 3B identity has not started: the standalone process denies tenant actions until then.
+
+Added
+
+- A versioned REST surface under `/api/v1`, with strict input validation, problem+json errors with
+  stable codes, server-issued request IDs and trace context, signed expiring cursors, idempotency keys
+  with replay and conflict handling, and the `/healthz`, `/livez` and `/readyz` endpoints.
+- PostgreSQL migrations with separate owner and application roles, forced row security, an
+  append-only per-tenant hash-chained record, a transactional outbox with a NATS JetStream relay,
+  a deduplicating inbox and a dead-letter transition.
+- A local development stack (PostgreSQL and NATS, plus an optional separate pgAdmin compose file),
+  with credentials generated into an ignored `.env`.
+
+Fixed
+
+- **NATS failed to start on `main` after the merge** (run 51058319755, control-plane job). Generated
+  hexadecimal credentials such as `12e4…` were parsed as numbers in the NATS configuration. This happened
+  intermittently, for about one value set in five. Compose now passes the credentials in quotes, and a
+  deterministic test (`infrastructure/docker/nats-config.test.mjs`) checks fixed values of the failing
+  shapes against the pinned server, with an unquoted control (PR #19, merge `06e379d`, after 14 of
+  14 jobs on its head `4023be0`, run 51059914565).
+
+### Phase 3D: customer web workspace (preview; 2026-12-22)
+
+A design preview of the customer workspace in `apps/web`, on the shared design system in
+`packages/ui`. Every screen runs on synthetic fixtures in the browser tab, behind clearly labelled
+preview states. There is no live backend, sign-in, session, payment or e-mail delivery: nothing
+talks to the control plane, signs anyone in, stores a credential or moves money. ADR-0030 and
+ADR-0039 are Proposed. Phase 3D is not formally accepted; visual acceptance is the owner's.
+
+Added
+
+- The workspace shell: a collapsible sidebar with five primary entries (New task, Search,
+  Projects, Agents, More), a More overlay for the other areas, an organization switcher, the
+  account menu, the Inbox drawer and dark, light and system themes with two densities.
+- Work screens on sample data: projects, tasks and the task composer, agents, repositories, code
+  changes, reviews, tests, environments, findings, investigations, evidence, timeline,
+  deployments, operations, activity and members, each with its empty, loading, error and
+  not-permitted states.
+- A Settings dialog with search, deep links and an unsaved-changes guard, over a typed settings
+  registry; Usage shows zero, unknown, unavailable, unlimited, not configured and not included
+  as different states, and never draws a missing measurement as zero.
+- Sign-in and account journeys drawn against the identity contract (sign-in methods from
+  discovery, sign-up when registration is open, second step, recovery, invitations by link
+  fragment with one state for every unusable link). The sign-in hand-off to a provider is
+  simulated and labelled as such.
+- Voice input for the composer and search, which starts only on an explicit press and never
+  turns the microphone on by itself; the shipped headers do not yet allow the microphone.
+- A command palette (⌘K or Ctrl K) over pages, settings and actions.
+- Two builds: a fixture preview (`build:preview`, port 3201) and an integrated build
+  (`build:integrated`, port 3202) that leaves the preview out; an `isolation` Playwright project
+  checks that no preview text reaches the integrated build.
+- `apps/web/docs/3d4-route-action-ledger.md`: what each screen will need from the server in 3D-4.
+
+Verification at `51f9dc8` (the merge of `main` in `3f79bb8`, then the Prettier formatting of the
+3D files and the build-folder ignore entry; local macOS, Chromium only):
+
+- apps/web: lint, typecheck, 181 unit tests, the preview and integrated builds, 374 Playwright
+  tests on the desktop and mobile projects with one worker (370 passed, 4 skipped as not applying
+  to that viewport, 0 failed) and 3 isolation tests, all exit 0.
+- packages/ui: typecheck and 81 unit tests, exit 0. apps/website: lint, typecheck, 45 unit tests
+  and its build, exit 0, before the formatting commit; its 273 Playwright tests last ran on the
+  branch before the merge. Neither the merge nor the formatting changed a file the website uses
+  (it imports only the `packages/ui` tokens).
+- `pnpm format:check` with the apps/web build folders present, exit 0.
+- A manual keyboard walk of the shell, the command palette, the Settings dialog and sign-in, a
+  200% zoom check and a reduced-motion check.
+- Hosted CI runs lint, typecheck and unit tests for apps/web and packages/ui through `pnpm -r`. It
+  does not run the apps/web builds, its Playwright projects or the isolation project; those run
+  locally only.
+
+Outstanding: 3D-4, the integration with the live control plane and identity, is separately
+assigned and has not started in this change.
+
+Known limitations
+
+- The Content-Security-Policy keeps `'unsafe-inline'` in `script-src`; nonces come with 3D-4 or
+  the shared web foundation.
+- `Permissions-Policy` sends `microphone=()`, so voice input cannot reach the microphone in these
+  builds; it needs `microphone=(self)` before voice ships.
+- The integrated build's server source maps (not served; `.map` requests return 404) still contain
+  the fixture label's default text; client bundles contain none.
+- The command palette lets Tab pass once to the browser at the end of its cycle, while the
+  Settings dialog wraps.
+- After the command palette has been used, closing Settings with Escape sometimes returns focus to
+  the task composer instead of the account menu (1 of 4 keyboard walks at `51f9dc8`). The automated
+  focus-return tests pass; the fix is a follow-up.
+- The accessibility walk is keyboard in Chromium plus visual inspection. No screen reader,
+  forced colours, Firefox, WebKit, touch or speech input was tested.
+
+Follow-up 1 (after the merge; still fixtures only)
+
+- The sign-up page says once that registration isn't open, when the server reports it closed.
+- Settings → Security & login lists sessions as the account session the identity API describes: a
+  device (or "Unknown device"), the apps signed in through it in words ("with Forge CLI") rather
+  than client identifiers, whether a second factor was used, and when it was signed in and last
+  active. No network address or location is shown.
+- The 3D-4 ledger gains entries for organizations, sign-in, sessions and profile, service
+  identities, settings, usage, audit, cases and evidence. They follow the 3B OpenAPI draft, which
+  is not merged and may change.
+- The Settings search lists its real dependency (`ctx.can`) instead of a lint override that the
+  formatting had detached, so `apps/web` lints with no warnings.
+
+Verified locally (macOS, Chromium) on the branch before this entry: lint with 0 warnings,
+typecheck, 188 unit tests, the preview build, 374 Playwright tests on the desktop and mobile
+projects with one worker (370 passed, 4 skipped, 0 failed), and a targeted browser check of the
+sign-up note and the session rows at 390 and 1440 px (48 of 48 passed), all exit 0.
+
+### Phase 3E: staff Platform Administration Console (preview; 2026-12-22)
+
+A design preview of the staff console in `apps/admin`, on the shared design system in
+`packages/ui`. Every screen runs on synthetic fixtures in the browser tab, labelled "Isolated
+fixture preview". There is no live backend, staff sign-in, session or administrative action:
+nothing talks to the control plane or the staff identity realm, and a decision shown in the
+preview is simulated. The integrated build leaves the preview out and replaces the screens with
+empty, temporary integration boundaries until 3E-4; it is not a working administration console.
+ADR-0036 is Proposed. Phase 3E is not formally accepted; visual acceptance is the owner's.
+
+Added
+
+- The console shell: sidebar, command palette, Settings, dark, light and system themes, and a
+  preview-only persona selector for the nine platform roles that grants no authority and is not
+  in the integrated build.
+- Screens on synthetic data: a dashboard for each platform role, approvals with the action
+  classes, staff and roles, organizations, configuration proposals, audit, delegated access and
+  break-glass, recovery, releases, support with the consent flow, infrastructure, security,
+  finance (plans without prices) and AI operations, each with empty, loading, error and
+  not-permitted states, and staff sign-in walkthroughs that collect no credential.
+- A per-request Content-Security-Policy nonce (`script-src 'self' 'nonce-…' 'strict-dynamic'`),
+  `Cache-Control: private, no-store`, and no browser source maps.
+- Two builds: a fixture preview (`build:preview`, port 3301) and an integrated build (`build`,
+  port 3302), with a bundle scan and Playwright checks that no preview text, fixture value or
+  source map reaches the integrated build.
+- `apps/admin/docs/staff-action-inventory.md` (the permission matrix and per-screen actions) and
+  `apps/admin/docs/3e-4-integration-inventory.md` (what each screen needs from 3C, in the order
+  3C.1, 3C.2, 3C.3, 3C.4, then the overview).
+- Root `.prettierignore` gains `apps/admin/.next-*/`. Regenerating the lockfile with a third
+  Next.js importer collapsed the website's eslint-config-next peer variant onto the shared one;
+  no package version changed.
+
+Verification at `bf23dd3` (the 54 local commits rebuilt onto `main` `6c66cd3`, the
+reconciliation commit and the adoption of Session 4's shared `Dialog` and layout fixes; local
+macOS, Chromium only; details in `docs/evidence/phase-3e/README.md`):
+
+- apps/admin: frozen install, lint, typecheck and 151 unit tests (pricing, CSP, focus wrap,
+  isolation and the inventory checks); the preview build and 170 Playwright tests on the desktop
+  and mobile projects with one worker (168 passed, 2 skipped as not applying to that viewport, 0
+  failed); the integrated build and its 38 tests (CSP nonces, no preview text, source maps not
+  served); the bundle scan (0 hits in client output); the private gallery (75 screenshots, charts
+  aligned), all exit 0 except the bundle scan's accepted server source-map hits.
+- apps/website: lint, typecheck, 45 unit tests and its build, exit 0; the built output is
+  identical to a build on `main`. apps/web: lint, exit 0.
+- `pnpm format:check` with the console's build folders present, `pnpm audit`, the licence
+  policy and gitleaks over the branch's commits, exit 0.
+- Hosted CI runs lint, typecheck and unit tests for apps/admin through `pnpm -r`. It does not
+  run the console builds, its Playwright projects or the gallery; those run locally only.
+
+Outstanding: 3E-4, the integration with the 3C platform administration API and the staff
+identity realm, has not started in this change.
+
+Known limitations
+
+- The integrated build's stand-ins are temporary integration boundaries, not live
+  administration; no server enforcement is shown by any test here, and browser simulation is not
+  evidence of it.
+- `style-src` keeps `'unsafe-inline'`.
+- The server keeps its own source maps (not served; `.map` requests return 404). They contain a
+  Next.js comment and the `packages/ui` fixture label's default text; client bundles contain
+  none.
+- Chromium only; no screen reader, forced colours, Firefox, WebKit or touch input was tested.
+
 ### Phase 1D: ForgeSensor transport, spool and delivery (in progress; PR #17)
+
+*Update, 2026-12-22.* PR #17 was squash-merged as `ca951cc` on 2026-12-20, after 13 of 13 CI jobs
+passed on its exact head `876608a` (run 50629016399). The live delivery runs that this entry lists as
+still to come were carried out before the merge, and are recorded in
+[the Phase 1D evidence](docs/evidence/phase-1d/README.md), sections 10 to 21. The text below stays as it
+was written.
 
 From branch `feat/forgesensor-transport-spool`. Built and tested on macOS, on Linux x86-64 in CI
 (GCC 13, Clang 18, ASan and UBSan, TSan, 60 s fuzz smoke per harness) and over loopback TLS with

@@ -25,7 +25,11 @@ export interface Command {
 }
 
 /** Filters by type and query; labels that start with the query come first, then other label matches. */
-export function filterCommands(commands: readonly Command[], query: string, type: SearchType): Command[] {
+export function filterCommands(
+  commands: readonly Command[],
+  query: string,
+  type: SearchType,
+): Command[] {
   const q = query.trim().toLowerCase();
   const typed = type === "all" ? [...commands] : commands.filter((c) => c.type === type);
   if (!q) return typed;
@@ -35,5 +39,7 @@ export function filterCommands(commands: readonly Command[], query: string, type
     if (label.includes(q)) return 1;
     return 2;
   };
-  return typed.filter((c) => `${c.label} ${c.detail ?? ""} ${c.keywords}`.toLowerCase().includes(q)).sort((a, b) => score(a) - score(b));
+  return typed
+    .filter((c) => `${c.label} ${c.detail ?? ""} ${c.keywords}`.toLowerCase().includes(q))
+    .sort((a, b) => score(a) - score(b));
 }

@@ -167,13 +167,22 @@ jobs:
       - name: Portable sources include no operating-system headers (NFR-SEN-007)
         run: bash scripts/check-native-portability.sh
 
+  # Two shards (DC-VAL-008, recorded in coordination records not yet published): one job
+  # linting every source took 23 to 30 minutes against a 30-minute timeout. Together the
+  # shards lint the same files with the same checks.
   native-lint:
-    name: Native lint (clang-tidy 18)
+    name: Native lint (clang-tidy 18, shard ${{ matrix.shard }} of 2)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       CC: clang-18
       CXX: clang++-18
+      SHARD: ${{ matrix.shard }}
+      SHARDS: 2
     steps:
       - name: Check out
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -201,9 +210,18 @@ jobs:
           clang-tidy-18 --version
           jq -r '.[].file' build/ci-linux/compile_commands.json | sort -u >"$RUNNER_TEMP/in-db.txt"
           : >"$RUNNER_TEMP/lint.txt"
+          : >"$RUNNER_TEMP/all.txt"
+          index=0
+          total=0
           while IFS= read -r -d '' file; do
             if grep -qxF "$PWD/$file" "$RUNNER_TEMP/in-db.txt"; then
-              printf '%s\0' "$file" >>"$RUNNER_TEMP/lint.txt"
+              printf '%s\n' "$file" >>"$RUNNER_TEMP/all.txt"
+              # Every database source goes to exactly one shard: the one numbered (index mod SHARDS) + 1.
+              if (( index % SHARDS + 1 == SHARD )); then
+                printf '%s\0' "$file" >>"$RUNNER_TEMP/lint.txt"
+                total=$((total + 1))
+              fi
+              index=$((index + 1))
             elif [[ "$file" == native/forge-sensor/linux/* ]]; then
               echo "linted by native-ebpf-compile: $file"
             else
@@ -211,6 +229,10 @@ jobs:
               exit 1
             fi
           done < <(git ls-files -z 'native/*.cpp')
+          # Both shards must print the same digest: they split the same list.
+          echo "shard $SHARD of $SHARDS: $total of $index sources in the compile database"
+          echo "full list sha256: $(sha256sum <"$RUNNER_TEMP/all.txt" | cut -d' ' -f1)"
+          tr '\0' '\n' <"$RUNNER_TEMP/lint.txt"
           xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/ci-linux --quiet <"$RUNNER_TEMP/lint.txt"
 
   native-linux:
@@ -375,6 +397,57 @@ jobs:
             setarch "$(uname -m)" -R "build/fuzz/native/forge-sensor/fuzz/fuzz_$harness" \
               -max_total_time=60 -rss_limit_mb=1024 -timeout=10 -print_final_stats=1 \
               "$scratch" "native/forge-sensor/fuzz/$corpus"
+          done
+
+  # Phase 2A evidence integrity harnesses (native/evidence-integrity/fuzz). The evidence unit,
+  # golden-vector and sanitizer tests already run in native-linux and native-sanitizers, and the
+  # TypeScript cross-check in the web job's contract tests; this job adds the libFuzzer runs.
+  evidence-fuzz-smoke:
+    name: Evidence fuzz smoke (libFuzzer, 60 s per harness)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CC: clang-18
+      CXX: clang++-18
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ninja-build clang-18 libclang-rt-18-dev
+
+      - name: Set up vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-key: clang-18
+
+      - name: Configure (fuzz preset, ASan and UBSan)
+        run: cmake --preset fuzz
+
+      - name: Build the evidence harnesses
+        run: |
+          cmake --build --preset fuzz --target fuzz_json_parser fuzz_merkle_proof \
+            evidence_replay_json_parser evidence_replay_merkle_proof
+
+      # Corpus replay under the sanitizers, then a bounded libFuzzer run per harness. New inputs go
+      # to a scratch directory, never into the checked-in corpus. setarch -R as for the sanitizers.
+      - name: Replay the corpus and fuzz each harness for 60 seconds
+        run: |
+          setarch "$(uname -m)" -R ctest --preset fuzz -R '^EvidenceIntegrity\.FuzzCorpusReplay\.'
+          for harness in json_parser merkle_proof; do
+            case "$harness" in
+              json_parser) corpus=corpus/json ;;
+              merkle_proof) corpus=corpus/merkle_proof ;;
+            esac
+            scratch="$RUNNER_TEMP/evidence-fuzz-$harness"
+            mkdir -p "$scratch"
+            setarch "$(uname -m)" -R "build/fuzz/native/evidence-integrity/fuzz/fuzz_$harness" \
+              -max_total_time=60 -rss_limit_mb=1024 -timeout=10 -print_final_stats=1 \
+              "$scratch" "native/evidence-integrity/fuzz/$corpus"
           done
 
   native-bench-build:
@@ -574,3 +647,50 @@ jobs:
           name: ci-runner-preflight
           path: ci-runner-preflight.*
           retention-days: 14
+
+  control-plane:
+    name: Control plane and versioned contracts
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify generated contracts against base
+        env:
+          CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: pnpm contracts:check
+      - name: Gateway and client checks
+        run: |
+          pnpm --filter @agentforge/api-gateway lint
+          pnpm --filter @agentforge/api-gateway typecheck
+          pnpm --filter @agentforge/sdk-typescript typecheck
+          pnpm --filter @agentforge/api-gateway test
+      - name: Disposable PostgreSQL and JetStream
+        run: |
+          node --test infrastructure/docker/nats-config.test.mjs
+          node infrastructure/docker/env.mjs
+          docker compose --env-file .env -f infrastructure/docker/compose.dev.yaml up -d --wait --wait-timeout 90
+      - name: Migrate from empty and test delivery
+        working-directory: services/api-gateway
+        run: |
+          pnpm db:migrate
+          pnpm db:status
+          pnpm stream:setup
+          pnpm test:integration
+          pnpm test:relay-crash
+      - name: Stop isolated services
+        if: always()
+        run: |
+          if test -f .env; then
+            docker compose --env-file .env -f infrastructure/docker/compose.dev.yaml stop
+          fi

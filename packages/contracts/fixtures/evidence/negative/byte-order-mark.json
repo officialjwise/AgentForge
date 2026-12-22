@@ -1,0 +1,6 @@
+{
+  "description": "a UTF-8 byte order mark",
+  "expected_error": "json_byte_order_mark",
+  "input_base64url": "77u_e30",
+  "vector_version": "1"
+}

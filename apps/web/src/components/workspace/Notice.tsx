@@ -18,7 +18,12 @@ export function Notice() {
       {notice ? (
         <div className="notice" data-tone={notice.tone} key={notice.id}>
           <span className="flex-1">{notice.text}</span>
-          <button type="button" className="icon-button" aria-label="Dismiss message" onClick={() => store.dismissNotice()}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Dismiss message"
+            onClick={() => store.dismissNotice()}
+          >
             <X size={16} aria-hidden="true" />
           </button>
         </div>

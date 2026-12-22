@@ -11,7 +11,16 @@ import { useOrgContext } from "@/preview/context";
 import type { EntryDef } from "@/preview/routes";
 
 /** Page title block. Where the data will come from is in the preview panel's notes, not in customer copy. */
-export function PageHeader({ title, lede, actions }: { title: ReactNode; lede?: ReactNode; actions?: ReactNode; entry?: EntryDef | null }) {
+export function PageHeader({
+  title,
+  lede,
+  actions,
+}: {
+  title: ReactNode;
+  lede?: ReactNode;
+  actions?: ReactNode;
+  entry?: EntryDef | null;
+}) {
   return (
     <header className="page-header">
       <div className="min-w-0" style={{ flex: "1 1 22rem" }}>
@@ -117,7 +126,15 @@ export function DetailList({ items }: { items: readonly { term: ReactNode; value
 }
 
 /** Link tabs: each tab is a URL (?tab=), so refresh, back and forward keep the tab. */
-export function QueryTabs({ tabs, current, label }: { tabs: readonly { id: string; label: string; count?: number }[]; current: string; label: string }) {
+export function QueryTabs({
+  tabs,
+  current,
+  label,
+}: {
+  tabs: readonly { id: string; label: string; count?: number }[];
+  current: string;
+  label: string;
+}) {
   const pathname = usePathname();
   const search = useSearchParams();
   return (
@@ -128,7 +145,12 @@ export function QueryTabs({ tabs, current, label }: { tabs: readonly { id: strin
         else q.set("tab", t.id);
         const qs = q.toString();
         return (
-          <Link key={t.id} href={`${pathname}${qs ? `?${qs}` : ""}`} aria-current={t.id === current ? "page" : undefined} scroll={false}>
+          <Link
+            key={t.id}
+            href={`${pathname}${qs ? `?${qs}` : ""}`}
+            aria-current={t.id === current ? "page" : undefined}
+            scroll={false}
+          >
             {t.label}
             {t.count !== undefined ? <span className="tab-count">{t.count}</span> : null}
           </Link>
@@ -139,7 +161,13 @@ export function QueryTabs({ tabs, current, label }: { tabs: readonly { id: strin
 }
 
 /** Link tabs between sibling routes (settings sections, billing pages). */
-export function RouteTabs({ tabs, label }: { tabs: readonly { href: string; label: string }[]; label: string }) {
+export function RouteTabs({
+  tabs,
+  label,
+}: {
+  tabs: readonly { href: string; label: string }[];
+  label: string;
+}) {
   const pathname = usePathname();
   return (
     <nav aria-label={label} className="tabs">
@@ -167,17 +195,27 @@ export function Denied({ what, need }: { what: string; need: string }) {
           </Link>
         }
       >
-        Your role in {ctx.org?.name ?? "this organization"} is <strong>{ROLE_LABELS[ctx.role]}</strong>. {need} Ask an owner or admin if you need access.
+        Your role in {ctx.org?.name ?? "this organization"} is{" "}
+        <strong>{ROLE_LABELS[ctx.role]}</strong>. {need} Ask an owner or admin if you need access.
       </EmptyState>
       <p className="text-xs subtle" style={{ textAlign: "center" }}>
-        In the product the server returns 403 with a stable error code and a correlation ID. This preview shows the screen only.
+        In the product the server returns 403 with a stable error code and a correlation ID. This
+        preview shows the screen only.
       </p>
     </div>
   );
 }
 
 /** Shown when an ID is not part of the current organization. It never confirms whether the ID exists elsewhere. */
-export function NotInOrg({ kind, back, backLabel }: { kind: string; back: string; backLabel: string }) {
+export function NotInOrg({
+  kind,
+  back,
+  backLabel,
+}: {
+  kind: string;
+  back: string;
+  backLabel: string;
+}) {
   const ctx = useOrgContext();
   return (
     <EmptyState
@@ -190,7 +228,9 @@ export function NotInOrg({ kind, back, backLabel }: { kind: string; back: string
         </Link>
       }
     >
-      There is no {kind.toLowerCase()} with this identifier in {ctx.org?.name ?? "this organization"}. It may have been removed, or it belongs to an organization you are not viewing.
+      There is no {kind.toLowerCase()} with this identifier in{" "}
+      {ctx.org?.name ?? "this organization"}. It may have been removed, or it belongs to an
+      organization you are not viewing.
     </EmptyState>
   );
 }
@@ -257,26 +297,58 @@ export function Toolbar({ children }: { children: ReactNode }) {
   return <div className="toolbar">{children}</div>;
 }
 
-export function SearchBox({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+export function SearchBox({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
   const id = useId();
   return (
     <div className="af-field" style={{ flex: "1 1 16rem", minWidth: 0 }}>
       <label htmlFor={id} className="af-label">
         {label}
       </label>
-      <input id={id} type="search" className="af-input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      <input
+        id={id}
+        type="search"
+        className="af-input"
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </div>
   );
 }
 
-export function FilterSelect<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
+export function FilterSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
   const id = useId();
   return (
     <div className="af-field" style={{ flex: "0 1 12rem", minWidth: "9rem" }}>
       <label htmlFor={id} className="af-label">
         {label}
       </label>
-      <select id={id} className="af-select" value={value} onChange={(e) => onChange(e.target.value as T)}>
+      <select
+        id={id}
+        className="af-select"
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+      >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -287,7 +359,15 @@ export function FilterSelect<T extends string>({ label, value, options, onChange
   );
 }
 
-export function ResultCount({ shown, total, noun }: { shown: number; total: number; noun: string }) {
+export function ResultCount({
+  shown,
+  total,
+  noun,
+}: {
+  shown: number;
+  total: number;
+  noun: string;
+}) {
   return (
     <p className="text-xs muted" role="status" aria-live="polite" style={{ margin: "0 0 0.5rem" }}>
       {shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`}

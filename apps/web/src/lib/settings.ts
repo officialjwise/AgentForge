@@ -95,7 +95,8 @@ export interface ChangeRequest {
 
 function validShape(def: SettingDef, value: SettingValue): boolean {
   if (def.type === "boolean") return typeof value === "boolean";
-  if (def.type === "enum") return typeof value === "string" && Boolean(def.allowed?.includes(value));
+  if (def.type === "enum")
+    return typeof value === "string" && Boolean(def.allowed?.includes(value));
   if (typeof value !== "number" || !Number.isInteger(value)) return false;
   if (def.allowed) return def.allowed.includes(value);
   if (def.bounds) return value >= def.bounds.min && value <= def.bounds.max;
@@ -107,17 +108,29 @@ export function evaluateChange(request: ChangeRequest): ChangeResult {
   const { def, role, scope, value } = request;
 
   if (!def.permittedScopes.includes(scope)) {
-    return { ok: false, code: "scope_not_permitted", message: `${def.key} cannot be set at the ${scope} scope.` };
+    return {
+      ok: false,
+      code: "scope_not_permitted",
+      message: `${def.key} cannot be set at the ${scope} scope.`,
+    };
   }
   const writers = def.writers[scope] ?? [];
   if (!writers.includes(role)) {
-    return { ok: false, code: "forbidden", message: `Your role (${role}) cannot change this setting at the ${scope} scope.` };
+    return {
+      ok: false,
+      code: "forbidden",
+      message: `Your role (${role}) cannot change this setting at the ${scope} scope.`,
+    };
   }
   const higherLocked =
     (scope !== "platform" && def.layers.platform?.locked) ||
     (scope === "user" && def.layers.organization?.locked);
   if (higherLocked) {
-    return { ok: false, code: "locked", message: "A higher-priority scope has locked this setting." };
+    return {
+      ok: false,
+      code: "locked",
+      message: "A higher-priority scope has locked this setting.",
+    };
   }
   if (request.expectedRevision !== request.currentRevision) {
     return {
@@ -127,8 +140,14 @@ export function evaluateChange(request: ChangeRequest): ChangeResult {
     };
   }
   if (!validShape(def, value)) {
-    const range = def.bounds ? ` Allowed: ${def.bounds.min} to ${def.bounds.max}${def.unit ? ` ${def.unit}` : ""}.` : "";
-    return { ok: false, code: "invalid_value", message: `That value is not valid for ${def.key}.${range}` };
+    const range = def.bounds
+      ? ` Allowed: ${def.bounds.min} to ${def.bounds.max}${def.unit ? ` ${def.unit}` : ""}.`
+      : "";
+    return {
+      ok: false,
+      code: "invalid_value",
+      message: `That value is not valid for ${def.key}.${range}`,
+    };
   }
   if (def.restriction && typeof value === "number" && value > def.restriction.max) {
     return { ok: false, code: "exceeds_restriction", message: def.restriction.reason };
@@ -154,19 +173,24 @@ export function validateRegistry(defs: readonly SettingDef[]): RegistryProblem[]
   const seen = new Set<string>();
   const keyShape = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/;
   for (const def of defs) {
-    if (!keyShape.test(def.key)) problems.push({ key: def.key, problem: "key is not namespaced dotted camelCase" });
+    if (!keyShape.test(def.key))
+      problems.push({ key: def.key, problem: "key is not namespaced dotted camelCase" });
     if (seen.has(def.key)) problems.push({ key: def.key, problem: "duplicate key" });
     seen.add(def.key);
     if (!def.description.trim()) problems.push({ key: def.key, problem: "missing description" });
-    if (!validShape(def, def.default)) problems.push({ key: def.key, problem: "default is not a valid value" });
-    if (def.permittedScopes.length === 0) problems.push({ key: def.key, problem: "no permitted scope" });
+    if (!validShape(def, def.default))
+      problems.push({ key: def.key, problem: "default is not a valid value" });
+    if (def.permittedScopes.length === 0)
+      problems.push({ key: def.key, problem: "no permitted scope" });
     for (const scope of Object.keys(def.writers)) {
       if (!def.permittedScopes.includes(scope as Scope)) {
         problems.push({ key: def.key, problem: `writers set for non-permitted scope ${scope}` });
       }
     }
-    if (def.bounds && def.bounds.min > def.bounds.max) problems.push({ key: def.key, problem: "bounds min exceeds max" });
-    if (def.type === "integer" && !def.unit) problems.push({ key: def.key, problem: "integer setting without units" });
+    if (def.bounds && def.bounds.min > def.bounds.max)
+      problems.push({ key: def.key, problem: "bounds min exceeds max" });
+    if (def.type === "integer" && !def.unit)
+      problems.push({ key: def.key, problem: "integer setting without units" });
   }
   return problems;
 }

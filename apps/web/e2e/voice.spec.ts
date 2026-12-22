@@ -8,7 +8,10 @@ import { ORG, mainHeading, moreDialog, moreLink, sidebar, stubVoice, watchPage }
  */
 
 test.describe("dictation", () => {
-  test("speech becomes editable text in the task box; nothing starts until you send", async ({ page, baseURL }) => {
+  test("speech becomes editable text in the task box; nothing starts until you send", async ({
+    page,
+    baseURL,
+  }) => {
     const watch = watchPage(page, baseURL!);
     await stubVoice(page, { transcript: "Fix the flaky checkout test" });
     await page.goto(`/${ORG}`);
@@ -16,12 +19,18 @@ test.describe("dictation", () => {
     await prompt.fill("Please");
     const mic = page.getByRole("button", { name: "Dictate" });
     await mic.click();
-    await expect(page.getByRole("button", { name: "Stop dictation" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Stop dictation" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(page.getByText("Listening", { exact: true })).toBeVisible();
     await expect(prompt).toHaveValue("Please Fix the flaky checkout test");
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByText("Listening", { exact: true })).toBeHidden();
-    await expect(page.getByRole("button", { name: "Dictate" })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("button", { name: "Dictate" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     // The text is ordinary draft text: editable, and nothing was started.
     await prompt.press("End");
     await prompt.pressSequentially(" on Mondays");
@@ -53,27 +62,46 @@ test.describe("dictation", () => {
     await expect(alert).toBeHidden();
   });
 
-  test("without on-device recognition it refuses rather than send audio online", async ({ page }) => {
+  test("without on-device recognition it refuses rather than send audio online", async ({
+    page,
+  }) => {
     await stubVoice(page, { availability: "unsupported" });
     await page.goto(`/${ORG}`);
     await page.getByRole("button", { name: "Dictate" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: /cannot recognise speech on your device/ })).toBeVisible();
-    expect(await page.evaluate(() => (window as unknown as { __afRecognitionStarts?: number }).__afRecognitionStarts ?? 0)).toBe(0);
+    await expect(
+      page.getByRole("alert").filter({ hasText: /cannot recognise speech on your device/ }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __afRecognitionStarts?: number }).__afRecognitionStarts ?? 0,
+      ),
+    ).toBe(0);
   });
 
   test("a missing speech pack is downloaded only when you ask", async ({ page }) => {
     await stubVoice(page, { availability: "downloadable", transcript: "Explain the retry policy" });
     await page.goto(`/${ORG}`);
     await page.getByRole("button", { name: "Dictate" }).click();
-    await expect(page.locator(".dictation-message").filter({ hasText: /needs the browser's English speech pack/ })).toBeVisible();
-    expect(await page.evaluate(() => (window as unknown as { __afRecognitionStarts?: number }).__afRecognitionStarts ?? 0)).toBe(0);
+    await expect(
+      page
+        .locator(".dictation-message")
+        .filter({ hasText: /needs the browser's English speech pack/ }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __afRecognitionStarts?: number }).__afRecognitionStarts ?? 0,
+      ),
+    ).toBe(0);
     await page.getByRole("button", { name: "Download speech pack" }).click();
     await expect(page.getByLabel("Describe the task")).toHaveValue("Explain the retry policy");
   });
 });
 
 test.describe("Talk to AgentForge", () => {
-  test("listens, shows a labelled sample reply, mutes, and hands what you said to the task box", async ({ page, baseURL }) => {
+  test("listens, shows a labelled sample reply, mutes, and hands what you said to the task box", async ({
+    page,
+    baseURL,
+  }) => {
     const watch = watchPage(page, baseURL!);
     await stubVoice(page, { transcript: "the checkout tests are failing" });
     await page.goto(`/${ORG}`);
@@ -92,11 +120,16 @@ test.describe("Talk to AgentForge", () => {
     await expect(mute).toBeEnabled({ timeout: 8000 });
     await mute.click();
     await expect(talk.getByText("Muted", { exact: true })).toBeVisible();
-    await expect(talk.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
+    await expect(talk.getByRole("button", { name: "Unmute" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
     await talk.getByRole("button", { name: "Use as task draft" }).click();
     await expect(talk).toBeHidden();
-    await expect(page.getByLabel("Describe the task")).toHaveValue("the checkout tests are failing");
+    await expect(page.getByLabel("Describe the task")).toHaveValue(
+      "the checkout tests are failing",
+    );
     await expect(page).toHaveURL(new RegExp(`/${ORG}$`));
     expect(watch.external).toEqual([]);
     expect(watch.problems).toEqual([]);
@@ -134,10 +167,16 @@ test.describe("search", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Close search" })).toBeVisible();
     const types = dialog.getByRole("group", { name: "Result type" });
-    await expect(types.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    await expect(types.getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     // ← and → change the type while the box is empty.
     await page.keyboard.press("ArrowRight");
-    await expect(types.getByRole("button", { name: "Pages" })).toHaveAttribute("aria-pressed", "true");
+    await expect(types.getByRole("button", { name: "Pages" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await types.getByRole("button", { name: "Tasks" }).click();
     await expect(dialog.getByRole("option").first()).toContainText(/T-\d+/);
     await types.getByRole("button", { name: "All" }).click();
@@ -149,17 +188,24 @@ test.describe("search", () => {
 
   test("⌘ Enter turns the search text into a new task draft", async ({ page }) => {
     await page.goto(`/${ORG}/projects`);
+    await expect(mainHeading(page)).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
-    await page.getByRole("combobox", { name: /Search pages, projects, tasks/ }).fill("Add retries to the webhook sender");
+    await page
+      .getByRole("combobox", { name: /Search pages, projects, tasks/ })
+      .fill("Add retries to the webhook sender");
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks/new$`));
     await expect(mainHeading(page)).toHaveText("New task");
-    await expect(page.getByLabel("Describe the task")).toHaveValue("Add retries to the webhook sender");
+    await expect(page.getByLabel("Describe the task")).toHaveValue(
+      "Add retries to the webhook sender",
+    );
   });
 });
 
 test.describe("More overlay", () => {
-  test("a grid of groups, arrow keys between destinations, Escape and outside click close", async ({ page }) => {
+  test("a grid of groups, arrow keys between destinations, Escape and outside click close", async ({
+    page,
+  }) => {
     test.skip(page.viewportSize()!.width < 1024, "desktop sidebar");
     await page.goto(`/${ORG}`);
     const button = sidebar(page).getByRole("button", { name: /^More/ });
@@ -172,7 +218,9 @@ test.describe("More overlay", () => {
     await page.keyboard.press("ArrowDown");
     await expect(more.getByRole("link").nth(1)).toBeFocused();
     await page.keyboard.press("ArrowRight");
-    const groupOfFocused = await page.evaluate(() => document.activeElement?.closest("[data-group]")?.getAttribute("data-group"));
+    const groupOfFocused = await page.evaluate(() =>
+      document.activeElement?.closest("[data-group]")?.getAttribute("data-group"),
+    );
     expect(groupOfFocused).not.toBe("activity");
     await page.keyboard.press("End");
     await expect(more.getByRole("link").last()).toBeFocused();
@@ -187,7 +235,9 @@ test.describe("More overlay", () => {
 
     // Every destination says where it leads.
     await button.click();
-    await expect(moreLink(page, "Findings")).toHaveAccessibleDescription("Security issues to triage");
+    await expect(moreLink(page, "Findings")).toHaveAccessibleDescription(
+      "Security issues to triage",
+    );
     await moreLink(page, "Findings").click();
     await expect(page).toHaveURL(new RegExp(`/${ORG}/findings$`));
   });

@@ -1,9 +1,26 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { matchOrgRoute } from "@/preview/routes";
-import { LEGACY_ACCOUNT_LOCATIONS, legacyOrgLocation, parseLocation, withSettings, type SettingsLocation } from "@/preview/settings-nav";
+import {
+  LEGACY_ACCOUNT_LOCATIONS,
+  legacyOrgLocation,
+  parseLocation,
+  withSettings,
+  type SettingsLocation,
+} from "@/preview/settings-nav";
 
 /**
  * Settings opens as a dialog over the current page. Its section is part of the URL (`?settings=`),
@@ -58,20 +75,36 @@ export function useSettingsNav(): SettingsNavValue {
 }
 
 function push(location: string | null) {
-  window.history.pushState(null, "", withSettings(window.location.pathname, window.location.search, location));
+  window.history.pushState(
+    null,
+    "",
+    withSettings(window.location.pathname, window.location.search, location),
+  );
 }
 
 /** The dialog location a same-origin link means, or null when the link is an ordinary page. */
-export function linkSettingsLocation(url: URL, currentPath: string, orgSlug: string): string | null {
+export function linkSettingsLocation(
+  url: URL,
+  currentPath: string,
+  orgSlug: string,
+): string | null {
   const segments = url.pathname.split("/").filter(Boolean);
-  if (segments[0] === "account" && segments.length === 2) return LEGACY_ACCOUNT_LOCATIONS[segments[1]!] ?? null;
-  if (url.pathname === currentPath && url.searchParams.has("settings")) return url.searchParams.get("settings") ?? "";
+  if (segments[0] === "account" && segments.length === 2)
+    return LEGACY_ACCOUNT_LOCATIONS[segments[1]!] ?? null;
+  if (url.pathname === currentPath && url.searchParams.has("settings"))
+    return url.searchParams.get("settings") ?? "";
   if (segments[0] !== orgSlug) return null;
   const match = matchOrgRoute(segments.slice(1));
   return match ? legacyOrgLocation(match) : null;
 }
 
-export function SettingsNavProvider({ orgSlug, children }: { orgSlug: string; children: ReactNode }) {
+export function SettingsNavProvider({
+  orgSlug,
+  children,
+}: {
+  orgSlug: string;
+  children: ReactNode;
+}) {
   const search = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
@@ -178,10 +211,24 @@ export function SettingsNavProvider({ orgSlug, children }: { orgSlug: string; ch
    * page link asks first when the open section has unsaved edits.
    */
   const onClickCapture = (event: MouseEvent) => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
     const anchor = (event.target as Element).closest?.("a[href]");
     // Settings links handle themselves (they carry the element to reveal).
-    if (!(anchor instanceof HTMLAnchorElement) || anchor.target === "_blank" || anchor.hasAttribute("download") || anchor.hasAttribute("data-settings-link")) return;
+    if (
+      !(anchor instanceof HTMLAnchorElement) ||
+      anchor.target === "_blank" ||
+      anchor.hasAttribute("download") ||
+      anchor.hasAttribute("data-settings-link")
+    )
+      return;
     const url = new URL(anchor.href, window.location.href);
     if (url.origin !== window.location.origin) return;
     if (url.hash && url.pathname === pathname && !url.searchParams.has("settings")) return;
@@ -222,7 +269,11 @@ export function useUnsavedChanges(isDirty: boolean, form: DirtyForm): () => void
   });
   useEffect(() => {
     if (!isDirty) return;
-    setDirty(id, { label: form.label, save: () => latest.current.save(), discard: () => latest.current.discard() });
+    setDirty(id, {
+      label: form.label,
+      save: () => latest.current.save(),
+      discard: () => latest.current.discard(),
+    });
     return () => setDirty(id, null);
   }, [isDirty, setDirty, id, form.label]);
   return useCallback(() => setDirty(id, null), [setDirty, id]);

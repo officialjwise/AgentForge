@@ -1,0 +1,101 @@
+{
+  "description": "epoch 3 declares that the source lost its state",
+  "expected_report": {
+    "inputs": {
+      "mode": "historical",
+      "verification_time_utc": null
+    },
+    "items": [
+      {
+        "check": "epoch_link",
+        "detail": "the source declared its state lost",
+        "reason": "epoch_link_missing",
+        "status": "unverifiable",
+        "subject": "manifest:sha256:a604911757d6c9b0deccf899bf2682b732db0aa0d07c7b54a530779d89d81717"
+      },
+      {
+        "check": "manifest_chain",
+        "detail": "first manifest of the epoch",
+        "reason": "link_verified",
+        "status": "verified",
+        "subject": "manifest:sha256:a604911757d6c9b0deccf899bf2682b732db0aa0d07c7b54a530779d89d81717"
+      },
+      {
+        "check": "record_chain",
+        "detail": "",
+        "reason": "first_record_of_epoch",
+        "status": "verified",
+        "subject": "record:golden-source/3/1"
+      }
+    ],
+    "policy": {
+      "allow_non_independent_anchors": false,
+      "allow_test_keys": true,
+      "allow_warnings": false,
+      "policy_version": "1",
+      "unknown_key_outcome": "failed"
+    },
+    "profile": "agentforge-jcs-1",
+    "report_version": "1",
+    "summary": {
+      "failed": 0,
+      "unverifiable": 1,
+      "verified": 2,
+      "warning": 0
+    },
+    "verdict": "incomplete"
+  },
+  "manifests": [
+    {
+      "manifest": {
+        "alg": "ed25519",
+        "batch_id": "bat_01jg000000e008000000000038",
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "collector_binary_digest": null,
+        "collector_id": "golden-source",
+        "collector_version": "0.0.0-synthetic",
+        "config_version": "test-config-1",
+        "created_monotonic_ns": "1000000104",
+        "created_utc_claimed": "2026-01-01T00:00:02Z",
+        "first_predecessor_hash": null,
+        "first_sequence": "1",
+        "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+        "last_record_hash": "sha256:44f6dd8b7662594521fcea3d9adba57116cfd52e59910c5ecc6cc4fe8f35822b",
+        "last_sequence": "1",
+        "loss_marker_count": 0,
+        "manifest_version": "1",
+        "merkle_root": "sha256:d54bd24fb8a332bc3a0ecffadb6e51c7e124bc31179771a2264308717c05a183",
+        "prev_manifest_hash": null,
+        "previous_epoch": null,
+        "previous_epoch_reason": "source_state_lost",
+        "record_count": 1,
+        "source_id": "golden-source",
+        "source_type": "synthetic_fixture",
+        "stream_epoch": "3"
+      },
+      "signature": {
+        "alg": "ed25519",
+        "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+        "value": "E4V3wn9DcXG2UlWmVmfufSavlo1Nk9MfKWd8Zhrn6yO8-Fzye7N72OlGe1bED1c1ImBMuZQWUVgWZwtjWuR5Bw"
+      }
+    }
+  ],
+  "records": [
+    {
+      "event": {
+        "n": 1
+      },
+      "event_type": "synthetic.counter",
+      "ordering": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "source_id": "golden-source",
+        "source_sequence": "1",
+        "stream_epoch": "3"
+      },
+      "predecessor_hash": null,
+      "record_version": "1",
+      "salt": "480bd6bbed9c0a25e3fe01e64c56a104"
+    }
+  ],
+  "vector_version": "1"
+}

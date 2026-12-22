@@ -1,5 +1,7 @@
 # Handoff: 3D-1 and 3D-2 customer web shell and fixture previews
 
+**Records cited.** Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 | Field | Value |
 |---|---|
 | Date | 2026-12-21 (session end) |

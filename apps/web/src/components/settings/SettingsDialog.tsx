@@ -1,11 +1,36 @@
 "use client";
 
-import { ArrowLeft, Bell, Bot, Building2, ChevronRight, CreditCard, Gauge, KeyRound, Palette, Plug, Search, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Bell,
+  Bot,
+  Building2,
+  ChevronRight,
+  CreditCard,
+  Gauge,
+  KeyRound,
+  Palette,
+  Plug,
+  Search,
+  ShieldCheck,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@agentforge/ui/react";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
-import { SETTINGS_GROUPS, SETTINGS_SECTIONS, buildSearchIndex, searchSettings, sectionById, type SettingsSearchEntry, type SettingsSectionDef, type SettingsSectionId } from "@/preview/settings-nav";
+import {
+  SETTINGS_GROUPS,
+  SETTINGS_SECTIONS,
+  buildSearchIndex,
+  searchSettings,
+  sectionById,
+  type SettingsSearchEntry,
+  type SettingsSectionDef,
+  type SettingsSectionId,
+} from "@/preview/settings-nav";
 import { useViewportBand } from "@/components/workspace/viewport";
 import { SettingsLink } from "./common";
 import { useSettingsNav } from "./settings-context";
@@ -31,21 +56,33 @@ const ICONS: Record<SettingsSectionId, ReactNode> = {
 const DEFAULT_SECTION: SettingsSectionId = "account";
 const INDEX = buildSearchIndex();
 /** What Tab can reach inside the dialog (used to wrap focus at its ends). */
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] }) {
   switch (id) {
-    case "account": return <AccountPanel />;
-    case "login": return <LoginPanel />;
-    case "appearance": return <AppearancePanel />;
-    case "notifications": return <NotificationsPanel />;
-    case "general": return <GeneralPanel />;
-    case "people": return <PeoplePanel item={item} />;
-    case "integrations": return <IntegrationsPanel item={item} />;
-    case "usage": return <UsagePanel />;
-    case "billing": return <BillingPanel item={item} />;
-    case "models": return <ModelsPanel />;
-    case "api": return <ApiPanel />;
+    case "account":
+      return <AccountPanel />;
+    case "login":
+      return <LoginPanel />;
+    case "appearance":
+      return <AppearancePanel />;
+    case "notifications":
+      return <NotificationsPanel />;
+    case "general":
+      return <GeneralPanel />;
+    case "people":
+      return <PeoplePanel item={item} />;
+    case "integrations":
+      return <IntegrationsPanel item={item} />;
+    case "usage":
+      return <UsagePanel />;
+    case "billing":
+      return <BillingPanel item={item} />;
+    case "models":
+      return <ModelsPanel />;
+    case "api":
+      return <ApiPanel />;
   }
 }
 
@@ -62,7 +99,9 @@ function reveal(root: HTMLElement, id: string) {
   void row.offsetWidth;
   row.classList.add("sd-flash");
   window.setTimeout(() => row.classList.remove("sd-flash"), 1800);
-  const focusable = el.matches("input, select, textarea, button, a[href], [tabindex]") ? el : el.querySelector<HTMLElement>("input, select, textarea, button, a[href]");
+  const focusable = el.matches("input, select, textarea, button, a[href], [tabindex]")
+    ? el
+    : el.querySelector<HTMLElement>("input, select, textarea, button, a[href]");
   focusable?.focus({ preventScroll: true });
 }
 
@@ -89,7 +128,16 @@ export function SettingsDialog() {
   const sectionId: SettingsSectionId | null = requested ?? (narrow ? null : DEFAULT_SECTION);
   const section = sectionId ? sectionById(sectionId)! : null;
   const allowed = section ? visible(section) : true;
-  const results = useMemo(() => searchSettings(INDEX, query, (id) => visible(sectionById(id)!)), [query, ctx.role]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ctx.can is memoised with the context, so it changes only when the role or the data does.
+  const can = ctx.can;
+  const results = useMemo(
+    () =>
+      searchSettings(INDEX, query, (id) => {
+        const s = sectionById(id)!;
+        return s.capability === null || can(s.capability);
+      }),
+    [query, can],
+  );
 
   // Open and close the native modal with the URL; remember and restore the opener's focus.
   useEffect(() => {
@@ -161,7 +209,9 @@ export function SettingsDialog() {
         // A native modal lets Tab leave the last control for the browser's own interface; keep focus
         // in the dialog instead, as the design says, by wrapping at both ends.
         if (e.key !== "Tab" || !ref.current) return;
-        const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.getClientRects().length > 0 && !el.closest("[inert]"));
+        const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+          (el) => el.getClientRects().length > 0 && !el.closest("[inert]"),
+        );
         const first = items[0];
         const last = items[items.length - 1];
         if (!first || !last) return;
@@ -178,7 +228,12 @@ export function SettingsDialog() {
         <div className="sd-frame">
           <header className="sd-header" inert={nav.guard ? true : undefined}>
             {narrow && section ? (
-              <button type="button" className="sd-icon-button" onClick={() => nav.open("")} aria-label="Back to all settings">
+              <button
+                type="button"
+                className="sd-icon-button"
+                onClick={() => nav.open("")}
+                aria-label="Back to all settings"
+              >
                 <ArrowLeft size={18} aria-hidden="true" />
               </button>
             ) : null}
@@ -188,7 +243,12 @@ export function SettingsDialog() {
             <span className="sd-header-org">
               <Building2 size={13} aria-hidden="true" /> {ctx.org?.name} · {ROLE_LABELS[ctx.role]}
             </span>
-            <button type="button" className="sd-icon-button sd-close" onClick={() => nav.close()} aria-label="Close settings">
+            <button
+              type="button"
+              className="sd-icon-button sd-close"
+              onClick={() => nav.close()}
+              aria-label="Close settings"
+            >
               <X size={18} aria-hidden="true" />
             </button>
           </header>
@@ -217,7 +277,9 @@ export function SettingsDialog() {
                         choose(results[0]);
                       } else if (e.key === "ArrowDown" && results.length) {
                         e.preventDefault();
-                        document.querySelector<HTMLElement>("#settings-search-results button")?.focus();
+                        document
+                          .querySelector<HTMLElement>("#settings-search-results button")
+                          ?.focus();
                       }
                     }}
                   />
@@ -236,7 +298,11 @@ export function SettingsDialog() {
                 </div>
                 {/* Always present, so screen readers announce the count as it changes. */}
                 <p className="af-sr-only" role="status" aria-live="polite">
-                  {!query.trim() ? "" : results.length ? `${results.length} ${results.length === 1 ? "result" : "results"}` : "No results"}
+                  {!query.trim()
+                    ? ""
+                    : results.length
+                      ? `${results.length} ${results.length === 1 ? "result" : "results"}`
+                      : "No results"}
                 </p>
                 <div className="sd-nav-scroll">
                   {query.trim() ? (
@@ -244,7 +310,10 @@ export function SettingsDialog() {
                       {results.length === 0 ? (
                         <div className="sd-search-empty">
                           <p>No settings match “{query.trim()}”.</p>
-                          <p className="subtle">Try “invoice”, “theme”, “members” or a setting key such as tables.defaultPageSize.</p>
+                          <p className="subtle">
+                            Try “invoice”, “theme”, “members” or a setting key such as
+                            tables.defaultPageSize.
+                          </p>
                         </div>
                       ) : (
                         <ul className="sd-results">
@@ -255,7 +324,11 @@ export function SettingsDialog() {
                                 className="sd-result"
                                 onClick={() => choose(r)}
                                 onKeyDown={(e) => {
-                                  const items = Array.from(document.querySelectorAll<HTMLElement>("#settings-search-results button"));
+                                  const items = Array.from(
+                                    document.querySelectorAll<HTMLElement>(
+                                      "#settings-search-results button",
+                                    ),
+                                  );
                                   const i = items.indexOf(e.currentTarget);
                                   if (e.key === "ArrowDown") {
                                     e.preventDefault();
@@ -291,10 +364,20 @@ export function SettingsDialog() {
                               const current = section?.id === s.id;
                               return (
                                 <li key={s.id}>
-                                  <SettingsLink to={s.id} className="sd-nav-link" aria-current={current ? "page" : undefined}>
+                                  <SettingsLink
+                                    to={s.id}
+                                    className="sd-nav-link"
+                                    aria-current={current ? "page" : undefined}
+                                  >
                                     {ICONS[s.id]}
                                     <span className="sd-nav-label">{s.label}</span>
-                                    {narrow ? <ChevronRight size={14} aria-hidden="true" className="subtle sd-nav-chevron" /> : null}
+                                    {narrow ? (
+                                      <ChevronRight
+                                        size={14}
+                                        aria-hidden="true"
+                                        className="subtle sd-nav-chevron"
+                                      />
+                                    ) : null}
                                   </SettingsLink>
                                 </li>
                               );
@@ -308,7 +391,11 @@ export function SettingsDialog() {
               </nav>
             ) : null}
             {showContent && section ? (
-              <div className="sd-content" ref={contentRef} key={`${ctx.slug}:${section.id}:${itemKey}`}>
+              <div
+                className="sd-content"
+                ref={contentRef}
+                key={`${ctx.slug}:${section.id}:${itemKey}`}
+              >
                 <div className="sd-content-inner">
                   <h3 className="sd-section-title">{section.label}</h3>
                   <p className="sd-section-summary">{section.summary}</p>
@@ -316,9 +403,13 @@ export function SettingsDialog() {
                     <Panel id={section.id} item={loc?.item ?? []} />
                   ) : (
                     <div className="sd-denied" role="status">
-                      <p className="sd-row-label">You can&apos;t open {section.label} as {ROLE_LABELS[ctx.role]}</p>
+                      <p className="sd-row-label">
+                        You can&apos;t open {section.label} as {ROLE_LABELS[ctx.role]}
+                      </p>
                       <p className="sd-row-hint">
-                        {section.label} is available to roles with the “{section.capability}” permission in {ctx.org?.name}. Ask an owner or admin for access. Your other settings are still available.
+                        {section.label} is available to roles with the “{section.capability}”
+                        permission in {ctx.org?.name}. Ask an owner or admin for access. Your other
+                        settings are still available.
                       </p>
                     </div>
                   )}
@@ -328,12 +419,20 @@ export function SettingsDialog() {
           </div>
           {nav.guard ? (
             <div className="sd-guard-layer">
-              <div ref={guardRef} className="sd-guard" role="alertdialog" aria-modal="true" aria-labelledby="sd-guard-title" aria-describedby="sd-guard-text">
+              <div
+                ref={guardRef}
+                className="sd-guard"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="sd-guard-title"
+                aria-describedby="sd-guard-text"
+              >
                 <h3 id="sd-guard-title" className="sd-guard-title">
                   Save your changes?
                 </h3>
                 <p id="sd-guard-text" className="sd-row-hint">
-                  {nav.guard.label} {nav.guard.label.includes(",") ? "have" : "has"} unsaved changes in {ctx.org?.name}. They are not kept if you leave without saving.
+                  {nav.guard.label} {nav.guard.label.includes(",") ? "have" : "has"} unsaved changes
+                  in {ctx.org?.name}. They are not kept if you leave without saving.
                 </p>
                 <div className="sd-guard-actions">
                   <Button variant="ghost" onClick={nav.guard.keep}>

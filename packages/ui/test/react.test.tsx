@@ -33,7 +33,11 @@ describe("class helpers", () => {
     expect(cx("a", false, null, undefined, "b")).toBe("a b");
   });
   it("produces link-safe button attributes", () => {
-    expect(buttonProps({ variant: "primary", size: "sm" })).toMatchObject({ className: "af-btn", "data-variant": "primary", "data-size": "sm" });
+    expect(buttonProps({ variant: "primary", size: "sm" })).toMatchObject({
+      className: "af-btn",
+      "data-variant": "primary",
+      "data-size": "sm",
+    });
   });
 });
 
@@ -197,12 +201,27 @@ describe("Dialog focus wrap (regression: Tab left a modal dialog in Chromium)", 
     // jsdom has no layout: report every element as rendered.
     HTMLElement.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
     render(
-      <Dialog open titleId="t" onClose={() => {}} actions={<><button type="button">Cancel</button><button type="button">Delete</button></>}>
+      <Dialog
+        open
+        titleId="t"
+        onClose={() => {}}
+        actions={
+          <>
+            <button type="button">Cancel</button>
+            <button type="button">Delete</button>
+          </>
+        }
+      >
         <h2 id="t">Delete?</h2>
         <input aria-label="Reason" />
       </Dialog>,
     );
-    return { dialog: document.querySelector("dialog")!, reason: screen.getByLabelText("Reason"), cancel: screen.getByText("Cancel"), del: screen.getByText("Delete") };
+    return {
+      dialog: document.querySelector("dialog")!,
+      reason: screen.getByLabelText("Reason"),
+      cancel: screen.getByText("Cancel"),
+      del: screen.getByText("Delete"),
+    };
   }
   it("Tab on the last element goes to the first", () => {
     const { dialog, reason, del } = open();
@@ -257,8 +276,14 @@ describe("Dialog focus wrap (regression: Tab left a modal dialog in Chromium)", 
     HTMLElement.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
     render(
       <>
-        <Dialog open titleId="a" onClose={() => {}}><h2 id="a">Under</h2><button type="button">Under button</button></Dialog>
-        <Dialog open titleId="b" onClose={() => {}}><h2 id="b">Top</h2><button type="button">Top button</button></Dialog>
+        <Dialog open titleId="a" onClose={() => {}}>
+          <h2 id="a">Under</h2>
+          <button type="button">Under button</button>
+        </Dialog>
+        <Dialog open titleId="b" onClose={() => {}}>
+          <h2 id="b">Top</h2>
+          <button type="button">Top button</button>
+        </Dialog>
       </>,
     );
     (document.activeElement as HTMLElement | null)?.blur();
@@ -268,7 +293,11 @@ describe("Dialog focus wrap (regression: Tab left a modal dialog in Chromium)", 
   it("other keys are not touched", () => {
     const { dialog, del } = open();
     del.focus();
-    const event = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+    const event = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
     dialog.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(del);

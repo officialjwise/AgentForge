@@ -53,9 +53,18 @@ export const DETAIL_PATHS = [
 ] as const;
 
 /** Dialog locations behind the older detail routes, with sample ids. */
-export const SETTINGS_DETAILS = ["people/member/u-kwame", "people/team/team-platform", "integrations/int-linear", "billing/plan-change", "billing/invoice/in-2026-12"] as const;
+export const SETTINGS_DETAILS = [
+  "people/member/u-kwame",
+  "people/team/team-platform",
+  "integrations/int-linear",
+  "billing/plan-change",
+  "billing/invoice/in-2026-12",
+] as const;
 
-export const AUTH_PATHS = [...AUTH_STEPS.map((s) => (s === "invitation" ? "/auth/invitation/orbit-sample" : `/auth/${s}`)), "/auth/invitation/not-a-token"];
+export const AUTH_PATHS = [
+  ...AUTH_STEPS.map((s) => (s === "invitation" ? "/auth/invitation/orbit-sample" : `/auth/${s}`)),
+  "/auth/invitation/not-a-token",
+];
 
 /** Collects console problems and any request that leaves the app's own origin. */
 export function watchPage(page: Page, baseURL: string) {
@@ -63,7 +72,8 @@ export function watchPage(page: Page, baseURL: string) {
   const external: string[] = [];
   const origin = new URL(baseURL).origin;
   page.on("console", (msg) => {
-    if (msg.type() === "error" || msg.type() === "warning") problems.push(`${msg.type()}: ${msg.text()}`);
+    if (msg.type() === "error" || msg.type() === "warning")
+      problems.push(`${msg.type()}: ${msg.text()}`);
   });
   page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
   page.on("request", (req) => {
@@ -109,9 +119,15 @@ export async function openPreviewControls(page: Page) {
 }
 
 /** Picks the preview role from the preview controls. */
-export async function chooseRole(page: Page, label: "Owner" | "Admin" | "Member" | "Billing manager" | "Security analyst") {
+export async function chooseRole(
+  page: Page,
+  label: "Owner" | "Admin" | "Member" | "Billing manager" | "Security analyst",
+) {
   await openPreviewControls(page);
-  await page.getByRole("region", { name: "Preview controls" }).getByLabel("Role").selectOption({ label });
+  await page
+    .getByRole("region", { name: "Preview controls" })
+    .getByLabel("Role")
+    .selectOption({ label });
 }
 
 /** Opens the account menu at the foot of the sidebar. */
@@ -131,7 +147,9 @@ export async function openSettings(page: Page) {
 export async function navTo(page: Page, label: string) {
   const nav = sidebar(page);
   // Entry labels are title case ("New Task"); the sidebar writes them in sentence case ("New task").
-  const direct = nav.getByRole("link", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") });
+  const direct = nav.getByRole("link", {
+    name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+  });
   if (await direct.count()) {
     await direct.click();
   } else {
@@ -154,7 +172,10 @@ export function moreLink(page: Page, label: string) {
 /** Chooses the task's project in the composer's project picker. */
 export async function pickProject(page: Page, name: string) {
   await page.getByRole("button", { name: /, project$/ }).click();
-  await page.getByRole("menu", { name: "Project" }).getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
+  await page
+    .getByRole("menu", { name: "Project" })
+    .getByRole("menuitem", { name: new RegExp(`^${name}`) })
+    .click();
 }
 
 /**
@@ -162,7 +183,15 @@ export async function pickProject(page: Page, name: string) {
  * runs, so the voice states can be exercised without a microphone, a speech pack or any audio.
  * `transcript` is "heard" once, shortly after recognition starts.
  */
-export async function stubVoice(page: Page, opts: { availability?: "available" | "downloadable" | "unsupported"; micDenied?: boolean; transcript?: string; install?: boolean } = {}) {
+export async function stubVoice(
+  page: Page,
+  opts: {
+    availability?: "available" | "downloadable" | "unsupported";
+    micDenied?: boolean;
+    transcript?: string;
+    install?: boolean;
+  } = {},
+) {
   await page.addInitScript((o) => {
     const w = window as unknown as Record<string, unknown>;
     delete w.webkitSpeechRecognition;
@@ -178,15 +207,26 @@ export async function stubVoice(page: Page, opts: { availability?: "available" |
       onend: (() => void) | null = null;
       private ended = false;
       start() {
-        (window as unknown as { __afRecognitionStarts?: number }).__afRecognitionStarts = ((window as unknown as { __afRecognitionStarts?: number }).__afRecognitionStarts ?? 0) + 1;
+        (window as unknown as { __afRecognitionStarts?: number }).__afRecognitionStarts =
+          ((window as unknown as { __afRecognitionStarts?: number }).__afRecognitionStarts ?? 0) +
+          1;
         setTimeout(() => {
           if (this.ended) return;
           if (o.transcript && !heard) {
             heard = true;
-            this.onresult?.({ resultIndex: 0, results: { length: 1, 0: { isFinal: false, 0: { transcript: o.transcript.split(" ")[0] } } } });
+            this.onresult?.({
+              resultIndex: 0,
+              results: {
+                length: 1,
+                0: { isFinal: false, 0: { transcript: o.transcript.split(" ")[0] } },
+              },
+            });
             setTimeout(() => {
               if (this.ended) return;
-              this.onresult?.({ resultIndex: 0, results: { length: 1, 0: { isFinal: true, 0: { transcript: o.transcript } } } });
+              this.onresult?.({
+                resultIndex: 0,
+                results: { length: 1, 0: { isFinal: true, 0: { transcript: o.transcript } } },
+              });
               if (!this.continuous) this.finish();
             }, 120);
           } else if (!this.continuous) {
@@ -244,6 +284,8 @@ export async function pickSegment(page: Page, legend: string, label: string) {
 }
 
 export async function noHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
   expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
 }

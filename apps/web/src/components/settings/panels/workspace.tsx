@@ -23,13 +23,26 @@ function ownerCount(ctx: OrgContext): number {
   return ctx.scoped.memberships.filter((m) => m.role === "owner").length;
 }
 
-export function NotFoundHere({ kind, back, backLabel }: { kind: string; back: string; backLabel: string }) {
+export function NotFoundHere({
+  kind,
+  back,
+  backLabel,
+}: {
+  kind: string;
+  back: string;
+  backLabel: string;
+}) {
   const ctx = useOrgContext();
   return (
     <div className="sd-missing" role="status">
       <BackLink to={back}>{backLabel}</BackLink>
-      <p className="sd-row-label">{kind} not found in {ctx.org?.name}</p>
-      <p className="sd-row-hint">It may have been removed, or it belongs to another organization. Organizations never share records.</p>
+      <p className="sd-row-label">
+        {kind} not found in {ctx.org?.name}
+      </p>
+      <p className="sd-row-hint">
+        It may have been removed, or it belongs to another organization. Organizations never share
+        records.
+      </p>
     </div>
   );
 }
@@ -43,11 +56,25 @@ export function GeneralPanel() {
       <OrgSettingsForm
         label="Organization settings"
         groups={[
-          { id: "defaults", title: "Organization defaults", description: "What new projects, invitations and tables start with.", section: "general" },
-          { id: "security", title: "Security policy", description: "Rules every member's sign-in must meet in this organization.", section: "security" },
+          {
+            id: "defaults",
+            title: "Organization defaults",
+            description: "What new projects, invitations and tables start with.",
+            section: "general",
+          },
+          {
+            id: "security",
+            title: "Security policy",
+            description: "Rules every member's sign-in must meet in this organization.",
+            section: "security",
+          },
         ]}
       />
-      <SettingsGroup id="always-on" title="Always on" description="Safety rules no setting can turn off.">
+      <SettingsGroup
+        id="always-on"
+        title="Always on"
+        description="Safety rules no setting can turn off."
+      >
         <ul className="sd-list">
           {safetyInvariants.map((s) => (
             <li key={s.title} className="sd-list-row">
@@ -86,8 +113,14 @@ function MembersGroup() {
   const ctx = useOrgContext();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<"all" | PreviewRole>("all");
-  const all = ctx.scoped.memberships.map((m) => ({ m, u: ctx.data.users.find((u) => u.id === m.userId)! })).filter((x) => x.u);
-  const rows = all.filter(({ m, u }) => (role === "all" || m.role === role) && (!query || `${u.name} ${u.email}`.toLowerCase().includes(query.toLowerCase())));
+  const all = ctx.scoped.memberships
+    .map((m) => ({ m, u: ctx.data.users.find((u) => u.id === m.userId)! }))
+    .filter((x) => x.u);
+  const rows = all.filter(
+    ({ m, u }) =>
+      (role === "all" || m.role === role) &&
+      (!query || `${u.name} ${u.email}`.toLowerCase().includes(query.toLowerCase())),
+  );
   const paged = usePaged(rows);
   return (
     <SettingsGroup
@@ -96,15 +129,33 @@ function MembersGroup() {
       description={`${all.length} ${all.length === 1 ? "person" : "people"}. Each has one role in ${ctx.org?.name}.`}
       actions={
         ctx.can("invitations.manage") ? (
-          <SettingsLink to="people.invitations" target="invite-email" className="af-btn" data-variant="secondary">
+          <SettingsLink
+            to="people.invitations"
+            target="invite-email"
+            className="af-btn"
+            data-variant="secondary"
+          >
             <Mail size={14} aria-hidden="true" /> Invite people
           </SettingsLink>
         ) : undefined
       }
     >
       <div className="sd-toolbar">
-        <SearchBox label="Search members" value={query} onChange={setQuery} placeholder="Name or email" />
-        <FilterSelect label="Role" value={role} onChange={setRole} options={[{ value: "all", label: "All roles" }, ...PREVIEW_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))]} />
+        <SearchBox
+          label="Search members"
+          value={query}
+          onChange={setQuery}
+          placeholder="Name or email"
+        />
+        <FilterSelect
+          label="Role"
+          value={role}
+          onChange={setRole}
+          options={[
+            { value: "all", label: "All roles" },
+            ...PREVIEW_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] })),
+          ]}
+        />
       </div>
       {rows.length === 0 ? (
         <NoResults
@@ -125,12 +176,21 @@ function MembersGroup() {
                     {u.id === ctx.data.currentUserId ? " (you)" : ""}
                   </SettingsLink>
                   <p className="sd-row-hint">
-                    <span className="break-anywhere">{u.email}</span> · {m.lastActiveAt ? <>active <Time iso={m.lastActiveAt} now={ctx.data.now} /></> : "never signed in"}
+                    <span className="break-anywhere">{u.email}</span> ·{" "}
+                    {m.lastActiveAt ? (
+                      <>
+                        active <Time iso={m.lastActiveAt} now={ctx.data.now} />
+                      </>
+                    ) : (
+                      "never signed in"
+                    )}
                   </p>
                 </div>
               </div>
               <div className="sd-list-actions">
-                <Badge tone={m.role === "owner" ? "accent" : "neutral"}>{ROLE_LABELS[m.role]}</Badge>
+                <Badge tone={m.role === "owner" ? "accent" : "neutral"}>
+                  {ROLE_LABELS[m.role]}
+                </Badge>
                 <ChevronRight size={14} aria-hidden="true" className="subtle" />
               </div>
             </li>
@@ -172,14 +232,21 @@ function MemberDetail({ userId }: { userId: string }) {
     },
     discard: () => setRole(null),
   });
-  if (!membership || !user) return <NotFoundHere kind="Member" back="people.members" backLabel="People" />;
+  if (!membership || !user)
+    return <NotFoundHere kind="Member" back="people.members" backLabel="People" />;
   const manage = ctx.can("members.manage");
   const self = user.id === ctx.data.currentUserId;
   const lastOwner = membership.role === "owner" && ownerCount(ctx) === 1;
   const editableByRole = ctx.role === "owner" || membership.role !== "owner";
   const next = role ?? membership.role;
   const teams = ctx.scoped.teams.filter((t) => t.memberIds.includes(user.id));
-  const blocked = !manage ? "Only owners and admins can change roles." : !editableByRole ? "Only an owner can change another owner's role." : lastOwner ? "This is the only owner. Make someone else an owner first." : null;
+  const blocked = !manage
+    ? "Only owners and admins can change roles."
+    : !editableByRole
+      ? "Only an owner can change another owner's role."
+      : lastOwner
+        ? "This is the only owner. Make someone else an owner first."
+        : null;
 
   return (
     <>
@@ -201,7 +268,13 @@ function MemberDetail({ userId }: { userId: string }) {
         <Row label="Joined">
           <Time iso={membership.joinedAt} now={ctx.data.now} />
         </Row>
-        <Row label="Last active">{membership.lastActiveAt ? <Time iso={membership.lastActiveAt} now={ctx.data.now} /> : "Never signed in"}</Row>
+        <Row label="Last active">
+          {membership.lastActiveAt ? (
+            <Time iso={membership.lastActiveAt} now={ctx.data.now} />
+          ) : (
+            "Never signed in"
+          )}
+        </Row>
         <Row label="Time zone">{user.timezone}</Row>
         <Row label="Teams">
           {teams.length
@@ -213,15 +286,34 @@ function MemberDetail({ userId }: { userId: string }) {
               ))
             : "None"}
         </Row>
-        <Row label="Role" labelFor="member-role" hint={ROLE_SUMMARIES[next]} status={blocked ?? (done ? <span className="tone-success">{done}</span> : null)}>
-          <select id="member-role" className="af-select sd-select" value={next} disabled={!!blocked} onChange={(e) => { setDone(null); setRole(e.target.value as PreviewRole); }}>
+        <Row
+          label="Role"
+          labelFor="member-role"
+          hint={ROLE_SUMMARIES[next]}
+          status={blocked ?? (done ? <span className="tone-success">{done}</span> : null)}
+        >
+          <select
+            id="member-role"
+            className="af-select sd-select"
+            value={next}
+            disabled={!!blocked}
+            onChange={(e) => {
+              setDone(null);
+              setRole(e.target.value as PreviewRole);
+            }}
+          >
             {(editableByRole ? assignableRoles(ctx) : PREVIEW_ROLES).map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABELS[r]}
               </option>
             ))}
           </select>
-          <Button size="sm" variant="primary" disabled={!!blocked || next === membership.role} onClick={() => setConfirmRole(true)}>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!!blocked || next === membership.role}
+            onClick={() => setConfirmRole(true)}
+          >
             Save role
           </Button>
         </Row>
@@ -237,12 +329,17 @@ function MemberDetail({ userId }: { userId: string }) {
               setDone(`Role changed to ${ROLE_LABELS[next]}.`);
             }}
           >
-            {ROLE_SUMMARIES[next]} {self ? "This is your own role: you may lose access to this section." : null}
+            {ROLE_SUMMARIES[next]}{" "}
+            {self ? "This is your own role: you may lose access to this section." : null}
           </InlineConfirm>
         ) : null}
       </SettingsGroup>
       {manage && !self && editableByRole && !lastOwner ? (
-        <SettingsGroup id="remove" title="Remove from organization" description="They lose access at once. Their past work, reviews and evidence records stay.">
+        <SettingsGroup
+          id="remove"
+          title="Remove from organization"
+          description="They lose access at once. Their past work, reviews and evidence records stay."
+        >
           {confirmRemove ? (
             <InlineConfirm
               title={`Remove ${user.name}?`}
@@ -288,7 +385,8 @@ function TeamsGroup() {
   function create(): boolean {
     const n = name.trim();
     if (n.length < 2 || n.length > 40) setError("A team name is 2 to 40 characters.");
-    else if (all.some((t) => t.name.toLowerCase() === n.toLowerCase())) setError("A team with this name already exists.");
+    else if (all.some((t) => t.name.toLowerCase() === n.toLowerCase()))
+      setError("A team with this name already exists.");
     else {
       const id = store.createTeam(ctx.org!.id, n, description.trim());
       release();
@@ -299,7 +397,11 @@ function TeamsGroup() {
     queueMicrotask(() => document.getElementById("team-name")?.focus());
     return false;
   }
-  const release = useUnsavedChanges(creating && (name !== "" || description !== ""), { label: "New team", save: create, discard: reset });
+  const release = useUnsavedChanges(creating && (name !== "" || description !== ""), {
+    label: "New team",
+    save: create,
+    discard: reset,
+  });
 
   return (
     <SettingsGroup
@@ -324,8 +426,23 @@ function TeamsGroup() {
           }}
         >
           <div className="sd-fields">
-            <TextField id="team-name" label="Name" value={name} error={error} autoComplete="off" onChange={(e) => { setName(e.target.value); if (error) setError(undefined); }} />
-            <TextField id="team-description" label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
+            <TextField
+              id="team-name"
+              label="Name"
+              value={name}
+              error={error}
+              autoComplete="off"
+              onChange={(e) => {
+                setName(e.target.value);
+                if (error) setError(undefined);
+              }}
+            />
+            <TextField
+              id="team-description"
+              label="Description (optional)"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
           </div>
           <div className="sd-inline-actions">
             <span className="sim-tag">Simulated</span>
@@ -339,7 +456,10 @@ function TeamsGroup() {
         </form>
       ) : null}
       {all.length === 0 ? (
-        <p className="sd-empty">No teams yet. Teams are optional; create one to route reviews and notifications to a group.</p>
+        <p className="sd-empty">
+          No teams yet. Teams are optional; create one to route reviews and notifications to a
+          group.
+        </p>
       ) : (
         <ul className="sd-list">
           {all.map((t) => (
@@ -349,7 +469,8 @@ function TeamsGroup() {
                   {t.name}
                 </SettingsLink>
                 <p className="sd-row-hint">
-                  <span className="tabular">{t.memberIds.length}</span> {t.memberIds.length === 1 ? "member" : "members"}
+                  <span className="tabular">{t.memberIds.length}</span>{" "}
+                  {t.memberIds.length === 1 ? "member" : "members"}
                   {t.description ? ` · ${t.description}` : ""}
                 </p>
               </div>
@@ -369,7 +490,9 @@ function TeamDetail({ teamId }: { teamId: string }) {
   const [add, setAdd] = useState("");
   if (!team) return <NotFoundHere kind="Team" back="people.teams" backLabel="People" />;
   const manage = ctx.can("teams.manage");
-  const members = team.memberIds.map((id) => ctx.data.users.find((u) => u.id === id)).filter((u) => !!u);
+  const members = team.memberIds
+    .map((id) => ctx.data.users.find((u) => u.id === id))
+    .filter((u) => !!u);
   const candidates = ctx.scoped.memberships.filter((m) => !team.memberIds.includes(m.userId));
   return (
     <>
@@ -381,7 +504,11 @@ function TeamDetail({ teamId }: { teamId: string }) {
         </div>
       </div>
       <ScopeLine scope="organization" />
-      <SettingsGroup id="team-members" title="Members" description={`${members.length} ${members.length === 1 ? "person" : "people"}`}>
+      <SettingsGroup
+        id="team-members"
+        title="Members"
+        description={`${members.length} ${members.length === 1 ? "person" : "people"}`}
+      >
         {members.length === 0 ? (
           <p className="sd-empty">No members yet.</p>
         ) : (
@@ -395,8 +522,16 @@ function TeamDetail({ teamId }: { teamId: string }) {
                   </SettingsLink>
                 </div>
                 {manage ? (
-                  <Button size="sm" variant="ghost" onClick={() => store.setTeamMember(team.id, u!.id, false)}>
-                    Remove<span className="af-sr-only"> {u!.name} from {team.name}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => store.setTeamMember(team.id, u!.id, false)}
+                  >
+                    Remove
+                    <span className="af-sr-only">
+                      {" "}
+                      {u!.name} from {team.name}
+                    </span>
                   </Button>
                 ) : null}
               </li>
@@ -415,7 +550,12 @@ function TeamDetail({ teamId }: { teamId: string }) {
                 }
               }}
             >
-              <SelectField id="team-add" label="Add a member" value={add} onChange={(e) => setAdd(e.target.value)}>
+              <SelectField
+                id="team-add"
+                label="Add a member"
+                value={add}
+                onChange={(e) => setAdd(e.target.value)}
+              >
                 <option value="">Choose a person…</option>
                 {candidates.map((m) => (
                   <option key={m.userId} value={m.userId}>
@@ -450,15 +590,21 @@ function InvitationsGroup() {
   const manage = ctx.can("invitations.manage");
   const all = ctx.scoped.invitations;
   const rows = all.filter((i) => status === "all" || i.status === "pending");
-  const days = Number((ctx.org && ctx.data.orgSettings[ctx.org.id]?.["org.invitations.expiryDays"]) ?? 7);
+  const days = Number(
+    (ctx.org && ctx.data.orgSettings[ctx.org.id]?.["org.invitations.expiryDays"]) ?? 7,
+  );
 
   function invite(): boolean {
     const v = email.trim().toLowerCase();
     let msg: string | undefined;
     if (!v) msg = "Enter an email address.";
     else if (!EMAIL.test(v)) msg = "Enter an email address like name@example.test.";
-    else if (ctx.scoped.memberships.some((m) => ctx.data.users.find((u) => u.id === m.userId)?.email === v)) msg = "This person is already a member.";
-    else if (all.some((i) => i.email === v && i.status === "pending")) msg = "An invitation to this address is already pending. Resend it instead.";
+    else if (
+      ctx.scoped.memberships.some((m) => ctx.data.users.find((u) => u.id === m.userId)?.email === v)
+    )
+      msg = "This person is already a member.";
+    else if (all.some((i) => i.email === v && i.status === "pending"))
+      msg = "An invitation to this address is already pending. Resend it instead.";
     if (msg) {
       setError(msg);
       queueMicrotask(() => document.getElementById("invite-email")?.focus());
@@ -470,10 +616,21 @@ function InvitationsGroup() {
     setError(undefined);
     return true;
   }
-  useUnsavedChanges(email.trim() !== "", { label: "Invitation", save: invite, discard: () => { setEmail(""); setError(undefined); } });
+  useUnsavedChanges(email.trim() !== "", {
+    label: "Invitation",
+    save: invite,
+    discard: () => {
+      setEmail("");
+      setError(undefined);
+    },
+  });
 
   return (
-    <SettingsGroup id="invitations" title="Invitations" description={`Invitations expire after ${days} days unless accepted (General › Organization defaults).`}>
+    <SettingsGroup
+      id="invitations"
+      title="Invitations"
+      description={`Invitations expire after ${days} days unless accepted (General › Organization defaults).`}
+    >
       {manage ? (
         <form
           className="sd-inline-form"
@@ -484,8 +641,26 @@ function InvitationsGroup() {
           }}
         >
           <div className="sd-fields">
-            <TextField id="invite-email" type="email" label="Email address" value={email} error={error} autoComplete="off" onChange={(e) => { setSent(null); setEmail(e.target.value); if (error) setError(undefined); }} />
-            <SelectField id="invite-role" label="Role" hint={ROLE_SUMMARIES[role]} value={role} onChange={(e) => setRole(e.target.value as PreviewRole)}>
+            <TextField
+              id="invite-email"
+              type="email"
+              label="Email address"
+              value={email}
+              error={error}
+              autoComplete="off"
+              onChange={(e) => {
+                setSent(null);
+                setEmail(e.target.value);
+                if (error) setError(undefined);
+              }}
+            />
+            <SelectField
+              id="invite-role"
+              label="Role"
+              hint={ROLE_SUMMARIES[role]}
+              value={role}
+              onChange={(e) => setRole(e.target.value as PreviewRole)}
+            >
               {assignableRoles(ctx).map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABELS[r]}
@@ -504,13 +679,25 @@ function InvitationsGroup() {
           </div>
         </form>
       ) : (
-        <p className="sd-readonly">Read-only for {ROLE_LABELS[ctx.role]}. Owners and admins invite people.</p>
+        <p className="sd-readonly">
+          Read-only for {ROLE_LABELS[ctx.role]}. Owners and admins invite people.
+        </p>
       )}
       <div className="sd-toolbar">
-        <FilterSelect label="Show" value={status} onChange={setStatus} options={[{ value: "pending", label: "Pending" }, { value: "all", label: "All, including past" }]} />
+        <FilterSelect
+          label="Show"
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: "pending", label: "Pending" },
+            { value: "all", label: "All, including past" },
+          ]}
+        />
       </div>
       {rows.length === 0 ? (
-        <p className="sd-empty">{all.length ? "No pending invitations." : "No invitations have been sent."}</p>
+        <p className="sd-empty">
+          {all.length ? "No pending invitations." : "No invitations have been sent."}
+        </p>
       ) : (
         <ul className="sd-list">
           {rows.map((i) => (
@@ -518,7 +705,8 @@ function InvitationsGroup() {
               <div className="min-w-0">
                 <span className="sd-row-label break-anywhere">{i.email}</span>
                 <p className="sd-row-hint">
-                  {ROLE_LABELS[i.role]} · by {ctx.userName(i.invitedBy)} · sent <Time iso={i.sentAt} now={ctx.data.now} />
+                  {ROLE_LABELS[i.role]} · by {ctx.userName(i.invitedBy)} · sent{" "}
+                  <Time iso={i.sentAt} now={ctx.data.now} />
                   {i.status === "pending" ? (
                     <>
                       {" "}
@@ -531,7 +719,11 @@ function InvitationsGroup() {
               <div className="sd-list-actions">
                 <Status value={i.status} />
                 {manage && (i.status === "pending" || i.status === "expired") ? (
-                  <Button size="sm" variant="secondary" onClick={() => store.resendInvitation(i.id)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => store.resendInvitation(i.id)}
+                  >
                     Resend<span className="af-sr-only"> to {i.email}</span>
                   </Button>
                 ) : null}
@@ -566,7 +758,8 @@ function InvitationsGroup() {
 /* Integrations ------------------------------------------------------------------------------- */
 
 const PROVIDER_NOTES: Record<Integration["provider"], string> = {
-  github: "Repositories, branches, pull requests and checks through a GitHub App with per-repository permissions.",
+  github:
+    "Repositories, branches, pull requests and checks through a GitHub App with per-repository permissions.",
   slack: "Approval requests and alerts posted to chosen channels.",
   linear: "Issues as task sources; status updates when a change merges.",
   notion: "Read selected pages as task context.",
@@ -579,9 +772,15 @@ export function IntegrationsPanel({ item }: { item: readonly string[] }) {
   return (
     <>
       <ScopeLine scope="organization" />
-      <SettingsGroup id="connected" title="Services" description="Connecting here changes sample data only; no provider is contacted.">
+      <SettingsGroup
+        id="connected"
+        title="Services"
+        description="Connecting here changes sample data only; no provider is contacted."
+      >
         {all.length === 0 ? (
-          <p className="sd-empty">No integrations. Connect GitHub first; other services are optional.</p>
+          <p className="sd-empty">
+            No integrations. Connect GitHub first; other services are optional.
+          </p>
         ) : (
           <ul className="sd-list">
             {all.map((i) => (
@@ -593,12 +792,16 @@ export function IntegrationsPanel({ item }: { item: readonly string[] }) {
                       {i.name}
                     </SettingsLink>
                     <p className="sd-row-hint">
-                      {PROVIDER_NOTES[i.provider]} {i.account ? <span className="break-anywhere">· {i.account}</span> : null}
+                      {PROVIDER_NOTES[i.provider]}{" "}
+                      {i.account ? <span className="break-anywhere">· {i.account}</span> : null}
                     </p>
                   </div>
                 </div>
                 <div className="sd-list-actions">
-                  <Status value={i.state} label={i.state === "not_connected" ? "Not connected" : undefined} />
+                  <Status
+                    value={i.state}
+                    label={i.state === "not_connected" ? "Not connected" : undefined}
+                  />
                   <ChevronRight size={14} aria-hidden="true" className="subtle" />
                 </div>
               </li>
@@ -615,10 +818,18 @@ function IntegrationDetail({ id }: { id: string }) {
   const store = useStore();
   const integration = ctx.scoped.integrations.find((i) => i.id === id);
   const [confirm, setConfirm] = useState(false);
-  if (!integration) return <NotFoundHere kind="Integration" back="integrations" backLabel="Integrations" />;
+  if (!integration)
+    return <NotFoundHere kind="Integration" back="integrations" backLabel="Integrations" />;
   const manage = ctx.can("integrations.manage");
   const connected = integration.state === "connected";
-  const stateLabel = integration.state === "error" ? "Connection error" : connected ? "Connected" : integration.state === "pending" ? "Waiting for approval" : "Not connected";
+  const stateLabel =
+    integration.state === "error"
+      ? "Connection error"
+      : connected
+        ? "Connected"
+        : integration.state === "pending"
+          ? "Waiting for approval"
+          : "Not connected";
   return (
     <>
       <BackLink to="integrations">Integrations</BackLink>
@@ -631,7 +842,15 @@ function IntegrationDetail({ id }: { id: string }) {
       </div>
       <ScopeLine scope="organization" />
       <SettingsGroup id="connection" title="Connection">
-        <Row label="Status" hint={integration.detail} status={!manage ? "Only owners and admins can change integrations." : "Simulated: no provider is contacted. The real flow opens the provider's own consent page."}>
+        <Row
+          label="Status"
+          hint={integration.detail}
+          status={
+            !manage
+              ? "Only owners and admins can change integrations."
+              : "Simulated: no provider is contacted. The real flow opens the provider's own consent page."
+          }
+        >
           <Status value={integration.state} label={stateLabel} />
           {manage ? (
             connected ? (
@@ -639,7 +858,11 @@ function IntegrationDetail({ id }: { id: string }) {
                 Disconnect
               </Button>
             ) : (
-              <Button size="sm" variant="primary" onClick={() => store.setIntegrationState(integration.id, "connected")}>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => store.setIntegrationState(integration.id, "connected")}
+              >
                 {integration.state === "error" ? "Reconnect (simulated)" : "Connect (simulated)"}
               </Button>
             )
@@ -656,7 +879,10 @@ function IntegrationDetail({ id }: { id: string }) {
               setConfirm(false);
             }}
           >
-            Everything that depends on it stops: {integration.provider === "github" ? "agents lose repository access and open tasks stop at their next step." : "notifications and links to it stop."}
+            Everything that depends on it stops:{" "}
+            {integration.provider === "github"
+              ? "agents lose repository access and open tasks stop at their next step."
+              : "notifications and links to it stop."}
           </InlineConfirm>
         ) : null}
         <Row label="Account">{integration.account ?? "None"}</Row>
@@ -676,7 +902,8 @@ function IntegrationDetail({ id }: { id: string }) {
         <Row label="Connected">
           {integration.connectedAt ? (
             <>
-              <Time iso={integration.connectedAt} now={ctx.data.now} /> by {ctx.userName(integration.connectedBy)}
+              <Time iso={integration.connectedAt} now={ctx.data.now} /> by{" "}
+              {ctx.userName(integration.connectedBy)}
             </>
           ) : (
             "Never"

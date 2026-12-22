@@ -1,6 +1,16 @@
 "use client";
 
-import { AudioLines, Check, Download, Mic, MicOff, PhoneOff, RotateCcw, SquarePen, X } from "lucide-react";
+import {
+  AudioLines,
+  Check,
+  Download,
+  Mic,
+  MicOff,
+  PhoneOff,
+  RotateCcw,
+  SquarePen,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   classifyRecognitionError,
@@ -18,15 +28,28 @@ import {
 
 /* Dictation ---------------------------------------------------------------------------------- */
 
-export type DictationState = "idle" | "checking" | "unsupported" | "needs-download" | "downloading" | "requesting" | "recording" | "processing" | "denied" | "no-microphone" | "error";
+export type DictationState =
+  | "idle"
+  | "checking"
+  | "unsupported"
+  | "needs-download"
+  | "downloading"
+  | "requesting"
+  | "recording"
+  | "processing"
+  | "denied"
+  | "no-microphone"
+  | "error";
 
 /** Longest single dictation; recognition stops by itself after this. */
 export const DICTATION_LIMIT_S = 120;
 
 export const DICTATION_MESSAGES: Partial<Record<DictationState, string>> = {
   checking: "Checking on-device speech recognition…",
-  unsupported: "This browser cannot recognise speech on your device, and the preview never sends audio to an online service. Type instead, or try a browser with on-device recognition.",
-  "needs-download": "On-device recognition needs the browser's English speech pack. The browser downloads it once; no audio is sent.",
+  unsupported:
+    "This browser cannot recognise speech on your device, and the preview never sends audio to an online service. Type instead, or try a browser with on-device recognition.",
+  "needs-download":
+    "On-device recognition needs the browser's English speech pack. The browser downloads it once; no audio is sent.",
   downloading: "Downloading the speech pack…",
   requesting: "Allow microphone access in your browser to dictate.",
   processing: "Finishing the transcript…",
@@ -78,69 +101,75 @@ export function useDictation(onText: (text: string) => void): Dictation {
     setInterim("");
   }, []);
 
-  useEffect(() => () => {
-    // Leaving the page also ends a start that is still waiting for the microphone prompt, so the
-    // microphone is not opened after the composer has gone.
-    attempt.current++;
-    cancelled.current = true;
-    recognizer.current?.abort();
-    release();
-  }, [release]);
+  useEffect(
+    () => () => {
+      // Leaving the page also ends a start that is still waiting for the microphone prompt, so the
+      // microphone is not opened after the composer has gone.
+      attempt.current++;
+      cancelled.current = true;
+      recognizer.current?.abort();
+      release();
+    },
+    [release],
+  );
 
-  const begin = useCallback(async (run: number) => {
-    setState("requesting");
-    let opened: LevelMeter;
-    try {
-      opened = await openLevelMeter(setLevel);
-    } catch (err) {
-      if (run === attempt.current) setState(isPermissionError(err) ? "denied" : "no-microphone");
-      return;
-    }
-    if (run !== attempt.current) {
-      opened.stop();
-      return;
-    }
-    meter.current = opened;
-    const r = createOnDeviceRecognizer();
-    if (!r) {
-      release();
-      setState("unsupported");
-      return;
-    }
-    cancelled.current = false;
-    r.continuous = true;
-    r.interimResults = true;
-    r.onresult = (e) => {
-      const { final, interim: next } = readResults(e);
-      if (final) textRef.current(final);
-      setInterim(next);
-    };
-    r.onerror = (e) => {
-      const kind = classifyRecognitionError(e.error);
-      if (kind === "no-speech" || cancelled.current) return;
-      setState(kind === "no-microphone" ? "no-microphone" : kind);
-    };
-    r.onend = () => {
-      release();
-      setState((s) => (s === "recording" || s === "processing" ? "idle" : s));
-    };
-    recognizer.current = r;
-    try {
-      r.start();
-    } catch {
-      release();
-      setState("error");
-      return;
-    }
-    setSeconds(0);
-    const started = Date.now();
-    timer.current = window.setInterval(() => {
-      const s = Math.floor((Date.now() - started) / 1000);
-      setSeconds(s);
-      if (s >= DICTATION_LIMIT_S) recognizer.current?.stop();
-    }, 250);
-    setState("recording");
-  }, [release]);
+  const begin = useCallback(
+    async (run: number) => {
+      setState("requesting");
+      let opened: LevelMeter;
+      try {
+        opened = await openLevelMeter(setLevel);
+      } catch (err) {
+        if (run === attempt.current) setState(isPermissionError(err) ? "denied" : "no-microphone");
+        return;
+      }
+      if (run !== attempt.current) {
+        opened.stop();
+        return;
+      }
+      meter.current = opened;
+      const r = createOnDeviceRecognizer();
+      if (!r) {
+        release();
+        setState("unsupported");
+        return;
+      }
+      cancelled.current = false;
+      r.continuous = true;
+      r.interimResults = true;
+      r.onresult = (e) => {
+        const { final, interim: next } = readResults(e);
+        if (final) textRef.current(final);
+        setInterim(next);
+      };
+      r.onerror = (e) => {
+        const kind = classifyRecognitionError(e.error);
+        if (kind === "no-speech" || cancelled.current) return;
+        setState(kind === "no-microphone" ? "no-microphone" : kind);
+      };
+      r.onend = () => {
+        release();
+        setState((s) => (s === "recording" || s === "processing" ? "idle" : s));
+      };
+      recognizer.current = r;
+      try {
+        r.start();
+      } catch {
+        release();
+        setState("error");
+        return;
+      }
+      setSeconds(0);
+      const started = Date.now();
+      timer.current = window.setInterval(() => {
+        const s = Math.floor((Date.now() - started) / 1000);
+        setSeconds(s);
+        if (s >= DICTATION_LIMIT_S) recognizer.current?.stop();
+      }, 250);
+      setState("recording");
+    },
+    [release],
+  );
 
   const start = useCallback(async () => {
     const run = ++attempt.current;
@@ -197,7 +226,11 @@ export function formatSeconds(s: number): string {
 /** Five bars that follow the microphone level. */
 function LevelBars({ level }: { level: number }) {
   return (
-    <span className="level-bars" aria-hidden="true" style={{ "--level": level.toFixed(2) } as CSSProperties}>
+    <span
+      className="level-bars"
+      aria-hidden="true"
+      style={{ "--level": level.toFixed(2) } as CSSProperties}
+    >
       {[0.55, 0.85, 1, 0.8, 0.5].map((w, i) => (
         <span key={i} style={{ "--w": w } as CSSProperties} />
       ))}
@@ -205,8 +238,17 @@ function LevelBars({ level }: { level: number }) {
   );
 }
 
-export function DictationButton({ dictation, disabled }: { dictation: Dictation; disabled?: boolean }) {
-  const active = dictation.state === "recording" || dictation.state === "requesting" || dictation.state === "checking";
+export function DictationButton({
+  dictation,
+  disabled,
+}: {
+  dictation: Dictation;
+  disabled?: boolean;
+}) {
+  const active =
+    dictation.state === "recording" ||
+    dictation.state === "requesting" ||
+    dictation.state === "checking";
   return (
     <button
       type="button"
@@ -216,9 +258,19 @@ export function DictationButton({ dictation, disabled }: { dictation: Dictation;
       aria-label={active ? "Stop dictation" : "Dictate"}
       data-tip={active ? "Stop dictation" : "Dictate (on device)"}
       disabled={disabled || dictation.state === "processing" || dictation.state === "downloading"}
-      onClick={() => (dictation.state === "recording" ? dictation.stop() : active ? dictation.cancel() : dictation.start())}
+      onClick={() =>
+        dictation.state === "recording"
+          ? dictation.stop()
+          : active
+            ? dictation.cancel()
+            : dictation.start()
+      }
     >
-      {dictation.state === "recording" ? <LevelBars level={dictation.level} /> : <Mic size={18} aria-hidden="true" />}
+      {dictation.state === "recording" ? (
+        <LevelBars level={dictation.level} />
+      ) : (
+        <Mic size={18} aria-hidden="true" />
+      )}
     </button>
   );
 }
@@ -226,7 +278,10 @@ export function DictationButton({ dictation, disabled }: { dictation: Dictation;
 /** The strip above the composer controls while dictating, or the reason dictation cannot run. */
 export function DictationStrip({ dictation }: { dictation: Dictation }) {
   const { state } = dictation;
-  const announce = state === "recording" ? "Listening. Speak, then choose Done." : DICTATION_MESSAGES[state] ?? "";
+  const announce =
+    state === "recording"
+      ? "Listening. Speak, then choose Done."
+      : (DICTATION_MESSAGES[state] ?? "");
   return (
     <>
       <span className="af-sr-only" aria-live="polite">
@@ -235,22 +290,55 @@ export function DictationStrip({ dictation }: { dictation: Dictation }) {
       {state === "idle" ? null : state === "recording" || state === "processing" ? (
         <div className="dictation-strip" data-state={state}>
           <span className="rec-dot" aria-hidden="true" />
-          <span className="dictation-label">{state === "recording" ? "Listening" : "Finishing"}</span>
+          <span className="dictation-label">
+            {state === "recording" ? "Listening" : "Finishing"}
+          </span>
           <span className="tabular subtle">{formatSeconds(dictation.seconds)}</span>
-          <span className="dictation-interim">{dictation.interim || (state === "recording" ? "Speak; words appear in the task box as they are recognised." : "")}</span>
+          <span className="dictation-interim">
+            {dictation.interim ||
+              (state === "recording"
+                ? "Speak; words appear in the task box as they are recognised."
+                : "")}
+          </span>
           <button type="button" className="dictation-action" onClick={dictation.cancel}>
             <X size={14} aria-hidden="true" /> Cancel
           </button>
-          <button type="button" className="dictation-action" data-primary onClick={dictation.stop} disabled={state !== "recording"}>
+          <button
+            type="button"
+            className="dictation-action"
+            data-primary
+            onClick={dictation.stop}
+            disabled={state !== "recording"}
+          >
             <Check size={14} aria-hidden="true" /> Done
           </button>
         </div>
       ) : (
-        <div className="dictation-strip" data-state={state} role={state === "denied" || state === "error" || state === "no-microphone" || state === "unsupported" ? "alert" : undefined}>
-          {state === "denied" || state === "no-microphone" ? <MicOff size={15} aria-hidden="true" className="flex-none" /> : <Mic size={15} aria-hidden="true" className="flex-none" />}
+        <div
+          className="dictation-strip"
+          data-state={state}
+          role={
+            state === "denied" ||
+            state === "error" ||
+            state === "no-microphone" ||
+            state === "unsupported"
+              ? "alert"
+              : undefined
+          }
+        >
+          {state === "denied" || state === "no-microphone" ? (
+            <MicOff size={15} aria-hidden="true" className="flex-none" />
+          ) : (
+            <Mic size={15} aria-hidden="true" className="flex-none" />
+          )}
           <span className="dictation-message">{DICTATION_MESSAGES[state]}</span>
           {state === "needs-download" ? (
-            <button type="button" className="dictation-action" data-primary onClick={dictation.download}>
+            <button
+              type="button"
+              className="dictation-action"
+              data-primary
+              onClick={dictation.download}
+            >
               <Download size={14} aria-hidden="true" /> Download speech pack
             </button>
           ) : null}
@@ -260,7 +348,12 @@ export function DictationStrip({ dictation }: { dictation: Dictation }) {
             </button>
           ) : null}
           {state !== "checking" && state !== "requesting" && state !== "downloading" ? (
-            <button type="button" className="dictation-action" aria-label="Dismiss" onClick={dictation.dismiss}>
+            <button
+              type="button"
+              className="dictation-action"
+              aria-label="Dismiss"
+              onClick={dictation.dismiss}
+            >
               <X size={14} aria-hidden="true" />
             </button>
           ) : null}
@@ -272,7 +365,16 @@ export function DictationStrip({ dictation }: { dictation: Dictation }) {
 
 /* Talk to AgentForge -------------------------------------------------------------------------- */
 
-export type TalkPhase = "connecting" | "needs-download" | "listening" | "processing" | "speaking" | "muted" | "denied" | "unsupported" | "error";
+export type TalkPhase =
+  | "connecting"
+  | "needs-download"
+  | "listening"
+  | "processing"
+  | "speaking"
+  | "muted"
+  | "denied"
+  | "unsupported"
+  | "error";
 
 export const TALK_LABELS: Record<TalkPhase, string> = {
   connecting: "Getting ready…",
@@ -293,7 +395,8 @@ const TALK_HELP: Partial<Record<TalkPhase, string>> = {
   processing: "Preparing a sample reply.",
   muted: "Your microphone is off. Unmute to keep talking.",
   denied: "Allow microphone access in your browser's site settings, then try again.",
-  unsupported: "This browser cannot recognise speech on your device, and the preview never sends audio to an online service.",
+  unsupported:
+    "This browser cannot recognise speech on your device, and the preview never sends audio to an online service.",
   error: "Voice stopped unexpectedly. What was said so far is kept.",
 };
 
@@ -414,7 +517,8 @@ export class TalkSession {
     this.dropRecognizer();
     this.meter?.stop();
     this.meter = null;
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (typeof window !== "undefined" && "speechSynthesis" in window)
+      window.speechSynthesis.cancel();
     this.view.interim("");
   }
 
@@ -447,7 +551,9 @@ export class TalkSession {
       // Turn the microphone off with the failure; Try again opens it afresh.
       this.meter?.stop();
       this.meter = null;
-      this.view.phase(kind === "denied" ? "denied" : kind === "unsupported" ? "unsupported" : "error");
+      this.view.phase(
+        kind === "denied" ? "denied" : kind === "unsupported" ? "unsupported" : "error",
+      );
     };
     r.onend = () => {
       this.recognizer = null;
@@ -509,14 +615,31 @@ export class TalkSession {
  * sample (no model is called) and is spoken with an on-device voice when the browser has one, or
  * shown as text when it does not. "Use as task draft" carries what you said into the task box.
  */
-export function TalkDialog({ open, onClose, onUseDraft }: { open: boolean; onClose: () => void; onUseDraft: (text: string) => void }) {
+export function TalkDialog({
+  open,
+  onClose,
+  onUseDraft,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onUseDraft: (text: string) => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const [phase, setPhase] = useState<TalkPhase>("connecting");
   const [turns, setTurns] = useState<TalkTurn[]>([]);
   const [interim, setInterim] = useState("");
   const [level, setLevel] = useState(0);
   const [spokenAloud, setSpokenAloud] = useState(true);
-  const [session] = useState(() => new TalkSession({ phase: setPhase, turn: (t) => setTurns((all) => [...all, t]), interim: setInterim, level: setLevel, spokenAloud: setSpokenAloud }));
+  const [session] = useState(
+    () =>
+      new TalkSession({
+        phase: setPhase,
+        turn: (t) => setTurns((all) => [...all, t]),
+        interim: setInterim,
+        level: setLevel,
+        spokenAloud: setSpokenAloud,
+      }),
+  );
 
   useEffect(() => {
     const d = ref.current;
@@ -537,7 +660,12 @@ export function TalkDialog({ open, onClose, onUseDraft }: { open: boolean; onClo
 
   const yours = turns.filter((t) => t.who === "you").map((t) => t.text);
   // Includes "connecting", so the button keeps focus while unmuting reopens the microphone.
-  const canMute = phase === "connecting" || phase === "listening" || phase === "muted" || phase === "speaking" || phase === "processing";
+  const canMute =
+    phase === "connecting" ||
+    phase === "listening" ||
+    phase === "muted" ||
+    phase === "speaking" ||
+    phase === "processing";
   const failed = phase === "denied" || phase === "unsupported" || phase === "error";
 
   return (
@@ -560,20 +688,40 @@ export function TalkDialog({ open, onClose, onUseDraft }: { open: boolean; onClo
               <AudioLines size={18} aria-hidden="true" /> Talk to AgentForge
             </h2>
             <span className="talk-sample">Sample replies</span>
-            <button type="button" className="icon-button" aria-label="End voice conversation" onClick={end}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="End voice conversation"
+              onClick={end}
+            >
               <X size={18} aria-hidden="true" />
             </button>
           </header>
 
           <div className="talk-stage">
-            <div className="talk-orb" aria-hidden="true" style={{ "--level": (phase === "listening" ? level : phase === "speaking" ? 0.45 : 0).toFixed(2) } as CSSProperties}>
+            <div
+              className="talk-orb"
+              aria-hidden="true"
+              style={
+                {
+                  "--level": (phase === "listening"
+                    ? level
+                    : phase === "speaking"
+                      ? 0.45
+                      : 0
+                  ).toFixed(2),
+                } as CSSProperties
+              }
+            >
               <span />
             </div>
             <p className="talk-phase" aria-live="polite">
               {TALK_LABELS[phase]}
             </p>
             <p className="talk-help" role={failed ? "alert" : undefined}>
-              {phase === "speaking" && !spokenAloud ? "No on-device voice is available, so the reply is shown as text." : TALK_HELP[phase] ?? ""}
+              {phase === "speaking" && !spokenAloud
+                ? "No on-device voice is available, so the reply is shown as text."
+                : (TALK_HELP[phase] ?? "")}
             </p>
             {interim ? <p className="talk-interim">{interim}</p> : null}
             {phase === "needs-download" ? (
@@ -587,7 +735,12 @@ export function TalkDialog({ open, onClose, onUseDraft }: { open: boolean; onClo
               </button>
             ) : null}
             {phase === "denied" || phase === "error" ? (
-              <button type="button" className="af-btn" data-variant="secondary" onClick={() => void session.connect()}>
+              <button
+                type="button"
+                className="af-btn"
+                data-variant="secondary"
+                onClick={() => void session.connect()}
+              >
                 <RotateCcw size={16} aria-hidden="true" /> Try again
               </button>
             ) : null}
@@ -597,7 +750,9 @@ export function TalkDialog({ open, onClose, onUseDraft }: { open: boolean; onClo
             <ol className="talk-transcript" aria-label="Transcript">
               {turns.map((t, i) => (
                 <li key={i} data-who={t.who}>
-                  <span className="talk-who">{t.who === "you" ? "You" : "AgentForge (sample)"}</span>
+                  <span className="talk-who">
+                    {t.who === "you" ? "You" : "AgentForge (sample)"}
+                  </span>
                   <span>{t.text}</span>
                 </li>
               ))}
@@ -605,8 +760,18 @@ export function TalkDialog({ open, onClose, onUseDraft }: { open: boolean; onClo
           ) : null}
 
           <div className="talk-controls">
-            <button type="button" className="talk-control" aria-pressed={phase === "muted"} disabled={!canMute} onClick={() => session.toggleMute()}>
-              {phase === "muted" ? <MicOff size={20} aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
+            <button
+              type="button"
+              className="talk-control"
+              aria-pressed={phase === "muted"}
+              disabled={!canMute}
+              onClick={() => session.toggleMute()}
+            >
+              {phase === "muted" ? (
+                <MicOff size={20} aria-hidden="true" />
+              ) : (
+                <Mic size={20} aria-hidden="true" />
+              )}
               <span>{phase === "muted" ? "Unmute" : "Mute"}</span>
             </button>
             <button
@@ -628,11 +793,11 @@ export function TalkDialog({ open, onClose, onUseDraft }: { open: boolean; onClo
           </div>
 
           <p id="talk-privacy" className="talk-privacy">
-            Recognition runs on this device and no audio is sent or kept. Replies are scripted samples; no model is called.
+            Recognition runs on this device and no audio is sent or kept. Replies are scripted
+            samples; no model is called.
           </p>
         </div>
       ) : null}
     </dialog>
   );
 }
-

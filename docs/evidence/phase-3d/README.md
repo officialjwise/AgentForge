@@ -1,5 +1,7 @@
 # Phase 3D-1 / 3D-2 evidence: customer web shell and fixture previews
 
+**Records cited.** Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 **Status:** local evidence from one macOS session on branch `feat/3d-customer-web` (base `c3edd9b`). Nothing is pushed (DEC-1D-116). Every screen runs on synthetic data and is labelled "Isolated fixture preview". None of this is an integration test, and none of it claims visual acceptance: that belongs to Daniel.
 
 ## Environment

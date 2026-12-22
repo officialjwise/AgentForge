@@ -12,8 +12,8 @@ import { AuthScreen } from "@/components/screens/auth";
 import { PreviewProvider, useStore, type PreviewStore } from "@/preview/store";
 
 /**
- * Public redemption answers 404 for unknown, expired, withdrawn and already-used invitations alike
- * (DEC-1D-160 (4)). Within one authentication state the screen must be identical for all four, and
+ * Public redemption answers 404 for unknown, expired, withdrawn and already-used invitations alike.
+ * Within one authentication state the screen must be identical for all four, and
  * it must not reveal the organization, an address or which of the four it is.
  */
 let root: Root | null = null;
@@ -93,7 +93,9 @@ for (const signedIn of [true, false]) {
       const html = await render("withdrawn-sample", (s) => {
         if (!signedIn) s.signOut();
       });
-      expect(html).not.toMatch(/Northwind|Orbit Freight|Harbor|@|example\.test|revoked|This invitation expired|was withdrawn|Join /);
+      expect(html).not.toMatch(
+        /Northwind|Orbit Freight|Harbor|@|example\.test|revoked|This invitation expired|was withdrawn|Join /,
+      );
       expect(html).toContain(signedIn ? "Your organizations" : "Sign in");
     });
   });

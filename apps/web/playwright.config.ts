@@ -20,7 +20,15 @@ const ONLY_SPECIAL = /(gallery|isolation)\.spec\.ts/;
  * mobile and gallery projects start with the "Sample data" switch on. A test about the new account
  * clears it with `test.use({ storageState: NEW_ACCOUNT })` (e2e/helpers.ts).
  */
-const SAMPLE_ON = { cookies: [], origins: [{ origin: new URL(baseURL).origin, localStorage: [{ name: "af-web-preview-sample", value: "on" }] }] };
+const SAMPLE_ON = {
+  cookies: [],
+  origins: [
+    {
+      origin: new URL(baseURL).origin,
+      localStorage: [{ name: "af-web-preview-sample", value: "on" }],
+    },
+  ],
+};
 
 export default defineConfig({
   testDir: "./e2e",
@@ -43,12 +51,22 @@ export default defineConfig({
     {
       name: "desktop",
       testIgnore: ONLY_SPECIAL,
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, storageState: SAMPLE_ON },
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
+        storageState: SAMPLE_ON,
+      },
     },
     {
       name: "mobile",
       testMatch: /navigation\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false, storageState: SAMPLE_ON },
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: false,
+        storageState: SAMPLE_ON,
+      },
     },
     {
       name: "gallery",

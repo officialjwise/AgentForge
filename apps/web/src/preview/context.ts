@@ -11,7 +11,9 @@ export const DATA_STATES = ["populated", "empty", "loading", "error", "stress"] 
 export type DataState = (typeof DATA_STATES)[number];
 
 export function readDataState(value: string | null): DataState {
-  return (DATA_STATES as readonly string[]).includes(value ?? "") ? (value as DataState) : "populated";
+  return (DATA_STATES as readonly string[]).includes(value ?? "")
+    ? (value as DataState)
+    : "populated";
 }
 
 /** Everything the preview knows about one organization, filtered so nothing crosses organizations. */
@@ -47,9 +49,11 @@ export interface Scoped {
 /** Filters every collection to one organization. `empty` returns empty collections (first-time state). */
 export function scope(data: PreviewData, orgId: string, state: DataState): Scoped {
   const empty = state === "empty";
-  const f = <T extends { orgId: string }>(rows: T[]): T[] => (empty ? [] : rows.filter((r) => r.orgId === orgId));
+  const f = <T extends { orgId: string }>(rows: T[]): T[] =>
+    empty ? [] : rows.filter((r) => r.orgId === orgId);
   const projects = f(data.projects);
-  if (state === "stress" && data.stressProject.orgId === orgId) projects.unshift(data.stressProject);
+  if (state === "stress" && data.stressProject.orgId === orgId)
+    projects.unshift(data.stressProject);
   return {
     projects,
     repositories: f(data.repositories),
@@ -67,7 +71,9 @@ export function scope(data: PreviewData, orgId: string, state: DataState): Scope
     logs: f(data.logs),
     metrics: f(data.metrics),
     // Membership is never emptied: you are always a member of the organization you are viewing.
-    memberships: data.memberships.filter((m) => m.orgId === orgId && (!empty || m.userId === data.currentUserId)),
+    memberships: data.memberships.filter(
+      (m) => m.orgId === orgId && (!empty || m.userId === data.currentUserId),
+    ),
     teams: f(data.teams),
     invitations: f(data.invitations),
     integrations: f(data.integrations),
@@ -109,7 +115,10 @@ export function useOrgContext(): OrgContext {
 
   return useMemo(() => {
     const org = data.organizations.find((o) => o.slug === slug) ?? null;
-    const membership = org ? data.memberships.find((m) => m.orgId === org.id && m.userId === data.currentUserId) ?? null : null;
+    const membership = org
+      ? (data.memberships.find((m) => m.orgId === org.id && m.userId === data.currentUserId) ??
+        null)
+      : null;
     // A new organization simply has no rows yet; forcing it empty would hide what you create in it.
     const scoped = scope(data, org && membership ? org.id : "__none__", state);
     return {
@@ -122,7 +131,8 @@ export function useOrgContext(): OrgContext {
       scoped,
       can: (capability: Capability) => roleCan(role, capability),
       href: (path: string) => orgHref(slug, path),
-      userName: (userId: string | null) => (userId ? data.users.find((u) => u.id === userId)?.name ?? "Unknown person" : "Unassigned"),
+      userName: (userId: string | null) =>
+        userId ? (data.users.find((u) => u.id === userId)?.name ?? "Unknown person") : "Unassigned",
     };
   }, [data, slug, role, state]);
 }

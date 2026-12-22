@@ -1,0 +1,41 @@
+name: agentforge-3a
+services:
+  postgres:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    mem_limit: 512m
+    ports: ["127.0.0.1:${PG_PORT:-55432}:5432"]
+    environment:
+      POSTGRES_DB: agentforge
+      POSTGRES_PASSWORD: ${PG_BOOTSTRAP_PASSWORD:?generate local credentials}
+      PG_OWNER_PASSWORD: ${PG_OWNER_PASSWORD:?required}
+      PG_APP_PASSWORD: ${PG_APP_PASSWORD:?required}
+      PG_RELAY_PASSWORD: ${PG_RELAY_PASSWORD:?required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-d", "agentforge", "-U", "postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  nats:
+    image: nats:2.12.15-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+    mem_limit: 256m
+    command: ["-c", "/etc/nats/agentforge.conf"]
+    ports: ["127.0.0.1:${NATS_PORT:-54222}:4222"]
+    environment:
+      # NATS parses a variable's text as configuration, so 12e4... would be a number. Keep the quotes.
+      NATS_OWNER_PASSWORD: '"${NATS_OWNER_PASSWORD:?required}"'
+      NATS_APP_PASSWORD: '"${NATS_APP_PASSWORD:?required}"'
+      NATS_RELAY_PASSWORD: '"${NATS_RELAY_PASSWORD:?required}"'
+    volumes:
+      - nats_data:/data
+      - ./nats.conf:/etc/nats/agentforge.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+volumes:
+  postgres_data:
+  nats_data:
