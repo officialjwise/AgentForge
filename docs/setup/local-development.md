@@ -102,7 +102,7 @@ The settings of both realms come from `infrastructure/identity/customer-realm.js
 |---|---|
 | `pnpm identity:provision` | Applies the files if they changed. Accounts and sessions stay |
 | `pnpm identity:check` | Lists every setting in Keycloak that differs from the files |
-| `pnpm identity:verify-restart` | Restarts Keycloak, then replaces its container, and checks that settings, pages and sign-ins are the same. Keycloak is away for some seconds both times |
+| `pnpm identity:verify-restart` | Restarts Keycloak, then replaces its container, and checks that settings, pages and sign-ins are the same. Then it lets a start fail and checks that the next one works. Keycloak is away for some seconds, and the inbox is empty afterwards |
 | `pnpm identity:provision --force` | Applies the files even if they did not change, which undoes changes made in the console |
 | `pnpm identity:start`, `identity:stop`, `identity:restart`, `identity:status` | Control Keycloak, its database and the mail catcher alone |
 
@@ -163,7 +163,7 @@ Both use the same Keycloak, with the sign-in pages of the checkout that started 
 | What you see | What to do |
 |---|---|
 | `Docker is not running` | Start Docker and run the command again. |
-| `port is already allocated` | Another program or checkout uses the port. Stop it, or change the port in `.env`. |
+| `port is already allocated` or `address already in use` | Another program or checkout uses the port. Stop it, or choose another port: in `.env` for PostgreSQL, NATS and the API, and [in the shell](environment-variables.md#local-services) for Keycloak and the inbox. |
 | `Invalid configuration for …` | Run `pnpm setup:dev` if the value is missing. Otherwise look the name up in [Environment variables](environment-variables.md). |
 | `PostgreSQL refuses PG_OWNER_PASSWORD` | The database was created with other passwords, usually by another checkout or an older `.env`. Use that `.env`, or start over as described above. |
 | The password is right, but the sign-in page says it isn't | Keycloak locks an account for a minute after five wrong passwords, or after two wrong codes in quick succession. It does not say so, because that would help an attacker. Wait a minute. |

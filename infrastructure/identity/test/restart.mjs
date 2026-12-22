@@ -1,9 +1,12 @@
 // Replaces Keycloak's process and then its container. Nobody may notice afterwards: the settings and
-// the pages are the same, and whoever was signed in still is. Keycloak is away for some seconds both
-// times, so this is not one of the journeys. Run it with `pnpm identity:verify-restart`.
+// the pages are the same, and whoever was signed in still is. Then a start that fails. Keycloak and
+// the mail catcher are away for some seconds, and the inbox is empty afterwards, so this is not one
+// of the journeys. Run it with `pnpm identity:verify-restart`.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { after, test } from "node:test";
-import { base, compose } from "../cli.mjs";
+import { fileURLToPath } from "node:url";
+import { base, compose, mail } from "../cli.mjs";
 import { start } from "../pages.mjs";
 import { reachable, realms, snapshot } from "../provision.mjs";
 import { account, customer, kc, remove, signIn, staff } from "./people.mjs";
@@ -52,4 +55,25 @@ test("Keycloak comes back as it was", async (t) => {
       assert.equal(browser.left?.searchParams.get("error"), null);
       assert.ok(browser.left?.searchParams.get("code"));
     });
+});
+
+test("the start after one that failed puts everything right", async () => {
+  const start = () =>
+    spawnSync(process.execPath, [fileURLToPath(new URL("../cli.mjs", import.meta.url)), "start"], {
+      stdio: "ignore",
+    }).status;
+  assert.equal(compose(["stop", "mailpit"], { stdio: "ignore" }).status, 0);
+  // Another container holds the ports. An ordinary program on them would do less harm.
+  const other = compose(["run", "-d", "--rm", "--no-deps", "--service-ports", "mailpit"], {
+    stdio: "pipe",
+    encoding: "utf8",
+  });
+  assert.equal(other.status, 0, other.stderr);
+  try {
+    assert.equal(start(), 1, "The ports were taken");
+  } finally {
+    spawnSync("docker", ["stop", other.stdout.trim()]);
+  }
+  assert.equal(start(), 0);
+  assert.equal((await fetch(mail)).status, 200);
 });

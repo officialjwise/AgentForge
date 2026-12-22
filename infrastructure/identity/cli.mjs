@@ -17,7 +17,7 @@ import {
 const env = process.env;
 const port = env.KC_PORT ?? "58080";
 export const base = "http://localhost:" + port;
-const mail = "http://localhost:" + (env.MAIL_UI_PORT ?? "58025");
+export const mail = "http://localhost:" + (env.MAIL_UI_PORT ?? "58025");
 const file = fileURLToPath(new URL("../docker/compose.identity.yaml", import.meta.url));
 const project = env.AF_IDENTITY_PROJECT ?? "agentforge-identity";
 export const variables = {
@@ -56,7 +56,7 @@ export function compose(args, options = {}) {
 }
 function must(result, what) {
   if (result.error?.code === "ENOENT") throw Error("Docker is not installed or not on PATH");
-  if (result.status !== 0) throw Error(what + " failed. Is Docker Desktop running?");
+  if (result.status !== 0) throw Error(what + " failed. Docker gives the reason above.");
 }
 export function admin() {
   const s = secrets();
@@ -151,7 +151,16 @@ async function check() {
 const commands = {
   async start(args) {
     secrets();
-    must(compose(["up", "-d", "--wait", "--wait-timeout", "240"]), "Starting the identity stack");
+    const up = (...options) =>
+      must(
+        compose([...options, "up", "-d", "--wait", "--wait-timeout", "240"]),
+        "Starting the identity stack",
+      );
+    up();
+    // A container whose last start failed, for example because its port was taken, now runs without
+    // the network that publishes its ports, and Docker calls it healthy all the same. Compose
+    // notices that on running containers only, so it has to look a second time.
+    up("--progress", "quiet");
     await provision(args.includes("--force"));
     info();
   },
