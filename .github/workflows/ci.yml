@@ -604,6 +604,7 @@ jobs:
           pnpm --filter @agentforge/api-gateway test
       - name: Disposable PostgreSQL and JetStream
         run: |
+          node --test infrastructure/docker/nats-config.test.mjs
           node infrastructure/docker/env.mjs
           docker compose --env-file .env -f infrastructure/docker/compose.dev.yaml up -d --wait --wait-timeout 90
       - name: Migrate from empty and test delivery

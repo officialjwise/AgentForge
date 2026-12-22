@@ -185,3 +185,11 @@ Added after the sections above, which stay as recorded. The [isolated run](isola
 | ADR-0027, ADR-0028 and ADR-0029 | Accepted by Daniel on 2026-12-22, within their documented Phase 3A scope |
 
 **Still open:** hosted CI on the exact head of PR #18, whose result is recorded on the pull request, and Daniel's merge decision. Real authentication and membership authorization are Phase 3B. The benchmarks (3A-N01, N03, N06 and N08) were not repeated at `fffa330`.
+
+## NATS start-up failure on main after the merge, 2026-12-22
+
+Added after the sections above, which stay as recorded. PR #18 was merged as `67609955c632baef103cefe683ab5ddd0d2d9ea8`. In run 51058319755 (`push`) on that commit, the control-plane job failed: the NATS container exited with code 1 at start-up, before any migration or test ran.
+
+**Cause.** `infrastructure/docker/env.mjs` generates hexadecimal credentials, and `nats.conf` reads them as variables. NATS parses the text of a variable as configuration. A value that starts like `12e4` lexes as a number with a size suffix, the rest is a syntax error, and the server exits. The parser of the pinned version (v2.12.15, compiled from its source) refused our `nats.conf` for 19,399 of 100,000 generated sets of three credentials. It refused none of the same sets in quotes. The earlier local and hosted runs had drawn credentials without this shape.
+
+**Fix.** Compose passes the three credentials in quotes. [nats-config.test.mjs](../../../infrastructure/docker/nats-config.test.mjs) loads fixed credentials of the failing shapes in the pinned server, and checks that the server still refuses the same value without quotes. It runs in the control-plane job before the services start. Existing `.env` files keep working; the next `docker compose up` recreates the NATS container and keeps its volume.
