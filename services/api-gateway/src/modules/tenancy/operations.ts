@@ -542,7 +542,12 @@ export const createProject = {
   body: named("CreateProject", body(projectFields, ["description", "visibility"])),
   response: projectView,
   idempotent: true,
-  errors: ["resource.conflict", "quota.exceeded"],
+  errors: [
+    "resource.conflict",
+    "quota.exceeded",
+    "entitlement.required",
+    "entitlement.limit_reached",
+  ],
 } as const satisfies Operation;
 export const getProject = {
   id: "getProject",

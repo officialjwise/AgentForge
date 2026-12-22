@@ -6,13 +6,19 @@ import type { Operation } from "../../src/api/operation";
 import { operations } from "../../src/app.module";
 import { matrix, roleNames } from "../../src/authz/engine";
 import { authority, consequential } from "../authority";
-import { setup } from "./setup";
+import { issuer } from "../issuer";
+import { parties, setup } from "./setup";
 import { send, world } from "./world";
 const inside = (operations as readonly Operation[]).filter((op) => op.action);
 
 test("roles over HTTP", async (t) => {
-  const f = await setup();
-  t.after(f.close);
+  // Service identities get their credentials from a provider.
+  const idp = await issuer(parties);
+  const f = await setup({ issuer: idp, named: true });
+  t.after(async () => {
+    await f.close();
+    await idp.close();
+  });
   let cases = 0;
   await t.test("every operation lets in exactly the roles that may do it", async () => {
     for (const op of inside)

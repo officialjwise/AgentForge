@@ -10,11 +10,7 @@ import { external, internal, uuid } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
 import { account, issuer } from "../issuer";
 import { Browser } from "./browser";
-import { cfg, id, setup, type Setup } from "./setup";
-const parties = {
-  web: { id: id.webClient, key: id.clientKey },
-  api: { id: id.audience, key: id.apiKey },
-};
+import { cfg, id, parties, setup, type Setup } from "./setup";
 const LOGIN = "/api/v1/auth/login",
   CALLBACK = "/api/v1/auth/callback",
   SESSION = "/api/v1/auth/session",

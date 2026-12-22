@@ -1,6 +1,6 @@
 // One organization with something behind every path parameter, so that a test can address every
 // operation. A new parameter without an entry here stops the tests that use it.
-import { randomBytes, randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import Ajv from "ajv/dist/2020";
 import formats from "ajv-formats";
 import type { Operation } from "../../src/api/operation";
@@ -18,7 +18,8 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
     team = uuid(),
     project = uuid(),
     environment = uuid(),
-    invitation = uuid();
+    invitation = uuid(),
+    service = uuid();
   await scoped(f.db, cfg, { tenant: place.tenant }, async (tx) => {
     const add = (table: string, row: Record<string, unknown>) => {
       const all = { tenant_id: place.tenant, ...row };
@@ -69,6 +70,18 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
       sent_at: new Date(Date.now() - 120000),
       created_by: owner.id,
     });
+    await add("service_identities", {
+      id: service,
+      organization_id,
+      name: "Builder " + service,
+      kind: "automation",
+      status: "active",
+      idp_client_id: "client-" + service,
+      registration: randomBytes(40),
+      secret_issued_at: new Date(),
+      allowed_actions: ["project.read"],
+      created_by: owner.id,
+    });
   });
   // The owner's browser, so that others can try to reach it.
   await scoped(f.db, cfg, { actor: owner.id }, (tx) =>
@@ -87,12 +100,16 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
     project_id: external("prj", project),
     environment_id: external("env", environment),
     invitation_id: external("inv", invitation),
+    service_identity_id: external("svc", service),
   };
   return { ...place, owner, member, ids };
 }
 const ajv = formats(new Ajv({ strictTypes: false }));
 const prefixOf = (pattern: unknown) => /^\^([a-z]+)_\[0-7\]/.exec(String(pattern))?.[1] as Prefix;
 export const unknownId = (schema: Schema) => external(prefixOf(schema.pattern));
+const point = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({
+  format: "jwk",
+});
 // A value that satisfies a schema. Only the shapes this API uses are covered; anything else fails.
 export function sample(schema: Schema, name = ""): unknown {
   const s = schema as {
@@ -107,6 +124,7 @@ export function sample(schema: Schema, name = ""): unknown {
     pattern?: string;
   };
   if (s.enum) return s.enum.at(-1);
+  if (name === "public_key") return { ...point };
   if (s.anyOf) return sample(s.anyOf[0]!, name);
   if (s.properties)
     return Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, sample(v, k)]));

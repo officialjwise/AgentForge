@@ -16,6 +16,7 @@ const key = (value: string) =>
 const parties = {
   web: { id: "forge-web", key: key(fixture.OIDC_CLIENT_KEY) },
   api: { id: "forge-api", key: key(fixture.OIDC_API_KEY) },
+  registrar: { id: "forge-client-registrar", key: key(fixture.OIDC_REGISTRAR_KEY) },
 };
 const code = (expected: string) => (e: unknown) => {
   assert.equal((e as Problem).code, expected);

@@ -46,9 +46,23 @@ interface Signer {
   readonly key: CryptoKey;
   readonly jwk: JWK;
 }
+interface Party {
+  readonly id: string;
+  readonly key: KeyObject;
+}
 export interface Parties {
-  readonly web: { readonly id: string; readonly key: KeyObject };
-  readonly api: { readonly id: string; readonly key: KeyObject };
+  readonly web: Party;
+  readonly api: Party;
+  // May register clients for programs, and nothing else.
+  readonly registrar: Party;
+}
+// A client that was registered for a program. It proves itself with a secret or with its own key.
+interface Program {
+  readonly id: string;
+  readonly name: string;
+  readonly secret?: string;
+  readonly key?: KeyObject;
+  readonly ticket: string;
 }
 export type Issuer = Awaited<ReturnType<typeof issuer>>;
 export const account = (extra: Partial<Account> = {}): Account => ({
@@ -58,13 +72,20 @@ export const account = (extra: Partial<Account> = {}): Account => ({
   name: "Ama Mensah",
   ...extra,
 });
-export async function issuer({ web, api }: Parties, clock = new Clock()) {
+export async function issuer({ web, api, registrar }: Parties, clock = new Clock()) {
   const codes = new Map<string, Code>(),
     refreshes = new Map<string, Refresh>(),
-    sessions = new Map<string, Session>();
-  const count = { keys: 0, token: 0, introspection: 0, logout: 0 };
+    sessions = new Map<string, Session>(),
+    programs = new Map<string, Program>();
+  const count = { keys: 0, token: 0, introspection: 0, logout: 0, registered: 0 };
   // What the next answers look like.
-  const state = { down: false, slow: 0, mixed: undefined as Session | undefined };
+  const state = {
+    down: false,
+    slow: 0,
+    mixed: undefined as Session | undefined,
+    // Runs after a client was registered and before the answer that says so.
+    registered: undefined as (() => Promise<void>) | undefined,
+  };
   async function signer(alg: string): Promise<Signer> {
     const { privateKey, publicKey } = await generateKeyPair(alg, { extractable: true });
     const kid = randomUUID();
@@ -90,6 +111,7 @@ export async function issuer({ web, api }: Parties, clock = new Clock()) {
   const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
   const url = origin + path;
   const endpoint = (name: string) => url + "/protocol/openid-connect/" + name;
+  const registrations = "/clients-registrations/openid-connect";
 
   async function answer(at: string, req: IncomingMessage): Promise<[number, object?]> {
     if (at === "/.well-known/openid-configuration")
@@ -101,12 +123,13 @@ export async function issuer({ web, api }: Parties, clock = new Clock()) {
           token_endpoint: endpoint("token"),
           introspection_endpoint: endpoint("token/introspect"),
           end_session_endpoint: endpoint("logout"),
+          registration_endpoint: url + registrations,
           jwks_uri: endpoint("certs"),
           response_types_supported: ["code"],
           subject_types_supported: ["public"],
           id_token_signing_alg_values_supported: ["ES256", "RS256"],
           code_challenge_methods_supported: ["S256"],
-          token_endpoint_auth_methods_supported: ["private_key_jwt"],
+          token_endpoint_auth_methods_supported: ["private_key_jwt", "client_secret_basic"],
           authorization_response_iss_parameter_supported: true,
         },
       ];
@@ -114,13 +137,18 @@ export async function issuer({ web, api }: Parties, clock = new Clock()) {
       count.keys++;
       return [200, { keys: published }];
     }
-    const form = await read(req);
-    const caller = await client(form);
+    if (at.startsWith(registrations)) return registration(at.slice(registrations.length + 1), req);
+    const form = new URLSearchParams(await read(req));
+    const caller = await client(form, req.headers.authorization);
     if (!caller) return [401, { error: "invalid_client" }];
     if (at === "/protocol/openid-connect/token/introspect") {
       count.introspection++;
       return [200, { active: caller === api.id && (await live(form.get("token") ?? "")) }];
     }
+    if (at === "/protocol/openid-connect/token" && form.get("grant_type") === "client_credentials")
+      return caller === registrar.id || programs.has(caller)
+        ? [200, { access_token: await program(caller), expires_in: 300, token_type: "Bearer" }]
+        : [401, { error: "unauthorized_client" }];
     if (caller !== web.id) return [401, { error: "unauthorized_client" }];
     if (at === "/protocol/openid-connect/logout") {
       count.logout++;
@@ -158,16 +186,65 @@ export async function issuer({ web, api }: Parties, clock = new Clock()) {
     held.state = "used";
     return [200, await grant(held.session, caller)];
   }
+  // OpenID Connect dynamic registration, and removing a client with the token it came with.
+  async function registration(id: string, req: IncomingMessage): Promise<[number, object?]> {
+    const token = req.headers.authorization?.replace(/^Bearer /, "") ?? "";
+    if (req.method === "DELETE") {
+      if (programs.get(id)?.ticket !== token) return [401, { error: "invalid_token" }];
+      programs.delete(id);
+      revoked.add(id);
+      return [204];
+    }
+    const claims = await verified(token);
+    if (req.method !== "POST" || claims?.azp !== registrar.id)
+      return [401, { error: "invalid_token" }];
+    const asked = JSON.parse(await read(req)) as {
+      client_name: string;
+      grant_types: string[];
+      token_endpoint_auth_method: string;
+      jwks?: { keys: JWK[] };
+    };
+    if (asked.grant_types.join() !== "client_credentials") return [400, { error: "invalid" }];
+    const jwk = asked.jwks?.keys[0];
+    const made: Program = {
+      id: randomUUID(),
+      name: asked.client_name,
+      ticket: randomUUID(),
+      ...(asked.token_endpoint_auth_method === "private_key_jwt"
+        ? { key: createPublicKey({ key: { ...jwk }, format: "jwk" }) }
+        : { secret: randomUUID() }),
+    };
+    programs.set(made.id, made);
+    count.registered++;
+    await state.registered?.();
+    return [
+      201,
+      {
+        client_id: made.id,
+        ...(made.secret ? { client_secret: made.secret } : {}),
+        registration_client_uri: url + registrations + "/" + made.id,
+        registration_access_token: made.ticket,
+      },
+    ];
+  }
   async function read(req: IncomingMessage) {
     let body = "";
     for await (const part of req) body += String(part);
-    return new URLSearchParams(body);
+    return body;
   }
-  // private_key_jwt with the issuer as its audience, which is what the realm asks for.
-  async function client(form: URLSearchParams) {
-    for (const { id, key } of [web, api])
+  // private_key_jwt with the issuer as its audience, which is what the realm asks for, or the
+  // secret of a program.
+  async function client(form: URLSearchParams, authorization?: string) {
+    const basic = /^Basic (.+)$/.exec(authorization ?? "")?.[1];
+    if (basic) {
+      const [id = "", secret] = Buffer.from(basic, "base64").toString().split(":");
+      return secret && programs.get(id)?.secret === secret ? id : undefined;
+    }
+    const keys = [web, api, registrar].map(({ id, key }) => ({ id, key: createPublicKey(key) }));
+    for (const { id, key } of programs.values()) if (key) keys.push({ id, key });
+    for (const { id, key } of keys)
       try {
-        await jwtVerify(form.get("client_assertion") ?? "", createPublicKey(key), {
+        await jwtVerify(form.get("client_assertion") ?? "", key, {
           issuer: id,
           subject: id,
           audience: url,
@@ -179,16 +256,19 @@ export async function issuer({ web, api }: Parties, clock = new Clock()) {
       }
     return undefined;
   }
-  async function live(token: string) {
+  async function verified(token: string) {
     try {
-      const { payload } = await jwtVerify(token, await currentKey(token), {
-        currentDate: new Date(clock.now()),
-      });
-      if (payload.sid === undefined) return !revoked.has(String(payload.azp));
-      return sessions.get(String(payload.sid))?.over === false;
+      const at = { currentDate: new Date(clock.now()) };
+      return (await jwtVerify(token, await currentKey(token), at)).payload;
     } catch {
-      return false;
+      return undefined;
     }
+  }
+  async function live(token: string) {
+    const claims = await verified(token);
+    if (!claims) return false;
+    if (claims.sid === undefined) return !revoked.has(String(claims.azp));
+    return sessions.get(String(claims.sid))?.over === false;
   }
   const revoked = new Set<string>();
   const keys = new Map<string, CryptoKey>();
@@ -344,6 +424,7 @@ export async function issuer({ web, api }: Parties, clock = new Clock()) {
     session,
     access,
     program,
+    programs,
     revoked,
     grant,
     visit,

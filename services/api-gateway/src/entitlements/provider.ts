@@ -52,6 +52,33 @@ export class ManualDevProvider implements EntitlementProvider {
     return rows[0]!;
   }
 }
+// What an organization uses now. The usage page and the checks below count the same things.
+export async function used(tx: PoolClient, organization: string) {
+  const { rows } = await tx.query<Record<Feature, number>>(
+    `SELECT (SELECT count(*)::int FROM control.projects WHERE organization_id=$1
+  AND status='active') AS projects,
+ (SELECT count(*)::int FROM control.service_identities WHERE organization_id=$1
+  AND status='active') AS service_identities`,
+    [organization],
+  );
+  return rows[0]!;
+}
+export const features = ["projects", "service_identities"] as const;
+export type Feature = (typeof features)[number];
+// Whether the plan includes something, and one more of it. A plan without a number sets no limit;
+// the technical bounds of the API apply in any case. Call it under the lock on the organization.
+export async function requireFeature(
+  tx: PoolClient,
+  provider: EntitlementProvider,
+  at: { readonly tenant: string; readonly organization: string },
+  feature: Feature,
+) {
+  const plan = await provider.get(tx, at.tenant);
+  if (!plan?.features.includes(feature)) throw new Problem("entitlement.required");
+  const limit = plan.quotas[feature];
+  if (limit !== undefined && (await used(tx, at.organization))[feature] >= limit)
+    throw new Problem("entitlement.limit_reached");
+}
 export async function seats(tx: PoolClient, organization: string) {
   const { rows } = await tx.query<{ members: number; invited: number }>(
     `SELECT (SELECT count(*)::int FROM control.role_grants WHERE scope_type='organization' AND scope_id=$1

@@ -21,6 +21,7 @@ import { healthOperations } from "./health/operations";
 import { assemble } from "./identity/assemble";
 import { customerServices, IdentityAuthenticator } from "./identity/authenticator";
 import { customers } from "./identity/realm";
+import { Registrar } from "./identity/registrar";
 import { Mailer } from "./mail/queue";
 import { Broker } from "./messaging/nats";
 import { Accounts } from "./modules/identity/accounts";
@@ -29,6 +30,9 @@ import { Me } from "./modules/identity/me.service";
 import { identityOperations } from "./modules/identity/operations";
 import { SignInController } from "./modules/identity/signin.controller";
 import { SignIn } from "./modules/identity/signin.service";
+import { serviceIdentityOperations } from "./modules/service-identity/operations";
+import { ServiceIdentitiesController } from "./modules/service-identity/service-identities.controller";
+import { ServiceIdentities } from "./modules/service-identity/service-identities.service";
 import { InvitationsController } from "./modules/tenancy/invitations.controller";
 import { Invitations } from "./modules/tenancy/invitations.service";
 import { MembersController } from "./modules/tenancy/members.controller";
@@ -44,7 +48,12 @@ import { TenantsController } from "./modules/tenancy/tenants.controller";
 import { Tenants } from "./modules/tenancy/tenants.service";
 // Everything the customer API can do. The contract, the client library, the Postman collection and
 // the isolation tests are all derived from this list.
-export const operations = check([...healthOperations, ...identityOperations, ...tenancyOperations]);
+export const operations = check([
+  ...healthOperations,
+  ...identityOperations,
+  ...tenancyOperations,
+  ...serviceIdentityOperations,
+]);
 @Module({})
 class AppModule {}
 export interface Options {
@@ -144,6 +153,7 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
         TeamsController,
         InvitationsController,
         ProjectsController,
+        ServiceIdentitiesController,
       ],
       providers: [
         provide(Readiness, checks),
@@ -154,7 +164,17 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
         provide(Members, new Members(access, mail)),
         provide(Teams, new Teams(access, mail)),
         provide(Invitations, new Invitations(access, mail, entitlements, vault, id.webOrigin)),
-        provide(Projects, new Projects(access, mail)),
+        provide(Projects, new Projects(access, mail, entitlements)),
+        provide(
+          ServiceIdentities,
+          new ServiceIdentities(
+            access,
+            entitlements,
+            new Registrar(id, provider),
+            vault,
+            id.issuer,
+          ),
+        ),
       ],
     },
     adapter,

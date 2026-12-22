@@ -6,6 +6,7 @@ import type { Access, Loader, Project, Scope } from "../../authz/access";
 import { matrix, oversight, roleNames, type ProjectRole as Role } from "../../authz/engine";
 import { assign, held, revoke } from "../../authz/grants";
 import { limits } from "../../config/config";
+import { requireFeature, type EntitlementProvider } from "../../entitlements/provider";
 import type { Mailer } from "../../mail/queue";
 import type {
   archiveProject,
@@ -73,6 +74,7 @@ export class Projects {
   constructor(
     private readonly access: Access,
     private readonly mail: Mailer,
+    private readonly entitlements: EntitlementProvider,
   ) {}
   list(call: Call<typeof listProjects>) {
     const { q, status } = call.query;
@@ -107,6 +109,8 @@ export class Projects {
     return this.access.run(call, async (s) => {
       const id = uuid(),
         { name, slug, description = "", visibility = "organization" } = call.body;
+      const at = { tenant: s.tenant, organization: s.organization.id };
+      await requireFeature(s.tx, this.entitlements, at, "projects");
       const { rows } = await s.tx.query<Project>(
         `INSERT INTO control.projects (id,tenant_id,organization_id,slug,name,description,visibility,created_by)
  SELECT $1,$2,$3,$4,$5,$6,$7,$8

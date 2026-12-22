@@ -7,7 +7,8 @@ import type { Operation } from "../../src/api/operation";
 import { operations } from "../../src/app.module";
 import { scoped } from "../../src/db/transaction";
 import { service } from "../fixtures";
-import { cfg, setup, type Answer, type Person, type Setup } from "./setup";
+import { issuer } from "../issuer";
+import { cfg, parties, setup, type Answer, type Person, type Setup } from "./setup";
 import { bodyOf, send, unknownId, world, type World } from "./world";
 const all: readonly Operation[] = operations;
 const inside = all.filter((op) => op.path.includes("{org_id}"));
@@ -52,8 +53,13 @@ async function rows(f: Setup, w: World) {
 }
 
 test("tenant isolation", async (t) => {
-  const f = await setup();
-  t.after(f.close);
+  // Service identities get their credentials from a provider.
+  const idp = await issuer(parties);
+  const f = await setup({ issuer: idp, named: true });
+  t.after(async () => {
+    await f.close();
+    await idp.close();
+  });
   const theirs = await world(f),
     mine = await world(f);
   const before = await rows(f, theirs);

@@ -250,6 +250,12 @@ test("permission matrix", async (t) => {
             );
           }
   });
+  await t.test("whoever may create a program may do everything a program can be allowed", () => {
+    const { allow } = matrix.actions["service_identity.manage"]!;
+    for (const role of allow)
+      for (const action of matrix.service_actions)
+        assert.ok(authority[role]!.has(action), role + " " + action);
+  });
   await t.test("losing a role never permits more, whatever the circumstances", () => {
     const optional = <T>(value: fc.Arbitrary<T>) => fc.option(value, { nil: undefined });
     const role = fc.constantFrom(...roles);

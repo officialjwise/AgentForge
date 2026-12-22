@@ -25,6 +25,12 @@ export const cfg = configuration(process.env),
   owner = configuration(process.env, "owner"),
   id = identity(process.env);
 const vault = new Vault(cfg.mailSecrets);
+// The gateway's own clients, as the provider inside the test process has to know them.
+export const parties = {
+  web: { id: id.webClient, key: id.clientKey },
+  api: { id: id.audience, key: id.apiKey },
+  registrar: { id: id.registrarClient, key: id.registrarKey },
+};
 export const sink = (write: (line: string) => void) =>
   logger(
     new Writable({
@@ -91,6 +97,8 @@ interface Options {
   // clock alone, at the local Keycloak. Without either, tests name their callers.
   readonly issuer?: Issuer;
   readonly clock?: Clock;
+  // Callers are named even though there is a provider, which then only serves the gateway itself.
+  readonly named?: boolean;
 }
 export async function setup(options: Options = {}) {
   const { issuer, clock = issuer?.clock } = options;
@@ -112,7 +120,8 @@ export async function setup(options: Options = {}) {
     },
     issuer ? { ...id, issuer: issuer.url, provisioner: "svc-provisioner" } : id,
     {
-      ...(clock ? { now: clock.now } : { auth: authenticator(process.env, known) }),
+      ...(clock ? { now: clock.now } : {}),
+      ...(clock && !options.named ? {} : { auth: authenticator(process.env, known) }),
       log,
       inspect,
     },
@@ -204,7 +213,13 @@ export async function setup(options: Options = {}) {
   // An organization in a state that the API alone cannot produce, such as a suspended one.
   async function seeded(
     by: Person,
-    { seats = null as number | null, status = "active", tenantStatus = "active" } = {},
+    {
+      seats = null as number | null,
+      status = "active",
+      tenantStatus = "active",
+      features = ["projects", "service_identities", "cases"],
+      quotas = {} as Record<string, number>,
+    } = {},
   ) {
     const tenant = uuid(),
       org = uuid(),
@@ -219,9 +234,10 @@ export async function setup(options: Options = {}) {
         [org, tenant, slug, status],
       );
       await tx.query(
-        `INSERT INTO control.tenant_entitlements (tenant_id,plan_code,seat_limit,source,updated_by)
- VALUES ($1,'dev_fixture',$2,'manual_dev','fixture')`,
-        [tenant, seats],
+        `INSERT INTO control.tenant_entitlements
+ (tenant_id,plan_code,seat_limit,features,quotas,source,updated_by)
+ VALUES ($1,'dev_fixture',$2,$3,$4,'manual_dev','fixture')`,
+        [tenant, seats, JSON.stringify(features), quotas],
       );
     });
     const made = {

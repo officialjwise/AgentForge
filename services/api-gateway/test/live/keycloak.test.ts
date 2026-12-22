@@ -12,6 +12,7 @@ import { scoped } from "../../src/db/transaction";
 import { Browser } from "../integration/browser";
 import { cfg, id, setup, type Setup } from "../integration/setup";
 import { Clock } from "../issuer";
+import { pair, token } from "../program";
 const tool = (name: string) =>
   import(pathToFileURL(resolve("../../infrastructure/identity/test", name)).href) as Promise<any>;
 const LOGIN = "/api/v1/auth/login",
@@ -167,6 +168,46 @@ test("the gateway with Keycloak", async (t) => {
     clock.pass(31);
     const a = await b.ask("GET", SESSION);
     assert.deepEqual([a.status, a.code], [401, "auth.session_revoked"]);
+  });
+  await t.test("a program with a secret, then with its own key, then stopped", async () => {
+    const { b } = await signIn(await people.account("programs", { app: true }));
+    const org = await b.ask("POST", "/api/v1/orgs", {
+      body: { name: "Northwind Labs", slug: "org-" + randomUUID() },
+    });
+    assert.equal(org.status, 201, JSON.stringify(org.json));
+    const url = "/api/v1/orgs/" + org.json.id,
+      services = url + "/service-identities";
+    const read = async (client: string, credential: Parameters<typeof token>[2]) => {
+      const value = await token(id.issuer, client, credential);
+      if (!value) return "no token";
+      return (await f.ask(value, "GET", url)).status;
+    };
+    const made = await b.ask("POST", services, {
+      body: {
+        name: "Release bot",
+        kind: "automation",
+        allowed_actions: ["organization.read"],
+      },
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    assert.equal(await read(made.json.client_id, made.json.client_secret), 200);
+    const value = (await token(id.issuer, made.json.client_id, made.json.client_secret))!;
+    const at = services + "/" + made.json.id;
+    const { jwk, privateKey } = pair();
+    const next = await b.ask("POST", at + "/rotate", { body: { public_key: jwk } });
+    assert.equal(next.status, 200, JSON.stringify(next.json));
+    assert.equal(next.json.client_secret, null);
+    // The former credential is gone at the provider, and a token from a moment ago opens nothing.
+    assert.equal(await read(made.json.client_id, made.json.client_secret), "no token");
+    assert.equal((await f.ask(value, "GET", url)).code, "auth.unauthenticated");
+    assert.equal(await read(next.json.client_id, privateKey), 200);
+    assert.equal(await read(next.json.client_id, pair().privateKey), "no token");
+    assert.equal((await b.ask("POST", at + "/disable")).status, 200);
+    assert.equal(await read(next.json.client_id, privateKey), "no token");
+    const left = await people.kc.get(
+      `/${people.customer.realm}/clients?clientId=${next.json.client_id}`,
+    );
+    assert.deepEqual(left, []);
   });
   await t.test("the command line, approved in the browser", async () => {
     const who = await people.account("cli");

@@ -62,6 +62,7 @@ interface GrantRow {
 }
 export type Loader = (s: Scope) => Promise<Partial<Facts> | undefined>;
 type Outcome<T> = { readonly reply: Reply<T> } | { readonly problem: Problem };
+type Hook = () => void | Promise<void>;
 const seconds = (d: Date) => d.getTime() / 1000;
 const plain = (g: GrantRow): Grant => ({
   role: g.role,
@@ -87,7 +88,10 @@ export const replayScope = (tenant: string, call: Pick<Call, "principal" | "op">
   JSON.stringify([tenant, call.principal.type, call.principal.id, call.op.id]);
 // Work inside one organization, after the caller was allowed to do it.
 export class Scope {
-  readonly after: (() => void | Promise<void>)[] = [];
+  // Runs once the work is committed.
+  readonly after: Hook[] = [];
+  // Takes back what was done outside the database, if the work is not committed. It must not throw.
+  undo: Hook[] = [];
   decision!: Decision;
   readonly decisionId = external("pdc");
   roles: readonly string[] = [];
@@ -151,7 +155,7 @@ export class Scope {
 }
 // Work that concerns only the caller, such as their profile, or that creates an organization.
 export class Own {
-  readonly after: (() => void | Promise<void>)[] = [];
+  readonly after: Hook[] = [];
   constructor(
     readonly tx: PoolClient,
     readonly call: Call,
@@ -224,12 +228,19 @@ export class Access {
   ): Promise<Reply<T>> {
     const request = call as unknown as Call;
     let after: Scope["after"] = [];
+    const undo: Hook[] = [];
+    const takeBack = async () => {
+      for (const f of undo.splice(0)) await f();
+    };
     const outcome = await scoped(this.db, this.cfg, { actor: this.id(call) }, async (tx) => {
+      // A conflict with another transaction starts the work again from nothing.
+      await takeBack();
       const params = request.params as Record<string, string>;
       const found = await this.enter(tx, request, internal("org", params.org_id ?? ""));
       if (!found) return { problem: new Problem("resource.not_found") };
       const { s, facts } = found;
       after = s.after;
+      s.undo = undo;
       const decision = await this.decide(s, facts, params, load);
       if (decision instanceof Problem) return { problem: decision };
       const reply = await this.repeatable(tx, request, s.tenant, async () => {
@@ -241,6 +252,9 @@ export class Access {
         return result;
       });
       return { reply };
+    }).catch(async (e: unknown) => {
+      await takeBack();
+      throw e;
     });
     const result = outcome as Outcome<T>;
     if ("problem" in result) throw result.problem;
@@ -250,7 +264,7 @@ export class Access {
   private id(call: { readonly principal: unknown }) {
     return (call.principal as { id: string }).id;
   }
-  private async finish(after: readonly (() => void | Promise<void>)[], reply: Reply<unknown>) {
+  private async finish(after: readonly Hook[], reply: Reply<unknown>) {
     if (!reply.meta.replayed) for (const f of after) await f();
   }
   // A repeated key returns the first answer. Nothing is done, recorded or announced again.

@@ -26,17 +26,18 @@ export interface Client {
   readonly auth: oidc.ClientAuth;
 }
 const largest = 1024 * 1024;
-// The provider stores the public half under its RFC 7638 name.
-export function clientOf(id: string, key: KeyObject): Client {
-  const { crv, kty, x, y } = createPublicKey(key).export({ format: "jwk" });
-  return {
-    id,
-    auth: oidc.PrivateKeyJwt({
-      key: key.toCryptoKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]),
-      kid: sha256(JSON.stringify({ crv, kty, x, y })).toString("base64url"),
-    }),
-  };
-}
+// The provider stores the public half of a key under its RFC 7638 name.
+export const thumbprint = (key: { crv?: string; kty?: string; x?: string; y?: string }) => {
+  const { crv, kty, x, y } = key;
+  return sha256(JSON.stringify({ crv, kty, x, y })).toString("base64url");
+};
+export const clientOf = (id: string, key: KeyObject): Client => ({
+  id,
+  auth: oidc.PrivateKeyJwt({
+    key: key.toCryptoKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]),
+    kid: thumbprint(createPublicKey(key).export({ format: "jwk" })),
+  }),
+});
 // Reads an answer up to a limit, so a broken or hostile endpoint cannot fill the memory.
 async function bounded(response: Response) {
   const parts: Uint8Array[] = [];
