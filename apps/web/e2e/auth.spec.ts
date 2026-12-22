@@ -156,3 +156,26 @@ test("after signing out, Back to the workspace preview stays signed out (regress
   expect(watch.problems).toEqual([]);
   expect(watch.external).toEqual([]);
 });
+
+test("an invitation link that can't be used looks the same whatever the reason (regression)", async ({ page }) => {
+  // Public redemption answers 404 for unknown, expired, withdrawn and used invitations alike, so the
+  // screen must not tell them apart or name the organization (DEC-1D-160 (4)).
+  await page.addInitScript(() => localStorage.setItem("af-web-preview-sample", "on"));
+  const generic = async (what: string) => {
+    await expect(mainHeading(page), what).toHaveText("This invitation can’t be used");
+    await expect(page.locator("main"), what).not.toContainText(/Northwind|Orbit Freight|You already joined|This invitation expired|was withdrawn/);
+  };
+  await page.goto("/auth/invitation/no-such-link");
+  await generic("unknown link");
+  await page.goto("/auth/invitation/expired-sample");
+  await generic("expired invitation");
+
+  // Used: accept the sample invitation, then come back to its link in the same session.
+  await page.goto("/auth/invitation/orbit-sample");
+  await expect(mainHeading(page)).toHaveText("Join Orbit Freight");
+  await page.getByRole("button", { name: "Accept and join (simulated)" }).click();
+  await expect(page).toHaveURL(/\/orbit$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/auth\/invitation\/orbit-sample$/);
+  await generic("used invitation");
+});
