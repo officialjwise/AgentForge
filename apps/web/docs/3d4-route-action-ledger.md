@@ -89,9 +89,9 @@ connects them.
 
 | Step | Action | Preview function | Fields | Expected server behaviour | States drawn | Test |
 |---|---|---|---|---|---|---|
-| `sign-in` | start sign-in | `store.signIn` (`src/preview/store.tsx`) | e-mail (optional hint), provider choice (GitHub, Google, e-mail), `return` path | methods from `GET /api/v1/auth/providers` (read by the BFF; 502 `dependency.unavailable` → "can't be loaded"); `GET /api/v1/auth/login?return=&login_hint=&idp=` → 302 to the provider; `return` validated as a same-origin relative path | already signed in; return address ignored (unsafe `return`); second step requested; methods follow discovery; discovery unavailable; "Create an account" only when `self_registration` is true | `e2e/auth.spec.ts` (providers, pending, cancel, error, return, discovery), `e2e/interactions.spec.ts` (refused return address), `tests/unit/auth-providers.test.tsx` |
+| `sign-in` | start sign-in | `store.signIn` (`src/preview/store.tsx`) | e-mail (optional hint), provider choice (GitHub, Google, e-mail), `return` path | methods from `GET /api/v1/auth/providers` (read by the BFF; 502 `dependency.unavailable` → "can't be loaded"); `GET /api/v1/auth/login?return=&login_hint=&provider=` (opened as a page, never fetched; `provider` is `google` or `github`) → 302 to the provider; a `return` that is not a same-origin path is 422; failures land on `/auth/sign-in?error=<word>` (item 13) | already signed in; return address ignored (unsafe `return`); second step requested; methods follow discovery; discovery unavailable; "Create an account" only when `self_registration` is true | `e2e/auth.spec.ts` (providers, pending, cancel, error, return, discovery), `e2e/interactions.spec.ts` (refused return address), `tests/unit/auth-providers.test.tsx` |
 | `sign-up` | start registration | none (link) | provider choice | `GET /api/v1/auth/login?prompt=create`; same methods as sign-in, offered only when `self_registration` is true. At the identity provider: name and address first, then the verification mail, and the password only after the link is opened | existing account link; registration closed (`?providers=closed`) | `e2e/auth.spec.ts` (create account → verify → choose), `tests/unit/auth-providers.test.tsx` (open, closed, missing flag, copy order) |
-| `verify-email` | resend verification | none (sample) | none | `POST /api/v1/auth/verification/resend` → 202, rate-limited (`rate_limit.exceeded`) | sent, different account | `e2e/auth.spec.ts` |
+| `verify-email` | resend verification | none (sample) | none | no AgentForge endpoint: the identity provider's own page resends (item 13) | sent, different account | `e2e/auth.spec.ts` |
 | `recover` | start account recovery | none | e-mail | handled at the provider; apps/web links there | recovery started | axe only |
 | `mfa` | second step | none (simulated success, failure) | none in apps/web | at the provider; failure returns to `mfa` with an error | failure, try again, cancel | `e2e/auth.spec.ts` (the second step keeps the destination) |
 | `mfa-recovery` | lost factor | none | none | at the provider | recovery at the provider | axe only |
@@ -100,7 +100,7 @@ connects them.
 | `create-organization` | create | `store.createOrganization` | name, address (slug) | `POST /api/v1/orgs` (Idempotency-Key) → 201; `resource.conflict` (slug taken), `request.validation_failed`, `quota.exceeded` | slug taken, invalid | `e2e/auth.spec.ts` (validation, Back, Cancel), `tests/unit/preview.test.ts` |
 | `access-denied` | none | none | correlation ID | shown for `auth.forbidden` on an organization the user is not in | choose another, go home | axe only |
 | `session-expired` | sign in again | `store.signOut("expired")` | none | shown for `auth.unauthenticated` and `auth.session_revoked`; unsaved changes are lost | none | `e2e/interactions.spec.ts` (expiry returns to the page) |
-| `signed-out` | sign out | `store.signOut` | none | `POST /api/v1/sessions/current/revoke` (CSRF) → 204, then the provider's end-session redirect | still signed in (opened from the preview controls) | `e2e/auth.spec.ts` (regression: Back stays signed out), `tests/unit/preview.test.ts` |
+| `signed-out` | sign out | `store.signOut` | none | `POST /api/v1/sessions/current/revoke` (CSRF) → 200 `{end_session_url}`: null means done, otherwise the browser goes there (item 13) | still signed in (opened from the preview controls) | `e2e/auth.spec.ts` (regression: Back stays signed out), `tests/unit/preview.test.ts` |
 
 ## 4. Organization and account (`/account/<section>`)
 
@@ -108,11 +108,11 @@ connects them.
 |---|---|---|---|---|---|---|---|
 | Organizations | list | store read | name, slug, plan, your role | any signed-in user | `GET /api/v1/me/organizations` (paged) | empty → create | `e2e/interactions.spec.ts` (account menu), axe |
 | Organizations | create | `createOrganization` | name, slug | any | as `create-organization` | slug taken | as `create-organization` |
-| Organizations | leave | `leaveOrganization` | confirmation | non-sole owners | `DELETE /api/v1/orgs/{org}/members/me` → 204; `policy.denied` when the last owner leaves | last owner | none yet |
+| Organizations | leave | `leaveOrganization` | confirmation | non-sole owners | `POST /api/v1/orgs/{org_id}/leave` → 204 (item 7); `policy.denied` when the last owner leaves | last owner | none yet |
 | Organizations, sidebar switcher | switch | `setLastOrg` | none | any | navigation; permissions are reloaded per organization | org gone (`resource.not_found`), suspended (`tenant.suspended`) | `e2e/settings.spec.ts` (organization switching), `e2e/journeys.spec.ts` (4b) |
-| Profile | read, update | `updateProfile` | name, display name, title, time zone | self | `GET /api/v1/me`, `PATCH /api/v1/me` (revision) → 200; e-mail is changed at the provider | validation errors | axe; the update: none yet |
+| Profile | read, update | `updateProfile` | display name, title, time zone; name and e-mail at the provider | self | `GET /api/v1/me`, `PATCH /api/v1/me` with `If-Match` → 200, at least one field (otherwise 422); name through `GET /api/v1/auth/login?action=update_profile` (item 13) | validation errors | axe; the update: none yet |
 | Appearance | update | `writeUserSetting` | `ui.theme`, `ui.density`, `ui.sidebar.collapsed` | self | none: device-only in `af-web-prefs` | none | `tests/unit/prefs.test.ts`, `e2e/interactions.spec.ts` (before paint, persist, system theme) |
-| Sessions | list, revoke one, revoke others | `revokeSession`, `revokeOtherSessions` | device, location (coarse), last active, current | self | `GET /api/v1/me/sessions` (paged), `DELETE /api/v1/me/sessions/{id}` → 204, `POST /api/v1/me/sessions/revoke-others` → 204; step-up required | current session cannot be revoked here (sign out instead) | axe; revoke: none yet |
+| Sessions | list, revoke one, revoke others | `revokeSession`, `revokeOtherSessions` | clients, device (or unknown), second factor, signed in, last active, current; no address or location | self | `GET /api/v1/me/sessions` (paged), `DELETE /api/v1/me/sessions/{session_id}` → 204, 409 `reason: "current_session"` for this one; `POST /api/v1/me/sessions/revoke-others` → 204; both need a sign-in of the last 15 minutes (401 `auth.step_up_required`, `reason: "sign_in_again"`) | current session cannot be revoked here (sign out instead) | axe; revoke: none yet |
 
 ## 5. People (Settings: Members, Teams, Invitations)
 
@@ -140,7 +140,7 @@ integrate with their owning phase and stay preview-only until then.
 | 4 | Recent Activity | read | 3A audit + Phase 10, 11A | audit read (paged) | empty | axe only |
 | 5, 6, 7, 8 | New Task, Conversations, Agents, Task History | `createTask`, `cancelTask`, `retryTask`, `decidePlan`, `postMessage` | Phase 6, 11A | agent runtime | empty, running, failed | `e2e/journeys.spec.ts`, `e2e/interactions.spec.ts` (new task), `tests/unit/preview.test.ts` (create, cancel, plan) |
 | 9, 10, 11 | Code Changes, Reviews, Tests | `decideReview`, `addReviewComment`, `toggleCommentResolved`, `rerunTests` | Phases 5, 5A, 6; 11A | Git, approvals, ForgeTest | empty | `e2e/journeys.spec.ts`, `e2e/interactions.spec.ts` (review note, diff); rerun: none yet |
-| 12 | Environments | read; `setAutoDeploy` (`environments.manage`) | Phases 4, 9; 11A; 3A lists `/v1/projects/{project}/environments` | `GET /api/v1/projects/{project}/environments` (paged) | empty, denied | axe; auto-deploy: none yet |
+| 12 | Environments | read; `setAutoDeploy` (`environments.manage`) | Phases 4, 9; 11A; 3A lists `/v1/projects/{project}/environments` | `GET /api/v1/orgs/{org_id}/projects/{project_id}/environments` (paged) | empty, denied | axe; auto-deploy: none yet |
 | 13 | Findings | `triageFinding` (status, note, assignee; `findings.triage`) | Phase 8, 11A | ForgeShield | empty, denied | `e2e/journeys.spec.ts` (2); triage: none yet |
 | 14, 15, 16 | Investigations, Evidence, Timeline | `addInvestigationNote`, `requestCaseAccess` | 3B evidence API + Phases 2, 8; 11A | `/api/v1/orgs/{org}/cases`, `.../cases/{case}/evidence`, `.../timeline` (case roles; `mfa_fresh_15m` for raw) | denied without case membership, request access, unavailable (`service.unavailable`; 3B's `FORENSIC_STORE_UNAVAILABLE` to be named) | `e2e/journeys.spec.ts` (2: restricted case, uncertain times) |
 | 17, 18, 19 | Deployments, Logs, Monitoring | `simulateRollback` (`deployments.rollback`) | Phases 9, 10; 11A | ForgeDeploy, ForgeObserve | empty, stale, unavailable | `e2e/journeys.spec.ts` (3: no metrics); rollback: none yet |
@@ -171,7 +171,7 @@ revision it was read at. The preview's write codes map to 3A codes:
 | Models (policy) | `models.default.profile`, `models.default.effort`, `models.fallback.enabled` (owner only), `agents.maxConcurrentRuns` | organization | owner, admin | organization | model gateway, Phase 6 |
 | Notifications (rules) | `notifications.approvals.enabled`, `notifications.digest.hourUtc`, `notifications.findings.minSeverity` (also security) | organization | owner, admin (+ security for severity) | organization | notifications, Phase 10 |
 | Security policy | `security.mfa.required`, `security.sso.enforced` (entitlement `sso`), `security.session.maxIdleMinutes` (platform, read-only) | organization, platform | owner; step-up required | organization, platform | identity 3B, 3D-3 |
-| API Access | `api.keys.maxLifetimeDays` (owner, admin), `api.keys.requireExpiry` (owner); keys: list, create (`createApiKey`: name, scopes, expiry), revoke (`revokeApiKey`) with `apikeys.manage` | organization | owner, admin | organization | 3B service identities, 3D-4: `GET/POST /api/v1/orgs/{org}/service-identities`, `DELETE .../{id}`; the secret is shown once, never stored by apps/web; step-up for create |
+| API Access | `api.keys.maxLifetimeDays` (owner, admin), `api.keys.requireExpiry` (owner); keys: list, create (`createApiKey`: name, scopes, expiry), revoke (`revokeApiKey`) with `apikeys.manage` | organization | owner, admin | organization | 3B service identities, 3D-4 (item 14): `GET/POST /api/v1/orgs/{org}/service-identities`, `GET/PATCH .../{id}`, `POST .../{id}/rotate`, `POST .../{id}/disable` (no DELETE; Revoke is disable); the secret is shown once, never stored by apps/web; step-up for create, change and rotate; the two expiry keys have no server side |
 | Members, Teams, Invitations | section 5 | | | | 3B, 3D-4 |
 | Integrations | `setIntegrationState` (`integrations.manage`) | organization | owner, admin | organization | Phases 5, 10; 11A |
 | Usage, Subscription, Invoices, Payment Methods | section 8 | | | | 14C |
@@ -268,6 +268,124 @@ composer drafts (device state). None of them is built into the integrated build
     `entitlement.limit_reached`, not `quota.exceeded`; the duplicate state names which of the two
     reasons applies; the Invitations list shows a failed delivery in words with Resend, and shows
     nothing for null rather than guessing "sent".
+12. **Organization list and archived conflicts** (Session 2, found by its 3B tests; binding once its
+    OpenAPI is committed). An item of `GET /api/v1/me/organizations` is a full `Organization` (`id`,
+    `tenant_id`, `slug`, `name`, `status`, `revision`, `created_at`, `updated_at`, `role`,
+    `permissions`, `policy_version`) plus `joined_at`. `PUT .../projects/{project_id}/members/{user_id}`
+    and `DELETE .../environments/{environment_id}` can answer 409 `resource.conflict` with
+    `reason: "archived"`. **For 3D-4:** the organization switcher and the account Organizations list
+    read `status` and `role` from this item rather than a second request; adding someone to an
+    archived project, or deleting an environment of one, shows "This project is archived" with no
+    retry, distinct from the other conflict reasons.
+13. **Sign-in, session and profile** (Session 2's 3B OpenAPI draft with 56
+    operations; compared once on 2026-12-22, binding when committed to main).
+    - Sign-in opens `GET /api/v1/auth/login` as a page with `return`, `login_hint`, `provider`,
+      `prompt` (`create`, `login`), `acr` (`mfa`) and `action` (`update_profile`,
+      `update_password`, `add_authenticator`, `add_passkey`, `replace_recovery_codes`,
+      `link_google`, `link_github`); afterwards the return address carries
+      `action=<name>&action_status=completed|cancelled|failed`. A failure lands on
+      `/auth/sign-in?error=<word>&return=<path>` with `cancelled`, `expired`, `unavailable`,
+      `account_disabled`, `registration_closed` or `failed`; `return` is absent for `/`.
+    - `GET /api/v1/auth/session`: 401 when signed out, otherwise `user`, `csrf_token`,
+      `signed_in_at`, `second_factor_at`, `expires_at`, `idle_timeout_seconds`. The token goes in
+      `X-CSRF-Token` and changes at every sign-in and second factor: on 403 `auth.csrf_invalid`,
+      read the session again and retry once. 401 `auth.step_up_required` → login with `acr=mfa`,
+      or `prompt=login` when `reason` is `sign_in_again`; 401 `auth.session_revoked` may carry
+      `reason: "account_disabled"`.
+    - Sign-out answers 200 `{end_session_url}`, not 204.
+    - `PATCH /api/v1/me` changes `display_name`, `title`, `time_zone` and `last_organization_id`
+      with `If-Match`; every PATCH needs at least one field, and names with direction-changing marks
+      are 422.
+    - Session items: `id`, `clients`, `device` (nullable), `second_factor`, `signed_in_at`,
+      `last_active_at`, `current`. `clients` are identifiers (`forge-web`, `forge-cli`; the
+      extension and IDE get their own in Phases 11 and 12) and `device` is shown as sent. No
+      address or location. **Done in the preview:** forge-web is left out because the device names
+      the browser, forge-cli reads "Forge CLI", any other identifier "Another AgentForge app", and a
+      null device "Unknown device" (`tests/unit/sessions.test.ts`).
+    - Not coming: `/me/settings` (appearance stays a device setting, as drawn) and a
+      resend-verification endpoint.
+    - Not in this commit yet: service identities, settings, usage and audit (item 14), cases and
+      evidence (to come), subscription, invoices and payment methods (14C).
+    **For 3D-4:** the BFF reads the session and keeps the CSRF token out of storage; the sign-in
+    page maps the six error words to its existing states; Profile sends name changes through
+    `action=update_profile` and shows the returned `action_status`; the sign-out page follows
+    `end_session_url`.
+14. **Service identities, settings, usage and audit** (Session 2's 3B OpenAPI draft, four more
+    groups; facts for 3D-4, nothing changed in the preview).
+    - **Service identities** ("API access"): list, create, read, change, `rotate`, `disable`. No
+      DELETE, because the audit trail names them: Revoke is `disable`, and only a rotation makes one
+      active again. A rotation changes `client_id` as well as the secret; the secret is shown once,
+      and a repeated request answers `client_secret: null`. A caller may send `public_key` (EC
+      P-256 JWK) instead, and then there is never a secret. Create, change and rotate need a recent
+      second factor (401 `auth.step_up_required`); disable does not. Keys have no expiry, so
+      `api.keys.maxLifetimeDays`, `api.keys.requireExpiry` and the per-key expiry on create have no
+      server counterpart.
+    - **Settings:** `GET /api/v1/orgs/{org}/settings` has five keys: `auth.mfa.requirement`,
+      `auth.session.absolute_lifetime`, `auth.session.idle_timeout`, `auth.step_up.max_age` (group
+      security) and `invitation.expiry` (group members, 1 to 7 days). Each item carries `type`,
+      `min`, `max`, `units`, `allowed_values`, `value`, `default_value`, `source` (`default` or
+      `organization`), `override` (`restrict_only`), `can_write`, `revision`, `updated_at` and
+      `updated_by`. `PUT .../settings/{key}` `{value, reason?}` with `If-Match`; null returns to the
+      platform's value; stale 412, wrong value 422 at `/value`, looser than the platform 403
+      `policy.denied` with `reason: "exceeds_restriction"`; `locked` and `scope_not_permitted`
+      cannot happen yet. Security keys: owner and security_admin with a recent second factor;
+      `invitation.expiry`: owner and org_admin. `GET .../{key}/revisions` (the history with
+      reasons) needs `audit.read`, so a plain member gets 403. The preview's other keys (`ui.*`,
+      `tables.*`, `models.*`, `notifications.*`, `agents.*`) have no server side in Phase 3.
+    - **Usage:** `GET /api/v1/orgs/{org}/entitlements` → `plan_code`, `source`, `valid_from`,
+      `valid_until`, `items[{key, kind, reading, used, limit_kind, limit, unit, period}]`. Items
+      today: `seats` (members plus open invitations), `projects`, `service_identities`; cases
+      follow. Agent runs, tokens, compute, retention and spending are not listed because nothing
+      measures them: a missing item is drawn as nothing, never as zero. Near limit is derived by
+      the screen (as `describeEntitlement` does).
+    - **Audit:** `GET /api/v1/orgs/{org}/audit-events`, newest first, filters `outcome`, `action`
+      (a full name or the part before a dot), `actor_id`, `target_id`, `from`, `to`;
+      `GET .../audit-events/verification` checks the hash chain in steps of up to 1000.
+    **Differences from the preview, for 3D-4** (the approved screens stay; only what reaches the
+    server changes): Revoke on API Access calls disable, and a disabled key offers Rotate; the
+    create form loses its expiry field and the two expiry settings are not shown against the real
+    server; rotation shows the new client ID and the secret once, and a null secret says it was
+    already shown; the security policy rows map to the four `auth.*` keys; the invitation expiry
+    control reads its bounds from the item (7 days, where the preview allows up to 30 under a
+    platform limit of 14); settings without a server side stay preview-only and are not shown as
+    working controls in an integrated build; Usage draws only the items the server sends (the
+    preview's agent-run and token rows are sample data); Recent Activity reads the audit events.
+
+15. **Cases, evidence, verification and exports** (Session 2's 3B OpenAPI draft, 25 more operations;
+    facts for 3D-4, nothing changed in the preview).
+    - Paths: `/orgs/{org}/cases`, `/cases/{case}`, `.../members`, `.../scope`, `.../scope/revisions`,
+      `.../evidence`, `.../evidence/{id}`, `.../evidence/{id}/raw`, `.../timeline`, `.../custody`,
+      `.../verifications`, `.../exports`.
+    - Case roles `case_lead`, `case_investigator`, `case_viewer`. `security_admin` sees every case and
+      admits people. Opening a case does not make you a member: an `org_owner` may open one, then gets
+      404 for it and 403 for the list (the approved matrix; Session 2 is asking Daniel about
+      one-person organizations). Privileged roles need a second factor in the session to read cases
+      and the audit trail (401 `auth.step_up_required`); every audit read is itself an entry.
+      `organization.permissions` includes `case.read` when the caller has a role in any case; in a
+      list each case carries its own permissions.
+    - No evidence store is connected: every evidence request answers 503
+      `evidence.store_unavailable`, never an empty list, and pages carry `completeness:
+      "not_reported"`, which is never shown as complete. `scope_confirmed` stays false until the
+      store confirms the newest scope, with the same 503 meanwhile. Source IDs are typed by hand and
+      not checked, so a mistyped source finds nothing; the screen says so. `timeline` and `custody`
+      are provisional.
+    - A closed case answers 409 `reason: "case_closed"` for evidence, scope, title, verification and
+      new export requests; members can still be managed and custody stays readable; reopening needs a
+      recent second factor.
+    - Verifications: `running`, `completed` (verdict `pass`, `fail` or `incomplete`) or `failed`.
+      Exports: `pending_approval`, `approved`, `rejected`, `cancelled`, `expired`, `superseded`;
+      refusals are 409 with `already_decided`, `scope_changed`, `request_expired`, `requester_left`
+      or `case_closed`; only the requester cancels, nobody decides their own request, at most 20
+      wait; `bundle_status` is always `unavailable` for now. Each wrong field is reported once.
+    - Not in 3B: notes, hypotheses, linked findings and access requests (Phase 8, FR-INV).
+    **Differences from the preview, for 3D-4:** the preview gives `owner` and `admin` the
+    investigations and evidence capabilities, while 3B gives an organization owner no case access
+    and lists only cases the caller has a role in (section 2 and the row for destinations 14 to 16);
+    the unavailable state reads `evidence.store_unavailable` (503), not `service.unavailable`, and
+    replaces the preview's "No evidence records" empty state while no store is connected;
+    `addInvestigationNote` and `requestCaseAccess` have no 3B endpoint and stay preview-only until
+    Phase 8; a step-up prompt is needed before cases and the audit trail open for privileged roles;
+    the preview already says nothing can be verified, which stays true.
 
 Prepared in the preview (2026-12-22, Daniel's instruction):
 
