@@ -149,6 +149,7 @@ test.describe("search", () => {
 
   test("⌘ Enter turns the search text into a new task draft", async ({ page }) => {
     await page.goto(`/${ORG}/projects`);
+    await expect(mainHeading(page)).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByRole("combobox", { name: /Search pages, projects, tasks/ }).fill("Add retries to the webhook sender");
     await page.keyboard.press("ControlOrMeta+Enter");
