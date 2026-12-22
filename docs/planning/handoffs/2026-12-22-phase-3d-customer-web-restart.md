@@ -13,6 +13,47 @@
   with the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never rewrite existing
   commits.
 
+## 1A. Publication branch (amendment A5)
+
+- **Authorization:** Daniel authorized amendment A5 for Phase 3D in Session 4 at
+  2026-12-22T00:15:58Z (session transcript timestamp): build a clean `publish/3d-customer-web`,
+  replay each commit individually in order, remove the private home-path references from `b277755`
+  and `ce32d4a`, use the DEC-1D-151 identity for author and committer, verify the outgoing history,
+  and push the branch as a remote backup by explicit refspec. Not authorized: a PR, a merge, a force
+  push, a deployment or additional paid CI. Session 1 raised no objection.
+- **Branch:** `publish/3d-customer-web`, on `origin/main` `ca951cc`, no upstream tracking. The 20
+  commits `c9b0a7a` to `57831ac` replayed one by one in their order, each with its original message,
+  trailer and author date, plus the commit that adds this section. Rebuilt SHAs, in order: `c086588`
+  `50dd065` `0afa045` `439c2b2` `b6b7919` `c0bdb96` `d90c0c9` `ab9fddc` `a457c09` `e26d627` `c949f8a`
+  `a9e4455` `ce1d29c` `0567b17` `c250775` `50717fa` `7091607` `562b7ac` (the validation-pending
+  browser tests) `f5e8494` `89b72ff`. The 16 private coordination commits under `c3edd9b` are not
+  included.
+- **Differences from `feat/3d-customer-web`:** only the removed references, 7 lines in 3 files at the
+  tip. `apps/web/README.md` names `$GALLERY_ROOT` instead of a folder in the home directory;
+  `apps/web/e2e/gallery-lib.ts` requires `GALLERY_ROOT` (no default under the home directory), so the
+  gallery now needs it set; the 3D-1/3D-2 handoff names the worktree relative to the checkout and its
+  gallery line has no path. Every other file of every commit is identical to the original (checked
+  commit by commit). Patch IDs are identical for 15 of the 20; the other five are the two cleaned
+  commits, two whose context lines touch a cleaned line (`e7d108c`, `e6a81b2`), and `57831ac`, whose
+  handoff fix was already applied by the cleaned `ce32d4a`. The messages of the two cleaned commits
+  carry a publication note.
+- **Checks before the push (SESSION-PROTOCOL 8.4A):** repository `officialjwise/AgentForge`
+  (public), new branch `publish/3d-customer-web`; gitleaks 8.30.1 over `origin/main..` (values
+  redacted): no leaks; every added line and message searched for home and scratch paths, the private
+  review folder, personal e-mail and private key blocks: none; no binary files; author and committer
+  of every commit Daniel Amoako Kodua with the no-reply address; no commit reachable from a private
+  ref, the private base or the original branch; no change under `.github`, and `ci.yml` runs only on
+  pull requests and pushes to `main`, so the push starts no workflow. The visibility exception's log
+  row is written by the coordinator.
+- **Not run on the rebuilt branch:** typecheck, lint and tests (memory pressure; Session 1 asked to
+  skip them). The code is identical to `feat/3d-customer-web` apart from the gallery root, where
+  typecheck, lint and 109 unit tests passed at `7721d7d`.
+- `feat/3d-customer-web` stays local and unchanged at `57831ac`; never push it. Proposed, for
+  Daniel to confirm: continue new work on `publish/3d-customer-web`, because the original can never be
+  pushed.
+- A push is a backup, not acceptance: the browser tests stay "[validation pending]", and visual and
+  functional acceptance are Daniel's.
+
 ## 2. Commits of the second design revision (oldest first)
 
 | Commit | What |
@@ -47,7 +88,8 @@ Pending, all in Session 4's verification window and only on Session 1's go:
 3. `build:preview`.
 4. `build:integrated` and `test:isolation` (consider isolation needles for new preview-only strings).
 5. Website checks for `@agentforge/website` (lint, typecheck, test, build).
-6. Private gallery: `GALLERY_BEFORE` set to the absolute path of the
+6. Private gallery: `GALLERY_ROOT` set to Daniel's private review folder (required on
+   `publish/3d-customer-web`) and `GALLERY_BEFORE` set to the absolute path of the
    `phase-3d/web/6cb6c37_2026-12-21T20-03-44Z_before` folder in Daniel's private review folder
    (outside Git; never write that path into the repository). Report failed captures.
 7. Evidence in `docs/evidence/phase-3d/`, checklist statuses updated from the real runs, final report.
@@ -56,11 +98,9 @@ Nothing in the browser has been verified for this revision. Visual acceptance is
 
 ## 4. Standing holds
 
-- No push, PR, hosted CI or merge unless Daniel authorizes it in the session (DEC-1D-116). The
-  branch cannot be pushed as it is: `b277755` and `ce32d4a` carry a home-directory path in the
-  3D-1/3D-2 handoff (since replaced in the tree, still in history). Session 1 proposed amendment A5:
-  build a clean `publish/3d-customer-web` from `origin/main` without that path, keep this branch,
-  push only the clean branch by explicit refspec. Awaiting Daniel's answer.
+- No PR, hosted CI or merge unless Daniel authorizes it in the session (DEC-1D-116). Pushes: only
+  `publish/3d-customer-web`, by explicit refspec, after the section 8.4A checks (section 1A). Never
+  push `feat/3d-customer-web`: `b277755` and `ce32d4a` carry home-directory paths in its history.
 - No new commit may add an absolute home-directory path, a scratch path or the private review
   folder's name. Scan each staged diff before committing.
 - Heavy work (dev server, Playwright, builds, gallery, Docker) only on Session 1's go, one heavy step
