@@ -483,11 +483,16 @@ bool Session::reach_crash_point() {
 }
 
 bool Session::send(const transport::MessageV1& message) {
+  // The send time is taken before the write. The peer can act on the frame as soon as it is
+  // written, and a clock read after the write could land after that, which would push the next
+  // heartbeat back by up to the time the write took and the peer's reaction. Taken before, the
+  // next heartbeat can only come early, never late.
+  const std::uint64_t sending_ns = context_.clock().monotonic_ns();
   if (!detail::write_message(connection_, message, context_.settings().write_timeout)) {
     increment(context_.counters().connection_failures);
     return finish(SessionEndReason::connection_failed);
   }
-  last_sent_ns_ = context_.clock().monotonic_ns();
+  last_sent_ns_ = sending_ns;
   return true;
 }
 
