@@ -64,6 +64,9 @@ Written for: Daniel and the coordinating session (Session 1).
 | Preview build, baseline | macOS | `be1d630` | `/usr/bin/time -l pnpm --filter @agentforge/admin build:preview` | 0 | PASS | 11.99 s, 564 MB; for the nonce cost comparison |
 | Preview build | macOS | `de7c838` | the same | 0 | PASS | 10.85 s, 590 MB; every route dynamic |
 | Preview e2e | macOS | `de7c838` | `pnpm --filter @agentforge/admin test:e2e` | 1 | FAIL | 67 passed, 84 failed, 2 skipped; the same 84 fail on the `be1d630` build (control), so none comes from the nonce change; evidence README |
+| Preview e2e, after fixes | macOS | `612e0a3` | `pnpm --filter @agentforge/admin test:e2e` | 0 | PASS | 166 passed, 2 skipped by design |
+| Integrated e2e, after fixes | macOS | `612e0a3` | `pnpm --filter @agentforge/admin test:integrated` | 0 | PASS | 37 of 37 |
+| Unit tests, after fixes | macOS | `612e0a3` | `vitest run --maxWorkers=1` | 0 | PASS | 138 of 138 |
 | Integrated build | macOS | `de7c838` | `/usr/bin/time -l pnpm --filter @agentforge/admin build` | 0 | PASS | 10.96 s, 610 MB |
 | Integrated e2e | macOS | `de7c838` | `pnpm --filter @agentforge/admin test:integrated` | 0 | PASS | 34 of 34, isolation and CSP |
 | CSP nonce spec | macOS | `de7c838` | in both e2e runs above | | PASS | 6 of 6 in each build; the fixture's four injected cases all blocked |
@@ -86,7 +89,7 @@ Evidence files: [docs/evidence/phase-3e/README.md](../../evidence/phase-3e/READM
 
 | Item | Status | Missing prerequisite | Command to run later |
 |---|---|---|---|
-| Preview e2e: 84 failures found by the first run (axe accessible-name and contrast, focus, four journeys, a 4 px overflow at 320 px, mobile sidebar and breadcrumbs) | FAIL, not fixed | Another coordinated window with rebuilds | fix, `pnpm --filter @agentforge/admin build:preview && pnpm --filter @agentforge/admin test:e2e` |
+| Preview e2e: 84 failures found by the first run | Fixed 2026-12-22; final run at `612e0a3`: 166 passed, 0 failed, 2 skipped | none | evidence README, fix window |
 | 3E-3 over the registry, 3E-4 | BLOCKED | 3A registry contract, 3B, 3C | prompt 3E sections 2 and 5 |
 | Root `pnpm format:check` scanned `apps/admin/.next-dev`, `.next-preview` and `.next-integrated` when they existed | Resolved by the coordinator | `.prettierignore` gains `apps/admin/.next-*/` in the coordinator's `d956c76` (local, unpublished) | none |
 | Manual screen-reader pass; WebKit and Firefox; performance | NOT RUN | Manual session | |
@@ -256,4 +259,4 @@ A fresh session resumes from Git alone:
   - The CSP nonce change (section 9.2) is implemented first in this session's window, before the six steps.
   - Never stop another session's processes. A plain `git commit` uses the DEC-1D-151 identity; keep the Claude co-author trailer. DEC-1D-118: no subagents, new sessions or model changes.
 
-> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, apps/admin/CLAUDE.md, this handoff and ADR-0036. In `feat/3e-staff-console`, fix the 84 preview e2e failures recorded in `docs/evidence/phase-3e/README.md` (real defects in the console first, then spec locators), without weakening any check. Run the preview build and e2e one at a time, only when the coordinator allocates a window, then update the evidence and this handoff, commit locally and stop. Do not push.
+> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, apps/admin/CLAUDE.md, this handoff and ADR-0036. Every 3E check passed at `612e0a3` (evidence README). Next: the A6 rebuild of `publish/3e-staff-console` once Session 1 supplies the base after 3D merges (section 9.1), then 3E-4 against 3C's API (`apps/admin/docs/staff-action-inventory.md`). Run heavy steps only in a window the coordinator allocates. Do not push `feat/3e-staff-console`.

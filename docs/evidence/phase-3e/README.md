@@ -40,6 +40,49 @@ The rows below ran on 2026-12-22 in the window the coordinating session allocate
 | Integrated e2e | `pnpm --filter @agentforge/admin test:integrated` (serves `.next-integrated` on 3302) | 0 | PASS, 34 of 34: no synthetic value in the bundle (and the cross-check that the values exist in the preview bundle), the unavailable state and no preview controls on every route, and the CSP spec |
 | Private gallery | `pnpm --filter @agentforge/admin gallery` with `AF_ADMIN_GALLERY_DIR` and `AF_ADMIN_GALLERY_BEFORE` | 0 | PASS: 75 screenshots after, 16 before-and-after pairs, in the private folder |
 
+### Fix window, 2026-12-22 (from 12:37Z)
+
+The 84 failures were fixed in `apps/admin` alone, with no change to `packages/ui`, and the suites were rerun one step at a time. Each run's revision and counts:
+
+| Run | Revision | Command | Exit | Result |
+|---|---|---|---|---|
+| Fix run 1 | `a825f82` | `test:e2e` after `build:preview` | 1 | 75 passed, 79 failed, 2 skipped |
+| Fix run 2 | `597c1d1` | the same | 1 | 149 passed, 5 failed, 2 skipped |
+| Fix run 3 | `e854cab` | the same | 1 | 152 passed, 2 failed, 2 skipped (overflow at 320 px) |
+| Responsive reruns | `c7a1771` and the working tree before `612e0a3` | `playwright test e2e/responsive.spec.ts` | 1, 1, 1, 0 | the last run: 14 of 14 |
+| Final preview | `612e0a3` | `build:preview`, then `test:e2e` | 0, 0 | 166 passed, 0 failed, 2 skipped (by design: the drawer test on desktop, the sidebar-rail test on mobile) |
+| Final integrated | `612e0a3` | `build` (5.18 s, 479 MB), then `test:integrated` | 0, 0 | 37 of 37: isolation, the unavailable state, and the CSP spec with three new tests (a spoofed inbound policy or nonce is ignored; the not-found page and a client navigation run under the policy; a redirect is not cached and its target has a fresh nonce) |
+| Unit tests | `612e0a3` | `vitest run --maxWorkers=1` | 0 | 138 of 138 in 10 files (adds the modal focus wrap and the staff action inventory checks) |
+| Gallery | `612e0a3` | `gallery` | 0 | 75 screenshots, private |
+
+Temporary diagnostic specs were run against the preview build to locate two of the defects. They were never committed and were deleted.
+
+What was wrong, and what changed:
+- **Menus:** a fixed popover closed on any scroll, and opening one near the bottom of the window scrolled the page, so menu items vanished mid-click. Now:
+  - focus no longer scrolls the page;
+  - a panel with no room below opens above its button;
+  - the panel follows the button on scroll, and closes only when the button leaves the view.
+- **Outcomes lost:** a configuration change and an approval decision unmounted or remounted their own confirmation dialog, which hid the outcome or reset the dialog to step 1. The dialogs now stay in place.
+- **Focus:**
+  - Chromium lets Tab leave a native modal dialog. A focus wrap mounted by the shell keeps focus inside the topmost modal, the shared `Dialog` included.
+  - The search field's focus ring is now full strength.
+- **Label in name (WCAG 2.5.3):** popover triggers, the brand link and the search button had an `aria-label` that left out their visible words. Their names now include the visible text.
+- **Contrast:** upcoming rollout stages were dimmed below AA. A dashed border marks them instead.
+- **Narrow pages:** at 320 px three things widened the page:
+  - visually hidden labels positioned outside a table's scroller;
+  - the shared panel header's unshrinkable actions;
+  - the shared segmented control.
+  The scrollers now contain their positioned children, and console-scoped rules wrap the shared controls.
+- **Specs:**
+  - the mobile project now sets `isMobile`, so its existing desktop-only and drawer-only skips apply;
+  - break-glass's reason field is found by its real label;
+  - hidden breadcrumbs are included in lookups;
+  - failures report the offending elements.
+
+Two shared-primitive gaps were reported to the coordinator for Session 4, and the console's workarounds stay until they are resolved:
+- the `Dialog`'s focus trapping;
+- the `PanelHeader` actions wrapper and `.af-segmented` wrapping.
+
 ### CSP nonce (DEC-1D-161, ADR-0036 section 8)
 
 - In both builds, `e2e/csp.spec.ts` passed 6 of 6:
