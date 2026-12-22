@@ -82,7 +82,18 @@ export const palette: Record<"light" | "dark", EmailPalette> = {
  * Semantic tones. A tone is never shown by colour alone: every use carries a text label, and a
  * status adds the glyph, which is decorative (aria-hidden) and repeats what the label says.
  */
-export const toneNames = ["neutral", "brand", "info", "success", "warning", "danger", "security", "critical", "pending", "financial"] as const;
+export const toneNames = [
+  "neutral",
+  "brand",
+  "info",
+  "success",
+  "warning",
+  "danger",
+  "security",
+  "critical",
+  "pending",
+  "financial",
+] as const;
 export type ToneName = (typeof toneNames)[number];
 
 export interface ToneSpec {
@@ -210,10 +221,43 @@ export const button = {
  * at the top of the card; `heading` the heading size; `lead` what follows the heading.
  */
 export const families = {
-  authentication: { bar: "brand", heading: "heading", lead: "one sentence, then the action and its expiry", facts: false },
-  welcome: { bar: "brand", heading: "heading", lead: "short paragraph, up to three steps", facts: false },
-  security_alert: { bar: "security", heading: "heading", lead: "what happened, when, then what to do if it wasn't you", facts: true },
-  activity: { bar: "neutral", heading: "headingCompact", lead: "status chip, one sentence, facts", facts: true },
-  billing: { bar: "neutral", heading: "headingCompact", lead: "amount block, then facts; prices only from the billing service", facts: true },
-  approval_forensic: { bar: "pending", heading: "headingCompact", lead: "what is waiting and who decides; the decision is made in the app", facts: true },
-} as const satisfies Record<string, { bar: ToneName; heading: keyof typeof text; lead: string; facts: boolean }>;
+  authentication: {
+    bar: "brand",
+    heading: "heading",
+    lead: "one sentence, then the action and its expiry",
+    facts: false,
+  },
+  welcome: {
+    bar: "brand",
+    heading: "heading",
+    lead: "short paragraph, up to three steps",
+    facts: false,
+  },
+  security_alert: {
+    bar: "security",
+    heading: "heading",
+    lead: "what happened, when, then what to do if it wasn't you",
+    facts: true,
+  },
+  activity: {
+    bar: "neutral",
+    heading: "headingCompact",
+    lead: "status chip, one sentence, facts",
+    facts: true,
+  },
+  billing: {
+    bar: "neutral",
+    heading: "headingCompact",
+    lead: "amount block, then facts; prices only from the billing service",
+    facts: true,
+  },
+  approval_forensic: {
+    bar: "pending",
+    heading: "headingCompact",
+    lead: "what is waiting and who decides; the decision is made in the app",
+    facts: true,
+  },
+} as const satisfies Record<
+  string,
+  { bar: ToneName; heading: keyof typeof text; lead: string; facts: boolean }
+>;
