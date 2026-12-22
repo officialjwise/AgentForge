@@ -89,9 +89,9 @@ connects them.
 
 | Step | Action | Preview function | Fields | Expected server behaviour | States drawn | Test |
 |---|---|---|---|---|---|---|
-| `sign-in` | start sign-in | `store.signIn` (`src/preview/store.tsx`) | e-mail (optional hint), provider choice (GitHub, Google, e-mail), `return` path | methods from `GET /api/v1/auth/providers` (read by the BFF; 502 `dependency.unavailable` → "can't be loaded"); `GET /api/v1/auth/login?return=&login_hint=&idp=` → 302 to the provider; `return` validated as a same-origin relative path | already signed in; return address ignored (unsafe `return`); second step requested; methods follow discovery; discovery unavailable; "Create an account" only when `self_registration` is true | `e2e/auth.spec.ts` (providers, pending, cancel, error, return, discovery), `e2e/interactions.spec.ts` (refused return address), `tests/unit/auth-providers.test.tsx` |
+| `sign-in` | start sign-in | `store.signIn` (`src/preview/store.tsx`) | e-mail (optional hint), provider choice (GitHub, Google, e-mail), `return` path | methods from `GET /api/v1/auth/providers` (read by the BFF; 502 `dependency.unavailable` → "can't be loaded"); `GET /api/v1/auth/login?return=&login_hint=&provider=` (opened as a page, never fetched; `provider` is `google` or `github`) → 302 to the provider; a `return` that is not a same-origin path is 422; failures land on `/auth/sign-in?error=<word>` (item 13) | already signed in; return address ignored (unsafe `return`); second step requested; methods follow discovery; discovery unavailable; "Create an account" only when `self_registration` is true | `e2e/auth.spec.ts` (providers, pending, cancel, error, return, discovery), `e2e/interactions.spec.ts` (refused return address), `tests/unit/auth-providers.test.tsx` |
 | `sign-up` | start registration | none (link) | provider choice | `GET /api/v1/auth/login?prompt=create`; same methods as sign-in, offered only when `self_registration` is true. At the identity provider: name and address first, then the verification mail, and the password only after the link is opened | existing account link; registration closed (`?providers=closed`) | `e2e/auth.spec.ts` (create account → verify → choose), `tests/unit/auth-providers.test.tsx` (open, closed, missing flag, copy order) |
-| `verify-email` | resend verification | none (sample) | none | `POST /api/v1/auth/verification/resend` → 202, rate-limited (`rate_limit.exceeded`) | sent, different account | `e2e/auth.spec.ts` |
+| `verify-email` | resend verification | none (sample) | none | no AgentForge endpoint: the identity provider's own page resends (item 13) | sent, different account | `e2e/auth.spec.ts` |
 | `recover` | start account recovery | none | e-mail | handled at the provider; apps/web links there | recovery started | axe only |
 | `mfa` | second step | none (simulated success, failure) | none in apps/web | at the provider; failure returns to `mfa` with an error | failure, try again, cancel | `e2e/auth.spec.ts` (the second step keeps the destination) |
 | `mfa-recovery` | lost factor | none | none | at the provider | recovery at the provider | axe only |
@@ -100,7 +100,7 @@ connects them.
 | `create-organization` | create | `store.createOrganization` | name, address (slug) | `POST /api/v1/orgs` (Idempotency-Key) → 201; `resource.conflict` (slug taken), `request.validation_failed`, `quota.exceeded` | slug taken, invalid | `e2e/auth.spec.ts` (validation, Back, Cancel), `tests/unit/preview.test.ts` |
 | `access-denied` | none | none | correlation ID | shown for `auth.forbidden` on an organization the user is not in | choose another, go home | axe only |
 | `session-expired` | sign in again | `store.signOut("expired")` | none | shown for `auth.unauthenticated` and `auth.session_revoked`; unsaved changes are lost | none | `e2e/interactions.spec.ts` (expiry returns to the page) |
-| `signed-out` | sign out | `store.signOut` | none | `POST /api/v1/sessions/current/revoke` (CSRF) → 204, then the provider's end-session redirect | still signed in (opened from the preview controls) | `e2e/auth.spec.ts` (regression: Back stays signed out), `tests/unit/preview.test.ts` |
+| `signed-out` | sign out | `store.signOut` | none | `POST /api/v1/sessions/current/revoke` (CSRF) → 200 `{end_session_url}`: null means done, otherwise the browser goes there (item 13) | still signed in (opened from the preview controls) | `e2e/auth.spec.ts` (regression: Back stays signed out), `tests/unit/preview.test.ts` |
 
 ## 4. Organization and account (`/account/<section>`)
 
@@ -108,11 +108,11 @@ connects them.
 |---|---|---|---|---|---|---|---|
 | Organizations | list | store read | name, slug, plan, your role | any signed-in user | `GET /api/v1/me/organizations` (paged) | empty → create | `e2e/interactions.spec.ts` (account menu), axe |
 | Organizations | create | `createOrganization` | name, slug | any | as `create-organization` | slug taken | as `create-organization` |
-| Organizations | leave | `leaveOrganization` | confirmation | non-sole owners | `DELETE /api/v1/orgs/{org}/members/me` → 204; `policy.denied` when the last owner leaves | last owner | none yet |
+| Organizations | leave | `leaveOrganization` | confirmation | non-sole owners | `POST /api/v1/orgs/{org_id}/leave` → 204 (item 7); `policy.denied` when the last owner leaves | last owner | none yet |
 | Organizations, sidebar switcher | switch | `setLastOrg` | none | any | navigation; permissions are reloaded per organization | org gone (`resource.not_found`), suspended (`tenant.suspended`) | `e2e/settings.spec.ts` (organization switching), `e2e/journeys.spec.ts` (4b) |
-| Profile | read, update | `updateProfile` | name, display name, title, time zone | self | `GET /api/v1/me`, `PATCH /api/v1/me` (revision) → 200; e-mail is changed at the provider | validation errors | axe; the update: none yet |
+| Profile | read, update | `updateProfile` | display name, title, time zone; name and e-mail at the provider | self | `GET /api/v1/me`, `PATCH /api/v1/me` with `If-Match` → 200, at least one field (otherwise 422); name through `GET /api/v1/auth/login?action=update_profile` (item 13) | validation errors | axe; the update: none yet |
 | Appearance | update | `writeUserSetting` | `ui.theme`, `ui.density`, `ui.sidebar.collapsed` | self | none: device-only in `af-web-prefs` | none | `tests/unit/prefs.test.ts`, `e2e/interactions.spec.ts` (before paint, persist, system theme) |
-| Sessions | list, revoke one, revoke others | `revokeSession`, `revokeOtherSessions` | device, location (coarse), last active, current | self | `GET /api/v1/me/sessions` (paged), `DELETE /api/v1/me/sessions/{id}` → 204, `POST /api/v1/me/sessions/revoke-others` → 204; step-up required | current session cannot be revoked here (sign out instead) | axe; revoke: none yet |
+| Sessions | list, revoke one, revoke others | `revokeSession`, `revokeOtherSessions` | clients, device (or unknown), second factor, signed in, last active, current; no address or location | self | `GET /api/v1/me/sessions` (paged), `DELETE /api/v1/me/sessions/{session_id}` → 204, 409 `reason: "current_session"` for this one; `POST /api/v1/me/sessions/revoke-others` → 204; both need a sign-in of the last 15 minutes (401 `auth.step_up_required`, `reason: "sign_in_again"`) | current session cannot be revoked here (sign out instead) | axe; revoke: none yet |
 
 ## 5. People (Settings: Members, Teams, Invitations)
 
@@ -140,7 +140,7 @@ integrate with their owning phase and stay preview-only until then.
 | 4 | Recent Activity | read | 3A audit + Phase 10, 11A | audit read (paged) | empty | axe only |
 | 5, 6, 7, 8 | New Task, Conversations, Agents, Task History | `createTask`, `cancelTask`, `retryTask`, `decidePlan`, `postMessage` | Phase 6, 11A | agent runtime | empty, running, failed | `e2e/journeys.spec.ts`, `e2e/interactions.spec.ts` (new task), `tests/unit/preview.test.ts` (create, cancel, plan) |
 | 9, 10, 11 | Code Changes, Reviews, Tests | `decideReview`, `addReviewComment`, `toggleCommentResolved`, `rerunTests` | Phases 5, 5A, 6; 11A | Git, approvals, ForgeTest | empty | `e2e/journeys.spec.ts`, `e2e/interactions.spec.ts` (review note, diff); rerun: none yet |
-| 12 | Environments | read; `setAutoDeploy` (`environments.manage`) | Phases 4, 9; 11A; 3A lists `/v1/projects/{project}/environments` | `GET /api/v1/projects/{project}/environments` (paged) | empty, denied | axe; auto-deploy: none yet |
+| 12 | Environments | read; `setAutoDeploy` (`environments.manage`) | Phases 4, 9; 11A; 3A lists `/v1/projects/{project}/environments` | `GET /api/v1/orgs/{org_id}/projects/{project_id}/environments` (paged) | empty, denied | axe; auto-deploy: none yet |
 | 13 | Findings | `triageFinding` (status, note, assignee; `findings.triage`) | Phase 8, 11A | ForgeShield | empty, denied | `e2e/journeys.spec.ts` (2); triage: none yet |
 | 14, 15, 16 | Investigations, Evidence, Timeline | `addInvestigationNote`, `requestCaseAccess` | 3B evidence API + Phases 2, 8; 11A | `/api/v1/orgs/{org}/cases`, `.../cases/{case}/evidence`, `.../timeline` (case roles; `mfa_fresh_15m` for raw) | denied without case membership, request access, unavailable (`service.unavailable`; 3B's `FORENSIC_STORE_UNAVAILABLE` to be named) | `e2e/journeys.spec.ts` (2: restricted case, uncertain times) |
 | 17, 18, 19 | Deployments, Logs, Monitoring | `simulateRollback` (`deployments.rollback`) | Phases 9, 10; 11A | ForgeDeploy, ForgeObserve | empty, stale, unavailable | `e2e/journeys.spec.ts` (3: no metrics); rollback: none yet |
@@ -277,6 +277,36 @@ composer drafts (device state). None of them is built into the integrated build
     read `status` and `role` from this item rather than a second request; adding someone to an
     archived project, or deleting an environment of one, shows "This project is archived" with no
     retry, distinct from the other conflict reasons.
+13. **Sign-in, session and profile** (Session 2's 3B OpenAPI draft with 56
+    operations; compared once on 2026-12-22, binding when committed to main).
+    - Sign-in opens `GET /api/v1/auth/login` as a page with `return`, `login_hint`, `provider`,
+      `prompt` (`create`, `login`), `acr` (`mfa`) and `action` (`update_profile`,
+      `update_password`, `add_authenticator`, `add_passkey`, `replace_recovery_codes`,
+      `link_google`, `link_github`); afterwards the return address carries
+      `action=<name>&action_status=completed|cancelled|failed`. A failure lands on
+      `/auth/sign-in?error=<word>&return=<path>` with `cancelled`, `expired`, `unavailable`,
+      `account_disabled`, `registration_closed` or `failed`; `return` is absent for `/`.
+    - `GET /api/v1/auth/session`: 401 when signed out, otherwise `user`, `csrf_token`,
+      `signed_in_at`, `second_factor_at`, `expires_at`, `idle_timeout_seconds`. The token goes in
+      `X-CSRF-Token` and changes at every sign-in and second factor: on 403 `auth.csrf_invalid`,
+      read the session again and retry once. 401 `auth.step_up_required` → login with `acr=mfa`,
+      or `prompt=login` when `reason` is `sign_in_again`; 401 `auth.session_revoked` may carry
+      `reason: "account_disabled"`.
+    - Sign-out answers 200 `{end_session_url}`, not 204.
+    - `PATCH /api/v1/me` changes `display_name`, `title`, `time_zone` and `last_organization_id`
+      with `If-Match`; every PATCH needs at least one field, and names with direction-changing marks
+      are 422.
+    - Session items: `id`, `clients`, `device` (nullable), `second_factor`, `signed_in_at`,
+      `last_active_at`, `current`. No address or location: **done in the preview** (the CLI sits in
+      its browser's row, `tests/unit/sessions.test.ts`).
+    - Not coming: `/me/settings` (appearance stays a device setting, as drawn) and a
+      resend-verification endpoint.
+    - Not in this commit yet: service identities, settings, usage, audit, cases, entitlements,
+      subscription and billing; their rows stay as proposed.
+    **For 3D-4:** the BFF reads the session and keeps the CSRF token out of storage; the sign-in
+    page maps the six error words to its existing states; Profile sends name changes through
+    `action=update_profile` and shows the returned `action_status`; the sign-out page follows
+    `end_session_url`.
 
 Prepared in the preview (2026-12-22, Daniel's instruction):
 
