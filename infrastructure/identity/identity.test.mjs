@@ -197,7 +197,10 @@ test("each realm selects its own theme, built on the shared one", () => {
 test("theme files load nothing from elsewhere and print no unchecked markup", () => {
   assert.ok(files.length > 25);
   for (const file of files) {
-    const text = read(file).replaceAll("http://www.w3.org/2000/svg", "");
+    // The names of the two markup languages look like addresses, but nothing is loaded from them.
+    const text = read(file)
+      .replaceAll('"http://www.w3.org/2000/svg"', "")
+      .replaceAll('"http://www.w3.org/1999/xhtml"', "");
     assert.doesNotMatch(
       text,
       /(?:https?:)?\/\/[\w-]+\.[\w.-]+\//,

@@ -1,13 +1,13 @@
-# AgentForge sign-in themes
+# AgentForge sign-in and email themes
 
-These themes give Keycloak's own pages the AgentForge design. Keycloak still runs every form, check,
+These themes give Keycloak's own pages and emails the AgentForge design. Keycloak still runs every form, check,
 session and message: the themes change how a page looks and what it says, never what it does.
 
 | Theme | Used by | Contains |
 |---|---|---|
 | `agentforge` | Not selected directly | Layout, form controls, icons, styles, fonts and the shared wording |
-| `agentforge-customer` | Realm `agentforge-customer` | Customer brand panel and its wording |
-| `agentforge-staff` | Realm `agentforge-staff` | Staff brand panel, the "Staff environment" band and staff wording |
+| `agentforge-customer` | Realm `agentforge-customer` | Customer brand panel and its wording; customer emails |
+| `agentforge-staff` | Realm `agentforge-staff` | Staff brand panel, the "Staff environment" band and staff wording; staff emails |
 
 The parent of `agentforge` is Keycloak's `keycloak.v2`, so any page we do not replace still works and
 takes our styles through `theme.properties`. The administration console keeps Keycloak's design.
@@ -15,8 +15,8 @@ takes our styles through `theme.properties`. The administration console keeps Ke
 ## How they are installed
 
 - **Local development:** `infrastructure/docker/compose.identity.yaml` mounts this directory read-only at
-  `/opt/keycloak/themes`. The realm files select the theme (`loginTheme`), and `pnpm identity:start` applies
-  them. Nothing is copied into a running container, so recreating or restarting it changes nothing.
+  `/opt/keycloak/themes`. The realm files select the themes (`loginTheme`, `emailTheme`), and
+  `pnpm identity:start` applies them. Nothing is copied into a running container, so recreating or restarting it changes nothing.
   Development mode does not cache themes: save a file and reload the page.
 - **Production (not provisioned):** copy the three theme directories into the image that is deployed, at
   `/opt/keycloak/themes`. Do not mount them from a host. Production mode caches templates in memory and
@@ -42,6 +42,18 @@ node infrastructure/identity/themes/sync.mjs --check  # fails when a copy or a p
 
 `pnpm identity:test` runs the same check. `pnpm identity:journeys` walks the sign-in, sign-up, recovery and
 sign-out pages of the running stack with synthetic accounts, without a browser.
+
+## Emails
+
+The two `email` directories are generated from the templates in `packages/email`, so a message of Keycloak and
+a message of the API gateway look and read the same. Never edit them here:
+
+```bash
+pnpm mail:themes          # write them again after a change in packages/email
+pnpm mail:themes --check  # fails when a file differs
+```
+
+A message we do not replace, such as Keycloak's own test message, keeps the text shipped with Keycloak.
 
 ## Rules for changes
 
