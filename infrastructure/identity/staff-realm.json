@@ -42,7 +42,7 @@
     "otpPolicyCodeReusable": false,
     "webAuthnPolicyRpEntityName": "AgentForge staff",
     "webAuthnPolicyRpId": "",
-    "webAuthnPolicySignatureAlgorithms": ["ES256"],
+    "webAuthnPolicySignatureAlgorithms": ["ES256", "RS256"],
     "webAuthnPolicyAttestationConveyancePreference": "none",
     "webAuthnPolicyUserVerificationRequirement": "required",
     "webAuthnPolicyAvoidSameAuthenticatorRegister": true,

@@ -46,6 +46,7 @@
     "identity:check": "node infrastructure/identity/cli.mjs check",
     "identity:test": "node --test infrastructure/identity/identity.test.mjs",
     "identity:journeys": "node --test --test-concurrency=2 'infrastructure/identity/test/*.test.mjs'",
+    "identity:verify-restart": "node --test infrastructure/identity/test/restart.mjs",
     "mail:gallery": "node packages/email/src/cli.ts gallery",
     "mail:preview": "node packages/email/src/cli.ts preview",
     "mail:themes": "node packages/email/src/cli.ts themes"

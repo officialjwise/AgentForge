@@ -32,6 +32,16 @@ describe("sign-in journeys", { concurrency: true }, () => {
       for (const [, url] of p.html.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g))
         assert.equal(new URL(url).origin, new URL(p.url).origin, "a resource from another origin");
   });
+  it("registers no client for a stranger", async () => {
+    const body = JSON.stringify({ redirect_uris: ["https://example.test/callback"] });
+    const headers = { "content-type": "application/json" };
+    for (const { realm } of [customer, staff]) {
+      const url = issuer(realm) + "/clients-registrations/openid-connect";
+      const r = await fetch(url, { method: "POST", headers, body });
+      assert.equal(r.status, 403);
+      assert.equal((await r.json()).error, "insufficient_scope");
+    }
+  });
   it("gives an unknown account and a wrong password the same answer", async () => {
     const known = await account("wrong");
     const wrong = { password: "not the password" };

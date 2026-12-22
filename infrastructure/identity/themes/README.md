@@ -41,7 +41,8 @@ node infrastructure/identity/themes/sync.mjs --check  # fails when a copy or a p
 ```
 
 `pnpm identity:test` runs the same check. `pnpm identity:journeys` walks the sign-in, sign-up, recovery and
-sign-out pages of the running stack with synthetic accounts, without a browser.
+sign-out pages of the running stack with synthetic accounts, without a browser. `pnpm identity:verify-restart`
+checks that both themes, with every file they load, are there again after a restart and in a new container.
 
 ## Emails
 
@@ -82,8 +83,8 @@ The templates we replace are adapted copies, so a new Keycloak release can chang
    ```
 
 2. List the originals that changed: `node infrastructure/identity/themes/sync.mjs --upstream upstream/theme`.
-3. Carry each change over, record the new digests in `upstream.json`, then run `pnpm identity:test` and the
-   browser journeys.
+3. Carry each change over, record the new digests in `upstream.json`, then run `pnpm identity:test`,
+   `pnpm identity:verify-restart` and the browser journeys.
 
 The current files are written for and tested with Keycloak **26.8.4** only.
 

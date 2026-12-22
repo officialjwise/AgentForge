@@ -12,7 +12,6 @@ import {
   providerState,
   reachable,
   realms,
-  snapshot,
 } from "./provision.mjs";
 
 const env = process.env;
@@ -40,7 +39,7 @@ export function recipients(list) {
   const exact = (address) => "^" + address.toLowerCase().replace(/[.+]/g, "\\$&") + "$";
   return ["@([a-z0-9-]+\\.)*test$", ...own.map(exact)].join("|");
 }
-function compose(args, options = {}) {
+export function compose(args, options = {}) {
   const s = secrets();
   return spawnSync("docker", ["compose", "-p", project, "-f", file, ...args], {
     stdio: "inherit",
@@ -149,27 +148,6 @@ async function check() {
   }
   if (!clean) throw Error("Run `pnpm identity:provision --force` to restore the reviewed values.");
 }
-const digests = async (kc) =>
-  Object.fromEntries(
-    await Promise.all(realms().map(async (f) => [f.realm, await snapshot(kc, f.realm)])),
-  );
-async function verifyRestart() {
-  const before = await digests(admin());
-  const started = Date.now();
-  must(compose(["restart", "keycloak"]), "Restarting Keycloak");
-  must(compose(["up", "-d", "--wait", "--no-recreate"]), "Waiting for Keycloak");
-  await reachable(base);
-  const after = await digests(admin());
-  for (const [realm, b] of Object.entries(before)) {
-    const changed = Object.keys(b.parts).filter((k) => b.parts[k] !== after[realm].parts[k]);
-    console.log(
-      `${realm}: ${changed.length ? "CHANGED " + changed.join(", ") : "identical"}`,
-      JSON.stringify(after[realm].counts),
-    );
-    if (changed.length) throw Error("The restart changed the configuration");
-  }
-  console.log(`Restarted in ${Math.round((Date.now() - started) / 1000)} s`);
-}
 const commands = {
   async start(args) {
     secrets();
@@ -203,7 +181,6 @@ const commands = {
   info,
   users: listUsers,
   check,
-  "verify-restart": verifyRestart,
   credentials,
   otp([name]) {
     const a = account(name ?? "");

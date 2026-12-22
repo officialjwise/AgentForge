@@ -102,6 +102,7 @@ The settings of both realms come from `infrastructure/identity/customer-realm.js
 |---|---|
 | `pnpm identity:provision` | Applies the files if they changed. Accounts and sessions stay |
 | `pnpm identity:check` | Lists every setting in Keycloak that differs from the files |
+| `pnpm identity:verify-restart` | Restarts Keycloak, then replaces its container, and checks that settings, pages and sign-ins are the same. Keycloak is away for some seconds both times |
 | `pnpm identity:provision --force` | Applies the files even if they did not change, which undoes changes made in the console |
 | `pnpm identity:start`, `identity:stop`, `identity:restart`, `identity:status` | Control Keycloak, its database and the mail catcher alone |
 

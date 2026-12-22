@@ -701,3 +701,5 @@ jobs:
           pnpm identity:check
       - name: Sign-in, recovery, service identities and email against them
         run: pnpm backend:test identity journeys live seed
+      - name: The same settings, themes and sign-ins after a restart and in a new container
+        run: pnpm identity:verify-restart
