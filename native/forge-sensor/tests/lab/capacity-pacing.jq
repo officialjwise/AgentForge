@@ -1,5 +1,5 @@
 # Pacing decision of one capacity step: did the load generator offer the requested load?
-# Input: capacity-step.json (schema 1.2). Argument: --argjson tolerance_ppm <0..50000>.
+# Input: capacity-step.json (schema 1.2 or 1.3; 1.3 adds health_figures, which pacing ignores). Argument: --argjson tolerance_ppm <0..50000>.
 # Output: {applicable, met, reason, target_opens, offered_opens, shortfall_opens,
 #          achieved_exact, tolerance_ppm, generator_met_requested_rate}.
 #

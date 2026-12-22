@@ -304,13 +304,17 @@ if [[ $delivery -eq 1 ]]; then
   log "delivery: test receiver (pid $delivery_receiver_pid) on 127.0.0.1:$delivery_receiver_port; PKI, spool and log in $delivery_dir"
 fi
 
+# The health interval, passed explicitly (it is the loader's default) so that the interval figures
+# of a capacity step (capacity-health.jq) use the interval the loader actually wrote at.
+health_interval_ms=1000
+
 # 3. Loader command. Both hook groups are required: a failure to load or attach fails the start.
 loader_args=(
   "$smoke_bin" --confirm-host "$(hostname)" --cgroup-path "$cgroup_path"
   --workload-id "$workload_id" --synthetic-workload --format "$format"
   --file-hooks required --network-hooks required --file-open-mode all
   --redaction-policy "$policy"
-  --health-out "$run_dir/health.ndjson"
+  --health-out "$run_dir/health.ndjson" --health-interval-ms "$health_interval_ms"
   --summary-out "$run_dir/summary.json" --report-out "$run_dir/capability-report.json"
   --ready-file "$ready" --duration-s "$duration"
 )
@@ -462,7 +466,13 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   if [[ "$burst_opens" -gt 0 ]]; then step_kind=burst; fi
   workload_fields="$(jq -c --arg kind "$step_kind" --arg rate "$rate" --arg seconds "$seconds" \
     --arg burst "$burst_opens" -f "$here/capacity-workload.jq" "$workload_done")"
+  # Interval figures from the health stream (instrumentation proposal I-1, I-2): labelled
+  # "sampled" except the queue watermark; an unreadable stream gives an invalid figure, never zero.
+  health_figures="$(jq -c -s --argjson interval_ms "$health_interval_ms" -f "$here/capacity-health.jq" \
+    "$run_dir/health.ndjson" 2>/dev/null)" ||
+    health_figures='{"valid":false,"reason":"health stream missing or not JSON"}'
   jq -n --slurpfile summary "$run_dir/summary.json" --argjson wf "$workload_fields" \
+    --argjson health_figures "$health_figures" \
     --rawfile cpu_start "$run_dir/loader-cpu-start.txt" --rawfile cpu_end "$run_dir/loader-cpu-end.txt" \
     --rawfile mem_start "$run_dir/loader-mem-start.txt" --rawfile mem_end "$run_dir/loader-mem-end.txt" \
     --arg detach_ok "$detach_ok" --arg before "$before_progs $before_maps $before_links" \
@@ -477,7 +487,7 @@ if [[ "$mode" == "file-net-capacity" ]]; then
       {af_programs: .[0], af_maps: .[1], links_all: .[2]};
     ($summary[0]) as $s | mem($mem_start) as $m0 | mem($mem_end) as $m1 |
     (cpu($cpu_start) | map({(.tid): .ticks}) | add // {}) as $a |
-    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.2", commit: $commit,
+    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.3", commit: $commit,
      kernel: $kernel, ring_bytes: ($ring | tonumber), format: $format,
      requested_rate_per_second: ($rate | tonumber), requested_seconds: ($seconds | tonumber),
      burst_opens: ($burst | tonumber),
@@ -506,7 +516,8 @@ if [[ "$mode" == "file-net-capacity" ]]; then
                          rss_after_workload: ($m1.VmRSS // null)},
      guest_mem_available_kib: {at_gate_open: ($m0.MemAvailable // null),
                                after_workload: ($m1.MemAvailable // null)},
-     detach: {ok: ($detach_ok == "1"), before: counts($before), after: counts($after)}}
+     detach: {ok: ($detach_ok == "1"), before: counts($before), after: counts($after)},
+     health_figures: $health_figures}
     ' >"$run_dir/capacity-step.json"
   echo "capacity checks exit $check_exit (clean stop, reconciliation, workload count, no marker)" |
     tee "$run_dir/check.txt"
