@@ -27,3 +27,4 @@ export { SupportScreen } from "./components/screens/support/SupportScreen";
 export { WalkthroughsScreen } from "./components/screens/walkthroughs/WalkthroughsScreen";
 export { AuthFlow } from "./components/auth/AuthFlow";
 export { Shell } from "./components/shell/Shell";
+export { PreviewConsole } from "./components/shell/PreviewConsole";

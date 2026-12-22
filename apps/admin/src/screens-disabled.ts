@@ -31,3 +31,4 @@ export const SupportScreen = none as unknown as typeof Real.SupportScreen;
 export const WalkthroughsScreen = none as unknown as typeof Real.WalkthroughsScreen;
 export const AuthFlow = none as unknown as typeof Real.AuthFlow;
 export const Shell = none as unknown as typeof Real.Shell;
+export const PreviewConsole = none as unknown as typeof Real.PreviewConsole;

@@ -60,7 +60,7 @@ The operations are proposals; Session 2 owns them in 3C's OpenAPI document. Rows
 
 ## Stand-in exports to replace
 
-**`src/screens-disabled.ts`** (stand-ins for `@/screens`): restored by removing the alias in `next.config.ts` once the routes above have their data. The list is `AccessScreen`, `AiOperationsScreen`, `ApprovalDetail`, `ApprovalsScreen`, `AuditDetail`, `AuditList`, `ConfigDetail`, `ConfigList`, `FinanceScreen`, `HomeScreen`, `IncidentDetail`, `InfrastructureScreen`, `OrganizationsScreen`, `RecoveryScreen`, `ReleasesScreen`, `SecurityEventDetail`, `SecurityScreen`, `StaffScreen`, `SupportScreen`, `WalkthroughsScreen`, `AuthFlow` and `Shell`.
+**`src/screens-disabled.ts`** (stand-ins for `@/screens`): restored by removing the alias in `next.config.ts` once the routes above have their data. The list is `AccessScreen`, `AiOperationsScreen`, `ApprovalDetail`, `ApprovalsScreen`, `AuditDetail`, `AuditList`, `ConfigDetail`, `ConfigList`, `FinanceScreen`, `HomeScreen`, `IncidentDetail`, `InfrastructureScreen`, `OrganizationsScreen`, `RecoveryScreen`, `ReleasesScreen`, `SecurityEventDetail`, `SecurityScreen`, `StaffScreen`, `SupportScreen`, `WalkthroughsScreen`, `AuthFlow`, `Shell` and `PreviewConsole` (the preview's console and its simulated access refusal; in 3E-4 the console renders the server's typed 403 instead).
 
 **`src/preview/disabled.ts`** (stand-ins for `@/preview/runtime`): replaced by an API-backed module with the same names where they still apply.
 
