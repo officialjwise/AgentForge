@@ -162,6 +162,12 @@ Daniel's decisions of 2026-12-22: the rebuild method, then the approval of amend
   - Use an explicit branch refspec, and verify that the remote head equals the approved local head.
   - No force push, PR, merge, deployment or unapproved paid CI.
 - **Discrepancy:** if a material discrepancy appears, preserve the original work and report the specific issue.
+- **Status on 2026-12-22:**
+  - Base: none exists yet. 3D's PR, merge and post-merge checks come first, and each needs Daniel; Session 1 sends the SHA when it exists.
+  - Rehearsal: the private rebuild tools rebuilt the 22 commits onto the local base `ce32d4a`, creating commit objects only (no ref, checkout or push). The checks that need no build passed, and a negative control on the original commits failed as it should. This is a rehearsal, not a result for the publication candidate. It also showed that `2b6ced7`'s invoice amounts were multiples of the removed per-seat price, so the price removal covers them too, as `ad08f8c`'s message already describes.
+  - References, 3D: Session 4 supplied the mapping of the five cited 3D commits to `publish/3d-customer-web`. It was verified here by comparing each commit's patch, and is kept with the private mapping.
+  - References, Session 1: `d956c76` and `bfc51e2` are unpublished until amendment A2 is decided.
+  - References, records: the 3E documents cite DEC-1D-116, DEC-1D-118, DEC-1D-136, DEC-1D-140, DEC-1D-151, DC-WEB-002, `prompts/03e-staff-administration-console.md` and `docs/design/phase-3-dashboards.md`. These exist only on the unpublished coordination branch, not on `origin/main` or `publish/3d-customer-web`. The reconciliation commit either waits for them to be published or cites them as not yet published (Session 1 and Daniel to decide).
 
 ## 10. Model and effort
 
