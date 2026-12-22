@@ -1750,7 +1750,10 @@ a.row-link:hover {
   background: var(--af-color-accent-soft);
   font-size: var(--af-text-xs);
 }
+/* The scroller is the containing block of everything positioned inside it (visually hidden
+   labels included), so nothing escapes its clip and widens a narrow page. */
 .grid-wrap {
+  position: relative;
   overflow: auto;
   min-width: 0;
 }
@@ -1886,6 +1889,7 @@ a.row-link:hover {
 
 /* Copyable identifier */
 .copy-value {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
@@ -1919,6 +1923,7 @@ a.row-link:hover {
 
 /* Tabs */
 .tabs {
+  position: relative;
   display: flex;
   gap: var(--af-space-1);
   overflow-x: auto;
@@ -2812,4 +2817,18 @@ html[data-app="staff-console"] .af-panel .af-empty-title {
 }
 html[data-app="staff-console"] .af-panel .af-empty-body {
   font-size: var(--af-text-xs);
+}
+
+/* The shared segmented control does not wrap; in the console it wraps rather than widen a narrow
+   page (a console-scoped rule, so packages/ui is unchanged). */
+[data-app="staff-console"] .af-segmented {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+/* The shared panel header's actions wrapper cannot shrink (inline flex: 0 0 auto); in the console
+   its parts never exceed the panel, so a narrow page is not widened. */
+[data-app="staff-console"] .af-panel-header > * {
+  max-width: 100%;
+  min-width: 0;
 }
