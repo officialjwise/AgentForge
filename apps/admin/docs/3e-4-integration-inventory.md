@@ -18,6 +18,15 @@ Its passing tests prove isolation, meaning no preview material and no secret in 
 3. the mutations through `src/lib/admin-mutation.ts`;
 4. removing the unavailable gate route by route as each route's service exists.
 
+Session 2's planned order for 3C's reads, which 3E-4 follows:
+- 3C.1: the signed-in principal (roles, step-up state, session times);
+- 3C.2: staff and roles, then approvals;
+- 3C.3: audit, organizations, the configuration registry with history, protective controls;
+- 3C.4: delegated access, consent, break-glass and governance views;
+- last: the overview, with counts from existing services only.
+
+The base path is proposed as `/admin/v1`, in 3C's own process.
+
 A route whose service belongs to a later phase keeps a typed "not available, owned by phase X" state from the API. It never gets numbers.
 
 ## Routes
@@ -47,7 +56,7 @@ The operations are proposals; Session 2 owns them in 3C's OpenAPI document. Rows
 | `/recovery` | `RecoveryScreen` | readiness checks, owner decisions | none: the ceremony is 3C's | 3C |
 | `/walkthroughs` | `WalkthroughsScreen` | none | none: replaced by the real flows | 3E-4 |
 | `/auth/[flow]` | `AuthFlow` | the staff session's state | sign-in, step-up, expired, denied, suspended, signed out, bootstrap, recovery: through the staff session instance | 3B module, 3C instance |
-| every console route | `Shell` | the signed-in principal, notifications, search | sign out; notification read state | 3C |
+| every console route | `Shell` | the signed-in principal; search | sign out | 3C (3C.1). Notifications stay "not available" until a 3C requirement for them is confirmed |
 
 ## Stand-in exports to replace
 
