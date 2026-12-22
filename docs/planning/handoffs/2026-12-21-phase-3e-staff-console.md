@@ -174,6 +174,21 @@ Daniel's decisions of 2026-12-22: the rebuild method, then the approval of amend
   - The citations are reconciled when the coordination documents are published.
   - ADR-0036 to ADR-0038 and the A6 conditions above are unchanged.
 
+### 9.2 Staff sessions and settings move to 3B (DEC-1D-160)
+
+DEC-1D-160 (6) and (8), recorded in coordination records not yet published, move foundational browser sessions into 3B as a backend for frontend. That includes a separate staff instance on the administration entry point. 3B also introduces typed authentication and session settings keys whose invariants no setting can weaken; their governance is coordinated with 3C and 3E. Checked on 2026-12-22, at the request of Session 1, which passes any conflict to Session 2. Nothing has been changed yet: each item is a wording or label change, made when 3E-4 is planned or with the next verified change.
+
+- **No conflict.**
+  - ADR-0036 section 1: the console is a separate app with its own origin and shares no cookie, storage key, session or token audience with `apps/web` or `apps/website`. This matches the strict customer and staff separation.
+  - The console implements no session, cookie, token or sign-in handling. The integrated build renders "Staff sign-in is not available yet", and the walkthroughs collect nothing.
+  - The configuration fixtures contain no authentication or session key (the 15 keys cover approvals, recovery, break-glass, finance, managed execution, security policy, flags, interface defaults, support and AI routing). Protected controls that no setting can weaken, and read-only keys without a matrix row (OD-33), fit 3B's non-weakenable invariants.
+- **Assumptions to revise.**
+  - The 3E-4 scope is worded as the console's own staff sign-in: section 1 ("3E-4 (staff sign-in, a real approved action ...)"), section 11 ("3E-4 (staff sign-in, step-up, an approved action through the API)") and ADR-0036's "Finalize in" row. Under DEC-1D-160, 3E-4 integrates with 3B's staff backend for frontend, and 3B owns the session.
+  - Owning phases name 3C and 3E-4 for sessions without 3B: `apps/admin/README.md` ("Server enforcement, sessions, step-up and the audit hash chain are 3C and 3E-4"), `apps/admin/CLAUDE.md` ("sign-in is not available until 3C and 3E-4") and `src/domain/panels.ts`, where the session walkthroughs panel has `owningPhase: "3C, 3E-4"`. These should read 3B, 3C and 3E-4.
+  - `apps/admin/README.md` says the CSP keeps `'unsafe-inline'` scripts until staff sessions bring nonces in 3E-4. Whether the nonce comes from the console or from 3B's backend for frontend is to be agreed with Session 2.
+  - 3E-3 is planned over the 3A registry contract and 3C (section 1, section 3). 3B's authentication and session keys will also appear in the console's registry. Their bounds and invariants are 3B's, and the console must render them without offering a value outside them.
+- **Open question for Session 2, through Session 1:** whether step-up for class A actions is a 3B session capability that the console calls, or a 3C administration API concern. The 3E matrix and `src/domain/decide.ts` assume only that step-up exists, not who provides it.
+
 ## 10. Model and effort
 
 `opus`, as launched; Claude Code 2.1.337. No escalation and no model switch.
