@@ -53,6 +53,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0027](ADR-0027-control-plane-http.md) | Control plane HTTP boundary, conventions and event subjects | Accepted (2026-12-22); the documentation origin stays open (OD-03) | 2026-12-21 | Before Phase 3B adds a second event type (event subject layout) |
 | [ADR-0028](ADR-0028-control-plane-postgres.md) | Control plane PostgreSQL access, migrations, tenant isolation and transactional delivery | Accepted (2026-12-22) | 2026-12-21 | Phase 3A |
 | [ADR-0029](ADR-0029-typescript-client.md) | Private TypeScript client generated from the control plane OpenAPI document | Accepted (2026-12-22); external package publication not authorized | 2026-12-21 | Before any consumer outside this repository (package scope and registry) |
+| [ADR-0036](ADR-0036-staff-console-foundation-and-preview-isolation.md) | Staff console foundation, fixture-preview isolation and simulated decisions | Proposed (written by the Phase 3E session; acceptance is the owner's) | 2026-12-21 | Phase 3E-4 (staff sign-in and the real administration API, after 3C), Phase 11C |
 
 No ADR is Superseded, Deprecated or Rejected yet.
 

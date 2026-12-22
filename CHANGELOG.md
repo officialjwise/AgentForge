@@ -155,8 +155,22 @@ Added
   Next.js importer collapsed the website's eslint-config-next peer variant onto the shared one;
   no package version changed.
 
-Verification: the publication candidate's local checks are recorded in
-`docs/evidence/phase-3e/README.md`.
+Verification at `bf23dd3` (the 54 local commits rebuilt onto `main` `6c66cd3`, the
+reconciliation commit and the adoption of Session 4's shared `Dialog` and layout fixes; local
+macOS, Chromium only; details in `docs/evidence/phase-3e/README.md`):
+
+- apps/admin: frozen install, lint, typecheck and 151 unit tests (pricing, CSP, focus wrap,
+  isolation and the inventory checks); the preview build and 170 Playwright tests on the desktop
+  and mobile projects with one worker (168 passed, 2 skipped as not applying to that viewport, 0
+  failed); the integrated build and its 38 tests (CSP nonces, no preview text, source maps not
+  served); the bundle scan (0 hits in client output); the private gallery (75 screenshots, charts
+  aligned), all exit 0 except the bundle scan's accepted server source-map hits.
+- apps/website: lint, typecheck, 45 unit tests and its build, exit 0; the built output is
+  identical to a build on `main`. apps/web: lint, exit 0.
+- `pnpm format:check` with the console's build folders present, `pnpm audit`, the licence
+  policy and gitleaks over the branch's commits, exit 0.
+- Hosted CI runs lint, typecheck and unit tests for apps/admin through `pnpm -r`. It does not
+  run the console builds, its Playwright projects or the gallery; those run locally only.
 
 Outstanding: 3E-4, the integration with the 3C platform administration API and the staff
 identity realm, has not started in this change.

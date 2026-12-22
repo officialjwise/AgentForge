@@ -2,7 +2,7 @@
 
 **Revisions:** the commit IDs in this record name the published commits. Each was rebuilt one for one from a local working commit with the same content, apart from private paths and the removed price fields (A6). The checks recorded here ran on those local commits before the rebuild, except where a row says it ran on the publication candidate itself.
 
-**Status:** local evidence from one macOS session. The sections up to the chart fix window were recorded on the local branch `feat/3e-staff-console` (base `439c2b2`); their commit IDs are given as the matching commits of this publication branch, `publish/3e-staff-console`, rebuilt one for one onto `main` `6c66cd3`. The publication candidate is verified in the last section. Every screen runs on synthetic data and simulated decisions and is labelled "Isolated fixture preview". None of this is an integration test or evidence of server enforcement. 3E-4 proves that through 3C's API. Visual acceptance is Daniel's.
+**Status:** local evidence from one macOS session. The sections up to the chart fix window were recorded on the local branch `feat/3e-staff-console` (base `439c2b2`); their commit IDs are given as the matching commits of this publication branch, `publish/3e-staff-console`, rebuilt one for one onto `main` `6c66cd3`. The publication candidate is verified in the section "Publication candidate". Every screen runs on synthetic data and simulated decisions and is labelled "Isolated fixture preview". None of this is an integration test or evidence of server enforcement. 3E-4 proves that through 3C's API. Visual acceptance is Daniel's.
 
 ## Environment
 
@@ -191,6 +191,39 @@ Defects found and fixed during this session's checks, all of the same kind: a fi
 DEC-1D-140 (recorded in coordination records not yet published) allows synthetic data in the isolated preview only. It does not relax the integrated or production isolation checks.
 
 Ad hoc screenshot passes against the development server (port 3300) were taken during the redesign and inspected. They are review aids, not test evidence, and are kept outside Git.
+
+### Publication candidate, 2026-12-22 17:56 to 18:12Z, at `bf23dd3`
+
+The branch is `publish/3e-staff-console`. It has the 54 local commits rebuilt one for one onto `main` `6c66cd3` (the merge of 3D, post-merge run 16 of 16 green), then the reconciliation commit `6585e97` and `bf23dd3`, which adopts Session 4's shared fixes. Every check below ran on `bf23dd3`. The commit that adds this section changes only `CHANGELOG.md`, `docs/adr/README.md` and this file, which no check reads. Local macOS, Chromium only.
+
+**Shared fixes, Daniel's condition 2.** Session 4's `packages/ui` fixes are on `main` (`3ece60c`, `fbe62dd`, `c6cef2a`, `dc98ba1`, `de7d0fc`).
+- The console's `.af-segmented` and `.af-panel-header > *` rules are removed; `main`'s rules cover both, and every responsive overflow check passes without them.
+- `useModalFocusWrap` now skips the shared `Dialog` (`.af-dialog`), which wraps Tab itself. The hook stays for the console's own native dialogs: the navigation drawer, the command palette and Settings.
+- The confirmation dialog test asserts that it is the shared `Dialog`. Its ten Tab presses pass the last control, where Chromium would otherwise send focus to its own interface. It also checks that Tab and Shift+Tab from the page body land inside the dialog.
+
+**Lockfile.** Regenerated on `6c66cd3` with `pnpm install --lockfile-only` (pnpm 10.28.0). A second run is byte-identical. The diff adds the `apps/admin` importer. Regenerating the lockfile with a third Next.js importer collapsed the website's eslint-config-next peer variant onto the shared one; no package version changed.
+- Packages are unchanged. Snapshots are reshuffled peer variants of eslint-plugin-import, eslint-module-utils and eslint-import-resolver-typescript.
+- The overrides are unchanged, and the `apps/web` importer is byte-identical.
+- The private rebuild check therefore reports its lockfile rule as failed (41 changed lines outside the admin importer). The coordinator accepted this as pnpm's canonical output.
+
+| Check | Exit | Result |
+|---|---|---|
+| `pnpm install --frozen-lockfile` | 0 | lockfile unchanged |
+| `pnpm format:check` (repository-wide, console build folders present) | 0 | |
+| Console lint, typecheck | 0, 0 | |
+| Console unit tests (`vitest run --maxWorkers=2`) | 0 | 151 of 151 in 12 files, including pricing, CSP, focus wrap, isolation and the inventory checks |
+| `build:preview` | 0 | 7.6 s, 556 MB peak |
+| Preview e2e (desktop and mobile, 1 worker) | 0 | 168 passed, 0 failed, 2 skipped by design |
+| Gallery against the chart-fix run 3 | 0 | 75 screenshots: 74 byte-identical; `home-release.png` differs in 2 pixels at chip edges, visually identical |
+| `build` (integrated), then the bundle scan | 0, 1 | client output 0 hits; server output the same 3 source-map-only hits as before |
+| `test:integrated` (1 worker) | 0 | 38 of 38, including the CSP nonce tests and the source-map 404 test |
+| Website lint, typecheck, unit tests, build | 0, 0, 0, 0 | 45 of 45; its built output (301 files, build ID normalised) is identical to a build on `main` `6c66cd3`, so its Playwright suite was not rerun |
+| `apps/web` lint | 0 | 2 warnings in 3D's `SettingsDialog.tsx` |
+| Licence policy (`check-licenses.mjs --pnpm`) | 0 | 635 allowed, 24 approved exceptions; checker tests 16 of 16 |
+| gitleaks over `6c66cd3..bf23dd3` | 0 | no leaks |
+| `pnpm audit --audit-level high` | 0 | no known vulnerabilities |
+
+Ports 3300 to 3302 were closed afterwards, and no server or browser was left running.
 
 ## What the suites cover
 
