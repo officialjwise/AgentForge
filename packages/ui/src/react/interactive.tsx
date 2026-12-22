@@ -81,6 +81,9 @@ export function SegmentedControl<T extends string>({
  * A modal dialog on the native <dialog> element: the browser traps focus, makes the page inert and
  * closes on Escape. Focus returns to the opener when it closes.
  */
+const DIALOG_FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
 export function Dialog({
   open,
   onClose,
@@ -122,6 +125,28 @@ export function Dialog({
       onClick={(event) => {
         // A click on the backdrop (the dialog element itself) dismisses.
         if (event.target === event.currentTarget) onClose();
+      }}
+      onKeyDown={(event) => {
+        // A modal <dialog> makes the page inert, but Chromium still lets Tab leave for the browser's
+        // own controls: wrap Tab and Shift+Tab between the first and last focusable element.
+        if (event.key !== "Tab" || !ref.current) return;
+        const items = Array.from(ref.current.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE)).filter(
+          (el) => !el.closest("[inert]") && (el.getClientRects().length > 0 || el === document.activeElement),
+        );
+        if (items.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = items[0]!;
+        const last = items[items.length - 1]!;
+        const active = document.activeElement;
+        if (event.shiftKey && (active === first || !ref.current.contains(active))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (active === last || !ref.current.contains(active))) {
+          event.preventDefault();
+          first.focus();
+        }
       }}
     >
       <div className="af-dialog-body">{children}</div>
