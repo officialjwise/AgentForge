@@ -102,6 +102,8 @@ test(
       ]);
       assert.match(String(line), /relay.db_failure/);
       const start = performance.now();
+      // Twice, as a terminal and a package manager do together.
+      child.kill("SIGTERM");
       child.kill("SIGTERM");
       assert.deepEqual(await exit, [0, null]);
       assert.ok(performance.now() - start < configuration(fixture).shutdown);

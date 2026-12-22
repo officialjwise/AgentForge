@@ -23,7 +23,7 @@ async function main() {
     db = pool(cfg),
     broker = new Broker(cfg);
   const stop = new AbortController();
-  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stop.abort());
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop.abort());
   const { signal } = stop;
   const pause = (ms: number) => delay(ms, undefined, { signal }).catch(() => undefined);
   // Works while there is something to do, and looks again after a pause.

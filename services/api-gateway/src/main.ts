@@ -14,7 +14,8 @@ async function main() {
     await app.close();
     clearTimeout(timer);
   }
-  for (const s of ["SIGTERM", "SIGINT"]) process.once(s, () => void stop());
+  // Not once: a repeated signal must not end a process that is already closing.
+  for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => void stop());
   try {
     await app.listen(cfg.port, "127.0.0.1");
   } catch (e) {
