@@ -30,6 +30,8 @@ const ICONS: Record<SettingsSectionId, ReactNode> = {
 
 const DEFAULT_SECTION: SettingsSectionId = "account";
 const INDEX = buildSearchIndex();
+/** What Tab can reach inside the dialog (used to wrap focus at its ends). */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] }) {
   switch (id) {
@@ -154,6 +156,22 @@ export function SettingsDialog() {
       }}
       onClick={(e) => {
         if (e.target === ref.current) nav.close();
+      }}
+      onKeyDown={(e) => {
+        // A native modal lets Tab leave the last control for the browser's own interface; keep focus
+        // in the dialog instead, as the design says, by wrapping at both ends.
+        if (e.key !== "Tab" || !ref.current) return;
+        const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.getClientRects().length > 0 && !el.closest("[inert]"));
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (!first || !last) return;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }}
     >
       {open ? (
