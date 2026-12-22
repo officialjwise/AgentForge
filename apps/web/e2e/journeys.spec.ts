@@ -1,20 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
-import { ORG, chooseRole, mainHeading, openAccountMenu, pickSegment, signInThroughProvider, watchPage } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { ORG, mainHeading, navTo, openAccountMenu, openSettings, pickSegment, settingsDialog, signInThroughProvider, watchPage } from "./helpers";
 
 /**
- * The six click-through journeys of the brief. Each starts from a fresh tab (fresh sample data) and
- * moves only by clicking what a person would click; a direct URL is used only where the journey says
- * "visit". Every simulated action must say so on screen.
+ * The click-through journeys. Each starts from a fresh tab (fresh sample data) and moves only by
+ * clicking what a person would click; a direct URL is used only where the journey says "visit".
+ * Every simulated action must say so on screen.
  */
-
-/** Opens a sidebar page, expanding its group first when it is collapsed. */
-async function navTo(page: Page, group: string, label: string) {
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  const link = nav.getByRole("link", { name: label, exact: true });
-  if (!(await link.isVisible())) await nav.getByRole("button", { name: group, exact: true }).click();
-  await link.click();
-  await expect(mainHeading(page)).toBeVisible();
-}
 
 test("1. signed out → organization → project → repository → new task → conversation → diff → review → tests → evidence", async ({ page, baseURL }) => {
   const watch = watchPage(page, baseURL!);
@@ -26,15 +17,15 @@ test("1. signed out → organization → project → repository → new task →
 
   await page.getByRole("link", { name: "Sign in again" }).click();
   await expect(mainHeading(page)).toHaveText("Sign in to AgentForge");
-  await page.getByRole("button", { name: "Continue with your identity provider" }).click();
-  await expect(page.getByText("Opening the identity provider to sign in")).toBeVisible();
-  await expect(page.getByRole("group", { name: "Sample identity provider" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await expect(page.getByText("Opening GitHub to sign in")).toBeVisible();
+  await expect(page.getByText("Not a real GitHub page")).toBeVisible();
   await page.getByRole("button", { name: "Approve sign-in (sample)" }).click();
   await expect(page).toHaveURL(/\/auth\/select-organization$/);
   await page.getByRole("link", { name: /Northwind Labs/ }).click();
-  await expect(mainHeading(page)).toHaveText(/Welcome back, Ada/);
+  await expect(mainHeading(page)).toHaveText("What do you want to work on?");
 
-  await navTo(page, "Workspace", "Projects");
+  await navTo(page, "Projects");
   await page.getByRole("link", { name: /Warehouse inventory synchronisation/ }).first().click();
   await page.locator("#main").getByRole("link", { name: /^Repositories/ }).first().click();
   await expect(page).toHaveURL(/tab=repositories/);
@@ -43,11 +34,10 @@ test("1. signed out → organization → project → repository → new task →
   await page.getByRole("link", { name: /^Start a task on / }).click();
 
   await expect(mainHeading(page)).toHaveText("New task");
-  await page.getByLabel("Title").fill("Add a jitter test for the retry policy");
-  await page.getByLabel("Description").fill("Add a unit test that proves the jitter never exceeds the capped delay.");
+  await page.getByLabel("Describe the task").fill("Add a unit test that proves the jitter never exceeds the capped delay.");
   await page.getByRole("button", { name: "Start task" }).click();
   await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks/t-p\\d+$`));
-  await expect(mainHeading(page)).toContainText("Add a jitter test for the retry policy");
+  await expect(mainHeading(page)).toContainText("Add a unit test that proves the jitter");
   await expect(page.getByText("Completed").first()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(/No agent ran/)).toBeVisible();
 
@@ -55,17 +45,17 @@ test("1. signed out → organization → project → repository → new task →
   await expect(page.getByText("Add a unit test that proves the jitter never exceeds the capped delay.")).toBeVisible();
   await expect(page.getByText(/This is a scripted preview/)).toBeVisible();
 
-  await navTo(page, "Development", "Code Changes");
+  await navTo(page, "Code Changes");
   await page.getByRole("link", { name: /CH-88/ }).click();
   await expect(page.getByRole("table").first()).toBeVisible();
   await page.getByRole("link", { name: "Review this change" }).click();
   await expect(mainHeading(page)).toContainText(/R-51|Review/);
 
-  await navTo(page, "Development", "Tests");
+  await navTo(page, "Tests");
   await page.getByRole("link", { name: /TR-301/ }).click();
   await expect(page.getByText(/caps jitter at the maximum delay/).first()).toBeVisible();
 
-  await navTo(page, "Security & Forensics", "Evidence");
+  await navTo(page, "Evidence");
   await page.getByRole("link", { name: /EV-1001/ }).click();
   await expect(page.getByText("Unavailable").first()).toBeVisible();
 
@@ -87,7 +77,7 @@ test("2. finding → investigation → evidence → timeline, with a restricted 
   await expect(page.getByText(/^(observed|corroborated|inferred)$/).first()).toBeVisible();
 
   // The restricted case: listed without its title, opened without its content.
-  await navTo(page, "Security & Forensics", "Investigations");
+  await navTo(page, "Investigations");
   await expect(page.getByRole("link", { name: /INV-5 Restricted case/ })).toBeVisible();
   await expect(page.getByText("Access review: former contractor account")).toHaveCount(0);
   await page.getByRole("link", { name: /INV-5 Restricted case/ }).click();
@@ -96,7 +86,7 @@ test("2. finding → investigation → evidence → timeline, with a restricted 
   await expect(page.getByRole("status").filter({ hasText: /simulated/ }).first()).toBeVisible();
 
   // Events of unknown time are listed apart rather than guessed into place.
-  await navTo(page, "Security & Forensics", "Timeline");
+  await navTo(page, "Timeline");
   await expect(page.getByRole("heading", { name: "Time unknown" })).toBeVisible();
   await expect(page.getByText(/restricted case/)).toBeVisible();
 });
@@ -108,7 +98,7 @@ test("3. deployment → logs → monitoring, including an environment without me
   await page.locator("#main").getByRole("link", { name: "Logs" }).click();
   await expect(page).toHaveURL(/logs\?env=env-inv-staging/);
   await expect(page.getByRole("region", { name: "Log lines for inventory-sync · staging" })).toBeVisible();
-  await navTo(page, "Operations", "Monitoring");
+  await page.getByRole("navigation", { name: "Operations pages" }).getByRole("link", { name: "Monitoring" }).click();
   await expect(page.getByText("Stale").first()).toBeVisible();
   await expect(page.getByText("Unavailable").first()).toBeVisible();
   await page.getByLabel("Environment").selectOption({ label: "inventory-sync · development" });
@@ -116,30 +106,30 @@ test("3. deployment → logs → monitoring, including an environment without me
 });
 
 test("4. invite → accept a sample invitation → change organization → isolation", async ({ page }) => {
-  await page.goto(`/${ORG}/invitations`);
-  await page.getByLabel("Email address").fill("not-an-email");
-  await page.getByRole("button", { name: "Send invitation" }).click();
-  await expect(page.getByText("Enter an email address like name@example.test.").first()).toBeVisible();
-  await page.getByLabel("Email address").fill("lin.zhou@example.test");
-  await page.getByRole("button", { name: "Send invitation" }).click();
-  await expect(page.getByText("lin.zhou@example.test", { exact: true })).toBeVisible();
-  await expect(page.getByText(/No email was sent/).first()).toBeVisible();
+  await page.goto(`/${ORG}?settings=people.invitations`);
+  const dialog = settingsDialog(page);
+  await dialog.getByLabel("Email address").fill("not-an-email");
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await expect(dialog.getByText("Enter an email address like name@example.test.").first()).toBeVisible();
+  await dialog.getByLabel("Email address").fill("lin.zhou@example.test");
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await expect(dialog.getByText("lin.zhou@example.test", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/No email is sent/).first()).toBeVisible();
 
-  await openAccountMenu(page);
-  await page.getByRole("menuitem", { name: "Organizations" }).click();
-  await page.getByRole("link", { name: /Review/ }).first().click();
+  await dialog.getByRole("link", { name: "Account", exact: true }).click();
+  await dialog.getByRole("link", { name: /^Review invitation to Orbit Freight/ }).click();
   await expect(mainHeading(page)).toHaveText("Join Orbit Freight");
   await page.getByRole("button", { name: "Accept and join (simulated)" }).click();
   await expect(page).toHaveURL(/\/orbit$/);
-  await expect(page.getByRole("button", { name: /Orbit Freight.*switch organization/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Account menu.*Orbit Freight/ })).toBeVisible();
 
   // Nothing from Northwind is visible inside Orbit Freight: not in its lists, not in search.
-  await navTo(page, "Workspace", "Projects");
+  await navTo(page, "Projects");
   await expect(page).toHaveURL(/\/orbit\/projects$/);
   await expect(page.getByText("Warehouse inventory synchronisation")).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("combobox", { name: "Search pages, projects, tasks and actions" }).fill("T-142");
-  await expect(page.getByText(/No page, project, task or action matches/)).toBeVisible();
+  await page.getByRole("combobox", { name: /Search pages, projects, tasks/ }).fill("T-142");
+  await expect(page.getByText(/No page, project, task, setting or action matches/)).toBeVisible();
   await page.keyboard.press("Escape");
 
   // A full load starts a fresh tab, so the membership is gone again: the preview keeps nothing.
@@ -150,58 +140,61 @@ test("4. invite → accept a sample invitation → change organization → isola
 test("4b. switching organization from the menu keeps data apart", async ({ page }) => {
   await page.goto(`/${ORG}/projects`);
   await expect(page.getByText("Warehouse inventory synchronisation and demand forecasting").first()).toBeVisible();
-  await page.getByRole("button", { name: /Northwind Labs.*switch organization/i }).first().click();
-  await page.getByRole("menuitem", { name: /Harbor & Pine Studio/ }).click();
+  await openAccountMenu(page);
+  await page.getByRole("menuitem", { name: /^Harbor & Pine Studio/ }).click();
   await expect(page).toHaveURL(/\/harbor$/);
-  await navTo(page, "Workspace", "Projects");
+  await navTo(page, "Projects");
   await expect(page.getByText("Warehouse inventory synchronisation and demand forecasting")).toHaveCount(0);
   await expect(page.getByText("Booking service").first()).toBeVisible();
 });
 
-test("5. usage → subscription review → invoice → masked payment methods, then denied to a member", async ({ page }) => {
-  await page.goto(`/${ORG}/usage`);
-  await expect(page.getByRole("meter").first()).toBeVisible();
-  await page.getByRole("link", { name: "Subscription", exact: true }).first().click();
-  await page.getByRole("link", { name: "Change plan" }).click();
-  await page.locator("label.plan-card").filter({ has: page.locator(".card-title", { hasText: /^Pro$/ }) }).click();
-  await expect(page.getByRole("heading", { name: "Review: Teams → Pro" })).toBeVisible();
-  await expect(page.getByText("Features you would lose")).toBeVisible();
+test("5. usage → plan change review → invoice → masked payment methods, then denied to a member", async ({ page }) => {
+  await page.goto(`/${ORG}?settings=usage`);
+  const dialog = settingsDialog(page);
+  await expect(dialog.getByRole("meter").first()).toBeVisible();
+  await expect(dialog.getByText(/Unknown, not zero/).first()).toBeVisible();
+  await dialog.getByRole("link", { name: "Billing", exact: true }).click();
+  await dialog.getByRole("link", { name: "Change plan" }).click();
+  await dialog.getByRole("radio", { name: /^Pro\b/ }).check();
+  await expect(dialog.getByRole("heading", { name: "Review: Teams → Pro" })).toBeVisible();
+  await expect(dialog.getByText("Features you would lose")).toBeVisible();
   // Northwind has more members than Pro allows, so the change is blocked, with the reason.
-  await expect(page.getByText("More members than the new plan allows")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Schedule change" })).toBeDisabled();
-  await page.locator("#main").getByRole("link", { name: "Cancel" }).click();
-  await expect(page).toHaveURL(new RegExp(`/${ORG}/billing/subscription$`));
+  await expect(dialog.getByText("More members than the new plan allows")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Schedule change" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(/settings=billing\.subscription$/);
 
-  await page.getByRole("link", { name: "Invoices", exact: true }).first().click();
-  await page.getByRole("link", { name: "SAMPLE-2026-012" }).click();
-  await expect(page.getByText("Sample invoice")).toBeVisible();
-  await expect(page.getByText(/\(sample\)/).first()).toBeVisible();
+  await dialog.getByRole("link", { name: "SAMPLE-2026-012" }).click();
+  await expect(dialog.getByText(/Sample figures without a currency/)).toBeVisible();
+  await expect(dialog).not.toContainText(/[$€£¥₵]|\b(USD|EUR|GBP|GHS)\b/);
 
-  await navTo(page, "Usage & Billing", "Payment Methods");
-  await expect(page.getByText(/•••• 0000/)).toBeVisible();
-  const body = await page.locator("main").innerText();
-  expect(body).not.toMatch(/\b\d{12,19}\b/);
-  await page.getByRole("button", { name: "Add payment method" }).click();
-  await expect(page.getByRole("dialog")).toContainText(/provider/i);
-  await expect(page.getByRole("dialog").locator("input")).toHaveCount(0);
-  await page.getByRole("button", { name: "Understood" }).click();
+  await page.goto(`/${ORG}?settings=billing.payment-methods`);
+  await expect(dialog.getByText(/•••• 0000/)).toBeVisible();
+  expect(await dialog.innerText()).not.toMatch(/\b\d{12,19}\b/);
+  await dialog.getByRole("button", { name: "Add payment method" }).click();
+  await expect(dialog.getByRole("note")).toContainText(/provider/i);
+  await expect(dialog.getByRole("note").locator("input")).toHaveCount(0);
+  await dialog.getByRole("note").getByRole("button", { name: "Close" }).click();
 
-  await chooseRole(page, "Member");
-  await expect(page.getByRole("heading", { name: /You don't have access/ })).toBeVisible();
-  await expect(page.getByText(/•••• 0000/)).toHaveCount(0);
+  await page.goto(`/${ORG}?as=member&settings=billing.payment-methods`);
+  await expect(dialog.getByText("You can't open Billing as Member")).toBeVisible();
+  await expect(dialog.getByText(/•••• 0000/)).toHaveCount(0);
 });
 
 test("6. preference → reload → persistence → sign out → signed-out entry", async ({ page }) => {
-  await page.goto("/account/preferences");
+  await page.goto(`/${ORG}`);
+  await openSettings(page);
+  await settingsDialog(page).getByRole("link", { name: "Appearance", exact: true }).click();
   await pickSegment(page, "Theme", "Light");
   await pickSegment(page, "Density", "Compact");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
-  await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
+  await expect(settingsDialog(page).getByRole("radio", { name: "Light" })).toBeChecked();
   const stored = await page.evaluate(() => Object.keys(localStorage));
   expect(stored).toEqual(["af-web-prefs"]);
+  await settingsDialog(page).getByRole("button", { name: "Close settings" }).click();
 
   await openAccountMenu(page);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -215,5 +208,5 @@ test("6. preference → reload → persistence → sign out → signed-out entry
   await expect(page).toHaveURL(/\/auth\/sign-in\?return=%2Fnorthwind/);
   await signInThroughProvider(page);
   await expect(page).toHaveURL(new RegExp(`/${ORG}$`));
-  await expect(mainHeading(page)).toHaveText(/Welcome back/);
+  await expect(mainHeading(page)).toHaveText("What do you want to work on?");
 });

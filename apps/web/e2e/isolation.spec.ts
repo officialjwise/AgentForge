@@ -24,7 +24,7 @@ test("every preview URL is not found, with and without ?as= and ?state=", async 
       const res = await request.get(path + suffix, { maxRedirects: 0 });
       expect(res.status(), path + suffix).toBe(404);
       const body = await res.text();
-      expect(body, path + suffix).not.toMatch(/Northwind|example\.test|Full-workspace preview|synthetic data/);
+      expect(body, path + suffix).not.toMatch(/Northwind|example\.test|Preview · Sample data|Sample data|synthetic data/);
     }
   }
 });
@@ -34,7 +34,7 @@ test("the root states that sign-in is not connected and shows no sample data", a
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "AgentForge workspace" })).toBeVisible();
     await expect(page.getByText(/Sign-in is not connected in this build/)).toBeVisible();
-    await expect(page.getByText(/Full-workspace preview|Northwind|Preview controls/)).toHaveCount(0);
+    await expect(page.getByText(/Sample data|Northwind|Preview controls|From task to reviewed code/)).toHaveCount(0);
   }
 });
 
@@ -50,7 +50,7 @@ test("the built client code contains no fixture or preview control", () => {
   };
   walk(root);
   expect(files.length).toBeGreaterThan(0);
-  const needles = ["Northwind", "example.test", "Full-workspace preview", "Sample identity provider", "Approve sign-in (sample)", "afk_sample_", "Orbit Freight"];
+  const needles = ["Northwind", "example.test", "Preview · Sample data", "Not a real GitHub page", "Approve sign-in (sample)", "Simulate a provider error", "afk_sample_", "Orbit Freight"];
   for (const f of files) {
     const text = readFileSync(f, "utf8");
     for (const n of needles) expect(text.includes(n), `${n} in ${f}`).toBe(false);

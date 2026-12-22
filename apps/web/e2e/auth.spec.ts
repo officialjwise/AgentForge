@@ -1,0 +1,140 @@
+import { expect, test } from "@playwright/test";
+import { IDENTITY_PROVIDERS } from "../src/preview/identity-providers";
+import { ORG, mainHeading, watchPage } from "./helpers";
+
+/**
+ * Sign in and Create account: a split layout, providers from typed configuration, and a sample
+ * hand-off that can be cancelled, can fail and can be retried. Nothing leaves the browser and no
+ * field asks for a credential.
+ */
+
+test("providers come from configuration, GitHub and Google first, two columns on desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/auth/sign-in");
+  const group = page.getByRole("group", { name: "Continue with a provider" });
+  const buttons = group.getByRole("button");
+  await expect(buttons).toHaveCount(IDENTITY_PROVIDERS.length);
+  await expect(buttons.nth(0)).toHaveText("Continue with GitHub");
+  await expect(buttons.nth(1)).toHaveText("Continue with Google");
+  const [a, b] = await Promise.all([buttons.nth(0).boundingBox(), buttons.nth(1).boundingBox()]);
+  expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
+  expect(b!.x).toBeGreaterThan(a!.x);
+  // Brand panel on the left, form column 400–440 px on the right.
+  await expect(page.getByRole("complementary", { name: "About AgentForge" })).toBeVisible();
+  const form = await page.locator(".auth-panel").boundingBox();
+  expect(form!.width).toBeGreaterThanOrEqual(400);
+  expect(form!.width).toBeLessThanOrEqual(440);
+  expect(form!.x).toBeGreaterThan(1440 / 3);
+});
+
+test("GitHub and Google only, each with its official mark, which loads and follows the theme", async ({ page }) => {
+  await page.goto("/auth/sign-in");
+  const group = page.getByRole("group", { name: "Continue with a provider" });
+  await expect(group.getByRole("button")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /Apple|Microsoft/ })).toHaveCount(0);
+  for (const id of ["github", "google"]) {
+    const button = group.locator(`button[data-provider="${id}"]`);
+    const shown = button.locator("img:visible");
+    await expect(shown).toHaveCount(1);
+    // Decorative: the button's text names the provider.
+    await expect(shown).toHaveAttribute("alt", "");
+    const loaded = await shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
+    expect(loaded, `${id} mark loaded`).toBe(true);
+  }
+  // Dark theme: the white Invertocat; light theme: the black one. Google's G is the same in both.
+  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute("src", /github-invertocat-white\.svg$/);
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute("src", /github-invertocat-black\.svg$/);
+  await expect(group.locator('button[data-provider="google"] img:visible')).toHaveAttribute("src", /google-g\.svg$/);
+});
+
+test("phone: compact header, form first, brand panel hidden", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/auth/sign-up");
+  await expect(page.getByRole("complementary", { name: "About AgentForge" })).toBeHidden();
+  await expect(page.locator(".auth-compact-brand")).toBeVisible();
+  await expect(mainHeading(page)).toHaveText("Create your account");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("pending, cancel, error, retry and return to the saved page (regression)", async ({ page, baseURL }) => {
+  const watch = watchPage(page, baseURL!);
+  await page.goto(`/auth/sign-in?return=${encodeURIComponent(`/${ORG}/reviews/r-51`)}`);
+  await expect(page.getByText(`/${ORG}/reviews/r-51`)).toBeVisible();
+
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Opening GitHub to sign in" })).toBeVisible();
+  const sample = page.getByRole("group", { name: "GitHub" });
+  await expect(sample).toBeVisible();
+  await expect(sample.getByText("Not a real GitHub page")).toBeVisible();
+  await expect(sample.locator("input")).toHaveCount(0);
+
+  await sample.getByRole("button", { name: "Cancel at the provider" }).click();
+  await expect(page.getByText("Nothing was changed. You are still signed out.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try GitHub again" })).toBeFocused();
+  await page.getByRole("button", { name: "Try GitHub again" }).click();
+  await page.getByRole("button", { name: "Simulate a provider error" }).click();
+  await expect(page.getByText(/GitHub didn.t finish/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeFocused();
+  await page.getByRole("button", { name: "Choose another method" }).click();
+  await expect(page.getByRole("button", { name: "Continue with GitHub" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await page.getByRole("button", { name: "Approve sign-in (sample)" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${ORG}/reviews/r-51$`));
+  expect(watch.external).toEqual([]);
+  expect(watch.problems).toEqual([]);
+});
+
+test("the second step keeps the destination", async ({ page }) => {
+  await page.goto(`/auth/sign-in?return=${encodeURIComponent(`/${ORG}/logs`)}`);
+  await page.getByRole("button", { name: "Continue with company SSO" }).click();
+  await page.getByRole("link", { name: "Ask for a second step (sample)" }).click();
+  await expect(mainHeading(page)).toHaveText("Second sign-in step");
+  await page.getByRole("button", { name: /security key or passkey/ }).click();
+  await page.getByRole("button", { name: "Simulate failure" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: /authenticator app/ }).click();
+  await page.getByRole("button", { name: "Simulate success" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${ORG}/logs$`));
+});
+
+test("create account → verify → choose an organization, with the destination kept", async ({ page }) => {
+  await page.goto(`/auth/sign-up?return=${encodeURIComponent(`/${ORG}/projects`)}`);
+  await page.getByRole("button", { name: "Sign up with GitHub" }).click();
+  await page.getByRole("button", { name: "Finish at the provider (sample)" }).click();
+  await expect(mainHeading(page)).toHaveText("Check your inbox");
+  await page.getByRole("button", { name: "I opened the link (sample)" }).click();
+  await expect(mainHeading(page)).toHaveText("Choose an organization");
+  await page.getByRole("link", { name: /Northwind Labs/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/${ORG}/projects$`));
+});
+
+test("choose an organization lists invitations apart; create an organization validates, with Back and Cancel", async ({ page }) => {
+  await page.goto("/auth/select-organization");
+  await expect(page.getByRole("list", { name: "Your organizations" }).getByRole("link")).toHaveCount(3);
+  await expect(page.getByRole("region", { name: "Invitations" }).getByRole("link", { name: /Orbit Freight/ })).toBeVisible();
+
+  await page.getByRole("link", { name: "Create an organization" }).click();
+  await expect(mainHeading(page)).toHaveText("Create an organization");
+  await page.getByRole("button", { name: "Create organization" }).click();
+  await expect(page.getByText("Use 2 to 60 characters.")).toBeVisible();
+  await expect(page.getByLabel("Organization name")).toBeFocused();
+  await page.getByLabel("Organization name").fill("Northwind");
+  await page.getByLabel("Address").fill("northwind");
+  await page.getByRole("button", { name: "Create organization" }).click();
+  await expect(page.getByText("This address is taken. Choose another.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await expect(mainHeading(page)).toHaveText("Choose an organization");
+  await page.getByRole("link", { name: "Create an organization" }).click();
+  await page.getByRole("link", { name: "Organizations" }).click();
+  await expect(mainHeading(page)).toHaveText("Choose an organization");
+
+  await page.getByRole("link", { name: "Create an organization" }).click();
+  await page.getByLabel("Organization name").fill("Lantern Robotics");
+  await expect(page.getByLabel("Address")).toHaveValue("lantern-robotics");
+  await page.getByRole("button", { name: "Create organization" }).click();
+  await expect(page).toHaveURL(/\/lantern-robotics$/);
+});

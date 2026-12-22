@@ -15,6 +15,12 @@ const integrated = process.env.AF_E2E_TARGET === "integrated";
 const PORT = integrated ? 3202 : 3201;
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${PORT}`;
 const ONLY_SPECIAL = /(gallery|isolation)\.spec\.ts/;
+/**
+ * The preview opens as a new account; most checks need the sample organizations, so the desktop,
+ * mobile and gallery projects start with the "Sample data" switch on. A test about the new account
+ * clears it with `test.use({ storageState: NEW_ACCOUNT })` (e2e/helpers.ts).
+ */
+const SAMPLE_ON = { cookies: [], origins: [{ origin: new URL(baseURL).origin, localStorage: [{ name: "af-web-preview-sample", value: "on" }] }] };
 
 export default defineConfig({
   testDir: "./e2e",
@@ -37,17 +43,17 @@ export default defineConfig({
     {
       name: "desktop",
       testIgnore: ONLY_SPECIAL,
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, storageState: SAMPLE_ON },
     },
     {
       name: "mobile",
       testMatch: /navigation\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false },
+      use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false, storageState: SAMPLE_ON },
     },
     {
       name: "gallery",
       testMatch: /gallery\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], deviceScaleFactor: 1 },
+      use: { ...devices["Desktop Chrome"], deviceScaleFactor: 1, storageState: SAMPLE_ON },
     },
     {
       name: "isolation",
