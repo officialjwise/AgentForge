@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { RoleId } from "../src/domain/roles";
-import { documentOverflow, openAs } from "./support";
+import { documentOverflow, openAs, overflowCulprits } from "./support";
 
 /** No horizontal page overflow at the brief's widths. Data grids scroll inside their own region. */
 const WIDTHS = [320, 390, 768, 1024, 1280, 1440, 1920];
@@ -27,7 +27,9 @@ for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     for (const { role, path } of ROUTES) {
       await openAs(page, role, path);
-      expect(await documentOverflow(page), `${path} at ${width}px`).toBe(0);
+      const overflow = await documentOverflow(page);
+      const culprits = overflow ? (await overflowCulprits(page)).join(", ") : "";
+      expect(overflow, `${path} at ${width}px ${culprits}`).toBe(0);
     }
     for (const path of ["/auth/sign-in", "/auth/bootstrap"]) {
       await page.goto(path);

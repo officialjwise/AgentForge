@@ -71,7 +71,9 @@ export async function switchTo(page: Page, role: RoleId, url?: string) {
 export async function confirmAction(page: Page, confirmLabel: string | RegExp, reason?: string) {
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  if (reason !== undefined) await dialog.getByLabel("Reason").fill(reason);
+  // The reason field is "Reason", or a more specific label such as break-glass's "Emergency justification".
+  if (reason !== undefined)
+    await dialog.getByRole("textbox", { name: /^(Reason|Emergency justification)/ }).fill(reason);
   await dialog.getByRole("button", { name: "Continue" }).click();
   await dialog.getByRole("button", { name: confirmLabel }).click();
   await expect(dialog.getByText("Step 3 of 3")).toBeVisible();
@@ -113,6 +115,24 @@ export function documentOverflow(page: Page) {
   return page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
+}
+
+/** The innermost elements that reach past the viewport's right edge, for a failure message. */
+export function overflowCulprits(page: Page) {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const over = Array.from(document.body.querySelectorAll<HTMLElement>("*")).filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.right > width + 0.5;
+    });
+    return over
+      .filter((el) => !over.some((o) => o !== el && el.contains(o)))
+      .slice(0, 5)
+      .map((el) => {
+        const cls = typeof el.className === "string" ? el.className.split(" ")[0] : "";
+        return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""} right=${Math.round(el.getBoundingClientRect().right)}`;
+      });
+  });
 }
 
 export const REASON = "Synthetic end-to-end check with a readable reason.";

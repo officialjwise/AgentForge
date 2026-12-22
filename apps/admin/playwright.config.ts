@@ -27,6 +27,8 @@ export default defineConfig({
     actionTimeout: 10_000,
     navigationTimeout: 30_000,
     trace: "off",
+    // Kept in test-results only for failed tests; the folder is local and outside Git.
+    screenshot: "only-on-failure",
     reducedMotion: "reduce",
     colorScheme: "dark",
   },
@@ -51,6 +53,8 @@ export default defineConfig({
             ...devices["Desktop Chrome"],
             viewport: { width: 390, height: 844 },
             hasTouch: true,
+            // Without this, tests that check `isMobile` would run their desktop branch here.
+            isMobile: true,
           },
         },
         {

@@ -48,6 +48,7 @@ import { Avatar } from "@agentforge/ui/react";
 import { NAV_GROUPS } from "@/domain/navigation";
 import { panel, panelForPath, panelVisible, type PanelId } from "@/domain/panels";
 import { ROLES } from "@/domain/roles";
+import { useModalFocusWrap } from "@/lib/focus-wrap";
 import { NOTIFY_CATEGORIES, setPref, usePrefs } from "@/lib/prefs";
 import { messages } from "@/messages/en";
 import {
@@ -458,6 +459,7 @@ function crumbs(pathname: string): { label: string; href?: string; mono?: boolea
 /* Shell -------------------------------------------------------------------------------------- */
 
 export function Shell({ state, children }: { state: PreviewState; children: ReactNode }) {
+  useModalFocusWrap();
   const pathname = usePathname();
   const prefs = usePrefs();
   const desktop = useMedia("(min-width: 1024px)");

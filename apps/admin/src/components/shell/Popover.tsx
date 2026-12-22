@@ -4,9 +4,9 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 
@@ -14,6 +14,8 @@ import {
  * A disclosure popover: a button that opens a panel next to it. Escape and an outside click close it
  * and return focus to the button; arrow keys move between items marked [data-menu-item].
  * `fixed` positions the panel against the viewport so a scrolling container (a table) cannot clip it.
+ * A fixed panel stays inside the viewport: it opens above its button when there is no room below,
+ * follows the button when the page scrolls, and closes only when the button leaves the view.
  */
 export function Popover({
   label,
@@ -37,7 +39,7 @@ export function Popover({
   panelClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [style, setStyle] = useState<CSSProperties | undefined>(undefined);
+  const side = useRef(placement);
   const panelId = useId();
   const triggerId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -48,30 +50,53 @@ export function Popover({
     document.getElementById(triggerId)?.focus();
   }, [triggerId]);
 
-  const toggle = () => {
-    if (!open && fixed) {
+  /**
+   * Writes a fixed panel's position next to its button, straight to the DOM (the viewport is outside
+   * React). Returns false when the button has left the viewport.
+   */
+  const place = useCallback(
+    (where: "below" | "above") => {
+      const panel = document.getElementById(panelId);
       const r = document.getElementById(triggerId)?.getBoundingClientRect();
-      if (r) {
-        const s: CSSProperties = { position: "fixed" };
-        if (placement === "above") s.bottom = window.innerHeight - r.top + 6;
-        else s.top = r.bottom + 6;
-        if (align === "right") s.right = Math.max(8, window.innerWidth - r.right);
-        else s.left = Math.max(8, r.left);
-        setStyle(s);
-      }
-    }
-    setOpen((v) => !v);
-  };
+      if (!panel || !r) return false;
+      side.current = where;
+      const st = panel.style;
+      st.position = "fixed";
+      st.top = where === "below" ? `${r.bottom + 6}px` : "";
+      st.bottom = where === "above" ? `${window.innerHeight - r.top + 6}px` : "";
+      st.right = align === "right" ? `${Math.max(8, window.innerWidth - r.right)}px` : "";
+      st.left = align === "left" ? `${Math.max(8, r.left)}px` : "";
+      panel.dataset.placement = where;
+      return r.bottom > 0 && r.top < window.innerHeight;
+    },
+    [align, panelId, triggerId],
+  );
+
+  const toggle = () => setOpen((v) => !v);
+
+  // Before paint: place a fixed panel, above its button if it would end below the viewport and fits there.
+  useLayoutEffect(() => {
+    if (!open || !fixed) return;
+    place(placement);
+    const panel = document.getElementById(panelId);
+    const button = document.getElementById(triggerId);
+    if (!panel || !button || placement !== "below") return;
+    const p = panel.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    if (p.bottom > window.innerHeight - 8 && b.top - p.height - 6 >= 8) place("above");
+  }, [open, fixed, placement, panelId, triggerId, place]);
 
   useEffect(() => {
     if (!open) return;
     const first = root.current?.querySelector<HTMLElement>("[data-menu-item]");
-    first?.focus();
+    // Focusing must not scroll the page: a scroll would move the panel away from its button.
+    first?.focus({ preventScroll: true });
     const onDown = (e: MouseEvent) => {
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
     };
     const onScroll = (e: Event) => {
-      if (fixed && !(root.current?.contains(e.target as Node) ?? false)) setOpen(false);
+      if (!fixed || (root.current?.contains(e.target as Node) ?? false)) return;
+      if (!place(side.current)) setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     window.addEventListener("scroll", onScroll, true);
@@ -81,7 +106,7 @@ export function Popover({
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onScroll);
     };
-  }, [open, fixed]);
+  }, [open, fixed, place]);
 
   return (
     <div
@@ -125,7 +150,6 @@ export function Popover({
           data-placement={placement}
           role="group"
           aria-label={panelLabel}
-          style={fixed ? style : undefined}
         >
           {children(close)}
         </div>

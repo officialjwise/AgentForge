@@ -85,10 +85,15 @@ test("the navigation drawer opens and closes on small screens", async ({ page, i
   await expect(page).toHaveURL(/\/audit/);
 });
 
-test("breadcrumbs reflect nested pages", async ({ page }) => {
+test("breadcrumbs reflect nested pages", async ({ page, isMobile }) => {
   await openAs(page, "platform_owner", "/configuration/security.policy.egress.default");
   const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link", { name: "Configuration" })).toBeVisible();
+  const parent = crumbs.getByRole("link", { name: "Configuration" });
+  await expect(parent).toHaveCount(1);
+  // Below 640 px the trail shows only the current page; the parent stays in the markup (globals.css).
+  if (isMobile) await expect(parent).toBeHidden();
+  else await expect(parent).toBeVisible();
+  await expect(crumbs.getByText("security.policy.egress.default")).toBeVisible();
 });
 
 test("tabs follow the ARIA pattern: arrow keys move and activate", async ({ page }) => {

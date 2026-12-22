@@ -37,7 +37,12 @@ for (const theme of ["dark", "light"] as const) {
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();
-      expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}`)).toEqual([]);
+      expect(
+        results.violations.map(
+          (v) =>
+            `${v.id}: ${v.nodes.length} × ${v.help} [${v.nodes.map((n) => n.target.join(" ")).join("; ")}]`,
+        ),
+      ).toEqual([]);
       w.assertClean();
     });
   }
@@ -59,15 +64,16 @@ test("every interactive control shows a visible focus indicator", async ({ page 
     await page.keyboard.press("Tab");
     const outline = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return "none";
+      if (!el || el === document.body) return "none (nothing focused)";
       const cs = getComputedStyle(el);
+      const what = `${el.tagName.toLowerCase()}.${el.className} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`;
       return cs.outlineStyle !== "none" && cs.outlineWidth !== "0px"
         ? "outline"
         : cs.boxShadow !== "none"
           ? "shadow"
-          : "none";
+          : `none on ${what}`;
     });
-    expect(outline, `focus indicator on tab stop ${i + 1}`).not.toBe("none");
+    expect(outline, `focus indicator on tab stop ${i + 1}`).toMatch(/^(outline|shadow)$/);
   }
 });
 
