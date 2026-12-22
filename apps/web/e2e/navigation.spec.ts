@@ -167,7 +167,7 @@ test("the sidebar has five primary entries, and More groups the rest", async ({ 
   await expect(nav.getByRole("button", { name: /^Search/ })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Projects" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Agents" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "AgentForge home", exact: true })).toHaveAttribute("aria-current", "page");
   // One search, one profile control: no duplicates in the sidebar.
   await expect(page.getByRole("complementary", { name: "AgentForge navigation" }).getByRole("button", { name: /^Search/ })).toHaveCount(1);
   await expect(page.getByRole("button", { name: /^Account menu/ })).toHaveCount(1);
@@ -200,7 +200,7 @@ test("every page entry opens from a collapsed sidebar", async ({ page }) => {
     await expect(page, e.label).toHaveURL(new RegExp(`/${ORG}/${e.path.replace(/\//g, "\\/")}$`));
     await expect(page.locator("html")).toHaveAttribute("data-sidebar", "collapsed");
   }
-  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("link", { name: "AgentForge home", exact: true }).click();
   await expect(mainHeading(page)).toHaveText("What do you want to work on?");
 });
 

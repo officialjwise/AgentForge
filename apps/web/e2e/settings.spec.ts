@@ -33,7 +33,7 @@ test("draft → Settings → Appearance → close: the draft and the page are in
 
   // The draft also survives moving to another page and back.
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Projects" }).click();
-  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("link", { name: "AgentForge home", exact: true }).click();
   await expect(page.getByLabel("Describe the task")).toHaveValue("Find out why the rounding test fails on Mondays");
 });
 

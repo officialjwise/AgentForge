@@ -261,7 +261,7 @@ export function SidebarBody({
   return (
     <>
       <div className="sidebar-header">
-        <Link href={ctx.href("")} className="brand-link has-tip" data-tip="Home" aria-label="Home" aria-current={onHome ? "page" : undefined} onClick={onNavigate}>
+        <Link href={ctx.href("")} className="brand-link has-tip" data-tip="Home" aria-label="AgentForge home" aria-current={onHome ? "page" : undefined} onClick={onNavigate}>
           <Mark size={26} />
           <span className="brand-name rail-hide">AgentForge</span>
         </Link>

@@ -115,7 +115,7 @@ and from search. `e2e/navigation.spec.ts` asserts each one. Generated from `src/
 
 | # | Entry | Reached from | Opens | Capability | Real data from | Integrates in |
 |---|---|---|---|---|---|---|
-| 1 | Home | Brand link (Home) | `/<org>` | `workspace.view` | Control plane (3A) + identity (3B) | 3D-4 |
+| 1 | Home | Brand link ("AgentForge home") | `/<org>` | `workspace.view` | Control plane (3A) + identity (3B) | 3D-4 |
 | 2 | Projects | Sidebar | `/<org>/projects` | `workspace.view` | Control plane (3A) | 3D-4 |
 | 3 | Repositories | More → Development | `/<org>/repositories` | `workspace.view` | Git / MCP (Phase 5) | Phase 11A |
 | 4 | Recent Activity | More → Activity | `/<org>/activity` | `workspace.view` | Control plane audit (3A) + automation (Phase 10) | Phase 11A |
