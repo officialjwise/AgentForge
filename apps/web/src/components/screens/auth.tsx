@@ -522,6 +522,10 @@ function SignUp() {
   const router = useRouter();
   const { ret } = useReturn();
   const handoff = useHandoff(() => router.push(withReturn("/auth/verify-email", ret)));
+  // When the server says registration is closed, the alert above already says so; don't repeat it.
+  const closed =
+    signUpOptions(providerScenario(useSearchParams().get("providers"))).none ===
+    "registration-closed";
   return (
     <>
       <Heading title="Create your account">
@@ -539,7 +543,8 @@ function SignUp() {
         />
       )}
       <p className="auth-note">
-        Registration isn’t open yet. This walk-through uses sample data and creates no account.
+        {closed ? "" : "Registration isn’t open yet. "}This walk-through uses sample data and
+        creates no account.
       </p>
       <div className="auth-links">
         <span>
