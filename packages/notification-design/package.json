@@ -1,0 +1,20 @@
+{
+  "name": "@agentforge/notification-design",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AgentForge notification design: the versioned catalogue of notification types (EM-001 to EM-100) and the development-only preview gallery. Design-owned; it renders nothing in production and no app build includes it.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    "./catalogue.v1.json": "./catalogue.v1.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
