@@ -93,8 +93,18 @@ test("the confirmation dialog keeps focus inside while open and closes with Esca
   await page.getByRole("menuitem", { name: "Cordon" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
+  // The shared packages/ui Dialog, which wraps Tab itself; the console's own hook skips it. Ten
+  // presses pass its last control, where Chromium would otherwise send focus to its own interface.
+  await expect(dialog).toHaveClass(/\baf-dialog\b/);
   for (let i = 0; i < 10; i++) {
     await page.keyboard.press("Tab");
+    expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  }
+  // With focus on the page body, as after it has left the dialog, Tab and Shift+Tab land inside.
+  for (const key of ["Tab", "Shift+Tab"]) {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(false);
+    await page.keyboard.press(key);
     expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
   }
   await page.keyboard.press("Escape");

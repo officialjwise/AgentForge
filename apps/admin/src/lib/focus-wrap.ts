@@ -19,17 +19,18 @@ function topModal(): HTMLDialogElement | null {
 }
 
 /**
- * Keeps Tab and Shift+Tab inside the topmost modal dialog. A native modal <dialog> makes the page
- * inert, but Chromium still lets Tab leave the last control for the browser's own interface, so a
- * keyboard user would lose their place. Mounted once by the console shell; it covers every modal
- * dialog the console opens, including the shared `Dialog` primitive, without changing it.
+ * Keeps Tab and Shift+Tab inside the console's own modal dialogs: the navigation drawer, the
+ * command palette and Settings. A native modal <dialog> makes the page inert, but Chromium still
+ * lets Tab leave the last control for the browser's own interface, so a keyboard user would lose
+ * their place. Mounted once by the console shell. The shared `Dialog` primitive (`.af-dialog`)
+ * wraps Tab itself, so this hook leaves it alone.
  */
 export function useModalFocusWrap() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Tab" || e.defaultPrevented) return;
       const dialog = topModal();
-      if (!dialog) return;
+      if (!dialog || dialog.classList.contains("af-dialog")) return;
       const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
         (el) => el.getClientRects().length > 0,
       );

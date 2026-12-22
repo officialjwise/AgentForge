@@ -116,13 +116,10 @@ Sign-in facts from Session 2's staff realm (2026-12-22), which the walkthroughs 
 - The acceptance list at the end of `docs/staff-action-inventory.md` is added as e2e against a disposable local 3C: sign-in, approval, self-approval refusal, class C refusal, step-up retry with the same key, expired session, wrong realm, and audit verification.
 - The fixture-preview suites keep running unchanged against the preview build.
 
-## Shared-component workarounds to remove
+## Shared-component workarounds (removed)
 
-Remove these after the A6 rebuild, on a `main` that contains Session 4's shared fixes, and only after the checks below pass:
-- `src/lib/focus-wrap.ts` and its use in the shell;
-- the `.af-panel-header > *` and `.af-segmented` rules in `globals.css`.
+Session 4's shared fixes are on `main`: the `Dialog` wraps Tab from a document capture listener for the topmost modal, `PanelHeader` actions shrink, and `.af-segmented` wraps. On the publication branch the console therefore:
+- no longer has the `.af-panel-header > *` and `.af-segmented` rules in `globals.css`;
+- keeps `src/lib/focus-wrap.ts` only for its own native dialogs (navigation drawer, command palette, Settings), which do not use the shared `Dialog`; the hook skips `.af-dialog`, so the confirmation dialogs are kept in by the shared code.
 
-The checks are:
-- keyboard focus and focus return in every dialog;
-- Tab containment, including focus that has escaped to the page;
-- the accessibility and responsive suites.
+Checked after the change: keyboard focus and focus return in the dialogs, Tab containment including focus that has escaped to the page (the confirmation dialog test asserts the shared `Dialog`), and the accessibility and responsive suites.

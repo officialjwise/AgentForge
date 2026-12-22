@@ -2823,17 +2823,3 @@ html[data-app="staff-console"] .af-panel .af-empty-title {
 html[data-app="staff-console"] .af-panel .af-empty-body {
   font-size: var(--af-text-xs);
 }
-
-/* The shared segmented control does not wrap; in the console it wraps rather than widen a narrow
-   page (a console-scoped rule, so packages/ui is unchanged). */
-[data-app="staff-console"] .af-segmented {
-  flex-wrap: wrap;
-  max-width: 100%;
-}
-
-/* The shared panel header's actions wrapper cannot shrink (inline flex: 0 0 auto); in the console
-   its parts never exceed the panel, so a narrow page is not widened. */
-[data-app="staff-console"] .af-panel-header > * {
-  max-width: 100%;
-  min-width: 0;
-}

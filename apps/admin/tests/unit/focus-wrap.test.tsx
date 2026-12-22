@@ -70,6 +70,16 @@ describe("modal focus wrap", () => {
     expect(document.activeElement).toBe(button("Last"));
   });
 
+  it("leaves the shared Dialog, which wraps Tab itself, alone", () => {
+    render(<Harness />);
+    document.querySelector("dialog")!.classList.add("af-dialog");
+    button("Last").focus();
+    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(button("Last"));
+  });
+
   it("leaves Tab between controls inside the dialog to the browser", () => {
     render(<Harness />);
     button("First").focus();
