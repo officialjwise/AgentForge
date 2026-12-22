@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 1E slice 1E-2, design only). No code, no kernel program and no contract change exists for it. Nothing in it has been loaded, attached or measured |
+| Status | Accepted (2026-12-22) within the architectural and privacy design scope, together with ADR-0032; two items of this ADR await the owner's confirmation (see "Owner decisions"). Design only: no code, no kernel program and no contract change exists for it, and nothing in it has been loaded, attached or measured |
 | Date | 2026-12-22 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 1E-2 Claude Code session |
-| Finalize in | Daniel's decision at the 1E-2 exit. Acceptance is one of the three preconditions of slice 1E-3 (FR-SEN-032); it does not start 1E-3 and schedules nothing |
+| Approval basis | Owner decision of 2026-12-22, given to the Phase 1E-2 session after the [owner decision report](../planning/handoffs/2026-12-22-phase-1e-2-owner-decision-report.md). Decision DEC-1D-158, recorded in coordination records not yet published |
 | Related | [ADR-0032](ADR-0032-resolved-file-identity.md) (what is read from the file object and what may be reported); [ADR-0014](ADR-0014-sensor-privilege-model-and-process-hooks.md) (privilege model); [ADR-0015](ADR-0015-file-and-network-metadata-hooks.md) (file hooks, redaction, loss accounting); [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md) (evidence semantics); [ADR-0008](ADR-0008-native-linux-target-and-validation-lab.md) (kernel support); FR-SEN-024, FR-SEN-032, NFR-SEN-011, NFR-PRV-003; register entries DC-SEN-003, DC-SEN-004, DC-SEN-005, DC-SEN-012, DC-SEN-013, DC-SEN-020, DC-SEN-023 |
 
 ## Context
@@ -205,15 +205,26 @@ Guest: `agentforge-lab`, `aarch64`, kernel `6.8.0-155-generic`. The guest was no
 - The function entry hook alternative, as a read-only lab check first (kernel options, function presence), then as an attach test only with Daniel's separate approval.
 - A decision on reporting descriptor lifecycle operations stays open in the register (DC-SEN-005, lifecycle part).
 
-## Owner decisions pending
+## Owner decisions (2026-12-22)
 
-| Decision | Recommendation |
+Daniel accepted this ADR and ADR-0032 together on 2026-12-22, within the architectural and privacy design scope described in the owner decision report. The acceptance does not authorize implementation, additional privileges, new kernel hooks, laboratory execution, changes to production security policy, or any claim of complete filesystem coverage. It establishes the first of the three prerequisites of slice 1E-3 together with the other ADR, and nothing else.
+
+| Decision | Outcome |
 |---|---|
-| Accept point-of-use resolution with no shadow table as the descriptor identity architecture | Accept |
-| Accept that, in a shared table, an identity is reported with the `shared_table` mark and not withheld | Accept. The alternative is to report unknown for every multi-threaded process, which removes most real workloads |
-| Keep descriptor lifecycle operations unreported (`file_descriptor_operations` not observed) | Accept for now; reopen only with a stated need |
-| Count `io_uring_setup` calls of in-scope tasks as a coverage indicator | Accept in principle; the field is approved with the slice that implements it |
-| Whether to evaluate the function entry hook alternative in the lab | Daniel's choice. Not needed for this design; useful only if the shared-table residual risk or the `io_uring` gap is judged unacceptable |
+| Point-of-use resolution with no shadow table as the descriptor identity architecture (decisions 1 to 3, 5, 6, 8 to 10) | Accepted |
+| An identity from a shared descriptor table is reported with the `shared_table` mark, and a slot that changes during the call gives unknown (decision 4) | Accepted |
+| Descriptor operations stay unreported; `file_descriptor_operations` stays not observed (decision 7) | Accepted. Tracked under DC-SEN-005, with no separate register entry |
+| Counting `io_uring_setup` calls of in-scope tasks as a coverage indicator | Accepted in principle. The field is approved with the slice that implements it. The `io_uring` coverage limitation is register entry DC-SEN-052, severity High |
+| Evaluating the function entry hook alternative in the lab | Not authorized. No laboratory execution and no new hook is authorized by this acceptance |
+
+Two items of this ADR were not spelled out in the report the owner accepted. He asked for any such commitment to be flagged before its acceptance is recorded. They are therefore **not covered by the acceptance** until he confirms them:
+
+1. The three rules for the counting table of 1E-3 and the recommended aggregation key ("Bounds and eviction"). The owner has decided that the missing counting design blocks the implementation readiness of 1E-3 until it is resolved; that the rules themselves bind that design is not yet decided.
+2. The table "DC-SEN-012 and DC-SEN-013: calls named as included or excluded", as far as it names calls as included in the architecture. The exclusion of `io_uring` is accepted.
+
+A later owner decision on these two items is recorded in this section. It does not change the decisions above.
+
+Limitations the owner ordered to be tracked in the deferred capabilities register, with the severities and targets of the report: the shared-table residual risk (DC-SEN-051), the `io_uring` coverage limitation (DC-SEN-052), and the undesigned counting table of 1E-3 (DC-SEN-056).
 
 ## References
 

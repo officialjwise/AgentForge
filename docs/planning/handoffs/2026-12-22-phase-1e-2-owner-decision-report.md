@@ -6,6 +6,7 @@
 | From | The Phase 1E-2 session (Session 3's slot), 2026-12-22 |
 | Branch and state | `docs/1e-2-design`, local, not pushed. Documents only |
 | Decides | Nothing. It summarizes [ADR-0031](../../adr/ADR-0031-descriptor-identity.md) and [ADR-0032](../../adr/ADR-0032-resolved-file-identity.md); where this report and an ADR differ, the ADR is the record |
+| Outcome | Daniel decided on 2026-12-22 after reading this report. The decisions are recorded in the two ADRs ("Owner decisions") and in section 13 of the [1E-2 handoff](2026-12-22-phase-1e-2-design.md). This report is kept as written |
 | Basis | No code exists for either ADR. Nothing was compiled, loaded, attached or measured. The lab was not contacted. Facts about the lab kernel are readings of its saved type information or of the upstream Linux v6.8 source |
 
 ## 1. The two decisions in one paragraph

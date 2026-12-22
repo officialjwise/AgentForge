@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 1E slice 1E-2, design only). No code, no kernel program and no contract change exists for it. Nothing in it has been loaded, attached or measured |
+| Status | Accepted (2026-12-22) within the architectural and privacy design scope, together with ADR-0031; two items of this ADR await the owner's confirmation (see "Owner decisions"). Design only: no code, no kernel program and no contract change exists for it, and nothing in it has been loaded, attached or measured |
 | Date | 2026-12-22 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 1E-2 Claude Code session |
-| Finalize in | Daniel's decision at the 1E-2 exit. Acceptance settles the architecture only. Every new field, hook or privilege still needs its own approval in the slice that implements it, and no implementing slice is scheduled |
+| Approval basis | Owner decision of 2026-12-22, given to the Phase 1E-2 session after the [owner decision report](../planning/handoffs/2026-12-22-phase-1e-2-owner-decision-report.md). Decision DEC-1D-158, recorded in coordination records not yet published. Every new field, hook or privilege still needs its own approval in the slice that implements it, and no implementing slice is scheduled |
 | Related | [ADR-0031](ADR-0031-descriptor-identity.md) (how a descriptor is resolved; this ADR depends on it); [ADR-0014](ADR-0014-sensor-privilege-model-and-process-hooks.md) (privilege model); [ADR-0015](ADR-0015-file-and-network-metadata-hooks.md) (requested path, redaction policy); [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md) (evidence semantics); FR-SEN-024, FR-SEN-026, FR-SEN-027, FR-SEN-032, NFR-PRV-003; DEC-1C-12, DEC-1C-13, DEC-1C-14, REC-1C-03; threat model section 10C (M-03, M-05); register entries DC-SEN-007, DC-SEN-012, DC-SEN-013 |
 
 ## Context
@@ -196,17 +196,27 @@ The four commands marked NOT RUN that only read files are non-root and change no
 - The read-only lab checks above, when a window exists.
 - Threat M-05 keeps its present mitigation until an implementation exists; this design, once built, would reduce it for opens whose path is written in full and leave it unchanged elsewhere.
 
-## Owner decisions pending
+## Owner decisions (2026-12-22)
 
-| Decision | Recommendation |
+Daniel accepted this ADR and ADR-0031 together on 2026-12-22, within the architectural and privacy design scope described in the owner decision report. The acceptance does not authorize implementation, additional privileges, new kernel hooks, laboratory execution, changes to production security policy, or any claim of complete filesystem coverage. It establishes the first of the three prerequisites of slice 1E-3 together with the other ADR, and nothing else.
+
+| Decision | Outcome |
 |---|---|
-| Accept mechanism A (identity through the returned descriptor) as the resolved identity architecture | Accept |
-| Collect no resolved path; keep mechanisms B and C as recorded candidates only | Accept. Reopen only with a requirement that needs a resolved path or the opens A cannot see |
-| The identity fields of rule 2 (device, inode, generation, object type, filesystem type), as the set a later slice may ask approval for | Accept the set as an upper bound; each field is approved again with the contract change |
-| Rule 8: an identity is written only where the requested path is written in full, with no override | Accept. It is the conservative reading of the redaction policy; a looser rule can be added later, a stricter one cannot be taken back from data already written |
-| Rule 6: report an identity only on tested filesystem types | Accept |
-| Whether to run the read-only lab checks for mechanisms B and C | Optional. Useful only to keep the record of the alternatives factual |
-| BPF LSM boot parameter | Not requested. The existing "not approved" stands |
+| Mechanism A, identity through the returned descriptor of an open (rule 1) | Accepted |
+| No resolved path is collected; the function hook and BPF LSM stay recorded candidates only (rules 3 and 4) | Accepted. Neither candidate is authorized, and no boot parameter change is requested or approved |
+| The identity fields of rule 2 (device, inode, generation, object type, filesystem type) | Accepted as an upper bound. Each field is approved again with the contract change |
+| An identity is written only where the requested path is written in full, with no override; never hashed or masked (rules 8 to 10) | Accepted |
+| An identity is reported only on tested filesystem types (rule 6); the scope of validity (rule 7); no identity for calls without a descriptor (rule 11) | Accepted. Validation of container and other relevant filesystems is a prerequisite of the applicable Phase 4B acceptance |
+| The read-only lab checks for mechanisms B and C | Not authorized. No laboratory execution is authorized by this acceptance |
+
+Two items of this ADR were not spelled out in the report the owner accepted. He asked for any such commitment to be flagged before its acceptance is recorded. They are therefore **not covered by the acceptance** until he confirms them:
+
+1. Rule 12: for read and write metadata, a bounded table in the collector's memory from identity to the policy decision of the last in-scope open, with "withheld" as the result when there is no entry.
+2. The table "DC-SEN-012 and DC-SEN-013: calls named as included or excluded", as far as it names calls as included. The exclusions (calls without a descriptor, the directory of a relative path, `io_uring`) are accepted as limitations and tracked.
+
+A later owner decision on these two items is recorded in this section. It does not change the decisions above.
+
+Limitations the owner ordered to be tracked in the deferred capabilities register, with the severities and targets of the report: an identity written for a file in a redacted area through a link from an allowed place (DC-SEN-053); the untested filesystem types, layered filesystems included (DC-SEN-054); and the absence of a resolved identity for unlinks, renames, failed opens and calls that name their target by path only (DC-SEN-055). No claim of complete filesystem coverage may be made on the basis of this ADR.
 
 ## References
 
