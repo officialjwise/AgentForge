@@ -156,7 +156,7 @@ and from search. `e2e/navigation.spec.ts` asserts each one. Generated from `src/
 ## Voice
 
 Two ways to speak, both on the device only; the decision record is
-[ADR-0039](../../../docs/adr/ADR-0039-voice-interaction-customer-workspace.md) (Proposed, number provisional).
+[ADR-0039](../../../docs/adr/ADR-0039-voice-interaction-customer-workspace.md) (Proposed; the number is allocated to 3D).
 
 - **Dictate** (microphone in the composer): speech becomes text in the task box as each phrase is
   recognised; the phrase in progress shows in a strip with a level meter, a timer, **Cancel** and

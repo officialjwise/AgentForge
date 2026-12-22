@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (written by the Phase 3D session; acceptance is the owner's). **The number is provisional**: 0024 to 0029 and 0036 are taken, 0031 to 0038 may be reserved or in use on other branches. The coordinator assigns the final number before merge |
+| Status | Proposed (written by the Phase 3D session; acceptance is the owner's). The coordinator allocated ADR-0039 to 3D on 2026-12-22 (with ADR-0030), so the number is final |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3D session (`feat/3d-customer-web`) |
 | Finalize in | Before any server-side speech, a model call from voice, or audio storage. At the latest, Phase 6 (model gateway) and Phase 11A (Forge Web) |
