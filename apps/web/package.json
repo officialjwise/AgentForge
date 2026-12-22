@@ -10,7 +10,7 @@
     "build": "NEXT_TELEMETRY_DISABLED=1 next build",
     "start": "NEXT_TELEMETRY_DISABLED=1 next start --port 3200",
     "lint": "eslint .",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit -p tsconfig.typecheck.json",
     "test": "vitest run",
     "build:preview": "AF_WEB_FIXTURE_PREVIEW=1 AF_WEB_DIST_DIR=.next-preview AF_WEB_TSCONFIG=tsconfig.preview.json NEXT_TELEMETRY_DISABLED=1 next build",
     "start:preview": "AF_WEB_FIXTURE_PREVIEW=1 AF_WEB_DIST_DIR=.next-preview NEXT_TELEMETRY_DISABLED=1 next start --port 3201 --hostname 127.0.0.1",
