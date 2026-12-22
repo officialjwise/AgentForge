@@ -58,6 +58,11 @@ The operations are proposals; Session 2 owns them in 3C's OpenAPI document. Rows
 | `/auth/[flow]` | `AuthFlow` | the staff session's state | sign-in, step-up, expired, denied, suspended, signed out, bootstrap, recovery: through the staff session instance | 3B module, 3C instance |
 | every console route | `Shell` | the signed-in principal; search | sign out | 3C (3C.1). Notifications stay "not available" until a 3C requirement for them is confirmed |
 
+Sign-in facts from Session 2's staff realm (2026-12-22), which the walkthroughs already reflect:
+- A code from an authenticator app is an ordinary second factor. Only a passkey gives the phishing-resistant level, and the identity provider starts passkey setup when that level is requested and none exists. The console's step-up therefore asks for a passkey.
+- A passkey will be able to replace the code at the second sign-in step. That needs no console change.
+- The hosted sign-in pages, with their AgentForge staff theme, are the identity provider's and Session 2's. The console never shows a credential field.
+
 ## Stand-in exports to replace
 
 **`src/screens-disabled.ts`** (stand-ins for `@/screens`): restored by removing the alias in `next.config.ts` once the routes above have their data. The list is `AccessScreen`, `AiOperationsScreen`, `ApprovalDetail`, `ApprovalsScreen`, `AuditDetail`, `AuditList`, `ConfigDetail`, `ConfigList`, `FinanceScreen`, `HomeScreen`, `IncidentDetail`, `InfrastructureScreen`, `OrganizationsScreen`, `RecoveryScreen`, `ReleasesScreen`, `SecurityEventDetail`, `SecurityScreen`, `StaffScreen`, `SupportScreen`, `WalkthroughsScreen`, `AuthFlow`, `Shell` and `PreviewConsole` (the preview's console and its simulated access refusal; in 3E-4 the console renders the server's typed 403 instead).
