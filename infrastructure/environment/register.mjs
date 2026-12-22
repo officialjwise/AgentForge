@@ -69,7 +69,7 @@ export const groups = [
       ADMIN_ORIGIN: {
         ...local,
         value: "An origin",
-        default: "http://127.0.0.1:3300",
+        default: "http://127.0.0.1:3302",
         about: "Origin of the staff console, for the staff realm's redirect addresses.",
       },
       ADMIN_PORT: {
@@ -224,7 +224,7 @@ export const groups = [
         ...local,
         needed: "Staging and production",
         value: "An origin",
-        default: "http://127.0.0.1:3300",
+        default: "http://127.0.0.1:3302",
         about: "Where the staff pages lead back to.",
       },
       AGENTFORGE_PRIVACY_URL: {

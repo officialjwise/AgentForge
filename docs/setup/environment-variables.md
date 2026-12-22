@@ -183,7 +183,7 @@ Read by the `pnpm services:*` and `pnpm identity:*` commands and the Compose fil
 | `KC_PORT` | Loopback port of Keycloak: its sign-in pages and its administration console. | A port | `58080` | Development | Built in |
 | `MAIL_UI_PORT` | Loopback port of the mail catcher's inbox. | A port | `58025` | Development | Built in |
 | `API_ORIGIN` | Where Keycloak may send people back to when a tool calls the API directly. | An origin | `http://localhost:3001` | Development | Built in |
-| `ADMIN_ORIGIN` | Origin of the staff console, for the staff realm's redirect addresses. | An origin | `http://127.0.0.1:3300` | Development | Built in |
+| `ADMIN_ORIGIN` | Origin of the staff console, for the staff realm's redirect addresses. | An origin | `http://127.0.0.1:3302` | Development | Built in |
 | `ADMIN_PORT` | Loopback port of the administration API (Phase 3C). | A port | `3002` | Development | Built in |
 | `ADMIN_API_ORIGIN` | Origin of the administration API, for the staff realm's redirect addresses. | An origin | `http://localhost:3002` | Development | Built in |
 | `PGADMIN_PORT` | Loopback port of the optional database viewer. | A port | `55050` | Development | Built in |
@@ -222,7 +222,7 @@ Read by the AgentForge themes inside the Keycloak container. The local Compose f
 |---|---|---|---|---|---|
 | `AGENTFORGE_ENVIRONMENT_LABEL` | Shown on every sign-in page and in every message, so nobody mistakes a test for the real thing. Leave it out in production. | A short text | `Local development` | Staging | Built in |
 | `AGENTFORGE_CUSTOMER_URL` | Where the customer pages lead back to. | An origin | `http://localhost:3200` | Staging and production | Built in |
-| `AGENTFORGE_STAFF_URL` | Where the staff pages lead back to. | An origin | `http://127.0.0.1:3300` | Staging and production | Built in |
+| `AGENTFORGE_STAFF_URL` | Where the staff pages lead back to. | An origin | `http://127.0.0.1:3302` | Staging and production | Built in |
 | `AGENTFORGE_PRIVACY_URL` | Privacy notice. Without it, the pages show no link. | An address |  | Public launch | Daniel |
 | `AGENTFORGE_TERMS_URL` | Terms of service. Without it, the pages show no link. | An address |  | Public launch | Daniel |
 | `AGENTFORGE_HELP_URL` | Help pages. Without it, the pages show no link. | An address |  | Public launch | Daniel |

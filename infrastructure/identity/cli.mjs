@@ -26,7 +26,7 @@ export const variables = {
   SMTP_RELAY_PORT: "1025",
   WEB_ORIGIN: env.WEB_ORIGIN ?? "http://localhost:3200",
   API_ORIGIN: env.API_ORIGIN ?? "http://localhost:" + (env.API_PORT ?? "3001"),
-  ADMIN_ORIGIN: env.ADMIN_ORIGIN ?? "http://127.0.0.1:3300",
+  ADMIN_ORIGIN: env.ADMIN_ORIGIN ?? "http://127.0.0.1:3302",
   ADMIN_API_ORIGIN: env.ADMIN_API_ORIGIN ?? "http://localhost:" + (env.ADMIN_PORT ?? "3002"),
   API_CONTAINER_ORIGIN: "http://host.docker.internal:" + (env.API_PORT ?? "3001"),
   ADMIN_API_CONTAINER_ORIGIN: "http://host.docker.internal:" + (env.ADMIN_PORT ?? "3002"),

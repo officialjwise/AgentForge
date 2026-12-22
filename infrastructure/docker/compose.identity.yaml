@@ -72,7 +72,7 @@ services:
       # Shown on every sign-in page and in every message, so this is never mistaken for production.
       AGENTFORGE_ENVIRONMENT_LABEL: Local development
       AGENTFORGE_CUSTOMER_URL: ${WEB_ORIGIN:-http://localhost:3200}
-      AGENTFORGE_STAFF_URL: ${ADMIN_ORIGIN:-http://127.0.0.1:3300}
+      AGENTFORGE_STAFF_URL: ${ADMIN_ORIGIN:-http://127.0.0.1:3302}
     volumes:
       # The versioned AgentForge themes, read-only. See infrastructure/identity/themes/README.md.
       - ../identity/themes:/opt/keycloak/themes:ro
