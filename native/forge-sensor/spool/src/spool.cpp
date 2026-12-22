@@ -662,7 +662,7 @@ Result<void> Spool::persist_commit_state() {
   }
   const auto bytes = with_checksum(kCommitLabel, std::move(out).take());
   if (!bytes) {
-    return Result<void>::failure(Errnor{ErrorCode::internal_error, "commit checksum failed"});
+    return Result<void>::failure(Error{ErrorCode::internal_error, "commit checksum failed"});
   }
   if (auto written = write_atomically(std::string(kCommitFile), *bytes); !written) {
     const std::lock_guard lock(state_mutex_);
