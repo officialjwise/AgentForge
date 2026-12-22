@@ -25,7 +25,8 @@ export const cfg = configuration(process.env),
   worker = configuration(process.env, "relay"),
   owner = configuration(process.env, "owner"),
   id = identity(process.env);
-const superuser = { user: "postgres", password: process.env.PG_BOOTSTRAP_PASSWORD! };
+// The administrator of the server, whom no row policy stops.
+export const superuser = { user: "postgres", password: process.env.PG_BOOTSTRAP_PASSWORD! };
 const vault = new Vault(cfg.mailSecrets);
 // The gateway's own clients, as the provider inside the test process has to know them.
 export const parties = {

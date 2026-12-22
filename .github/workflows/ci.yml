@@ -676,7 +676,7 @@ jobs:
           pnpm --filter @agentforge/sdk-typescript typecheck
       # Migrates from empty. The command creates the database and the broker and removes them again.
       - name: Backend suites on a disposable stack
-        run: pnpm backend:test environment unit integration isolation crash outages
+        run: pnpm backend:test environment unit integration isolation crash outages restore
 
   identity:
     name: Identity provider journeys

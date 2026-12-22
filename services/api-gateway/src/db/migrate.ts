@@ -26,13 +26,14 @@ async function history(db: Pool | PoolClient) {
 export async function current(db: Pool) {
   return files.length > 0 && (await history(db)) === files.length;
 }
-export async function migrate(db: Pool) {
+// All files, or the first so many of them, as an older release had them.
+export async function migrate(db: Pool, count = files.length) {
   await transaction(db, async (tx) => {
     await tx.query("SELECT pg_advisory_xact_lock(hashtext('agentforge.control.migrate'))");
     await tx.query(
       "CREATE SCHEMA IF NOT EXISTS control; CREATE TABLE IF NOT EXISTS control.migrations(name text PRIMARY KEY,digest text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())",
     );
-    for (const f of files.slice(await history(tx))) {
+    for (const f of files.slice(await history(tx), count)) {
       await tx.query(f.sql);
       await tx.query("INSERT INTO control.migrations(name,digest) VALUES($1,$2)", [
         f.name,

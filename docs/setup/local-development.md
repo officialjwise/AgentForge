@@ -123,7 +123,7 @@ pnpm backend:test                     # everything
 pnpm backend:test unit integration    # only some suites
 ```
 
-The suites are `environment`, `unit`, `integration`, `isolation`, `crash`, `outages`, `identity`, `journeys`, `live` and `seed`. The command creates its own PostgreSQL and NATS and removes them at the end, so your data is never touched. `--keep` leaves them running for a closer look.
+The suites are `environment`, `unit`, `integration`, `isolation`, `crash`, `outages`, `identity`, `journeys`, `live`, `seed` and `restore`. The command creates its own PostgreSQL and NATS and removes them at the end, so your data is never touched. `--keep` leaves them running for a closer look.
 
 `journeys`, `live` and `seed` also use the local Keycloak. For `live`, port 3001 has to be free, so stop `pnpm backend:dev` first.
 

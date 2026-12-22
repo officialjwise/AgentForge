@@ -44,6 +44,12 @@ if (check) {
     if (!isDeepStrictEqual(previous(name), JSON.parse(readFileSync(base + name))))
       throw Error("Immutable schema changed: " + name);
   }
+  // Databases record the digest of every migration they have applied.
+  for (const line of git("ls-tree", "-r", ref, "services/api-gateway/migrations").split("\n")) {
+    const [, blob, file] = /^\S+ blob (\w+)\t(.+\.sql)$/.exec(line) ?? [];
+    if (file && git("hash-object", file) !== blob)
+      throw Error("Immutable migration changed: " + file);
+  }
   comparePaths(previous(snapshot).paths, doc.paths);
   compatible(previous(snapshot).components, doc.components, "components");
   compatible(previous(errors), registry, "errors");

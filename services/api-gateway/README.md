@@ -108,9 +108,11 @@ The compiler checks input and answer against the schemas. Then:
 | Rule | Enforced by |
 |---|---|
 | Controllers do not touch the database, modules do not import each other, SQL is never put together from values | `pnpm --filter @agentforge/api-gateway lint` |
-| Published operations stay compatible | `contracts:check` |
+| Published operations stay compatible, and a migration on `main` never changes | `contracts:check` |
+| An older database can be upgraded, a failed migration changes nothing, a backup brings everything back | `migrations.test.ts` and the suite `restore` ([guide](../../docs/operations/control-plane-restore.md)) |
 | Every operation in an organization has a rule and a test from outside it | Start-up check and `test:isolation` |
 | Every statement finds its rows through an index | The integration tests. Their plans are in `coverage/plans/` |
+| Every table names the class of its data, and secrets are encrypted or hashed | `data-classes.test.ts` |
 | Every setting is described | `pnpm env:templates --check` |
 
 ## Logs

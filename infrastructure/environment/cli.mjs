@@ -204,6 +204,8 @@ const suites = {
   journeys: ["pnpm", ["-s", "identity:journeys"]],
   live: suite("--test", "--test-concurrency=1", "coverage/test/live/*.test.js"),
   seed: suite("--test", root + "infrastructure/environment/seed.test.mjs"),
+  // Last, because it deletes the database and brings it back from a backup.
+  restore: suite("coverage/test/integration/restore.js"),
 };
 function test(args) {
   const keep = args.includes("--keep");
