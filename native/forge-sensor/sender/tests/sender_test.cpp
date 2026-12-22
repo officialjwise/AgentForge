@@ -1295,6 +1295,11 @@ TEST(LossBatchPayload, IsDeterministicAndDecodes) {
   ASSERT_EQ(batch.loss_markers.size(), 1U);
   EXPECT_EQ(batch.loss_markers[0],
             (transport::LossMarker{41, 60, transport::LossStage::spool, "spool_budget"}));
+
+  // Golden bytes (W4): a loss batch is resent byte for byte, so its encoding is pinned, across
+  // sender versions as well as within one run. A deliberate change of the encoding changes this
+  // constant in the same commit, with a note; any other change here is a regression.
+  EXPECT_EQ(first.value(), kGoldenLossBatch);
 }
 
 TEST(LossBatchPayload, RefusesWhatIsNotAValidLossMarker) {
