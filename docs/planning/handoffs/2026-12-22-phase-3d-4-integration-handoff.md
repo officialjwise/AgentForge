@@ -1,5 +1,7 @@
 # Handoff: Phase 3D-4, connecting Forge Web to the 3B backend-for-frontend
 
+**Records cited.** Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 Status: preparation only. Nothing here is connected, and no step below starts before Daniel
 authorizes 3D-4 and Session 2 has committed the 3B OpenAPI document. The approved interface does
 not change; 3D-4 replaces data sources, not screens.

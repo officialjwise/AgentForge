@@ -1,5 +1,7 @@
 # Forge Web: route and action ledger for 3D-4
 
+**Records cited.** Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 Status: working agreement between Phase 3D (customer web) and Phase 3B (identity and the
 backend-for-frontend). It lists every page, sign-in step, Settings category and data change that
 the preview draws today, what the screen needs from the server, and the test that covers it today

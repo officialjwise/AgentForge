@@ -471,8 +471,8 @@ function InvitationScreen({ token, returnPath }: { token: string; returnPath: st
   const inviter = inv ? data.users.find((u) => u.id === inv.invitedBy) : undefined;
 
   // One state for every link that can't be used (unknown, mistyped, expired, withdrawn or already
-  // used): public redemption returns 404 without saying whether the invitation exists
-  // (DEC-1D-160 (4)), so the screen names no organization and gives no reason.
+  // used): public redemption returns 404 without saying whether the invitation exists,
+  // so the screen names no organization and gives no reason.
   if (!inv || !org || inv.status !== "pending") {
     return (
       <>

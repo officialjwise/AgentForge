@@ -198,7 +198,7 @@ test("6. preference → reload → persistence → sign out → signed-out entry
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
   await expect(settingsDialog(page).getByRole("radio", { name: "Light" })).toBeChecked();
-  // Only the two non-sensitive preference keys (DEC-1D-160 (6)): appearance and the sample-data switch.
+  // Only the two non-sensitive preference keys: appearance and the sample-data switch.
   const stored = await page.evaluate(() => Object.keys(localStorage).sort());
   expect(stored).toEqual(["af-web-prefs", "af-web-preview-sample"]);
   await settingsDialog(page).getByRole("button", { name: "Close settings" }).click();

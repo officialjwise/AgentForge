@@ -159,7 +159,7 @@ test("after signing out, Back to the workspace preview stays signed out (regress
 
 test("an invitation link that can't be used looks the same whatever the reason (regression)", async ({ page }) => {
   // Public redemption answers 404 for unknown, expired, withdrawn and used invitations alike, so the
-  // screen must not tell them apart or name the organization (DEC-1D-160 (4)).
+  // screen must not tell them apart or name the organization.
   await page.addInitScript(() => localStorage.setItem("af-web-preview-sample", "on"));
   const generic = async (what: string) => {
     await expect(mainHeading(page), what).toHaveText("This invitation can’t be used");

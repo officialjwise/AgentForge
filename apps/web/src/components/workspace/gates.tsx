@@ -74,7 +74,7 @@ function Standalone({ panel = "workflow", children }: { panel?: BrandPanel; chil
           {/*
             Straight to the workspace, where "/" redirects. "/" is outside the preview's route group:
             leaving the group remounts the preview state, which silently signed a signed-out user back
-            in (the preview keeps no session in storage, DEC-1D-160).
+            in (the preview keeps no session in storage).
           */}
           <Link href={`/${OWN_ORG_SLUG}`}>
             <ArrowLeft size={14} aria-hidden="true" /> Back to the workspace preview

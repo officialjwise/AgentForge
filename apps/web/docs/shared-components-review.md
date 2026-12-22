@@ -1,5 +1,7 @@
 # DC-WEB-002: staff console components and the shared UI package
 
+**Records cited.** Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 **Status:** review only, 2026-12-21. Nothing moves now: no change to `packages/ui`, no copy into
 `apps/web`. Promotion waits for the 11A M1 library decision (register entry DC-WEB-002) and lands in
 one coordinated slice: Session 4 (3D, owner of `packages/ui`) makes the `packages/ui` change, and
