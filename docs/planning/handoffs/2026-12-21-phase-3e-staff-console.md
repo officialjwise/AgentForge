@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Date | 2026-12-21 (session end) |
+| Date | 2026-12-21 (session end); updated 2026-12-22 with restart instructions (section 12) for a possible coordinated restart |
 | Phase or subphase | 3E-1 (shell), 3E-2 (fixture previews) and the fixture part of 3E-3 (configuration), plus the further modules and the redesign Daniel approved for the preview (prompt: `prompts/03e-staff-administration-console.md`) |
 | Environment | macOS local (Apple M2, 8 GiB); no lab, no cloud |
 | Branch | `feat/3e-staff-console` (worktree `<3E worktree>`) |
@@ -111,14 +111,14 @@ NOT APPLICABLE: no Linux work.
 
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
-| none | local commits `2b6ced7`, `94da5ed`, `ad08f8c`, `ee3205b`, `91fbda1`, `fe3be09`, `ae95a9a`, `7aa37c0`, `a49b9c8`, `245ad1b`, `22236fa` (documentation, ADR-0036, this handoff), `dfc21a7` (fixture values out of the step-up walkthrough), `9a66d90` and `96fef05` (records), `655d40b` (fixture-isolation list derived from the dataset; a pool identifier and the currency code no longer written in screens), `c3e8285` (Playwright suite and gallery, not yet run) | not run | not applicable | none | local only, not pushed. Daniel approved the publication strategy (section 9); publication itself is not authorized |
+| none | local commits `2b6ced7`, `94da5ed`, `ad08f8c`, `ee3205b`, `91fbda1`, `fe3be09`, `ae95a9a`, `7aa37c0`, `a49b9c8`, `245ad1b`, `22236fa` (documentation, ADR-0036, this handoff), `dfc21a7` (fixture values out of the step-up walkthrough), `9a66d90` and `96fef05` (records), `655d40b` (fixture-isolation list derived from the dataset; a pool identifier and the currency code no longer written in screens), `c3e8285` (Playwright suite and gallery, not yet run), `0fe3564` and `5764c1d` (records), and the commit that adds section 12's restart instructions | not run | not applicable | none | local only, not pushed. Daniel approved the publication strategy (section 9); publication itself is not authorized. The 18 commits from `2b6ced7` to `5764c1d` carry an author address from the global Git configuration; under DEC-1D-151 they are not rewritten, later commits use the repository's identity, and the clean candidate carries it |
 
 ## 9. Open owner decisions
 
 | Decision | Recommended option | Reason |
 |---|---|---|
 | ADR-0036 | Stays Proposed (Daniel, 2026-12-21) | Accept later; it keeps fixture code out of integrated builds and ties the console to the permission matrix by test |
-| How 3E is published, after 3D | **Strategy approved by Daniel (2026-12-21):** a clean branch from `main`, as for 3A and 2A, whose history excludes `2b6ced7`; `feat/3e-staff-console` stays local for traceability. Candidate plan agreed with Session 1: base is the accepted `main` after 3D merges; a few clean commits built by this session (owner of `apps/admin`), none from the local branch; only the `apps/admin` lockfile importer is regenerated, and any other lockfile change stops the build for Session 1; Session 1 verifies independently before any push (ancestry and private-ref reachability, gitleaks over the range, no `2b6ced7` content such as per-seat amounts, a diff against the local tip on the 3E paths, dangling links) | Approval of the strategy is not approval to publish: no push, PR, hosted CI or merge until Daniel authorizes it explicitly |
+| How 3E is published, after 3D | **Strategy approved by Daniel (2026-12-21):** a clean branch from `main`, as for 3A and 2A, whose history excludes `2b6ced7`; `feat/3e-staff-console` stays local for traceability. Candidate plan agreed with Session 1: base is the accepted `main` after 3D merges; a few clean commits built by this session (owner of `apps/admin`), none from the local branch; only the `apps/admin` lockfile importer is regenerated, and any other lockfile change stops the build for Session 1; Session 1 verifies independently before any push (ancestry and private-ref reachability, gitleaks over the range, no `2b6ced7` content such as per-seat amounts, a diff against the local tip on the 3E paths, dangling links). **Base pending Daniel's decision on Session 1's amendment A6 (2026-12-22):** Session 4's clean 3D branch if amendment A5 is approved, otherwise the accepted `main` after 3D merges. A clean branch on a `main` without 3D cannot build, because `apps/admin` uses 3D's `@agentforge/ui/react`, `components.css` and `workspace.css`; 3D's `packages/ui` work is never copied into a 3E commit. In the candidate, the private folder paths in this handoff and in `apps/admin/README.md` become neutral placeholders | Approval of the strategy is not approval to publish: no push, PR, hosted CI or merge until Daniel authorizes it explicitly |
 | DC-WEB-002: promotion of console components to `packages/ui` | Agreed with Session 4 (3D, owner of `packages/ui`) on 2026-12-21, nothing moved: Tooltip first, then Tabs, then Toaster with a converged confirm dialog (API review), then CopyValue; DataGrid consolidated with DataTable in 11A M1; charts, Kpi, Guarded and kit stay in `apps/admin`. Couplings to remove before promotion: the console `Outcome` type and `next/link` in Toaster, lucide icons in CopyValue, action classes in ActionDialog, CSS in the app stylesheet | One shared visual system, owned by 3D; Daniel asked for coordination and no uncoordinated migration |
 | Prompt 3E's "no simulated data" line and DEC-1D-140 | Done by the coordinator: the line now notes DEC-1D-140's isolated-preview exception (`d956c76`, local, unpublished) | The prompt and the decision record agree again |
 | Visual acceptance of the redesign | Daniel's, from the private gallery | Not claimed here |
@@ -140,8 +140,27 @@ NOT APPLICABLE: no Linux work.
 - Shared files changed: `pnpm-lock.yaml` (the `apps/admin` importer only), flagged to the coordinator.
 - Shared files not changed by this session. The coordinator applied the suggested changes in `d956c76` (local, unpublished): root `.prettierignore` (`apps/admin/.next-*/`), the `docs/adr/README.md` index (ADR-0036 Proposed; ADR-0037 and ADR-0038 unused), the deferred-capabilities register (0.41) and prompt 3E (DEC-1D-140 note). The lockfile importer is regenerated on the integrated tree after 3D merges, by whoever integrates last.
 - Conflicts found: none with Session 4's `apps/web` or `packages/ui`. DC-WEB-002 was reviewed with Session 4 (section 9).
-- Processes: the dev server on 127.0.0.1:3300 (`pnpm dev` 69599, `next dev` 69625, `next-server` 10252 and its workers 10292 and 10323) was stopped on 2026-12-21 at the coordinator's request, which Daniel authorized, to free memory for the lab window. Tests use ports 3301 (preview) and 3302 (integrated); verification runs only in a window the coordinator allocates.
+- Processes: the dev server on 127.0.0.1:3300 (`pnpm dev` 69599, `next dev` 69625, `next-server` 10252 and its workers 10292 and 10323) was stopped on 2026-12-21 at the coordinator's request, which Daniel authorized, to free memory for the lab window. Tests use ports 3301 (preview) and 3302 (integrated); verification runs only in a window the coordinator allocates. Checked again on 2026-12-22: no process of this session runs (no dev server, build, test, browser or container), and ports 3300 to 3302 have no listener.
 
-## 12. Next-session instruction
+## 12. Restart and next-session instruction
+
+A fresh session resumes from Git alone:
+
+- **Where:** worktree `<3E worktree>`, branch `feat/3e-staff-console`. The head is the commit that adds this section (`git log -1`), with a clean working tree. Base `ce32d4a` (3D-1's unpublished commits); `origin/main` was `ca951cc` when this was written.
+- **Verified** (section 4): lint, typecheck, format, 115 unit tests, the fixture-literal and matrix mutation checks. Commits from `c3e8285` on changed only the e2e specs, a test script and documentation, so rerun lint, typecheck and the unit tests at the head first.
+- **Pending** (section 6): preview build, preview e2e, integrated build, integrated isolation e2e, private gallery, then the evidence and handoff update.
+- **Next step, only when Session 1 opens this session's window** (it comes after Session 4's). Run these one at a time, from the root, checking memory pressure before each:
+  1. `pnpm --filter @agentforge/admin build:preview`
+  2. `pnpm --filter @agentforge/admin test:e2e` (serves on 3301). Fix failing locators or real defects, then rebuild and rerun.
+  3. `pnpm --filter @agentforge/admin build`
+  4. `pnpm --filter @agentforge/admin test:integrated` (serves on 3302). No synthetic identifier, organization name, amount or other value of the dataset may reach the integrated build.
+  5. The gallery, with `AF_ADMIN_GALLERY_DIR=<private folder>/<commit>_<time>` and `AF_ADMIN_GALLERY_BEFORE=<private folder>/before-ee3205b`. The private folder is outside Git, as `apps/admin/README.md` states.
+  6. Record the actual commands, exit codes and results in `docs/evidence/phase-3e/README.md` and this handoff. Commit locally and stop.
+- **Standing holds:**
+  - No push, PR, hosted CI or merge until Daniel authorizes it explicitly. Never push this branch or any branch whose history contains `2b6ced7`.
+  - Do not build the clean candidate until Daniel decides A6 and authorizes 3E publication (section 9).
+  - ADR-0036 stays Proposed. DEC-1D-140 applies to the isolated preview only and relaxes no integrated or production isolation check.
+  - No change to `packages/ui`, `apps/web` or any other shared file. DC-WEB-002 moves at 11A M1 with Session 4. In the lockfile only the `apps/admin` importer changes; any other line stops the work for Session 1.
+  - Never stop another session's processes. A plain `git commit` uses the DEC-1D-151 identity; keep the Claude co-author trailer. DEC-1D-118: no subagents, new sessions or model changes.
 
 > Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, apps/admin/CLAUDE.md, this handoff and ADR-0036. In `feat/3e-staff-console`, run the NOT RUN checks of section 6 one at a time when the coordinator confirms the Mac is free, fix real defects, capture the private gallery, update the evidence and this handoff with the actual results, commit locally and stop. Do not push.
