@@ -109,6 +109,11 @@ Result<void> MemoryFileSystem::begin_mutation(const char* kind, const std::strin
     return Result<void>::failure(
         Error{ErrorCode::io_error, std::string("injected failure: ") + kind + " " + path});
   }
+  if (fail_kind_.has_value() && fail_kind_count_ > 0 && *fail_kind_ == kind) {
+    --fail_kind_count_;
+    return Result<void>::failure(
+        Error{ErrorCode::io_error, std::string("injected failure: ") + kind + " " + path});
+  }
   if (fail_from_ && (fail_once_ ? operation == *fail_from_ : operation >= *fail_from_)) {
     if (torn != nullptr) {
       *torn = torn_append_ && operation == *fail_from_;
@@ -298,10 +303,18 @@ void MemoryFileSystem::fail_path(std::string fragment) {
   fail_path_ = std::move(fragment);
 }
 
+void MemoryFileSystem::fail_kind(std::string kind, std::size_t count) {
+  const std::lock_guard lock(mutex_);
+  fail_kind_ = std::move(kind);
+  fail_kind_count_ = count;
+}
+
 void MemoryFileSystem::stop_failing() {
   const std::lock_guard lock(mutex_);
   fail_from_.reset();
   fail_path_.reset();
+  fail_kind_.reset();
+  fail_kind_count_ = 0;
 }
 
 void MemoryFileSystem::crash(CrashMode mode) {
@@ -309,6 +322,8 @@ void MemoryFileSystem::crash(CrashMode mode) {
   ++generation_;
   fail_from_.reset();
   fail_path_.reset();
+  fail_kind_.reset();
+  fail_kind_count_ = 0;
   operations_ = 0;
   log_.clear();
   paths_.clear();

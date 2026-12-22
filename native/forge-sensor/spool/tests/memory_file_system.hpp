@@ -58,6 +58,10 @@ class MemoryFileSystem final : public SpoolFileSystem {
   /// Every mutating operation on a path that contains `fragment` fails (a fault in one file),
   /// until stop_failing() or a crash; operations on other paths are unaffected.
   void fail_path(std::string fragment);
+  /// The next `count` mutating operations of one kind ("sync", "append", ...) fail, on any
+  /// path; the others succeed. A failed sync leaves the data written but not durable, as after an
+  /// fsync error whose bytes the kernel may still flush (W4).
+  void fail_kind(std::string kind, std::size_t count);
   void stop_failing();
   void crash(CrashMode mode = CrashMode::lose_volatile);
   [[nodiscard]] std::size_t mutating_operations() const;
@@ -101,6 +105,8 @@ class MemoryFileSystem final : public SpoolFileSystem {
   std::optional<std::string> fail_path_;
   bool torn_append_{false};
   bool fail_once_{false};
+  std::optional<std::string> fail_kind_;
+  std::size_t fail_kind_count_{0};
   std::vector<std::string> log_;
   std::vector<std::string> paths_;
 };
