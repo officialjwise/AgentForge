@@ -1,0 +1,83 @@
+// Every kind of stored data has a class (SRS section 12.1), and the class decides how it is kept.
+import test from "node:test";
+import assert from "node:assert/strict";
+import matrix from "@agentforge/contracts/authz/permission-matrix.v1.json";
+import { operations } from "../../src/app.module";
+import { pool } from "../../src/db/transaction";
+import { events } from "../../src/outbox/events";
+import { owner } from "./setup";
+interface Column {
+  readonly table: string;
+  readonly column: string;
+  readonly type: string;
+  readonly of_table: string | null;
+  readonly of_column: string | null;
+  readonly forced: boolean;
+  readonly app: boolean;
+  readonly relay: boolean;
+}
+// Digests of something that is no secret itself.
+const digests = [
+  "account_events.entry_hash",
+  "account_events.prev_hash",
+  "audit_events.entry_hash",
+  "audit_events.prev_hash",
+  "evidence_access_records.query_hash",
+  "idempotency_keys.request_hash",
+  "mail_messages.recipient_hash",
+];
+test("data classes", async (t) => {
+  const db = pool(owner);
+  t.after(() => db.end());
+  const { rows } = await db.query<Column>(
+    `SELECT c.relname AS table,a.attname AS column,format_type(a.atttypid,NULL) AS type,
+ obj_description(c.oid,'pg_class') AS of_table,col_description(c.oid,a.attnum) AS of_column,
+ c.relrowsecurity AND c.relforcerowsecurity AS forced,
+ has_column_privilege('af_app',c.oid,a.attnum,'SELECT') AS app,
+ has_column_privilege('af_relay',c.oid,a.attnum,'SELECT') AS relay
+ FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+ WHERE c.relnamespace='control'::regnamespace AND c.relkind IN ('r','p') ORDER BY 1,a.attnum`,
+  );
+  const name = (c: Column) => c.table + "." + c.column;
+  const secrets = rows.filter((c) => c.of_column?.startsWith("C4"));
+  await t.test("every table says which class it holds", () => {
+    assert.ok(rows.length > 200);
+    for (const c of rows) assert.match(c.of_table ?? "", /^C[1-3]\. [A-Z].*\.$/, c.table);
+    for (const c of rows.filter((c) => c.of_column !== null))
+      assert.match(c.of_column!, /^C4, (encrypted|hash)\. [A-Z].*\.$/, name(c));
+  });
+  await t.test("what belongs to a customer or a person is behind row-level security", () => {
+    const open = rows.filter((c) => !c.forced).map((c) => c.of_table!.slice(0, 2));
+    assert.deepEqual([...new Set(open)], ["C1"]);
+  });
+  // Binary columns hold what was encrypted or hashed. A new one is a secret or stands in the list.
+  await t.test("a secret is stored encrypted or as a hash", () => {
+    assert.deepEqual([...new Set(secrets.map((c) => c.type))], ["bytea"]);
+    const binary = rows.filter((c) => c.type === "bytea" && !secrets.includes(c)).map(name);
+    assert.deepEqual(binary.sort(), digests);
+  });
+  await t.test("each process reads only the secrets it works with", () => {
+    assert.deepEqual(secrets.filter((c) => c.relay).map(name), ["mail_messages.payload"]);
+    assert.deepEqual(secrets.filter((c) => !c.app).map(name), ["mail_messages.payload"]);
+  });
+  await t.test("reading a case, its evidence or an audit trail is recorded every time", () => {
+    const actions = matrix.actions as Readonly<Record<string, { readonly record: string }>>;
+    const restricted = operations.filter((o) => /\/(cases|audit)\b/.test(o.path));
+    assert.ok(restricted.length > 20);
+    for (const o of restricted) assert.equal(actions[o.action!]!.record, "always", o.id);
+  });
+  // An event is C2 as long as nobody can write into it what they like.
+  await t.test("events carry no free text", () => {
+    const strings = (schema: object): object[] =>
+      Object.entries(schema).flatMap(([key, value]) =>
+        value && typeof value === "object" && key !== "enum"
+          ? [...(value.type === "string" ? [value as object] : []), ...strings(value as object)]
+          : [],
+      );
+    for (const [type, { data }] of Object.entries(events)) {
+      const found = strings(data);
+      assert.ok(found.length > 0, type);
+      for (const s of found) assert.ok("pattern" in s || "enum" in s || "const" in s, type);
+    }
+  });
+});

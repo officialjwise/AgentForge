@@ -77,7 +77,8 @@ Phase 3A isolated tenants and refused every request that named one. Phase 3B dec
 
 ## Owner decisions pending
 
-None beyond acceptance of this record.
+- Acceptance of this record.
+- **Is it acceptable that reading the list of members is not recorded?** Names and addresses are personal data, which the [SRS](../srs/SRS-AF-001.md#121-classification-scheme) puts into class C3, and C3 asks for a record of every access. Inside one's own organization the list is read with almost every page, so only refused attempts are in the audit trail today. Reading cases, evidence and the trail itself is recorded every time.
 
 ## References
 
