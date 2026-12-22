@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeEntitlement } from "@/components/settings/entitlement-display";
+import { describeEntitlement, seatCheck } from "@/components/settings/entitlement-display";
 import { loadPreviewSeed } from "@/data/preview";
 import type { Entitlement } from "@/preview/types";
 
@@ -80,6 +80,26 @@ describe("usage and allowances keep six meanings apart", () => {
     const v = describeEntitlement(e({ limit: 6000, used: 6120, unit: "minutes", state: "exceeded" }));
     expect(v.meter).toEqual({ value: 6000, max: 6000, text: "6,120 of 6,000 minutes, 120 over" });
     expect(v.over).toBe(120);
+  });
+});
+
+describe("seats against a new plan's limit (regression: unknown seats were taken as 0)", () => {
+  const seats = (over: Partial<Entitlement>) => e({ key: "seats", kind: "allowance", unit: "seats", limit: 8, ...over });
+
+  it("an unknown count is unchecked, not zero, so it never passes as within the limit", () => {
+    expect(seatCheck(seats({ used: null, reading: "unknown", state: "unknown" }), 3)).toEqual({ used: null, over: false, unchecked: true });
+    expect(seatCheck(seats({ used: null, reading: "unavailable", state: "unavailable" }), 3)).toEqual({ used: null, over: false, unchecked: true });
+    expect(seatCheck(undefined, 3)).toEqual({ used: null, over: false, unchecked: true });
+  });
+
+  it("a measured count is compared, zero included", () => {
+    expect(seatCheck(seats({ used: 6 }), 3)).toEqual({ used: 6, over: true, unchecked: false });
+    expect(seatCheck(seats({ used: 3 }), 3)).toEqual({ used: 3, over: false, unchecked: false });
+    expect(seatCheck(seats({ used: 0 }), 3)).toEqual({ used: 0, over: false, unchecked: false });
+  });
+
+  it("no seat limit on the new plan: nothing to check", () => {
+    expect(seatCheck(seats({ used: null, reading: "unknown" }), null)).toEqual({ used: null, over: false, unchecked: false });
   });
 });
 
