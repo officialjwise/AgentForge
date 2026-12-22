@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted (2026-12-22) within the architectural and privacy design scope, together with ADR-0032; two items of this ADR await the owner's confirmation (see "Owner decisions"). Design only: no code, no kernel program and no contract change exists for it, and nothing in it has been loaded, attached or measured |
+| Status | Accepted (2026-12-22) within the architectural and privacy design scope, together with ADR-0032; the two items flagged under "Owner decisions" were decided by the owner later the same day. Design only: no code, no kernel program and no contract change exists for it, and nothing in it has been loaded, attached or measured |
 | Date | 2026-12-22 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 1E-2 Claude Code session |
 | Approval basis | Owner decision of 2026-12-22, given to the Phase 1E-2 session after the [owner decision report](../planning/handoffs/2026-12-22-phase-1e-2-owner-decision-report.md). Decision DEC-1D-158, recorded in coordination records not yet published |
@@ -217,12 +217,17 @@ Daniel accepted this ADR and ADR-0032 together on 2026-12-22, within the archite
 | Counting `io_uring_setup` calls of in-scope tasks as a coverage indicator | Accepted in principle. The field is approved with the slice that implements it. The `io_uring` coverage limitation is register entry DC-SEN-052, severity High |
 | Evaluating the function entry hook alternative in the lab | Not authorized. No laboratory execution and no new hook is authorized by this acceptance |
 
-Two items of this ADR were not spelled out in the report the owner accepted. He asked for any such commitment to be flagged before its acceptance is recorded. They are therefore **not covered by the acceptance** until he confirms them:
+Two items of this ADR were not spelled out in the report the owner accepted. They were flagged to him before their acceptance was recorded, and he decided them later on 2026-12-22 (recorded in coordination records not yet published). That decision does not independently authorize the implementation of 1E-3 or additional kernel privileges, and it does not change the decisions above.
 
-1. The three rules for the counting table of 1E-3 and the recommended aggregation key ("Bounds and eviction"). The owner has decided that the missing counting design blocks the implementation readiness of 1E-3 until it is resolved; that the rules themselves bind that design is not yet decided.
-2. The table "DC-SEN-012 and DC-SEN-013: calls named as included or excluded", as far as it names calls as included in the architecture. The exclusion of `io_uring` is accepted.
+1. **The counting table of 1E-3 ("Bounds and eviction").** The following are mandatory design and acceptance requirements for the conditional 1E-3 implementation:
+   - no silent eviction of accumulated counts;
+   - explicit and observable overflow accounting;
+   - no lost increments during collection and draining;
+   - bounded resource consumption;
+   - honest reporting of incomplete measurements.
 
-A later owner decision on these two items is recorded in this section. It does not change the decisions above.
+   Aggregation per process and file identity is accepted as the preferred design direction, subject to validation of correctness, resource consumption, identity stability and concurrency. If these guarantees cannot be demonstrated, the affected capability must remain unverified. The owner's wording is the binding one where it differs from the three rules of "Bounds and eviction": it adds the fourth and fifth requirements and names the consequence of a failed demonstration.
+2. **The calls table.** The calls named as included are retained as the **proposed coverage** of the design. They are not unconditional implementation commitments and do not silently expand an approved future slice. Three states are kept apart in every record: proposed coverage (this table), implemented coverage (code merged) and live-verified coverage (demonstrated on a kernel, with evidence). Today every call named as included is proposed coverage only. The exclusion of `io_uring` is accepted and tracked (DC-SEN-052).
 
 Limitations the owner ordered to be tracked in the deferred capabilities register, with the severities and targets of the report: the shared-table residual risk (DC-SEN-051), the `io_uring` coverage limitation (DC-SEN-052), and the undesigned counting table of 1E-3 (DC-SEN-056).
 

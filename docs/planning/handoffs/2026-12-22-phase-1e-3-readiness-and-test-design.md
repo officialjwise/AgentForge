@@ -12,7 +12,7 @@
 
 | # | Prerequisite | Source | State on 2026-12-22 | What closes it |
 |---|---|---|---|---|
-| P1 | The 1E-2 architecture is accepted | Prompt 01e section 7; FR-SEN-032 | **Met**, within the design scope. Three commitments of the ADRs await the owner's confirmation (their "Owner decisions" sections) | The owner's confirmation or change of those three |
+| P1 | The 1E-2 architecture is accepted | Prompt 01e section 7; FR-SEN-032 | **Met**, within the design scope. The three commitments flagged in the ADRs were decided by the owner later on 2026-12-22 (their "Owner decisions" sections); they set requirements for the plan and authorize no implementation | Nothing further |
 | P2 | The overhead of the syscall hooks is measured in the lab with a recorded method, and a budget is derived from it | Prompt 01e section 7; DC-SEN-020; DEC-1D-34 (the measurement uses the approved 1D-P capacity harness, with comparative regression tests) | Not met. The harness is Phase 1D-P work in progress | A recorded lab measurement of the existing hooks, in-scope and out-of-scope tasks, and an owner-approved budget |
 | P3 | A privacy review of the fields | Prompt 01e section 7 | Not done. The privacy assessments of the two ADRs are input to it, not the review | A review of the exact field list of the 1E-3 plan, confirmed by the owner |
 | P4 | The delivery capacity of the sensor is known | Prompt 01e section 14; DC-SEN-023 | Not met for this purpose: 1E-3's plan has to state its record rate against a measured capacity | The integrated delivery baseline of Phase 1D-P |
@@ -97,7 +97,23 @@ Slice 1E-1 is independent of all of this. It waits for the 1D-P.3 baseline and t
 | F12 | Yes | A layered filesystem as a container runtime mounts it: the same lower file reached through two mounts, and a file copied up by a write | Record which identities appear and whether they are stable | What an identity means inside a container. This is the prerequisite of the applicable Phase 4B acceptance (DC-SEN-054) |
 | F13 | No | Review of every output and fixture | No identity of zero, no hashed or shortened identity | Rules 9 and 10 |
 
+### 3.1 The table from identity to redaction decision (ADR-0032 rule 12)
+
+The owner approved this table as a design direction with withholding as the default. An unknown, ambiguous, expired or conflicting mapping must not result in unintended disclosure, and the plan must account for identity reuse, mapping invalidation, resource exhaustion and privacy-preserving failure behaviour. Tests the plan needs, all on synthetic files:
+
+| ID | Privileged | Setup | Expected | Shows |
+|---|---|---|---|---|
+| R1 | No | A read on an identity with no entry | Withheld, counted | Unknown gives no disclosure |
+| R2 | No | The same identity opened once under a rule that writes the path in full and once under a redacted rule (two hard links) | Withheld for both from then on, counted as conflicting | A conflict is never resolved towards disclosure |
+| R3 | Yes | A file under a full-path rule is deleted; a new file under a redacted prefix receives the same device and inode | The read on the new file is withheld | Identity reuse does not carry an old decision over |
+| R4 | No | An entry from before a restart of the collector, a new boot identity, or past its configured lifetime | Withheld | An expired mapping is not used |
+| R5 | No | The table is full and a new identity arrives | The new identity, and any entry removed to make room, give withheld; an exhaustion counter increases; memory does not grow | Exhaustion fails towards withholding |
+| R6 | No | An injected failure of the lookup or of the insert | Withheld, counted; the event is still delivered without an identity | A failure never defaults to writing |
+| R7 | Yes | A policy reload that turns a full-path rule into a redacted one while descriptors are open | Reads after the reload are withheld | Invalidation follows the policy |
+
 A comparison with `fstat` is made by the workload on its own descriptor and printed into its manifest; the checker compares manifest and events. The sensor never calls `stat`.
+
+**Coverage states.** By owner decision the calls that the two ADRs name as included are proposed coverage. Every test report keeps three states apart: proposed (named in an ADR), implemented (code merged) and live-verified (demonstrated on a named kernel with evidence). A call moves to the next state only with the record that shows it.
 
 Nothing in these tests supports a claim of complete filesystem coverage. Each result holds for one kernel, one architecture and the filesystem configurations that were run.
 
@@ -118,7 +134,13 @@ This section states the problem and what any design has to pass. It proposes no 
 
 **The test any design has to pass.** A workload performs a known number of reads and writes on known files while userspace empties the table as often as it can, with the table sized so small that it overflows. Afterwards: the per-file counts plus the overflow count equal the known numbers exactly, in every run, on every CPU count the lab offers. A design that cannot pass this is not built.
 
-The three rules that ADR-0031 sets for this table (no eviction that drops counts, a counted overflow, no lost increment on emptying) await the owner's confirmation; this section restates them only as the content of the test.
+**The owner's requirements (2026-12-22).** Five are mandatory for the design and for its acceptance: no silent eviction of accumulated counts; explicit and observable overflow accounting; no lost increments during collection and draining; bounded resource consumption; honest reporting of incomplete measurements. Aggregation per process and file identity is the preferred direction, subject to validation of correctness, resource consumption, identity stability and concurrency. If the guarantees cannot be demonstrated, the capability stays unverified.
+
+The test above covers the first three. The other two add:
+
+- **Bounded resources.** The memory of the table and of the userspace side is fixed by configuration, stated in the capability report and measured in the lab run; no workload makes it grow.
+- **Incomplete measurements.** Whenever the overflow count of an interval is not zero, or a drain failed, the output marks that interval as incomplete. No report, summary or fixture presents per-file counts of such an interval as complete, and a test asserts the mark.
+- **Identity stability and concurrency.** The aggregation key is validated with the reuse cases of section 3 (F3, F4) and with writers on every CPU the lab offers during the drain.
 
 ## 5. What needs the laboratory, privilege or approval
 

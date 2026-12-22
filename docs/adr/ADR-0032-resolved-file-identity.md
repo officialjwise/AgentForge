@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted (2026-12-22) within the architectural and privacy design scope, together with ADR-0031; two items of this ADR await the owner's confirmation (see "Owner decisions"). Design only: no code, no kernel program and no contract change exists for it, and nothing in it has been loaded, attached or measured |
+| Status | Accepted (2026-12-22) within the architectural and privacy design scope, together with ADR-0031; the two items flagged under "Owner decisions" were decided by the owner later the same day. Design only: no code, no kernel program and no contract change exists for it, and nothing in it has been loaded, attached or measured |
 | Date | 2026-12-22 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 1E-2 Claude Code session |
 | Approval basis | Owner decision of 2026-12-22, given to the Phase 1E-2 session after the [owner decision report](../planning/handoffs/2026-12-22-phase-1e-2-owner-decision-report.md). Decision DEC-1D-158, recorded in coordination records not yet published. Every new field, hook or privilege still needs its own approval in the slice that implements it, and no implementing slice is scheduled |
@@ -209,12 +209,10 @@ Daniel accepted this ADR and ADR-0031 together on 2026-12-22, within the archite
 | An identity is reported only on tested filesystem types (rule 6); the scope of validity (rule 7); no identity for calls without a descriptor (rule 11) | Accepted. Validation of container and other relevant filesystems is a prerequisite of the applicable Phase 4B acceptance |
 | The read-only lab checks for mechanisms B and C | Not authorized. No laboratory execution is authorized by this acceptance |
 
-Two items of this ADR were not spelled out in the report the owner accepted. He asked for any such commitment to be flagged before its acceptance is recorded. They are therefore **not covered by the acceptance** until he confirms them:
+Two items of this ADR were not spelled out in the report the owner accepted. They were flagged to him before their acceptance was recorded, and he decided them later on 2026-12-22 (recorded in coordination records not yet published). That decision does not independently authorize the implementation of 1E-3 or additional kernel privileges, and it does not change the decisions above.
 
-1. Rule 12: for read and write metadata, a bounded table in the collector's memory from identity to the policy decision of the last in-scope open, with "withheld" as the result when there is no entry.
-2. The table "DC-SEN-012 and DC-SEN-013: calls named as included or excluded", as far as it names calls as included. The exclusions (calls without a descriptor, the directory of a relative path, `io_uring`) are accepted as limitations and tracked.
-
-A later owner decision on these two items is recorded in this section. It does not change the decisions above.
+1. **Rule 12, the bounded in-memory table from file identity to redaction decision.** Approved as a design direction, with withholding as the default. Unknown, ambiguous, expired or conflicting identity mappings must not result in unintended disclosure. The implementation plan must account for identity reuse, mapping invalidation, resource exhaustion and privacy-preserving failure behaviour.
+2. **The calls table.** The calls named as included are retained as the **proposed coverage** of the design. They are not unconditional implementation commitments and do not silently expand an approved future slice. Three states are kept apart in every record: proposed coverage (this table), implemented coverage (code merged) and live-verified coverage (demonstrated on a kernel, with evidence). Today every call named as included is proposed coverage only. The exclusions (calls without a descriptor, the directory of a relative path, `io_uring`) are accepted as limitations and tracked.
 
 Limitations the owner ordered to be tracked in the deferred capabilities register, with the severities and targets of the report: an identity written for a file in a redacted area through a link from an allowed place (DC-SEN-053); the untested filesystem types, layered filesystems included (DC-SEN-054); and the absence of a resolved identity for unlinks, renames, failed opens and calls that name their target by path only (DC-SEN-055). No claim of complete filesystem coverage may be made on the basis of this ADR.
 
