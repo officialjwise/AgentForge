@@ -116,10 +116,36 @@ Two shared-primitive gaps were reported to the coordinator for Session 4, and th
 - **The statement now holds:** the integrated build carries no preview material of the console's own (ADR-0036 section 2).
 - **It is still not a working console:** the integrated build is a temporary integration boundary, not a working administration console (`apps/admin/docs/3e-4-integration-inventory.md`).
 
-**Known intermittent defect: chart bars offset.** The column charts sometimes draw their bars offset from their category labels and grid lines, although all three use the same measured width.
+**Known intermittent defect: chart bars offset (resolved at `2382f9e`, see the chart fix window).** The column charts sometimes draw their bars offset from their category labels and grid lines, although all three use the same measured width.
 - Seen in the `de7c838` and `b797883` galleries, not in `612e0a3`, so it predates the fix work.
 - Its cause is not yet diagnosed; that needs a browser window.
 - The six differing screenshots are this defect, not a change in the preview's design.
+
+### Chart fix window, 2026-12-22 14:57 to 15:03Z, at `2382f9e`
+
+**Root cause of the chart offset:**
+- The reduced-motion rules set `transition-duration: 0.01ms` on every element. `transition-property` defaults to `all`, so every animatable property transitioned.
+- In Chrome that includes SVG geometry: a rect's `x` and `width`, and a path's `d`. It does not include a text's `x` or a line's `x1`/`x2`.
+- After a chart re-rendered at its measured width, its bars and lines were therefore a frame behind their labels and grid, and a screenshot could catch that frame.
+- A diagnostic at `b797883` (14:24Z, temporary spec, not committed) confirmed it: a bar's `x` attribute was already final while its position on screen still moved, and its computed transition was `1e-05s`.
+
+**Fix:** reduced motion now sets `transition: none`. Nothing relies on `transitionend`. No screenshot tolerance, mask or delay was changed.
+
+| Check | Exit | Result |
+|---|---|---|
+| `build:preview` | 0 | |
+| `playwright test e2e/accessibility.spec.ts` (desktop and mobile, 1 worker) | 0 | 86 of 86, including the new test that no chart mark transitions under reduced motion and that a resize starts none |
+| Gallery, three consecutive runs | 0, 0, 0 | 75 screenshots each. Run 1 against run 2: 75 of 75 byte-identical. Run 2 against run 3: 75 of 75 byte-identical. Against `612e0a3`: 64 identical and 11 differing chart areas, where `612e0a3` shows the offset (inspected on the owner and infrastructure dashboards) and run 3 is aligned |
+| `build` (integrated), then the bundle scan | 0, 1 | client output 0 hits; server output the same 3 source-map-only hits as at `b797883` |
+| `test:integrated` | 0 | 38 of 38, including the new test that no `.map` file is in the client output and that every guessable path to a server source map returns 404 |
+
+The earlier entry "known intermittent defect: chart bars offset" is resolved by this fix.
+
+**Server source maps:** the server keeps 120 source maps for its own stack traces. `productionBrowserSourceMaps` is false, so no map is in the client output. The integrated test above shows none is served. The 3 remaining scan hits are embedded source text in those unserved maps:
+- a Next.js framework comment;
+- `packages/ui`'s `FixtureLabel` default label, which the console never uses.
+
+**Skipped tests:** the two skips in the preview e2e are by design and still justified. The navigation drawer exists only below the desktop breakpoint, so its test is skipped on desktop. The sidebar's icon rail exists only at tablet width and above, so its test is skipped on mobile.
 
 ### CSP nonce (DEC-1D-161, ADR-0036 section 8)
 
