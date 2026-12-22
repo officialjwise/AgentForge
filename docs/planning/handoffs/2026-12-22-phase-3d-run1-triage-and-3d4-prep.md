@@ -186,6 +186,20 @@ simulated until 3B connects them; on-device dictation and Talk to AgentForge wit
 **ADR numbers.** ADR-0030 and ADR-0039 belong to 3D (coordination commit `d4e2956`); ADR-0039 keeps
 its number, so "provisional" in earlier notes no longer applies.
 
+**Route and action ledger.** `apps/web/docs/3d4-route-action-ledger.md` lists every page, sign-in
+step, Settings category and data change, with the proposed endpoint, expected response, states
+drawn and today's test. A contract check against 3A's OpenAPI (`6760995`) passes 23 expectations
+and finds 5 error codes for 3B to add (`auth.step_up_required`, `auth.session_revoked`,
+`auth.csrf_invalid`, `tenant.suspended`, `invitation.invalid`). Session 2 confirmed the session
+model: the gateway is the backend-for-frontend with confidential OIDC clients and PKCE S256, the
+browser holds only the HttpOnly cookie `__Host-af_session`, and `X-CSRF-Token` comes from
+`GET /api/v1/auth/session`. apps/web holds no backend secret; at 3D-4 it needs only the gateway's
+internal URL, server-side.
+
+Light checks on `0ba276f` and `7180c53`: the role and workspace unit tests pass (27) and eslint is
+clean on the changed files. The full typecheck, vitest and both builds wait for Session 4's next
+window.
+
 ## 6. Commits since the restart handoff (oldest first)
 
 | Commit | Kind | What |
@@ -213,7 +227,14 @@ its number, so "provisional" in earlier notes no longer applies.
 | `ef20dc7` | Fix | `seatCheck` as a pure function |
 | `9be57e8` | Tests | Its unit test: unknown seats unchecked, never zero |
 | `06496f5` | Docs | Daniel's wording beside journey 5 |
-| this commit | Docs | Run 3 and the regression check against `bf2ae46` |
+| `4de6343` | Docs | Run 3 and the regression check against `bf2ae46` |
+| `a88d79d` | Docs | `apps/web/.env.example`: build-mode and test variables, placeholders only; no secret belongs in apps/web |
+| `90e9d87` | Fix | [validation pending] `build:integrated` sets `AF_WEB_INTEGRATED=1`, so the fixture guard always applies |
+| `efafd6b` | Fix | [validation pending] The sample error state shows the 3A code `service.unavailable` |
+| `0ba276f` | Fix | [validation pending] `src/lib/roles.ts`: the six 3B roles, display only; preview roles map onto them |
+| `7180c53` | Tests | [validation pending] Role mapping unit tests with an isolated `auditor` fixture |
+| `5effea7` | Docs | `apps/web/docs/3d4-route-action-ledger.md`, sent to Session 2 |
+| this commit | Docs | This handoff: the commits above |
 
 These are `feat/3d-customer-web` hashes; the publication branch has its own for the same changes.
 
