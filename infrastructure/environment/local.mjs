@@ -13,17 +13,23 @@ export function complete(file = root + ".env", template = root + ".env.example")
   const text = existsSync(file) ? readFileSync(file, "utf8") : undefined;
   const known = parseEnv(text ?? "");
   const wanted = parseEnv(draft);
-  let shared;
-  // The identity stack and the API hold the two ends of the same keys.
-  const generate = (name) =>
-    /^OIDC_\w+_KEY$/.test(name) ? (shared ??= secrets())[name] : randomBytes(32).toString("hex");
-  const value = (name) => known[name] ?? (wanted[name] || generate(name));
-  const missing = Object.keys(wanted).filter((name) => !(name in known));
+  // Whoever copied the template by hand has empty lines where a value has to be generated.
+  const missing = Object.keys(wanted).filter(
+    (name) => !(name in known) || (!known[name] && !wanted[name]),
+  );
   if (missing.length) {
-    const next =
-      text === undefined
-        ? draft.replace(/^(\w+)=.*$/gm, (_, name) => name + "=" + value(name))
-        : text.replace(/\n*$/, "\n") + missing.map((n) => n + "=" + value(n) + "\n").join("");
+    let shared;
+    // The identity stack and the API hold the two ends of the same keys.
+    const generate = (name) =>
+      /^OIDC_\w+_KEY$/.test(name) ? (shared ??= secrets())[name] : randomBytes(32).toString("hex");
+    let next = text ?? draft;
+    for (const name of missing) {
+      const line = name + "=" + (wanted[name] || generate(name));
+      const place = new RegExp(`^${name}=.*$`, "m");
+      next = place.test(next)
+        ? next.replace(place, () => line)
+        : next.replace(/\n*$/, "\n") + line + "\n";
+    }
     writeFileSync(file + "." + process.pid, next, { flag: "wx", mode: 0o600 });
     renameSync(file + "." + process.pid, file);
   }

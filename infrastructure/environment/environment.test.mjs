@@ -56,6 +56,18 @@ test("an existing .env keeps every value and gets what is missing", () => {
   assert.equal(statSync(file).mode & 0o777, 0o600);
   for (const process of processes) assert.deepEqual(problems(read(file), process), []);
 });
+test("a template that was copied by hand gets its empty values", () => {
+  const file = join(folder, "copied");
+  const copy = readFileSync(template(""), "utf8").replace("PG_PORT=55432", "PG_PORT=55435");
+  writeFileSync(file, copy + "COMPOSE_PROJECT_NAME=second\n");
+  const { created, missing } = complete(file, template(""));
+  assert.deepEqual([created, missing.length], [false, copy.match(/^\w+=$/gm).length]);
+  const env = read(file);
+  assert.deepEqual([env.PG_PORT, env.COMPOSE_PROJECT_NAME], ["55435", "second"]);
+  for (const process of processes) assert.deepEqual(problems(env, process), []);
+  // Filled in where they were, not added at the end.
+  assert.equal(readFileSync(file, "utf8").split("\n").length, copy.split("\n").length + 1);
+});
 test("the test stack has a name, ports and passwords of its own, and sends no email", () => {
   const [development, disposable] = ["", ".test"].map((name) => {
     const file = join(folder, "stack" + name);
