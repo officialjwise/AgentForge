@@ -72,16 +72,21 @@ export function collectUpdates(ctx: Pick<OrgContext, "scoped" | "data" | "org" |
   const { scoped, data } = ctx;
   const off = (c: UpdateCategory) => userSettings[`notifications.me.category.${c}`] === "off";
   const me = data.currentUserId;
-  const name = (id: string) => data.users.find((u) => u.id === id)?.name ?? "Someone";
+  // A review decision records who decided as display text: a person's name, or "You" for a decision
+  // made in this preview. Both forms of the current person are their own decision, never an update.
+  const myName = data.users.find((u) => u.id === me)?.name;
+  const mine = (by: string) => by === "You" || by === myName;
+  // Memberships refer to people by user ID.
+  const name = (id: string) => data.users.find((u) => u.id === id)?.name ?? "Unknown person";
   const items: UpdateItem[] = [
     ...scoped.reviews.flatMap((r) =>
       r.decisions
-        .filter((d) => d.by !== me && (d.decision === "approved" || d.decision === "changes_requested"))
+        .filter((d) => !mine(d.by) && (d.decision === "approved" || d.decision === "changes_requested"))
         .map((d, i) => ({
           id: `${r.id}-d${i}`,
           label: scoped.changes.find((c) => c.id === r.changeId)?.title ?? r.changeId.toUpperCase(),
           href: ctx.href(`reviews/${r.id}`),
-          tag: d.decision === "approved" ? `Approved by ${name(d.by)}` : `Changes requested by ${name(d.by)}`,
+          tag: d.decision === "approved" ? `Approved by ${d.by}` : `Changes requested by ${d.by}`,
           tone: d.decision === "approved" ? ("success" as const) : ("warning" as const),
           at: d.at,
           category: "code" as const,
