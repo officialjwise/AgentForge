@@ -1,6 +1,8 @@
 import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { Writable } from "node:stream";
 import type { Authenticator, Principal } from "../src/common/auth";
 import { external, uuid } from "../src/common/ids";
+import { logger } from "../src/common/logging";
 import type { Environment } from "../src/config/config";
 const secret = () => randomBytes(32).toString("hex");
 const key = () =>
@@ -21,8 +23,21 @@ export const fixture = {
   NATS_APP_PASSWORD: secret(),
   PG_PORT: "1",
   NATS_PORT: "1",
+  // Nobody answers there, whatever runs on this machine.
+  OIDC_ISSUER: "http://127.0.0.1:1/realms/none",
   TIMEOUT_MS: "250",
 };
+// The product's logger, writing its lines to a function.
+export const sink = (write: (line: string) => void) =>
+  logger(
+    new Writable({
+      write(chunk, _encoding, done) {
+        write(String(chunk));
+        done();
+      },
+    }),
+  );
+export const quiet = sink(() => undefined);
 export const now = () => Math.floor(Date.now() / 1000);
 export const user = (extra: Partial<Principal> = {}): Principal => ({
   type: "user",

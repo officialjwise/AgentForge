@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { configuration, identity } from "../../src/config/config";
 import { createApp } from "../../src/app.module";
-import { authenticator, fixture, service } from "../fixtures";
+import { authenticator, fixture, service, sink } from "../fixtures";
 import { context, parseParent } from "../../src/common/correlation/context";
 import { randomUUID } from "node:crypto";
 import { external } from "../../src/common/ids";
-import { Writable } from "node:stream";
 import { logger } from "../../src/common/logging";
 import { spawnSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 
 test("bad config fails closed without values, production excludes test auth", () => {
   assert.throws(() => configuration({ ...fixture, API_PORT: "65536" }), /API_PORT/);
@@ -71,15 +71,8 @@ test("traceparent v00 rejects invalid flags width, version and zero ids", () => 
     assert.equal(parseParent(v), undefined);
 });
 test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) => {
-  let output = "";
-  const log = logger(
-    new Writable({
-      write(chunk, _, done) {
-        output += chunk.toString();
-        done();
-      },
-    }),
-  );
+  const lines: string[] = [];
+  const log = sink((line) => lines.push(line));
   const config = configuration(fixture);
   const app = await createApp(config, identity(fixture), { auth: authenticator(fixture), log });
   t.after(() => app.close());
@@ -155,13 +148,20 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
       .statusCode,
     428,
   );
-  assert.doesNotMatch(output, /secret-|Bearer|spoof|client_secret|password/);
-  const logs = output
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line));
-  assert.ok(logs.length >= 9 && logs.every((l) => l.request_id && l.trace_id));
-  assert.equal(logs[0].client_request_id, hints["x-client-request-id"]);
+  const logs = () => lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+  const answers = () => logs().filter((l) => l.event === "http.response");
+  // A line is written once the answer has left.
+  for (let i = 0; i < 100 && answers().length < 10; i++) await delay(10);
+  assert.doesNotMatch(lines.join(""), /secret-|Bearer|spoof|client_secret|password/);
+  // Every request leaves a line, and every line can be traced to its request, also when a part that
+  // knows nothing about requests writes it.
+  assert.equal(answers().length, 10);
+  assert.ok(logs().some((l) => l.event === "identity.provider_failed"));
+  assert.deepEqual(
+    logs().filter((l) => !l.request_id || !l.trace_id),
+    [],
+  );
+  assert.equal(answers()[0]!.client_request_id, hints["x-client-request-id"]);
 });
 
 test("rate budget returns a typed 429 and retry window", async (t) => {
