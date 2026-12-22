@@ -111,30 +111,57 @@ NOT APPLICABLE: no Linux work.
 
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
-| none | local commits `2b6ced7`, `94da5ed`, `ad08f8c`, `ee3205b`, `91fbda1`, `fe3be09`, `ae95a9a`, `7aa37c0`, `a49b9c8`, `245ad1b`, `22236fa` (documentation, ADR-0036, this handoff), `dfc21a7` (fixture values out of the step-up walkthrough), `9a66d90` and `96fef05` (records), `655d40b` (fixture-isolation list derived from the dataset; a pool identifier and the currency code no longer written in screens), `c3e8285` (Playwright suite and gallery, not yet run), `0fe3564` and `5764c1d` (records), and the commit that adds section 12's restart instructions | not run | not applicable | none | local only, not pushed. Daniel approved the publication strategy (section 9); publication itself is not authorized. The 18 commits from `2b6ced7` to `5764c1d` carry an author address from the global Git configuration; under DEC-1D-151 they are not rewritten, later commits use the repository's identity, and the clean candidate carries it |
+| none | local commits `2b6ced7`, `94da5ed`, `ad08f8c`, `ee3205b`, `91fbda1`, `fe3be09`, `ae95a9a`, `7aa37c0`, `a49b9c8`, `245ad1b`, `22236fa` (documentation, ADR-0036, this handoff), `dfc21a7` (fixture values out of the step-up walkthrough), `9a66d90` and `96fef05` (records), `655d40b` (fixture-isolation list derived from the dataset; a pool identifier and the currency code no longer written in screens), `c3e8285` (Playwright suite and gallery, not yet run), `0fe3564` and `5764c1d` (records), and the commit that adds section 12's restart instructions | not run | not applicable | none | local only, not pushed. Daniel approved the publication strategy and, on 2026-12-22, a backup push of the rebuilt `publish/3e-staff-console` under the conditions of section 9.1; nothing is pushed yet. The 18 commits from `2b6ced7` to `5764c1d` carry an author address from the global Git configuration; under DEC-1D-151 they are not rewritten, later commits use the repository's identity, and the clean candidate carries it |
 
 ## 9. Open owner decisions
 
 | Decision | Recommended option | Reason |
 |---|---|---|
 | ADR-0036 | Stays Proposed (Daniel, 2026-12-21) | Accept later; it keeps fixture code out of integrated builds and ties the console to the permission matrix by test |
-| How 3E is published, after 3D | **Strategy approved by Daniel (2026-12-21):** a clean branch from `main`, as for 3A and 2A, whose history excludes `2b6ced7`; `feat/3e-staff-console` stays local for traceability. Candidate plan agreed with Session 1: base is the accepted `main` after 3D merges; only the `apps/admin` lockfile importer is regenerated, and any other lockfile change stops the build for Session 1; Session 1 verifies independently before any push (ancestry and private-ref reachability, gitleaks over the range, no `2b6ced7` content such as per-seat amounts, a diff against the local tip on the 3E paths, dangling links). Rebuild method: section 9.1 (Daniel, 2026-12-22). **Base pending Daniel's decision on Session 1's amendment A6 (2026-12-22):** Session 4's clean 3D branch if amendment A5 is approved, otherwise the accepted `main` after 3D merges. A clean branch on a `main` without 3D cannot build, because `apps/admin` uses 3D's `@agentforge/ui/react`, `components.css` and `workspace.css`; 3D's `packages/ui` work is never copied into a 3E commit. In the candidate, the private folder paths in this handoff and in `apps/admin/README.md` become neutral placeholders | Approval of the strategy is not approval to publish: no push, PR, hosted CI or merge until Daniel authorizes it explicitly |
+| How 3E is published, after 3D | **Strategy approved by Daniel (2026-12-21):** a clean branch from `main`, as for 3A and 2A, whose history excludes `2b6ced7`; `feat/3e-staff-console` stays local for traceability. Candidate plan agreed with Session 1: base is the accepted `main` after 3D merges; only the `apps/admin` lockfile importer is regenerated, and any other lockfile change stops the build for Session 1; Session 1 verifies independently before any push (ancestry and private-ref reachability, gitleaks over the range, no `2b6ced7` content such as per-seat amounts, a diff against the local tip on the 3E paths, dangling links). Rebuild method: section 9.1 (Daniel, 2026-12-22). **A6 approved by Daniel with conditions (2026-12-22, section 9.1):** the base is the updated `main` after 3D merges and its required post-merge checks pass, with the exact SHA agreed with Session 1. A clean branch on a `main` without 3D cannot build, because `apps/admin` uses 3D's `@agentforge/ui/react`, `components.css` and `workspace.css`; 3D's `packages/ui` work is never copied into a 3E commit. In the candidate, the private folder paths in this handoff and in `apps/admin/README.md` become neutral placeholders | A push of `publish/3e-staff-console` as a remote feature-branch backup is authorized once every condition of section 9.1 is met; no PR, merge, force push, deployment or unapproved paid CI |
 | DC-WEB-002: promotion of console components to `packages/ui` | Agreed with Session 4 (3D, owner of `packages/ui`) on 2026-12-21, nothing moved: Tooltip first, then Tabs, then Toaster with a converged confirm dialog (API review), then CopyValue; DataGrid consolidated with DataTable in 11A M1; charts, Kpi, Guarded and kit stay in `apps/admin`. Couplings to remove before promotion: the console `Outcome` type and `next/link` in Toaster, lucide icons in CopyValue, action classes in ActionDialog, CSS in the app stylesheet | One shared visual system, owned by 3D; Daniel asked for coordination and no uncoordinated migration |
 | Prompt 3E's "no simulated data" line and DEC-1D-140 | Done by the coordinator: the line now notes DEC-1D-140's isolated-preview exception (`d956c76`, local, unpublished) | The prompt and the decision record agree again |
 | Visual acceptance of the redesign | Daniel's, from the private gallery | Not claimed here |
 | OD-17, OD-18, OD-19, OD-21 | Decide before 3C as already planned | The console holds or refuses the affected flows until then |
 
-### 9.1 Rebuild method for the publication candidate
+### 9.1 Publication authorization and rebuild method
 
-Daniel's instruction of 2026-12-22. It applies once he authorizes 3E publication and the A6 base exists; nothing is built before then.
+Daniel's decisions of 2026-12-22: the rebuild method, then the approval of amendment A6 with conditions after his review of the proposal through `bc25468`.
 
-- This session (owner of `apps/admin`) rebuilds every local commit individually, in its original order. Each keeps its message and Claude co-author trailer, with no unnecessary squashing. Both author and committer are the DEC-1D-151 identity, and the original author dates are kept. No original commit object is reachable from the candidate.
-- Where a commit cannot be kept as it is:
-  - the rebuilt first commit leaves out the per-seat amounts that `2b6ced7` carried, so the rebuilt `ad08f8c` only adds the infrastructure screens and its message says so;
-  - the rebuilt first commit regenerates the lockfile importer on the new base;
-  - private folder paths become placeholders in the commits that add them.
-- A last commit replaces the local commit IDs that the documents cite with the rebuilt ones. The mapping from local to rebuilt IDs is kept privately, outside Git, beside the preserved local branch.
-- Before any push, these checks run in addition to Session 1's: every author and committer address in the range is the no-reply one, and no personal address, private folder path or private evidence appears in any message or file.
+- **Branch and base:**
+  - Build `publish/3e-staff-console` from the updated `main` after 3D has merged and its required post-merge checks have passed. Agree the exact base SHA with Session 1 before rebuilding.
+  - `feat/3e-staff-console` stays local and unchanged, and is never pushed.
+  - Eligible local verification may run in this session's window before 3D merges; the rebuild waits for the base.
+- **Rebuild, one for one:**
+  - This session (owner of `apps/admin`) rebuilds the 20 commits from `2b6ced7` to `bc25468` individually, in their original order, with their messages and Claude co-author trailers, and no unnecessary squashing. Local commits made after `bc25468` (this record and the verification evidence) are rebuilt the same way.
+  - Author and committer are both the DEC-1D-151 identity. Original author dates are kept; committer dates are the actual rebuild time.
+  - No original commit object is reachable from the candidate.
+- **Content changes, and only these:**
+  - Pricing: the rebuilt first commit leaves out the historical plan amounts and the price-change proposal that `2b6ced7` carried. The rebuilt `ad08f8c` adds only the infrastructure screens, under an accurately revised message. Subscription prices stay configurable through the future governed configuration and billing mechanisms; the console never hardcodes a commercial price.
+  - Lockfile: the rebuilt first commit regenerates the `apps/admin` lockfile entry against the new base, preserving every unrelated workspace dependency.
+  - Paths: private filesystem paths become placeholders in the commits that add them.
+  - Documentation: one additional reconciliation commit replaces the local commit IDs that the documents cite with the rebuilt ones.
+    - Historical evidence keeps the original tested revision distinct from the rebuilt publication revision. No record implies that a test ran against a rebuilt commit unless it did.
+    - References to commits owned by other sessions are reconciled with those sessions and their verified publication history.
+    - The private mapping from local to rebuilt IDs stays outside Git.
+- **Verification before publication:**
+  - this session checks:
+    - the complete outgoing history;
+    - author and committer identities;
+    - no original private feature commit in the ancestry;
+    - no personal address, private filesystem path, private evidence, credential or unapproved commercial pricing;
+    - secret scanning and the applicable license checks;
+    - functional equivalence with the local implementation;
+    - compatibility with the integrated 3D workspace;
+    - the console's lint, typecheck, tests and builds;
+    - the applicable browser and accessibility checks;
+    - exclusion of preview-only functionality from the integrated build.
+  - Session 1 then verifies the candidate independently.
+- **Push:**
+  - Once every condition is met, push `publish/3e-staff-console` to the intended repository as a remote feature-branch backup. Before the push, confirm the repository's visibility and the publication restrictions that apply.
+  - Use an explicit branch refspec, and verify that the remote head equals the approved local head.
+  - No force push, PR, merge, deployment or unapproved paid CI.
+- **Discrepancy:** if a material discrepancy appears, preserve the original work and report the specific issue.
 
 ## 10. Model and effort
 
@@ -169,8 +196,8 @@ A fresh session resumes from Git alone:
   5. The gallery, with `AF_ADMIN_GALLERY_DIR=<private folder>/<commit>_<time>` and `AF_ADMIN_GALLERY_BEFORE=<private folder>/before-ee3205b`. The private folder is outside Git, as `apps/admin/README.md` states.
   6. Record the actual commands, exit codes and results in `docs/evidence/phase-3e/README.md` and this handoff. Commit locally and stop.
 - **Standing holds:**
-  - No push, PR, hosted CI or merge until Daniel authorizes it explicitly. Never push this branch or any branch whose history contains `2b6ced7`.
-  - Do not build the clean candidate until Daniel decides A6 and authorizes 3E publication (section 9).
+  - Never push this branch or any branch whose history contains an original 3E commit. The only authorized push is `publish/3e-staff-console`, as a backup, once section 9.1's conditions are met. No PR, hosted CI, merge, force push or deployment.
+  - Build `publish/3e-staff-console` only on the updated `main` after 3D merges and its post-merge checks pass, at a base SHA agreed with Session 1 (section 9.1).
   - ADR-0036 stays Proposed. DEC-1D-140 applies to the isolated preview only and relaxes no integrated or production isolation check.
   - No change to `packages/ui`, `apps/web` or any other shared file. DC-WEB-002 moves at 11A M1 with Session 4. In the lockfile only the `apps/admin` importer changes; any other line stops the work for Session 1.
   - Never stop another session's processes. A plain `git commit` uses the DEC-1D-151 identity; keep the Claude co-author trailer. DEC-1D-118: no subagents, new sessions or model changes.
