@@ -1,0 +1,28 @@
+{
+  "leaf_rule": "leaves[i] = H(agentforge/evidence/v1/raw-object, decimal text of i); they stand for content hashes",
+  "leaves": [
+    "sha256:164e74c93369a3f4e8fa95e040d7e4aa0be5efd7a91291a2e2564808a953e9cd",
+    "sha256:c0628d2d65ada1153d03041309e85a0bcf4c61c146a0b8fcff67433eb272d380"
+  ],
+  "proofs": [
+    {
+      "leaf_index": 0,
+      "path": [
+        "sha256:10f7b0c6495cb20feadbbd4086aa1b3062ed73e40cc274b28763e98ad4d936af"
+      ],
+      "proof_version": "1",
+      "tree_size": 2
+    },
+    {
+      "leaf_index": 1,
+      "path": [
+        "sha256:38d384c5d8ffad6c92fbe4cda5df8777456717b8ef3f59a4765ee62b04e3a50f"
+      ],
+      "proof_version": "1",
+      "tree_size": 2
+    }
+  ],
+  "root": "sha256:f1fb4fdc0b29eac386c77ca5fd3eb2ff3497390baa4da9c365f20932979d8800",
+  "tree_size": "2",
+  "vector_version": "1"
+}

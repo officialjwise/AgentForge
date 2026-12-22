@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:key-record:v1",
+  "title": "AgentForge evidence signing key record v1 (draft)",
+  "description": "A trusted public key with its purpose, owner, validity and lifecycle. Verification policy v1 (ADR-0025) decides from the record and the trusted time of a proof whether a signature is accepted: a key's purpose is checked on every verification, a retired key's signatures are accepted until accept_until_utc, and a revoked key's signatures are accepted only when proven, by an independent anchor, to predate effective_from_utc. The record holds no private key material. Readers also enforce: key_id = kid_ + hex(H(agentforge/evidence/v1/key-id, alg || 0x00 || raw public key)); status active has no retirement and no revocation; status retired has a retirement and no revocation; status revoked has a revocation; valid_until_utc is not before valid_from_utc; accept_until_utc is not before retired_at_utc; effective_from_utc is not after revoked_at_utc.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. Ed25519 only in key record v1.",
+  "type": "object",
+  "required": [
+    "key_record_version",
+    "key_id",
+    "alg",
+    "public_key",
+    "purpose",
+    "owner",
+    "valid_from_utc",
+    "valid_until_utc",
+    "status",
+    "retirement",
+    "revocation",
+    "test_only"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "key_record_version": { "const": "1" },
+    "key_id": { "type": "string", "pattern": "^kid_[0-9a-f]{64}$" },
+    "alg": { "const": "ed25519" },
+    "public_key": {
+      "description": "The 32-byte raw Ed25519 public key, base64url without padding.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "purpose": {
+      "type": "string",
+      "enum": ["batch_signing", "checkpoint_signing", "custody_signing", "export_signing"]
+    },
+    "owner": {
+      "type": "object",
+      "required": ["type", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "enum": ["collector", "vault", "service"] },
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" }
+      }
+    },
+    "valid_from_utc": { "$ref": "#/$defs/utc_time" },
+    "valid_until_utc": { "oneOf": [{ "$ref": "#/$defs/utc_time" }, { "type": "null" }] },
+    "status": { "type": "string", "enum": ["active", "retired", "revoked"] },
+    "retirement": {
+      "type": ["object", "null"],
+      "required": ["retired_at_utc", "accept_until_utc"],
+      "additionalProperties": false,
+      "properties": {
+        "retired_at_utc": { "$ref": "#/$defs/utc_time" },
+        "accept_until_utc": {
+          "description": "New submissions signed by the key are accepted until this time: the grace period for batches still spooled.",
+          "$ref": "#/$defs/utc_time"
+        }
+      }
+    },
+    "revocation": {
+      "type": ["object", "null"],
+      "required": ["revoked_at_utc", "effective_from_utc", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "revoked_at_utc": { "$ref": "#/$defs/utc_time" },
+        "effective_from_utc": {
+          "description": "From when the key is treated as compromised: signatures not proven to predate it fail.",
+          "$ref": "#/$defs/utc_time"
+        },
+        "reason": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" }
+      }
+    },
+    "test_only": {
+      "description": "A key for tests and fixtures only; rejected unless the policy allows test keys.",
+      "type": "boolean"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["status"], "properties": { "status": { "const": "active" } } },
+      "then": {
+        "properties": { "retirement": { "type": "null" }, "revocation": { "type": "null" } }
+      }
+    },
+    {
+      "if": { "required": ["status"], "properties": { "status": { "const": "retired" } } },
+      "then": {
+        "properties": { "retirement": { "type": "object" }, "revocation": { "type": "null" } }
+      }
+    },
+    {
+      "if": { "required": ["status"], "properties": { "status": { "const": "revoked" } } },
+      "then": { "properties": { "revocation": { "type": "object" } } }
+    }
+  ],
+  "$defs": {
+    "utc_time": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+    }
+  }
+}

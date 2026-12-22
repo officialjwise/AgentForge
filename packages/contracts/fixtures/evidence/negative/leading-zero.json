@@ -1,0 +1,6 @@
+{
+  "description": "01",
+  "expected_error": "json_invalid_number",
+  "input_base64url": "WzAxXQ",
+  "vector_version": "1"
+}

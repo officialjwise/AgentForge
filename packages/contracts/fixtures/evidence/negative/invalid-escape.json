@@ -1,0 +1,6 @@
+{
+  "description": "\\x is not an escape",
+  "expected_error": "json_invalid_escape",
+  "input_base64url": "WyJceDQxIl0",
+  "vector_version": "1"
+}

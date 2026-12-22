@@ -6,7 +6,51 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### CI: clang-tidy in two shards (DC-VAL-008)
+
+`native-lint` runs as a two-job matrix, *Native lint (clang-tidy 18, shard 1 of 2)* and *shard 2
+of 2*. Each compile-database source goes to exactly one shard, so together they lint the same
+169 sources with the same checks and the same 30-minute timeout as the single job did. The single
+job took 23.6 minutes of clang-tidy on 2026-12-22 and was cancelled at the timeout on another run
+that day. The hosted check list grows from 15 jobs to 16. DC-VAL-008 is recorded in coordination
+records not yet published.
+
+### Phase 3A: API foundation and persistence (2026-12-22; PR #18, merge `6760995`)
+
+Delivered in `services/api-gateway` and `infrastructure/docker`, with the generated TypeScript SDK and the
+Phase 3A contracts. Merged after 14 of 14 CI jobs passed on the exact head `89f659c` (run 51052294185).
+ADR-0027, ADR-0028 and ADR-0029 are Accepted. The owner decisions that approved the validation
+evidence are recorded in coordination records not yet published. Requirement dispositions, commands
+and tested revisions are in [the 3A acceptance record](docs/evidence/phase-3a/acceptance.md). Integration
+with 3B identity has not started: the standalone process denies tenant actions until then.
+
+Added
+
+- A versioned REST surface under `/api/v1`, with strict input validation, problem+json errors with
+  stable codes, server-issued request IDs and trace context, signed expiring cursors, idempotency keys
+  with replay and conflict handling, and the `/healthz`, `/livez` and `/readyz` endpoints.
+- PostgreSQL migrations with separate owner and application roles, forced row security, an
+  append-only per-tenant hash-chained record, a transactional outbox with a NATS JetStream relay,
+  a deduplicating inbox and a dead-letter transition.
+- A local development stack (PostgreSQL and NATS, plus an optional separate pgAdmin compose file),
+  with credentials generated into an ignored `.env`.
+
+Fixed
+
+- **NATS failed to start on `main` after the merge** (run 51058319755, control-plane job). Generated
+  hexadecimal credentials such as `12e4…` were parsed as numbers in the NATS configuration. This happened
+  intermittently, for about one value set in five. Compose now passes the credentials in quotes, and a
+  deterministic test (`infrastructure/docker/nats-config.test.mjs`) checks fixed values of the failing
+  shapes against the pinned server, with an unquoted control (PR #19, merge `06e379d`, after 14 of
+  14 jobs on its head `4023be0`, run 51059914565).
+
 ### Phase 1D: ForgeSensor transport, spool and delivery (in progress; PR #17)
+
+*Update, 2026-12-22.* PR #17 was squash-merged as `ca951cc` on 2026-12-20, after 13 of 13 CI jobs
+passed on its exact head `876608a` (run 50629016399). The live delivery runs that this entry lists as
+still to come were carried out before the merge, and are recorded in
+[the Phase 1D evidence](docs/evidence/phase-1d/README.md), sections 10 to 21. The text below stays as it
+was written.
 
 From branch `feat/forgesensor-transport-spool`. Built and tested on macOS, on Linux x86-64 in CI
 (GCC 13, Clang 18, ASan and UBSan, TSan, 60 s fuzz smoke per harness) and over loopback TLS with
