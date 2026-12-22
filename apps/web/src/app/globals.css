@@ -2785,9 +2785,10 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 .diff-comment + .diff-comment {
   margin-top: var(--af-space-2);
 }
+/* Resolved: the neutral rule and the "Resolved" badge say so. No opacity: it took the subtle
+   timestamp below the 4.5:1 contrast minimum (3.55:1 in dark). */
 .diff-comment[data-resolved] {
   border-left-color: var(--af-color-border-strong);
-  opacity: 0.8;
 }
 .diff-comment-head {
   display: flex;
