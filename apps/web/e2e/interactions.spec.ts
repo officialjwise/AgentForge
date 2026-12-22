@@ -370,6 +370,27 @@ test.describe("forms and states", () => {
     await expect(page.getByText("Say what needs to change (at least 5 characters).").first()).toBeVisible();
   });
 
+  test("a shared confirmation dialog keeps Tab and Shift+Tab inside, closes with Escape and returns focus (regression)", async ({ page }) => {
+    await page.goto(`/${ORG}/reviews/r-51`);
+    await pickSegment(page, "Decision", "Approve");
+    const submit = page.getByRole("button", { name: "Submit decision" });
+    await submit.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const inside = () => page.evaluate(() => !!document.activeElement?.closest("dialog"));
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Tab");
+      expect(await inside(), `Tab ${i + 1}`).toBe(true);
+    }
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Shift+Tab");
+      expect(await inside(), `Shift+Tab ${i + 1}`).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(submit).toBeFocused();
+  });
+
   test("review: wide diff with line numbers, collapsible files, wrapping and the latest test first", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/${ORG}/reviews/r-51`);
