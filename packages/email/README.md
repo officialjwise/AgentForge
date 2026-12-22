@@ -69,6 +69,34 @@ To add a message:
 
 ## Delivery
 
+Keycloak sends its own messages at once, without a queue. Everything else takes this way:
+
+1. The API gateway queues the message in the database transaction of the change it tells about
+   (`services/api-gateway/src/mail/queue.ts`). If the change is rolled back, there is no message.
+   Recipient and values are stored encrypted.
+2. The gateway's relay process (`pnpm --filter @agentforge/api-gateway relay`) takes the message that has
+   waited longest, renders it and hands it to the mail server (`src/mail/courier.ts`).
+3. The content is erased as soon as the message is sent, given up or withdrawn. For 30 more days the row
+   says when that was, which template it used and which error code it ended with.
+
+| Question | Answer |
+|---|---|
+| The mail server is down | All mail waits, for one second at first and at most one minute. Nothing is lost |
+| One message fails | It is tried again after a growing pause of up to 15 minutes, at most 100 times |
+| The server refuses the recipient or the message for good | The message ends as `failed` |
+| The link in a message has expired | The message is never sent and ends as `failed` |
+| The same event is handled twice | One message per event and person |
+| The process dies after the server took a message | The message goes out again with the same Message-ID, so a person can receive it twice |
+| Somebody causes many messages | At most 20 of one kind to one address in an hour, and five invitations |
+| Stopping the process | It finishes the message in hand, which takes at most 30 seconds. Give a container 35 |
+
+Logs name a message by its ID and template, never by address, name or link. The numbers of sent, retried
+and failed messages are in the `mail.metrics` log event.
+
+The mail server is configured with `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`,
+`MAIL_FROM` and `MAIL_REPLY_TO`. Development and test accept only a server on this machine; staging and
+production accept only an encrypted connection. With `MAIL_DELIVERY=off` messages stay in the queue.
+
 `Smtp` opens one connection per message. With `starttls` or `tls`, nothing is sent before the connection is
 encrypted and the certificate is checked. A password is never sent without encryption. Errors have a short
 code and the server's number, never its text, because servers repeat addresses in their answers.

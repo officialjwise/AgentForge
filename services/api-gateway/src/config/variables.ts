@@ -5,7 +5,7 @@ export const stages = ["development", "test", "staging", "production"] as const;
 export type Stage = (typeof stages)[number];
 export type Service = "api" | "relay" | "migrate" | "compose";
 export type Group =
-  "Process" | "HTTP" | "Database" | "Messaging" | "Secrets" | "Sign-in" | "Tuning";
+  "Process" | "HTTP" | "Database" | "Messaging" | "Email" | "Secrets" | "Sign-in" | "Tuning";
 interface Meta {
   readonly about: string;
   readonly group: Group;
@@ -32,7 +32,9 @@ interface Choices<V extends string> extends Meta {
   readonly default: string;
 }
 interface Text extends Meta {
-  readonly kind: "secret" | "key" | "origin" | "issuer" | "name" | "names";
+  // password: from somebody else's system, so of any shape.
+  readonly kind:
+    "secret" | "password" | "key" | "origin" | "issuer" | "name" | "names" | "host" | "address";
   readonly default?: string;
 }
 interface Flag extends Meta {
@@ -224,6 +226,84 @@ export const variables = {
     512000000,
     "Largest size of the event stream, in bytes.",
   ),
+  STREAM_AGE_S: integer(
+    "Messaging",
+    ["migrate"],
+    1209600,
+    2592000,
+    "How long the event stream keeps an event, in seconds. A consumer that was away for longer has to read the current state from the API.",
+  ),
+  MAIL_DELIVERY: {
+    kind: "choice",
+    group: "Email",
+    services: relay,
+    values: ["smtp", "off"],
+    default: "smtp",
+    about:
+      "Whether the relay process delivers queued emails. While it is off they wait, and one whose link has expired is never sent.",
+    source: "default",
+  } as Choice<"smtp" | "off">,
+  SMTP_HOST: {
+    kind: "host",
+    group: "Email",
+    services: relay,
+    default: "localhost",
+    about:
+      "Mail server. Development and test accept only a server on this machine, so nothing can leave it.",
+    source: "local",
+  },
+  SMTP_PORT: {
+    ...integer(
+      "Email",
+      relay,
+      51025,
+      65535,
+      "Port of the mail server. Usually 587, or 465 for tls.",
+    ),
+    source: "local",
+  },
+  SMTP_SECURITY: {
+    kind: "choice",
+    group: "Email",
+    services: relay,
+    values: ["none", "starttls", "tls"],
+    default: "none",
+    about:
+      "Encryption of the connection to the mail server: starttls or tls. Only development and test accept none.",
+    source: "local",
+  } as Choice<"none" | "starttls" | "tls">,
+  SMTP_USER: {
+    kind: "password",
+    group: "Email",
+    services: relay,
+    about: "User name at the mail server. Leave both this and SMTP_PASSWORD out if it needs none.",
+    source: "owner",
+    optional: true,
+  },
+  SMTP_PASSWORD: {
+    kind: "password",
+    group: "Email",
+    services: relay,
+    about: "Password or access key at the mail server.",
+    source: "owner",
+    optional: true,
+  },
+  MAIL_FROM: {
+    kind: "address",
+    group: "Email",
+    services: relay,
+    default: "no-reply@agentforge.test",
+    about: "Sender address. Its domain must be one the mail server may send for.",
+    source: "local",
+  },
+  MAIL_REPLY_TO: {
+    kind: "address",
+    group: "Email",
+    services: relay,
+    about: "Address for answers, such as a support mailbox. Without it, answers go to MAIL_FROM.",
+    source: "owner",
+    optional: true,
+  },
   TIMEOUT_MS: integer(
     "Tuning",
     everywhere,

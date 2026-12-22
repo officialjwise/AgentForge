@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import * as fc from "fast-check";
 import { type Pool, type PoolClient } from "pg";
 import { configuration } from "../../src/config/config";
-import { fixture } from "../fixtures";
+import { fixture, quiet } from "../fixtures";
 import { cursor } from "../../src/common/cursor";
 import { canonical, sha256 } from "../../src/common/crypto";
 import { once, keyOf } from "../../src/common/idempotency/store";
@@ -17,11 +17,8 @@ import { eventFor, validate, enqueue } from "../../src/outbox/writer";
 import { Relay, retrySeconds } from "../../src/outbox/relay";
 import { consume } from "../../src/outbox/inbox";
 import { subject, environmentToken } from "../../src/messaging/nats";
-import { logger } from "../../src/common/logging";
 import type { Change, Effective } from "@agentforge/contracts/settings/v1";
 const cfg = configuration(fixture);
-const quiet = logger();
-quiet.level = "silent";
 test("cursor and canonical fingerprint properties", () => {
   fc.assert(
     fc.property(fc.string(), fc.string(), (a, b) => {

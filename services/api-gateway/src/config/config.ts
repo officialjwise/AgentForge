@@ -1,4 +1,6 @@
 import { createPrivateKey, type KeyObject } from "node:crypto";
+import { isIP } from "node:net";
+import { mailbox } from "@agentforge/email";
 import { variables, stages, type Name, type Service, type Stage, type Variable } from "./variables";
 type Integers = {
   [K in Name as (typeof variables)[K] extends { kind: "integer" } ? K : never]: number;
@@ -44,7 +46,7 @@ type Value<V> = V extends { kind: "integer" }
             ? readonly string[]
             : string;
 export const deployed = (stage: Stage) => stage === "staging" || stage === "production";
-const loopback = /^(localhost|127\.0\.0\.1|\[::1\])$/;
+const loopback = /^(localhost|127\.0\.0\.1|\[::1\]|::1)$/;
 // Plain HTTP is for this machine only. Staging and production always need TLS.
 function url(value: string, stage: Stage) {
   const u = new URL(value);
@@ -54,6 +56,7 @@ function url(value: string, stage: Stage) {
   return u;
 }
 const client = /^[a-z][a-z0-9-]{1,62}$/;
+const host = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
 function parse(v: Variable, value: string, stage: Stage): unknown {
   switch (v.kind) {
     case "integer":
@@ -61,6 +64,15 @@ function parse(v: Variable, value: string, stage: Stage): unknown {
       return Number(value);
     case "secret":
       if (!/^[A-Za-z0-9_-]{32,128}$/.test(value)) throw Error();
+      return value;
+    case "password":
+      if (!/^[\x21-\x7e]{1,512}$/.test(value)) throw Error();
+      return value;
+    case "host":
+      if (!isIP(value) && !host.test(value)) throw Error();
+      return value;
+    case "address":
+      if (mailbox(value) !== value) throw Error();
       return value;
     case "key": {
       if (!/^[A-Za-z0-9_-]{64,512}$/.test(value)) throw Error();
@@ -192,11 +204,50 @@ export function configuration(env: Environment, role: "app" | "relay" | "owner" 
     retryCap: tuning("RETRY_CAP_S"),
     duplicateWindow: tuning("DUPLICATE_WINDOW_S"),
     streamBytes: tuning("STREAM_BYTES"),
+    streamAge: tuning("STREAM_AGE_S"),
     retries: get("DB_RETRIES"),
     retryBase: get("RETRY_BASE_MS"),
   };
 }
 export type Config = ReturnType<typeof configuration>;
+const labels: Readonly<Record<Stage, string | undefined>> = {
+  development: "Local development",
+  test: "Test",
+  staging: "Staging",
+  production: undefined,
+};
+// What the delivery of email needs, or nothing while it is switched off.
+export function delivery(env: Environment) {
+  const stage = stageOf(env);
+  const get = <K extends Name>(name: K) => read(env, name, stage);
+  if (get("MAIL_DELIVERY") === "off") return;
+  const host = get("SMTP_HOST"),
+    security = get("SMTP_SECURITY"),
+    user = get("SMTP_USER"),
+    password = get("SMTP_PASSWORD"),
+    reply = get("MAIL_REPLY_TO"),
+    environment = labels[stage];
+  // No message leaves a workstation, and none leaves a server unencrypted.
+  if (!deployed(stage) && !loopback.test(host)) invalid("SMTP_HOST");
+  if (security === "none" && (deployed(stage) || password)) invalid("SMTP_SECURITY");
+  if (!user !== !password) invalid(user ? "SMTP_PASSWORD" : "SMTP_USER");
+  return {
+    server: {
+      host,
+      port: get("SMTP_PORT"),
+      security,
+      ...(user && password ? { user, password } : {}),
+    },
+    sender: {
+      from: {
+        address: get("MAIL_FROM"),
+        name: "AgentForge" + (environment ? ` (${environment.toLowerCase()})` : ""),
+      },
+      ...(reply ? { reply_to: { address: reply } } : {}),
+      setting: environment ? { environment } : {},
+    },
+  };
+}
 // What the customer API needs besides the database and the broker.
 export function identity(env: Environment) {
   const stage = stageOf(env);

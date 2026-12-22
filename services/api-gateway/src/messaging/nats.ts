@@ -44,6 +44,8 @@ export class Broker {
       subjects: [captured(this.config.stage)],
       discard: DiscardPolicy.New,
       max_bytes: this.config.streamBytes,
+      // A full stream refuses new events, so old ones have to leave by themselves.
+      max_age: this.config.streamAge * 1e9,
       duplicate_window: this.config.duplicateWindow * 1e9,
     };
     // An existing stream keeps its messages: only its settings are brought up to date.
