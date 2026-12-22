@@ -171,7 +171,7 @@ revision it was read at. The preview's write codes map to 3A codes:
 | Models (policy) | `models.default.profile`, `models.default.effort`, `models.fallback.enabled` (owner only), `agents.maxConcurrentRuns` | organization | owner, admin | organization | model gateway, Phase 6 |
 | Notifications (rules) | `notifications.approvals.enabled`, `notifications.digest.hourUtc`, `notifications.findings.minSeverity` (also security) | organization | owner, admin (+ security for severity) | organization | notifications, Phase 10 |
 | Security policy | `security.mfa.required`, `security.sso.enforced` (entitlement `sso`), `security.session.maxIdleMinutes` (platform, read-only) | organization, platform | owner; step-up required | organization, platform | identity 3B, 3D-3 |
-| API Access | `api.keys.maxLifetimeDays` (owner, admin), `api.keys.requireExpiry` (owner); keys: list, create (`createApiKey`: name, scopes, expiry), revoke (`revokeApiKey`) with `apikeys.manage` | organization | owner, admin | organization | 3B service identities, 3D-4: `GET/POST /api/v1/orgs/{org}/service-identities`, `DELETE .../{id}`; the secret is shown once, never stored by apps/web; step-up for create |
+| API Access | `api.keys.maxLifetimeDays` (owner, admin), `api.keys.requireExpiry` (owner); keys: list, create (`createApiKey`: name, scopes, expiry), revoke (`revokeApiKey`) with `apikeys.manage` | organization | owner, admin | organization | 3B service identities, 3D-4 (item 14): `GET/POST /api/v1/orgs/{org}/service-identities`, `GET/PATCH .../{id}`, `POST .../{id}/rotate`, `POST .../{id}/disable` (no DELETE; Revoke is disable); the secret is shown once, never stored by apps/web; step-up for create, change and rotate; the two expiry keys have no server side |
 | Members, Teams, Invitations | section 5 | | | | 3B, 3D-4 |
 | Integrations | `setIntegrationState` (`integrations.manage`) | organization | owner, admin | organization | Phases 5, 10; 11A |
 | Usage, Subscription, Invoices, Payment Methods | section 8 | | | | 14C |
@@ -304,12 +304,52 @@ composer drafts (device state). None of them is built into the integrated build
       null device "Unknown device" (`tests/unit/sessions.test.ts`).
     - Not coming: `/me/settings` (appearance stays a device setting, as drawn) and a
       resend-verification endpoint.
-    - Not in this commit yet: service identities, settings, usage, audit, cases, entitlements,
-      subscription and billing; their rows stay as proposed.
+    - Not in this commit yet: service identities, settings, usage and audit (item 14), cases and
+      evidence (to come), subscription, invoices and payment methods (14C).
     **For 3D-4:** the BFF reads the session and keeps the CSRF token out of storage; the sign-in
     page maps the six error words to its existing states; Profile sends name changes through
     `action=update_profile` and shows the returned `action_status`; the sign-out page follows
     `end_session_url`.
+14. **Service identities, settings, usage and audit** (Session 2's 3B OpenAPI draft, four more
+    groups; facts for 3D-4, nothing changed in the preview).
+    - **Service identities** ("API access"): list, create, read, change, `rotate`, `disable`. No
+      DELETE, because the audit trail names them: Revoke is `disable`, and only a rotation makes one
+      active again. A rotation changes `client_id` as well as the secret; the secret is shown once,
+      and a repeated request answers `client_secret: null`. A caller may send `public_key` (EC
+      P-256 JWK) instead, and then there is never a secret. Create, change and rotate need a recent
+      second factor (401 `auth.step_up_required`); disable does not. Keys have no expiry, so
+      `api.keys.maxLifetimeDays`, `api.keys.requireExpiry` and the per-key expiry on create have no
+      server counterpart.
+    - **Settings:** `GET /api/v1/orgs/{org}/settings` has five keys: `auth.mfa.requirement`,
+      `auth.session.absolute_lifetime`, `auth.session.idle_timeout`, `auth.step_up.max_age` (group
+      security) and `invitation.expiry` (group members, 1 to 7 days). Each item carries `type`,
+      `min`, `max`, `units`, `allowed_values`, `value`, `default_value`, `source` (`default` or
+      `organization`), `override` (`restrict_only`), `can_write`, `revision`, `updated_at` and
+      `updated_by`. `PUT .../settings/{key}` `{value, reason?}` with `If-Match`; null returns to the
+      platform's value; stale 412, wrong value 422 at `/value`, looser than the platform 403
+      `policy.denied` with `reason: "exceeds_restriction"`; `locked` and `scope_not_permitted`
+      cannot happen yet. Security keys: owner and security_admin with a recent second factor;
+      `invitation.expiry`: owner and org_admin. `GET .../{key}/revisions` (the history with
+      reasons) needs `audit.read`, so a plain member gets 403. The preview's other keys (`ui.*`,
+      `tables.*`, `models.*`, `notifications.*`, `agents.*`) have no server side in Phase 3.
+    - **Usage:** `GET /api/v1/orgs/{org}/entitlements` → `plan_code`, `source`, `valid_from`,
+      `valid_until`, `items[{key, kind, reading, used, limit_kind, limit, unit, period}]`. Items
+      today: `seats` (members plus open invitations), `projects`, `service_identities`; cases
+      follow. Agent runs, tokens, compute, retention and spending are not listed because nothing
+      measures them: a missing item is drawn as nothing, never as zero. Near limit is derived by
+      the screen (as `describeEntitlement` does).
+    - **Audit:** `GET /api/v1/orgs/{org}/audit-events`, newest first, filters `outcome`, `action`
+      (a full name or the part before a dot), `actor_id`, `target_id`, `from`, `to`;
+      `GET .../audit-events/verification` checks the hash chain in steps of up to 1000.
+    **Differences from the preview, for 3D-4** (the approved screens stay; only what reaches the
+    server changes): Revoke on API Access calls disable, and a disabled key offers Rotate; the
+    create form loses its expiry field and the two expiry settings are not shown against the real
+    server; rotation shows the new client ID and the secret once, and a null secret says it was
+    already shown; the security policy rows map to the four `auth.*` keys; the invitation expiry
+    control reads its bounds from the item (7 days, where the preview allows up to 30 under a
+    platform limit of 14); settings without a server side stay preview-only and are not shown as
+    working controls in an integrated build; Usage draws only the items the server sends (the
+    preview's agent-run and token rows are sample data); Recent Activity reads the audit events.
 
 Prepared in the preview (2026-12-22, Daniel's instruction):
 
