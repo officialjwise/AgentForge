@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -27,8 +27,12 @@ afterEach(() => {
 });
 
 let captured: PreviewStore | null = null;
-function Capture() {
-  captured = useStore();
+const keep = (store: PreviewStore) => {
+  captured = store;
+};
+function Capture({ onStore }: { onStore: (store: PreviewStore) => void }) {
+  const store = useStore();
+  useEffect(() => onStore(store), [store, onStore]);
   return null;
 }
 
@@ -39,7 +43,7 @@ async function render(token: string, setup: (store: PreviewStore) => void): Prom
   await act(async () => {
     root!.render(
       <PreviewProvider>
-        <Capture />
+        <Capture onStore={keep} />
       </PreviewProvider>,
     );
   });
@@ -50,7 +54,7 @@ async function render(token: string, setup: (store: PreviewStore) => void): Prom
   await act(async () => {
     root!.render(
       <PreviewProvider>
-        <Capture />
+        <Capture onStore={keep} />
         <AuthScreen step="invitation" token={token} />
       </PreviewProvider>,
     );
