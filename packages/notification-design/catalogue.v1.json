@@ -20,7 +20,8 @@
       "date",
       "duration",
       "number",
-      "money"
+      "money",
+      "role"
     ],
     "design.classification": [
       "standard",
@@ -78,12 +79,7 @@
       "preview": "Your account is ready. Create or join an organization to start.",
       "variables": [
         {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "app_url",
+          "name": "link",
           "type": "url",
           "required": true
         }
@@ -103,7 +99,7 @@
         "mandatory": false,
         "primary_action": {
           "label": "Open AgentForge",
-          "url_variable": "app_url",
+          "url_variable": "link",
           "url_source": "the owning service",
           "route_hint": "/auth/select-organization"
         },
@@ -134,11 +130,6 @@
       "subject": "Verify your email address for AgentForge",
       "preview": "Confirm this address to finish creating your account.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "link",
           "type": "url",
@@ -193,14 +184,9 @@
       "owner": "api-gateway",
       "trigger": "not sent: the same moment as EM-001, so it would be a duplicate",
       "status": "prepared",
-      "subject": "Your email address is confirmed",
-      "preview": "Your AgentForge sign-in address is confirmed.",
+      "subject": "Your email address is verified",
+      "preview": "You can now sign in to AgentForge with this address.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "time",
           "type": "datetime",
@@ -246,13 +232,8 @@
       "trigger": "“Forgot password”",
       "status": "design_only",
       "subject": "Reset your AgentForge password",
-      "preview": "Use this link to choose a new password. If it wasn’t you, ignore this email.",
+      "preview": "Use this link to choose a new password. If you did not ask for it, ignore this email.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "link",
           "type": "url",
@@ -307,14 +288,9 @@
       "owner": "keycloak",
       "trigger": "the password credential is updated (Keycloak event)",
       "status": "design_only",
-      "subject": "Your AgentForge password was changed",
-      "preview": "If you changed it, no action is needed. If not, secure your account now.",
+      "subject": "Your AgentForge sign-in details changed",
+      "preview": "Your account has a new password.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "time",
           "type": "datetime",
@@ -364,14 +340,9 @@
       "owner": "keycloak",
       "trigger": "a change of sign-in address: the new address confirms",
       "status": "design_only",
-      "subject": "Confirm your new AgentForge sign-in address",
+      "subject": "Confirm your new AgentForge email address",
       "preview": "Confirm this address to use it for signing in.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "link",
           "type": "url",
@@ -384,7 +355,7 @@
         }
       ],
       "design": {
-        "layout_family": "security_alert",
+        "layout_family": "authentication",
         "kind": "independent",
         "variant_of": null,
         "domain": "identity",
@@ -407,7 +378,7 @@
         "backend_status": "planned",
         "test_coverage": "catalogue design-rule test only",
         "dependencies": [],
-        "dedupe": "The new address receives EM-002; the old address receives this."
+        "dedupe": "The previous address receives account.email_changed."
       }
     },
     {
@@ -426,14 +397,9 @@
       "owner": "api-gateway",
       "trigger": "a change of sign-in address: the previous address is told",
       "status": "design_only",
-      "subject": "Your AgentForge sign-in address was changed",
-      "preview": "If you didn’t change it, secure your account now.",
+      "subject": "Your AgentForge email address was changed",
+      "preview": "This address no longer works for signing in.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "time",
           "type": "datetime",
@@ -460,7 +426,7 @@
         "backend_status": "planned",
         "test_coverage": "catalogue design-rule test only",
         "dependencies": [],
-        "dedupe": "The new address receives EM-002; the old address receives this."
+        "dedupe": "The new address receives account.email_change."
       }
     },
     {
@@ -478,14 +444,9 @@
       "owner": "keycloak",
       "trigger": "an administrator starts recovery",
       "status": "design_only",
-      "subject": "Recover your AgentForge account",
-      "preview": "Follow this link to continue recovering your account.",
+      "subject": "Finish securing your AgentForge account",
+      "preview": "An administrator asked you to complete a few steps.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "required_steps",
           "type": "text",
@@ -545,18 +506,13 @@
       "owner": "api-gateway",
       "trigger": "not sent: covered by EM-001",
       "status": "prepared",
-      "subject": "Your AgentForge account is ready",
+      "subject": "Your AgentForge account was created",
       "preview": "Your account is ready to use.",
       "variables": [
         {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "organization",
-          "type": "text",
-          "required": false
+          "name": "time",
+          "type": "datetime",
+          "required": true
         }
       ],
       "design": {
@@ -599,13 +555,8 @@
       "trigger": "a sign-in from a device not seen before (needs a record of known devices)",
       "status": "prepared",
       "subject": "New sign-in to your AgentForge account",
-      "preview": "A new device signed in. If it was you, no action is needed.",
+      "preview": "If this was you, there is nothing to do.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "device",
           "type": "text",
@@ -661,13 +612,13 @@
       "owner": "api-gateway",
       "trigger": "a sign-in flagged as suspicious (needs detection, Phase 8 or later)",
       "status": "prepared",
-      "subject": "Unusual sign-in activity on your AgentForge account",
-      "preview": "We noticed unusual sign-in activity. Review it now.",
+      "subject": "Check a sign-in to your AgentForge account",
+      "preview": "We noticed something unusual about a sign-in.",
       "variables": [
         {
-          "name": "first_name",
+          "name": "activity",
           "type": "text",
-          "required": false
+          "required": true
         },
         {
           "name": "time",
@@ -675,9 +626,9 @@
           "required": true
         },
         {
-          "name": "activity",
+          "name": "ip_address",
           "type": "text",
-          "required": true
+          "required": false
         }
       ],
       "design": {
@@ -719,18 +670,18 @@
       "owner": "keycloak",
       "trigger": "a second factor is added (credential event)",
       "status": "design_only",
-      "subject": "Two-step sign-in is on",
-      "preview": "A second sign-in step was added to your account.",
+      "subject": "Your AgentForge sign-in details changed",
+      "preview": "A second sign-in step was added.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "method",
           "type": "text",
-          "required": true
+          "required": true,
+          "values": [
+            "authenticator_app",
+            "passkey",
+            "other"
+          ]
         },
         {
           "name": "time",
@@ -782,18 +733,18 @@
       "owner": "keycloak",
       "trigger": "a second factor is removed (credential event)",
       "status": "design_only",
-      "subject": "Two-step sign-in was turned off",
-      "preview": "A second sign-in step was removed. If it wasn’t you, act now.",
+      "subject": "A sign-in method was removed from your AgentForge account",
+      "preview": "A second sign-in step is gone.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "method",
           "type": "text",
-          "required": true
+          "required": true,
+          "values": [
+            "authenticator_app",
+            "passkey",
+            "other"
+          ]
         },
         {
           "name": "time",
@@ -845,14 +796,9 @@
       "owner": "keycloak",
       "trigger": "recovery codes are regenerated (credential event)",
       "status": "design_only",
-      "subject": "Your recovery codes were replaced",
-      "preview": "New recovery codes were created. The old ones no longer work.",
+      "subject": "Your AgentForge sign-in details changed",
+      "preview": "New recovery codes were created. Earlier ones no longer work.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "time",
           "type": "datetime",
@@ -903,14 +849,9 @@
       "owner": "keycloak",
       "trigger": "a temporary lockout",
       "status": "design_only",
-      "subject": "Your AgentForge account is temporarily locked",
-      "preview": "Sign-in is paused after several failed attempts.",
+      "subject": "Sign-in to your AgentForge account is paused",
+      "preview": "There were too many failed sign-in attempts.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "time",
           "type": "datetime",
@@ -961,27 +902,17 @@
       "owner": "api-gateway",
       "trigger": "a session is ended from the sessions page or by an administrator",
       "status": "design_only",
-      "subject": "A session was signed out",
-      "preview": "One of your AgentForge sessions was ended.",
+      "subject": "You were signed out of AgentForge on another device",
+      "preview": "This was requested in your account settings.",
       "variables": [
         {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "device",
-          "type": "text",
+          "name": "sessions",
+          "type": "number",
           "required": true
         },
         {
           "name": "time",
           "type": "datetime",
-          "required": true
-        },
-        {
-          "name": "ended_by",
-          "type": "text",
           "required": true
         }
       ],
@@ -1023,14 +954,9 @@
       "owner": "keycloak",
       "trigger": "confirmation before linking a sign-in provider",
       "status": "design_only",
-      "subject": "Confirm linking {provider} to AgentForge",
-      "preview": "Confirm to use {provider} for signing in.",
+      "subject": "Confirm {provider} sign-in for AgentForge",
+      "preview": "Confirm it to sign in with {provider} from now on.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "provider",
           "type": "text",
@@ -1048,7 +974,7 @@
         }
       ],
       "design": {
-        "layout_family": "security_alert",
+        "layout_family": "authentication",
         "kind": "independent",
         "variant_of": null,
         "domain": "identity",
@@ -1090,23 +1016,23 @@
       "owner": "keycloak",
       "trigger": "a sign-in provider is linked",
       "status": "design_only",
-      "subject": "{provider} sign-in was linked",
-      "preview": "You can now sign in to AgentForge with {provider}.",
+      "subject": "A sign-in provider was connected to AgentForge",
+      "preview": "Your account has a new way to sign in.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "provider",
           "type": "text",
-          "required": true
+          "required": false
         },
         {
           "name": "time",
           "type": "datetime",
           "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
         }
       ],
       "design": {
@@ -1148,23 +1074,23 @@
       "owner": "keycloak",
       "trigger": "a sign-in provider is unlinked",
       "status": "design_only",
-      "subject": "{provider} sign-in was removed",
-      "preview": "{provider} can no longer be used to sign in to AgentForge.",
+      "subject": "A sign-in provider was disconnected from AgentForge",
+      "preview": "It can no longer open your account.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "provider",
           "type": "text",
-          "required": true
+          "required": false
         },
         {
           "name": "time",
           "type": "datetime",
           "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
         }
       ],
       "design": {
@@ -1209,21 +1135,6 @@
       "preview": "Join {organization} as {role}.",
       "variables": [
         {
-          "name": "inviter_name",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "organization",
-          "type": "text",
-          "required": true
-        },
-        {
-          "name": "role",
-          "type": "text",
-          "required": true
-        },
-        {
           "name": "link",
           "type": "url",
           "required": true
@@ -1232,6 +1143,21 @@
           "name": "expires_at",
           "type": "datetime",
           "required": true
+        },
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "role",
+          "type": "role",
+          "required": true
+        },
+        {
+          "name": "invited_by",
+          "type": "text",
+          "required": false
         }
       ],
       "design": {
@@ -1278,27 +1204,22 @@
       "owner": "api-gateway",
       "trigger": "an invitation is accepted",
       "status": "design_only",
-      "subject": "{member_name} joined {organization}",
-      "preview": "{member_name} accepted your invitation.",
+      "subject": "Your invitation to {organization} was accepted",
+      "preview": "{member} joined as {role}.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "member_name",
-          "type": "text",
-          "required": true
-        },
         {
           "name": "organization",
           "type": "text",
           "required": true
         },
         {
-          "name": "role",
+          "name": "member",
           "type": "text",
+          "required": true
+        },
+        {
+          "name": "role",
+          "type": "role",
           "required": true
         },
         {
@@ -1351,13 +1272,13 @@
       "owner": "api-gateway",
       "trigger": "a member is added to a team",
       "status": "design_only",
-      "subject": "You were added to {team}",
-      "preview": "{added_by} added you to {team} in {organization}.",
+      "subject": "You were added to {team} in {organization}",
+      "preview": "You are now a member of this team.",
       "variables": [
         {
-          "name": "first_name",
+          "name": "organization",
           "type": "text",
-          "required": false
+          "required": true
         },
         {
           "name": "team",
@@ -1365,14 +1286,9 @@
           "required": true
         },
         {
-          "name": "organization",
+          "name": "by",
           "type": "text",
-          "required": true
-        },
-        {
-          "name": "added_by",
-          "type": "text",
-          "required": true
+          "required": false
         },
         {
           "name": "link",
@@ -1425,36 +1341,31 @@
       "trigger": "a member's role changes",
       "status": "design_only",
       "subject": "Your role in {organization} changed",
-      "preview": "You are now {new_role} in {organization}.",
+      "preview": "Your role is now {role}.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "organization",
           "type": "text",
           "required": true
         },
         {
-          "name": "previous_role",
-          "type": "text",
+          "name": "role",
+          "type": "role",
           "required": true
         },
         {
-          "name": "new_role",
-          "type": "text",
+          "name": "former_role",
+          "type": "role",
           "required": true
         },
         {
-          "name": "changed_by",
+          "name": "by",
           "type": "text",
-          "required": true
+          "required": false
         },
         {
-          "name": "link",
-          "type": "url",
+          "name": "time",
+          "type": "datetime",
           "required": true
         }
       ],
@@ -1471,12 +1382,7 @@
           "in_app": "mandatory"
         },
         "mandatory": true,
-        "primary_action": {
-          "label": "Open {organization}",
-          "url_variable": "link",
-          "url_source": "the owning service",
-          "route_hint": "/{organization_slug}"
-        },
+        "primary_action": null,
         "expiry": "none",
         "localization": "standard",
         "template_status": "design_draft",
@@ -1502,21 +1408,16 @@
       "trigger": "a member is removed",
       "status": "design_only",
       "subject": "You no longer have access to {organization}",
-      "preview": "Your membership of {organization} ended.",
+      "preview": "Your membership has ended.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "organization",
           "type": "text",
           "required": true
         },
         {
-          "name": "link",
-          "type": "url",
+          "name": "time",
+          "type": "datetime",
           "required": true
         }
       ],
@@ -1533,12 +1434,7 @@
           "in_app": "none"
         },
         "mandatory": true,
-        "primary_action": {
-          "label": "Your organizations",
-          "url_variable": "link",
-          "url_source": "the owning service",
-          "route_hint": "/auth/select-organization"
-        },
+        "primary_action": null,
         "expiry": "none",
         "localization": "standard",
         "template_status": "design_draft",
@@ -1564,13 +1460,13 @@
       "owner": "api-gateway",
       "trigger": "a member is added to a project",
       "status": "design_only",
-      "subject": "You were added to {project}",
-      "preview": "{added_by} gave you access to {project} in {organization}.",
+      "subject": "You now have access to {project} in {organization}",
+      "preview": "Your role is {role}.",
       "variables": [
         {
-          "name": "first_name",
+          "name": "organization",
           "type": "text",
-          "required": false
+          "required": true
         },
         {
           "name": "project",
@@ -1578,19 +1474,14 @@
           "required": true
         },
         {
-          "name": "organization",
-          "type": "text",
-          "required": true
-        },
-        {
           "name": "role",
-          "type": "text",
+          "type": "role",
           "required": true
         },
         {
-          "name": "added_by",
+          "name": "by",
           "type": "text",
-          "required": true
+          "required": false
         },
         {
           "name": "link",
@@ -1642,37 +1533,37 @@
       "owner": "api-gateway",
       "trigger": "ownership changes",
       "status": "design_only",
-      "subject": "Ownership of {organization} changed",
-      "preview": "{member_name}: {change}.",
+      "subject": "The owners of {organization} changed",
+      "preview": "{member} now has the role {role}.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "organization",
           "type": "text",
           "required": true
         },
         {
-          "name": "member_name",
+          "name": "member",
           "type": "text",
           "required": true
         },
         {
-          "name": "change",
-          "type": "text",
+          "name": "role",
+          "type": "role",
           "required": true
         },
         {
-          "name": "changed_by",
-          "type": "text",
+          "name": "former_role",
+          "type": "role",
           "required": true
         },
         {
-          "name": "link",
-          "type": "url",
+          "name": "by",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
           "required": true
         }
       ],
@@ -1689,12 +1580,7 @@
           "in_app": "mandatory"
         },
         "mandatory": true,
-        "primary_action": {
-          "label": "Review members",
-          "url_variable": "link",
-          "url_source": "the owning service",
-          "route_hint": "/{organization_slug}/members"
-        },
+        "primary_action": null,
         "expiry": "none",
         "localization": "standard",
         "template_status": "design_draft",
@@ -1720,28 +1606,18 @@
       "owner": "platform-administration",
       "trigger": "the platform suspends an organization",
       "status": "design_only",
-      "subject": "{organization} was suspended",
-      "preview": "Access to {organization} is suspended.",
+      "subject": "{organization} is suspended on AgentForge",
+      "preview": "Nobody can use the organization until it is reinstated.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "organization",
           "type": "text",
           "required": true
         },
         {
-          "name": "reason_category",
+          "name": "reason",
           "type": "text",
-          "required": true
-        },
-        {
-          "name": "effective_at",
-          "type": "datetime",
-          "required": true
+          "required": false
         },
         {
           "name": "reference",
@@ -1749,8 +1625,8 @@
           "required": true
         },
         {
-          "name": "link",
-          "type": "url",
+          "name": "time",
+          "type": "datetime",
           "required": true
         }
       ],
@@ -1767,11 +1643,7 @@
           "in_app": "mandatory"
         },
         "mandatory": true,
-        "primary_action": {
-          "label": "Contact support",
-          "url_variable": "link",
-          "url_source": "the owning service"
-        },
+        "primary_action": null,
         "expiry": "none",
         "localization": "standard",
         "template_status": "design_draft",
@@ -1797,27 +1669,12 @@
       "owner": "platform-administration",
       "trigger": "the platform reinstates an organization",
       "status": "design_only",
-      "subject": "{organization} was reinstated",
-      "preview": "Access to {organization} is restored.",
+      "subject": "{organization} is active again on AgentForge",
+      "preview": "Everybody can use the organization again.",
       "variables": [
-        {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
         {
           "name": "organization",
           "type": "text",
-          "required": true
-        },
-        {
-          "name": "reason_category",
-          "type": "text",
-          "required": true
-        },
-        {
-          "name": "effective_at",
-          "type": "datetime",
           "required": true
         },
         {
@@ -1826,8 +1683,8 @@
           "required": true
         },
         {
-          "name": "link",
-          "type": "url",
+          "name": "time",
+          "type": "datetime",
           "required": true
         }
       ],
@@ -1844,12 +1701,7 @@
           "in_app": "mandatory"
         },
         "mandatory": true,
-        "primary_action": {
-          "label": "Open {organization}",
-          "url_variable": "link",
-          "url_source": "the owning service",
-          "route_hint": "/{organization_slug}"
-        },
+        "primary_action": null,
         "expiry": "none",
         "localization": "standard",
         "template_status": "design_draft",
@@ -1874,13 +1726,18 @@
       "owner": "platform-administration",
       "trigger": "a staff member is invited",
       "status": "design_only",
-      "subject": "You were invited to AgentForge platform administration",
-      "preview": "Set up your staff account. Phishing-resistant MFA is required.",
+      "subject": "Set up your AgentForge staff account",
+      "preview": "You need a passkey to finish.",
       "variables": [
         {
           "name": "role",
           "type": "text",
           "required": true
+        },
+        {
+          "name": "invited_by",
+          "type": "text",
+          "required": false
         },
         {
           "name": "link",
@@ -1936,11 +1793,11 @@
       "owner": "platform-administration",
       "trigger": "a class C action needs an independent approver",
       "status": "design_only",
-      "subject": "Approval needed: {action}",
-      "preview": "{requester} asked for approval of a class {class} action.",
+      "subject": "Approval needed: {operation}",
+      "preview": "{requested_by} asked for a decision.",
       "variables": [
         {
-          "name": "action",
+          "name": "operation",
           "type": "text",
           "required": true
         },
@@ -1950,7 +1807,7 @@
           "required": true
         },
         {
-          "name": "requester",
+          "name": "requested_by",
           "type": "text",
           "required": true
         },
@@ -2008,11 +1865,11 @@
       "owner": "platform-administration",
       "trigger": "an approver approves",
       "status": "design_only",
-      "subject": "Approved: {action}",
+      "subject": "Approved: {operation}",
       "preview": "{decided_by} approved your request.",
       "variables": [
         {
-          "name": "action",
+          "name": "operation",
           "type": "text",
           "required": true
         },
@@ -2025,6 +1882,11 @@
           "name": "reason",
           "type": "text",
           "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
         },
         {
           "name": "link",
@@ -2075,11 +1937,11 @@
       "owner": "platform-administration",
       "trigger": "an approver rejects, or the request expires",
       "status": "design_only",
-      "subject": "Not approved: {action}",
+      "subject": "Not approved: {operation}",
       "preview": "{decided_by} did not approve your request.",
       "variables": [
         {
-          "name": "action",
+          "name": "operation",
           "type": "text",
           "required": true
         },
@@ -2092,6 +1954,11 @@
           "name": "reason",
           "type": "text",
           "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
         },
         {
           "name": "link",
@@ -2142,18 +2009,22 @@
       "owner": "platform-administration",
       "trigger": "a delegated access grant starts or ends",
       "status": "design_only",
-      "subject": "AgentForge support access to your organization",
-      "preview": "Support access: {scope}.",
+      "subject": "AgentForge support access to {organization}",
+      "preview": "Access is limited to what your organization agreed to.",
       "variables": [
         {
           "name": "organization",
           "type": "text",
-          "required": false
+          "required": true
         },
         {
-          "name": "staff_role",
+          "name": "phase",
           "type": "text",
-          "required": true
+          "required": true,
+          "values": [
+            "started",
+            "ended"
+          ]
         },
         {
           "name": "scope",
@@ -2174,11 +2045,6 @@
           "name": "reference",
           "type": "text",
           "required": true
-        },
-        {
-          "name": "link",
-          "type": "url",
-          "required": true
         }
       ],
       "design": {
@@ -2194,12 +2060,7 @@
           "in_app": "mandatory"
         },
         "mandatory": true,
-        "primary_action": {
-          "label": "Review access",
-          "url_variable": "link",
-          "url_source": "the owning service",
-          "route_hint": "/{organization_slug}/settings/security"
-        },
+        "primary_action": null,
         "expiry": "none",
         "localization": "standard",
         "template_status": "design_draft",
@@ -2225,21 +2086,21 @@
       "owner": "platform-administration",
       "trigger": "break-glass access is authorized (unless a documented legal delay applies)",
       "status": "design_only",
-      "subject": "Emergency access to your organization was authorized",
-      "preview": "Time-limited emergency access: {scope}.",
+      "subject": "Emergency access to {organization} was authorized",
+      "preview": "The access is limited in time and recorded.",
       "variables": [
         {
           "name": "organization",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "staff_role",
           "type": "text",
           "required": true
         },
         {
           "name": "scope",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reason",
           "type": "text",
           "required": true
         },
@@ -2257,11 +2118,6 @@
           "name": "reference",
           "type": "text",
           "required": true
-        },
-        {
-          "name": "link",
-          "type": "url",
-          "required": true
         }
       ],
       "design": {
@@ -2277,12 +2133,7 @@
           "in_app": "mandatory"
         },
         "mandatory": true,
-        "primary_action": {
-          "label": "Review access",
-          "url_variable": "link",
-          "url_source": "the owning service",
-          "route_hint": "/{organization_slug}/settings/security"
-        },
+        "primary_action": null,
         "expiry": "none",
         "localization": "standard",
         "template_status": "design_draft",
@@ -2308,27 +2159,27 @@
       "owner": "platform-administration",
       "trigger": "a staff member's platform role changes",
       "status": "design_only",
-      "subject": "Your platform role changed",
-      "preview": "You are now {new_role}.",
+      "subject": "Your AgentForge staff role changed",
+      "preview": "Your role is now {role}.",
       "variables": [
         {
-          "name": "previous_role",
+          "name": "role",
           "type": "text",
           "required": true
         },
         {
-          "name": "new_role",
+          "name": "former_role",
           "type": "text",
           "required": true
         },
         {
-          "name": "changed_by",
+          "name": "by",
           "type": "text",
-          "required": true
+          "required": false
         },
         {
-          "name": "link",
-          "type": "url",
+          "name": "time",
+          "type": "datetime",
           "required": true
         }
       ],
@@ -2345,11 +2196,7 @@
           "in_app": "mandatory"
         },
         "mandatory": true,
-        "primary_action": {
-          "label": "Open console",
-          "url_variable": "link",
-          "url_source": "the owning service"
-        },
+        "primary_action": null,
         "expiry": "none",
         "localization": "standard",
         "template_status": "design_draft",
@@ -2375,21 +2222,11 @@
       "owner": "platform-administration",
       "trigger": "platform security acts on a customer account",
       "status": "design_only",
-      "subject": "Security action on your AgentForge account",
-      "preview": "AgentForge security: {intervention}.",
+      "subject": "We acted to protect your AgentForge account",
+      "preview": "Read what happened and what to do next.",
       "variables": [
         {
-          "name": "first_name",
-          "type": "text",
-          "required": false
-        },
-        {
           "name": "intervention",
-          "type": "text",
-          "required": true
-        },
-        {
-          "name": "reason_category",
           "type": "text",
           "required": true
         },
@@ -2399,8 +2236,13 @@
           "required": true
         },
         {
-          "name": "link",
-          "type": "url",
+          "name": "reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
           "required": true
         }
       ],
@@ -2417,12 +2259,7 @@
           "in_app": "mandatory"
         },
         "mandatory": true,
-        "primary_action": {
-          "label": "Secure my account",
-          "url_variable": "link",
-          "url_source": "the owning service",
-          "route_hint": "/auth/recover"
-        },
+        "primary_action": null,
         "expiry": "none",
         "localization": "standard",
         "template_status": "design_draft",
