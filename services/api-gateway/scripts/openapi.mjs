@@ -163,7 +163,8 @@ export function document(operations, { title, description, components = {}, tags
         bearer: {
           type: "http",
           scheme: "bearer",
-          description: "Access token of the identity provider.",
+          description:
+            "Access token of the identity provider, issued for this API. OAuth scopes are not evaluated: the roles of the caller decide.",
         },
         session: {
           type: "apiKey",

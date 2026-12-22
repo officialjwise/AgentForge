@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { format, resolveConfig } from "prettier";
 import openapiTS, { astToString } from "openapi-typescript";
 import { operations } from "../dist/app.module.js";
+import { variables } from "../dist/config/variables.js";
 import { createTenantBody, tenant, tenantPage } from "../dist/modules/tenancy/operations.js";
 import { comparePaths, compatible } from "./compatible.mjs";
 import { document, registry } from "./openapi.mjs";
@@ -13,7 +14,8 @@ const errors = "errors/error-codes.v1.json",
 const doc = document(operations, {
   title: "AgentForge control plane",
   description:
-    "The customer API. Every failure is a Problem with a stable code; branch on the code and never on the title. Retry only retryable failures, after Retry-After, with the original Idempotency-Key. A resource of another organization answers exactly like one that does not exist. Operations that name an x-agentforge-action are decided by the permission matrix.",
+    "The customer API. Every failure is a Problem with a stable code; branch on the code and never on the title. Retry only retryable failures, after Retry-After, with the original Idempotency-Key. A resource of another organization answers exactly like one that does not exist. Operations that name an x-agentforge-action are decided by the permission matrix. " +
+    `Requests are counted by the minute: ${variables.CALLER_RATE_PER_MINUTE.default} for one signed-in caller over all operations, and ${variables.VISITOR_RATE_PER_MINUTE.default} from one address for each operation that needs no credentials, health checks excepted. An installation can set other limits.`,
   // Published in Phase 3A under these names, next to the inline copies of its three operations.
   components: { CreateTenant: createTenantBody, Tenant: tenant, TenantPage: tenantPage },
   tags: [...new Set(operations.map((o) => o.tag))].map((name) => ({ name })),

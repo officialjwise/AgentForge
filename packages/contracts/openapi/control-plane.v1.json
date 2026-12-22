@@ -3,7 +3,7 @@
   "info": {
     "title": "AgentForge control plane",
     "version": "1.0.0",
-    "description": "The customer API. Every failure is a Problem with a stable code; branch on the code and never on the title. Retry only retryable failures, after Retry-After, with the original Idempotency-Key. A resource of another organization answers exactly like one that does not exist. Operations that name an x-agentforge-action are decided by the permission matrix."
+    "description": "The customer API. Every failure is a Problem with a stable code; branch on the code and never on the title. Retry only retryable failures, after Retry-After, with the original Idempotency-Key. A resource of another organization answers exactly like one that does not exist. Operations that name an x-agentforge-action are decided by the permission matrix. Requests are counted by the minute: 600 for one signed-in caller over all operations, and 60 from one address for each operation that needs no credentials, health checks excepted. An installation can set other limits."
   },
   "tags": [
     { "name": "Health" },
@@ -14470,7 +14470,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Access token of the identity provider."
+        "description": "Access token of the identity provider, issued for this API. OAuth scopes are not evaluated: the roles of the caller decide."
       },
       "session": {
         "type": "apiKey",
