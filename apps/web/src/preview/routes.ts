@@ -220,6 +220,15 @@ export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
 /** Slugs that can never be organizations because a top-level route uses them. */
 export const RESERVED_SLUGS = ["auth", "account", "api", "_next"] as const;
 
+/**
+ * Resolves an organization URL: a well-formed slug that no top-level route uses, followed by a known
+ * path. Null means 404. Whether the organization exists is a separate question the browser answers.
+ */
+export function resolveOrgPath(org: string, path: readonly string[] | undefined): RouteMatch | null {
+  if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(org) || (RESERVED_SLUGS as readonly string[]).includes(org)) return null;
+  return matchOrgRoute(path ?? []);
+}
+
 export function entryById(id: string): EntryDef | undefined {
   return ENTRIES.find((e) => e.id === id);
 }

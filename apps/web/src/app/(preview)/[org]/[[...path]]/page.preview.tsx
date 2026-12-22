@@ -1,16 +1,11 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { OrgScreen } from "@/components/screens/registry";
-import { matchOrgRoute, RESERVED_SLUGS } from "@/preview/routes";
+import { resolveOrgPath as resolve } from "@/preview/routes";
 import { legacyOrgLocation, withSettings } from "@/preview/settings-nav";
 
 type Params = Promise<{ org: string; path?: string[] }>;
 type Search = Promise<Record<string, string | string[] | undefined>>;
-
-function resolve(org: string, path: string[] | undefined) {
-  if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(org) || (RESERVED_SLUGS as readonly string[]).includes(org)) return null;
-  return matchOrgRoute(path ?? []);
-}
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { org, path } = await params;
