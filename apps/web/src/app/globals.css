@@ -1141,7 +1141,8 @@ html[data-theme="light"] .palette::backdrop {
   background: var(--af-color-surface-1);
 }
 .palette-input:focus-within {
-  border-color: var(--af-color-accent-line);
+  /* The field's only focus indicator (the input hides its outline): at least 3:1 against the surface. */
+  border-color: var(--af-color-border-focus);
 }
 .palette-input input {
   flex: 1;
@@ -1726,7 +1727,8 @@ html[data-theme="light"] .palette::backdrop {
   transition: border-color var(--af-duration-fast) var(--af-ease-out), box-shadow var(--af-duration-base) var(--af-ease-out);
 }
 .composer-card:focus-within {
-  border-color: var(--af-color-accent-line);
+  /* The textarea's only focus indicator: the border must reach 3:1; the soft halo is decoration. */
+  border-color: var(--af-color-border-focus);
   box-shadow: var(--af-shadow-md), 0 0 0 4px var(--af-color-accent-soft);
 }
 .composer-card[data-invalid] {
