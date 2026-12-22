@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, createNonce } from "@/lib/csp";
 
 /**
- * A fresh CSP nonce for every request (DEC-1D-161; policy in `src/lib/csp.ts`).
+ * A fresh CSP nonce for every request (DEC-1D-161, recorded in coordination records not yet published; policy in `src/lib/csp.ts`).
  *
  * The policy goes on the request, where Next.js reads the nonce while rendering and stamps it on its
  * scripts, and on the response, where the browser enforces it. Any policy or `x-nonce` the client

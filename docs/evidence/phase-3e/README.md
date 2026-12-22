@@ -1,6 +1,8 @@
 # Phase 3E-1 / 3E-2 / 3E-3 (preview) evidence: staff console shell and fixture previews
 
-**Status:** local evidence from one macOS session on branch `feat/3e-staff-console` (base `ce32d4a`). Nothing is pushed (DEC-1D-116). Every screen runs on synthetic data and simulated decisions and is labelled "Isolated fixture preview". None of this is an integration test or evidence of server enforcement. 3E-4 proves that through 3C's API. Visual acceptance is Daniel's.
+**Revisions:** the commit IDs in this record name the published commits. Each was rebuilt one for one from a local working commit with the same content, apart from private paths and the removed price fields (A6). The checks recorded here ran on those local commits before the rebuild, except where a row says it ran on the publication candidate itself.
+
+**Status:** local evidence from one macOS session. The sections up to the chart fix window were recorded on the local branch `feat/3e-staff-console` (base `439c2b2`); their commit IDs are given as the matching commits of this publication branch, `publish/3e-staff-console`, rebuilt one for one onto `main` `6c66cd3`. The publication candidate is verified in the last section. Every screen runs on synthetic data and simulated decisions and is labelled "Isolated fixture preview". None of this is an integration test or evidence of server enforcement. 3E-4 proves that through 3C's API. Visual acceptance is Daniel's.
 
 ## Environment
 
@@ -25,17 +27,17 @@ Run from `apps/admin` in the worktree unless stated. Exit codes are the shell's,
 | Fixture-literal mutation check | the old literals put back into `src/components/auth/AuthFlow.tsx`, isolation tests run, file restored | 1, then 0 | PASS: "writes no value of the synthetic dataset into code outside src/preview" failed naming both literals, and passed after the restore |
 | Matrix mutation check | row 3's Owner cell changed to `X` in `src/domain/matrix.ts`, tests run, file restored with `git checkout` | 1, then 0 | PASS: the matrix test failed on "row 3 matches the document cell by cell", and passed again after the restore |
 
-The rows below ran on 2026-12-22 in the window the coordinating session allocated (DEC-1D-161), at `de7c838` unless stated, one step at a time. Raw logs and measurements are kept in the private review folder outside Git.
+The rows below ran on 2026-12-22 in the window the coordinating session allocated (DEC-1D-161, recorded in coordination records not yet published), at `88ca201` unless stated, one step at a time. Raw logs and measurements are kept in the private review folder outside Git.
 
 | Check | Command | Exit | Result |
 |---|---|---|---|
 | Lint | `pnpm --filter @agentforge/admin lint` from the root | 0 | PASS |
 | Typecheck | `pnpm --filter @agentforge/admin typecheck` (`next typegen && tsc --noEmit`) | 0 | PASS |
-| Unit tests | `pnpm --filter @agentforge/admin test -- --maxWorkers=1` | 0 | PASS, 8 files, 130 tests: the 115 above, pricing 3 (`593152e`), CSP and proxy 12 |
-| Preview build, baseline | `pnpm --filter @agentforge/admin build:preview` at `be1d630` (before the nonce change), clean output directory, under `/usr/bin/time -l` | 0 | PASS. 11.99 s, maximum resident set 564 MB. 18 routes static or prerendered, 5 dynamic |
-| Preview build | the same at `de7c838` | 0 | PASS. 10.85 s, maximum resident set 590 MB. All 22 routes dynamic, plus the proxy |
+| Unit tests | `pnpm --filter @agentforge/admin test -- --maxWorkers=1` | 0 | PASS, 8 files, 130 tests: the 115 above, pricing 3 (`d23a64f`), CSP and proxy 12 |
+| Preview build, baseline | `pnpm --filter @agentforge/admin build:preview` at `9000dc6` (before the nonce change), clean output directory, under `/usr/bin/time -l` | 0 | PASS. 11.99 s, maximum resident set 564 MB. 18 routes static or prerendered, 5 dynamic |
+| Preview build | the same at `88ca201` | 0 | PASS. 10.85 s, maximum resident set 590 MB. All 22 routes dynamic, plus the proxy |
 | Preview e2e (desktop and mobile) | `pnpm --filter @agentforge/admin test:e2e` (serves `.next-preview` on 3301) | 1 | FAIL: 67 passed, 84 failed, 2 skipped. The first run of these specs. None of the failures comes from the nonce change (control below) |
-| Control: the same e2e on the baseline build | the identical specs against the `be1d630` build, swapped into `.next-preview` | 1 | 62 passed, 89 failed, 2 skipped: the same 84 failures, plus 5 of the 6 CSP tests, which fail without a nonce as designed. No test fails at `de7c838` alone |
+| Control: the same e2e on the baseline build | the identical specs against the `9000dc6` build, swapped into `.next-preview` | 1 | 62 passed, 89 failed, 2 skipped: the same 84 failures, plus 5 of the 6 CSP tests, which fail without a nonce as designed. No test fails at `88ca201` alone |
 | Integrated build | `pnpm --filter @agentforge/admin build` under `/usr/bin/time -l` | 0 | PASS. 10.96 s, maximum resident set 610 MB. All routes dynamic |
 | Integrated e2e | `pnpm --filter @agentforge/admin test:integrated` (serves `.next-integrated` on 3302) | 0 | PASS, 34 of 34: no synthetic value in the bundle (and the cross-check that the values exist in the preview bundle), the unavailable state and no preview controls on every route, and the CSP spec |
 | Private gallery | `pnpm --filter @agentforge/admin gallery` with `AF_ADMIN_GALLERY_DIR` and `AF_ADMIN_GALLERY_BEFORE` | 0 | PASS: 75 screenshots after, 16 before-and-after pairs, in the private folder |
@@ -46,14 +48,14 @@ The 84 failures were fixed in `apps/admin` alone, with no change to `packages/ui
 
 | Run | Revision | Command | Exit | Result |
 |---|---|---|---|---|
-| Fix run 1 | `a825f82` | `test:e2e` after `build:preview` | 1 | 75 passed, 79 failed, 2 skipped |
-| Fix run 2 | `597c1d1` | the same | 1 | 149 passed, 5 failed, 2 skipped |
-| Fix run 3 | `e854cab` | the same | 1 | 152 passed, 2 failed, 2 skipped (overflow at 320 px) |
-| Responsive reruns | `c7a1771` and the working tree before `612e0a3` | `playwright test e2e/responsive.spec.ts` | 1, 1, 1, 0 | the last run: 14 of 14 |
-| Final preview | `612e0a3` | `build:preview`, then `test:e2e` | 0, 0 | 166 passed, 0 failed, 2 skipped (by design: the drawer test on desktop, the sidebar-rail test on mobile) |
-| Final integrated | `612e0a3` | `build` (5.18 s, 479 MB), then `test:integrated` | 0, 0 | 37 of 37: isolation, the unavailable state, and the CSP spec with three new tests (a spoofed inbound policy or nonce is ignored; the not-found page and a client navigation run under the policy; a redirect is not cached and its target has a fresh nonce) |
-| Unit tests | `612e0a3` | `vitest run --maxWorkers=1` | 0 | 138 of 138 in 10 files (adds the modal focus wrap and the staff action inventory checks) |
-| Gallery | `612e0a3` | `gallery` | 0 | 75 screenshots, private |
+| Fix run 1 | `bc38b22` | `test:e2e` after `build:preview` | 1 | 75 passed, 79 failed, 2 skipped |
+| Fix run 2 | `9d03201` | the same | 1 | 149 passed, 5 failed, 2 skipped |
+| Fix run 3 | `2d0738e` | the same | 1 | 152 passed, 2 failed, 2 skipped (overflow at 320 px) |
+| Responsive reruns | `e2423f5` and the working tree before `165dfdf` | `playwright test e2e/responsive.spec.ts` | 1, 1, 1, 0 | the last run: 14 of 14 |
+| Final preview | `165dfdf` | `build:preview`, then `test:e2e` | 0, 0 | 166 passed, 0 failed, 2 skipped (by design: the drawer test on desktop, the sidebar-rail test on mobile) |
+| Final integrated | `165dfdf` | `build` (5.18 s, 479 MB), then `test:integrated` | 0, 0 | 37 of 37: isolation, the unavailable state, and the CSP spec with three new tests (a spoofed inbound policy or nonce is ignored; the not-found page and a client navigation run under the policy; a redirect is not cached and its target has a fresh nonce) |
+| Unit tests | `165dfdf` | `vitest run --maxWorkers=1` | 0 | 138 of 138 in 10 files (adds the modal focus wrap and the staff action inventory checks) |
+| Gallery | `165dfdf` | `gallery` | 0 | 75 screenshots, private |
 
 Temporary diagnostic specs were run against the preview build to locate two of the defects. They were never committed and were deleted.
 
@@ -83,7 +85,7 @@ Two shared-primitive gaps were reported to the coordinator for Session 4, and th
 - the `Dialog`'s focus trapping;
 - the `PanelHeader` actions wrapper and `.af-segmented` wrapping.
 
-### Bundle scan of the `612e0a3` builds
+### Bundle scan of the `165dfdf` builds
 
 `node scripts/scan-bundles.mjs` reads the build output only. It mirrors the customer web's pattern names. Exit code 1, 23 hits, all in the integrated build's preview patterns.
 
@@ -97,11 +99,11 @@ Two shared-primitive gaps were reported to the coordinator for Session 4, and th
   | integrated server | 523 |
 - **Synthetic data, 0 hits in the integrated build:** identifiers, organization names and test-currency amounts. The cross-check found them in the preview build, so the check can fail.
 - **Finding:** the integrated build still carried the preview's own interface as code that never renders. That is the persona selector and the "Isolated fixture preview", "Preview tools" and "Synthetic preview data" text: 3 client files and 5 server files. The integrated e2e passed because nothing rendered it.
-  - The statement that the persona selector is absent from the integrated bundle (ADR-0036 section 2, `src/preview/runtime.ts`) is therefore **not verified for the `612e0a3` integrated build**.
-  - `ea7b9c1` moves that interface into `src/preview/ui.tsx`, behind the runtime alias.
+  - The statement that the persona selector is absent from the integrated bundle (ADR-0036 section 2, `src/preview/runtime.ts`) is therefore **not verified for the `165dfdf` integrated build**.
+  - `64553dd` moves that interface into `src/preview/ui.tsx`, behind the runtime alias.
   - The integrated e2e and the scan check the rebuilt output in the next coordinated window.
 
-### Isolation window, 2026-12-22 13:47 to 13:55Z, at `b797883`
+### Isolation window, 2026-12-22 13:47 to 13:55Z, at `289f0fd`
 
 | Check | Command | Exit | Result |
 |---|---|---|---|
@@ -110,24 +112,24 @@ Two shared-primitive gaps were reported to the coordinator for Session 4, and th
 | Integrated e2e | `pnpm --filter @agentforge/admin test:integrated` | 0 | 37 of 37 |
 | Preview build | `pnpm --filter @agentforge/admin build:preview` | 0 | 13.14 s, 484 MB |
 | Preview e2e | `pnpm --filter @agentforge/admin test:e2e` | 0 | 166 passed, 0 failed, 2 skipped by design |
-| Gallery | `pnpm --filter @agentforge/admin gallery`, then a private screenshot comparison with the `612e0a3` run | 0 | 75 screenshots. 69 byte-identical to `612e0a3`; 6 differ, all in chart areas |
+| Gallery | `pnpm --filter @agentforge/admin gallery`, then a private screenshot comparison with the `165dfdf` run | 0 | 75 screenshots. 69 byte-identical to `165dfdf`; 6 differ, all in chart areas |
 
-- **Before this window:** an earlier scan in the same window, at `765510a`, still found the preview console's "Simulated refusal" view in the integrated client. `b797883` moves it behind `@/screens`.
+- **Before this window:** an earlier scan in the same window, at `7876a5c`, still found the preview console's "Simulated refusal" view in the integrated client. `289f0fd` moves it behind `@/screens`.
 - **The statement now holds:** the integrated build carries no preview material of the console's own (ADR-0036 section 2).
 - **It is still not a working console:** the integrated build is a temporary integration boundary, not a working administration console (`apps/admin/docs/3e-4-integration-inventory.md`).
 
-**Known intermittent defect: chart bars offset (resolved at `2382f9e`, see the chart fix window).** The column charts sometimes draw their bars offset from their category labels and grid lines, although all three use the same measured width.
-- Seen in the `de7c838` and `b797883` galleries. It predates the fix work. This entry first said `612e0a3` was aligned. Comparing it with the fixed runs later showed offsets there too, in 11 chart screenshots, so all three galleries before the fix captured the defect in some charts.
+**Known intermittent defect: chart bars offset (resolved at `6318e10`, see the chart fix window).** The column charts sometimes draw their bars offset from their category labels and grid lines, although all three use the same measured width.
+- Seen in the `88ca201` and `289f0fd` galleries. It predates the fix work. This entry first said `165dfdf` was aligned. Comparing it with the fixed runs later showed offsets there too, in 11 chart screenshots, so all three galleries before the fix captured the defect in some charts.
 - Its cause is not yet diagnosed; that needs a browser window.
 - The six differing screenshots are this defect, not a change in the preview's design.
 
-### Chart fix window, 2026-12-22 14:57 to 15:03Z, at `2382f9e`
+### Chart fix window, 2026-12-22 14:57 to 15:03Z, at `6318e10`
 
 **Root cause of the chart offset:**
 - The reduced-motion rules set `transition-duration: 0.01ms` on every element. `transition-property` defaults to `all`, so every animatable property transitioned.
 - In Chrome that includes SVG geometry: a rect's `x` and `width`, and a path's `d`. It does not include a text's `x` or a line's `x1`/`x2`.
 - After a chart re-rendered at its measured width, its bars and lines were therefore a frame behind their labels and grid, and a screenshot could catch that frame.
-- A diagnostic at `b797883` (14:24Z, temporary spec, not committed) confirmed it: a bar's `x` attribute was already final while its position on screen still moved, and its computed transition was `1e-05s`.
+- A diagnostic at `289f0fd` (14:24Z, temporary spec, not committed) confirmed it: a bar's `x` attribute was already final while its position on screen still moved, and its computed transition was `1e-05s`.
 
 **Fix:** reduced motion now sets `transition: none`. Nothing relies on `transitionend`. No screenshot tolerance, mask or delay was changed.
 
@@ -135,8 +137,8 @@ Two shared-primitive gaps were reported to the coordinator for Session 4, and th
 |---|---|---|
 | `build:preview` | 0 | |
 | `playwright test e2e/accessibility.spec.ts` (desktop and mobile, 1 worker) | 0 | 86 of 86, including the new test that no chart mark transitions under reduced motion and that a resize starts none |
-| Gallery, three consecutive runs | 0, 0, 0 | 75 screenshots each. Run 1 against run 2: 75 of 75 byte-identical. Run 2 against run 3: 75 of 75 byte-identical. Against `612e0a3`: 64 identical and 11 differing chart areas, where `612e0a3` shows the offset (inspected on the owner and infrastructure dashboards) and run 3 is aligned |
-| `build` (integrated), then the bundle scan | 0, 1 | client output 0 hits; server output the same 3 source-map-only hits as at `b797883` |
+| Gallery, three consecutive runs | 0, 0, 0 | 75 screenshots each. Run 1 against run 2: 75 of 75 byte-identical. Run 2 against run 3: 75 of 75 byte-identical. Against `165dfdf`: 64 identical and 11 differing chart areas, where `165dfdf` shows the offset (inspected on the owner and infrastructure dashboards) and run 3 is aligned |
+| `build` (integrated), then the bundle scan | 0, 1 | client output 0 hits; server output the same 3 source-map-only hits as at `289f0fd` |
 | `test:integrated` | 0 | 38 of 38, including the new test that no `.map` file is in the client output and that every guessable path to a server source map returns 404 |
 
 The earlier entry "known intermittent defect: chart bars offset" is resolved by this fix.
@@ -171,7 +173,7 @@ Measured cost of dynamic rendering. Both builds were served with `next start` on
 | `/auth/sign-in` | 200 | 17840 → 18100 | 1.17 / 1.45 | 3.75 / 5.00 | 1.38 / 1.76 | 4.29 / 5.43 |
 | `/no-such-route` | 404 | 10035 → 10500 | 0.99 / 1.57 | 2.94 / 4.09 | 1.20 / 2.20 | 3.30 / 4.41 |
 
-Server resident memory (`ps -o rss=`) before and after those 300 requests: 88 MB and 107 MB at `be1d630`, 125 MB and 184 MB at `de7c838`. Each document is rendered per request instead of served prerendered, about 2.5 to 3 times slower and a few hundred bytes larger, with more server memory. On one local machine these are single-digit milliseconds. These are local measurements on an 8 GiB Mac with other sessions idle, not a load test or a production figure.
+Server resident memory (`ps -o rss=`) before and after those 300 requests: 88 MB and 107 MB at `9000dc6`, 125 MB and 184 MB at `88ca201`. Each document is rendered per request instead of served prerendered, about 2.5 to 3 times slower and a few hundred bytes larger, with more server memory. On one local machine these are single-digit milliseconds. These are local measurements on an 8 GiB Mac with other sessions idle, not a load test or a production figure.
 
 ### Preview e2e failures, recorded as they happened
 
@@ -183,10 +185,10 @@ All 84 also fail on the baseline build, so they predate the nonce change. They a
 - mobile: the sidebar collapse and the breadcrumbs.
 
 Defects found and fixed during this session's checks, all of the same kind: a fixture value written into code that the integrated build compiles, even though it never renders there.
-- The step-up walkthrough named a synthetic approval and organization. Found by the new isolation test from source, before a build; fixed in `dfc21a7`.
-- The infrastructure screen named a synthetic pool, and the dashboards wrote the test currency code. Found when the list became derived from the whole dataset; fixed in `655d40b`.
+- The step-up walkthrough named a synthetic approval and organization. Found by the new isolation test from source, before a build; fixed in `4a736ce`.
+- The infrastructure screen named a synthetic pool, and the dashboards wrote the test currency code. Found when the list became derived from the whole dataset; fixed in `3a78959`.
 
-DEC-1D-140 allows synthetic data in the isolated preview only. It does not relax the integrated or production isolation checks.
+DEC-1D-140 (recorded in coordination records not yet published) allows synthetic data in the isolated preview only. It does not relax the integrated or production isolation checks.
 
 Ad hoc screenshot passes against the development server (port 3300) were taken during the redesign and inspected. They are review aids, not test evidence, and are kept outside Git.
 
@@ -199,7 +201,7 @@ Ad hoc screenshot passes against the development server (port 3300) were taken d
 - **Store journeys:** dual-control proposal and approval, single-operator hold, refused attempts audited, break-glass (refused in single-operator mode, blocked without OD-19 after approval, refused for roles without the verb), the consent flow, the append-only audit sequence, class D refused for every role.
 - **Isolation:** none of the 114 distinctive values of the synthetic dataset (derived by `tests/fixture-values.ts`) appears in source outside `src/preview`; screens import only `@/preview/runtime`; the domain layer imports no preview code; the integrated alias exists; the stub has only type imports and exports exactly the runtime's names; the root guards exist; the persona selector exists only in the shell, which only the guarded root imports.
 
-**Playwright (committed in `c3e8285`, not yet run):**
+**Playwright (committed in `f212c42`, not yet run):**
 - **Roles:** for each of the nine roles, the dashboard title; navigation equal to the visible panels; direct URLs to hidden panels refused and audited.
 - **Journeys:** dual control, refused suspension, a class A cordon that requires a reason, class C refused in single-operator mode, break-glass blocked, consent, signing keys.
 - **Configuration:** an audited change with history and rollback, a refused unauthorized change, protected controls without a switch, a secret never shown, an open-decision key that cannot be set.

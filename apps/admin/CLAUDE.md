@@ -2,7 +2,7 @@
 
 The root `CLAUDE.md` still applies in full and wins on any conflict. This file adds rules for the
 staff Platform Administration Console (Phase 3E; 11C completes it). Prompt:
-`prompts/03e-staff-administration-console.md`. Design: `docs/design/phase-3-dashboards.md`. Rules
+the Phase 3E prompt (recorded in coordination records not yet published). Design: the Phase 3 dashboard design (recorded in coordination records not yet published). Rules
 of record: `docs/security/platform-administration.md` (matrix section 6, classes section 4,
 separation of duty section 5).
 
@@ -36,7 +36,7 @@ separation of duty section 5).
 - Rationale and the isolation design: `docs/adr/ADR-0036-staff-console-foundation-and-preview-isolation.md`.
 - No prices. Plans are working hypotheses; amounts use the ISO 4217 test code.
 - Synthetic operational data (infrastructure, finance, AI usage, workers, metrics) only in the
-  fixture preview, each panel tagged "Synthetic" (DEC-1D-140). Never present a fixture as real.
+  fixture preview, each panel tagged "Synthetic" (DEC-1D-140, recorded in coordination records not yet published). Never present a fixture as real.
 - The persona selector and preview tools live only in the fixture-preview shell; never in an
   integrated build.
 - Class A actions confirm with a reason and step-up; class B and C go through the approval queue; class

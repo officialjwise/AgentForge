@@ -1,5 +1,5 @@
 /**
- * The console's rule for sending one administrative mutation (3E-4 preparation; DEC-1D-161).
+ * The console's rule for sending one administrative mutation (3E-4 preparation; DEC-1D-161, recorded in coordination records not yet published).
  * Nothing calls this yet: no screen is connected to a server in 3E, and 3C owns the API contract
  * (docs/staff-action-inventory.md is the console's proposal). It is written and tested now so
  * the retry rule is settled before 3E-4:

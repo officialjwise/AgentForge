@@ -15,7 +15,7 @@ const APP = fileURLToPath(new URL("..", import.meta.url));
 
 /**
  * Every distinctive value of the synthetic dataset (names, identifiers, titles, amounts), derived from
- * the fixtures themselves (tests/fixture-values.ts). DEC-1D-140 allows them in the isolated preview
+ * the fixtures themselves (tests/fixture-values.ts). DEC-1D-140 (recorded in coordination records not yet published) allows them in the isolated preview
  * only; none may reach the integrated build.
  */
 const FIXTURE_ONLY = [

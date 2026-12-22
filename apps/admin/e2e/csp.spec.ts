@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * The per-request script nonce (DEC-1D-161; src/proxy.ts, src/lib/csp.ts), checked in both builds:
+ * The per-request script nonce (DEC-1D-161, recorded in coordination records not yet published; src/proxy.ts, src/lib/csp.ts), checked in both builds:
  * the desktop project runs it against the fixture preview, the integrated project against `pnpm build`.
  * The other specs already run every journey under the same enforced policy and fail on a console
  * error, which is how a policy violation reports itself.

@@ -4,7 +4,7 @@
 
 **Sources:** the permission matrix in `docs/security/platform-administration.md` section 6, transcribed in `src/domain/matrix.ts` and checked cell by cell by `tests/unit/matrix.test.ts`; the decision rules in `src/domain/decide.ts`; the preview actions in `src/preview/store.ts`. `tests/unit/staff-actions.test.ts` checks that every matrix row appears below with its class.
 
-## Boundaries (DEC-1D-160, DEC-1D-161)
+## Boundaries (DEC-1D-160, recorded in coordination records not yet published, DEC-1D-161, recorded in coordination records not yet published)
 
 These decisions are recorded in coordination records not yet published.
 

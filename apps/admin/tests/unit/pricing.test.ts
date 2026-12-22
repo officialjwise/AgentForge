@@ -7,7 +7,7 @@ import { PLANS } from "@/preview/fixtures-ops";
 /**
  * No commercial price in the console. Prices are owner and legal decisions; they come later from
  * governed configuration and billing, never from code or fixtures. The synthetic invoice and
- * adjustment amounts in the test currency (DEC-1D-140, preview only) are not prices and are not
+ * adjustment amounts in the test currency (DEC-1D-140, recorded in coordination records not yet published, preview only) are not prices and are not
  * checked here.
  */
 // Vitest runs with the package (apps/admin) as its working directory.

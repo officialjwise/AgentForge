@@ -3,7 +3,7 @@ import * as ops from "../src/preview/fixtures-ops";
 
 /**
  * Distinctive values of the synthetic dataset: names, identifiers, titles and amounts that exist
- * only in src/preview. DEC-1D-140 allows them in the isolated fixture preview and nowhere else.
+ * only in src/preview. DEC-1D-140 (recorded in coordination records not yet published) allows them in the isolated fixture preview and nowhere else.
  * Two checks use this list: tests/unit/isolation.test.ts (no value in source outside src/preview)
  * and e2e/integrated.spec.ts (no value in the integrated build's output). Deriving it from the
  * dataset means a new fixture record is covered without editing either test.

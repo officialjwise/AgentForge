@@ -1,5 +1,5 @@
 /**
- * Content Security Policy of the staff console (DEC-1D-161).
+ * Content Security Policy of the staff console (DEC-1D-161, recorded in coordination records not yet published).
  *
  * Scripts run only with the nonce of the response that carries them: there is no 'unsafe-inline'
  * for scripts. `src/proxy.ts` makes a fresh nonce for every request it handles and sends the same

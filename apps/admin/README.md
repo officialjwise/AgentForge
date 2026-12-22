@@ -11,7 +11,7 @@ The fixture preview runs every screen on typed synthetic data and simulated deci
 | Fixture preview | `AF_ADMIN_FIXTURE_PREVIEW=1` (`pnpm dev`, `pnpm build:preview`) | Synthetic dataset, the persona selector in the preview tools menu, simulated decisions, auth walkthroughs |
 | Integrated (default) | `pnpm build` | No fixture code and no screen. `@/preview/runtime` is aliased to `src/preview/disabled.ts` and `@/screens` to `src/screens-disabled.ts`; every route says staff sign-in is not available yet. No silent fallback to fixtures |
 
-Synthetic infrastructure, finance, AI usage, worker and operational metrics appear only in the fixture preview, each panel tagged "Synthetic" (DEC-1D-140). Design and rationale: [ADR-0036](../../docs/adr/ADR-0036-staff-console-foundation-and-preview-isolation.md). Integrated builds show unavailable states.
+Synthetic infrastructure, finance, AI usage, worker and operational metrics appear only in the fixture preview, each panel tagged "Synthetic" (DEC-1D-140, recorded in coordination records not yet published). Design and rationale: [ADR-0036](../../docs/adr/ADR-0036-staff-console-foundation-and-preview-isolation.md). Integrated builds show unavailable states.
 
 The integrated build is **not a working administration console**. Its two stand-ins are temporary integration boundaries:
 - `src/screens-disabled.ts` replaces every screen;

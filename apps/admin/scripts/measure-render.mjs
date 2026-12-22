@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Measures how fast an already running console server answers document requests, for comparing
- * builds before and after the per-request CSP nonce (DEC-1D-161), which makes every route dynamic.
+ * builds before and after the per-request CSP nonce (DEC-1D-161, recorded in coordination records not yet published), which makes every route dynamic.
  *
  * Usage: node scripts/measure-render.mjs <base URL> [requests per route, default 50]
  *

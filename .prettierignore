@@ -2,6 +2,7 @@ node_modules
 .next
 # Forge Web build output (build:preview, build:integrated).
 apps/web/.next-*/
+apps/admin/.next-*/
 coverage
 test-results
 playwright-report

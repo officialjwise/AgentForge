@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 /**
- * Two build modes (prompts/03e-staff-administration-console.md, 11C section "boundaries"):
+ * Two build modes (the Phase 3E prompt, recorded in coordination records not yet published, 11C section "boundaries"):
  *
  * - fixture-preview (AF_ADMIN_FIXTURE_PREVIEW=1): the isolated fixture preview. Every screen runs on
  *   typed synthetic fixtures, carries the "Isolated fixture preview" label, and offers a preview-only
@@ -13,7 +13,7 @@ import type { NextConfig } from "next";
  *
  * The console is a staff surface on its own origin: never indexed, never framed, no connection to
  * any other origin. The Content-Security-Policy is not set here: `src/proxy.ts` sends it per request
- * with a fresh script nonce (DEC-1D-161, `src/lib/csp.ts`). The headers below apply to every path.
+ * with a fresh script nonce (DEC-1D-161, recorded in coordination records not yet published, `src/lib/csp.ts`). The headers below apply to every path.
  */
 const fixturePreview = process.env.AF_ADMIN_FIXTURE_PREVIEW === "1";
 
