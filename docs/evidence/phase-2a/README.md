@@ -1,11 +1,10 @@
 # Phase 2A evidence: evidence envelope and integrity engine
 
-This file records what was run for Phase 2A, where it ran and what it returned. Every number is copied from real command output of 2026-12-21. Sections 1 to 6 are the record of the original implementation and are kept as written, with its commits and outcomes. Section 7 is the review of the same day: what it found, what it corrected, and what was rerun on which tree. Section 8 is the second round, after the owner's decisions of the same day (DEC-1D-134, DEC-1D-135). Section 9 is the Linux lab run of 2026-12-22 on the publication candidate, and the owner's decision on it. Where they differ, the later section is the later statement. Everything in sections 1 to 8 is a **portable test** on one Mac. Section 9 is a local Linux result on one ARM64 guest. Nothing ran in hosted CI, and nothing has been pushed (DEC-1D-116). Result labels: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE ([SESSION-PROTOCOL.md](../../../prompts/SESSION-PROTOCOL.md)).
+This file records what was run for Phase 2A, where it ran and what it returned. Every number is copied from real command output of 2026-12-21. Sections 1 to 6 are the record of the original implementation and are kept as written, with its commits and outcomes. Section 7 is the review of the same day: what it found, what it corrected, and what was rerun on which tree. Section 8 is the second round, after the owner's decisions of the same day (DEC-1D-134, DEC-1D-135). Section 9 is the Linux lab run of 2026-12-22 on the publication candidate, and the owner's decision on it. Section 10 is hosted CI on the pull request and on `main`, the same day. Where they differ, the later section is the later statement. Everything in sections 1 to 8 is a **portable test** on one Mac. Section 9 is a local Linux result on one ARM64 guest. Section 10 is a hosted x86-64 Linux result. Result labels: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE ([SESSION-PROTOCOL.md](../../../prompts/SESSION-PROTOCOL.md)).
 
-**What this evidence shows and what it does not.** The library, the contracts and an independent TypeScript implementation agree byte for byte on every golden vector on this Mac. Every negative vector is rejected with its documented code, and the chain, checkpoint and policy scenarios give their documented outcomes. It does not show:
+**What this evidence shows and what it does not.** The library, the contracts and an independent TypeScript implementation agree byte for byte on every golden vector, on this Mac and on Linux x86-64 in hosted CI (section 10). On Linux ARM64 in the lab the library alone was run against the vectors; the contract tests were not, because the guest has no Node (section 9). Every negative vector is rejected with its documented code, and the chain, checkpoint and policy scenarios give their documented outcomes. It does not show:
 
-- the same on x86-64 or in hosted CI (NFR-FOR-001 needs Linux CI). Section 9 shows it on Linux ARM64 in the lab;
-- sanitizer-clean behaviour beyond the scope section 9 states. The sanitizers are blocked on this Mac, and one sanitizer step of the lab run failed (9.3, 9.7);
+- sanitizer-clean behaviour beyond the scope sections 9 and 10 state. The sanitizers are blocked on this Mac, and one sanitizer step of the lab run failed (9.3, 9.7);
 - any property of stored, ingested or anchored evidence (2B and later).
 
 A verified record shows that its content matches what its source signed. It does not show that the source told the truth (threat model R-01, R-02).
@@ -456,3 +455,36 @@ What the decision does not do:
 | TSan, Clang 18.1.3, step 72 | **PASS**, 96 of 96 |
 | Fuzzing under ASan and UBSan, Clang 18.1.3, step 53 | **PASS**, 601 s per harness, no artifact |
 | Any sanitizer on x86-64; hosted CI | **NOT RUN** |
+
+## 10. Hosted CI and the merge, 2026-12-22
+
+Sections 1 to 9 say that hosted CI and x86-64 are NOT RUN. That was true when they were written. This section is the later statement.
+
+**What was built.** The pull request run built GitHub's merge commit `eea4f3d`, the head `843ee81` merged with `main` at `06e379d`. Its tree, `25558ba`, is the tree of the merge commit `cdbef49` on `main`, so both runs tested the same files. The engine, the evidence schemas, the vectors, `evidence-vectors.test.ts`, `CMakePresets.json` and `vcpkg.json` have no difference between the lab-tested `d5301e0` and `cdbef49`. The other differences outside `docs/` come from Phase 3A (PR #18) and the NATS start-up fix (PR #19).
+
+| Run | Event | Jobs | Result |
+|---|---|---|---|
+| [51074821660](https://github.com/officialjwise/AgentForge/actions/runs/51074821660) | Pull request #21, head `843ee81` | 15 | **PASS**, 15 of 15, first attempt |
+| [51079672578](https://github.com/officialjwise/AgentForge/actions/runs/51079672578) | Push to `main`, `cdbef49` | 15 | **PASS**, 15 of 15 |
+
+The counts below are from the job logs of the pull request run (Ubuntu 24.04 hosted runners, x86-64). "Engine tests" are the tests named `EvidenceIntegrity.*`.
+
+| Job | Compiler | Engine tests | All native tests |
+|---|---|---|---|
+| Native Linux (gcc-13) | GCC 13.3.0 | **PASS**, 99 of 99 | 960 passed, 2 skipped |
+| Native Linux (clang-18) | Clang 18.1.3 | **PASS**, 99 of 99 | 960 passed, 2 skipped |
+| Native sanitizers (asan) | Clang 18.1.3 | **PASS**, 99 of 99 | 960 passed, 2 skipped |
+| Native sanitizers (tsan) | Clang 18.1.3 | **PASS**, 99 of 99 | 958 passed, 2 skipped |
+| Evidence fuzz smoke | Clang 18.1.3, ASan and UBSan | **PASS**, 383,350 and 655,310 runs, 61 s each | not applicable |
+| Website and tokens (contract tests, Node) | not applicable | **PASS**, 150 of 150 in `evidence-vectors.test.ts`, 306 of 306 in `packages/contracts` | not applicable |
+
+The two skipped tests belong to ForgeSensor. They need private lab evidence that a hosted runner does not have.
+
+**What this adds.** On x86-64 Linux the library passes its golden-vector tests with two compilers, and the TypeScript implementation passes the same vectors, for the first time on Linux (NFR-FOR-001). The engine's tests are clean there under ASan, UBSan and TSan with Clang.
+
+**What it does not change.**
+
+- Step 32 of the lab run stays FAIL (sections 9.3 and 9.7). GCC's ASan was not run in hosted CI, and DC-VAL-007 stays open.
+- The fuzzing is a smoke run of about a minute per harness. The 10-minute sanitized runs exist for Linux ARM64 only (step 53).
+- The clock fields stay provisional (DEC-1D-120).
+- Phase 2A is not formally accepted. A merge and a green CI are not the acceptance, which is the owner's.

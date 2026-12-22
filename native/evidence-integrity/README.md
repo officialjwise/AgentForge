@@ -6,7 +6,7 @@ The ForgeForensics evidence integrity engine (Phase 2A, [prompt 02a](../../promp
 - [ADR-0025](../../docs/adr/ADR-0025-evidence-signatures-keys-and-verification-policy.md): signatures, keys, verification policy v1.
 - [ADR-0026](../../docs/adr/ADR-0026-evidence-envelope-chains-and-checkpoints.md): envelope, source records, chains, checkpoints, anchors.
 
-**Status:** implemented on `feat/2a-evidence-envelope` and tested on macOS (ARM64) only, then reviewed on 2026-12-21, with eight findings corrected (evidence record, section 7), and extended the same day after the owner's decisions DEC-1D-134 and DEC-1D-135 (section 8): stream ends, scoped verdicts, an unknown observed time, and a stronger TypeScript reference. It has not been pushed, merged, run on Linux or run in hosted CI, and Phase 2A is not accepted. The sanitizer runs are blocked on this Mac, and the clock fields are provisional (DEC-1D-120). Results are in [docs/evidence/phase-2a](../../docs/evidence/phase-2a/README.md).
+**Status:** merged into `main` on 2026-12-22 (PR #21, `cdbef49`). Implemented and reviewed on 2026-12-21, with eight findings corrected (evidence record, section 7), and extended the same day after the owner's decisions DEC-1D-134 and DEC-1D-135 (section 8): stream ends, scoped verdicts, an unknown observed time, and a stronger TypeScript reference. It was tested on macOS ARM64, on Linux ARM64 in the lab (section 9, with one failed step) and on Linux x86-64 in hosted CI (section 10). Phase 2A is not formally accepted, and the clock fields are provisional (DEC-1D-120). Results are in [docs/evidence/phase-2a](../../docs/evidence/phase-2a/README.md).
 
 What the library does not do:
 
