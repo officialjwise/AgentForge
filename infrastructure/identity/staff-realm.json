@@ -2,6 +2,7 @@
   "realm": "agentforge-staff",
   "settings": {
     "displayName": "AgentForge staff",
+    "loginTheme": "agentforge-staff",
     "enabled": true,
     "sslRequired": "external",
     "registrationAllowed": false,
@@ -25,6 +26,8 @@
     "accessCodeLifespan": 60,
     "accessCodeLifespanLogin": 600,
     "accessCodeLifespanUserAction": 300,
+    "actionTokenGeneratedByUserLifespan": 1800,
+    "actionTokenGeneratedByAdminLifespan": 14400,
     "ssoSessionIdleTimeout": 900,
     "ssoSessionMaxLifespan": 28800,
     "revokeRefreshToken": true,
@@ -56,7 +59,8 @@
       "starttls": "false"
     },
     "attributes": {
-      "acr.loa.map": "{\"pwd\":\"1\",\"mfa\":\"2\",\"phr\":\"3\"}"
+      "acr.loa.map": "{\"pwd\":\"1\",\"mfa\":\"2\",\"phr\":\"3\"}",
+      "actionTokenGeneratedByUserLifespan.verify-email": "3600"
     }
   },
   "roles": [

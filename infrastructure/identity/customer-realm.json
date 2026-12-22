@@ -2,6 +2,7 @@
   "realm": "agentforge-customer",
   "settings": {
     "displayName": "AgentForge",
+    "loginTheme": "agentforge-customer",
     "enabled": true,
     "sslRequired": "external",
     "registrationAllowed": true,
@@ -25,6 +26,8 @@
     "accessCodeLifespan": 60,
     "accessCodeLifespanLogin": 900,
     "accessCodeLifespanUserAction": 300,
+    "actionTokenGeneratedByUserLifespan": 1800,
+    "actionTokenGeneratedByAdminLifespan": 14400,
     "ssoSessionIdleTimeout": 1800,
     "ssoSessionMaxLifespan": 43200,
     "revokeRefreshToken": true,
@@ -52,7 +55,8 @@
       "starttls": "false"
     },
     "attributes": {
-      "acr.loa.map": "{\"pwd\":\"1\",\"mfa\":\"2\"}"
+      "acr.loa.map": "{\"pwd\":\"1\",\"mfa\":\"2\"}",
+      "actionTokenGeneratedByUserLifespan.verify-email": "3600"
     }
   },
   "roles": [
@@ -75,7 +79,8 @@
       "description": "Adds the AgentForge customer API audience and the authentication-method claim",
       "attributes": {
         "include.in.token.scope": "false",
-        "display.on.consent.screen": "false"
+        "display.on.consent.screen": "true",
+        "consent.screen.text": "${forgeApiScopeConsentText}"
       },
       "mappers": [
         {
@@ -160,7 +165,7 @@
         "pkce.code.challenge.method": "S256",
         "oauth2.device.authorization.grant.enabled": "true"
       },
-      "defaultScopes": ["basic", "acr", "forge-api"],
+      "defaultScopes": ["basic", "acr", "forge-api", "profile", "email"],
       "optionalScopes": []
     },
     {

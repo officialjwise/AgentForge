@@ -63,6 +63,13 @@ services:
       # client, so no temporary human administrator ever exists.
       KC_BOOTSTRAP_ADMIN_CLIENT_ID: ${KC_PROVISIONER_ID:-agentforge-provisioner}
       KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: ${KC_PROVISIONER_SECRET:?run pnpm identity:start}
+      # Shown on every sign-in page and in every message, so this is never mistaken for production.
+      AGENTFORGE_ENVIRONMENT_LABEL: Local development
+      AGENTFORGE_CUSTOMER_URL: ${WEB_ORIGIN:-http://localhost:3200}
+      AGENTFORGE_STAFF_URL: ${ADMIN_ORIGIN:-http://127.0.0.1:3300}
+    volumes:
+      # The versioned AgentForge themes, read-only. See infrastructure/identity/themes/README.md.
+      - ../identity/themes:/opt/keycloak/themes:ro
     ports: ["127.0.0.1:${KC_PORT:-58080}:8080"]
     networks: [identity, mail]
     extra_hosts: ["host.docker.internal:host-gateway"]
