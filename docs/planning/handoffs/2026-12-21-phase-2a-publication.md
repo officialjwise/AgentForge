@@ -6,8 +6,8 @@
 | To | Session 1 (coordination, the lab, the pull request and CI) and Daniel |
 | Branch | `publish/2a-evidence-envelope`, local, no upstream. To be pushed to `refs/heads/feat/2a-evidence-envelope` of `officialjwise/AgentForge` |
 | Base | `origin/main` at `ca951cc01a7fc75ded3668a8513d2840ec71c213` |
-| Validation commit | **The commit that adds this file**: the tip of the branch. Its full ID is in Session 3's message to Session 1 and in the coordinator's execution matrix; a file cannot name its own commit |
-| State | **Not pushed.** No pull request, no hosted CI, not merged. Not run on Linux. Phase 2A is not accepted |
+| Validation commit | **The commit that added this file**, `d5301e0191f3b4d2e65c9fa47aa51bb2ac9b62cc`. It is the tested implementation revision. The commits after it change documents only (section 8) |
+| State | **Not pushed.** No pull request, no hosted CI, not merged. Run on Linux in the lab on 2026-12-22, with one failed step (section 8). Phase 2A is not accepted |
 | Authorization | Daniel's message of 2026-12-21, recorded by the coordinator as DEC-1D-134: a clean, publication-safe branch may be prepared, and pushed once Linux validation succeeds and the publication checks are clean. No force push, no private evidence, no production credentials |
 
 ## 1. Why a separate branch
@@ -117,3 +117,54 @@ A push of a feature branch starts no workflow: `ci.yml` runs on pull requests an
 - If the Linux run finds a defect, the fix is committed on `feat/2a-evidence-envelope` with the failing output kept, replayed here as a new commit, and the affected steps run again on the new tip. This branch is extended, never rewritten.
 - The Linux and hosted CI rows of the evidence record are added after those runs, as documents.
 - When the coordination history is published, the plain-text names in section 3 can become links again.
+
+## 8. After the Linux run: documents-only commits (2026-12-22)
+
+Sections 1 to 7 are the record as it stood at `d5301e0` and are kept as written. This section is the later statement.
+
+**The run.** Session 1 ran the runbook in the lab on exactly `d5301e0` on 2026-12-22. Plain build, 99 tests, the 162 golden files, TSan and both fuzz runs passed. The ASan step, built with the lab's default GCC, **failed** on three time limits with no sanitizer report; the same tests pass under Clang 18 with the same options. The results, the failure and the owner's decision are in section 9 of the evidence record (`docs/evidence/phase-2a/README.md`). The owner kept `d5301e0` as the tested implementation candidate, kept the GCC step as a FAIL, and accepted the Clang sanitizer evidence within its scope (DEC-1D-156, recorded in coordination records not yet published). Item 1 of section 5 is therefore met in that form and not as it was written.
+
+**The tested revision and the published tip are different commits.** Everything that was built and run belongs to `d5301e0`. The eleven commits below, and the commit that adds this section, change three Markdown files under `docs/` and this file, and nothing else. `git diff --stat d5301e0 <tip> -- . ':(exclude)docs'` prints nothing.
+
+Each was replayed from the local history with `git cherry-pick`, with the original author, author date, committer date and message; `git patch-id --stable` of each replay equals the original's. The committer of the replays is the repository's commit identity.
+
+| Local commit | Replay | Author name | Subject |
+|---|---|---|---|
+| `8fdf716` | `103a5f3` | `Bot` | Record the owner's authorization for 2A validation and publication |
+| `5992167` | `4e12f44` | `Bot` | Record the owner's approval of the 2A reporting split |
+| `9dc90bf` | `852554c` | `Bot` | Record that DEC-1D-139 stands for the conditional 2A push |
+| `adff32b` | `947c874` | `Bot` | Record the amended timing of the 2A publication |
+| `0ad8d57` | `9a7738c` | Daniel Amoako Kodua | Record the commit identity decision for the 2A replay |
+| `7c2e540` | `c3b71bd` | Daniel Amoako Kodua | Record the approved removal of temporary build trees in the 2A lab run |
+| `0215288` | `3066aaf` | Daniel Amoako Kodua | Record the Linux lab run of 2026-12-22 on d5301e0 |
+| `c03eec1` | `3ef651d` | Daniel Amoako Kodua | Record the supplementary Clang 18 sanitizer runs on d5301e0 |
+| `7bf6771` | `eba7d30` | Daniel Amoako Kodua | Cite DC-VAL-007 in the 2A Linux results |
+| `6286b2e` | `422380b` | Daniel Amoako Kodua | Revise the 2A Linux runbook after its first run (revision 3) |
+| `224f9a9` | `5c81aa0` | Daniel Amoako Kodua | Record the owner's decision on the 2A ASan step (option A) |
+
+Three local commits are not replayed. They hold session restart and continuation notes, which are working records of the local sessions and not part of 2A.
+
+**Author names.** Commits made before the owner's commit identity decision keep the author name `Bot`; later ones carry the owner's name. Both use the same GitHub no-reply address. The owner accepted this as a historical exception, and no commit was rewritten to make the names uniform.
+
+**Records named here that are not published yet.** Besides those of section 3: decisions DEC-1D-139 to DEC-1D-156 and the register entries DC-SEN-049 and DC-VAL-007. They are recorded in coordination records not yet published. They are named in plain text and are not linked.
+
+**Publication checks, repeated** on the Mac on 2026-12-22 at `5c81aa0`, the commit before this section, with `d5301e0` as the validated commit. All read-only.
+
+| Check | Result |
+|---|---|
+| `d5301e0` and `origin/main` are ancestors of the tip; merge commits | Yes; none. 37 commits ahead of `main`, 11 after `d5301e0` |
+| Paths changed since `d5301e0` | Three, each a Markdown file under `docs/` |
+| Changes under implementation, build, dependency or workflow paths; file modes | None; no mode change, executable, symlink or submodule entry |
+| Coordinator records changed against `main` | None |
+| Commits reachable from another local branch | 0 of 37 |
+| Author and committer address | One, the GitHub no-reply address. Author names: `Bot` on 30 commits, the owner's name on 7 |
+| Commits after `d5301e0` committed as `Bot` | None |
+| Local account name, absolute home paths, temporary paths, personal addresses in the 324 changed files and in the commit messages | None |
+| CI secret pattern scan; key or `.env` files | No match; none |
+| `gitleaks git` on `origin/main..HEAD` (8.30.1) | No leaks |
+| `gitleaks dir` on a `git archive` of the tree | 1 finding, the known synthetic token already in `main`; 0 new |
+| Relative Markdown links in the changed files | 0 broken in 11 files |
+
+The build and test rows of section 4 were not repeated on this tip: no built or tested file differs from `d5301e0`.
+
+**Before the push**, unchanged in substance and stricter in order (DEC-1D-139 as amended, DEC-1D-146): 3A is merged into `main` first; the CI run on `main` after that merge has passed; the contract tests pass on this branch merged with the updated `main`, in a scratch copy; Session 1 confirms that 2A is compatible. A change to the implementation for compatibility is not covered by the run on `d5301e0` and goes to the owner first. The push is the two commands of section 5.
