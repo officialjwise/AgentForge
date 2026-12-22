@@ -84,7 +84,7 @@ A pilot that misses these is reported as not usable, with the cause, and is repe
 | --- | --- | --- | --- |
 | 1 | I-3: spool counters exported in the delivery summary (accessor, unit test, smoke-tool member) | Not started | Mac compile at memory pressure level 1; the tool compiles in the lab or CI |
 | 2 | I-4 verification: clang-tidy on the sender files, collector and loopback builds and tests, ASan and UBSan, then the Linux build | Code and fake-clock unit tests done | Mac builds at level 1; Linux in a lab window or CI |
-| 3 | P-f: `--delivery` in `file-net-capacity` mode | Not written | Harness work (non-privileged to write); its first lab run is non-privileged parts first |
+| 3 | P-f: `--delivery` in `file-net-capacity` mode | **Written locally** (step schema 1.4, `configuration` I1 or I2, a `delivery` member, a 120 s drain; the classifier counts spool, transport, sender and receiver losses, and an unknown value makes a step invalid). Mac tests: classifier 20 new checks, 6 of 6 mutations caught. **Not run in the lab.** One assumption to check on the first lab run: the receiver's `records.events` equals the spool's `sink_accepted` when nothing is lost (lifecycle records are counted apart) | A lab window; its first run is a non-privileged dry run of everything before the loader |
 | 4 | A fixed-point interleaved repetition driver implementing section 3's order | Not written | Harness work, with a portable test against a fake `run-file-net.sh` |
 | 5 | P-a: Release lab build of loader, receiver and tools at the pilot's exact commit, with digests | Not built | A lab window (non-root) |
 | 6 | A VM start, and Daniel present for the privileged loader runs | Not authorized | Daniel |

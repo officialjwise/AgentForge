@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Phase 1C live lab run: ForgeSensor file and network metadata against a known synthetic
 # workload (af_lab_workload: file system calls in one synthetic directory and loopback TCP
-# connections it opens itself). With --delivery (file-net mode only), the Phase 1D end-to-end run:
+# connections it opens itself). With --delivery (file-net mode, and file-net-capacity with JSON
+# for configuration I2 of the capacity methodology), the Phase 1D end-to-end run:
 # the loader sends its events and lifecycle records through the encrypted spool and the sender
 # over TLS 1.3 to a test receiver this script starts, and the events the checker judges are what
 # the receiver stored (see run-exec-exit-smoke.sh and delivery-lib.sh).
@@ -111,7 +112,8 @@ case "$mode" in
   file-net | file-net-overflow | file-net-timing | file-net-capacity) ;;
   *) usage; exit 2 ;;
 esac
-[[ $delivery -eq 0 || "$mode" == file-net ]] || refuse "--delivery runs the file-net mode only"
+[[ $delivery -eq 0 || "$mode" == file-net || "$mode" == file-net-capacity ]] ||
+  refuse "--delivery runs the file-net and file-net-capacity modes only"
 if [[ "$mode" == "file-net-capacity" ]]; then
   [[ "$rate" =~ ^[0-9]{1,7}$ && "$seconds" =~ ^[0-9]{1,2}$ && "$burst_opens" =~ ^[0-9]{1,6}$ ]] ||
     refuse "--rate, --seconds and --burst-opens are numbers"
@@ -131,6 +133,8 @@ if [[ "$mode" == "file-net-capacity" ]]; then
     json | pretty) ;;
     *) refuse "--format must be json or pretty" ;;
   esac
+  # Delivery sends the events to the spool, not to a pretty stream (configuration I2).
+  [[ $delivery -eq 0 || "$format" == json ]] || refuse "--delivery in file-net-capacity needs --format json"
   # The loader must outlive the paced workload.
   [[ "$duration" -ge $((seconds + 20)) ]] || duration=$((seconds + 20))
 elif [[ "$rate" -ne 0 || "$seconds" -ne 0 || "$burst_opens" -ne 0 || "$ring_bytes" -ne 262144 ||
@@ -321,8 +325,12 @@ loader_args=(
 # json: events to a file; pretty: event lines on the loader's standard output (redirected below);
 # delivery: events to the spool and the receiver (exported to events.ndjson after the run).
 if [[ $delivery -eq 1 ]]; then
+  # A capacity step can leave a large backlog in the spool at stop; it gets a longer drain, and
+  # whatever is still undrained is reported (summary delivery.drained), never hidden.
+  drain_timeout_s=30
+  [[ "$mode" == "file-net-capacity" ]] && drain_timeout_s=120
   loader_args+=(--collector-id "$collector_id" --delivery-config "$delivery_dir/collector.json"
-    --drain-timeout-s 30)
+    --drain-timeout-s "$drain_timeout_s")
 elif [[ "$format" == json ]]; then
   loader_args+=(--events-out "$run_dir/events.ndjson")
 fi
@@ -471,8 +479,27 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   health_figures="$(jq -c -s --argjson interval_ms "$health_interval_ms" -f "$here/capacity-health.jq" \
     "$run_dir/health.ndjson" 2>/dev/null)" ||
     health_figures='{"valid":false,"reason":"health stream missing or not JSON"}'
+  # Delivery (configuration I2, step schema 1.4): the collector's delivery member as reported and
+  # the receiver's stored event count, as a decimal string; a missing value stays null, so the
+  # classifier calls the step invalid rather than loss-free (capacity-classify.jq).
+  configuration=I1
+  delivery_member=null
+  if [[ $delivery -eq 1 ]]; then
+    configuration=I2
+    delivery_member="$(jq -c -n --slurpfile s "$run_dir/summary.json" \
+      --slurpfile e "$run_dir/export-report.json" '
+      ($s[0].delivery // {}) as $d | ($e[0].records.events // null) as $ev |
+      {drained: ($d.drained // null), spool_loss: ($d.spool_loss // null),
+       transport_loss: ($d.transport_loss // null), sender: ($d.sender // null),
+       receiver_events: (if ($ev | type) == "number" then ($ev | tostring) else null end),
+       receiver_lifecycle_records: ($e[0].records.lifecycle // null),
+       receiver_batches: ($e[0].batches // null), stream: ($d.stream // null),
+       degraded_reasons: ($d.degraded_reasons // null)}' 2>/dev/null)" ||
+      delivery_member='{"drained":null,"spool_loss":null,"transport_loss":null,"sender":null,"receiver_events":null,"reason":"summary or export report missing or not JSON"}'
+  fi
   jq -n --slurpfile summary "$run_dir/summary.json" --argjson wf "$workload_fields" \
-    --argjson health_figures "$health_figures" \
+    --argjson health_figures "$health_figures" --arg configuration "$configuration" \
+    --argjson delivery "$delivery_member" \
     --rawfile cpu_start "$run_dir/loader-cpu-start.txt" --rawfile cpu_end "$run_dir/loader-cpu-end.txt" \
     --rawfile mem_start "$run_dir/loader-mem-start.txt" --rawfile mem_end "$run_dir/loader-mem-end.txt" \
     --arg detach_ok "$detach_ok" --arg before "$before_progs $before_maps $before_links" \
@@ -487,8 +514,8 @@ if [[ "$mode" == "file-net-capacity" ]]; then
       {af_programs: .[0], af_maps: .[1], links_all: .[2]};
     ($summary[0]) as $s | mem($mem_start) as $m0 | mem($mem_end) as $m1 |
     (cpu($cpu_start) | map({(.tid): .ticks}) | add // {}) as $a |
-    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.3", commit: $commit,
-     kernel: $kernel, ring_bytes: ($ring | tonumber), format: $format,
+    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.4", commit: $commit,
+     kernel: $kernel, configuration: $configuration, ring_bytes: ($ring | tonumber), format: $format,
      requested_rate_per_second: ($rate | tonumber), requested_seconds: ($seconds | tonumber),
      burst_opens: ($burst | tonumber),
      offered_opens: $wf.offered_opens, workload_target_opens: $wf.workload_target_opens,
@@ -518,6 +545,7 @@ if [[ "$mode" == "file-net-capacity" ]]; then
                                after_workload: ($m1.MemAvailable // null)},
      detach: {ok: ($detach_ok == "1"), before: counts($before), after: counts($after)},
      health_figures: $health_figures}
+    + (if $delivery == null then {} else {delivery: $delivery} end)
     ' >"$run_dir/capacity-step.json"
   echo "capacity checks exit $check_exit (clean stop, reconciliation, workload count, no marker)" |
     tee "$run_dir/check.txt"
