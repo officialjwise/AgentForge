@@ -209,10 +209,12 @@ jobs:
           clang-tidy-18 --version
           jq -r '.[].file' build/ci-linux/compile_commands.json | sort -u >"$RUNNER_TEMP/in-db.txt"
           : >"$RUNNER_TEMP/lint.txt"
+          : >"$RUNNER_TEMP/all.txt"
           index=0
           total=0
           while IFS= read -r -d '' file; do
             if grep -qxF "$PWD/$file" "$RUNNER_TEMP/in-db.txt"; then
+              printf '%s\n' "$file" >>"$RUNNER_TEMP/all.txt"
               # Every database source goes to exactly one shard: the one numbered (index mod SHARDS) + 1.
               if (( index % SHARDS + 1 == SHARD )); then
                 printf '%s\0' "$file" >>"$RUNNER_TEMP/lint.txt"
@@ -226,7 +228,10 @@ jobs:
               exit 1
             fi
           done < <(git ls-files -z 'native/*.cpp')
+          # Both shards must print the same digest: they split the same list.
           echo "shard $SHARD of $SHARDS: $total of $index sources in the compile database"
+          echo "full list sha256: $(sha256sum <"$RUNNER_TEMP/all.txt" | cut -d' ' -f1)"
+          tr '\0' '\n' <"$RUNNER_TEMP/lint.txt"
           xargs -0 -n 1 -P "$(nproc)" clang-tidy-18 -p build/ci-linux --quiet <"$RUNNER_TEMP/lint.txt"
 
   native-linux:
