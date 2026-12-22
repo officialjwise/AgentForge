@@ -9,7 +9,8 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "types": ["node"],
-    "lib": ["ES2023"]
+    "lib": ["ES2023"],
+    "allowImportingTsExtensions": true
   },
-  "include": ["test", "handoff", "*.json"]
+  "include": ["test", "handoff", "gallery", "*.json"]
 }
