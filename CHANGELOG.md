@@ -6,6 +6,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Fixed: receiver heartbeat timing (2026-12-22)
+
+The receiver session took its send time after writing a frame, so a collector that acted on the
+frame before the session's thread ran again could push the next heartbeat back by up to the time
+it took. This failed `Session.SendsHeartbeatsWhileIdleAndTimesOutASilentCollector` once under ASan
+on the post-merge run of `04d3580` (run 51098485735). The send time is now taken before the
+write, so heartbeats can only come early. A new test,
+`Session.TheSendTimeIsTakenBeforeTheFrameIsWritten`, advances the clock inside the write and fails
+on the old code every time. The sender takes its send time the same way; it has not failed and is
+not changed here.
+
 ### CI: clang-tidy in two shards (DC-VAL-008)
 
 `native-lint` runs as a two-job matrix, *Native lint (clang-tidy 18, shard 1 of 2)* and *shard 2
