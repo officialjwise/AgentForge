@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:inclusion-proof:v1",
+  "title": "AgentForge batch Merkle inclusion proof v1 (draft)",
+  "description": "RFC 9162 PATH(leaf_index, D[tree_size]): the sibling digests from the leaf to the root of a batch's Merkle tree, with AgentForge's tagged leaf and node hashes (ADR-0024). A proof binds tree_size only through the tree's shape, so a verifier also checks tree_size against the signed manifest's record_count. Readers also enforce leaf_index < tree_size and a path length that matches the tree's shape.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/.",
+  "type": "object",
+  "required": ["proof_version", "leaf_index", "tree_size", "path"],
+  "additionalProperties": false,
+  "properties": {
+    "proof_version": { "const": "1" },
+    "leaf_index": { "type": "integer", "minimum": 0, "maximum": 1048575 },
+    "tree_size": { "type": "integer", "minimum": 1, "maximum": 1048576 },
+    "path": {
+      "type": "array",
+      "maxItems": 64,
+      "items": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+    }
+  }
+}

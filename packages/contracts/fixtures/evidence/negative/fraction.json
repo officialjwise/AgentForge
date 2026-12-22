@@ -1,0 +1,6 @@
+{
+  "description": "a number with a fraction",
+  "expected_error": "json_number_fraction",
+  "input_base64url": "WzEuNV0",
+  "vector_version": "1"
+}

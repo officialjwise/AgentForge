@@ -377,6 +377,57 @@ jobs:
               "$scratch" "native/forge-sensor/fuzz/$corpus"
           done
 
+  # Phase 2A evidence integrity harnesses (native/evidence-integrity/fuzz). The evidence unit,
+  # golden-vector and sanitizer tests already run in native-linux and native-sanitizers, and the
+  # TypeScript cross-check in the web job's contract tests; this job adds the libFuzzer runs.
+  evidence-fuzz-smoke:
+    name: Evidence fuzz smoke (libFuzzer, 60 s per harness)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CC: clang-18
+      CXX: clang++-18
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ninja-build clang-18 libclang-rt-18-dev
+
+      - name: Set up vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-key: clang-18
+
+      - name: Configure (fuzz preset, ASan and UBSan)
+        run: cmake --preset fuzz
+
+      - name: Build the evidence harnesses
+        run: |
+          cmake --build --preset fuzz --target fuzz_json_parser fuzz_merkle_proof \
+            evidence_replay_json_parser evidence_replay_merkle_proof
+
+      # Corpus replay under the sanitizers, then a bounded libFuzzer run per harness. New inputs go
+      # to a scratch directory, never into the checked-in corpus. setarch -R as for the sanitizers.
+      - name: Replay the corpus and fuzz each harness for 60 seconds
+        run: |
+          setarch "$(uname -m)" -R ctest --preset fuzz -R '^EvidenceIntegrity\.FuzzCorpusReplay\.'
+          for harness in json_parser merkle_proof; do
+            case "$harness" in
+              json_parser) corpus=corpus/json ;;
+              merkle_proof) corpus=corpus/merkle_proof ;;
+            esac
+            scratch="$RUNNER_TEMP/evidence-fuzz-$harness"
+            mkdir -p "$scratch"
+            setarch "$(uname -m)" -R "build/fuzz/native/evidence-integrity/fuzz/fuzz_$harness" \
+              -max_total_time=60 -rss_limit_mb=1024 -timeout=10 -print_final_stats=1 \
+              "$scratch" "native/evidence-integrity/fuzz/$corpus"
+          done
+
   native-bench-build:
     name: Native benchmarks (build and smoke run)
     runs-on: ubuntu-24.04

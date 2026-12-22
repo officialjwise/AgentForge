@@ -1,0 +1,584 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:envelope:v1",
+  "title": "AgentForge evidence envelope v1 (draft)",
+  "description": "One stored evidence record: the source-asserted fields of a signed source record, plus the fields ingestion assigns. Each field's description says who assigns it. Source-asserted fields are copied from the source record whose content_hash the envelope carries, and a reader checks that they match it (check_envelope_against_record); ingestion-assigned fields are AgentForge's own statements and carry no source signature. A null value means unknown, never a guess (FR-EVD-007). Integrity (content_hash, chains, checkpoints), transport protection (ingest_authentication) and source authenticity (signature, source_authenticity) are separate properties; none of them proves that a source was truthful or complete. Readers also enforce what a schema cannot: decimal strings at most 18446744073709551615; real calendar dates; metadata valid against the schema the event type registry (event-types.json) names for event_type.",
+  "$comment": "Immutable once merged: a breaking change is a new major file (envelope.v2.schema.json); each released minor is pinned in schemas/evidence/released/. The clock fields are provisional under DEC-1D-120 (ADR-0026): until the coordinator closes D1 and D2 they may still change, and the 1.0 snapshot is repinned before the first merge rather than versioned. Profile, hashing and policy: ADR-0024, ADR-0025 and ADR-0026.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "evidence_id",
+    "tenant_id",
+    "source_id",
+    "source_type",
+    "collector_id",
+    "collector_version",
+    "collector_binary_digest",
+    "event_type",
+    "source_sequence",
+    "boot_id",
+    "stream_epoch",
+    "predecessor_hash",
+    "checkpoint_ref",
+    "event_time_utc",
+    "observed_time_utc",
+    "ingest_time_utc",
+    "monotonic_time_ns",
+    "clock_source",
+    "clock_sync_state",
+    "time_uncertainty_ms",
+    "time_uncertainty_reason",
+    "observed_time_uncertainty_ms",
+    "observed_time_uncertainty_reason",
+    "actor",
+    "workload",
+    "identity_resolution_method",
+    "session_id",
+    "task_id",
+    "run_id",
+    "step_id",
+    "attempt_id",
+    "tool_call_id",
+    "trace_id",
+    "span_id",
+    "policy_decision_id",
+    "approval_id",
+    "resource_refs",
+    "payload_classification",
+    "metadata",
+    "redaction_policy_version",
+    "raw_object_ref",
+    "derived_from",
+    "transformation",
+    "content_hash",
+    "signature",
+    "signed_batch_ref",
+    "signed_batch_leaf_index",
+    "ingest_authentication",
+    "source_authenticity",
+    "provenance_confidence",
+    "coverage",
+    "errors"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "description": "Ingestion-assigned. Envelope contract version, major.minor. Additive optional fields bump the minor version; any removal or change of meaning bumps the major version.",
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "evidence_id": {
+      "description": "Ingestion-assigned. Globally unique evidence ID: evd_ and a lowercase TypeID suffix (UUIDv7). Opaque; its time component is never evidence time.",
+      "type": "string",
+      "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "tenant_id": {
+      "description": "Ingestion-assigned, only from the authenticated enrollment of the submitting source (FR-EVD-002); never taken from a payload.",
+      "type": "string",
+      "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "source_id": {
+      "description": "Source-asserted (source record ordering.source_id). Stable ID of the source stream's producer.",
+      "$ref": "#/$defs/simple_id"
+    },
+    "source_type": {
+      "description": "Source-asserted (batch manifest source_type); ingestion checks it against the enrollment. Kind of source, snake_case: for example forge_sensor, forge_harness, mcp_gateway, git_provider, ci_provider, cloud_audit, deploy, synthetic_fixture. Open set.",
+      "$ref": "#/$defs/snake_name"
+    },
+    "collector_id": {
+      "description": "Source-asserted (batch manifest collector_id); ingestion checks it against the enrollment. Enrolled collector identity, or null when the source is not a collector.",
+      "oneOf": [{ "$ref": "#/$defs/simple_id" }, { "type": "null" }]
+    },
+    "collector_version": {
+      "description": "Source-asserted (batch manifest). Build version of the collector, or null when unknown.",
+      "oneOf": [{ "$ref": "#/$defs/version_text" }, { "type": "null" }]
+    },
+    "collector_binary_digest": {
+      "description": "Source-asserted (batch manifest). Digest of the collector binary, or null when unknown.",
+      "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }]
+    },
+    "event_type": {
+      "description": "Source-asserted (source record event_type). Dotted snake_case with at least two parts, for example sensor.process. Looked up in the open event type registry (event-types.json) to find the metadata schema.",
+      "$ref": "#/$defs/event_type"
+    },
+    "source_sequence": {
+      "description": "Source-asserted (ordering.source_sequence). Position in the stream (source_id, stream_epoch), from 1.",
+      "$ref": "#/$defs/decimal_u64_positive"
+    },
+    "boot_id": {
+      "description": "Source-asserted (ordering.boot_id). Kernel boot identifier for host sources, canonical lowercase UUID, or null when the source has none. Required with monotonic_time_ns.",
+      "oneOf": [{ "$ref": "#/$defs/boot_id" }, { "type": "null" }]
+    },
+    "stream_epoch": {
+      "description": "Source-asserted (ordering.stream_epoch). Incremented when the source starts a new stream. A stream that ended uncleanly has an unknown tail.",
+      "$ref": "#/$defs/decimal_u64"
+    },
+    "predecessor_hash": {
+      "description": "Source-asserted (source record predecessor_hash). content_hash of the previous record of the stream; null only for the first record of an epoch.",
+      "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }]
+    },
+    "checkpoint_ref": {
+      "description": "Ingestion-assigned. Hash of the latest signed checkpoint that covers this record, or null before one exists.",
+      "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }]
+    },
+    "event_time_utc": {
+      "description": "Source-asserted. Provisional (DEC-1D-120). When the event happened according to the source, or null when unknown.",
+      "oneOf": [{ "$ref": "#/$defs/utc_time" }, { "type": "null" }]
+    },
+    "observed_time_utc": {
+      "description": "Source-asserted. Provisional (DEC-1D-120). When the producer observed or recorded the event, by its own wall clock, in the shortest canonical form; null when the source could not reliably establish UTC (DEC-1D-135). A null stays null: ingestion never fills it from ingest_time_utc, from a neighbouring record or from any estimate. clock_source, clock_sync_state and monotonic_time_ns are still stated, and observed_time_uncertainty_reason is then observed_time_unknown.",
+      "oneOf": [{ "$ref": "#/$defs/utc_time" }, { "type": "null" }]
+    },
+    "ingest_time_utc": {
+      "description": "Ingestion-assigned. When ingestion accepted the record, by the server clock.",
+      "$ref": "#/$defs/utc_time"
+    },
+    "monotonic_time_ns": {
+      "description": "Source-asserted. Provisional (DEC-1D-120). Monotonic clock value, comparable only within the same boot_id and source; not wall-clock time. Null when the source has none. It is kept when observed_time_utc is null, and is then the only time the source states; it is never converted to UTC by ingestion.",
+      "oneOf": [{ "$ref": "#/$defs/decimal_u64" }, { "type": "null" }]
+    },
+    "clock_source": {
+      "description": "Source-asserted. Provisional (DEC-1D-120). Which clock gave the wall-clock times, or would have given them when observed_time_utc is null. synthetic_fixture: the times are fixture values, not observations.",
+      "type": "string",
+      "enum": [
+        "kernel_monotonic",
+        "kernel_realtime",
+        "ntp_synced_wallclock",
+        "unsynchronized_wallclock",
+        "provider_reported",
+        "synthetic_fixture",
+        "unknown"
+      ]
+    },
+    "clock_sync_state": {
+      "description": "Source-asserted. Provisional (DEC-1D-120). Synchronization state of the source clock at observation.",
+      "type": "string",
+      "enum": ["synced", "unsynced", "unknown"]
+    },
+    "time_uncertainty_ms": {
+      "description": "Source-asserted, except as stated. Provisional (DEC-1D-120). Estimated bound on the error of event_time_utc, and of that timestamp only, in milliseconds, at least 1 (a bound on observed_time_utc belongs in observed_time_uncertainty_ms and is never copied here); null with time_uncertainty_reason when no defensible bound exists, for example after a detected clock discontinuity (DEC-1D-120 D1). Ingestion never narrows or invents a bound; it may replace a bound with null and an ingestion_ or external_reference_ reason when it holds evidence that the bound is unreliable.",
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "time_uncertainty_reason": {
+      "description": "Provisional (DEC-1D-120). Why time_uncertainty_ms is null; null when it is set. event_time_unknown is required when event_time_utc is null and is not allowed otherwise. The value names who asserts it: the source_ values and event_time_unknown are source-asserted; ingestion_detected_clock_discontinuity and external_reference_detected_clock_discontinuity are ingestion-assigned. Detection by the source, by ingestion and by an external reference are kept distinct (DEC-1D-120 D2): ingestion does not always detect a host pause, so the absence of ingestion_detected_clock_discontinuity says nothing about one.",
+      "type": ["string", "null"],
+      "enum": [
+        "source_clock_unsynchronized",
+        "source_detected_clock_discontinuity",
+        "ingestion_detected_clock_discontinuity",
+        "external_reference_detected_clock_discontinuity",
+        "source_states_no_uncertainty",
+        "event_time_unknown",
+        null
+      ]
+    },
+    "observed_time_uncertainty_ms": {
+      "description": "Source-asserted, except as stated. Provisional (DEC-1D-120, DEC-1D-135). Estimated bound on the error of observed_time_utc, and of that timestamp only, in milliseconds, at least 1. A source bound in a finer unit is rounded up, never down. Null with observed_time_uncertainty_reason when no defensible bound exists: the source states none, the source states zero (zero is not a bound and is never read as 1), the clock is unreliable, or observed_time_utc is null. A missing bound is never read as no uncertainty. Ingestion never narrows or invents a bound; it may replace a bound with null and an ingestion_ or external_reference_ reason when it holds evidence that the bound is unreliable.",
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "observed_time_uncertainty_reason": {
+      "description": "Provisional (DEC-1D-120, DEC-1D-135). Why observed_time_uncertainty_ms is null; null when it is set. The value names who asserts it: the source_ values and observed_time_unknown are source-asserted; ingestion_detected_clock_discontinuity and external_reference_detected_clock_discontinuity are ingestion-assigned. observed_time_unknown is required when observed_time_utc is null and is not allowed otherwise.",
+      "type": ["string", "null"],
+      "enum": [
+        "source_clock_unsynchronized",
+        "source_detected_clock_discontinuity",
+        "ingestion_detected_clock_discontinuity",
+        "external_reference_detected_clock_discontinuity",
+        "source_states_no_uncertainty",
+        "observed_time_unknown",
+        null
+      ]
+    },
+    "actor": {
+      "description": "Source-asserted. Who acted, or null when unknown.",
+      "oneOf": [{ "$ref": "#/$defs/actor" }, { "type": "null" }]
+    },
+    "workload": {
+      "description": "Source-asserted. The workload the event belongs to, or null when unknown. Attribution is never used for authorization.",
+      "oneOf": [{ "$ref": "#/$defs/workload" }, { "type": "null" }]
+    },
+    "identity_resolution_method": {
+      "description": "Source-asserted. How actor and workload were resolved, snake_case: for example authenticated_token, enrolled_workload_mapping, cgroup_lookup, inferred, unknown. Open set.",
+      "$ref": "#/$defs/snake_name"
+    },
+    "session_id": {
+      "description": "Source-asserted. Where known; formats are finalized in Phase 3A.",
+      "$ref": "#/$defs/nullable_ref_id"
+    },
+    "task_id": {
+      "description": "Source-asserted. Where known.",
+      "$ref": "#/$defs/nullable_ref_id"
+    },
+    "run_id": { "description": "Source-asserted. Where known.", "$ref": "#/$defs/nullable_ref_id" },
+    "step_id": {
+      "description": "Source-asserted. Where known.",
+      "$ref": "#/$defs/nullable_ref_id"
+    },
+    "attempt_id": {
+      "description": "Source-asserted. Where known.",
+      "$ref": "#/$defs/nullable_ref_id"
+    },
+    "tool_call_id": {
+      "description": "Source-asserted. Where known.",
+      "$ref": "#/$defs/nullable_ref_id"
+    },
+    "trace_id": {
+      "description": "Source-asserted. W3C trace context trace ID; a supporting signal only, never proof of execution.",
+      "type": ["string", "null"],
+      "pattern": "^(?!0{32}$)[0-9a-f]{32}$"
+    },
+    "span_id": {
+      "description": "Source-asserted. W3C trace context span ID; a supporting signal only.",
+      "type": ["string", "null"],
+      "pattern": "^(?!0{16}$)[0-9a-f]{16}$"
+    },
+    "policy_decision_id": {
+      "description": "Source-asserted. Link to the policy decision record, where known.",
+      "$ref": "#/$defs/nullable_ref_id"
+    },
+    "approval_id": {
+      "description": "Source-asserted. Link to the approval record, where known.",
+      "$ref": "#/$defs/nullable_ref_id"
+    },
+    "resource_refs": {
+      "description": "Source-asserted. Resources the event concerns, or null when none are known.",
+      "oneOf": [{ "$ref": "#/$defs/resource_refs" }, { "type": "null" }]
+    },
+    "payload_classification": {
+      "description": "Source-asserted. Data classification of the metadata (SRS section 12).",
+      "type": "string",
+      "enum": ["c0", "c1", "c2", "c3"]
+    },
+    "metadata": {
+      "description": "Source-asserted (source record event). Redacted, normalized event; validated by the schema the event type registry names for event_type, never by this schema. No member named tenant_id or tenant at any depth (FR-EVD-002).",
+      "type": "object",
+      "$ref": "#/$defs/no_tenant"
+    },
+    "redaction_policy_version": {
+      "description": "Source-asserted. Redaction policy applied before the record was hashed.",
+      "$ref": "#/$defs/version_text"
+    },
+    "raw_object_ref": {
+      "description": "Ingestion-assigned. Reference to the raw evidence object, present only when raw capture is authorized.",
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "derived_from": {
+      "description": "Ingestion-assigned for derived records. Evidence IDs of the records this one was derived from, with transformation; null for an original record.",
+      "type": ["array", "null"],
+      "minItems": 1,
+      "maxItems": 1024,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$" }
+    },
+    "transformation": {
+      "description": "Ingestion-assigned for derived records. The transformation that produced the record, with derived_from; null for an original record.",
+      "type": ["object", "null"],
+      "required": ["name", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/snake_name" },
+        "version": { "$ref": "#/$defs/version_text" }
+      }
+    },
+    "content_hash": {
+      "description": "Recomputed and checked by ingestion. H(agentforge/evidence/v1/source-record, canonical source record) under profile agentforge-jcs-1 (ADR-0024).",
+      "$ref": "#/$defs/sha256"
+    },
+    "signature": {
+      "description": "Ingestion-assigned. A per-record signature over the source record, or null when the record is covered by a signed batch. Never set together with signed_batch_ref.",
+      "oneOf": [{ "$ref": "#/$defs/signature" }, { "type": "null" }]
+    },
+    "signed_batch_ref": {
+      "description": "Ingestion-assigned. batch_id of the signed batch manifest that covers the record, or null.",
+      "type": ["string", "null"],
+      "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "signed_batch_leaf_index": {
+      "description": "Ingestion-assigned. Zero-based leaf index of the record in the batch's Merkle tree; it locates the record's inclusion proof. Set only with signed_batch_ref. Additive to the conventions draft.",
+      "oneOf": [{ "$ref": "#/$defs/decimal_u64" }, { "type": "null" }]
+    },
+    "ingest_authentication": {
+      "description": "Ingestion-assigned. How the submitting source was authenticated (transport and enrollment), snake_case: for example mtls_enrolled_collector, service_token, provider_signature, none. Open set.",
+      "$ref": "#/$defs/snake_name"
+    },
+    "source_authenticity": {
+      "description": "Ingestion-assigned. Whether the content is attributable to the source: its own signature verified, its batch signature and inclusion verified, or unverified.",
+      "type": "string",
+      "enum": ["signature_verified", "batch_signature_verified", "unverified"]
+    },
+    "provenance_confidence": {
+      "description": "Assigned per the mapping rules. observed: the source saw it; corroborated: an independent source agrees; inferred: derived without direct observation; unknown.",
+      "type": "string",
+      "enum": ["observed", "corroborated", "inferred", "unknown"]
+    },
+    "coverage": {
+      "description": "Source-asserted. Visibility of the source at capture time, or null when not reported. Null is never read as full coverage or as zero loss.",
+      "oneOf": [{ "$ref": "#/$defs/coverage" }, { "type": "null" }]
+    },
+    "errors": {
+      "description": "Source-asserted. Collection or parsing problems for this record, or null when none were reported.",
+      "type": ["array", "null"],
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["code", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "code": { "$ref": "#/$defs/snake_name" },
+          "detail": { "type": "string", "minLength": 1, "maxLength": 1024 }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["monotonic_time_ns"],
+        "properties": { "monotonic_time_ns": { "type": "string" } }
+      },
+      "then": { "properties": { "boot_id": { "type": "string" } } }
+    },
+    {
+      "if": {
+        "required": ["time_uncertainty_ms"],
+        "properties": { "time_uncertainty_ms": { "type": "null" } }
+      },
+      "then": { "properties": { "time_uncertainty_reason": { "type": "string" } } },
+      "else": { "properties": { "time_uncertainty_reason": { "type": "null" } } }
+    },
+    {
+      "if": {
+        "required": ["event_time_utc"],
+        "properties": { "event_time_utc": { "type": "null" } }
+      },
+      "then": {
+        "properties": {
+          "time_uncertainty_ms": { "type": "null" },
+          "time_uncertainty_reason": { "const": "event_time_unknown" }
+        }
+      },
+      "else": {
+        "properties": { "time_uncertainty_reason": { "not": { "const": "event_time_unknown" } } }
+      }
+    },
+    {
+      "if": {
+        "required": ["observed_time_uncertainty_ms"],
+        "properties": { "observed_time_uncertainty_ms": { "type": "null" } }
+      },
+      "then": { "properties": { "observed_time_uncertainty_reason": { "type": "string" } } },
+      "else": { "properties": { "observed_time_uncertainty_reason": { "type": "null" } } }
+    },
+    {
+      "if": {
+        "required": ["observed_time_utc"],
+        "properties": { "observed_time_utc": { "type": "null" } }
+      },
+      "then": {
+        "properties": {
+          "observed_time_uncertainty_ms": { "type": "null" },
+          "observed_time_uncertainty_reason": { "const": "observed_time_unknown" }
+        }
+      },
+      "else": {
+        "properties": {
+          "observed_time_uncertainty_reason": { "not": { "const": "observed_time_unknown" } }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["signed_batch_leaf_index"],
+        "properties": { "signed_batch_leaf_index": { "type": "string" } }
+      },
+      "then": { "properties": { "signed_batch_ref": { "type": "string" } } }
+    },
+    {
+      "if": {
+        "required": ["signature"],
+        "properties": { "signature": { "type": "object" } }
+      },
+      "then": { "properties": { "signed_batch_ref": { "type": "null" } } }
+    },
+    {
+      "if": {
+        "required": ["derived_from"],
+        "properties": { "derived_from": { "type": "null" } }
+      },
+      "then": { "properties": { "transformation": { "type": "null" } } },
+      "else": { "properties": { "transformation": { "type": "object" } } }
+    }
+  ],
+  "$defs": {
+    "decimal_u64": {
+      "description": "Unsigned 64-bit integer as a canonical decimal string (no sign, no leading zeros). Readers also reject values above 18446744073709551615.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "decimal_u64_positive": {
+      "description": "As decimal_u64, at least 1.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$"
+    },
+    "sha256": {
+      "description": "sha256: and 64 lowercase hex digits.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "utc_time": {
+      "description": "RFC 3339 UTC with Z, in the shortest form: no fraction, or a fraction of at most nine digits without trailing zeros.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+    },
+    "boot_id": {
+      "description": "Kernel boot identifier in canonical lowercase UUID text form.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "simple_id": {
+      "description": "A non-empty identifier of letters, digits, '.', '_', ':' and '-', at most 128 characters.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "nullable_ref_id": {
+      "description": "A simple identifier, or null when unknown.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "snake_name": {
+      "description": "snake_case: a lowercase letter, then lowercase letters, digits and '_', at most 64 characters.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "event_type": {
+      "description": "Dotted snake_case with at least two parts, at most 128 characters.",
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_]{0,63})+$"
+    },
+    "version_text": {
+      "description": "A non-empty version label of letters, digits, '.', '_', ':', '-' and '+', at most 128 characters.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:+-]{1,128}$"
+    },
+    "signature": {
+      "description": "Ed25519 signature: key_id of the signing key, alg, and the 64-byte signature as base64url without padding.",
+      "type": "object",
+      "required": ["key_id", "alg", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "key_id": { "type": "string", "pattern": "^kid_[0-9a-f]{64}$" },
+        "alg": { "const": "ed25519" },
+        "value": { "type": "string", "pattern": "^[A-Za-z0-9_-]{86}$" }
+      }
+    },
+    "actor": {
+      "type": "object",
+      "required": ["type", "id", "display_ref"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "enum": ["human", "service", "agent", "unknown"] },
+        "id": { "$ref": "#/$defs/nullable_ref_id" },
+        "display_ref": {
+          "description": "A reference to a display record, never personal data.",
+          "$ref": "#/$defs/nullable_ref_id"
+        }
+      }
+    },
+    "workload": {
+      "description": "Each member is null when unknown.",
+      "type": "object",
+      "required": ["type", "id", "cgroup_id", "container_id", "pid", "process_start_time", "uid"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "id": { "$ref": "#/$defs/nullable_ref_id" },
+        "cgroup_id": { "oneOf": [{ "$ref": "#/$defs/decimal_u64" }, { "type": "null" }] },
+        "container_id": { "$ref": "#/$defs/nullable_ref_id" },
+        "pid": { "type": ["integer", "null"], "minimum": 1, "maximum": 4294967295 },
+        "process_start_time": {
+          "description": "Process start time in nanoseconds since boot, comparable within boot_id.",
+          "oneOf": [{ "$ref": "#/$defs/decimal_u64" }, { "type": "null" }]
+        },
+        "uid": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 }
+      }
+    },
+    "resource_refs": {
+      "description": "Each member is null when unknown.",
+      "type": "object",
+      "required": [
+        "repository",
+        "commit_sha",
+        "build_id",
+        "artifact_digest",
+        "image_digest",
+        "deployment_id",
+        "cloud_account_id",
+        "cloud_region",
+        "cloud_request_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": ["string", "null"], "minLength": 1, "maxLength": 512 },
+        "commit_sha": {
+          "description": "Git object name, SHA-1 or SHA-256, lowercase hex.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+        },
+        "build_id": { "$ref": "#/$defs/nullable_ref_id" },
+        "artifact_digest": { "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "image_digest": { "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "deployment_id": { "$ref": "#/$defs/nullable_ref_id" },
+        "cloud_account_id": { "$ref": "#/$defs/nullable_ref_id" },
+        "cloud_region": { "$ref": "#/$defs/nullable_ref_id" },
+        "cloud_request_id": { "$ref": "#/$defs/nullable_ref_id" }
+      }
+    },
+    "coverage": {
+      "description": "Each member is null when not reported. Loss categories stay distinct: an exact count, a lower bound, unknown, and possible unrecorded loss are different statements.",
+      "type": "object",
+      "required": ["hooks", "scope", "degraded", "unsupported", "drop_count_since_last"],
+      "additionalProperties": false,
+      "properties": {
+        "hooks": {
+          "description": "Provisional (DEC-1D-120). Hooks observing at capture time: current state only. For a collector that reports health 1.4 these are the hooks whose monitoring_active is true; a hook that attached earlier and has since detached is not listed. Null when the source does not report current state, which includes every collector before health 1.4.",
+          "type": ["array", "null"],
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/simple_id" }
+        },
+        "scope": { "$ref": "#/$defs/nullable_ref_id" },
+        "degraded": { "type": ["boolean", "null"] },
+        "unsupported": {
+          "type": ["array", "null"],
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/simple_id" }
+        },
+        "drop_count_since_last": {
+          "description": "Exact number of events the source counted as dropped since its previous report, or null when it has no exact count.",
+          "oneOf": [{ "$ref": "#/$defs/decimal_u64" }, { "type": "null" }]
+        }
+      }
+    },
+    "no_tenant": {
+      "description": "Any JSON value with no object member named tenant_id or tenant at any depth (FR-EVD-002).",
+      "anyOf": [
+        { "type": ["string", "number", "boolean", "null"] },
+        { "type": "array", "items": { "$ref": "#/$defs/no_tenant" } },
+        {
+          "type": "object",
+          "propertyNames": { "not": { "enum": ["tenant_id", "tenant"] } },
+          "additionalProperties": { "$ref": "#/$defs/no_tenant" }
+        }
+      ]
+    }
+  }
+}

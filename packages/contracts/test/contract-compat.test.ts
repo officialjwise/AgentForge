@@ -23,6 +23,22 @@ import {
 // - Breaking change (anything else that is not an annotation): a new major schema file with its
 //   own x.0 snapshot; the old major stays published in parallel.
 const PINNED_RELEASES: Readonly<Record<string, string>> = {
+  "evidence/released/anchor-receipt.v1.0.schema.json":
+    "e3f1fc4f0bc218995fa6d1869da0adb0e1dee06bda267c59f61f1d6300968296",
+  "evidence/released/batch-manifest.v1.0.schema.json":
+    "d4c4402e7423b41e2cc8ae63cab163caad6a4c3b23bc571410f526b0255da62d",
+  "evidence/released/checkpoint.v1.0.schema.json":
+    "730d610a98c80884f5023d09120e7f878f904ad6e3c7b27855ebd8df0210e60a",
+  "evidence/released/envelope.v1.0.schema.json":
+    "f8afc141111f0a072faf67c349c8413e72613f87b2ba9498cf4684f3761f3437",
+  "evidence/released/inclusion-proof.v1.0.schema.json":
+    "1a138847a048ee2a16414dacbe11fb8ee1cb3340c6fe6c5ed3ad6ba082d8ec4c",
+  "evidence/released/key-record.v1.0.schema.json":
+    "d6d1328f4709136dd403905e086b4087c00e8952782a03ca37d566fdb91e4f2c",
+  "evidence/released/source-record.v1.0.schema.json":
+    "d2d424475db78fc53be274e77be151805dd95edf9bceb760a2212043396f4d0c",
+  "evidence/released/verification-report.v1.0.schema.json":
+    "37a57e3cdf61f54f9c5e7408e3664c54f40a28030b8fc264eef747e61bcde808",
   "sensor/released/health.v1.0.schema.json":
     "cdbb61a5e6adc630f04b9f7da9e2490c4f55b0223421c365cfff9f49c93e623b",
   "sensor/released/health.v1.1.schema.json":
@@ -166,6 +182,14 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
     expect(
       currentSchemas().map((schema) => `${schema.area}/${schema.contract}.v${schema.major}`),
     ).toEqual([
+      "evidence/anchor-receipt.v1",
+      "evidence/batch-manifest.v1",
+      "evidence/checkpoint.v1",
+      "evidence/envelope.v1",
+      "evidence/inclusion-proof.v1",
+      "evidence/key-record.v1",
+      "evidence/source-record.v1",
+      "evidence/verification-report.v1",
       "sensor/capability-report.v1",
       "sensor/file-event.v1",
       "sensor/health.v1",
@@ -250,9 +274,14 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
       }
       expect(current.$id).toMatch(new RegExp(`:v${schema.major}$`));
       // Transport messages carry no schema_version: the version is negotiated once per session in
-      // HELLO and HELLO_ACK (protocol_version), so only those two name it.
+      // HELLO and HELLO_ACK (protocol_version), so only those two name it. Evidence objects other
+      // than the envelope carry a format version const (record_version, manifest_version, ...)
+      // inside the hashed or signed document, so only the envelope names schema_version.
       const versionField = schema.area === "transport" ? "protocol_version" : "schema_version";
-      if (schema.area === "transport" && !(versionField in objectAt(current, "properties"))) {
+      if (
+        (schema.area === "transport" || schema.area === "evidence") &&
+        !(versionField in objectAt(current, "properties"))
+      ) {
         continue;
       }
       const pattern = objectAt(current, "properties", versionField).pattern;
