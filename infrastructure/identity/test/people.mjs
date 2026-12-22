@@ -86,11 +86,11 @@ export async function letters(email, expected = 1) {
           const { Subject, From, Text, HTML } = await (
             await fetch(`${inbox}/message/${ID}`)
           ).json();
-          const link = /https?:\/\/[^\s<>"]+action-token[^\s<>"]+/.exec(Text)?.[0];
+          const link = /https?:\/\/[^\s<>"]+(action-token\?|#token=)[^\s<>"]+/.exec(Text)?.[0];
           const hide = (body) =>
             body
               .replaceAll("\r\n", "\n")
-              .replace(/action-token\?[^\s<>"]+/g, "action-token?[hidden]");
+              .replace(/(action-token\?|#token=)[^\s<>"]+/g, "$1[hidden]");
           const letter = {
             subject: Subject,
             from: From.Address,
