@@ -7,22 +7,25 @@ import type { Logger } from "pino";
 export type Code = keyof typeof registry;
 // Machine-readable detail for a refusal. Screens branch on the code and use this for the wording.
 export const reasons = [
+  "account_disabled",
   "already_invited",
   "already_member",
   "archived",
+  "current_session",
   "email_unverified",
   "exceeds_restriction",
   "invitation_account_mismatch",
   "last_owner",
   "locked",
   "scope_not_permitted",
+  "sign_in_again",
 ] as const;
 export type Detail = (typeof reasons)[number];
 export interface Extra {
   readonly reason?: Detail;
   readonly retryAfter?: number;
   // RFC 9470: which sign-in would satisfy the request.
-  readonly challenge?: { readonly acr: string; readonly maxAge: number };
+  readonly challenge?: { readonly acr?: string; readonly maxAge: number };
 }
 export class Problem extends Error {
   constructor(
@@ -112,13 +115,19 @@ export function sendProblem(req: FastifyRequest, res: FastifyReply, e: unknown) 
   const { status, retryable } = registry[code];
   req.problemCode = code;
   if (status === 429) res.header("Retry-After", String(extra.retryAfter ?? 60));
-  if (extra.challenge)
+  if (extra.challenge) {
+    const { acr, maxAge } = extra.challenge;
     res.header(
       "WWW-Authenticate",
-      `Bearer error="insufficient_user_authentication", acr_values="${extra.challenge.acr}", max_age="${extra.challenge.maxAge}"`,
+      'Bearer error="insufficient_user_authentication"' +
+        (acr ? `, acr_values="${acr}"` : "") +
+        `, max_age="${maxAge}"`,
     );
-  else if (code === "auth.unauthenticated" || code === "auth.session_revoked")
-    res.header("WWW-Authenticate", "Bearer");
+  } else if (code === "auth.unauthenticated" || code === "auth.session_revoked")
+    res.header(
+      "WWW-Authenticate",
+      req.headers.authorization ? 'Bearer error="invalid_token"' : "Bearer",
+    );
   // A browser session that no longer works is removed from the browser as well.
   if (req.staleCookies?.length) res.header("Set-Cookie", req.staleCookies);
   return res.status(status).type("application/problem+json").send({

@@ -17,12 +17,13 @@ export interface Principal {
   readonly acr?: string;
   // The value an unsafe browser request must repeat in X-CSRF-Token.
   readonly csrf?: string;
-  // The digest of the browser session, for changing or ending exactly that one.
+  // The browser session, as an internal ID.
   readonly webSession?: string;
   // May create an empty tenant. True only for the configured provisioning client.
   readonly provision?: boolean;
 }
 export abstract class Authenticator {
   // Undefined means that no credential was presented. A credential that fails throws a Problem.
-  abstract authenticate(request: FastifyRequest): Promise<Principal | undefined>;
+  // Fresh asks the identity provider again instead of relying on an answer from a moment ago.
+  abstract authenticate(request: FastifyRequest, fresh?: boolean): Promise<Principal | undefined>;
 }

@@ -2,6 +2,7 @@
 // the TypeScript types of every operation all come from the same objects.
 import { limits } from "../config/config";
 import { suffix } from "../common/ids";
+import { unseen } from "../common/text";
 export interface Schema {
   readonly [key: string]: unknown;
 }
@@ -31,12 +32,12 @@ export type Infer<S> = S extends { readonly anyOf: readonly [infer A, { readonly
                     }
                   >
                 : unknown;
-// Reject control characters and leading blanks. Everything else is data, never markup.
-const printable = "^(?!.*[\\u0000-\\u001f\\u007f])\\S.*$";
+// Everything that can be seen is data, never markup. A leading blank is refused.
+const printable = "^(?!.*[" + unseen + "])\\S.*$";
 export const text = (maxLength: number, minLength = 1) =>
   ({ type: "string", pattern: printable, minLength, maxLength }) as const;
 export const note = (maxLength: number) =>
-  ({ type: "string", pattern: "^[^\\u0000-\\u0009\\u000b-\\u001f\\u007f]*$", maxLength }) as const;
+  ({ type: "string", pattern: "^(\\n|[^" + unseen + "])*$", maxLength }) as const;
 export const slug = {
   type: "string",
   pattern: "^[a-z0-9][a-z0-9-]+$",
@@ -86,6 +87,11 @@ export function body<
     readonly properties: P;
   };
 }
+// The body of a PATCH: any of the members, and at least one.
+export const change = <const P extends Readonly<Record<string, Schema>>>(properties: P) => ({
+  ...body(properties, Object.keys(properties) as (keyof P & string)[]),
+  minProperties: 1,
+});
 // A response body: clients must tolerate members added later, so none are ruled out here.
 export function record<
   const P extends Readonly<Record<string, Schema>>,
