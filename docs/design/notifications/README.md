@@ -19,8 +19,11 @@ capabilities that have no backend yet.
 | E-mail tokens | `packages/notification-design/handoff/email-tokens.ts`, committed by the e-mail package as its `tokens.ts` | design draft |
 | Token drift and contrast | `packages/notification-design/test/email-tokens.test.ts` | 11 tests |
 | Block specs (progress, metrics, amount) | `packages/notification-design/handoff/email-blocks.md` | design draft |
-| Preview gallery | development only; not part of any app build | not started |
-| In-app notifications (Inbox Updates, preferences by category) | `apps/web` on the design branch only: `components/workspace/Inbox.tsx`, Settings → Notifications | design draft on synthetic preview data; 9 unit tests; browser checks not run |
+| Preview gallery | `packages/notification-design/gallery/` (`build.ts`, `serve.ts`): a static page from the catalogue, the e-mail package's own `mail:preview` output and private screenshot folders, served on 127.0.0.1:3301; output never committed, not part of any app build | built for review on synthetic data; 10 tests; browser checks 19/19 (2026-12-22, private) |
+| Gallery tests | `packages/notification-design/test/gallery.test.ts` | 10 tests |
+| Design by domain | `domains.md` | design draft |
+| Review of the 3B sign-in theme and e-mails | `review-3b-sign-in-and-email.md` | review, not acceptance |
+| In-app notifications (Inbox Updates, preferences by category) | `apps/web` on the design branch only: `components/workspace/Inbox.tsx`, Settings → Notifications | design draft on synthetic preview data; 10 unit tests; browser checks 85/85 at 320, 390, 768, 1024 and 1440 px (private, 2026-12-22); not accepted |
 
 ## Four words that are never interchangeable
 
