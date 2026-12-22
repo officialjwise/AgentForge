@@ -19,9 +19,10 @@ pnpm test:relay-crash
 pnpm bench
 pnpm bench:idle
 pnpm test:outages
+node --test ../../infrastructure/docker/nats-config.test.mjs
 ```
 
-Use an isolated Compose project with the default project name. Outage tests stop and restart its two containers. The crash test terminates only its own relay child. Stop standalone relay processes before either test. The fixtures append synthetic tenants. Never point these commands at an existing database or a remote Docker context.
+Use an isolated Compose project with the default project name. Outage tests stop and restart its two containers. The crash test terminates only its own relay child. Stop standalone relay processes before either test. The fixtures append synthetic tenants. Never point these commands at an existing database or a remote Docker context. The NATS configuration test uses fixed synthetic values in a Compose project of its own, which it removes.
 
 From services/api-gateway, run `pnpm dev` and `pnpm relay` in separate terminals. The server binds to 127.0.0.1 on API_PORT (3001 by default). /healthz and /livez are public liveness aliases. /readyz requires PostgreSQL, exact migration checksums and JetStream stream information. Failed checks return only their names. The standalone server denies all tenant operations pending 3B. The test suite alone injects synthetic principals. A tenant creation never grants membership. Integration tests grant the generated ID to their in-memory test principal explicitly.
 

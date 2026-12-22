@@ -24,9 +24,10 @@ services:
     command: ["-c", "/etc/nats/agentforge.conf"]
     ports: ["127.0.0.1:${NATS_PORT:-54222}:4222"]
     environment:
-      NATS_OWNER_PASSWORD: ${NATS_OWNER_PASSWORD:?required}
-      NATS_APP_PASSWORD: ${NATS_APP_PASSWORD:?required}
-      NATS_RELAY_PASSWORD: ${NATS_RELAY_PASSWORD:?required}
+      # NATS parses a variable's text as configuration, so 12e4... would be a number. Keep the quotes.
+      NATS_OWNER_PASSWORD: '"${NATS_OWNER_PASSWORD:?required}"'
+      NATS_APP_PASSWORD: '"${NATS_APP_PASSWORD:?required}"'
+      NATS_RELAY_PASSWORD: '"${NATS_RELAY_PASSWORD:?required}"'
     volumes:
       - nats_data:/data
       - ./nats.conf:/etc/nats/agentforge.conf:ro
