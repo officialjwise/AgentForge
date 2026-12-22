@@ -20,7 +20,7 @@ capabilities that have no backend yet.
 | Token drift and contrast | `packages/notification-design/test/email-tokens.test.ts` | 11 tests |
 | Block specs (progress, metrics, amount) | `packages/notification-design/handoff/email-blocks.md` | design draft |
 | Preview gallery | development only; not part of any app build | not started |
-| In-app notifications (bell, list, preferences) | design branch only | not started |
+| In-app notifications (Inbox Updates, preferences by category) | `apps/web` on the design branch only: `components/workspace/Inbox.tsx`, Settings → Notifications | design draft on synthetic preview data; 9 unit tests; browser checks not run |
 
 ## Four words that are never interchangeable
 
@@ -72,6 +72,24 @@ to a tone and a label.
   result says so.
 - **Technical.** No scripts, tracking pixels or remote fonts; every value escaped; a plain-text part
   for every message.
+
+## In the app
+
+- **One place.** The top bar's Inbox is the notification center; there is no second bell. Its
+  third view, Updates, lists what happened and needs no decision: review decisions by others, test
+  runs, deployments for roles that can see them and new members. Decisions stay in "Needs your
+  attention". Nothing a person did themselves appears.
+- **Unread** is a dot and screen-reader text, never colour alone; the Inbox button's label counts
+  unread updates. "Mark all as read" is a plain text button. In the preview, read state lives in
+  memory and items under a day old start unread.
+- **Preferences.** Settings → Notifications → By category: organization, agent runs, code
+  review and tests, deployments, security findings and cases, billing and usage; each is "Email and
+  in app", "In app only" or "Off". The billing category is shown and found by search only for
+  people who can open Billing. A locked "Always sent" row states what can't be turned off.
+- **Links** open organization routes only; no token, fragment or query ever reaches the inbox.
+- **Not built:** server-side read state, digests, agent-run and security categories in Updates
+  (the preview has no such events), push or desktop notifications. Nonfunctional controls stay out
+  of shipping builds.
 
 ## Not claimed
 
