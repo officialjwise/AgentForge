@@ -1,0 +1,80 @@
+# Notification design system (draft, revision 0.1)
+
+**Status:** design draft. Nothing here is implemented, integrated or verified end to end. Brand
+values are provisional pending owner brand approval.
+
+**Ownership.** The visual design, design tokens, catalogue entries and preview gallery belong to
+the Forge Web design owner. The e-mail renderer, delivery, the hosted sign-in and e-mail themes,
+authentication security and the backend triggers belong to the identity and e-mail owner. The
+design side never sends a message and never builds a second renderer: the gallery shows the
+renderer's real output wherever a template exists, and clearly labelled presentation examples for
+capabilities that have no backend yet.
+
+## What is where
+
+| Piece | Location | State |
+|---|---|---|
+| Catalogue, EM-001 to EM-100 (104 messages) | `packages/notification-design/catalogue.v1.json`, a working copy in the registry's shape; it moves into the e-mail package's `catalogue.v1.json` when that merges | design draft |
+| Catalogue rules | `packages/notification-design/test/catalogue.test.ts` | 19 tests |
+| E-mail tokens | `packages/notification-design/handoff/email-tokens.ts`, committed by the e-mail package as its `tokens.ts` | design draft |
+| Token drift and contrast | `packages/notification-design/test/email-tokens.test.ts` | 11 tests |
+| Block specs (progress, metrics, amount) | `packages/notification-design/handoff/email-blocks.md` | design draft |
+| Preview gallery | development only; not part of any app build | not started |
+| In-app notifications (bell, list, preferences) | design branch only | not started |
+
+## Four words that are never interchangeable
+
+- **Rendered:** a template produced HTML and text from synthetic input. Says nothing about delivery.
+- **Implemented:** the owning service has code that builds the message from real data.
+- **Integrated:** the trigger fires in a running system and the message reaches the local mail catcher.
+- **End-to-end verified:** a test drove the real trigger and checked the delivered message.
+
+A rendered synthetic template is not a successful notification test. The catalogue records
+`design.template_status` and `design.backend_status` separately, and its test refuses anything
+past "planned" until the evidence exists.
+
+## Layout families
+
+| Family | Used for | Top rule | Shape |
+|---|---|---|---|
+| authentication | verification, password reset, sign-in links | brand | one sentence, one action, its expiry |
+| welcome | first sign-in, account ready | brand | short paragraph, up to three steps |
+| security_alert | account and organization security, access grants | security | what happened and when, then what to do if it wasn't you |
+| activity | agent runs, code review, tests, deployments | neutral | status chip, one sentence, facts |
+| billing | subscriptions, payments, invoices, usage | neutral | amount block, then facts |
+| approval_forensic | approvals, cases, evidence | pending | what is waiting and who decides; the decision is made in the app |
+
+## Semantic tones
+
+neutral, brand, info, success, warning, danger, security, critical, pending, financial. Each has a
+text colour, a fill and a rule in both themes, and a plain Unicode glyph. A tone is never the only
+signal: there is always a text label, and the glyph repeats it. Agent states (queued, planning,
+awaiting approval, running, verifying, completed, paused, failed, cancelled, needs attention) map
+to a tone and a label.
+
+## Rules every message follows
+
+- **Mandatory versus configurable.** Account security, platform access grants and critical
+  incidents are mandatory (36 of 104) and have no optional channel. Everything else can be turned
+  off or reduced to a digest.
+- **Links.** Destinations come from the owning service (`link`); the catalogue gives only a route
+  hint, and every hint names a route Forge Web really has (the test reads its route table). One-time
+  tokens travel only in e-mail, never in the app, and invitation tokens only in a URL fragment.
+- **Subjects and previews** carry no link, token, address or formatting marker, and use only
+  required variables.
+- **E-mail never decides.** Approval, rollback, deployment and export messages open the app; no
+  button approves or rolls back from the inbox.
+- **Billing.** Amounts are typed money values formatted by the renderer: no hardcoded prices, no
+  card data, no computed totals.
+- **Usage.** No usage alert is sent from an unknown or unavailable reading; unknown is never zero.
+- **Forensics.** Case messages carry the case reference, counts, kinds and times only: no evidence
+  content, case subject or source code. No message says evidence is verified unless a verification
+  result says so.
+- **Technical.** No scripts, tracking pixels or remote fonts; every value escaped; a plain-text part
+  for every message.
+
+## Not claimed
+
+No message has been delivered by a real trigger, and no e-mail client (Outlook, Gmail, Apple Mail)
+has been tested. Prices, providers, retention and expiry periods are open and are never invented
+here.
