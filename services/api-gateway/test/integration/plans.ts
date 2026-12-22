@@ -1,0 +1,94 @@
+// Every statement that a test makes the gateway run has to find its rows through an index. A small
+// database hides a missing one, because reading a small table whole is cheaper. So the planner is
+// told to avoid that wherever it can, and what still reads a whole table has no index to use.
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+import { Client, type Pool, type PoolClient } from "pg";
+import { transaction } from "../../src/db/transaction";
+interface Statement {
+  readonly text: string;
+  readonly values: unknown[];
+  readonly user: string;
+}
+interface Node {
+  readonly "Node Type": string;
+  readonly "Relation Name"?: string;
+  readonly "Index Name"?: string;
+  readonly "Index Cond"?: string;
+  readonly Plans?: readonly Node[];
+}
+// Read whole on purpose: the readiness check compares the complete history of migrations.
+const whole = new Set(["migrations"]);
+const seen = new Map<string, Statement>(),
+  report = new Set<string>(),
+  ours = new WeakSet<object>();
+const plain = Client.prototype.query as unknown as (this: Client, ...args: unknown[]) => unknown;
+Client.prototype.query = function (this: Client, ...args: unknown[]) {
+  const [text, values = []] = args as [unknown, unknown[]?];
+  if (
+    !ours.has(this) &&
+    typeof text === "string" &&
+    /^\s*(SELECT|WITH|INSERT|UPDATE|DELETE)/.test(text)
+  ) {
+    // A parameter that is null switches its condition off, which is another plan.
+    const key = text + values.map((v) => (v === null || v === undefined ? "-" : "+")).join("");
+    if (!seen.has(key)) seen.set(key, { text, values, user: this.user ?? "" });
+  }
+  return plain.apply(this, args);
+} as unknown as typeof Client.prototype.query;
+// Statements of the tests themselves do not count.
+export const uncounted = (db: Pool) => db.on("connect", (client) => void ours.add(client));
+interface Read {
+  readonly table: string;
+  readonly index: string | undefined;
+  readonly condition: string | undefined;
+}
+// How each table is reached. A bitmap scan names its condition further down, without the table.
+function* reads(node: Node, from?: string): Generator<Read> {
+  const { "Node Type": type, "Index Cond": condition, "Index Name": index } = node;
+  const table = node["Relation Name"] ?? from;
+  if (table && /Scan/.test(type) && type !== "Bitmap Heap Scan") yield { table, index, condition };
+  for (const next of node.Plans ?? [])
+    yield* reads(next, type.startsWith("Bitmap") ? table : undefined);
+}
+async function explain(tx: PoolClient, { text, values }: Statement) {
+  await tx.query("SAVEPOINT explained");
+  try {
+    const { rows } = await tx.query<{ "QUERY PLAN": { Plan: Node }[] }>(
+      "EXPLAIN (FORMAT JSON) " + text,
+      values,
+    );
+    return [...reads(rows[0]!["QUERY PLAN"][0]!.Plan)];
+  } finally {
+    await tx.query("ROLLBACK TO SAVEPOINT explained");
+  }
+}
+// Explains what has run since the last time, each statement under the role that ran it. The report
+// stays in coverage/ for whoever wants to read the plans.
+export async function indexed(databases: readonly Pool[]) {
+  const statements = [...seen.values()];
+  seen.clear();
+  const missing: string[] = [];
+  for (const db of databases)
+    await transaction(db, async (tx) => {
+      const { rows } = await tx.query<{ me: string; name: string; first: string }>(
+        `SELECT current_user AS me,c.relname AS name,pg_get_indexdef(i.indexrelid,1,true) AS first
+ FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE c.relnamespace='control'::regnamespace`,
+      );
+      const first = new Map(rows.map((r) => [r.name, r.first]));
+      await tx.query("SET LOCAL enable_seqscan=off");
+      for (const s of statements.filter((x) => x.user === rows[0]!.me)) {
+        const lines = (await explain(tx, s)).map(({ table, index, condition = "" }) => {
+          // A condition on a later column alone still walks through the whole index.
+          const found = index && condition.includes(first.get(index)!);
+          if (!found && !whole.has(table)) missing.push(table + " in " + s.text);
+          return `--   ${table}: ${found ? index + " " + condition : "whole table"}`;
+        });
+        report.add(s.text + "\n" + lines.join("\n") + "\n");
+      }
+    });
+  mkdirSync("coverage/plans", { recursive: true });
+  writeFileSync(`coverage/plans/${basename(process.argv[1]!, ".js")}.sql`, [...report].join("\n"));
+  assert.deepEqual(missing, [], "These statements have no index to use");
+}

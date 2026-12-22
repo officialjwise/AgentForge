@@ -31,6 +31,11 @@ test("entitlements", async (t) => {
   const project = (as: Asker, org: { url: string }) =>
     as("POST", org.url + "/projects", { body: { name: "Atlas", slug: "p-" + randomUUID() } });
 
+  // The application cannot change a plan. 14C's billing will.
+  const expire = (org: Place) =>
+    f.beyond("UPDATE control.tenant_entitlements SET valid_until=now() WHERE tenant_id=$1", [
+      org.tenant,
+    ]);
   await t.test("the development plan, counted from the first member on", async () => {
     const owner = await f.person(),
       org = await f.organization(owner);
@@ -105,23 +110,6 @@ test("entitlements", async (t) => {
     assert.equal(ended.items.seats!.used, 1);
     assert.deepEqual(said(await project(owner.as, none)), [403, "entitlement.required"]);
   });
-  // The application cannot change a plan. The owner of the database can, as 14C's billing will.
-  async function expire(org: Place) {
-    const tx = await f.admin.connect();
-    try {
-      await tx.query("BEGIN");
-      await tx.query("ALTER TABLE control.tenant_entitlements NO FORCE ROW LEVEL SECURITY");
-      const { rowCount } = await tx.query(
-        "UPDATE control.tenant_entitlements SET valid_until=now() WHERE tenant_id=$1",
-        [org.tenant],
-      );
-      assert.equal(rowCount, 1);
-      await tx.query("ALTER TABLE control.tenant_entitlements FORCE ROW LEVEL SECURITY");
-      await tx.query("COMMIT");
-    } finally {
-      tx.release();
-    }
-  }
   await t.test("a program reads it only when it was allowed to", async () => {
     const owner = await f.person(),
       org = await f.seeded(owner);

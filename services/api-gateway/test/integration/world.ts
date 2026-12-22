@@ -5,9 +5,10 @@ import Ajv from "ajv/dist/2020";
 import formats from "ajv-formats";
 import type { Operation } from "../../src/api/operation";
 import type { Schema } from "../../src/api/schema";
-import { external, uuid, type Prefix } from "../../src/common/ids";
+import { external, internal, uuid, type Prefix } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
-import { cfg, type Answer, type Asker, type Setup } from "./setup";
+import { cfg, type Answer, type Asker, type Person, type Setup } from "./setup";
+import { source } from "./synthetic-evidence";
 export type World = Awaited<ReturnType<typeof world>>;
 export async function world(f: Setup, state: { readonly status?: string } = {}) {
   const owner = await f.person("Ama Mensah"),
@@ -19,7 +20,10 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
     project = uuid(),
     environment = uuid(),
     invitation = uuid(),
-    service = uuid();
+    service = uuid(),
+    inquiry = uuid(),
+    copy = uuid(),
+    verification = uuid();
   await scoped(f.db, cfg, { tenant: place.tenant }, async (tx) => {
     const add = (table: string, row: Record<string, unknown>) => {
       const all = { tenant_id: place.tenant, ...row };
@@ -82,7 +86,58 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
       allowed_actions: ["project.read"],
       created_by: owner.id,
     });
+    // A case that the owner leads. The other member works on it and wants a copy of the evidence.
+    const decided = { decision_id: external("pdc"), policy_version: "authz-fixture" };
+    await add("cases", { id: inquiry, organization_id, title: "Case", created_by: owner.id });
+    await add("case_scopes", {
+      case_id: inquiry,
+      revision: 1,
+      status: "open",
+      purpose: "exercise",
+      source_ids: [source],
+      changed_by: owner.id,
+      ...decided,
+    });
+    for (const [who, role] of [
+      [owner, "case_lead"],
+      [member, "case_investigator"],
+    ] as const)
+      await add("role_grants", {
+        id: uuid(),
+        organization_id,
+        principal_id: who.id,
+        role,
+        scope_type: "case",
+        scope_id: inquiry,
+        granted_by: owner.id,
+      });
+    await add("evidence_export_requests", {
+      id: copy,
+      case_id: inquiry,
+      scope_revision: 1,
+      redaction_profile: "standard",
+      reason: "synthetic",
+      requested_by: member.id,
+      expires_at: new Date(Date.now() + 86400000),
+    });
+    const check = { access_id: verification, attempt: 1 };
+    await add("evidence_access_records", {
+      ...check,
+      case_id: inquiry,
+      scope_revision: 1,
+      operation: "evidence.verify",
+      query: { evidence_ids: null },
+      query_hash: randomBytes(32),
+      purpose: "exercise",
+      actor_type: "user",
+      actor_id: member.id,
+      client_id: "forge-web",
+      correlation_id: external("req"),
+      ...decided,
+    });
+    await add("evidence_access_outcomes", { ...check, outcome: "failed", code: "synthetic" });
   });
+  await f.confirm(external("case", inquiry));
   // The owner's browser, so that others can try to reach it.
   await scoped(f.db, cfg, { actor: owner.id }, (tx) =>
     tx.query(
@@ -101,9 +156,40 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
     environment_id: external("env", environment),
     invitation_id: external("inv", invitation),
     service_identity_id: external("svc", service),
+    case_id: external("case", inquiry),
+    export_id: external("exp", copy),
+    verification_id: external("vrf", verification),
+    ...(f.store ? { evidence_id: f.store.add(place.tenant_id).evidence_id } : {}),
     setting_key: "auth.mfa.requirement",
   };
   return { ...place, owner, member, ids };
+}
+// Gives somebody a role in the case or the project of a world. Other tests cover the real way in.
+export const assigned = (f: Setup, w: World, who: Person, role: string) => {
+  const place = role.startsWith("project_")
+    ? ["project", internal("prj", w.ids.project_id!)]
+    : ["case", internal("case", w.ids.case_id!)];
+  return scoped(f.db, cfg, { tenant: w.tenant }, (tx) =>
+    tx.query(
+      `INSERT INTO control.role_grants
+ (id,tenant_id,organization_id,principal_id,role,scope_type,scope_id,granted_by)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [uuid(), w.tenant, w.uuid, who.id, role, ...place, w.owner.id],
+    ),
+  );
+};
+// Somebody's own request for a copy of the evidence.
+export async function wanted(f: Setup, w: World, who: Person) {
+  const id = uuid();
+  await scoped(f.db, cfg, { tenant: w.tenant }, (tx) =>
+    tx.query(
+      `INSERT INTO control.evidence_export_requests
+ (id,tenant_id,case_id,scope_revision,redaction_profile,reason,requested_by,expires_at)
+ VALUES ($1,$2,$3,1,'standard','synthetic',$4,now()+interval '1 day')`,
+      [id, w.tenant, internal("case", w.ids.case_id!), who.id],
+    ),
+  );
+  return external("exp", id);
 }
 const ajv = formats(new Ajv({ strictTypes: false }));
 const prefixOf = (pattern: unknown) => /^\^([a-z]+)_\[0-7\]/.exec(String(pattern))?.[1] as Prefix;
@@ -130,6 +216,13 @@ export function sample(schema: Schema, name = ""): unknown {
   if (s.enum) return s.enum.at(-1);
   if (name === "public_key") return { ...point };
   if (name === "value") return "everyone";
+  // Everything in the scope of the case. Single records would have to exist.
+  if (name === "evidence_ids") return null;
+  if (name === "evidence_ranges") {
+    const id = external("evd");
+    return [{ first_evidence_id: id, last_evidence_id: id }];
+  }
+  if (name === "ingested_until") return new Date(Date.now() + 3600000).toISOString();
   if (s.anyOf) return sample(s.anyOf[0]!, name);
   if (s.properties)
     return Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, sample(v, k)]));

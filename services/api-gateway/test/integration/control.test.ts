@@ -2,14 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { controlPlane } from "@agentforge/sdk-typescript";
-import { cfg, fact, worker, quiet, setup } from "./setup";
+import { uncounted } from "./plans";
+import { cfg, fact, worker, quiet, setup, sink } from "./setup";
 import { pool, withTenantTransaction } from "../../src/db/transaction";
 import { append, digest, verify } from "../../src/db/audit";
 import { current, migrate } from "../../src/db/migrate";
 import { internal, uuid } from "../../src/common/ids";
 import { Relay } from "../../src/outbox/relay";
 import { consume } from "../../src/outbox/inbox";
-import { subject, stream } from "../../src/messaging/nats";
+import { Broker, subject, stream } from "../../src/messaging/nats";
 import { enqueue, type Published } from "../../src/outbox/writer";
 import { context } from "../../src/common/correlation/context";
 import { replayScope } from "../../src/authz/access";
@@ -22,6 +23,18 @@ test("control plane with disposable dependencies", async (t) => {
   const f = await setup();
   t.after(f.close);
   const { db, relayDb } = f;
+  // The relay and a consumer as their own processes run them, so their statements count as well.
+  const delivery = pool(worker),
+    reader = pool(cfg);
+  t.after(() => Promise.all([delivery.end(), reader.end()]));
+  const stored = async (tenant: string) =>
+    (await relayDb.query("SELECT * FROM control.outbox_events WHERE tenant_id=$1", [tenant])).rows;
+  // The relay takes the event that has waited longest, and other suites leave theirs behind.
+  const next = (tenant: string) =>
+    relayDb.query("UPDATE control.outbox_events SET available_at=$2 WHERE tenant_id=$1", [
+      tenant,
+      new Date(0),
+    ]);
   await migrate(f.admin);
   assert.equal(await current(db), true);
   const sdk = controlPlane({ baseUrl: f.baseUrl, headers: f.headers });
@@ -67,7 +80,7 @@ test("control plane with disposable dependencies", async (t) => {
   assert.equal(read.response.status, 404);
   const other = await f.create("tenant-beta-" + key);
   await t.test("one af_app backend loses tenant context after commit and rollback", async (t) => {
-    const single = pool({ ...cfg, db: { ...cfg.db, max: 1 } });
+    const single = uncounted(pool({ ...cfg, db: { ...cfg.db, max: 1 } }));
     t.after(() => single.end());
     const pid = (await single.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
     const unscoped = async () => {
@@ -253,12 +266,12 @@ test("control plane with disposable dependencies", async (t) => {
     assert.equal((await run(async () => "ok")).replayed, false);
   });
   await t.test("JetStream acknowledgement, scope checks and transactional inbox", async () => {
-    const relay = new Relay(relayDb, worker, f.broker, quiet);
-    const stored = () =>
-      relayDb.query("SELECT * FROM control.outbox_events WHERE tenant_id=$1", [id]);
-    // Other suites leave events behind, and the relay takes the oldest first.
-    while (!(await stored()).rows[0].published_at) assert.ok(await relay.step());
-    assert.equal((await stored()).rowCount, 1);
+    const relay = new Relay(delivery, worker, f.broker, quiet);
+    await next(id);
+    assert.equal(await relay.step(), true);
+    const waiting = await stored(id);
+    assert.equal(waiting.length, 1);
+    assert.ok(waiting[0].published_at);
     const topic = subject(cfg.stage, tenant_id);
     const msg = await (
       await f.monitor.manager()
@@ -269,7 +282,7 @@ test("control plane with disposable dependencies", async (t) => {
     assert.equal(event.trace_context.traceparent, create.response.headers.get("traceparent"));
     assert.equal(event.correlation_id, create.response.headers.get("x-request-id"));
     const apply = (scope: string, fail = false) =>
-      consume(db, cfg, quiet, "fixture", scope, topic, event, async (tx) => {
+      consume(reader, cfg, quiet, "fixture", scope, topic, event, async (tx) => {
         await append(tx, scope, fact("inbox.applied"));
         if (fail) throw Error("rollback");
       });
@@ -290,5 +303,44 @@ test("control plane with disposable dependencies", async (t) => {
     assert.equal(await apply(id), "processed");
     assert.equal(await apply(id), "duplicate");
     await checkCommitted(1);
+  });
+  await t.test("an event nobody accepts is set aside after the last attempt", async () => {
+    const lost = uuid();
+    await withTenantTransaction(db, cfg, lost, async (tx) => {
+      await insertTenant(tx, lost, { ...body, slug: "undeliverable-" + key });
+      await enqueue(tx, lost, context({}));
+    });
+    // Nothing listens on this port.
+    const nats = { ...worker.nats, servers: "nats://127.0.0.1:9" };
+    const lines: string[] = [];
+    const relay = new Relay(
+      delivery,
+      worker,
+      new Broker({ ...worker, nats }),
+      sink((line) => lines.push(line)),
+    );
+    for (let attempt = 1; attempt <= worker.attempts; attempt++) {
+      await next(lost);
+      assert.equal(await relay.step(), true);
+      const [row] = await stored(lost);
+      assert.deepEqual(
+        [row.attempts, row.last_error_code, row.published_at, row.dead_lettered_at !== null],
+        [attempt, "PUBLISH_FAILED", null, attempt === worker.attempts],
+      );
+      assert.ok(row.available_at > new Date());
+    }
+    assert.equal(worker.attempts, 10);
+    assert.deepEqual(relay.metrics, { published: 0, retried: 9, dead_lettered: 1, lag_ms: 0 });
+    // The log names the failure and nothing of the event.
+    const last = JSON.parse(lines.at(-1)!);
+    assert.deepEqual(
+      [last.level, last.event, last.last_error_code],
+      [50, "relay.dead_lettered", "PUBLISH_FAILED"],
+    );
+    assert.ok(!lines.join().includes("undeliverable"));
+    // The broker is back, and the event stays where an operator can look at it.
+    await next(lost);
+    await new Relay(delivery, worker, f.broker, quiet).step();
+    assert.equal((await stored(lost))[0].published_at, null);
   });
 });

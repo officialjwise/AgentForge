@@ -200,4 +200,21 @@ test("production seam denies synthetic headers, oversized page and nested body f
   });
   assert.equal(response.statusCode, 422);
   assert.equal(response.json().code, "request.validation_failed");
+  // What is too large or too deep is refused before anybody looks for its mistakes one by one.
+  const nested = (levels: number): object => (levels ? { a: nested(levels - 1) } : {});
+  const mistakes = async (extra: object) => {
+    const payload = { slug: "ok-name", display_name: "Synthetic", ...extra };
+    const sent = { url: "/api/v1/tenants", method: "POST", headers, payload } as const;
+    const { code, errors } = (await app.inject(sent)).json();
+    assert.equal(code, "request.validation_failed");
+    return errors;
+  };
+  const wide = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => ["x" + i, 1]));
+  const refused = [{ pointer: "", code: "invalid" }];
+  assert.deepEqual(await mistakes({ a: nested(5) }), [
+    { pointer: "/a", code: "additionalProperties" },
+  ]);
+  assert.deepEqual(await mistakes({ a: nested(6) }), refused);
+  assert.equal((await mistakes(wide(509))).length, 509);
+  assert.deepEqual(await mistakes(wide(510)), refused);
 });

@@ -8,15 +8,20 @@ export type Code = keyof typeof registry;
 // Machine-readable detail for a refusal. Screens branch on the code and use this for the wording.
 export const reasons = [
   "account_disabled",
+  "already_decided",
   "already_invited",
   "already_member",
   "archived",
+  "case_closed",
   "current_session",
   "email_unverified",
   "exceeds_restriction",
   "invitation_account_mismatch",
   "last_owner",
   "locked",
+  "request_expired",
+  "requester_left",
+  "scope_changed",
   "scope_not_permitted",
   "sign_in_again",
 ] as const;
@@ -44,21 +49,21 @@ export const slowDown = (seconds: number) =>
 export function invalidField(pointer: string) {
   return new Problem("request.validation_failed", [{ pointer, code: "invalid" }]);
 }
+// A member that may be null also fails for not being null. Only what is wrong with its value helps.
+const helps = ({ keyword, params }: ErrorObject) =>
+  keyword !== "anyOf" && !(keyword === "type" && params.type === "null");
 export function validation(errors: ErrorObject[]) {
-  return new Problem(
-    "request.validation_failed",
-    errors.map((e) => {
-      const property = e.params.additionalProperty ?? e.params.missingProperty;
-      return {
-        pointer:
-          e.instancePath +
-          (property === undefined
-            ? ""
-            : "/" + String(property).replaceAll("~", "~0").replaceAll("/", "~1")),
-        code: e.keyword,
-      };
-    }),
-  );
+  const fields = new Map<string, { pointer: string; code: string }>();
+  for (const e of errors.filter(helps)) {
+    const property = e.params.additionalProperty ?? e.params.missingProperty;
+    const pointer =
+      e.instancePath +
+      (property === undefined
+        ? ""
+        : "/" + String(property).replaceAll("~", "~0").replaceAll("/", "~1"));
+    fields.set(pointer + " " + e.keyword, { pointer, code: e.keyword });
+  }
+  return new Problem("request.validation_failed", [...fields.values()]);
 }
 export function mapped(e: unknown) {
   if (e instanceof Problem) return e;

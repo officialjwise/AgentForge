@@ -36,14 +36,27 @@ export interface Operation {
   readonly serviceOnly?: boolean;
   // The caller must have proved who they are within the last 15 minutes.
   readonly recent?: boolean;
+  // Asks the identity provider again whether the session still exists, instead of relying on an
+  // answer from a moment ago.
+  readonly fresh?: boolean;
+  // Open to someone with a role in any case of the organization. The handler shows only those cases.
+  readonly anyCase?: boolean;
   // Skips query members it does not know. OAuth asks this of a callback address.
   readonly tolerant?: boolean;
+  // Nothing can fill the answer yet, so its members may still change.
+  readonly provisional?: boolean;
   readonly errors?: readonly Code[];
 }
 export const paging = {
   limit: { type: "integer", minimum: 1, maximum: limits.maxPage, default: limits.page },
   cursor: { type: "string", maxLength: 512 },
 } as const;
+// Everything an operation accepts after the question mark. A list may set its own bound for the
+// cursor.
+export const queryOf = (op: Operation): Readonly<Record<string, Schema>> => ({
+  ...op.query,
+  ...(op.paged ? { ...paging, ...op.query } : {}),
+});
 type Fields<T> =
   T extends Readonly<Record<string, Schema>>
     ? { [K in keyof T]: Infer<T[K]> }
@@ -101,6 +114,9 @@ export function check(operations: readonly Operation[]) {
     if (o.access === "public" && o.action) throw Error(at + "a public operation has no action");
     if (o.method === "GET" && (o.idempotent || o.body)) throw Error(at + "GET has no effects");
     if (o.exclusive && !o.path.includes("{org_id}")) throw Error(at + "exclusive in what");
+    if (o.anyCase && (!o.path.includes("{org_id}") || o.path.includes("{case_id}")))
+      throw Error(at + "any case of what");
+    if (o.fresh && o.access === "public") throw Error(at + "a public operation has no session");
   }
   return operations;
 }

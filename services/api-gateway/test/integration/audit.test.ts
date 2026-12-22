@@ -22,10 +22,11 @@ interface Event {
 test("audit trail", async (t) => {
   const f = await setup();
   t.after(() => f.close());
+  // Reading the trail is an entry as well. The tests that are about other entries leave it out.
   const events = async (as: Asker, org: { url: string }, query = "") => {
     const r = await as("GET", org.url + "/audit-events?limit=100" + query);
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    return r.json.data as Event[];
+    return (r.json.data as Event[]).filter((e) => e.action !== "audit.read");
   };
   const check = async (as: Asker, org: { url: string }, query = "") => {
     const r = await as("GET", org.url + "/audit-events/verification" + query);
@@ -77,6 +78,20 @@ test("audit trail", async (t) => {
       [archived!.previous_hash, refused!.previous_hash, created!.previous_hash],
       [refused!.entry_hash, created!.entry_hash, null],
     );
+  });
+  await t.test("whoever reads or verifies the trail is in it from then on", async () => {
+    const { owner, org } = await busy();
+    const auditor = await f.join(org, await f.person("Efua Owusu"), "auditor");
+    const seen = async () =>
+      ((await auditor.as("GET", org.url + "/audit-events")).json.data as Event[])
+        .filter((e) => e.action === "audit.read")
+        .map((e) => [e.actor.id, e.target.id, e.outcome]);
+    assert.deepEqual(await seen(), []);
+    await check(owner.as, org);
+    assert.deepEqual(await seen(), [
+      [owner.wire, "verifyAuditEvents", "allowed"],
+      [auditor.wire, "listAuditEvents", "allowed"],
+    ]);
   });
   await t.test("filters, alone and together", async () => {
     const { owner, org, member, project } = await busy();
@@ -207,7 +222,7 @@ test("audit trail", async (t) => {
     assert.equal((await events(owner.as, org, "&outcome=allowed")).length, 2);
     assert.equal((await events(owner.as, org, "&outcome=denied")).length, 0);
     const v = await check(owner.as, org);
-    assert.deepEqual([v.valid, v.checked, v.complete], [true, 2, true]);
+    assert.deepEqual([v.valid, v.checked, v.complete], [true, 5, true]);
   });
   await t.test("a whole trail verifies, at once or in steps", async () => {
     const { owner, org } = await busy();
@@ -223,26 +238,40 @@ test("audit trail", async (t) => {
       complete: true,
       head,
     });
+    const after = (e: { sequence: string; entry_hash: string }) =>
+      `after=${e.sequence}&after_hash=${e.entry_hash}`;
     let at = "",
       checked = 0,
       steps = 0;
+    // Every step adds its own entry, and the steps are longer than one entry, so they arrive.
     for (;;) {
       const v = await check(owner.as, org, "?limit=3" + at);
       steps++;
       checked += v.checked;
-      assert.equal(v.valid, true);
-      if (v.complete) break;
-      at = `&after=${v.last.sequence}&after_hash=${v.last.entry_hash}`;
+      assert.ok(v.valid && v.checked <= 3);
+      if (v.complete) {
+        assert.deepEqual(v.last, v.head);
+        assert.equal(v.head.sequence, String(checked));
+        break;
+      }
+      at = "&" + after(v.last);
     }
-    assert.deepEqual([steps, checked], [3, 7]);
-    // From the head on there is nothing new, and that is complete as well.
-    const since = `?after=7&after_hash=${head.entry_hash}`;
-    const again = await check(owner.as, org, since);
-    assert.deepEqual([again.valid, again.checked, again.complete], [true, 0, true]);
-    assert.deepEqual(again.last, head);
+    assert.ok(steps > 2);
+    // From a head on there is only what came later: here the entry of the step that found it.
+    const { head: kept } = await check(owner.as, org);
     await inside(org, (tx) => append(tx, org.tenant, fact("fixture")));
-    const later = await check(owner.as, org, since);
-    assert.deepEqual([later.valid, later.checked, later.last.sequence], [true, 1, "8"]);
+    const later = await check(owner.as, org, "?" + after(kept));
+    assert.deepEqual([later.valid, later.checked, later.complete], [true, 2, true]);
+    assert.equal(later.last.sequence, String(Number(kept.sequence) + 2));
+  });
+  await t.test("from the newest entry on there is nothing, and that is complete", async () => {
+    const { owner, org } = await busy();
+    const trail = await f.trail(org),
+      newest = trail.at(-1)!,
+      entry_hash = "sha256:" + newest.entry_hash.toString("hex");
+    const v = await check(owner.as, org, `?after=${newest.seq}&after_hash=${entry_hash}`);
+    assert.deepEqual([v.valid, v.checked, v.complete], [true, 0, true]);
+    assert.deepEqual(v.last, { sequence: newest.seq, entry_hash });
   });
   await t.test("an empty trail is whole", async () => {
     const owner = await f.person(),
@@ -270,20 +299,9 @@ test("audit trail", async (t) => {
     for (const query of ["?after=0", "?after=" + "9".repeat(19), "?limit=0", "?limit=1001"])
       assert.equal((await owner.as("GET", url + query)).status, 422, query);
   });
-  // The owner of the database can do what the application cannot. This is what the chain is for.
-  async function rewrite(org: Place, statement: string, values: unknown[] = []) {
-    const tx = await f.admin.connect();
-    try {
-      await tx.query("BEGIN");
-      await tx.query("ALTER TABLE control.audit_events NO FORCE ROW LEVEL SECURITY");
-      const { rowCount } = await tx.query(statement + " AND tenant_id=$1", [org.tenant, ...values]);
-      assert.ok(rowCount, statement);
-      await tx.query("ALTER TABLE control.audit_events FORCE ROW LEVEL SECURITY");
-      await tx.query("COMMIT");
-    } finally {
-      tx.release();
-    }
-  }
+  // What the chain is for: somebody with full access to the database.
+  const rewrite = (org: Place, statement: string, values: unknown[] = []) =>
+    f.beyond(statement + " AND tenant_id=$1", [org.tenant, ...values]);
   await t.test("a rewritten, removed or cut trail is found out", async () => {
     for (const [statement, invalid, checked] of [
       ["UPDATE control.audit_events SET outcome='allowed' WHERE seq=2", "2", 1],
@@ -326,17 +344,18 @@ test("audit trail", async (t) => {
   await t.test("a trail that was cut or replaced lacks the head someone kept", async () => {
     const { owner, org } = await busy();
     const { head } = await check(owner.as, org);
-    await rewrite(org, "DELETE FROM control.audit_events WHERE seq=3");
-    // On its own the shorter trail looks whole. Only the kept head shows what is missing.
-    assert.equal((await check(owner.as, org)).valid, true);
+    await rewrite(org, "DELETE FROM control.audit_events WHERE seq>=3");
+    // Only the kept head shows what is missing.
     const query = `?after=${head.sequence}&after_hash=${head.entry_hash}`;
     const lost = await check(owner.as, org, query);
     assert.deepEqual(
       [lost.valid, lost.first_invalid_sequence, lost.checked, lost.last, lost.complete],
       [false, "3", 0, null, false],
     );
+    // On its own the shorter trail looks whole.
+    assert.equal((await check(owner.as, org)).valid, true);
     // The same number with another content is no better.
-    await inside(org, (tx) => append(tx, org.tenant, fact("fixture.replacement")));
+    assert.notEqual((await f.trail(org))[2]!.entry_hash.toString("hex"), head.entry_hash.slice(7));
     const replaced = await check(owner.as, org, query);
     assert.deepEqual([replaced.valid, replaced.first_invalid_sequence], [false, "3"]);
   });

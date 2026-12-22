@@ -69,10 +69,12 @@ export const conditional: Readonly<Record<string, readonly string[]>> = {
     "evidence.verification.request",
   ],
 };
-// Reading does not need a second factor by itself. Holders of a privileged role need one before
-// they change anything.
+// Every look at a case, at evidence or at the audit trail is recorded. Holders of a privileged role
+// need a second factor for those, as they do before they change anything.
+const recorded = `audit.read case.member.read case.read evidence.export.read
+ evidence.read_metadata`.split(/\s+/);
 export const consequential = (action: string) =>
-  !/\.(read|read_metadata)$/.test(action) || action === "evidence.read_metadata";
+  !/\.(read|read_metadata)$/.test(action) || recorded.includes(action);
 // Which roles somebody in a role may give to others, or take away from them.
 const inProjects = "project_admin project_maintainer project_developer project_viewer";
 const inCases = "case_lead case_investigator case_viewer";

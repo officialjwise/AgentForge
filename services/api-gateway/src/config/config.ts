@@ -20,6 +20,11 @@ export const limits = {
   environments: 50,
   pendingInvitations: 200,
   serviceIdentities: 100,
+  cases: 1000,
+  caseMembers: 100,
+  caseSources: 100,
+  evidenceRanges: 64,
+  pendingExports: 20,
 } as const;
 export type Environment = Record<string, string | undefined>;
 export function invalid(key: string): never {

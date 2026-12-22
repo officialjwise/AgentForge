@@ -20,10 +20,13 @@ import { Broker } from "../../src/messaging/nats";
 import type { ControlEvent } from "../../src/outbox/writer";
 import { authenticator, now, service, user } from "../fixtures";
 import type { Clock, Issuer } from "../issuer";
+import { indexed, uncounted } from "./plans";
+import type { SyntheticStore } from "./synthetic-evidence";
 export const cfg = configuration(process.env),
   worker = configuration(process.env, "relay"),
   owner = configuration(process.env, "owner"),
   id = identity(process.env);
+const superuser = { user: "postgres", password: process.env.PG_BOOTSTRAP_PASSWORD! };
 const vault = new Vault(cfg.mailSecrets);
 // The gateway's own clients, as the provider inside the test process has to know them.
 export const parties = {
@@ -99,9 +102,11 @@ interface Options {
   readonly clock?: Clock;
   // Callers are named even though there is a provider, which then only serves the gateway itself.
   readonly named?: boolean;
+  // Evidence to show. Without it the application has no store, as when it is started.
+  readonly store?: SyntheticStore;
 }
 export async function setup(options: Options = {}) {
-  const { issuer, clock = issuer?.clock } = options;
+  const { issuer, clock = issuer?.clock, store } = options;
   const known = new Map<string, Principal>();
   const ids: string[] = [];
   const lines: string[] = [];
@@ -122,6 +127,7 @@ export async function setup(options: Options = {}) {
     {
       ...(clock ? { now: clock.now } : {}),
       ...(clock && !options.named ? {} : { auth: authenticator(process.env, known) }),
+      ...(store ? { store } : {}),
       log,
       inspect,
     },
@@ -133,12 +139,13 @@ export async function setup(options: Options = {}) {
   known.set("provisioner", provisioner);
   const headers = { authorization: "Bearer provisioner" };
   const ready = await fetch(baseUrl + "/readyz");
-  if (!ready.ok) await app.close();
+  if (!ready.ok) await Promise.all([app.close(), issuer?.close()]);
   assert.equal(ready.status, 200, await ready.text());
   const startup = performance.now() - started;
-  const db = pool(cfg),
-    relayDb = pool(worker),
-    admin = pool(owner);
+  const db = uncounted(pool(cfg)),
+    relayDb = uncounted(pool(worker)),
+    admin = uncounted(pool(owner)),
+    root = uncounted(pool({ ...owner, db: { ...owner.db, ...superuser } }));
   const broker = new Broker(worker),
     monitor = new Broker(owner);
   // One request through the whole pipeline. Every failure must be one that the contract lists.
@@ -257,13 +264,25 @@ export async function setup(options: Options = {}) {
     await scoped(db, cfg, { tenant: org.tenant }, (tx) =>
       tx.query(
         `INSERT INTO control.role_grants
- (id,tenant_id,organization_id,principal_id,role,scope_type,scope_id,granted_by)
- VALUES ($1,$2,$3,$4,$5,'organization',$3,$4)`,
+ (id,tenant_id,organization_id,principal_id,role,scope_type,scope_id,granted_by,revision)
+ SELECT $1,$2,$3,$4,$5,'organization',$3,$4,coalesce(max(revision),0)+1 FROM control.role_grants
+ WHERE scope_type='organization' AND scope_id=$3 AND principal_id=$4`,
         [uuid(), org.tenant, org.uuid, who.id, role],
       ),
     );
     return who;
   }
+  // Does what the application cannot, as somebody with full access to the database could. Not even
+  // the owner of the tables gets past their policies; only the administrator of the server does.
+  const beyond = async (statement: string, values: unknown[] = []) => {
+    const { rowCount } = await root.query(statement, values);
+    assert.ok(rowCount, statement);
+  };
+  // The evidence store confirms the scope a case has now. Nothing in the application does this yet.
+  const confirm = (id: string) =>
+    beyond("UPDATE control.cases SET registered_revision=scope_revision WHERE id=$1", [
+      internal("case", id),
+    ]);
   // The audit chain of an organization, verified, and the events it announced, in order.
   const trail = (org: { tenant: string }) =>
     scoped(db, cfg, { tenant: org.tenant }, async (tx) => {
@@ -320,15 +339,22 @@ export async function setup(options: Options = {}) {
     ids.push(tenant);
     return tenant;
   };
+  // Everything this setup started or was given ends here, also when a statement is found wanting.
   async function close() {
-    await Promise.all([
-      db.end(),
-      relayDb.end(),
-      admin.end(),
-      broker.close(),
-      monitor.close(),
-      app.close(),
-    ]);
+    await app.close();
+    try {
+      await indexed([db, relayDb]);
+    } finally {
+      await Promise.all([
+        db.end(),
+        relayDb.end(),
+        admin.end(),
+        root.end(),
+        broker.close(),
+        monitor.close(),
+        issuer?.close(),
+      ]);
+    }
   }
   return {
     ids,
@@ -348,6 +374,9 @@ export async function setup(options: Options = {}) {
     organization,
     seeded,
     join,
+    beyond,
+    confirm,
+    store,
     trail,
     account,
     mails,

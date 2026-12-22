@@ -37,7 +37,7 @@
     },
     "outcome": {
       "type": "string",
-      "enum": ["completed", "refused", "failed"]
+      "enum": ["completed", "refused", "failed", "unknown"]
     },
     "record_count": {
       "type": "integer",

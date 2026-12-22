@@ -54,7 +54,7 @@
     "audit.read": {
       "allow": ["org_owner", "org_admin", "security_admin", "auditor"],
       "conditions": [],
-      "record": "denied"
+      "record": "always"
     },
     "case.create": {
       "allow": ["org_owner", "security_admin"],
@@ -69,12 +69,12 @@
     "case.member.read": {
       "allow": ["security_admin", "case_lead", "case_investigator", "case_viewer"],
       "conditions": [],
-      "record": "denied"
+      "record": "always"
     },
     "case.read": {
       "allow": ["security_admin", "case_lead", "case_investigator", "case_viewer"],
       "conditions": [],
-      "record": "denied"
+      "record": "always"
     },
     "case.scope.update": {
       "allow": ["security_admin", "case_lead"],
@@ -120,7 +120,7 @@
     "evidence.export.read": {
       "allow": ["security_admin", "case_lead", "case_investigator", "case_viewer"],
       "conditions": [],
-      "record": "denied"
+      "record": "always"
     },
     "evidence.export.request": {
       "allow": ["case_lead", "case_investigator"],

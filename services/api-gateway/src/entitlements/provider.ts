@@ -58,12 +58,13 @@ export async function used(tx: PoolClient, organization: string) {
     `SELECT (SELECT count(*)::int FROM control.projects WHERE organization_id=$1
   AND status='active') AS projects,
  (SELECT count(*)::int FROM control.service_identities WHERE organization_id=$1
-  AND status='active') AS service_identities`,
+  AND status='active') AS service_identities,
+ (SELECT count(*)::int FROM control.cases WHERE organization_id=$1 AND status='open') AS cases`,
     [organization],
   );
   return rows[0]!;
 }
-export const features = ["projects", "service_identities"] as const;
+export const features = ["projects", "service_identities", "cases"] as const;
 export type Feature = (typeof features)[number];
 // Whether the plan includes something, and one more of it. A plan without a number sets no limit;
 // the technical bounds of the API apply in any case. Call it under the lock on the organization.

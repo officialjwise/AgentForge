@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { PoolClient } from "pg";
+import type { Operation } from "../../src/api/operation";
+import { operations } from "../../src/app.module";
 import { sha256 } from "../../src/common/crypto";
 import { external, internal, uuid } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
@@ -21,10 +23,7 @@ const LOGIN = "/api/v1/auth/login",
 async function start(t: { after(fn: () => Promise<void>): void }) {
   const idp = await issuer(parties);
   const f = await setup({ issuer: idp });
-  t.after(async () => {
-    await f.close();
-    await idp.close();
-  });
+  t.after(() => f.close());
   const browser = () => new Browser(f, idp);
   // Reads and changes a person's own rows, for what only time or an operator does.
   const own = <T>(user: string, fn: (tx: PoolClient) => Promise<T>) =>
@@ -54,21 +53,8 @@ async function start(t: { after(fn: () => Promise<void>): void }) {
   return { idp, f, browser, own, trail, announced, form };
 }
 // Only the platform's own administration may switch an account off, and it does not exist yet.
-async function disable(f: Setup, user: string, status: "active" | "disabled") {
-  const tx = await f.admin.connect();
-  try {
-    await tx.query("BEGIN");
-    await tx.query("CREATE POLICY synthetic ON control.users TO af_owner USING (true)");
-    await tx.query("UPDATE control.users SET status=$2 WHERE id=$1", [
-      internal("usr", user),
-      status,
-    ]);
-    await tx.query("DROP POLICY synthetic ON control.users");
-    await tx.query("COMMIT");
-  } finally {
-    tx.release();
-  }
-}
+const disable = (f: Setup, user: string, status: "active" | "disabled") =>
+  f.beyond("UPDATE control.users SET status=$2 WHERE id=$1", [internal("usr", user), status]);
 const problem = (a: { status: number; code: string; json: { reason?: string } }) => [
   a.status,
   a.code,
@@ -675,6 +661,29 @@ test("staying signed in", async (t) => {
       undefined,
     ]);
     assert.equal(b.jar.size, 0);
+  });
+  await t.test("raw evidence and exports do not rely on a remembered answer", async () => {
+    const all: readonly Operation[] = operations;
+    assert.deepEqual(
+      all
+        .filter((op) => op.fresh)
+        .map((op) => op.id)
+        .sort(),
+      ["approveExport", "getRawEvidence", "rejectExport", "requestExport"],
+    );
+    const b = browser();
+    const { session } = await b.signIn(account());
+    const inCase = `/api/v1/orgs/${external("org")}/cases/${external("case")}/evidence`;
+    const raw = () => b.ask("GET", `${inCase}/${external("evd")}/raw`);
+    assert.equal((await b.ask("GET", inCase)).status, 404);
+    const { introspection } = idp.count;
+    for (let i = 0; i < 3; i++) assert.equal((await b.ask("GET", inCase)).status, 404);
+    assert.equal(idp.count.introspection, introspection);
+    for (let i = 0; i < 3; i++) assert.equal((await raw()).status, 404);
+    assert.equal(idp.count.introspection, introspection + 3);
+    session.over = true;
+    assert.equal((await b.ask("GET", inCase)).status, 404);
+    assert.deepEqual(problem(await raw()), [401, "auth.session_revoked", undefined]);
   });
   await t.test("a disabled account", async () => {
     const b = browser(),

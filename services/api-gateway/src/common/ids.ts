@@ -14,8 +14,10 @@ function format(s: string) {
 // Public identifier prefixes (conventions section 5).
 export type Prefix =
   | "acc"
+  | "apr"
   | "case"
   | "env"
+  | "evd"
   | "evt"
   | "exp"
   | "inv"

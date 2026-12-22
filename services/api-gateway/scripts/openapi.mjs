@@ -1,7 +1,7 @@
 // The OpenAPI document of a list of operations. The gateway serves the same list, so the document
 // cannot describe a route that does not exist or miss one that does.
 import { readFileSync } from "node:fs";
-import { codesOf, paging, unsafe } from "../dist/api/operation.js";
+import { codesOf, queryOf, unsafe } from "../dist/api/operation.js";
 import { nameOf } from "../dist/api/schema.js";
 import { reasons } from "../dist/common/errors/problem.js";
 import { limits } from "../dist/config/config.js";
@@ -90,7 +90,7 @@ export function document(operations, { title, description, components = {}, tags
         required: true,
         schema: wire(schema),
       })),
-      ...Object.entries({ ...op.query, ...(op.paged ? paging : {}) }).map(([name, schema]) => ({
+      ...Object.entries(queryOf(op)).map(([name, schema]) => ({
         in: "query",
         name,
         schema: wire(schema),
@@ -106,6 +106,7 @@ export function document(operations, { title, description, components = {}, tags
       summary: op.summary,
       ...(op.description ? { description: op.description } : {}),
       ...(op.action ? { "x-agentforge-action": op.action } : {}),
+      ...(op.provisional ? { "x-agentforge-provisional": true } : {}),
       security:
         op.access === "public" ? [] : op.serviceOnly ? [{ bearer: [] }] : [{ bearer: [] }, session],
       parameters,

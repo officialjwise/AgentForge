@@ -47,8 +47,10 @@ export class Accounts implements Observer {
   // The strictest rule among the person's organizations. The platform's own rule is the default.
   async lifetimes(tx: PoolClient) {
     const { rows } = await tx.query<{ key: string; value: unknown }>(
-      `SELECT DISTINCT ON (organization_id,key) key,value FROM control.setting_revisions
- WHERE key IN ($1,$2) ORDER BY organization_id,key,revision DESC`,
+      `SELECT DISTINCT ON (r.organization_id,r.key) r.key,r.value
+ FROM control.role_grants g JOIN control.setting_revisions r ON r.organization_id=g.organization_id
+ WHERE g.principal_id=control.actor() AND g.scope_type='organization' AND g.revoked_at IS NULL
+  AND r.key IN ($1,$2) ORDER BY r.organization_id,r.key,r.revision DESC`,
       [idle, absolute],
     );
     const least = (key: typeof idle | typeof absolute) =>

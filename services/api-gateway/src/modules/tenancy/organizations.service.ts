@@ -46,6 +46,9 @@ export function organizationView(
     policy_version: matrix.policy_version,
   };
 }
+// Cases open up to people with a role in one of them, whatever their role in the organization.
+const overall = (allowed: readonly string[], inCases: boolean) =>
+  inCases && !allowed.includes("case.read") ? [...allowed, "case.read"].sort() : allowed;
 const columns = "id,tenant_id,slug,name,status,revision,created_at,updated_at";
 export class Organizations {
   constructor(
@@ -117,11 +120,11 @@ export class Organizations {
       await s.audit("organization.updated", "organization", external("org", rows[0].id), {
         changed: Object.keys(call.body).sort(),
       });
-      return organizationView(rows[0], s.roles, s.permissions());
+      return this.view(s, rows[0]);
     });
   }
-  view(s: Scope) {
-    return organizationView(s.organization, s.roles, s.permissions());
+  private view(s: Scope, row: Row = s.organization) {
+    return organizationView(row, s.roles, overall(s.permissions(), s.inCases));
   }
   mine(call: Call<typeof listMyOrganizations>) {
     return this.access.own(call, (s) =>
@@ -130,9 +133,18 @@ export class Organizations {
         call,
         async (after, limit) =>
           (
-            await s.tx.query<Row & { tenant_status: string; role: OrganizationRole; since: Date }>(
+            await s.tx.query<
+              Row & {
+                tenant_status: string;
+                role: OrganizationRole;
+                since: Date;
+                in_cases: boolean;
+              }
+            >(
               `SELECT o.id,o.tenant_id,o.slug,o.name,o.status,o.revision,o.created_at,o.updated_at,
- t.status AS tenant_status,g.role,g.since
+ t.status AS tenant_status,g.role,g.since,EXISTS (SELECT 1 FROM control.role_grants c
+  WHERE c.principal_id=$1 AND c.organization_id=o.id AND c.scope_type='case'
+   AND c.revoked_at IS NULL AND (c.valid_until IS NULL OR c.valid_until>now())) AS in_cases
  FROM control.role_grants g JOIN control.organizations o ON o.id=g.organization_id
  JOIN control.tenants t ON t.id=o.tenant_id
  WHERE g.principal_id=$1 AND g.scope_type='organization' AND g.revoked_at IS NULL
@@ -143,7 +155,7 @@ export class Organizations {
           ).rows,
         (r) => r.id,
         (r) => ({
-          ...organizationView(r, [r.role], permissions(matrix, [r.role])),
+          ...organizationView(r, [r.role], overall(permissions(matrix, [r.role]), r.in_cases)),
           role: r.role,
           joined_at: r.since.toISOString(),
         }),

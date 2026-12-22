@@ -140,7 +140,7 @@ export const variables = {
   PG_BOOTSTRAP_PASSWORD: secret(
     "Database",
     ["compose"],
-    "Superuser password of the local container. Only the container start-up uses it.",
+    "Superuser password of the local container. The container start-up and the integration tests use it, the gateway never does.",
   ),
   PG_OWNER_PASSWORD: secret(
     "Database",

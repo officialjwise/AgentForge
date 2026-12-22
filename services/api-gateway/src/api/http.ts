@@ -26,7 +26,7 @@ import type { Limiter } from "../common/limiter";
 import type { Config } from "../config/config";
 import {
   nestPath,
-  paging,
+  queryOf,
   unsafe,
   type BodyOf,
   type Operation,
@@ -105,7 +105,7 @@ function shape(op: Operation) {
   if (!s) {
     s = {
       params: closedObject(op.params ?? {}),
-      query: closedObject({ ...op.query, ...(op.paged ? paging : {}) }),
+      query: closedObject(queryOf(op)),
     };
     shapes.set(op, s);
   }
@@ -209,7 +209,7 @@ export class Pipeline implements CanActivate {
       // must not stop a visitor, so a refused credential counts as none.
       if (op.optionalUser) principal = await this.visitor(req);
     } else {
-      principal = await this.rules.auth.authenticate(req);
+      principal = await this.rules.auth.authenticate(req, op.fresh);
       if (!principal) throw new Problem("auth.unauthenticated");
       if (op.access === "user" && principal.type !== "user") throw new Problem("auth.forbidden");
       const wait = this.rules.callers.hit(principal.id);

@@ -9,7 +9,7 @@ import { Access } from "./authz/access";
 import type { Authenticator } from "./common/auth";
 import { context, requests } from "./common/correlation/context";
 import { Vault } from "./common/crypto";
-import { Filter, Problem, sendProblem } from "./common/errors/problem";
+import { Filter, Problem, sendProblem, trace } from "./common/errors/problem";
 import { Limiter } from "./common/limiter";
 import { logger } from "./common/logging";
 import type { Config, Identity } from "./config/config";
@@ -30,6 +30,15 @@ import { auditOperations } from "./modules/audit/operations";
 import { EntitlementsController } from "./modules/entitlements/entitlements.controller";
 import { Entitlements } from "./modules/entitlements/entitlements.service";
 import { entitlementOperations } from "./modules/entitlements/operations";
+import { Accesses } from "./modules/evidence/accesses";
+import { CasesController } from "./modules/evidence/cases.controller";
+import { Cases } from "./modules/evidence/cases.service";
+import { EvidenceController } from "./modules/evidence/evidence.controller";
+import { Evidence } from "./modules/evidence/evidence.service";
+import { ExportsController } from "./modules/evidence/exports.controller";
+import { Exports } from "./modules/evidence/exports.service";
+import { evidenceOperations } from "./modules/evidence/operations";
+import { unavailable, type ForensicStore } from "./modules/evidence/store";
 import { Accounts } from "./modules/identity/accounts";
 import { MeController } from "./modules/identity/me.controller";
 import { Me } from "./modules/identity/me.service";
@@ -65,6 +74,7 @@ export const operations = check([
   ...settingOperations,
   ...entitlementOperations,
   ...auditOperations,
+  ...evidenceOperations,
 ]);
 @Module({})
 class AppModule {}
@@ -76,9 +86,12 @@ export interface Options {
   readonly inspect?: Inspect;
   // Tests let time pass for tokens, keys and remembered answers without waiting.
   readonly now?: () => number;
+  // Tests bring synthetic evidence. No evidence store is connected yet, so the start-up code brings
+  // none and every request for evidence says that it is unavailable.
+  readonly store?: ForensicStore;
 }
 export async function createApp(cfg: Config, id: Identity, options: Options = {}) {
-  const { log = logger(), now = Date.now } = options;
+  const { log = logger(), now = Date.now, store = unavailable } = options;
   const db = pool(cfg),
     broker = new Broker(cfg);
   const vault = new Vault(id.secrets);
@@ -106,6 +119,7 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
   );
   const access = new Access(db, cfg, log, now);
   const entitlements = new ManualDevProvider();
+  const accesses = new Accesses(access, store, log);
   const adapter = new FastifyAdapter({
     bodyLimit: cfg.body,
     requestTimeout: cfg.shutdown,
@@ -141,7 +155,13 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
     });
     next();
   });
+  const minutely = setInterval(() => {
+    accesses.closeInterrupted().catch((e: unknown) => {
+      log.error({ event: "evidence.interrupted_failed", ...trace(e) });
+    });
+  }, 60000).unref();
   server.addHook("onClose", async () => {
+    clearInterval(minutely);
     await Promise.all([db.end(), broker.close()]);
   });
   const routes = new Set<string>();
@@ -169,6 +189,9 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
         SettingsController,
         EntitlementsController,
         AuditController,
+        CasesController,
+        EvidenceController,
+        ExportsController,
       ],
       providers: [
         provide(Readiness, checks),
@@ -193,6 +216,10 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
         provide(Settings, new Settings(access)),
         provide(Entitlements, new Entitlements(access, entitlements)),
         provide(Audit, new Audit(access, log)),
+        provide(Accesses, accesses),
+        provide(Cases, new Cases(access, entitlements)),
+        provide(Evidence, new Evidence(access, accesses)),
+        provide(Exports, new Exports(access)),
       ],
     },
     adapter,

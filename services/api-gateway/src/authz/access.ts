@@ -49,8 +49,11 @@ export interface Project {
 }
 export interface Case {
   readonly id: string;
-  readonly status: string;
+  readonly status: "open" | "closed";
   readonly revision: number;
+  readonly scope_revision: number;
+  // The newest scope that the evidence store has confirmed.
+  readonly registered_revision: number | null;
 }
 interface GrantRow {
   readonly tenant_id: string;
@@ -83,6 +86,17 @@ const refusals: Readonly<Record<Exclude<Reason, "allowed">, () => Problem>> = {
   self_change: () => new Problem("policy.self_elevation"),
   mfa_required: () => new Problem("auth.step_up_required"),
 };
+// What a request was about, for an entry that nothing more specific describes: the case or project
+// it named, or else the operation itself. An ID that belongs to nothing here is not repeated: the
+// trail of an organization names only its own things.
+function addressed(s: Scope) {
+  const found: Partial<Pick<Scope, "case" | "project">> = s,
+    { id: operation } = s.call.op,
+    details = { operation };
+  if (found.case) return { type: "case", id: external("case", found.case.id), details };
+  if (found.project) return { type: "project", id: external("prj", found.project.id), details };
+  return { type: "operation", id: operation, details: {} };
+}
 // A key belongs to one caller, one operation and one organization.
 export const replayScope = (tenant: string, call: Pick<Call, "principal" | "op">) =>
   JSON.stringify([tenant, call.principal.type, call.principal.id, call.op.id]);
@@ -95,13 +109,16 @@ export class Scope {
   decision!: Decision;
   readonly decisionId = external("pdc");
   roles: readonly string[] = [];
+  // Whether the caller has a role in any case here. Their roles in this request need not include it.
+  inCases = false;
   // What a service identity was allowed to do. Undefined for people.
   actions: readonly string[] | undefined;
   project!: Project;
   case!: Case;
   written = 0;
   constructor(
-    readonly tx: PoolClient,
+    // Another transaction may finish what this one begins.
+    public tx: PoolClient,
     readonly call: Call,
     readonly organization: Organization,
     // What this request needs permission for.
@@ -112,6 +129,10 @@ export class Scope {
   }
   get actor() {
     return this.call.principal.id;
+  }
+  // The entry of this request is written with its outcome, in a later transaction.
+  later() {
+    this.written++;
   }
   setting<K extends Key>(key: K) {
     return effective(key, this.organization.settings?.[key]);
@@ -250,8 +271,10 @@ export class Access {
       const reply = await this.repeatable(tx, request, s.tenant, async () => {
         const result = await fn(s);
         // An operation that must leave a trace leaves one even if its handler forgot.
-        if (matrix.actions[action]!.record === "always" && !s.written)
-          await s.audit(action, "operation", request.op.id);
+        if (matrix.actions[action]!.record === "always" && !s.written) {
+          const { type, id, details } = addressed(s);
+          await s.audit(action, type, id, details);
+        }
         return result;
       });
       return { reply };
@@ -263,6 +286,15 @@ export class Access {
     if ("problem" in result) throw result.problem;
     await this.finish(after, result.reply);
     return result.reply;
+  }
+  // Ends, in a transaction of its own, what an allowed request began in its first one. It writes
+  // under the decision that was made then.
+  complete<T>(s: Scope, fn: () => Promise<T>) {
+    const visible = { tenant: s.tenant, actor: s.actor };
+    return scoped(this.db, this.cfg, visible, (tx) => {
+      s.tx = tx;
+      return fn();
+    });
   }
   private id(call: { readonly principal: unknown }) {
     return (call.principal as { id: string }).id;
@@ -365,8 +397,12 @@ export class Access {
     );
     const s = new Scope(tx, call, rows[0]!, action);
     s.actions = actions;
+    const now = this.now();
+    s.inCases = grants.some(
+      (g) => g.scope_type === "case" && (!g.valid_until || now < g.valid_until.getTime()),
+    );
     const facts: Facts = {
-      now: this.now() / 1000,
+      now: now / 1000,
       principal: { type: principal.type, id: principal.id },
       tenant_active: rows[0]!.status === "active" && rows[0]!.tenant_status === "active",
       grants: grants.filter((g) => g.scope_type === "organization").map(plain),
@@ -406,14 +442,19 @@ export class Access {
     } else if (params.case_id !== undefined) {
       container = "case.read";
       const { rows } = await s.tx.query<Case>(
-        "SELECT id,status,revision FROM control.cases WHERE id=$1 AND organization_id=$2",
+        `SELECT id,status,revision,scope_revision,registered_revision FROM control.cases
+ WHERE id=$1 AND organization_id=$2`,
         [internal("case", params.case_id), s.organization.id],
       );
       if (rows[0]) {
         s.case = rows[0];
         facts = { ...facts, grants: [...facts.grants, ...within("case", rows[0].id)] };
       } else missing = true;
-    }
+    } else if (s.call.op.anyCase)
+      facts = {
+        ...facts,
+        grants: [...facts.grants, ...grants.filter((g) => g.scope_type === "case").map(plain)],
+      };
     s.roles = facts.grants
       .filter((g) => g.valid_from <= facts.now && (!g.valid_until || facts.now < g.valid_until))
       .map((g) => g.role);
@@ -425,10 +466,10 @@ export class Access {
     s.decision = authorize(matrix, s.action, { ...facts, missing });
     const { reason_code } = s.decision;
     if (reason_code === "allowed") return missing ? new Problem("resource.not_found") : undefined;
-    await s.write("access.denied", "denied", "operation", s.call.op.id, {
+    const about = addressed(s);
+    await s.write("access.denied", "denied", about.type, about.id, {
       action: s.action,
-      ...(params.project_id ? { project_id: params.project_id } : {}),
-      ...(params.case_id ? { case_id: params.case_id } : {}),
+      ...about.details,
     });
     // A project or case the caller may not even see is reported as missing.
     if (container && !(reason_code === "mfa_required" || reason_code === "tenant_suspended"))

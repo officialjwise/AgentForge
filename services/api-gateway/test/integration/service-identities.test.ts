@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import type { PoolClient } from "pg";
-import { internal, uuid } from "../../src/common/ids";
+import { external, internal, uuid } from "../../src/common/ids";
 import { limits } from "../../src/config/config";
 import { scoped } from "../../src/db/transaction";
 import { thumbprint } from "../../src/identity/provider";
@@ -17,10 +17,7 @@ const said = (a: { status: number; code: string }) => [a.status, a.code];
 test("service identities", async (t) => {
   const idp = await issuer(parties);
   const f = await setup({ issuer: idp });
-  t.after(async () => {
-    await f.close();
-    await idp.close();
-  });
+  t.after(() => f.close());
   // Someone in a browser, just signed in with a second factor.
   async function person() {
     const b = new Browser(f, idp);
@@ -162,6 +159,16 @@ test("service identities", async (t) => {
     const program = as((await token(made.json.client_id, mine.privateKey))!);
     assert.equal((await program("GET", org.url)).status, 200);
     assert.equal(await token(made.json.client_id, foreign.privateKey), undefined);
+    // It belongs to one tenant, whoever else its organization's people belong to.
+    const elsewhere = await organization(owner);
+    const { data } = (await program("GET", "/api/v1/tenants")).json;
+    assert.deepEqual(
+      data.map((x: { id: string }) => internal("tnt", x.id)),
+      [org.tenant],
+    );
+    const at = (tenant: string) => "/api/v1/tenants/" + external("tnt", tenant);
+    assert.equal((await program("GET", at(org.tenant))).status, 200);
+    assert.deepEqual(said(await program("GET", at(elsewhere.tenant))), [404, "resource.not_found"]);
     // A private key does not belong here, and a point must lie on the curve.
     const full = mine.privateKey.export({ format: "jwk" });
     const off = { ...mine.jwk, y: foreign.jwk.y };

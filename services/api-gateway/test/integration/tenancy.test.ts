@@ -103,6 +103,17 @@ test("organizations", async (t) => {
     assert.equal(new Set(answers.flatMap((a) => (a.json.id ? [a.json.id] : []))).size, 1);
     assert.equal((await ama.as("GET", "/api/v1/me/organizations")).json.data.length, 1);
   });
+  // The audit trail, the plan and the usage are the tenant's, so a neighbour would see them.
+  await t.test("an organization has its tenant to itself", async () => {
+    const org = await f.organization(await f.person());
+    await assert.rejects(
+      f.beyond(
+        "INSERT INTO control.organizations (id,tenant_id,slug,name) VALUES ($1,$2,$3,'Neighbour')",
+        [uuid(), internal("tnt", org.tenant_id), "org-" + randomUUID()],
+      ),
+      { code: "23505", constraint: "one_organization_per_tenant" },
+    );
+  });
   await t.test("a person owns at most 20", async () => {
     const ama = await f.person();
     for (let i = 0; i < 20; i++) await f.organization(ama);

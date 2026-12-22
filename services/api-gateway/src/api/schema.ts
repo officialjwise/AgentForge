@@ -119,14 +119,9 @@ export function named<S extends Schema>(name: string, schema: S): S {
   return schema;
 }
 export const nameOf = (schema: object) => names.get(schema);
+export const pageInfo = record({ next_cursor: nullable({ type: "string" }), has_more: flag });
 export const page = <const S extends Schema>(name: string, item: S) =>
-  named(
-    name,
-    record({
-      data: list(item),
-      page: record({ next_cursor: nullable({ type: "string" }), has_more: flag }),
-    }),
-  );
+  named(name, record({ data: list(item), page: pageInfo }));
 // The same schema with every object closed. Tests use it to prove that responses contain
 // exactly the documented members.
 export function closed(schema: unknown): unknown {
