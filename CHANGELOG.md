@@ -87,7 +87,8 @@ Added
   checks that no preview text reaches the integrated build.
 - `apps/web/docs/3d4-route-action-ledger.md`: what each screen will need from the server in 3D-4.
 
-Verification at the merge of `main` into the branch (`3f79bb8`; local macOS, Chromium only):
+Verification at `51f9dc8` (the merge of `main` in `3f79bb8`, then the Prettier formatting of the
+3D files and the build-folder ignore entry; local macOS, Chromium only):
 
 - apps/web: lint, typecheck, 181 unit tests, the preview and integrated builds, 374 Playwright
   tests on the desktop and mobile projects with one worker (370 passed, 4 skipped as not applying
@@ -95,6 +96,7 @@ Verification at the merge of `main` into the branch (`3f79bb8`; local macOS, Chr
 - packages/ui: typecheck and 81 unit tests, exit 0. apps/website: lint, typecheck, 45 unit tests
   and its build, exit 0; its 273 Playwright tests last ran on the branch before the merge, which
   changed no file under `apps/` or `packages/ui`.
+- `pnpm format:check` with the apps/web build folders present, exit 0.
 - A manual keyboard walk of the shell, the command palette, the Settings dialog and sign-in, a
   200% zoom check and a reduced-motion check.
 - Hosted CI runs lint, typecheck and unit tests for apps/web and packages/ui through `pnpm -r`. It
@@ -114,6 +116,9 @@ Known limitations
   the fixture label's default text; client bundles contain none.
 - The command palette lets Tab pass once to the browser at the end of its cycle, while the
   Settings dialog wraps.
+- After the command palette has been used, closing Settings with Escape sometimes returns focus to
+  the task composer instead of the account menu (1 of 4 keyboard walks at `51f9dc8`). The automated
+  focus-return tests pass; the fix is a follow-up.
 - The accessibility walk is keyboard in Chromium plus visual inspection. No screen reader,
   forced colours, Firefox, WebKit, touch or speech input was tested.
 
