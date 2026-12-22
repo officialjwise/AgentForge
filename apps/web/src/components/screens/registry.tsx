@@ -93,7 +93,7 @@ export function OrgScreen({ screen, entryId, params }: { screen: ScreenKey; entr
           <h1 className="page-title">{title}</h1>
         </header>
         <Alert tone="danger" title={`${title} could not be loaded`}>
-          The preview is simulating a failed request (error code <span className="af-mono">UPSTREAM_UNAVAILABLE</span>, correlation ID <span className="af-mono">corr_sample_0001</span>). Nothing on this page is shown from an earlier, possibly stale, response.{" "}
+          The preview is simulating a failed request (error code <span className="af-mono">service.unavailable</span>, correlation ID <span className="af-mono">corr_sample_0001</span>). Nothing on this page is shown from an earlier, possibly stale, response.{" "}
           <Link href={pathname}>Try again</Link>
         </Alert>
       </div>
