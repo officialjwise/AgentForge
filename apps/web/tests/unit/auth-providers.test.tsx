@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { AuthScreen } from "@/components/screens/auth";
-import { parseProviderDiscovery, signInOptions } from "@/lib/auth-providers";
+import { offersSignUp, parseProviderDiscovery, signInOptions, signUpOptions } from "@/lib/auth-providers";
 import { PreviewProvider } from "@/preview/store";
 
 describe("parseProviderDiscovery", () => {
@@ -34,6 +34,28 @@ describe("parseProviderDiscovery", () => {
 
   it("treats anything else as discovery unavailable", () => {
     for (const body of [null, undefined, "", 42, [], {}, { methods: "google" }]) expect(parseProviderDiscovery(body).status, String(body)).toBe("unavailable");
+  });
+});
+
+describe("self_registration", () => {
+  const body = (extra: object) => ({ methods: [{ id: "password", available: true }], ...extra });
+  it("is open only on an explicit true", () => {
+    expect(parseProviderDiscovery(body({ self_registration: true }))).toMatchObject({ status: "ok", selfRegistration: true });
+    for (const v of [false, "true", 1, null, undefined]) expect(parseProviderDiscovery(body({ self_registration: v })), String(v)).toMatchObject({ selfRegistration: false });
+    expect(parseProviderDiscovery(body({}))).toMatchObject({ selfRegistration: false });
+  });
+  it("closed: sign-up offers no method and sign-in drops its link; open: sign-up offers the sign-in methods", () => {
+    const closed = parseProviderDiscovery(body({ self_registration: false }));
+    const open = parseProviderDiscovery(body({ self_registration: true }));
+    expect(signUpOptions(closed)).toEqual({ social: [], password: false, sso: false, divider: false, none: "registration-closed" });
+    expect(signInOptions(closed)).toMatchObject({ password: true, none: null });
+    expect(signUpOptions(open)).toEqual(signInOptions(open));
+    expect(offersSignUp(closed)).toBe(false);
+    expect(offersSignUp(open)).toBe(true);
+  });
+  it("a failed discovery is reported as such on sign-up, not as registration closed", () => {
+    expect(signUpOptions({ status: "unavailable" }).none).toBe("discovery-unavailable");
+    expect(offersSignUp({ status: "unavailable" })).toBe(true);
   });
 });
 
@@ -112,5 +134,45 @@ describe("the sign-in screen follows discovery", () => {
       root = null;
       container = null;
     }
+  });
+});
+
+async function screenWith(step: "sign-in" | "sign-up", providers: string | null): Promise<{ buttons: string[]; text: string; links: string[] }> {
+  search = new URLSearchParams(providers ? { providers } : {});
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<PreviewProvider><AuthScreen step={step} /></PreviewProvider>));
+  const buttons = [...container.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "").filter((t) => /^(Continue|Sign up) with|^Try again/.test(t));
+  const links = [...container.querySelectorAll("a")].map((a) => a.textContent?.trim() ?? "");
+  return { buttons, text: container.textContent ?? "", links };
+}
+
+describe("registration follows self_registration", () => {
+  it("open (default): sign-up offers the same methods as sign-in, and sign-in links to it", async () => {
+    expect((await screenWith("sign-up", null)).buttons).toEqual(["Sign up with GitHub", "Sign up with Google", "Sign up with email", "Sign up with company SSO"]);
+    act(() => root!.unmount());
+    container!.remove();
+    expect((await screenWith("sign-in", null)).links).toContain("Create an account");
+  });
+  it("closed: sign-up offers no method and says so; sign-in keeps its methods and drops the link", async () => {
+    const up = await screenWith("sign-up", "closed");
+    expect(up.buttons).toEqual([]);
+    expect(up.text).toContain("Registration isn’t open");
+    act(() => root!.unmount());
+    container!.remove();
+    const inn = await screenWith("sign-in", "closed");
+    expect(inn.buttons).toEqual(["Continue with GitHub", "Continue with Google", "Continue with email"]);
+    expect(inn.links).not.toContain("Create an account");
+  });
+  it("the email note on sign-up gives the provider's order: address, verification link, then password", async () => {
+    const { text } = await screenWith("sign-up", "email");
+    const i = text.indexOf("name and address");
+    const j = text.indexOf("verification link it sends");
+    const k = text.indexOf("only then set a password");
+    expect(i).toBeGreaterThan(-1);
+    expect(j).toBeGreaterThan(i);
+    expect(k).toBeGreaterThan(j);
+    expect(container!.querySelector('input[type="password"]')).toBeNull();
   });
 });

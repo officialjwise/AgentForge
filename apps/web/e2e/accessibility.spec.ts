@@ -76,7 +76,7 @@ test.describe("axe: signed-out screens", () => {
 
 test("axe: states, denial, menus, dialogs and form errors", async ({ page }) => {
   test.setTimeout(120_000);
-  for (const path of [`/${ORG}?state=empty`, `/${ORG}/projects?state=loading`, `/${ORG}/tasks?state=error`, `/${ORG}/projects?state=stress`, `/${ORG}?as=member&settings=usage`, `/${ORG}?as=admin&settings=billing/plan-change`, "/auth/sign-in?providers=email", "/auth/sign-in?providers=google", "/auth/sign-in?providers=unavailable", "/auth/invitation/withdrawn-sample"]) {
+  for (const path of [`/${ORG}?state=empty`, `/${ORG}/projects?state=loading`, `/${ORG}/tasks?state=error`, `/${ORG}/projects?state=stress`, `/${ORG}?as=member&settings=usage`, `/${ORG}?as=admin&settings=billing/plan-change`, "/auth/sign-in?providers=email", "/auth/sign-in?providers=google", "/auth/sign-in?providers=unavailable", "/auth/sign-up?providers=closed", "/auth/invitation/withdrawn-sample"]) {
     await page.goto(path);
     await page.locator("#main").waitFor();
     await scan(page, path);
