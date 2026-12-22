@@ -156,7 +156,10 @@ export function MenuButton({
                 aria-current={item.current ? "true" : undefined}
                 tabIndex={-1}
                 onClick={() => {
-                  close(false);
+                  // Focus goes back to the menu button first (the menu button pattern), so an action
+                  // that opens a dialog records the button as the place to return to. Leaving focus on
+                  // the item lost it to the page when the menu unmounted.
+                  close(true);
                   item.onSelect();
                 }}
               >
