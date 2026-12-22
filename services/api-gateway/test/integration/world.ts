@@ -248,6 +248,7 @@ export function send(
   as: Asker,
   ids: Readonly<Record<string, string>>,
   body: unknown = bodyOf(op),
+  revision = 1,
 ): Promise<Answer> {
   const url = op.path.replace(/\{(\w+)\}/g, (_, name: string) => {
     const value = ids[name];
@@ -256,6 +257,6 @@ export function send(
   });
   return as(op.method, url, {
     ...(body === undefined ? {} : { body }),
-    ...(op.revision ? { revision: 1 } : {}),
+    ...(op.revision ? { revision } : {}),
   });
 }

@@ -58,13 +58,15 @@ test("delivering email", async (t) => {
     );
     return rows[0]!;
   };
-  // Other suites leave messages in the queue. These go first, in the order they were written.
+  // Other suites leave messages in the queue. These go first, in the order they were written, also
+  // before what an interrupted run has put in front.
   const due = async (...messages: string[]) => {
+    const front = -Date.now() / 1000;
     for (const [i, message] of messages.entries())
-      await f.relayDb.query("UPDATE control.mail_messages SET available_at=$2 WHERE id=$1", [
-        message,
-        new Date(i),
-      ]);
+      await f.relayDb.query(
+        "UPDATE control.mail_messages SET available_at=to_timestamp($2) WHERE id=$1",
+        [message, front + i / 1e5],
+      );
   };
   async function queued(who: Person, extra: { template?: string; expires?: Date } = {}) {
     const message = await scoped(f.db, cfg, { actor: who.id }, (tx) =>
@@ -124,6 +126,26 @@ test("delivering email", async (t) => {
       await mailer.notify(tx, who.id, notice);
     });
     assert.equal((await f.mails(who.email)).length, 1);
+  });
+  await t.test("only a confirmed address of an active account gets a notice", async () => {
+    const notify = (who: Person) =>
+      scoped(f.db, cfg, { actor: who.id }, (tx) =>
+        mailer.notify(tx, who.id, {
+          template: "account.session_ended",
+          event: randomUUID(),
+          values,
+        }),
+      );
+    for (const state of ["email_verified=true", "email_verified=false", "status='disabled'"]) {
+      const who = await f.person();
+      await f.beyond("UPDATE control.users SET " + state + " WHERE id=$1", [who.id]);
+      await notify(who);
+      assert.equal(
+        (await f.mails(who.email)).length,
+        state === "email_verified=true" ? 1 : 0,
+        state,
+      );
+    }
   });
   await t.test("nobody gets more than twenty notices of one kind in an hour", async () => {
     const who = await f.person();

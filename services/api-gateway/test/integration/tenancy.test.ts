@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { matrix, permissions } from "../../src/authz/engine";
 import { external, internal, uuid } from "../../src/common/ids";
+import { scoped } from "../../src/db/transaction";
 import { now } from "../fixtures";
-import { id, meanwhile, setup, type Person, type Setup } from "./setup";
+import { cfg, id, meanwhile, setup, type Person, type Setup } from "./setup";
 const missing = (prefix: "usr" | "team" | "prj" | "env") => external(prefix);
 // One organization with someone in every role.
 async function staffed(f: Setup) {
@@ -234,6 +235,12 @@ test("people", async (t) => {
       seen,
       all.json.data.map((m: { user_id: string }) => m.user_id),
     );
+    // And to its address: the same person cannot take it to another organization.
+    const { next_cursor } = (await owner.as("GET", url + "?limit=4")).json.page;
+    const elsewhere = (await f.organization(owner)).url + "/members?limit=4";
+    assert.equal((await owner.as("GET", elsewhere)).status, 200);
+    const moved = await owner.as("GET", elsewhere + "&cursor=" + next_cursor);
+    assert.deepEqual([moved.status, moved.json.errors[0].pointer], [422, "/cursor"]);
   });
   await t.test("who may change whose role", async () => {
     const { org, owner, admin, security, member, auditor } = await staffed(f);
@@ -646,5 +653,37 @@ test("projects and environments", async (t) => {
     );
     assert.equal((await member.as("DELETE", at)).status, 204);
     assert.equal((await member.as("DELETE", at)).status, 404);
+  });
+  await t.test("whatever the plan says, there is an end", async () => {
+    const large = await f.seeded(owner);
+    const project = { name: "First", slug: "first" };
+    const { json: first } = await owner.as("POST", large.url + "/projects", { body: project });
+    await scoped(f.db, cfg, { tenant: large.tenant }, async (tx) => {
+      await tx.query(
+        `INSERT INTO control.projects (id,tenant_id,organization_id,slug,name,created_by)
+ SELECT gen_random_uuid(),$1,$2,'p-'||n,'One of many',$3 FROM generate_series(1,998) n`,
+        [large.tenant, large.uuid, owner.id],
+      );
+      await tx.query(
+        `INSERT INTO control.project_environments (id,tenant_id,project_id,name,class)
+ SELECT gen_random_uuid(),$1,$2,'e-'||n,'test' FROM generate_series(1,49) n`,
+        [large.tenant, internal("prj", first.id)],
+      );
+      await tx.query(
+        `INSERT INTO control.teams (id,tenant_id,organization_id,name)
+ SELECT gen_random_uuid(),$1,$2,'Team '||n FROM generate_series(1,199) n`,
+        [large.tenant, large.uuid],
+      );
+    });
+    for (const [path, body] of [
+      ["/projects", { name: "The last", slug: "last" }],
+      ["/projects/" + first.id + "/environments", { name: "last", class: "test" }],
+      ["/teams", { name: "The last" }],
+    ] as const) {
+      const add = () => owner.as("POST", large.url + path, { body });
+      assert.equal((await add()).status, 201, path);
+      const over = await add();
+      assert.deepEqual([over.status, over.code], [429, "quota.exceeded"], path);
+    }
   });
 });

@@ -368,6 +368,26 @@ test("invitations", async (t) => {
       by: "Ama Mensah",
     });
   });
+  await t.test("a smaller role keeps the invitations that it allows as well", async () => {
+    const admin = await fresh();
+    await f.join(org, admin, "org_owner");
+    const send = async (role: string) => {
+      const made = await invite(admin.as, org, (await fresh()).email, role);
+      assert.equal(made.status, 201, JSON.stringify(made.json));
+      return made.json.id as string;
+    };
+    const large = await send("security_admin"),
+      small = await send("member");
+    const changed = await owner.as("PATCH", org.url + "/members/" + admin.wire, {
+      body: { role: "org_admin" },
+      revision: 1,
+    });
+    assert.equal(changed.status, 200);
+    assert.equal((await f.trail(org)).at(-1).details.invitations_withdrawn, 1);
+    const { json } = await owner.as("GET", org.url + "/invitations?limit=100");
+    const status = (id: string) => json.data.find((i: { id: string }) => i.id === id).status;
+    assert.deepEqual([status(large), status(small)], ["revoked", "pending"]);
+  });
   await t.test("coming back starts a new membership with a higher revision", async () => {
     const guest = await fresh();
     const enter = async () => {

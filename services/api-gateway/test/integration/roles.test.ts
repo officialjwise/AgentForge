@@ -9,7 +9,7 @@ import { authority, consequential, privileged } from "../authority";
 import { issuer } from "../issuer";
 import { parties, setup, type Person } from "./setup";
 import { syntheticStore } from "./synthetic-evidence";
-import { assigned, send, wanted, world, type World } from "./world";
+import { assigned, bodyOf, send, wanted, world, type World } from "./world";
 const inside = (operations as readonly Operation[]).filter((op) => op.action);
 const inCases = inside.filter((op) => op.path.includes("/cases"));
 const isCaseRole = (role: string) => (roleNames.case as readonly string[]).includes(role);
@@ -34,6 +34,17 @@ test("roles over HTTP", async (t) => {
     // Only one's own request can be taken back.
     const ids = op.id === "cancelExport" ? { ...w.ids, export_id: await wanted(f, w, who) } : w.ids;
     return send(op, as, ids);
+  }
+  // A second case or project of the same organization.
+  async function another(w: World, place: "case" | "project") {
+    const made = await w.owner.as("POST", `${w.url}/${place}s`, {
+      body:
+        place === "case"
+          ? { title: "Other", scope: { purpose: "exercise", source_ids: ["other"] } }
+          : { name: "Other", slug: "other", visibility: "private" },
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    return { ...w.ids, [place + "_id"]: made.json.id as string };
   }
   await t.test("every operation lets in exactly the roles that may do it", async () => {
     for (const op of inside)
@@ -80,11 +91,7 @@ test("roles over HTTP", async (t) => {
     for (const op of inCases.filter((o) => o.path.includes("{case_id}"))) {
       const w = await world(f),
         who = await enter(w, "case_lead");
-      const other = await w.owner.as("POST", w.url + "/cases", {
-        body: { title: "Other", scope: { purpose: "exercise", source_ids: ["other"] } },
-      });
-      assert.equal(other.status, 201, JSON.stringify(other.json));
-      const a = await send(op, who.as, { ...w.ids, case_id: other.json.id });
+      const a = await send(op, who.as, await another(w, "case"));
       assert.deepEqual([a.status, a.code], [404, "resource.not_found"], op.id);
       cases++;
     }
@@ -94,13 +101,37 @@ test("roles over HTTP", async (t) => {
       const w = await world(f),
         who = await enter(w, "member");
       await assigned(f, w, who, "project_admin");
-      const other = await w.owner.as("POST", w.url + "/projects", {
-        body: { name: "Other", slug: "other", visibility: "private" },
-      });
-      assert.equal(other.status, 201, JSON.stringify(other.json));
-      const a = await send(op, who.as, { ...w.ids, project_id: other.json.id });
+      const a = await send(op, who.as, await another(w, "project"));
       assert.deepEqual([a.status, a.code], [404, "resource.not_found"], op.id);
       cases++;
+    }
+  });
+  // People and evidence are not in one place only: a person can work in several, and the store
+  // knows which evidence a case may see.
+  await t.test("anything else is found in its own case or project and in no other", async () => {
+    const address = /\{(case|project)_id\}.*\{(?!user_id|evidence_id)\w+\}/;
+    for (const op of inside) {
+      const place = address.exec(op.path)?.[1] as "case" | "project" | undefined;
+      if (!place) continue;
+      const w = await world(f),
+        ids = await another(w, place);
+      // Somebody with every right in both. Only one's own request can be taken back.
+      const who = op.id === "cancelExport" ? w.member : w.owner;
+      if (place === "case") await assigned(f, { ...w, ids }, who, "case_lead");
+      const a = await send(op, who.as, ids);
+      assert.deepEqual([a.status, a.code], [404, "resource.not_found"], op.id);
+      // Nothing happened to it, so the right address still works.
+      assert.equal((await send(op, who.as, w.ids)).status, op.status, op.id);
+      cases += 2;
+    }
+  });
+  await t.test("a change made for another version is refused", async () => {
+    for (const op of inside.filter((o) => o.revision)) {
+      const w = await world(f);
+      const a = await send(op, w.owner.as, w.ids, bodyOf(op), 2);
+      assert.deepEqual([a.status, a.code], [412, "precondition.failed"], op.id);
+      assert.equal((await send(op, w.owner.as, w.ids)).status, op.status, op.id);
+      cases += 2;
     }
   });
   await t.test("a privileged role without a second factor can look and not touch", async () => {

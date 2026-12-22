@@ -229,6 +229,12 @@ test("signing keys", async (t) => {
     );
     assert.equal(state.asked, 3);
   });
+  await t.test("a token has to name its key, even if there is only one", async () => {
+    const { keys } = fresh();
+    assert.ok(await keys.find(header("first")));
+    await assert.rejects(keys.find({ alg: "ES256" }));
+    assert.equal(state.asked, 1);
+  });
   await t.test("a withdrawn key stops working when the keys are read again", async () => {
     const { clock, keys } = fresh();
     await keys.find(header("first"));

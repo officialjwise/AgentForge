@@ -327,12 +327,13 @@ export async function setup(options: Options = {}) {
     );
     return rows.map((r) => r.event);
   };
-  // The relay takes the event that has waited longest, and other suites leave theirs behind.
+  // The relay takes the event that has waited longest. Other suites leave theirs behind, and one that
+  // was interrupted has put its own in front, so the latest call goes before every earlier one.
   const first = (tenants: readonly string[]) =>
-    relayDb.query("UPDATE control.outbox_events SET available_at=$2 WHERE tenant_id=ANY($1)", [
-      tenants,
-      new Date(0),
-    ]);
+    relayDb.query(
+      "UPDATE control.outbox_events SET available_at=to_timestamp($2) WHERE tenant_id=ANY($1)",
+      [tenants, -Date.now() / 1000],
+    );
   const create = async (slug: string) => {
     const r = await ask("provisioner", "POST", "/api/v1/tenants", {
       body: { slug, display_name: "Synthetic" },

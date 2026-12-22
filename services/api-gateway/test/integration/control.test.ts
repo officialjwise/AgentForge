@@ -7,7 +7,7 @@ import { cfg, fact, worker, quiet, setup, sink } from "./setup";
 import { pool, withTenantTransaction } from "../../src/db/transaction";
 import { append, digest, verify } from "../../src/db/audit";
 import { current, migrate } from "../../src/db/migrate";
-import { internal, uuid } from "../../src/common/ids";
+import { external, internal, uuid } from "../../src/common/ids";
 import { Relay } from "../../src/outbox/relay";
 import { consume } from "../../src/outbox/inbox";
 import { Broker, subject, stream } from "../../src/messaging/nats";
@@ -355,5 +355,31 @@ test("control plane with disposable dependencies", async (t) => {
     await f.first([lost]);
     await new Relay(delivery, worker, f.broker, quiet).step();
     assert.equal((await stored(lost))[0].published_at, null);
+  });
+  // The subject of an event names its tenant, so this would tell one customer about another.
+  await t.test("an event that does not belong to its row is never sent", async () => {
+    const sent: unknown[] = [];
+    const broker = { publish: async (event: unknown) => void sent.push(event) };
+    const relay = new Relay(delivery, { ...worker, attempts: 1 }, broker, quiet);
+    for (const prefix of ["tnt", "evt"] as const) {
+      const tenant = uuid();
+      await withTenantTransaction(db, cfg, tenant, async (tx) => {
+        await insertTenant(tx, tenant, { ...body, slug: prefix + "-" + key });
+        await enqueue(tx, tenant, context({}));
+      });
+      await f.beyond(
+        `UPDATE control.outbox_events SET event=jsonb_set(event,ARRAY[$2],to_jsonb($3::text))
+ WHERE tenant_id=$1`,
+        [tenant, prefix === "tnt" ? "tenant_id" : "event_id", external(prefix)],
+      );
+      await f.first([tenant]);
+      assert.equal(await relay.step(), true);
+      const [row] = await stored(tenant);
+      assert.deepEqual(
+        [row.last_error_code, row.published_at, row.dead_lettered_at !== null],
+        ["EVENT_INVALID", null, true],
+      );
+    }
+    assert.deepEqual(sent, []);
   });
 });
