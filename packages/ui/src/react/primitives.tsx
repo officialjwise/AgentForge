@@ -8,13 +8,7 @@ import type {
 } from "react";
 import { useId } from "react";
 import { buttonProps, cx, type ButtonSize, type ButtonVariant } from "./classes";
-import {
-  AlertTriangleIcon,
-  CheckCircleIcon,
-  FlaskIcon,
-  InfoIcon,
-  XCircleIcon,
-} from "./icons";
+import { AlertTriangleIcon, CheckCircleIcon, FlaskIcon, InfoIcon, XCircleIcon } from "./icons";
 
 /* Button ---------------------------------------------------------------------------------- */
 
@@ -181,7 +175,10 @@ function FieldShell({
   error,
   id,
   children,
-}: FieldShellProps & { id: string; children: (aria: Record<string, string | boolean | undefined>) => ReactNode }) {
+}: FieldShellProps & {
+  id: string;
+  children: (aria: Record<string, string | boolean | undefined>) => ReactNode;
+}) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
@@ -295,7 +292,13 @@ export function EmptyState({
       ) : null}
       <Heading className="af-empty-title">{title}</Heading>
       {children ? <p className="af-empty-body">{children}</p> : null}
-      {actions ? <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "center" }}>{actions}</div> : null}
+      {actions ? (
+        <div
+          style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "center" }}
+        >
+          {actions}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -339,13 +342,7 @@ export function VisuallyHidden({ children }: { children: ReactNode }) {
  * A scrollable table region. The region is keyboard-focusable so a keyboard user can scroll it, and
  * it needs an accessible name (the caption is hidden visually but read by assistive technology).
  */
-export function DataTable({
-  caption,
-  children,
-}: {
-  caption: string;
-  children: ReactNode;
-}) {
+export function DataTable({ caption, children }: { caption: string; children: ReactNode }) {
   return (
     <div className="af-table-wrap" role="region" aria-label={caption} tabIndex={0}>
       <table className="af-table">

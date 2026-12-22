@@ -11,9 +11,16 @@ function resolve(step: string[] | undefined): { step: AuthStep; token?: string }
   if (rest.length) return null;
   // `/auth/invitation` reads its token from the fragment (the 3B link form); the path form stays for
   // the preview's own sample links.
-  if (first === "invitation") return second === undefined ? { step: "invitation" } : /^[a-z0-9-]{1,40}$/.test(second) ? { step: "invitation", token: second } : null;
+  if (first === "invitation")
+    return second === undefined
+      ? { step: "invitation" }
+      : /^[a-z0-9-]{1,40}$/.test(second)
+        ? { step: "invitation", token: second }
+        : null;
   if (second !== undefined) return null;
-  return (AUTH_STEPS as readonly string[]).includes(first ?? "") ? { step: first as AuthStep } : null;
+  return (AUTH_STEPS as readonly string[]).includes(first ?? "")
+    ? { step: first as AuthStep }
+    : null;
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {

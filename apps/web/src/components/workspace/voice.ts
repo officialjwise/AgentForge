@@ -11,7 +11,8 @@
  * architectural decision: see the proposed ADR-0039 (number provisional).
  */
 
-export type Availability = "available" | "downloadable" | "downloading" | "unavailable" | "unsupported";
+export type Availability =
+  "available" | "downloadable" | "downloading" | "unavailable" | "unsupported";
 
 export interface RecognitionResultLike {
   readonly isFinal: boolean;
@@ -46,12 +47,17 @@ export const VOICE_LANG = "en-US";
 
 function ctor(): RecognizerCtor | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: RecognizerCtor; webkitSpeechRecognition?: RecognizerCtor };
+  const w = window as unknown as {
+    SpeechRecognition?: RecognizerCtor;
+    webkitSpeechRecognition?: RecognizerCtor;
+  };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
 function normalise(value: string): Availability {
-  return value === "available" || value === "downloadable" || value === "downloading" ? value : "unavailable";
+  return value === "available" || value === "downloadable" || value === "downloading"
+    ? value
+    : "unavailable";
 }
 
 /** Whether this browser can recognise speech on the device for the language. */
@@ -59,8 +65,10 @@ export async function onDeviceAvailability(lang = VOICE_LANG): Promise<Availabil
   const C = ctor();
   if (!C) return "unsupported";
   try {
-    if (typeof C.available === "function") return normalise(await C.available({ langs: [lang], processLocally: true }));
-    if (typeof C.availableOnDevice === "function") return normalise(await C.availableOnDevice(lang));
+    if (typeof C.available === "function")
+      return normalise(await C.available({ langs: [lang], processLocally: true }));
+    if (typeof C.availableOnDevice === "function")
+      return normalise(await C.availableOnDevice(lang));
   } catch {
     return "unavailable";
   }
@@ -93,7 +101,9 @@ export function createOnDeviceRecognizer(lang = VOICE_LANG): RecognizerLike | nu
 }
 
 /** Recognition error codes mapped to the states the interface shows. */
-export function classifyRecognitionError(code: string): "denied" | "no-speech" | "unsupported" | "no-microphone" | "error" {
+export function classifyRecognitionError(
+  code: string,
+): "denied" | "no-speech" | "unsupported" | "no-microphone" | "error" {
   if (code === "not-allowed" || code === "service-not-allowed") return "denied";
   if (code === "no-speech") return "no-speech";
   if (code === "language-not-supported") return "unsupported";
@@ -126,8 +136,12 @@ export interface LevelMeter {
   stop(): void;
 }
 export async function openLevelMeter(onLevel: (level: number) => void): Promise<LevelMeter> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true },
+  });
+  const AudioCtx =
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   const audio = new AudioCtx();
   const source = audio.createMediaStreamSource(stream);
   const analyser = audio.createAnalyser();
@@ -168,7 +182,11 @@ export function isPermissionError(err: unknown): boolean {
 export function localVoice(lang = VOICE_LANG): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
   const voices = window.speechSynthesis.getVoices().filter((v) => v.localService);
-  return voices.find((v) => v.lang === lang) ?? voices.find((v) => v.lang.startsWith(lang.slice(0, 2))) ?? null;
+  return (
+    voices.find((v) => v.lang === lang) ??
+    voices.find((v) => v.lang.startsWith(lang.slice(0, 2))) ??
+    null
+  );
 }
 
 /**
@@ -179,9 +197,13 @@ export function sampleReply(utterance: string): string {
   const u = utterance.toLowerCase();
   const short = utterance.trim().replace(/\s+/g, " ");
   const quote = short.length > 80 ? `${short.slice(0, 77).trimEnd()}…` : short;
-  if (/\b(test|tests|flaky|failing|fails)\b/.test(u)) return `A testing task, then. I would reproduce the failure first, propose a fix, and rerun the tests before you review it. Choose “Use as task draft” when you are ready.`;
-  if (/\b(review|pull request|pr|diff)\b/.test(u)) return `I can prepare that for review. A task would produce a change you approve before anything is merged. Add detail, or use this as a task draft.`;
-  if (/\b(bug|error|crash|broken|fix)\b/.test(u)) return `Understood: a fix. I would start by finding where it breaks and show you a plan before editing. Tell me more, or use this as a task draft.`;
-  if (/\b(hello|hi|hey)\b/.test(u)) return `Hello. Describe a change, a bug or a question about your code, and I will turn it into a task draft.`;
+  if (/\b(test|tests|flaky|failing|fails)\b/.test(u))
+    return `A testing task, then. I would reproduce the failure first, propose a fix, and rerun the tests before you review it. Choose “Use as task draft” when you are ready.`;
+  if (/\b(review|pull request|pr|diff)\b/.test(u))
+    return `I can prepare that for review. A task would produce a change you approve before anything is merged. Add detail, or use this as a task draft.`;
+  if (/\b(bug|error|crash|broken|fix)\b/.test(u))
+    return `Understood: a fix. I would start by finding where it breaks and show you a plan before editing. Tell me more, or use this as a task draft.`;
+  if (/\b(hello|hi|hey)\b/.test(u))
+    return `Hello. Describe a change, a bug or a question about your code, and I will turn it into a task draft.`;
   return `Got it: “${quote}”. Add more detail if you like, or choose “Use as task draft” to continue in the task box.`;
 }

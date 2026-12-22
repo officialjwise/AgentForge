@@ -2,7 +2,12 @@ import { act, Suspense } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { PreviewProvider, PreviewStore, SAMPLE_STORAGE_KEY, usePreviewState } from "@/preview/store";
+import {
+  PreviewProvider,
+  PreviewStore,
+  SAMPLE_STORAGE_KEY,
+  usePreviewState,
+} from "@/preview/store";
 
 /** Prints which dataset the component sees, the way the organization list does. */
 function Probe() {

@@ -5,7 +5,14 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { can } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
-import { ENTRIES, GROUPS, MORE_GROUPS, orgHref, type EntryDef, type GroupId } from "@/preview/routes";
+import {
+  ENTRIES,
+  GROUPS,
+  MORE_GROUPS,
+  orgHref,
+  type EntryDef,
+  type GroupId,
+} from "@/preview/routes";
 import { ENTRY_ICONS, GROUP_ICONS } from "./icons";
 
 /** One line under each destination, so the overlay explains where it leads. */
@@ -27,11 +34,18 @@ export const MORE_DESCRIPTIONS: Record<string, string> = {
   monitoring: "Health and service metrics",
 };
 
-export function moreEntries(role: Parameters<typeof can>[0]): { group: GroupId; label: string; entries: EntryDef[] }[] {
+export function moreEntries(
+  role: Parameters<typeof can>[0],
+): { group: GroupId; label: string; entries: EntryDef[] }[] {
   return MORE_GROUPS.map((group) => ({
     group,
     label: GROUPS.find((g) => g.id === group)!.label,
-    entries: ENTRIES.filter((e) => e.group === group && e.kind === "page" && (e.capability === null || can(role, e.capability))),
+    entries: ENTRIES.filter(
+      (e) =>
+        e.group === group &&
+        e.kind === "page" &&
+        (e.capability === null || can(role, e.capability)),
+    ),
   })).filter((g) => g.entries.length > 0);
 }
 
@@ -41,7 +55,13 @@ export function moreEntries(role: Parameters<typeof can>[0]): { group: GroupId; 
  * click on the backdrop closes it; focus returns to the button. Arrow keys move between destinations
  * (Up and Down within the reading order, Left and Right to the neighbouring group).
  */
-export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDef | null; onNavigate?: () => void }) {
+export function MoreButton({
+  currentEntry,
+  onNavigate,
+}: {
+  currentEntry: EntryDef | null;
+  onNavigate?: () => void;
+}) {
   const ctx = useOrgContext();
   const [open, setOpen] = useState(false);
   // The sidebar and the phone drawer can both hold a More button: ids stay unique.
@@ -68,16 +88,21 @@ export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDe
           setAnchor({ ...anchor, top });
         }
       }
-      const current = d.querySelector<HTMLElement>(".more-link[aria-current=page]") ?? d.querySelector<HTMLElement>(".more-link");
+      const current =
+        d.querySelector<HTMLElement>(".more-link[aria-current=page]") ??
+        d.querySelector<HTMLElement>(".more-link");
       current?.focus();
     } else if (!open && d.open) d.close();
   }, [open, anchor]);
 
   function show() {
     const r = buttonRef.current?.getBoundingClientRect();
-    const sidebar = buttonRef.current?.closest(".app-sidebar, .app-drawer")?.getBoundingClientRect();
+    const sidebar = buttonRef.current
+      ?.closest(".app-sidebar, .app-drawer")
+      ?.getBoundingClientRect();
     // Beside the sidebar on wide screens, aligned with the button; a sheet on phones (CSS decides).
-    if (r && sidebar && window.innerWidth >= 768) setAnchor({ top: Math.max(12, r.top - 8), left: sidebar.right + 12 });
+    if (r && sidebar && window.innerWidth >= 768)
+      setAnchor({ top: Math.max(12, r.top - 8), left: sidebar.right + 12 });
     else setAnchor(null);
     setOpen(true);
   }
@@ -136,9 +161,16 @@ export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDe
       >
         <div className="more-inner" onKeyDown={onKey}>
           <header className="more-head">
-            <h2 id={`${uid}-title`} className="more-title">More</h2>
+            <h2 id={`${uid}-title`} className="more-title">
+              More
+            </h2>
             <p className="more-sub">Everything else in {ctx.org?.name ?? "this organization"}</p>
-            <button type="button" className="icon-button more-close" aria-label="Close" onClick={() => dialogRef.current?.close()}>
+            <button
+              type="button"
+              className="icon-button more-close"
+              aria-label="Close"
+              onClick={() => dialogRef.current?.close()}
+            >
               <X size={18} aria-hidden="true" />
             </button>
           </header>
@@ -146,7 +178,12 @@ export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDe
             {groups.map((g) => {
               const GroupIcon = GROUP_ICONS[g.group];
               return (
-                <nav key={g.group} className="more-group" data-group={g.group} aria-labelledby={`${uid}-g-${g.group}`}>
+                <nav
+                  key={g.group}
+                  className="more-group"
+                  data-group={g.group}
+                  aria-labelledby={`${uid}-g-${g.group}`}
+                >
                   <h3 id={`${uid}-g-${g.group}`} className="more-group-title">
                     <GroupIcon size={14} aria-hidden="true" />
                     {g.label}
@@ -166,7 +203,9 @@ export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDe
                             <Link
                               href={orgHref(ctx.slug, e.path)}
                               className="more-link more-label"
-                              aria-describedby={MORE_DESCRIPTIONS[e.id] ? `${uid}-d-${e.id}` : undefined}
+                              aria-describedby={
+                                MORE_DESCRIPTIONS[e.id] ? `${uid}-d-${e.id}` : undefined
+                              }
                               aria-current={current ? "page" : undefined}
                               onClick={() => {
                                 setOpen(false);
@@ -175,7 +214,11 @@ export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDe
                             >
                               {e.label}
                             </Link>
-                            {MORE_DESCRIPTIONS[e.id] ? <span id={`${uid}-d-${e.id}`} className="more-desc">{MORE_DESCRIPTIONS[e.id]}</span> : null}
+                            {MORE_DESCRIPTIONS[e.id] ? (
+                              <span id={`${uid}-d-${e.id}`} className="more-desc">
+                                {MORE_DESCRIPTIONS[e.id]}
+                              </span>
+                            ) : null}
                           </span>
                         </li>
                       );
@@ -188,7 +231,8 @@ export function MoreButton({ currentEntry, onNavigate }: { currentEntry: EntryDe
           <p className="more-foot" aria-hidden="true">
             <kbd className="kbd">↑</kbd>
             <kbd className="kbd">↓</kbd> move · <kbd className="kbd">←</kbd>
-            <kbd className="kbd">→</kbd> group · <kbd className="kbd">Enter</kbd> open · <kbd className="kbd">Esc</kbd> close
+            <kbd className="kbd">→</kbd> group · <kbd className="kbd">Enter</kbd> open ·{" "}
+            <kbd className="kbd">Esc</kbd> close
           </p>
         </div>
       </dialog>

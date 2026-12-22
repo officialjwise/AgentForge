@@ -86,8 +86,16 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
       >
         <FlaskConical size={13} aria-hidden="true" />
         <span>Preview</span>
-        <span aria-hidden="true" className="preview-pill-sep">·</span>
-        <span>{ctx.state !== "populated" ? STATE_LABELS[ctx.state] : sample ? "Sample data" : "New account"}</span>
+        <span aria-hidden="true" className="preview-pill-sep">
+          ·
+        </span>
+        <span>
+          {ctx.state !== "populated"
+            ? STATE_LABELS[ctx.state]
+            : sample
+              ? "Sample data"
+              : "New account"}
+        </span>
       </button>
       <div
         ref={panelRef}
@@ -106,18 +114,31 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
         {open ? (
           <>
             <div className="preview-panel-head">
-              <p className="font-medium" style={{ margin: 0 }}>Preview controls</p>
-              <button type="button" className="icon-button" aria-label="Close preview controls" onClick={close}>
+              <p className="font-medium" style={{ margin: 0 }}>
+                Preview controls
+              </p>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Close preview controls"
+                onClick={close}
+              >
                 <X size={16} aria-hidden="true" />
               </button>
             </div>
             <p className="text-sm muted" style={{ margin: 0 }}>
-              The preview opens as a new account with an empty organization. Nothing is sent anywhere, and a reload starts again from the starting state.
+              The preview opens as a new account with an empty organization. Nothing is sent
+              anywhere, and a reload starts again from the starting state.
             </p>
             <div className="preview-switch">
               <span className="min-w-0">
-                <span className="block text-sm font-medium" id="sample-switch-label">Sample data</span>
-                <span className="block text-xs muted" id="sample-switch-help">Adds sample organizations with projects, tasks, reviews and findings. Remembered on this device.</span>
+                <span className="block text-sm font-medium" id="sample-switch-label">
+                  Sample data
+                </span>
+                <span className="block text-xs muted" id="sample-switch-help">
+                  Adds sample organizations with projects, tasks, reviews and findings. Remembered
+                  on this device.
+                </span>
               </span>
               <Switch
                 checked={sample}
@@ -168,13 +189,20 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
               </label>
             </div>
             <p className="text-xs muted" style={{ margin: 0 }}>
-              <strong className="font-medium">{ROLE_LABELS[ctx.role]}:</strong> {ROLE_SUMMARIES[ctx.role]}
+              <strong className="font-medium">{ROLE_LABELS[ctx.role]}:</strong>{" "}
+              {ROLE_SUMMARIES[ctx.role]}
             </p>
             <div className="preview-group">
               <p className="preview-group-title">Simulate</p>
               <div className="flex flex-wrap gap-2">
                 {ctx.org ? (
-                  <button type="button" className="af-btn" data-variant="secondary" data-size="sm" onClick={() => store.simulateConcurrentEdit(ctx.org!.id)}>
+                  <button
+                    type="button"
+                    className="af-btn"
+                    data-variant="secondary"
+                    data-size="sm"
+                    onClick={() => store.simulateConcurrentEdit(ctx.org!.id)}
+                  >
                     Another admin saves settings
                   </button>
                 ) : null}
@@ -190,7 +218,13 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
                 >
                   Session expiry
                 </button>
-                <button type="button" className="af-btn" data-variant="ghost" data-size="sm" onClick={() => store.resetData()}>
+                <button
+                  type="button"
+                  className="af-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  onClick={() => store.resetData()}
+                >
                   {sample ? "Reset sample data" : "Reset the preview"}
                 </button>
               </div>
@@ -210,12 +244,22 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
               <ul className="preview-notes">
                 {entry ? (
                   <li>
-                    {entry.label}: real data from {entry.apiOwner}; integration milestone {entry.milestone}.
+                    {entry.label}: real data from {entry.apiOwner}; integration milestone{" "}
+                    {entry.milestone}.
                   </li>
                 ) : null}
-                <li>Roles here only choose what the sample screens show. The server will decide every request.</li>
-                <li>Sign-in buttons use GitHub&apos;s and Google&apos;s own published marks. Neither provider is connected; the hand-off is a sample.</li>
-                <li>Voice: dictation and voice mode use the browser&apos;s on-device speech recognition only; no audio leaves the device, and replies are scripted samples.</li>
+                <li>
+                  Roles here only choose what the sample screens show. The server will decide every
+                  request.
+                </li>
+                <li>
+                  Sign-in buttons use GitHub&apos;s and Google&apos;s own published marks. Neither
+                  provider is connected; the hand-off is a sample.
+                </li>
+                <li>
+                  Voice: dictation and voice mode use the browser&apos;s on-device speech
+                  recognition only; no audio leaves the device, and replies are scripted samples.
+                </li>
               </ul>
             </div>
           </>

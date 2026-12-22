@@ -40,13 +40,15 @@ export interface SignInOptions {
  * counts as "discovery unavailable".
  */
 export function parseProviderDiscovery(body: unknown): ProviderDiscovery {
-  if (!body || typeof body !== "object" || !Array.isArray((body as { methods?: unknown }).methods)) return { status: "unavailable" };
+  if (!body || typeof body !== "object" || !Array.isArray((body as { methods?: unknown }).methods))
+    return { status: "unavailable" };
   const available = new Set<SignInMethod>();
   const seen = new Set<string>();
   for (const m of (body as { methods: unknown[] }).methods) {
     if (!m || typeof m !== "object") continue;
     const { id, available: on } = m as { id?: unknown; available?: unknown };
-    if (typeof id !== "string" || seen.has(id) || !(ALL_METHODS as readonly string[]).includes(id)) continue;
+    if (typeof id !== "string" || seen.has(id) || !(ALL_METHODS as readonly string[]).includes(id))
+      continue;
     seen.add(id);
     if (on === true) available.add(id as SignInMethod);
   }
@@ -55,17 +57,31 @@ export function parseProviderDiscovery(body: unknown): ProviderDiscovery {
 }
 
 export function signInOptions(discovery: ProviderDiscovery): SignInOptions {
-  if (discovery.status === "unavailable") return { social: [], password: false, sso: false, divider: false, none: "discovery-unavailable" };
+  if (discovery.status === "unavailable")
+    return {
+      social: [],
+      password: false,
+      sso: false,
+      divider: false,
+      none: "discovery-unavailable",
+    };
   const social = SOCIAL_METHODS.filter((m) => discovery.available.has(m));
   const password = discovery.available.has("password");
   const sso = discovery.available.has("sso");
   const any = social.length > 0 || password || sso;
-  return { social, password, sso, divider: social.length > 0 && (password || sso), none: any ? null : "no-method" };
+  return {
+    social,
+    password,
+    sso,
+    divider: social.length > 0 && (password || sso),
+    none: any ? null : "no-method",
+  };
 }
 
 /** Sign-up offers the same methods as sign-in, and none when the server reports registration closed. */
 export function signUpOptions(discovery: ProviderDiscovery): SignInOptions {
-  if (discovery.status === "ok" && !discovery.selfRegistration) return { social: [], password: false, sso: false, divider: false, none: "registration-closed" };
+  if (discovery.status === "ok" && !discovery.selfRegistration)
+    return { social: [], password: false, sso: false, divider: false, none: "registration-closed" };
   return signInOptions(discovery);
 }
 

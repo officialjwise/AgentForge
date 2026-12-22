@@ -17,7 +17,13 @@ const PAGES = [
   "/auth/select-organization",
   "/auth/create-organization",
 ];
-const DIALOG = [`/${ORG}?settings=people.members`, `/${ORG}?settings=usage`, `/${ORG}?settings=billing.invoices`, `/${ORG}?settings=general`, `/${ORG}?settings=appearance`];
+const DIALOG = [
+  `/${ORG}?settings=people.members`,
+  `/${ORG}?settings=usage`,
+  `/${ORG}?settings=billing.invoices`,
+  `/${ORG}?settings=general`,
+  `/${ORG}?settings=appearance`,
+];
 
 for (const width of WIDTHS) {
   test(`no horizontal overflow at ${width}px`, async ({ page }) => {
@@ -48,7 +54,9 @@ test("the Settings dialog is a large centered panel on desktop", async ({ page }
   expect(box.height / 900).toBeGreaterThanOrEqual(0.78);
   expect(box.height / 900).toBeLessThanOrEqual(0.86);
   expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThan(2);
-  const nav = (await settingsDialog(page).getByRole("navigation", { name: "Settings sections" }).boundingBox())!;
+  const nav = (await settingsDialog(page)
+    .getByRole("navigation", { name: "Settings sections" })
+    .boundingBox())!;
   expect(nav.width).toBeGreaterThanOrEqual(220);
   expect(nav.width).toBeLessThanOrEqual(250);
 });
@@ -59,7 +67,9 @@ test("short screens: the dialog and the account menu stay reachable", async ({ p
   const box = (await settingsDialog(page).boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(560);
-  await expect(settingsDialog(page).getByRole("button", { name: "Close settings" })).toBeInViewport();
+  await expect(
+    settingsDialog(page).getByRole("button", { name: "Close settings" }),
+  ).toBeInViewport();
 });
 
 test("layout modes: drawer under 768, rail from 768, sidebar from 1024", async ({ page }) => {
@@ -80,8 +90,16 @@ test("layout modes: drawer under 768, rail from 768, sidebar from 1024", async (
   await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
 });
 
-test("home: the composer is the focus at every width; the pickers wrap and nothing overflows", async ({ page }) => {
-  for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [320, 640]] as const) {
+test("home: the composer is the focus at every width; the pickers wrap and nothing overflows", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [768, 1024],
+    [390, 844],
+    [320, 640],
+  ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(`/${ORG}`);
     const heading = mainHeading(page);
@@ -101,7 +119,10 @@ test("home: the composer is the focus at every width; the pickers wrap and nothi
 });
 
 test("the inbox drawer fits a phone and a desktop", async ({ page }) => {
-  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(`/${ORG}`);
     await page.getByRole("button", { name: /^Inbox,/ }).click();
@@ -119,7 +140,9 @@ test("mobile metadata wraps instead of truncating", async ({ page }) => {
   await page.goto(`/${ORG}/projects?state=stress`);
   const title = page.locator(".list-title").first();
   await expect(title).toBeVisible();
-  const clipped = await title.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || getComputedStyle(el).textOverflow === "ellipsis");
+  const clipped = await title.evaluate(
+    (el) => el.scrollWidth > el.clientWidth + 1 || getComputedStyle(el).textOverflow === "ellipsis",
+  );
   expect(clipped).toBe(false);
   await noHorizontalOverflow(page);
 });
@@ -134,9 +157,15 @@ test("compact density keeps every page within the viewport", async ({ page }) =>
   }
 });
 
-test("200% zoom equivalent: 720 px wide at twice the pixel density keeps content usable", async ({ browser }) => {
+test("200% zoom equivalent: 720 px wide at twice the pixel density keeps content usable", async ({
+  browser,
+}) => {
   // Browser zoom to 200% on a 1440 px window gives a 720 px layout viewport.
-  const context = await browser.newContext({ viewport: { width: 720, height: 450 }, deviceScaleFactor: 2, storageState: test.info().project.use.storageState });
+  const context = await browser.newContext({
+    viewport: { width: 720, height: 450 },
+    deviceScaleFactor: 2,
+    storageState: test.info().project.use.storageState,
+  });
   const page = await context.newPage();
   for (const path of [`/${ORG}`, `/${ORG}/reviews/r-51`, "/auth/sign-in"]) {
     await page.goto(path);
@@ -144,6 +173,8 @@ test("200% zoom equivalent: 720 px wide at twice the pixel density keeps content
     await noHorizontalOverflow(page);
   }
   await page.goto(`/${ORG}?settings=billing.invoices`);
-  await expect(settingsDialog(page).getByRole("button", { name: "Close settings" })).toBeInViewport();
+  await expect(
+    settingsDialog(page).getByRole("button", { name: "Close settings" }),
+  ).toBeInViewport();
   await context.close();
 });

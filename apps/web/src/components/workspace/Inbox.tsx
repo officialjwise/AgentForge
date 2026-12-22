@@ -3,7 +3,15 @@
 import { ArrowRight, History, Inbox as InboxIcon, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Badge } from "@agentforge/ui/react";
 import { useOrgContext } from "@/preview/context";
 import type { Task } from "@/preview/types";
@@ -29,20 +37,70 @@ export function useAttention(): { attention: AttentionItem[]; recent: Task[] } {
   const { scoped, data } = ctx;
   return useMemo(() => {
     const tasks = [...scoped.tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    const invites = data.invitations.filter((i) => i.email === data.profile.email && i.status === "pending");
+    const invites = data.invitations.filter(
+      (i) => i.email === data.profile.email && i.status === "pending",
+    );
     const attention: AttentionItem[] = [
-      ...scoped.reviews.filter((r) => r.status === "awaiting").map((r) => ({ id: r.id, label: scoped.changes.find((c) => c.id === r.changeId)?.title ?? r.changeId.toUpperCase(), href: ctx.href(`reviews/${r.id}`), tag: "Review", tone: "warning" as const })),
-      ...tasks.filter((t) => t.status === "awaiting_approval").map((t) => ({ id: t.id, label: t.title, href: ctx.href(`tasks/${t.id}`), tag: "Approve plan", tone: "warning" as const })),
-      ...(ctx.can("findings.view") ? scoped.findings.filter((f) => (f.severity === "critical" || f.severity === "high") && (f.status === "open" || f.status === "triaged")).map((f) => ({ id: f.id, label: f.title, href: ctx.href(`findings/${f.id}`), tag: f.severity === "critical" ? "Critical finding" : "High finding", tone: "danger" as const })) : []),
-      ...scoped.repositories.filter((r) => r.connection === "error").map((r) => ({ id: r.id, label: `${r.fullName}: ${r.connectionDetail}`, href: ctx.href(`repositories/${r.id}`), tag: "Repository", tone: "danger" as const })),
-      ...invites.map((i) => ({ id: i.id, label: `Join ${data.organizations.find((o) => o.id === i.orgId)?.name ?? "an organization"}`, href: `/auth/invitation/${i.token ?? ""}`, tag: "Invitation", tone: "accent" as const })),
+      ...scoped.reviews
+        .filter((r) => r.status === "awaiting")
+        .map((r) => ({
+          id: r.id,
+          label: scoped.changes.find((c) => c.id === r.changeId)?.title ?? r.changeId.toUpperCase(),
+          href: ctx.href(`reviews/${r.id}`),
+          tag: "Review",
+          tone: "warning" as const,
+        })),
+      ...tasks
+        .filter((t) => t.status === "awaiting_approval")
+        .map((t) => ({
+          id: t.id,
+          label: t.title,
+          href: ctx.href(`tasks/${t.id}`),
+          tag: "Approve plan",
+          tone: "warning" as const,
+        })),
+      ...(ctx.can("findings.view")
+        ? scoped.findings
+            .filter(
+              (f) =>
+                (f.severity === "critical" || f.severity === "high") &&
+                (f.status === "open" || f.status === "triaged"),
+            )
+            .map((f) => ({
+              id: f.id,
+              label: f.title,
+              href: ctx.href(`findings/${f.id}`),
+              tag: f.severity === "critical" ? "Critical finding" : "High finding",
+              tone: "danger" as const,
+            }))
+        : []),
+      ...scoped.repositories
+        .filter((r) => r.connection === "error")
+        .map((r) => ({
+          id: r.id,
+          label: `${r.fullName}: ${r.connectionDetail}`,
+          href: ctx.href(`repositories/${r.id}`),
+          tag: "Repository",
+          tone: "danger" as const,
+        })),
+      ...invites.map((i) => ({
+        id: i.id,
+        label: `Join ${data.organizations.find((o) => o.id === i.orgId)?.name ?? "an organization"}`,
+        href: `/auth/invitation/${i.token ?? ""}`,
+        tag: "Invitation",
+        tone: "accent" as const,
+      })),
     ];
-    const recent = tasks.filter((t) => t.status !== "awaiting_approval" && t.status !== "cancelled").slice(0, 8);
+    const recent = tasks
+      .filter((t) => t.status !== "awaiting_approval" && t.status !== "cancelled")
+      .slice(0, 8);
     return { attention, recent };
   }, [ctx, scoped, data]);
 }
 
-const InboxContext = createContext<{ open: (view?: InboxView) => void; isOpen: boolean } | null>(null);
+const InboxContext = createContext<{ open: (view?: InboxView) => void; isOpen: boolean } | null>(
+  null,
+);
 
 export function useInbox() {
   const value = useContext(InboxContext);
@@ -62,7 +120,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     () => ({
       isOpen: view !== null,
       open: (v: InboxView = "attention") => {
-        opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        opener.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setView(v);
       },
     }),
@@ -88,9 +147,22 @@ export function InboxButton() {
   const { attention } = useAttention();
   const n = attention.length;
   return (
-    <button type="button" className="icon-button inbox-button" aria-haspopup="dialog" aria-expanded={inbox.isOpen} aria-controls="inbox-drawer" onClick={() => inbox.open("attention")} data-count={n || undefined}>
+    <button
+      type="button"
+      className="icon-button inbox-button"
+      aria-haspopup="dialog"
+      aria-expanded={inbox.isOpen}
+      aria-controls="inbox-drawer"
+      onClick={() => inbox.open("attention")}
+      data-count={n || undefined}
+    >
       <InboxIcon size={19} aria-hidden="true" />
-      <span className="af-sr-only">Inbox{n ? `, ${n} ${n === 1 ? "item needs" : "items need"} your attention` : ", nothing needs your attention"}</span>
+      <span className="af-sr-only">
+        Inbox
+        {n
+          ? `, ${n} ${n === 1 ? "item needs" : "items need"} your attention`
+          : ", nothing needs your attention"}
+      </span>
       {n ? (
         <span className="inbox-count tabular" aria-hidden="true">
           {n > 9 ? "9+" : n}
@@ -100,7 +172,15 @@ export function InboxButton() {
   );
 }
 
-function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView: (v: InboxView) => void; onClose: () => void }) {
+function InboxDrawer({
+  view,
+  onView,
+  onClose,
+}: {
+  view: InboxView | null;
+  onView: (v: InboxView) => void;
+  onClose: () => void;
+}) {
   const ctx = useOrgContext();
   const pathname = usePathname();
   const ref = useRef<HTMLDialogElement>(null);
@@ -124,8 +204,18 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
   }, [pathname]);
 
   const tabs: { id: InboxView; label: string; count: number; icon: ReactNode }[] = [
-    { id: "attention", label: "Needs your attention", count: attention.length, icon: <InboxIcon size={15} aria-hidden="true" /> },
-    { id: "recent", label: "Recent tasks", count: recent.length, icon: <History size={15} aria-hidden="true" /> },
+    {
+      id: "attention",
+      label: "Needs your attention",
+      count: attention.length,
+      icon: <InboxIcon size={15} aria-hidden="true" />,
+    },
+    {
+      id: "recent",
+      label: "Recent tasks",
+      count: recent.length,
+      icon: <History size={15} aria-hidden="true" />,
+    },
   ];
 
   return (
@@ -145,13 +235,24 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
             <h2 id="inbox-title" className="inbox-title">
               Inbox
             </h2>
-            <button type="button" className="icon-button" aria-label="Close inbox" onClick={() => ref.current?.close()}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close inbox"
+              onClick={() => ref.current?.close()}
+            >
               <X size={18} aria-hidden="true" />
             </button>
           </header>
           <div role="group" aria-label="Show" className="inbox-tabs">
             {tabs.map((t) => (
-              <button key={t.id} type="button" className="inbox-tab" aria-pressed={view === t.id} onClick={() => onView(t.id)}>
+              <button
+                key={t.id}
+                type="button"
+                className="inbox-tab"
+                aria-pressed={view === t.id}
+                onClick={() => onView(t.id)}
+              >
                 {t.icon}
                 <span>{t.label}</span>
                 <span className="inbox-tab-count tabular">{t.count}</span>
@@ -160,7 +261,10 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
           </div>
           {view === "attention" ? (
             attention.length === 0 ? (
-              <p className="inbox-empty">Nothing is waiting for you. Reviews, plans to approve and urgent findings appear here.</p>
+              <p className="inbox-empty">
+                Nothing is waiting for you. Reviews, plans to approve and urgent findings appear
+                here.
+              </p>
             ) : (
               <ul className="inbox-list" aria-label="Needs your attention">
                 {attention.map((a) => (
@@ -198,15 +302,30 @@ function InboxDrawer({ view, onView, onClose }: { view: InboxView | null; onView
                       </p>
                     </div>
                     {t.status !== "completed" ? (
-                      <Link href={ctx.href(`tasks/${t.id}`)} className="af-btn" data-variant="secondary" data-size="sm">
+                      <Link
+                        href={ctx.href(`tasks/${t.id}`)}
+                        className="af-btn"
+                        data-variant="secondary"
+                        data-size="sm"
+                      >
                         Resume<span className="af-sr-only"> {t.title}</span>
                       </Link>
                     ) : t.changeId ? (
-                      <Link href={ctx.href(`changes/${t.changeId}`)} className="af-btn" data-variant="secondary" data-size="sm">
+                      <Link
+                        href={ctx.href(`changes/${t.changeId}`)}
+                        className="af-btn"
+                        data-variant="secondary"
+                        data-size="sm"
+                      >
                         Review changes<span className="af-sr-only"> of {t.title}</span>
                       </Link>
                     ) : (
-                      <Link href={ctx.href(`tasks/${t.id}`)} className="af-btn" data-variant="secondary" data-size="sm">
+                      <Link
+                        href={ctx.href(`tasks/${t.id}`)}
+                        className="af-btn"
+                        data-variant="secondary"
+                        data-size="sm"
+                      >
                         View result<span className="af-sr-only"> of {t.title}</span>
                       </Link>
                     )}

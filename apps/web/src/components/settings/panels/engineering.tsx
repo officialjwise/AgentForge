@@ -9,7 +9,13 @@ import { useOrgContext } from "@/preview/context";
 import { useStore } from "@/preview/store";
 import { Status, Time } from "@/components/workspace/ui";
 import { InlineConfirm } from "../InlineConfirm";
-import { OrgSettingsForm, PersonalSettingRow, ScopeLine, SettingsGroup, orgEffective } from "../common";
+import {
+  OrgSettingsForm,
+  PersonalSettingRow,
+  ScopeLine,
+  SettingsGroup,
+  orgEffective,
+} from "../common";
 import { useUnsavedChanges } from "../settings-context";
 
 /* Models ------------------------------------------------------------------------------------- */
@@ -17,19 +23,44 @@ import { useUnsavedChanges } from "../settings-context";
 export function ModelsPanel() {
   const ctx = useOrgContext();
   const values = ctx.org ? (ctx.data.orgSettings[ctx.org.id] ?? {}) : {};
-  const personal = settingRegistry.filter((d) => (d.section === "models" && d.permittedScopes.includes("user")) || d.section === "personal-models");
+  const personal = settingRegistry.filter(
+    (d) =>
+      (d.section === "models" && d.permittedScopes.includes("user")) ||
+      d.section === "personal-models",
+  );
   return (
     <>
-      <SettingsGroup id="yours" title="Your defaults" description="What a new task of yours starts with. You can still change each task; the workspace policy below always applies.">
+      <SettingsGroup
+        id="yours"
+        title="Your defaults"
+        description="What a new task of yours starts with. You can still change each task; the workspace policy below always applies."
+      >
         <ScopeLine scope="personal" />
         {personal.map((def) => {
           const fromOrg = def.permittedScopes.includes("organization");
-          return <PersonalSettingRow key={def.key} def={def} inherited={fromOrg ? orgEffective(def, values[def.key] ?? null).value : undefined} inheritedFrom={fromOrg ? ctx.org?.name : undefined} />;
+          return (
+            <PersonalSettingRow
+              key={def.key}
+              def={def}
+              inherited={fromOrg ? orgEffective(def, values[def.key] ?? null).value : undefined}
+              inheritedFrom={fromOrg ? ctx.org?.name : undefined}
+            />
+          );
         })}
       </SettingsGroup>
       <div className="sd-divider" />
       <ScopeLine scope="organization" />
-      <OrgSettingsForm label="Workspace model policy" groups={[{ id: "policy", title: "Workspace policy", description: "Defaults and limits for everyone in the organization.", section: "models" }]} />
+      <OrgSettingsForm
+        label="Workspace model policy"
+        groups={[
+          {
+            id: "policy",
+            title: "Workspace policy",
+            description: "Defaults and limits for everyone in the organization.",
+            section: "models",
+          },
+        ]}
+      />
     </>
   );
 }
@@ -43,7 +74,17 @@ export function ApiPanel() {
     <>
       <ScopeLine scope="organization" />
       <ApiKeys />
-      <OrgSettingsForm label="API key policy" groups={[{ id: "key-policy", title: "Key policy", description: "Limits every new key must meet.", section: "api" }]} />
+      <OrgSettingsForm
+        label="API key policy"
+        groups={[
+          {
+            id: "key-policy",
+            title: "Key policy",
+            description: "Limits every new key must meet.",
+            section: "api",
+          },
+        ]}
+      />
     </>
   );
 }
@@ -74,12 +115,18 @@ function ApiKeys() {
   };
   function create(): boolean {
     const errs: Record<string, string> = {};
-    if (name.trim().length < 3) errs.name = "Name the key (at least 3 characters) so you know where it is used.";
-    else if (keys.some((k) => k.status === "active" && k.name.toLowerCase() === name.trim().toLowerCase())) errs.name = "An active key already has this name.";
+    if (name.trim().length < 3)
+      errs.name = "Name the key (at least 3 characters) so you know where it is used.";
+    else if (
+      keys.some((k) => k.status === "active" && k.name.toLowerCase() === name.trim().toLowerCase())
+    )
+      errs.name = "An active key already has this name.";
     if (scopes.length === 0) errs.scopes = "Choose at least one permission.";
     const days = expiry === "never" ? null : Number(expiry);
-    if (days === null && requireExpiry) errs.expiry = "Your organization requires every key to expire.";
-    else if (days !== null && (!Number.isInteger(days) || days < 1 || days > maxDays)) errs.expiry = `Choose 1 to ${maxDays} days (the organization maximum).`;
+    if (days === null && requireExpiry)
+      errs.expiry = "Your organization requires every key to expire.";
+    else if (days !== null && (!Number.isInteger(days) || days < 1 || days > maxDays))
+      errs.expiry = `Choose 1 to ${maxDays} days (the organization maximum).`;
     setErrors(errs);
     const first = Object.keys(errs)[0];
     if (first) {
@@ -91,7 +138,11 @@ function ApiKeys() {
     reset();
     return true;
   }
-  useUnsavedChanges(creating && name.trim() !== "", { label: "New API key", save: create, discard: reset });
+  useUnsavedChanges(creating && name.trim() !== "", {
+    label: "New API key",
+    save: create,
+    discard: reset,
+  });
 
   return (
     <SettingsGroup
@@ -115,7 +166,8 @@ function ApiKeys() {
     >
       {created ? (
         <Alert tone="success" title="Key recorded (simulated)">
-          In the product the full secret is shown once, here, and never again. The preview generates no secret: only the prefix <span className="af-mono">{created}</span> exists.
+          In the product the full secret is shown once, here, and never again. The preview generates
+          no secret: only the prefix <span className="af-mono">{created}</span> exists.
         </Alert>
       ) : null}
       {creating ? (
@@ -128,8 +180,22 @@ function ApiKeys() {
           }}
         >
           <div className="sd-fields">
-            <TextField id="key-name" label="Name" hint="Where the key is used, for example “CI pipeline”." value={name} error={errors.name} autoComplete="off" onChange={(e) => setName(e.target.value)} />
-            <SelectField id="key-expiry" label="Expires after" value={expiry} error={errors.expiry} onChange={(e) => setExpiry(e.target.value)}>
+            <TextField
+              id="key-name"
+              label="Name"
+              hint="Where the key is used, for example “CI pipeline”."
+              value={name}
+              error={errors.name}
+              autoComplete="off"
+              onChange={(e) => setName(e.target.value)}
+            />
+            <SelectField
+              id="key-expiry"
+              label="Expires after"
+              value={expiry}
+              error={errors.expiry}
+              onChange={(e) => setExpiry(e.target.value)}
+            >
               {[7, 30, 60, 90, 180, 365]
                 .filter((d) => d <= maxDays)
                 .map((d) => (
@@ -140,12 +206,22 @@ function ApiKeys() {
               <option value="never">Never</option>
             </SelectField>
           </div>
-          <fieldset className="scope-fieldset" aria-describedby={errors.scopes ? "key-scopes-error" : undefined}>
+          <fieldset
+            className="scope-fieldset"
+            aria-describedby={errors.scopes ? "key-scopes-error" : undefined}
+          >
             <legend className="af-label">Permissions</legend>
             <div className="scope-grid">
               {SCOPES.map((s) => (
                 <label key={s} className="check-row">
-                  <input id={s === SCOPES[0] ? "key-scopes" : undefined} type="checkbox" checked={scopes.includes(s)} onChange={(e) => setScopes(e.target.checked ? [...scopes, s] : scopes.filter((x) => x !== s))} />
+                  <input
+                    id={s === SCOPES[0] ? "key-scopes" : undefined}
+                    type="checkbox"
+                    checked={scopes.includes(s)}
+                    onChange={(e) =>
+                      setScopes(e.target.checked ? [...scopes, s] : scopes.filter((x) => x !== s))
+                    }
+                  />
                   <span className="af-mono text-sm">{s}</span>
                 </label>
               ))}
@@ -178,7 +254,24 @@ function ApiKeys() {
                 <div className="min-w-0">
                   <span className="sd-row-label">{k.name}</span>
                   <p className="sd-row-hint">
-                    <span className="af-mono">{k.prefix}…</span> · <span className="af-mono">{k.scopes.join(" ")}</span> · by {ctx.userName(k.createdBy)} · {k.expiresAt ? <>expires <Time iso={k.expiresAt} now={ctx.data.now} /></> : "no expiry"} · {k.lastUsedAt ? <>used <Time iso={k.lastUsedAt} now={ctx.data.now} /></> : "never used"}
+                    <span className="af-mono">{k.prefix}…</span> ·{" "}
+                    <span className="af-mono">{k.scopes.join(" ")}</span> · by{" "}
+                    {ctx.userName(k.createdBy)} ·{" "}
+                    {k.expiresAt ? (
+                      <>
+                        expires <Time iso={k.expiresAt} now={ctx.data.now} />
+                      </>
+                    ) : (
+                      "no expiry"
+                    )}{" "}
+                    ·{" "}
+                    {k.lastUsedAt ? (
+                      <>
+                        used <Time iso={k.lastUsedAt} now={ctx.data.now} />
+                      </>
+                    ) : (
+                      "never used"
+                    )}
                   </p>
                 </div>
               </div>
@@ -191,15 +284,29 @@ function ApiKeys() {
                 ) : null}
               </div>
               {revoke === k.id ? (
-                <InlineConfirm title="Revoke this key?" confirmLabel="Revoke (simulated)" danger onCancel={() => setRevoke(null)} onConfirm={() => { store.revokeApiKey(k.id); setRevoke(null); }}>
-                  Anything using it stops working within a minute. This cannot be undone; create a new key instead.
+                <InlineConfirm
+                  title="Revoke this key?"
+                  confirmLabel="Revoke (simulated)"
+                  danger
+                  onCancel={() => setRevoke(null)}
+                  onConfirm={() => {
+                    store.revokeApiKey(k.id);
+                    setRevoke(null);
+                  }}
+                >
+                  Anything using it stops working within a minute. This cannot be undone; create a
+                  new key instead.
                 </InlineConfirm>
               ) : null}
             </li>
           ))}
         </ul>
       )}
-      {!manage ? <p className="sd-readonly">Read-only for {ROLE_LABELS[ctx.role]}. Owners and admins manage API keys.</p> : null}
+      {!manage ? (
+        <p className="sd-readonly">
+          Read-only for {ROLE_LABELS[ctx.role]}. Owners and admins manage API keys.
+        </p>
+      ) : null}
     </SettingsGroup>
   );
 }

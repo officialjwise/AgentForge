@@ -1,6 +1,18 @@
 "use client";
 
-import { ArrowUp, AudioLines, Check, ChevronDown, Cloud, FolderKanban, GitBranch, Laptop, Plus, Server, Sparkles } from "lucide-react";
+import {
+  ArrowUp,
+  AudioLines,
+  Check,
+  ChevronDown,
+  Cloud,
+  FolderKanban,
+  GitBranch,
+  Laptop,
+  Plus,
+  Server,
+  Sparkles,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -15,30 +27,55 @@ import { DictationButton, DictationStrip, TalkDialog, useDictation } from "./Voi
 import { appendDictation } from "./voice";
 
 export const MODES: readonly { value: PermissionMode; label: string; help: string }[] = [
-  { value: "ask", label: "Ask", help: "Answers questions about the code. Reads only; changes nothing." },
-  { value: "plan", label: "Plan", help: "Proposes a plan and waits for your approval before any edit." },
-  { value: "edit", label: "Edit", help: "Edits files in an isolated branch; every edit is reviewable." },
-  { value: "agent", label: "Agent", help: "Edits and runs tests on its own. Merges and deployments still need approval." },
+  {
+    value: "ask",
+    label: "Ask",
+    help: "Answers questions about the code. Reads only; changes nothing.",
+  },
+  {
+    value: "plan",
+    label: "Plan",
+    help: "Proposes a plan and waits for your approval before any edit.",
+  },
+  {
+    value: "edit",
+    label: "Edit",
+    help: "Edits files in an isolated branch; every edit is reviewable.",
+  },
+  {
+    value: "agent",
+    label: "Agent",
+    help: "Edits and runs tests on its own. Merges and deployments still need approval.",
+  },
 ];
 
 const EFFORTS: readonly Effort[] = ["low", "medium", "high"];
 
 /** A task title from the description: its first sentence or line, at most 90 characters. */
 export function titleFrom(prompt: string): string {
-  const first = prompt.trim().split(/\n|(?<=[.!?])\s/)[0]?.trim() ?? "";
+  const first =
+    prompt
+      .trim()
+      .split(/\n|(?<=[.!?])\s/)[0]
+      ?.trim() ?? "";
   return first.length > 90 ? `${first.slice(0, 87).trimEnd()}…` : first;
 }
 
 export type ComposerErrors = Partial<Record<"prompt" | "projectId" | "repoId", string>>;
 
-export function validateComposer(d: Pick<ComposerDraft, "prompt" | "projectId" | "repoId" | "permissionMode">): ComposerErrors {
+export function validateComposer(
+  d: Pick<ComposerDraft, "prompt" | "projectId" | "repoId" | "permissionMode">,
+): ComposerErrors {
   const e: ComposerErrors = {};
   const p = d.prompt.trim();
   if (!p) e.prompt = "Describe what you want done.";
-  else if (p.length < 20) e.prompt = "Describe the task in at least 20 characters so the plan has something to work from.";
+  else if (p.length < 20)
+    e.prompt =
+      "Describe the task in at least 20 characters so the plan has something to work from.";
   else if (d.prompt.length > 4000) e.prompt = "The description can be at most 4,000 characters.";
   if (!d.projectId) e.projectId = "Choose a project.";
-  if ((d.permissionMode === "edit" || d.permissionMode === "agent") && !d.repoId) e.repoId = "Edit and Agent modes need a connected repository.";
+  if ((d.permissionMode === "edit" || d.permissionMode === "agent") && !d.repoId)
+    e.repoId = "Edit and Agent modes need a connected repository.";
   return e;
 }
 
@@ -74,7 +111,8 @@ export function TaskComposer({
   const orgSettings = ctx.data.orgSettings[orgId] ?? {};
   const projects = ctx.scoped.projects.filter((p) => p.status !== "archived");
 
-  const fallback = (key: string): unknown => ui.userSettings[key] ?? orgSettings[key] ?? settingRegistry.find((d) => d.key === key)?.default;
+  const fallback = (key: string): unknown =>
+    ui.userSettings[key] ?? orgSettings[key] ?? settingRegistry.find((d) => d.key === key)?.default;
   const defaults: ComposerDraft = {
     prompt: "",
     projectId: projects.length === 1 ? projects[0]!.id : "",
@@ -83,11 +121,16 @@ export function TaskComposer({
     agentId: "software-engineer",
     model: String(fallback("models.default.profile") ?? "anthropic-balanced"),
     effort: EFFORTS.find((v) => v === fallback("models.default.effort")) ?? "medium",
-    permissionMode: MODES.find((m) => m.value === fallback("coding.me.permissionMode"))?.value ?? "plan",
+    permissionMode:
+      MODES.find((m) => m.value === fallback("coding.me.permissionMode"))?.value ?? "plan",
     expanded: false,
   };
   const stored = ui.drafts[orgId];
-  const draft: ComposerDraft = { ...defaults, ...stored, ...(stored ? {} : withRepo(initial ?? {})) };
+  const draft: ComposerDraft = {
+    ...defaults,
+    ...stored,
+    ...(stored ? {} : withRepo(initial ?? {})),
+  };
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -95,11 +138,14 @@ export function TaskComposer({
   function withRepo(patch: Partial<ComposerDraft>): Partial<ComposerDraft> {
     const next = { ...patch };
     if (patch.projectId !== undefined && patch.repoId === undefined) {
-      const first = ctx.scoped.repositories.find((r) => r.projectId === patch.projectId && r.connection === "connected");
+      const first = ctx.scoped.repositories.find(
+        (r) => r.projectId === patch.projectId && r.connection === "connected",
+      );
       next.repoId = first?.id ?? "";
       next.branch = first?.defaultBranch ?? "";
     }
-    if (patch.repoId !== undefined && patch.branch === undefined) next.branch = ctx.scoped.repositories.find((r) => r.id === patch.repoId)?.defaultBranch ?? "";
+    if (patch.repoId !== undefined && patch.branch === undefined)
+      next.branch = ctx.scoped.repositories.find((r) => r.id === patch.repoId)?.defaultBranch ?? "";
     return next;
   }
   function set(patch: Partial<ComposerDraft>) {
@@ -157,7 +203,12 @@ export function TaskComposer({
   }
 
   if (!canCreate) {
-    return <p className="composer-readonly">Your role can read tasks but not start them. Ask an owner or admin for a role that can build.</p>;
+    return (
+      <p className="composer-readonly">
+        Your role can read tasks but not start them. Ask an owner or admin for a role that can
+        build.
+      </p>
+    );
   }
 
   const effortLabel = draft.effort[0]!.toUpperCase() + draft.effort.slice(1);
@@ -168,39 +219,139 @@ export function TaskComposer({
 
   const modeItems: MenuItem[] = [
     { type: "heading", label: "Permission mode" },
-    ...MODES.map((m): MenuItem => ({ type: "action", label: m.label, detail: m.help, current: m.value === draft.permissionMode, onSelect: () => set({ permissionMode: m.value }) })),
+    ...MODES.map((m): MenuItem => ({
+      type: "action",
+      label: m.label,
+      detail: m.help,
+      current: m.value === draft.permissionMode,
+      onSelect: () => set({ permissionMode: m.value }),
+    })),
   ];
   const projectItems: MenuItem[] = [
     { type: "heading", label: "Projects" },
-    ...projects.map((p): MenuItem => ({ type: "action", label: p.name, detail: p.slug, current: p.id === draft.projectId, icon: <FolderKanban size={15} />, onSelect: () => set({ projectId: p.id }) })),
-    ...(ctx.can("projects.create") ? [{ type: "separator" } as MenuItem, { type: "link", href: ctx.href("projects/new"), label: "New project", icon: <Plus size={15} /> } as MenuItem] : []),
+    ...projects.map((p): MenuItem => ({
+      type: "action",
+      label: p.name,
+      detail: p.slug,
+      current: p.id === draft.projectId,
+      icon: <FolderKanban size={15} />,
+      onSelect: () => set({ projectId: p.id }),
+    })),
+    ...(ctx.can("projects.create")
+      ? [
+          { type: "separator" } as MenuItem,
+          {
+            type: "link",
+            href: ctx.href("projects/new"),
+            label: "New project",
+            icon: <Plus size={15} />,
+          } as MenuItem,
+        ]
+      : []),
   ];
   const repoItems: MenuItem[] = [
     { type: "heading", label: "Repository" },
-    { type: "action", label: "No repository", detail: "Questions and plans only", current: !draft.repoId, onSelect: () => set({ repoId: "" }) },
-    ...connected.map((r): MenuItem => ({ type: "action", label: r.fullName, detail: `Default branch ${r.defaultBranch}`, current: r.id === draft.repoId, icon: <GitBranch size={15} />, onSelect: () => set({ repoId: r.id }) })),
-    ...unavailable.map((r): MenuItem => ({ type: "link", href: ctx.href(`repositories/${r.id}`), label: r.fullName, detail: `${r.connection.replace("_", " ")}: open to fix`, icon: <GitBranch size={15} /> })),
-    ...(repo ? [{ type: "heading", label: "Base branch" } as MenuItem, ...repo.branches.map((b): MenuItem => ({ type: "action", label: b.name, current: b.name === draft.branch, onSelect: () => set({ branch: b.name }) }))] : []),
+    {
+      type: "action",
+      label: "No repository",
+      detail: "Questions and plans only",
+      current: !draft.repoId,
+      onSelect: () => set({ repoId: "" }),
+    },
+    ...connected.map((r): MenuItem => ({
+      type: "action",
+      label: r.fullName,
+      detail: `Default branch ${r.defaultBranch}`,
+      current: r.id === draft.repoId,
+      icon: <GitBranch size={15} />,
+      onSelect: () => set({ repoId: r.id }),
+    })),
+    ...unavailable.map((r): MenuItem => ({
+      type: "link",
+      href: ctx.href(`repositories/${r.id}`),
+      label: r.fullName,
+      detail: `${r.connection.replace("_", " ")}: open to fix`,
+      icon: <GitBranch size={15} />,
+    })),
+    ...(repo
+      ? [
+          { type: "heading", label: "Base branch" } as MenuItem,
+          ...repo.branches.map((b): MenuItem => ({
+            type: "action",
+            label: b.name,
+            current: b.name === draft.branch,
+            onSelect: () => set({ branch: b.name }),
+          })),
+        ]
+      : []),
   ];
-  const planned = (where: string) => () => store.notify(`${where} is planned and not available in this preview. Tasks run in the sample cloud sandbox.`);
+  const planned = (where: string) => () =>
+    store.notify(
+      `${where} is planned and not available in this preview. Tasks run in the sample cloud sandbox.`,
+    );
   const runsOnItems: MenuItem[] = [
     { type: "heading", label: "Runs on" },
-    { type: "action", label: "Cloud sandbox", detail: "Sample: an isolated workspace per task", current: true, icon: <Cloud size={15} />, onSelect: () => undefined },
-    { type: "action", label: "This computer", detail: "Planned: through the Forge CLI", icon: <Laptop size={15} />, onSelect: planned("Running on this computer") },
-    { type: "action", label: "Your own machines", detail: "Planned: registered backends", icon: <Server size={15} />, onSelect: planned("Running on your own machines") },
+    {
+      type: "action",
+      label: "Cloud sandbox",
+      detail: "Sample: an isolated workspace per task",
+      current: true,
+      icon: <Cloud size={15} />,
+      onSelect: () => undefined,
+    },
+    {
+      type: "action",
+      label: "This computer",
+      detail: "Planned: through the Forge CLI",
+      icon: <Laptop size={15} />,
+      onSelect: planned("Running on this computer"),
+    },
+    {
+      type: "action",
+      label: "Your own machines",
+      detail: "Planned: registered backends",
+      icon: <Server size={15} />,
+      onSelect: planned("Running on your own machines"),
+    },
   ];
   const modelItems: MenuItem[] = [
     { type: "heading", label: "Model profile" },
-    ...MODEL_PROFILES.map((m): MenuItem => ({ type: "action", label: m.label, current: m.id === draft.model, onSelect: () => set({ model: m.id }) })),
+    ...MODEL_PROFILES.map((m): MenuItem => ({
+      type: "action",
+      label: m.label,
+      current: m.id === draft.model,
+      onSelect: () => set({ model: m.id }),
+    })),
     { type: "heading", label: "Effort" },
-    ...EFFORTS.map((e): MenuItem => ({ type: "action", label: e[0]!.toUpperCase() + e.slice(1), current: e === draft.effort, onSelect: () => set({ effort: e }) })),
+    ...EFFORTS.map((e): MenuItem => ({
+      type: "action",
+      label: e[0]!.toUpperCase() + e.slice(1),
+      current: e === draft.effort,
+      onSelect: () => set({ effort: e }),
+    })),
     { type: "heading", label: "Agent" },
-    ...agents.map((a): MenuItem => ({ type: "action", label: a.name, detail: a.summary, current: a.id === draft.agentId, onSelect: () => set({ agentId: a.id }) })),
+    ...agents.map((a): MenuItem => ({
+      type: "action",
+      label: a.name,
+      detail: a.summary,
+      current: a.id === draft.agentId,
+      onSelect: () => set({ agentId: a.id }),
+    })),
   ];
 
   return (
-    <form className="composer" onSubmit={onSubmit} noValidate aria-labelledby={labelledBy} data-pending={pending || undefined}>
-      <div className="composer-card" data-invalid={show("prompt") ? true : undefined} data-listening={dictation.state === "recording" || undefined}>
+    <form
+      className="composer"
+      onSubmit={onSubmit}
+      noValidate
+      aria-labelledby={labelledBy}
+      data-pending={pending || undefined}
+    >
+      <div
+        className="composer-card"
+        data-invalid={show("prompt") ? true : undefined}
+        data-listening={dictation.state === "recording" || undefined}
+      >
         <label htmlFor={`${id}-prompt`} className="af-sr-only">
           Describe the task
         </label>
@@ -224,7 +375,12 @@ export function TaskComposer({
         />
         <DictationStrip dictation={dictation} />
         <div className="composer-bar">
-          <MenuButton className="composer-chip" items={modeItems} menuLabel="Permission mode" placement="below">
+          <MenuButton
+            className="composer-chip"
+            items={modeItems}
+            menuLabel="Permission mode"
+            placement="below"
+          >
             <Check size={15} aria-hidden="true" />
             <span>{mode.label}</span>
             <span className="af-sr-only">, permission mode</span>
@@ -232,13 +388,29 @@ export function TaskComposer({
           </MenuButton>
           <span className="composer-spacer" />
           <DictationButton dictation={dictation} disabled={pending} />
-          <button type="button" className="composer-icon" data-tip="Talk to AgentForge" aria-label="Talk to AgentForge" aria-haspopup="dialog" aria-expanded={talking} disabled={pending} onClick={() => {
-            dictation.cancel();
-            setTalking(true);
-          }}>
+          <button
+            type="button"
+            className="composer-icon"
+            data-tip="Talk to AgentForge"
+            aria-label="Talk to AgentForge"
+            aria-haspopup="dialog"
+            aria-expanded={talking}
+            disabled={pending}
+            onClick={() => {
+              dictation.cancel();
+              setTalking(true);
+            }}
+          >
             <AudioLines size={18} aria-hidden="true" />
           </button>
-          <Button type="submit" variant="primary" size="sm" pending={pending} aria-label={pending ? "Starting task" : "Start task"} className="composer-send">
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            pending={pending}
+            aria-label={pending ? "Starting task" : "Start task"}
+            className="composer-send"
+          >
             <ArrowUp size={17} aria-hidden="true" />
           </Button>
         </div>
@@ -250,14 +422,28 @@ export function TaskComposer({
       ) : null}
 
       <div className="composer-pickers" role="group" aria-label="Task settings">
-        <MenuButton id={`${id}-projectId`} className="composer-picker" items={projectItems} menuLabel="Project" invalid={Boolean(show("projectId"))} describedBy={show("projectId") ? `${id}-projectId-error` : undefined}>
+        <MenuButton
+          id={`${id}-projectId`}
+          className="composer-picker"
+          items={projectItems}
+          menuLabel="Project"
+          invalid={Boolean(show("projectId"))}
+          describedBy={show("projectId") ? `${id}-projectId-error` : undefined}
+        >
           <FolderKanban size={15} aria-hidden="true" />
           <span className="truncate">{project ? project.name : "Choose a project"}</span>
           <span className="af-sr-only">, project</span>
           <ChevronDown size={14} aria-hidden="true" className="subtle" />
         </MenuButton>
         {project ? (
-          <MenuButton id={`${id}-repoId`} className="composer-picker" items={repoItems} menuLabel="Repository and branch" invalid={Boolean(show("repoId"))} describedBy={show("repoId") ? `${id}-repoId-error` : undefined}>
+          <MenuButton
+            id={`${id}-repoId`}
+            className="composer-picker"
+            items={repoItems}
+            menuLabel="Repository and branch"
+            invalid={Boolean(show("repoId"))}
+            describedBy={show("repoId") ? `${id}-repoId-error` : undefined}
+          >
             <GitBranch size={15} aria-hidden="true" />
             <span className="truncate">{repo ? repo.fullName : "No repository"}</span>
             {repo ? <span className="af-mono composer-branch">{draft.branch}</span> : null}
@@ -271,7 +457,12 @@ export function TaskComposer({
           <span className="af-sr-only">, runs on</span>
           <ChevronDown size={14} aria-hidden="true" className="subtle" />
         </MenuButton>
-        <MenuButton className="composer-picker" items={modelItems} menuLabel="Model, effort and agent" align="end">
+        <MenuButton
+          className="composer-picker"
+          items={modelItems}
+          menuLabel="Model, effort and agent"
+          align="end"
+        >
           <Sparkles size={15} aria-hidden="true" />
           <span className="truncate">{model?.label ?? draft.model}</span>
           <span className="subtle">· {effortLabel}</span>
@@ -311,9 +502,15 @@ export function TaskComposer({
 
       <p id={`${id}-prompt-help`} className="composer-foot">
         <span>
-          {mode.help} Simulated: starting runs a short scripted sequence in this tab; no model is called and no code runs.
+          {mode.help} Simulated: starting runs a short scripted sequence in this tab; no model is
+          called and no code runs.
         </span>
-        {atLimit ? <span className="tone-warning"> {running} tasks are active, the organization limit. A new one waits in the queue.</span> : null}
+        {atLimit ? (
+          <span className="tone-warning">
+            {" "}
+            {running} tasks are active, the organization limit. A new one waits in the queue.
+          </span>
+        ) : null}
         <span className="composer-kbd">
           <kbd className="kbd">⌘</kbd>
           <kbd className="kbd">Enter</kbd> to start
@@ -336,7 +533,11 @@ export function TaskComposer({
       {projects.length === 0 ? (
         <p className="composer-error">
           A task belongs to a project.{" "}
-          {ctx.can("projects.create") ? <Link href={ctx.href("projects/new")}>Create a project first</Link> : "Ask an owner or admin to create one."}
+          {ctx.can("projects.create") ? (
+            <Link href={ctx.href("projects/new")}>Create a project first</Link>
+          ) : (
+            "Ask an owner or admin to create one."
+          )}
         </p>
       ) : null}
       <TalkDialog

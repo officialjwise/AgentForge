@@ -8,9 +8,16 @@ import { describe, expect, it } from "vitest";
  * (accent-line, accent-soft) do not: the palette field and the composer used accent-line, which
  * measured 1.75:1 to 1.94:1.
  */
-const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim().replace(/\s+/g, " "), body: m[2]! }));
-const SOLID = /var\(--af-color-border-focus\)|var\(--af-color-focus, var\(--af-color-accent\)\)|var\(--af-color-accent\)/;
+const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8").replace(
+  /\/\*[\s\S]*?\*\//g,
+  "",
+);
+const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+  selector: m[1]!.trim().replace(/\s+/g, " "),
+  body: m[2]!,
+}));
+const SOLID =
+  /var\(--af-color-border-focus\)|var\(--af-color-focus, var\(--af-color-accent\)\)|var\(--af-color-accent\)/;
 
 /** The control that hides its outline, and the rule that draws its indicator instead. */
 const REPLACEMENT: Record<string, string> = {
@@ -26,16 +33,23 @@ describe("focus indicators", () => {
   });
 
   it("every control that hides its outline on focus has a known replacement indicator", () => {
-    const hidden = rules.filter((r) => /:focus(-visible)?\b/.test(r.selector) && /outline:\s*none/.test(r.body)).map((r) => r.selector);
+    const hidden = rules
+      .filter((r) => /:focus(-visible)?\b/.test(r.selector) && /outline:\s*none/.test(r.body))
+      .map((r) => r.selector);
     expect(hidden.length).toBeGreaterThan(0);
     for (const s of hidden) expect(Object.keys(REPLACEMENT), s).toContain(s);
   });
 
   it("each replacement draws its indicator in a colour that reaches 3:1", () => {
     for (const [control, replacement] of Object.entries(REPLACEMENT)) {
-      const r = rules.filter((x) => x.selector === replacement && /(border-color|outline):/.test(x.body));
+      const r = rules.filter(
+        (x) => x.selector === replacement && /(border-color|outline):/.test(x.body),
+      );
       expect(r.length, `${control} -> ${replacement}`).toBeGreaterThan(0);
-      for (const x of r) expect(x.body.match(/(?:border-color|outline):[^;]+/g)!.join(" "), replacement).toMatch(SOLID);
+      for (const x of r)
+        expect(x.body.match(/(?:border-color|outline):[^;]+/g)!.join(" "), replacement).toMatch(
+          SOLID,
+        );
     }
   });
 

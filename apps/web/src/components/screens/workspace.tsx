@@ -1,17 +1,56 @@
 "use client";
 
-import { ArrowRight, FolderKanban, GitBranch, History, Link2, Plus, SquarePen, Unlink, X } from "lucide-react";
+import {
+  ArrowRight,
+  FolderKanban,
+  GitBranch,
+  History,
+  Link2,
+  Plus,
+  SquarePen,
+  Unlink,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Alert, Button, Dialog, EmptyState, Panel, PanelBody, PanelHeader, SelectField, TextAreaField, TextField } from "@agentforge/ui/react";
-import { slugify, validateProject, type ProjectDraft, type ProjectErrors } from "@/lib/project-form";
+import {
+  Alert,
+  Button,
+  Dialog,
+  EmptyState,
+  Panel,
+  PanelBody,
+  PanelHeader,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "@agentforge/ui/react";
+import {
+  slugify,
+  validateProject,
+  type ProjectDraft,
+  type ProjectErrors,
+} from "@/lib/project-form";
 import { useOrgContext } from "@/preview/context";
 import { entryById } from "@/preview/routes";
 import { useStore } from "@/preview/store";
 import type { ActivityItem, Project } from "@/preview/types";
 import { MenuButton } from "@/components/workspace/Menu";
-import { ConfirmDialog, DetailList, FilterSelect, NoResults, NotInOrg, PageHeader, QueryTabs, ResultCount, SearchBox, Status, Time, Toolbar } from "@/components/workspace/ui";
+import {
+  ConfirmDialog,
+  DetailList,
+  FilterSelect,
+  NoResults,
+  NotInOrg,
+  PageHeader,
+  QueryTabs,
+  ResultCount,
+  SearchBox,
+  Status,
+  Time,
+  Toolbar,
+} from "@/components/workspace/ui";
 import type { ScreenProps } from "./registry";
 import { TaskComposer } from "@/components/workspace/TaskComposer";
 import { useAttention, useInbox } from "@/components/workspace/Inbox";
@@ -50,7 +89,9 @@ function ActivityList({ items, limit }: { items: readonly ActivityItem[]; limit?
                 {a.projectId ? (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="break-anywhere">{ctx.scoped.projects.find((p) => p.id === a.projectId)?.name}</span>
+                    <span className="break-anywhere">
+                      {ctx.scoped.projects.find((p) => p.id === a.projectId)?.name}
+                    </span>
                   </>
                 ) : null}
               </span>
@@ -82,7 +123,9 @@ export function Home() {
       <div className="home" data-empty>
         <div className="home-hero">
           <h1 className="page-title home-title">Start with a project</h1>
-          <p className="home-lede">A task belongs to a project, so the agent knows which repositories and limits apply.</p>
+          <p className="home-lede">
+            A task belongs to a project, so the agent knows which repositories and limits apply.
+          </p>
         </div>
         <ol className="first-steps">
           <li>
@@ -103,18 +146,30 @@ export function Home() {
             <span className="first-step-n">2</span>
             <div>
               <p className="font-medium">Connect a repository</p>
-              <p className="muted text-sm">The GitHub App reads only the repositories you choose.</p>
+              <p className="muted text-sm">
+                The GitHub App reads only the repositories you choose.
+              </p>
             </div>
           </li>
           <li>
             <span className="first-step-n">3</span>
             <div>
               <p className="font-medium">Describe your first task</p>
-              <p className="muted text-sm">Type it or say it. You approve the plan before anything is edited.</p>
+              <p className="muted text-sm">
+                Type it or say it. You approve the plan before anything is edited.
+              </p>
             </div>
           </li>
         </ol>
-        {attention.length ? <AttentionNotice count={attention.length} first={attention[0]!.label} onOpen={() => inbox.open("attention")} onDismiss={() => setDismissed(true)} hidden={dismissed} /> : null}
+        {attention.length ? (
+          <AttentionNotice
+            count={attention.length}
+            first={attention[0]!.label}
+            onOpen={() => inbox.open("attention")}
+            onDismiss={() => setDismissed(true)}
+            hidden={dismissed}
+          />
+        ) : null}
       </div>
     );
   }
@@ -126,12 +181,21 @@ export function Home() {
           What do you want to work on?
         </h1>
       </div>
-      {attention.length ? <AttentionNotice count={attention.length} first={attention[0]!.label} onOpen={() => inbox.open("attention")} onDismiss={() => setDismissed(true)} hidden={dismissed} /> : null}
+      {attention.length ? (
+        <AttentionNotice
+          count={attention.length}
+          first={attention[0]!.label}
+          onOpen={() => inbox.open("attention")}
+          onDismiss={() => setDismissed(true)}
+          hidden={dismissed}
+        />
+      ) : null}
       <TaskComposer labelledBy="home-title" autoFocus suggestions={HOME_SUGGESTIONS} />
       {recent.length ? (
         <p className="home-recent">
           <button type="button" className="sd-text-button" onClick={() => inbox.open("recent")}>
-            <History size={15} aria-hidden="true" /> Recent tasks <span className="tabular subtle">{recent.length}</span>
+            <History size={15} aria-hidden="true" /> Recent tasks{" "}
+            <span className="tabular subtle">{recent.length}</span>
           </button>
           <span aria-hidden="true" className="subtle">
             ·
@@ -146,7 +210,19 @@ export function Home() {
 }
 
 /** One line above the composer when something waits for you; the list itself is in the inbox. */
-function AttentionNotice({ count, first, onOpen, onDismiss, hidden }: { count: number; first: string; onOpen: () => void; onDismiss: () => void; hidden: boolean }) {
+function AttentionNotice({
+  count,
+  first,
+  onOpen,
+  onDismiss,
+  hidden,
+}: {
+  count: number;
+  first: string;
+  onOpen: () => void;
+  onDismiss: () => void;
+  hidden: boolean;
+}) {
   if (hidden) return null;
   return (
     <div className="attention-notice" role="status">
@@ -157,10 +233,21 @@ function AttentionNotice({ count, first, onOpen, onDismiss, hidden }: { count: n
         </strong>
         <span className="attention-first"> · {first}</span>
       </p>
-      <button type="button" className="af-btn" data-variant="secondary" data-size="sm" onClick={onOpen}>
+      <button
+        type="button"
+        className="af-btn"
+        data-variant="secondary"
+        data-size="sm"
+        onClick={onOpen}
+      >
         Open inbox
       </button>
-      <button type="button" className="icon-button attention-dismiss" aria-label="Hide this notice" onClick={onDismiss}>
+      <button
+        type="button"
+        className="icon-button attention-dismiss"
+        aria-label="Hide this notice"
+        onClick={onDismiss}
+      >
         <X size={16} aria-hidden="true" />
       </button>
     </div>
@@ -178,8 +265,14 @@ export function Projects({ entryId }: ScreenProps) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return all
-      .filter((p) => (status === "all" || p.status === status) && (!q || `${p.name} ${p.slug} ${p.description}`.toLowerCase().includes(q)))
-      .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt)));
+      .filter(
+        (p) =>
+          (status === "all" || p.status === status) &&
+          (!q || `${p.name} ${p.slug} ${p.description}`.toLowerCase().includes(q)),
+      )
+      .sort((a, b) =>
+        sort === "name" ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt),
+      );
   }, [all, query, status, sort]);
   const paged = usePaged(filtered);
 
@@ -200,7 +293,17 @@ export function Projects({ entryId }: ScreenProps) {
       {all.length === 0 ? (
         <Panel>
           <PanelBody>
-            <EmptyState icon={<FolderKanban size={22} />} title="No projects yet" actions={ctx.can("projects.create") ? <Link href={ctx.href("projects/new")} className="af-btn" data-variant="primary">Create a project</Link> : undefined}>
+            <EmptyState
+              icon={<FolderKanban size={22} />}
+              title="No projects yet"
+              actions={
+                ctx.can("projects.create") ? (
+                  <Link href={ctx.href("projects/new")} className="af-btn" data-variant="primary">
+                    Create a project
+                  </Link>
+                ) : undefined
+              }
+            >
               Projects appear here once someone creates one.
             </EmptyState>
           </PanelBody>
@@ -209,15 +312,43 @@ export function Projects({ entryId }: ScreenProps) {
         <Panel>
           <PanelBody>
             <Toolbar>
-              <SearchBox label="Search projects" value={query} onChange={setQuery} placeholder="Name, identifier or description" />
-              <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: "all", label: "All statuses" }, { value: "active", label: "Active" }, { value: "needs-attention", label: "Needs attention" }, { value: "archived", label: "Archived" }]} />
-              <FilterSelect label="Sort by" value={sort} onChange={setSort} options={[{ value: "updated", label: "Last updated" }, { value: "name", label: "Name" }]} />
+              <SearchBox
+                label="Search projects"
+                value={query}
+                onChange={setQuery}
+                placeholder="Name, identifier or description"
+              />
+              <FilterSelect
+                label="Status"
+                value={status}
+                onChange={setStatus}
+                options={[
+                  { value: "all", label: "All statuses" },
+                  { value: "active", label: "Active" },
+                  { value: "needs-attention", label: "Needs attention" },
+                  { value: "archived", label: "Archived" },
+                ]}
+              />
+              <FilterSelect
+                label="Sort by"
+                value={sort}
+                onChange={setSort}
+                options={[
+                  { value: "updated", label: "Last updated" },
+                  { value: "name", label: "Name" },
+                ]}
+              />
             </Toolbar>
             <ResultCount shown={filtered.length} total={all.length} noun="projects" />
           </PanelBody>
           {filtered.length === 0 ? (
             <PanelBody>
-              <NoResults onClear={() => { setQuery(""); setStatus("all"); }} />
+              <NoResults
+                onClear={() => {
+                  setQuery("");
+                  setStatus("all");
+                }}
+              />
             </PanelBody>
           ) : (
             <ul className="row-list">
@@ -257,8 +388,17 @@ export function ProjectNew({ entryId }: ScreenProps) {
   const ctx = useOrgContext();
   const store = useStore();
   const router = useRouter();
-  const defaultVisibility = (ctx.org ? ctx.data.orgSettings[ctx.org.id]?.["org.defaultProjectVisibility"] : null) === "organization" ? "organization" : "private";
-  const empty: ProjectDraft = { name: "", slug: "", description: "", visibility: defaultVisibility };
+  const defaultVisibility =
+    (ctx.org ? ctx.data.orgSettings[ctx.org.id]?.["org.defaultProjectVisibility"] : null) ===
+    "organization"
+      ? "organization"
+      : "private";
+  const empty: ProjectDraft = {
+    name: "",
+    slug: "",
+    description: "",
+    visibility: defaultVisibility,
+  };
   const [draft, setDraft] = useState<ProjectDraft>(empty);
   const [slugTouched, setSlugTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -278,10 +418,19 @@ export function ProjectNew({ entryId }: ScreenProps) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, pending]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   if (!ctx.can("projects.create")) {
-    return <Alert tone="warning" title="You can't create projects with this role">Switch the preview role to Owner, Admin or Member.</Alert>;
+    return (
+      <Alert tone="warning" title="You can't create projects with this role">
+        Switch the preview role to Owner, Admin or Member.
+      </Alert>
+    );
   }
 
   function update<K extends keyof ProjectDraft>(field: K, value: ProjectDraft[K]) {
@@ -309,7 +458,11 @@ export function ProjectNew({ entryId }: ScreenProps) {
 
   return (
     <div className="stack" style={{ maxWidth: "46rem" }}>
-      <PageHeader title="New project" lede="Give it a name and an identifier. You can connect a repository next." entry={entryById(entryId)} />
+      <PageHeader
+        title="New project"
+        lede="Give it a name and an identifier. You can connect a repository next."
+        entry={entryById(entryId)}
+      />
       <form onSubmit={onSubmit} noValidate>
         <Panel>
           <PanelHeader title="Project details" description="You can change all of this later." />
@@ -317,11 +470,20 @@ export function ProjectNew({ entryId }: ScreenProps) {
             <div className="stack" style={{ gap: "1.25rem" }}>
               {submitted && errorCount > 0 ? (
                 <div ref={summaryRef} id="form-errors" tabIndex={-1} className="outline-none">
-                  <Alert tone="danger" title={`Fix ${errorCount} ${errorCount === 1 ? "problem" : "problems"} to continue`}>
+                  <Alert
+                    tone="danger"
+                    title={`Fix ${errorCount} ${errorCount === 1 ? "problem" : "problems"} to continue`}
+                  >
                     <ul className="error-summary">
                       {(Object.keys(errors) as (keyof ProjectDraft)[]).map((f) => (
                         <li key={f}>
-                          <a href={`#field-${f}`} onClick={(ev) => { ev.preventDefault(); document.getElementById(`field-${f}`)?.focus(); }}>
+                          <a
+                            href={`#field-${f}`}
+                            onClick={(ev) => {
+                              ev.preventDefault();
+                              document.getElementById(`field-${f}`)?.focus();
+                            }}
+                          >
                             {errors[f]}
                           </a>
                         </li>
@@ -330,18 +492,59 @@ export function ProjectNew({ entryId }: ScreenProps) {
                   </Alert>
                 </div>
               ) : null}
-              <TextField id="field-name" label="Project name" hint="Shown across the workspace. 3 to 60 characters." value={draft.name} error={show("name")} required maxLength={80} autoComplete="off" onChange={(e) => update("name", e.target.value)} />
-              <TextField id="field-slug" label="Identifier" hint="Lowercase letters, numbers and hyphens. Used in links and by the CLI." mono value={draft.slug} error={show("slug")} required autoComplete="off" onChange={(e) => { setSlugTouched(true); update("slug", e.target.value); }} />
-              <TextAreaField id="field-description" label="Description (optional)" hint={`${draft.description.length} of 200 characters.`} value={draft.description} error={show("description")} onChange={(e) => update("description", e.target.value)} />
-              <SelectField id="field-visibility" label="Visibility" hint="The organization default is set in Settings → General." value={draft.visibility} onChange={(e) => update("visibility", e.target.value as ProjectDraft["visibility"])}>
+              <TextField
+                id="field-name"
+                label="Project name"
+                hint="Shown across the workspace. 3 to 60 characters."
+                value={draft.name}
+                error={show("name")}
+                required
+                maxLength={80}
+                autoComplete="off"
+                onChange={(e) => update("name", e.target.value)}
+              />
+              <TextField
+                id="field-slug"
+                label="Identifier"
+                hint="Lowercase letters, numbers and hyphens. Used in links and by the CLI."
+                mono
+                value={draft.slug}
+                error={show("slug")}
+                required
+                autoComplete="off"
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  update("slug", e.target.value);
+                }}
+              />
+              <TextAreaField
+                id="field-description"
+                label="Description (optional)"
+                hint={`${draft.description.length} of 200 characters.`}
+                value={draft.description}
+                error={show("description")}
+                onChange={(e) => update("description", e.target.value)}
+              />
+              <SelectField
+                id="field-visibility"
+                label="Visibility"
+                hint="The organization default is set in Settings → General."
+                value={draft.visibility}
+                onChange={(e) => update("visibility", e.target.value as ProjectDraft["visibility"])}
+              >
                 <option value="private">Private: only people you add</option>
                 <option value="organization">Organization: every member can see it</option>
               </SelectField>
             </div>
           </PanelBody>
           <div className="form-actions">
-            <span className="sim-tag" style={{ marginRight: "auto" }}>Creates a project in this preview only</span>
-            <Button variant="ghost" onClick={() => (dirty ? setConfirmLeave(true) : router.push(ctx.href("projects")))}>
+            <span className="sim-tag" style={{ marginRight: "auto" }}>
+              Creates a project in this preview only
+            </span>
+            <Button
+              variant="ghost"
+              onClick={() => (dirty ? setConfirmLeave(true) : router.push(ctx.href("projects")))}
+            >
               Cancel
             </Button>
             <Button type="submit" variant="primary" pending={pending}>
@@ -356,13 +559,21 @@ export function ProjectNew({ entryId }: ScreenProps) {
         titleId="leave-title"
         actions={
           <>
-            <Button variant="secondary" onClick={() => setConfirmLeave(false)}>Keep editing</Button>
-            <Button variant="danger" onClick={() => router.push(ctx.href("projects"))}>Discard changes</Button>
+            <Button variant="secondary" onClick={() => setConfirmLeave(false)}>
+              Keep editing
+            </Button>
+            <Button variant="danger" onClick={() => router.push(ctx.href("projects"))}>
+              Discard changes
+            </Button>
           </>
         }
       >
-        <h2 id="leave-title" className="af-panel-title">Discard this project?</h2>
-        <p className="af-panel-description">You have unsaved details. Leaving now throws them away.</p>
+        <h2 id="leave-title" className="af-panel-title">
+          Discard this project?
+        </h2>
+        <p className="af-panel-description">
+          You have unsaved details. Leaving now throws them away.
+        </p>
       </Dialog>
     </div>
   );
@@ -383,7 +594,8 @@ export function ProjectDetail({ params }: ScreenProps) {
   const { scoped, data } = ctx;
   const project = scoped.projects.find((p) => p.slug === params.project);
   if (!project) return <NotInOrg kind="Project" back="projects" backLabel="All projects" />;
-  const tab = (PROJECT_TABS.find((t) => t.id === search.get("tab"))?.id ?? "overview") as (typeof PROJECT_TABS)[number]["id"];
+  const tab = (PROJECT_TABS.find((t) => t.id === search.get("tab"))?.id ??
+    "overview") as (typeof PROJECT_TABS)[number]["id"];
   const repos = scoped.repositories.filter((r) => r.projectId === project.id);
   const tasks = scoped.tasks.filter((t) => t.projectId === project.id);
   const changes = scoped.changes.filter((c) => c.projectId === project.id);
@@ -399,11 +611,24 @@ export function ProjectDetail({ params }: ScreenProps) {
         lede={project.description}
         actions={
           <>
-            <MenuButton label="Switch project" menuLabel="Projects" className="af-btn" items={others.map((p) => ({ type: "link" as const, href: ctx.href(`projects/${p.slug}`), label: p.name }))}>
+            <MenuButton
+              label="Switch project"
+              menuLabel="Projects"
+              className="af-btn"
+              items={others.map((p) => ({
+                type: "link" as const,
+                href: ctx.href(`projects/${p.slug}`),
+                label: p.name,
+              }))}
+            >
               Switch project
             </MenuButton>
             {ctx.can("tasks.create") ? (
-              <Link href={ctx.href(`tasks/new?project=${project.slug}`)} className="af-btn" data-variant="primary">
+              <Link
+                href={ctx.href(`tasks/new?project=${project.slug}`)}
+                className="af-btn"
+                data-variant="primary"
+              >
                 <SquarePen size={16} aria-hidden="true" /> New task in this project
               </Link>
             ) : null}
@@ -419,16 +644,44 @@ export function ProjectDetail({ params }: ScreenProps) {
       <QueryTabs
         label="Project sections"
         current={tab}
-        tabs={PROJECT_TABS.map((t) => ({ ...t, count: t.id === "repositories" ? repos.length : t.id === "tasks" ? tasks.length : t.id === "changes" ? changes.length : t.id === "tests" ? runs.length : t.id === "deployments" ? deployments.length : undefined }))}
+        tabs={PROJECT_TABS.map((t) => ({
+          ...t,
+          count:
+            t.id === "repositories"
+              ? repos.length
+              : t.id === "tasks"
+                ? tasks.length
+                : t.id === "changes"
+                  ? changes.length
+                  : t.id === "tests"
+                    ? runs.length
+                    : t.id === "deployments"
+                      ? deployments.length
+                      : undefined,
+        }))}
       />
       {tab === "overview" ? (
         <div className="split">
           <Panel>
-            <PanelHeader title="Recent tasks" description="Work started in this project." actions={<Link className="text-sm" href={`?tab=tasks`}>All tasks</Link>} />
+            <PanelHeader
+              title="Recent tasks"
+              description="Work started in this project."
+              actions={
+                <Link className="text-sm" href={`?tab=tasks`}>
+                  All tasks
+                </Link>
+              }
+            />
             {tasks.length ? (
-              <ul className="row-list">{tasks.slice(0, 4).map((t) => <TaskRow key={t.id} task={t} />)}</ul>
+              <ul className="row-list">
+                {tasks.slice(0, 4).map((t) => (
+                  <TaskRow key={t.id} task={t} />
+                ))}
+              </ul>
             ) : (
-              <PanelBody><p className="muted">No tasks yet. Start one to see progress here.</p></PanelBody>
+              <PanelBody>
+                <p className="muted">No tasks yet. Start one to see progress here.</p>
+              </PanelBody>
             )}
           </Panel>
           <div className="stack">
@@ -439,8 +692,16 @@ export function ProjectDetail({ params }: ScreenProps) {
                   items={[
                     { term: "Created", value: <Time iso={project.createdAt} now={data.now} /> },
                     { term: "Updated", value: <Time iso={project.updatedAt} now={data.now} /> },
-                    { term: "Repositories", value: repos.length ? repos.map((r) => r.fullName).join(", ") : "None connected" },
-                    { term: "Environments", value: envs.length ? envs.map((e) => e.tier).join(", ") : "None" },
+                    {
+                      term: "Repositories",
+                      value: repos.length
+                        ? repos.map((r) => r.fullName).join(", ")
+                        : "None connected",
+                    },
+                    {
+                      term: "Environments",
+                      value: envs.length ? envs.map((e) => e.tier).join(", ") : "None",
+                    },
                   ]}
                 />
               </PanelBody>
@@ -450,7 +711,13 @@ export function ProjectDetail({ params }: ScreenProps) {
                 <PanelHeader title="Environments" />
                 <ul className="row-list">
                   {envs.map((e) => (
-                    <ListRow key={e.id} href={ctx.href(`environments/${e.id}`)} title={e.name} aside={<Status value={e.status} />} meta={<span>{e.tier}</span>} />
+                    <ListRow
+                      key={e.id}
+                      href={ctx.href(`environments/${e.id}`)}
+                      title={e.name}
+                      aside={<Status value={e.status} />}
+                      meta={<span>{e.tier}</span>}
+                    />
                   ))}
                 </ul>
               </Panel>
@@ -463,27 +730,73 @@ export function ProjectDetail({ params }: ScreenProps) {
           {repos.length ? (
             <ul className="row-list">
               {repos.map((r) => (
-                <ListRow key={r.id} href={ctx.href(`repositories/${r.id}`)} title={<span className="af-mono">{r.fullName}</span>} aside={<Status value={r.connection} label={connectionLabel(r.connection)} />} meta={<><span>{r.language}</span><span aria-hidden="true">·</span><span>{r.branches.length} branches</span></>} />
+                <ListRow
+                  key={r.id}
+                  href={ctx.href(`repositories/${r.id}`)}
+                  title={<span className="af-mono">{r.fullName}</span>}
+                  aside={<Status value={r.connection} label={connectionLabel(r.connection)} />}
+                  meta={
+                    <>
+                      <span>{r.language}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{r.branches.length} branches</span>
+                    </>
+                  }
+                />
               ))}
             </ul>
           ) : (
-            <PanelBody><EmptyState icon={<GitBranch size={22} />} title="No repository connected">Connect one from Repositories to let agents work on it.</EmptyState></PanelBody>
+            <PanelBody>
+              <EmptyState icon={<GitBranch size={22} />} title="No repository connected">
+                Connect one from Repositories to let agents work on it.
+              </EmptyState>
+            </PanelBody>
           )}
         </Panel>
       ) : null}
       {tab === "tasks" ? (
-        <Panel>{tasks.length ? <ul className="row-list">{tasks.map((t) => <TaskRow key={t.id} task={t} />)}</ul> : <PanelBody><p className="muted">No tasks in this project.</p></PanelBody>}</Panel>
+        <Panel>
+          {tasks.length ? (
+            <ul className="row-list">
+              {tasks.map((t) => (
+                <TaskRow key={t.id} task={t} />
+              ))}
+            </ul>
+          ) : (
+            <PanelBody>
+              <p className="muted">No tasks in this project.</p>
+            </PanelBody>
+          )}
+        </Panel>
       ) : null}
       {tab === "changes" ? (
         <Panel>
           {changes.length ? (
             <ul className="row-list">
               {changes.map((c) => (
-                <ListRow key={c.id} href={ctx.href(`changes/${c.id}`)} title={<><span className="af-mono subtle">{c.id.toUpperCase()}</span> {c.title}</>} aside={<Status value={c.status} />} meta={<><span className="af-mono">{c.branch}</span><span aria-hidden="true">·</span><span>{c.files.length} files</span></>} />
+                <ListRow
+                  key={c.id}
+                  href={ctx.href(`changes/${c.id}`)}
+                  title={
+                    <>
+                      <span className="af-mono subtle">{c.id.toUpperCase()}</span> {c.title}
+                    </>
+                  }
+                  aside={<Status value={c.status} />}
+                  meta={
+                    <>
+                      <span className="af-mono">{c.branch}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{c.files.length} files</span>
+                    </>
+                  }
+                />
               ))}
             </ul>
           ) : (
-            <PanelBody><p className="muted">No code changes in this project.</p></PanelBody>
+            <PanelBody>
+              <p className="muted">No code changes in this project.</p>
+            </PanelBody>
           )}
         </Panel>
       ) : null}
@@ -492,11 +805,23 @@ export function ProjectDetail({ params }: ScreenProps) {
           {runs.length ? (
             <ul className="row-list">
               {runs.map((r) => (
-                <ListRow key={r.id} href={ctx.href(`tests/${r.id}`)} title={r.label} aside={<Status value={r.status} />} meta={<span><Time iso={r.startedAt} now={data.now} /></span>} />
+                <ListRow
+                  key={r.id}
+                  href={ctx.href(`tests/${r.id}`)}
+                  title={r.label}
+                  aside={<Status value={r.status} />}
+                  meta={
+                    <span>
+                      <Time iso={r.startedAt} now={data.now} />
+                    </span>
+                  }
+                />
               ))}
             </ul>
           ) : (
-            <PanelBody><p className="muted">No test runs in this project.</p></PanelBody>
+            <PanelBody>
+              <p className="muted">No test runs in this project.</p>
+            </PanelBody>
           )}
         </Panel>
       ) : null}
@@ -505,11 +830,29 @@ export function ProjectDetail({ params }: ScreenProps) {
           {deployments.length ? (
             <ul className="row-list">
               {deployments.map((d) => (
-                <ListRow key={d.id} href={ctx.href(`deployments/${d.id}`)} title={<><span className="af-mono subtle">{d.id.toUpperCase()}</span> {d.version}</>} aside={<Status value={d.status} />} meta={<><span>{scoped.environments.find((e) => e.id === d.environmentId)?.tier}</span><span aria-hidden="true">·</span><Time iso={d.startedAt} now={data.now} /></>} />
+                <ListRow
+                  key={d.id}
+                  href={ctx.href(`deployments/${d.id}`)}
+                  title={
+                    <>
+                      <span className="af-mono subtle">{d.id.toUpperCase()}</span> {d.version}
+                    </>
+                  }
+                  aside={<Status value={d.status} />}
+                  meta={
+                    <>
+                      <span>{scoped.environments.find((e) => e.id === d.environmentId)?.tier}</span>
+                      <span aria-hidden="true">·</span>
+                      <Time iso={d.startedAt} now={data.now} />
+                    </>
+                  }
+                />
               ))}
             </ul>
           ) : (
-            <PanelBody><p className="muted">No deployments in this project.</p></PanelBody>
+            <PanelBody>
+              <p className="muted">No deployments in this project.</p>
+            </PanelBody>
           )}
         </Panel>
       ) : null}
@@ -520,31 +863,76 @@ export function ProjectDetail({ params }: ScreenProps) {
 /* Repositories ------------------------------------------------------------------------------ */
 
 export function connectionLabel(state: string): string {
-  return state === "connected" ? "Connected" : state === "not_connected" ? "Disconnected" : state === "error" ? "Connection error" : "Pending approval";
+  return state === "connected"
+    ? "Connected"
+    : state === "not_connected"
+      ? "Disconnected"
+      : state === "error"
+        ? "Connection error"
+        : "Pending approval";
 }
 
 export function Repositories({ entryId }: ScreenProps) {
   const ctx = useOrgContext();
   const [query, setQuery] = useState("");
-  const [state, setState] = useState<"all" | "connected" | "not_connected" | "error" | "pending">("all");
+  const [state, setState] = useState<"all" | "connected" | "not_connected" | "error" | "pending">(
+    "all",
+  );
   const all = ctx.scoped.repositories;
-  const filtered = all.filter((r) => (state === "all" || r.connection === state) && (!query || r.fullName.includes(query.toLowerCase())));
+  const filtered = all.filter(
+    (r) =>
+      (state === "all" || r.connection === state) &&
+      (!query || r.fullName.includes(query.toLowerCase())),
+  );
   return (
     <div className="stack">
-      <PageHeader title="Repositories" lede="Repositories the organization's GitHub App can reach, and their connection state." entry={entryById(entryId)} />
+      <PageHeader
+        title="Repositories"
+        lede="Repositories the organization's GitHub App can reach, and their connection state."
+        entry={entryById(entryId)}
+      />
       {all.length === 0 ? (
-        <Panel><PanelBody><EmptyState icon={<GitBranch size={22} />} title="No repositories yet">Repositories appear once a project connects one through the GitHub App.</EmptyState></PanelBody></Panel>
+        <Panel>
+          <PanelBody>
+            <EmptyState icon={<GitBranch size={22} />} title="No repositories yet">
+              Repositories appear once a project connects one through the GitHub App.
+            </EmptyState>
+          </PanelBody>
+        </Panel>
       ) : (
         <Panel>
           <PanelBody>
             <Toolbar>
-              <SearchBox label="Search repositories" value={query} onChange={setQuery} placeholder="owner/name" />
-              <FilterSelect label="Connection" value={state} onChange={setState} options={[{ value: "all", label: "All" }, { value: "connected", label: "Connected" }, { value: "not_connected", label: "Disconnected" }, { value: "error", label: "Connection error" }, { value: "pending", label: "Pending approval" }]} />
+              <SearchBox
+                label="Search repositories"
+                value={query}
+                onChange={setQuery}
+                placeholder="owner/name"
+              />
+              <FilterSelect
+                label="Connection"
+                value={state}
+                onChange={setState}
+                options={[
+                  { value: "all", label: "All" },
+                  { value: "connected", label: "Connected" },
+                  { value: "not_connected", label: "Disconnected" },
+                  { value: "error", label: "Connection error" },
+                  { value: "pending", label: "Pending approval" },
+                ]}
+              />
             </Toolbar>
             <ResultCount shown={filtered.length} total={all.length} noun="repositories" />
           </PanelBody>
           {filtered.length === 0 ? (
-            <PanelBody><NoResults onClear={() => { setQuery(""); setState("all"); }} /></PanelBody>
+            <PanelBody>
+              <NoResults
+                onClear={() => {
+                  setQuery("");
+                  setState("all");
+                }}
+              />
+            </PanelBody>
           ) : (
             <ul className="row-list">
               {filtered.map((r) => (
@@ -555,17 +943,26 @@ export function Repositories({ entryId }: ScreenProps) {
                   aside={<Status value={r.connection} label={connectionLabel(r.connection)} />}
                   meta={
                     <>
-                      <span className="break-anywhere">{ctx.scoped.projects.find((p) => p.id === r.projectId)?.name}</span>
+                      <span className="break-anywhere">
+                        {ctx.scoped.projects.find((p) => p.id === r.projectId)?.name}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span>{r.language}</span>
                       <span aria-hidden="true">·</span>
-                      <span>default <span className="af-mono">{r.defaultBranch}</span></span>
+                      <span>
+                        default <span className="af-mono">{r.defaultBranch}</span>
+                      </span>
                       <span aria-hidden="true">·</span>
-                      <span>synced {r.lastSyncAt ? <Time iso={r.lastSyncAt} now={ctx.data.now} /> : "never"}</span>
+                      <span>
+                        synced{" "}
+                        {r.lastSyncAt ? <Time iso={r.lastSyncAt} now={ctx.data.now} /> : "never"}
+                      </span>
                     </>
                   }
                 >
-                  {r.connection !== "connected" ? <span className="text-sm muted">{r.connectionDetail}</span> : null}
+                  {r.connection !== "connected" ? (
+                    <span className="text-sm muted">{r.connectionDetail}</span>
+                  ) : null}
                 </ListRow>
               ))}
             </ul>
@@ -586,7 +983,11 @@ export function RepositoryDetail({ params }: ScreenProps) {
   if (!repo) return <NotInOrg kind="Repository" back="repositories" backLabel="All repositories" />;
   const branchName = search.get("branch") ?? repo.defaultBranch;
   const branch = repo.branches.find((b) => b.name === branchName) ?? repo.branches[0];
-  const tasks = ctx.scoped.tasks.filter((t) => t.repoId === repo.id && (!branch || t.branch === branch.name || branch.name === repo.defaultBranch));
+  const tasks = ctx.scoped.tasks.filter(
+    (t) =>
+      t.repoId === repo.id &&
+      (!branch || t.branch === branch.name || branch.name === repo.defaultBranch),
+  );
   const changes = ctx.scoped.changes.filter((c) => c.repoId === repo.id);
   const manage = ctx.can("repos.manage");
   const [open, setOpen] = confirm;
@@ -603,19 +1004,36 @@ export function RepositoryDetail({ params }: ScreenProps) {
                 <Unlink size={16} aria-hidden="true" /> Disconnect
               </Button>
             ) : (
-              <Button variant="primary" onClick={() => store.setRepoConnection(repo.id, "connected")}>
-                <Link2 size={16} aria-hidden="true" /> {repo.connection === "error" ? "Reconnect" : "Connect"}
+              <Button
+                variant="primary"
+                onClick={() => store.setRepoConnection(repo.id, "connected")}
+              >
+                <Link2 size={16} aria-hidden="true" />{" "}
+                {repo.connection === "error" ? "Reconnect" : "Connect"}
               </Button>
             )
           ) : null
         }
       />
-      <Alert tone={repo.connection === "connected" ? "success" : repo.connection === "error" ? "danger" : "info"} title={connectionLabel(repo.connection)}>
-        {repo.connectionDetail} {!manage ? "Only owners and admins can change the connection." : null}
+      <Alert
+        tone={
+          repo.connection === "connected"
+            ? "success"
+            : repo.connection === "error"
+              ? "danger"
+              : "info"
+        }
+        title={connectionLabel(repo.connection)}
+      >
+        {repo.connectionDetail}{" "}
+        {!manage ? "Only owners and admins can change the connection." : null}
       </Alert>
       <div className="split">
         <Panel>
-          <PanelHeader title="Branches" description="Choose a branch to see its tasks and start new work on it." />
+          <PanelHeader
+            title="Branches"
+            description="Choose a branch to see its tasks and start new work on it."
+          />
           <PanelBody>
             {repo.branches.length === 0 ? (
               <p className="muted">No branches yet: the repository has not synced.</p>
@@ -625,7 +1043,11 @@ export function RepositoryDetail({ params }: ScreenProps) {
                   id="branch"
                   label="Branch"
                   value={branch?.name ?? ""}
-                  onChange={(e) => router.replace(`?branch=${encodeURIComponent(e.target.value)}`, { scroll: false })}
+                  onChange={(e) =>
+                    router.replace(`?branch=${encodeURIComponent(e.target.value)}`, {
+                      scroll: false,
+                    })
+                  }
                 >
                   {repo.branches.map((b) => (
                     <option key={b.name} value={b.name}>
@@ -637,15 +1059,35 @@ export function RepositoryDetail({ params }: ScreenProps) {
                 {branch ? (
                   <DetailList
                     items={[
-                      { term: "Head", value: <span className="af-mono">{branch.headSha.slice(0, 7)}</span> },
-                      { term: "Compared with default", value: `${branch.ahead} ahead, ${branch.behind} behind` },
-                      { term: "Protection", value: branch.protected ? "Protected: changes need a reviewed pull request" : "Not protected" },
-                      { term: "Updated", value: <Time iso={branch.updatedAt} now={ctx.data.now} /> },
+                      {
+                        term: "Head",
+                        value: <span className="af-mono">{branch.headSha.slice(0, 7)}</span>,
+                      },
+                      {
+                        term: "Compared with default",
+                        value: `${branch.ahead} ahead, ${branch.behind} behind`,
+                      },
+                      {
+                        term: "Protection",
+                        value: branch.protected
+                          ? "Protected: changes need a reviewed pull request"
+                          : "Not protected",
+                      },
+                      {
+                        term: "Updated",
+                        value: <Time iso={branch.updatedAt} now={ctx.data.now} />,
+                      },
                     ]}
                   />
                 ) : null}
                 {ctx.can("tasks.create") && repo.connection === "connected" && branch ? (
-                  <Link className="af-btn" data-variant="primary" href={ctx.href(`tasks/new?project=${ctx.scoped.projects.find((p) => p.id === repo.projectId)?.slug ?? ""}&repo=${repo.id}&branch=${encodeURIComponent(branch.name)}`)}>
+                  <Link
+                    className="af-btn"
+                    data-variant="primary"
+                    href={ctx.href(
+                      `tasks/new?project=${ctx.scoped.projects.find((p) => p.id === repo.projectId)?.slug ?? ""}&repo=${repo.id}&branch=${encodeURIComponent(branch.name)}`,
+                    )}
+                  >
                     <SquarePen size={16} aria-hidden="true" /> Start a task on {branch.name}
                   </Link>
                 ) : null}
@@ -656,20 +1098,52 @@ export function RepositoryDetail({ params }: ScreenProps) {
         <div className="stack">
           <Panel>
             <PanelHeader title="Tasks on this repository" />
-            {tasks.length ? <ul className="row-list">{tasks.map((t) => <TaskRow key={t.id} task={t} />)}</ul> : <PanelBody><p className="muted">No tasks on this branch.</p></PanelBody>}
+            {tasks.length ? (
+              <ul className="row-list">
+                {tasks.map((t) => (
+                  <TaskRow key={t.id} task={t} />
+                ))}
+              </ul>
+            ) : (
+              <PanelBody>
+                <p className="muted">No tasks on this branch.</p>
+              </PanelBody>
+            )}
           </Panel>
           <Panel>
             <PanelHeader title="Code changes" />
             {changes.length ? (
-              <ul className="row-list">{changes.map((c) => <ListRow key={c.id} href={ctx.href(`changes/${c.id}`)} title={c.title} aside={<Status value={c.status} />} meta={<span className="af-mono">{c.branch}</span>} />)}</ul>
+              <ul className="row-list">
+                {changes.map((c) => (
+                  <ListRow
+                    key={c.id}
+                    href={ctx.href(`changes/${c.id}`)}
+                    title={c.title}
+                    aside={<Status value={c.status} />}
+                    meta={<span className="af-mono">{c.branch}</span>}
+                  />
+                ))}
+              </ul>
             ) : (
-              <PanelBody><p className="muted">No changes from this repository.</p></PanelBody>
+              <PanelBody>
+                <p className="muted">No changes from this repository.</p>
+              </PanelBody>
             )}
           </Panel>
         </div>
       </div>
-      <ConfirmDialog open={open} onClose={() => setOpen(false)} title={`Disconnect ${repo.fullName}?`} confirmLabel="Disconnect (simulated)" danger onConfirm={() => store.setRepoConnection(repo.id, "not_connected")}>
-        <p>Agents lose access to this repository. Running tasks on it would stop at their next step. Nothing in the repository itself changes.</p>
+      <ConfirmDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Disconnect ${repo.fullName}?`}
+        confirmLabel="Disconnect (simulated)"
+        danger
+        onConfirm={() => store.setRepoConnection(repo.id, "not_connected")}
+      >
+        <p>
+          Agents lose access to this repository. Running tasks on it would stop at their next step.
+          Nothing in the repository itself changes.
+        </p>
         <p className="text-sm muted">Preview: this only changes the sample data in this tab.</p>
       </ConfirmDialog>
     </div>
@@ -684,23 +1158,57 @@ export function ActivityScreen({ entryId }: ScreenProps) {
   const [project, setProject] = useState("all");
   const [query, setQuery] = useState("");
   const all = ctx.scoped.activity;
-  const filtered = all.filter((a) => (kind === "all" || a.kind === kind) && (project === "all" || a.projectId === project) && (!query || `${a.actor} ${a.summary}`.toLowerCase().includes(query.toLowerCase())));
+  const filtered = all.filter(
+    (a) =>
+      (kind === "all" || a.kind === kind) &&
+      (project === "all" || a.projectId === project) &&
+      (!query || `${a.actor} ${a.summary}`.toLowerCase().includes(query.toLowerCase())),
+  );
   return (
     <div className="stack">
-      <PageHeader title="Recent activity" lede="What happened in this organization. Each item opens its source." entry={entryById(entryId)} />
+      <PageHeader
+        title="Recent activity"
+        lede="What happened in this organization. Each item opens its source."
+        entry={entryById(entryId)}
+      />
       <Panel>
         <PanelBody>
           <Toolbar>
-            <SearchBox label="Search activity" value={query} onChange={setQuery} placeholder="Person or event" />
+            <SearchBox
+              label="Search activity"
+              value={query}
+              onChange={setQuery}
+              placeholder="Person or event"
+            />
             <FilterSelect label="Type" value={kind} onChange={setKind} options={ACTIVITY_KINDS} />
-            <FilterSelect label="Project" value={project} onChange={setProject} options={[{ value: "all", label: "All projects" }, ...ctx.scoped.projects.map((p) => ({ value: p.id, label: p.name }))]} />
+            <FilterSelect
+              label="Project"
+              value={project}
+              onChange={setProject}
+              options={[
+                { value: "all", label: "All projects" },
+                ...ctx.scoped.projects.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
           </Toolbar>
           <ResultCount shown={filtered.length} total={all.length} noun="events" />
         </PanelBody>
         {all.length === 0 ? (
-          <PanelBody><p className="muted">No activity yet. Creating a project or starting a task shows up here.</p></PanelBody>
+          <PanelBody>
+            <p className="muted">
+              No activity yet. Creating a project or starting a task shows up here.
+            </p>
+          </PanelBody>
         ) : filtered.length === 0 ? (
-          <PanelBody><NoResults onClear={() => { setKind("all"); setProject("all"); setQuery(""); }} /></PanelBody>
+          <PanelBody>
+            <NoResults
+              onClear={() => {
+                setKind("all");
+                setProject("all");
+                setQuery("");
+              }}
+            />
+          </PanelBody>
         ) : (
           <ActivityList items={filtered} />
         )}

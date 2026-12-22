@@ -6,7 +6,13 @@ import type { PreviewRole } from "./types";
  * can experience each role. It is not authorization: in the integrated product the server decides
  * every request (3B) and the browser holds no role decision that protects anything.
  */
-export const PREVIEW_ROLES: readonly PreviewRole[] = ["owner", "admin", "member", "billing", "security"];
+export const PREVIEW_ROLES: readonly PreviewRole[] = [
+  "owner",
+  "admin",
+  "member",
+  "billing",
+  "security",
+];
 
 /**
  * The 3B role each preview role stands for (approved mapping, 2026-12-22 handoff). The 3B `auditor`
@@ -70,20 +76,47 @@ export const CAPABILITIES = [
 export type Capability = (typeof CAPABILITIES)[number];
 
 const member: Capability[] = [
-  "workspace.view", "projects.create", "tasks.create", "tasks.control", "reviews.decide", "tests.rerun",
-  "environments.view", "findings.view", "deployments.view", "operations.view", "members.view",
-  "integrations.view", "settings.view", "apikeys.view",
+  "workspace.view",
+  "projects.create",
+  "tasks.create",
+  "tasks.control",
+  "reviews.decide",
+  "tests.rerun",
+  "environments.view",
+  "findings.view",
+  "deployments.view",
+  "operations.view",
+  "members.view",
+  "integrations.view",
+  "settings.view",
+  "apikeys.view",
 ];
-const admin: Capability[] = CAPABILITIES.filter((c) => c !== "billing.manage" && c !== "security.manage");
+const admin: Capability[] = CAPABILITIES.filter(
+  (c) => c !== "billing.manage" && c !== "security.manage",
+);
 
 export const ROLE_CAPABILITIES: Record<PreviewRole, ReadonlySet<Capability>> = {
   owner: new Set(CAPABILITIES),
   admin: new Set(admin),
   member: new Set(member),
-  billing: new Set<Capability>(["workspace.view", "members.view", "billing.view", "billing.manage", "settings.view"]),
+  billing: new Set<Capability>([
+    "workspace.view",
+    "members.view",
+    "billing.view",
+    "billing.manage",
+    "settings.view",
+  ]),
   security: new Set<Capability>([
-    "workspace.view", "environments.view", "findings.view", "findings.triage", "investigations.view", "evidence.view",
-    "deployments.view", "operations.view", "members.view", "settings.view",
+    "workspace.view",
+    "environments.view",
+    "findings.view",
+    "findings.triage",
+    "investigations.view",
+    "evidence.view",
+    "deployments.view",
+    "operations.view",
+    "members.view",
+    "settings.view",
   ]),
 };
 

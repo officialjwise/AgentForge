@@ -1,6 +1,24 @@
 import { expect, test } from "@playwright/test";
 import { parseLocation, sectionById } from "../src/preview/settings-nav";
-import { AUTH_PATHS, DETAIL_PATHS, NEW_ACCOUNT, ORG, OWN_ORG, SETTINGS_DETAILS, SETTINGS_ENTRIES, WORK_ENTRIES, entryUrl, mainHeading, moreDialog, moreLink, navTo, setPrefs, settingsDialog, sidebar, watchPage } from "./helpers";
+import {
+  AUTH_PATHS,
+  DETAIL_PATHS,
+  NEW_ACCOUNT,
+  ORG,
+  OWN_ORG,
+  SETTINGS_DETAILS,
+  SETTINGS_ENTRIES,
+  WORK_ENTRIES,
+  entryUrl,
+  mainHeading,
+  moreDialog,
+  moreLink,
+  navTo,
+  setPrefs,
+  settingsDialog,
+  sidebar,
+  watchPage,
+} from "./helpers";
 
 /**
  * Every destination renders: the 36 page entries (the 37th, Sign out, is a journey), the detail
@@ -31,12 +49,16 @@ test.describe("every settings entry opens the Settings dialog at its section", (
       const dialog = settingsDialog(page);
       await expect(dialog).toBeVisible();
       const section = sectionById(parseLocation(e.settings!)!.section!)!;
-      await expect(dialog.getByRole("heading", { level: 3, name: section.label, exact: true })).toBeVisible();
+      await expect(
+        dialog.getByRole("heading", { level: 3, name: section.label, exact: true }),
+      ).toBeVisible();
       if ((page.viewportSize()?.width ?? 1440) < 768) {
         // Phones show one section at a time with a way back to the list (workspace-preview.md, Settings dialog).
         await expect(dialog.getByRole("button", { name: "Back to all settings" })).toBeVisible();
       } else {
-        await expect(dialog.getByRole("link", { name: section.label, exact: true })).toHaveAttribute("aria-current", "page");
+        await expect(
+          dialog.getByRole("link", { name: section.label, exact: true }),
+        ).toHaveAttribute("aria-current", "page");
       }
       expect(watch.problems).toEqual([]);
       expect(watch.external).toEqual([]);
@@ -74,7 +96,11 @@ test.describe("signed-out screens render", () => {
       await page.goto(path);
       await expect(mainHeading(page)).toBeVisible();
       // No screen asks for a password, a one-time code or a card number.
-      await expect(page.locator('input[type="password"], input[autocomplete="one-time-code"], input[autocomplete^="cc-"]')).toHaveCount(0);
+      await expect(
+        page.locator(
+          'input[type="password"], input[autocomplete="one-time-code"], input[autocomplete^="cc-"]',
+        ),
+      ).toHaveCount(0);
       await expect(page.getByText("Preview · Sample data")).toBeVisible();
       expect(watch.problems).toEqual([]);
       expect(watch.external).toEqual([]);
@@ -85,10 +111,19 @@ test.describe("signed-out screens render", () => {
 test("unknown routes are not found", async ({ page }) => {
   // Both the HTTP status and the screen, for a sample organization too (regression: its unknown
   // paths answered 200 behind the organization gate's wait state).
-  for (const path of ["/auth/bogus", `/${ORG}/nope`, `/${ORG}/projects/a/b`, "/account/bogus", `/${OWN_ORG}/nope`]) {
+  for (const path of [
+    "/auth/bogus",
+    `/${ORG}/nope`,
+    `/${ORG}/projects/a/b`,
+    "/account/bogus",
+    `/${OWN_ORG}/nope`,
+  ]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(404);
-    await expect(page.getByRole("heading", { level: 1, name: "This page doesn't exist" }), path).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "This page doesn't exist" }),
+      path,
+    ).toBeVisible();
   }
   // An organization slug that does not exist renders the in-app "not found" state: organizations can
   // be created inside the preview tab, so the server cannot know them in advance.
@@ -102,7 +137,9 @@ test("older settings URLs open the dialog and keep the other parameters", async 
   await expect(settingsDialog(page)).toBeVisible();
   await page.goto("/account/profile");
   await expect(page).toHaveURL(new RegExp(`/${ORG}\\?settings=account\\.profile$`));
-  await expect(settingsDialog(page).getByRole("heading", { level: 3, name: "Account" })).toBeVisible();
+  await expect(
+    settingsDialog(page).getByRole("heading", { level: 3, name: "Account" }),
+  ).toBeVisible();
 });
 
 test.describe("a new account", () => {
@@ -115,7 +152,9 @@ test.describe("a new account", () => {
     await expect(mainHeading(page)).toHaveText("Start with a project");
     await expect(page.getByRole("link", { name: "New project" })).toBeVisible();
     // No sample record anywhere: the inbox is empty and the sample organizations are absent.
-    await expect(page.getByRole("button", { name: /^Inbox, nothing needs your attention/ })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Inbox, nothing needs your attention/ }),
+    ).toBeVisible();
     await expect(page.locator("body")).not.toContainText(/Northwind|Harbor|Orbit Freight/);
     expect(watch.problems).toEqual([]);
   });
@@ -132,7 +171,9 @@ test.describe("a new account", () => {
     }
   });
 
-  test("a sample organization's address explains that sample data is off, and the switch brings it back", async ({ page }) => {
+  test("a sample organization's address explains that sample data is off, and the switch brings it back", async ({
+    page,
+  }) => {
     await page.goto(`/${ORG}`);
     await expect(page.getByRole("heading", { name: "Organization not found" })).toBeVisible();
     await page.getByRole("button", { name: "Turn on sample data" }).click();
@@ -161,7 +202,9 @@ test("URLs survive refresh and back/forward", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/${ORG}/tasks/t-137$`));
 
   await page.goto(`/${ORG}/projects/inventory-sync?tab=tests`);
-  await expect(page.locator('#main [aria-current="page"]', { hasText: "Tests" }).first()).toBeVisible();
+  await expect(
+    page.locator('#main [aria-current="page"]', { hasText: "Tests" }).first(),
+  ).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/tab=tests/);
 });
@@ -175,14 +218,22 @@ test("the sidebar has five primary entries, and More groups the rest", async ({ 
   await expect(nav.getByRole("button", { name: /^Search/ })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Projects" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Agents" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "AgentForge home", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "AgentForge home", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   // One search, one profile control: no duplicates in the sidebar.
-  await expect(page.getByRole("complementary", { name: "AgentForge navigation" }).getByRole("button", { name: /^Search/ })).toHaveCount(1);
+  await expect(
+    page
+      .getByRole("complementary", { name: "AgentForge navigation" })
+      .getByRole("button", { name: /^Search/ }),
+  ).toHaveCount(1);
   await expect(page.getByRole("button", { name: /^Account menu/ })).toHaveCount(1);
 
   await nav.getByRole("button", { name: /^More/ }).click();
   const more = moreDialog(page);
-  for (const heading of ["Activity", "Development", "Security & Forensics", "Operations"]) await expect(more.getByRole("navigation", { name: heading })).toBeVisible();
+  for (const heading of ["Activity", "Development", "Security & Forensics", "Operations"])
+    await expect(more.getByRole("navigation", { name: heading })).toBeVisible();
   await moreLink(page, "Findings").click();
   await expect(more).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`/${ORG}/findings$`));
@@ -191,16 +242,26 @@ test("the sidebar has five primary entries, and More groups the rest", async ({ 
   // Title, breadcrumb and section navigation agree; More says which section is open.
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Findings");
   const section = page.getByRole("navigation", { name: "Security & Forensics pages" });
-  await expect(section.getByRole("link", { name: "Findings" })).toHaveAttribute("aria-current", "page");
+  await expect(section.getByRole("link", { name: "Findings" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await section.getByRole("link", { name: "Timeline" }).click();
   await expect(mainHeading(page)).toHaveText("Timeline");
-  await expect(nav.getByRole("button", { name: /^More\s?, current section Security & Forensics$/ })).toBeVisible();
+  await expect(
+    nav.getByRole("button", { name: /^More\s?, current section Security & Forensics$/ }),
+  ).toBeVisible();
 });
 
-test("More stays inside the window from the full sidebar and from the rail (regression)", async ({ page }) => {
+test("More stays inside the window from the full sidebar and from the rail (regression)", async ({
+  page,
+}) => {
   test.skip(page.viewportSize()!.width < 1024, "desktop sidebar");
   await page.goto(`/${ORG}`);
-  for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+  ]) {
     await page.setViewportSize(size);
     for (const toggle of ["Collapse sidebar", "Expand sidebar"]) {
       const where = `${size.width}×${size.height}, before "${toggle}"`;
@@ -243,7 +304,8 @@ test("collapsed icons show their label on hover and on focus", async ({ page }) 
   await page.goto(`/${ORG}`);
   const projects = sidebar(page).getByRole("link", { name: "Projects" });
   await expect(projects).toHaveAttribute("data-tip", "Projects");
-  const tipShown = () => projects.evaluate((el) => getComputedStyle(el, "::after").content !== "none");
+  const tipShown = () =>
+    projects.evaluate((el) => getComputedStyle(el, "::after").content !== "none");
   expect(await tipShown()).toBe(false);
   await projects.hover();
   expect(await tipShown()).toBe(true);

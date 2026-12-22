@@ -1,6 +1,19 @@
 "use client";
 
-import { ArrowLeft, Building2, ClipboardList, FileDiff, FlaskConical, GitPullRequest, KeyRound, ListChecks, LogIn, LogOut, ShieldAlert, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  Building2,
+  ClipboardList,
+  FileDiff,
+  FlaskConical,
+  GitPullRequest,
+  KeyRound,
+  ListChecks,
+  LogIn,
+  LogOut,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -38,10 +51,22 @@ export const BRAND_PANEL: Record<AuthStep, BrandPanel> = {
 };
 
 const PANEL_COPY: Record<BrandPanel, { tagline: string; lede: string }> = {
-  workflow: { tagline: "From task to reviewed code.", lede: "Describe the work, follow the changes, see the tests and review the result in one workspace." },
-  security: { tagline: "Sign-in stays with the identity provider.", lede: "Passwords, second factors and recovery codes are entered only on AgentForge’s sign-in pages, never in the workspace." },
-  organization: { tagline: "One workspace for each team.", lede: "Projects, reviews and settings belong to an organization. Nothing is shared between organizations." },
-  quiet: { tagline: "From task to reviewed code.", lede: "Describe the work, follow the changes, see the tests and review the result in one workspace." },
+  workflow: {
+    tagline: "From task to reviewed code.",
+    lede: "Describe the work, follow the changes, see the tests and review the result in one workspace.",
+  },
+  security: {
+    tagline: "Sign-in stays with the identity provider.",
+    lede: "Passwords, second factors and recovery codes are entered only on AgentForge’s sign-in pages, never in the workspace.",
+  },
+  organization: {
+    tagline: "One workspace for each team.",
+    lede: "Projects, reviews and settings belong to an organization. Nothing is shared between organizations.",
+  },
+  quiet: {
+    tagline: "From task to reviewed code.",
+    lede: "Describe the work, follow the changes, see the tests and review the result in one workspace.",
+  },
 };
 
 /**
@@ -61,7 +86,15 @@ function Standalone({ panel = "workflow", children }: { panel?: BrandPanel; chil
           <p className="auth-tagline">{copy.tagline}</p>
           <p className="auth-aside-lede">{copy.lede}</p>
         </div>
-        {panel === "workflow" ? <FlowIllustration /> : panel === "security" ? <SecurityPoints /> : panel === "organization" ? <RoleCatalogue /> : <div aria-hidden="true" />}
+        {panel === "workflow" ? (
+          <FlowIllustration />
+        ) : panel === "security" ? (
+          <SecurityPoints />
+        ) : panel === "organization" ? (
+          <RoleCatalogue />
+        ) : (
+          <div aria-hidden="true" />
+        )}
       </aside>
       <main id="main" tabIndex={-1} className="auth-main outline-none">
         <header className="auth-compact-brand">
@@ -95,7 +128,11 @@ const FLOW = [
 
 const SECURITY_POINTS = [
   { icon: KeyRound, label: "Credentials", detail: "Entered only on the sign-in pages" },
-  { icon: ShieldCheck, label: "Second step", detail: "Your organization can require one for everyone" },
+  {
+    icon: ShieldCheck,
+    label: "Second step",
+    detail: "Your organization can require one for everyone",
+  },
   { icon: LogOut, label: "Sessions", detail: "Signing out ends the session" },
 ] as const;
 
@@ -168,7 +205,11 @@ export function SignedInGate({ children }: { children: ReactNode }) {
           icon={<LogIn size={22} />}
           title={session.endReason === "expired" ? "Your session expired" : "You're signed out"}
           actions={
-            <Link href={`/auth/sign-in?return=${encodeURIComponent(pathname)}`} className="af-btn" data-variant="primary">
+            <Link
+              href={`/auth/sign-in?return=${encodeURIComponent(pathname)}`}
+              className="af-btn"
+              data-variant="primary"
+            >
               Sign in
             </Link>
           }
@@ -187,7 +228,9 @@ export function OrgGate({ children }: { children: ReactNode }) {
   const { data, sample, hydrated } = usePreviewState();
   const store = useStore();
   const pending = ctx.org
-    ? data.invitations.find((i) => i.orgId === ctx.org!.id && i.email === data.profile.email && i.status === "pending")
+    ? data.invitations.find(
+        (i) => i.orgId === ctx.org!.id && i.email === data.profile.email && i.status === "pending",
+      )
     : undefined;
   return (
     <SignedInGate>
@@ -206,7 +249,12 @@ export function OrgGate({ children }: { children: ReactNode }) {
                   Your organizations
                 </Link>
                 {!sample ? (
-                  <button type="button" className="af-btn" data-variant="secondary" onClick={() => store.setSampleData(true)}>
+                  <button
+                    type="button"
+                    className="af-btn"
+                    data-variant="secondary"
+                    onClick={() => store.setSampleData(true)}
+                  >
                     Turn on sample data
                   </button>
                 ) : null}
@@ -227,7 +275,11 @@ export function OrgGate({ children }: { children: ReactNode }) {
             actions={
               <>
                 {pending?.token ? (
-                  <Link href={`/auth/invitation/${pending.token}`} className="af-btn" data-variant="primary">
+                  <Link
+                    href={`/auth/invitation/${pending.token}`}
+                    className="af-btn"
+                    data-variant="primary"
+                  >
                     Review your invitation
                   </Link>
                 ) : null}

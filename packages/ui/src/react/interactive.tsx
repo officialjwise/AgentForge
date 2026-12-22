@@ -102,7 +102,8 @@ function isTopmostModal(dialog: HTMLDialogElement): boolean {
     // An engine without :modal support; fall through.
   }
   // Where :modal is unsupported or matches nothing (a showModal shim), every open dialog counts.
-  if (modals.length === 0) modals = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]"));
+  if (modals.length === 0)
+    modals = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]"));
   return modals.length > 0 && modals[modals.length - 1] === dialog;
 }
 

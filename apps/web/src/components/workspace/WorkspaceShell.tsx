@@ -20,15 +20,30 @@ import { useViewportBand } from "./viewport";
 import { entityLabel, groupLabel, whereIs } from "./where";
 
 /** Subnavigation inside a section opened from More: one link per page of the group. */
-function SectionNav({ group, currentEntry }: { group: GroupId | null; currentEntry: string | null }) {
+function SectionNav({
+  group,
+  currentEntry,
+}: {
+  group: GroupId | null;
+  currentEntry: string | null;
+}) {
   const ctx = useOrgContext();
   if (!group || !MORE_GROUPS.includes(group)) return null;
-  const entries = ENTRIES.filter((e) => e.group === group && e.kind === "page" && (e.capability === null || can(ctx.role, e.capability)));
+  const entries = ENTRIES.filter(
+    (e) =>
+      e.group === group &&
+      e.kind === "page" &&
+      (e.capability === null || can(ctx.role, e.capability)),
+  );
   if (entries.length < 2) return null;
   return (
     <nav aria-label={`${groupLabel(group)} pages`} className="section-nav">
       {entries.map((e) => (
-        <Link key={e.id} href={orgHref(ctx.slug, e.path)} aria-current={e.id === currentEntry ? "page" : undefined}>
+        <Link
+          key={e.id}
+          href={orgHref(ctx.slug, e.path)}
+          aria-current={e.id === currentEntry ? "page" : undefined}
+        >
           {e.label}
         </Link>
       ))}
@@ -67,15 +82,25 @@ function Shell({ children }: { children: ReactNode }) {
     const m = where.match;
     if (!m || !ctx.org) return;
     const p = m.params;
-    if (m.route.screen === "project" && ctx.scoped.projects.some((x) => x.slug === p.project)) store.visit(ctx.org.id, `project:${p.project}`);
-    if (m.route.screen === "task" && ctx.scoped.tasks.some((x) => x.id === p.task)) store.visit(ctx.org.id, `task:${p.task}`);
-    if (m.route.screen === "conversation" && ctx.scoped.conversations.some((x) => x.id === p.conversation)) store.visit(ctx.org.id, `conversation:${p.conversation}`);
+    if (m.route.screen === "project" && ctx.scoped.projects.some((x) => x.slug === p.project))
+      store.visit(ctx.org.id, `project:${p.project}`);
+    if (m.route.screen === "task" && ctx.scoped.tasks.some((x) => x.id === p.task))
+      store.visit(ctx.org.id, `task:${p.task}`);
+    if (
+      m.route.screen === "conversation" &&
+      ctx.scoped.conversations.some((x) => x.id === p.conversation)
+    )
+      store.visit(ctx.org.id, `conversation:${p.conversation}`);
   }, [where.match, ctx.org, ctx.scoped, store]);
 
   // The layout attribute follows the window width; the stored preference is never changed by it.
   useEffect(() => {
     const root = document.documentElement;
-    const update = () => root.setAttribute("data-layout", shellLayout(window.innerWidth, root.getAttribute("data-sidebar") === "collapsed"));
+    const update = () =>
+      root.setAttribute(
+        "data-layout",
+        shellLayout(window.innerWidth, root.getAttribute("data-sidebar") === "collapsed"),
+      );
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
@@ -85,7 +110,8 @@ function Shell({ children }: { children: ReactNode }) {
     const dialog = drawerRef.current;
     if (!dialog) return;
     if (drawerOpen && !dialog.open) {
-      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      opener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
     }
     if (!drawerOpen && dialog.open) dialog.close();
@@ -140,7 +166,15 @@ function Shell({ children }: { children: ReactNode }) {
       </a>
 
       <aside id={SIDEBAR_ID} className="app-sidebar" aria-label="AgentForge navigation">
-        <SidebarBody currentEntry={entry} currentHref={pathname} band={band} drawerOpen={drawerOpen} onOpenDrawer={openDrawer} onSearch={() => setPaletteOpen(true)} toggleRef={toggleRef} />
+        <SidebarBody
+          currentEntry={entry}
+          currentHref={pathname}
+          band={band}
+          drawerOpen={drawerOpen}
+          onOpenDrawer={openDrawer}
+          onSearch={() => setPaletteOpen(true)}
+          toggleRef={toggleRef}
+        />
       </aside>
 
       <dialog
@@ -150,7 +184,8 @@ function Shell({ children }: { children: ReactNode }) {
         aria-label="Navigation"
         onClose={() => {
           setDrawerOpen(false);
-          const back = opener.current ?? (band === "tablet" ? toggleRef.current : menuButtonRef.current);
+          const back =
+            opener.current ?? (band === "tablet" ? toggleRef.current : menuButtonRef.current);
           if (back?.isConnected) back.focus();
         }}
         onClick={(event) => {
@@ -177,7 +212,16 @@ function Shell({ children }: { children: ReactNode }) {
 
       <div className="app-main">
         <header className="app-topbar">
-          <button ref={menuButtonRef} type="button" className="icon-button menu-button" aria-label="Open navigation menu" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls={DRAWER_ID} onClick={openDrawer}>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            className="icon-button menu-button"
+            aria-label="Open navigation menu"
+            aria-haspopup="dialog"
+            aria-expanded={drawerOpen}
+            aria-controls={DRAWER_ID}
+            onClick={openDrawer}
+          >
             <Menu size={20} aria-hidden="true" />
           </button>
           <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
@@ -187,7 +231,11 @@ function Shell({ children }: { children: ReactNode }) {
                 const last = index === crumbs.length - 1;
                 return (
                   <li key={`${crumb.label}-${index}`} className={last ? undefined : "crumb-mid"}>
-                    <ChevronRight size={14} aria-hidden="true" className="crumb-sep flex-none subtle" />
+                    <ChevronRight
+                      size={14}
+                      aria-hidden="true"
+                      className="crumb-sep flex-none subtle"
+                    />
                     {crumb.href && !last ? (
                       <Link href={crumb.href} className="crumb-link">
                         {crumb.label}
@@ -208,7 +256,12 @@ function Shell({ children }: { children: ReactNode }) {
 
         <SectionNav group={where.group} currentEntry={entry?.id ?? null} />
 
-        <main id="main" tabIndex={-1} className="app-content outline-none" data-settings-open={settings.raw !== null || undefined}>
+        <main
+          id="main"
+          tabIndex={-1}
+          className="app-content outline-none"
+          data-settings-open={settings.raw !== null || undefined}
+        >
           {children}
         </main>
       </div>

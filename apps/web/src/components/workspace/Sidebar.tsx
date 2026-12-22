@@ -1,6 +1,22 @@
 "use client";
 
-import { Bot, ChevronRight, ChevronsUpDown, FolderKanban, History, MessagesSquare, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Plus, Search, Settings, SquarePen, X } from "lucide-react";
+import {
+  Bot,
+  ChevronRight,
+  ChevronsUpDown,
+  FolderKanban,
+  History,
+  MessagesSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+  Settings,
+  SquarePen,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type Ref } from "react";
@@ -22,14 +38,23 @@ const SignOutIcon = ENTRY_ICONS["sign-out"]!;
 export const SIDEBAR_ID = "app-sidebar";
 export const DRAWER_ID = "app-drawer";
 
-
 /**
  * The one sidebar toggle. It stays in the sidebar header in both states. On wide screens it expands
  * or collapses the sidebar and remembers the choice (ui.sidebar.collapsed, this device). In the
  * 768-1023 px band the sidebar is always a rail, and the toggle opens the full sidebar as a drawer
  * instead, so a narrow window never rewrites the wide-screen preference.
  */
-export function SidebarToggle({ band, drawerOpen, onOpenDrawer, buttonRef }: { band: ViewportBand; drawerOpen: boolean; onOpenDrawer: () => void; buttonRef?: Ref<HTMLButtonElement> }) {
+export function SidebarToggle({
+  band,
+  drawerOpen,
+  onOpenDrawer,
+  buttonRef,
+}: {
+  band: ViewportBand;
+  drawerOpen: boolean;
+  onOpenDrawer: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
   const prefs = usePrefs();
   const collapsed = prefs["ui.sidebar.collapsed"];
   const tablet = band === "tablet";
@@ -46,15 +71,39 @@ export function SidebarToggle({ band, drawerOpen, onOpenDrawer, buttonRef }: { b
       aria-controls={tablet ? DRAWER_ID : SIDEBAR_ID}
       onClick={() => (tablet ? onOpenDrawer() : setPref("ui.sidebar.collapsed", !collapsed))}
     >
-      {expanded ? <PanelLeftClose size={20} aria-hidden="true" /> : <PanelLeftOpen size={20} aria-hidden="true" />}
+      {expanded ? (
+        <PanelLeftClose size={20} aria-hidden="true" />
+      ) : (
+        <PanelLeftOpen size={20} aria-hidden="true" />
+      )}
     </button>
   );
 }
 
-function NavItem({ href, label, icon, current, onNavigate, primary }: { href: string; label: string; icon: React.ReactNode; current: boolean; onNavigate?: () => void; primary?: boolean }) {
+function NavItem({
+  href,
+  label,
+  icon,
+  current,
+  onNavigate,
+  primary,
+}: {
+  href: string;
+  label: string;
+  icon: React.ReactNode;
+  current: boolean;
+  onNavigate?: () => void;
+  primary?: boolean;
+}) {
   return (
     <li>
-      <Link href={href} className={`nav-link has-tip${primary ? " nav-primary" : ""}`} data-tip={label} aria-current={current ? "page" : undefined} onClick={onNavigate}>
+      <Link
+        href={href}
+        className={`nav-link has-tip${primary ? " nav-primary" : ""}`}
+        data-tip={label}
+        aria-current={current ? "page" : undefined}
+        onClick={onNavigate}
+      >
         {icon}
         <span className="nav-label">{label}</span>
       </Link>
@@ -86,7 +135,21 @@ function resolve(ref: ItemRef, ctx: OrgContext): ResolvedItem | null {
 const KIND_ICONS = { project: FolderKanban, task: History, conversation: MessagesSquare } as const;
 const KIND_LABELS = { project: "Project", task: "Task", conversation: "Conversation" } as const;
 
-function ItemList({ id, title, items, pinned, currentHref, onNavigate }: { id: string; title: string; items: ResolvedItem[]; pinned: boolean; currentHref: string; onNavigate?: () => void }) {
+function ItemList({
+  id,
+  title,
+  items,
+  pinned,
+  currentHref,
+  onNavigate,
+}: {
+  id: string;
+  title: string;
+  items: ResolvedItem[];
+  pinned: boolean;
+  currentHref: string;
+  onNavigate?: () => void;
+}) {
   const ctx = useOrgContext();
   const store = useStore();
   const [open, setOpen] = useState(true);
@@ -94,7 +157,13 @@ function ItemList({ id, title, items, pinned, currentHref, onNavigate }: { id: s
   return (
     <section className="side-list" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} className="side-list-heading">
-        <button type="button" className="side-list-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((v) => !v)}>
+        <button
+          type="button"
+          className="side-list-toggle"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen((v) => !v)}
+        >
           <ChevronRight size={14} aria-hidden="true" className="nav-chevron" />
           {title}
           <span className="side-list-count">{items.length}</span>
@@ -102,19 +171,38 @@ function ItemList({ id, title, items, pinned, currentHref, onNavigate }: { id: s
       </h2>
       <ul id={listId} className="side-items" hidden={!open}>
         {items.length === 0 ? (
-          <li className="side-empty">{pinned ? "Pin a project, task or conversation to keep it here." : "Projects, tasks and conversations you open appear here."}</li>
+          <li className="side-empty">
+            {pinned
+              ? "Pin a project, task or conversation to keep it here."
+              : "Projects, tasks and conversations you open appear here."}
+          </li>
         ) : (
           items.map((item) => {
             const Icon = KIND_ICONS[item.kind];
             return (
               <li key={item.ref} className="side-item">
-                <Link href={item.href} className="side-link" aria-current={item.href === currentHref ? "page" : undefined} onClick={onNavigate}>
+                <Link
+                  href={item.href}
+                  className="side-link"
+                  aria-current={item.href === currentHref ? "page" : undefined}
+                  onClick={onNavigate}
+                >
                   <Icon size={16} aria-hidden="true" className="flex-none subtle" />
                   <span className="truncate">{item.label}</span>
                   <span className="af-sr-only">, {KIND_LABELS[item.kind].toLowerCase()}</span>
                 </Link>
-                <button type="button" className="side-pin" aria-label={`${pinned ? "Unpin" : "Pin"} ${item.label}`} title={pinned ? "Unpin" : "Pin"} onClick={() => ctx.org && store.togglePin(ctx.org.id, item.ref, item.label)}>
-                  {pinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />}
+                <button
+                  type="button"
+                  className="side-pin"
+                  aria-label={`${pinned ? "Unpin" : "Pin"} ${item.label}`}
+                  title={pinned ? "Unpin" : "Pin"}
+                  onClick={() => ctx.org && store.togglePin(ctx.org.id, item.ref, item.label)}
+                >
+                  {pinned ? (
+                    <PinOff size={14} aria-hidden="true" />
+                  ) : (
+                    <Pin size={14} aria-hidden="true" />
+                  )}
                 </button>
               </li>
             );
@@ -126,7 +214,15 @@ function ItemList({ id, title, items, pinned, currentHref, onNavigate }: { id: s
 }
 
 /** The organization's active projects, so the space under the primary entries leads somewhere. */
-function ProjectList({ id, currentHref, onNavigate }: { id: string; currentHref: string; onNavigate?: () => void }) {
+function ProjectList({
+  id,
+  currentHref,
+  onNavigate,
+}: {
+  id: string;
+  currentHref: string;
+  onNavigate?: () => void;
+}) {
   const ctx = useOrgContext();
   const [open, setOpen] = useState(true);
   const projects = ctx.scoped.projects.filter((p) => p.status === "active").slice(0, 6);
@@ -134,7 +230,13 @@ function ProjectList({ id, currentHref, onNavigate }: { id: string; currentHref:
   return (
     <section className="side-list" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} className="side-list-heading">
-        <button type="button" className="side-list-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((v) => !v)}>
+        <button
+          type="button"
+          className="side-list-toggle"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen((v) => !v)}
+        >
           <ChevronRight size={14} aria-hidden="true" className="nav-chevron" />
           Projects
           <span className="side-list-count">{projects.length}</span>
@@ -157,7 +259,12 @@ function ProjectList({ id, currentHref, onNavigate }: { id: string; currentHref:
             const href = ctx.href(`projects/${p.slug}`);
             return (
               <li key={p.id} className="side-item">
-                <Link href={href} className="side-link" aria-current={href === currentHref ? "page" : undefined} onClick={onNavigate}>
+                <Link
+                  href={href}
+                  className="side-link"
+                  aria-current={href === currentHref ? "page" : undefined}
+                  onClick={onNavigate}
+                >
                   <span className="side-project-chip" aria-hidden="true" data-hue={hue(p.slug)}>
                     {p.name.slice(0, 1).toUpperCase()}
                   </span>
@@ -187,15 +294,38 @@ function AccountArea() {
   const router = useRouter();
   const settings = useSettingsNav();
   const me = data.profile;
-  const orgs = data.organizations.filter((o) => data.memberships.some((m) => m.orgId === o.id && m.userId === data.currentUserId));
+  const orgs = data.organizations.filter((o) =>
+    data.memberships.some((m) => m.orgId === o.id && m.userId === data.currentUserId),
+  );
   const items: MenuItem[] = [
-    { type: "action", label: me.name, detail: me.email, icon: <Avatar name={me.name} size="sm" />, onSelect: () => settings.open("account.profile", "section-profile") },
+    {
+      type: "action",
+      label: me.name,
+      detail: me.email,
+      icon: <Avatar name={me.name} size="sm" />,
+      onSelect: () => settings.open("account.profile", "section-profile"),
+    },
     { type: "separator" },
     { type: "heading", label: "Switch organization" },
-    ...orgs.map((o): MenuItem => ({ type: "link", href: orgHref(o.slug, ""), label: o.name, detail: `${ROLE_LABELS[data.memberships.find((m) => m.orgId === o.id && m.userId === data.currentUserId)!.role]}${o.isNew ? " · new" : ""}`, current: o.slug === ctx.slug })),
-    { type: "link", href: `/auth/create-organization?return=${encodeURIComponent(`/${ctx.slug}`)}`, label: "Create organization" },
+    ...orgs.map((o): MenuItem => ({
+      type: "link",
+      href: orgHref(o.slug, ""),
+      label: o.name,
+      detail: `${ROLE_LABELS[data.memberships.find((m) => m.orgId === o.id && m.userId === data.currentUserId)!.role]}${o.isNew ? " · new" : ""}`,
+      current: o.slug === ctx.slug,
+    })),
+    {
+      type: "link",
+      href: `/auth/create-organization?return=${encodeURIComponent(`/${ctx.slug}`)}`,
+      label: "Create organization",
+    },
     { type: "separator" },
-    { type: "action", label: "Settings", icon: <Settings size={16} />, onSelect: () => settings.open("") },
+    {
+      type: "action",
+      label: "Settings",
+      icon: <Settings size={16} />,
+      onSelect: () => settings.open(""),
+    },
     { type: "separator" },
     {
       type: "action",
@@ -210,7 +340,13 @@ function AccountArea() {
   ];
   return (
     <div className="sidebar-footer">
-      <MenuButton menuLabel="Account" items={items} className="account-area has-tip" placement="above" tip={`${me.name} · ${ctx.org?.name ?? ""}`}>
+      <MenuButton
+        menuLabel="Account"
+        items={items}
+        className="account-area has-tip"
+        placement="above"
+        tip={`${me.name} · ${ctx.org?.name ?? ""}`}
+      >
         <Avatar name={me.name} size="sm" />
         <span className="af-sr-only">Account menu: </span>
         <span className="rail-sr min-w-0 flex-1 text-left">
@@ -252,8 +388,13 @@ export function SidebarBody({
   const { ui } = usePreviewState();
   const orgId = ctx.org?.id ?? "";
   const pinnedRefs = ui.pins[orgId] ?? [];
-  const pinned = pinnedRefs.map((r) => resolve(r, ctx)).filter((x): x is ResolvedItem => x !== null);
-  const recent = (ui.recents[orgId] ?? []).filter((r) => !pinnedRefs.includes(r)).map((r) => resolve(r, ctx)).filter((x): x is ResolvedItem => x !== null);
+  const pinned = pinnedRefs
+    .map((r) => resolve(r, ctx))
+    .filter((x): x is ResolvedItem => x !== null);
+  const recent = (ui.recents[orgId] ?? [])
+    .filter((r) => !pinnedRefs.includes(r))
+    .map((r) => resolve(r, ctx))
+    .filter((x): x is ResolvedItem => x !== null);
   const entry = (id: string) => ENTRIES.find((e) => e.id === id)!;
   const onHome = currentEntry?.id === "home";
   const suffix = drawer ? "drawer" : "side";
@@ -261,43 +402,108 @@ export function SidebarBody({
   return (
     <>
       <div className="sidebar-header">
-        <Link href={ctx.href("")} className="brand-link has-tip" data-tip="Home" aria-label="AgentForge home" aria-current={onHome ? "page" : undefined} onClick={onNavigate}>
+        <Link
+          href={ctx.href("")}
+          className="brand-link has-tip"
+          data-tip="Home"
+          aria-label="AgentForge home"
+          aria-current={onHome ? "page" : undefined}
+          onClick={onNavigate}
+        >
           <Mark size={26} />
           <span className="brand-name rail-hide">AgentForge</span>
         </Link>
         {drawer ? (
           band === "tablet" ? (
-            <button type="button" className="icon-button sidebar-toggle" aria-label="Collapse sidebar" aria-expanded="true" aria-controls={DRAWER_ID} onClick={onCloseDrawer}>
+            <button
+              type="button"
+              className="icon-button sidebar-toggle"
+              aria-label="Collapse sidebar"
+              aria-expanded="true"
+              aria-controls={DRAWER_ID}
+              onClick={onCloseDrawer}
+            >
               <PanelLeftClose size={18} aria-hidden="true" />
             </button>
           ) : (
-            <button type="button" className="icon-button" aria-label="Close navigation menu" onClick={onCloseDrawer}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close navigation menu"
+              onClick={onCloseDrawer}
+            >
               <X size={18} aria-hidden="true" />
             </button>
           )
         ) : (
-          <SidebarToggle band={band} drawerOpen={drawerOpen} onOpenDrawer={onOpenDrawer} buttonRef={toggleRef} />
+          <SidebarToggle
+            band={band}
+            drawerOpen={drawerOpen}
+            onOpenDrawer={onOpenDrawer}
+            buttonRef={toggleRef}
+          />
         )}
       </div>
       <nav aria-label="Primary" className="sidebar-primary">
         <ul className="nav-list">
-          <NavItem href={ctx.href("tasks/new")} label="New task" primary icon={<SquarePen size={20} aria-hidden="true" className="flex-none" />} current={currentEntry?.id === "new-task"} onNavigate={onNavigate} />
+          <NavItem
+            href={ctx.href("tasks/new")}
+            label="New task"
+            primary
+            icon={<SquarePen size={20} aria-hidden="true" className="flex-none" />}
+            current={currentEntry?.id === "new-task"}
+            onNavigate={onNavigate}
+          />
           <li>
-            <button type="button" className="nav-link has-tip" data-tip="Search (⌘K)" onClick={onSearch} aria-keyshortcuts="Meta+K Control+K">
+            <button
+              type="button"
+              className="nav-link has-tip"
+              data-tip="Search (⌘K)"
+              onClick={onSearch}
+              aria-keyshortcuts="Meta+K Control+K"
+            >
               <Search size={20} aria-hidden="true" className="flex-none" />
               <span className="nav-label flex-1 text-left">Search</span>
-              <kbd className="rail-hide kbd" aria-hidden="true">⌘K</kbd>
+              <kbd className="rail-hide kbd" aria-hidden="true">
+                ⌘K
+              </kbd>
             </button>
           </li>
-          <NavItem href={ctx.href(entry("projects").path)} label="Projects" icon={<FolderKanban size={20} aria-hidden="true" className="flex-none" />} current={currentEntry?.id === "projects"} onNavigate={onNavigate} />
-          <NavItem href={ctx.href(entry("agents").path)} label="Agents" icon={<Bot size={20} aria-hidden="true" className="flex-none" />} current={currentEntry?.id === "agents"} onNavigate={onNavigate} />
+          <NavItem
+            href={ctx.href(entry("projects").path)}
+            label="Projects"
+            icon={<FolderKanban size={20} aria-hidden="true" className="flex-none" />}
+            current={currentEntry?.id === "projects"}
+            onNavigate={onNavigate}
+          />
+          <NavItem
+            href={ctx.href(entry("agents").path)}
+            label="Agents"
+            icon={<Bot size={20} aria-hidden="true" className="flex-none" />}
+            current={currentEntry?.id === "agents"}
+            onNavigate={onNavigate}
+          />
           <MoreButton currentEntry={currentEntry} onNavigate={onNavigate} />
         </ul>
       </nav>
       <div className="sidebar-scroll rail-hide">
         <ProjectList id={`projects-${suffix}`} currentHref={currentHref} onNavigate={onNavigate} />
-        <ItemList id={`pinned-${suffix}`} title="Pinned" items={pinned} pinned currentHref={currentHref} onNavigate={onNavigate} />
-        <ItemList id={`recent-${suffix}`} title="Recent" items={recent} pinned={false} currentHref={currentHref} onNavigate={onNavigate} />
+        <ItemList
+          id={`pinned-${suffix}`}
+          title="Pinned"
+          items={pinned}
+          pinned
+          currentHref={currentHref}
+          onNavigate={onNavigate}
+        />
+        <ItemList
+          id={`recent-${suffix}`}
+          title="Recent"
+          items={recent}
+          pinned={false}
+          currentHref={currentHref}
+          onNavigate={onNavigate}
+        />
       </div>
       <AccountArea />
     </>

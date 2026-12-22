@@ -7,7 +7,12 @@ import { PREVIEW_ROLES, PREVIEW_TO_ORG_ROLE, ROLE_LABELS } from "@/preview/capab
  * preview screen depends on it. Its permissions are whatever the server returns; the list below is
  * a placeholder until the 3B matrix names the auditor's actions (ledger, open item 3).
  */
-const AUDITOR_FIXTURE: { userId: string; orgId: string; role: OrgRole; permissions: readonly string[] } = {
+const AUDITOR_FIXTURE: {
+  userId: string;
+  orgId: string;
+  role: OrgRole;
+  permissions: readonly string[];
+} = {
   userId: "usr_sample_auditor",
   orgId: "org_sample_audit",
   role: "auditor",
@@ -16,13 +21,26 @@ const AUDITOR_FIXTURE: { userId: string; orgId: string; role: OrgRole; permissio
 
 describe("3B organization roles", () => {
   it("are the six roles of the 3B catalogue", () => {
-    expect([...ORG_ROLES]).toEqual(["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"]);
+    expect([...ORG_ROLES]).toEqual([
+      "org_owner",
+      "org_admin",
+      "security_admin",
+      "billing_admin",
+      "auditor",
+      "member",
+    ]);
   });
 
   it("map one to one from the five preview roles, and the auditor has no preview role", () => {
     const mapped = PREVIEW_ROLES.map((r) => PREVIEW_TO_ORG_ROLE[r]);
     expect(new Set(mapped).size).toBe(PREVIEW_ROLES.length);
-    expect(mapped.sort()).toEqual(["billing_admin", "member", "org_admin", "org_owner", "security_admin"]);
+    expect(mapped.sort()).toEqual([
+      "billing_admin",
+      "member",
+      "org_admin",
+      "org_owner",
+      "security_admin",
+    ]);
     expect(mapped).not.toContain("auditor");
   });
 
@@ -48,6 +66,7 @@ describe("auditor fixture", () => {
   });
 
   it("rejects role names outside the catalogue", () => {
-    for (const v of ["owner", "billing", "security", "", null, undefined, "AUDITOR"]) expect(isOrgRole(v)).toBe(false);
+    for (const v of ["owner", "billing", "security", "", null, undefined, "AUDITOR"])
+      expect(isOrgRole(v)).toBe(false);
   });
 });

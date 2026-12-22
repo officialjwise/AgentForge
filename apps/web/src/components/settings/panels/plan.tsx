@@ -24,7 +24,8 @@ export function sampleAmount(n: number): string {
 function SampleNote() {
   return (
     <p className="sd-note">
-      Sample figures without a currency. No payment provider is connected, nothing is charged and no card details are collected here.
+      Sample figures without a currency. No payment provider is connected, nothing is charged and no
+      card details are collected here.
     </p>
   );
 }
@@ -40,8 +41,21 @@ function MeterRow({ e, now }: { e: Entitlement; now: string }) {
       <span className="meter-label">{e.label}</span>
       <span className="meter-bar">
         {v.meter ? (
-          <span className="meter-track" role="meter" aria-label={e.label} aria-valuemin={0} aria-valuemax={v.meter.max} aria-valuenow={v.meter.value} aria-valuetext={v.meter.text}>
-            <span className="meter-fill" style={{ width: `${Math.min(100, Math.round((v.meter.value / v.meter.max) * 100))}%` }} />
+          <span
+            className="meter-track"
+            role="meter"
+            aria-label={e.label}
+            aria-valuemin={0}
+            aria-valuemax={v.meter.max}
+            aria-valuenow={v.meter.value}
+            aria-valuetext={v.meter.text}
+          >
+            <span
+              className="meter-fill"
+              style={{
+                width: `${Math.min(100, Math.round((v.meter.value / v.meter.max) * 100))}%`,
+              }}
+            />
           </span>
         ) : (
           // No measurement against a limit: no bar is drawn, so nothing reads as an empty (zero) meter.
@@ -51,7 +65,10 @@ function MeterRow({ e, now }: { e: Entitlement; now: string }) {
       <span className="meter-value tabular">
         {v.meter ? (
           <>
-            {fmt(e.used!)} <span className="subtle">/ {fmt(e.limit!)} {e.unit}</span>
+            {fmt(e.used!)}{" "}
+            <span className="subtle">
+              / {fmt(e.limit!)} {e.unit}
+            </span>
             {v.over ? <span className="tone-danger"> · {fmt(v.over)} over</span> : null}
           </>
         ) : (
@@ -80,22 +97,28 @@ export function UsagePanel() {
   const ents = ctx.scoped.entitlements;
   const metered = ents.filter((e) => e.kind === "metered");
   const others = ents.filter((e) => e.kind !== "metered");
-  const periods = Array.from(new Set(ctx.scoped.usage.map((u) => u.period))).sort().reverse();
+  const periods = Array.from(new Set(ctx.scoped.usage.map((u) => u.period)))
+    .sort()
+    .reverse();
   const [period, setPeriod] = useState(periods[0] ?? "");
   const [by, setBy] = useState<"project" | "model">("project");
   const rows = ctx.scoped.usage.filter((u) => u.period === period);
   const groups = Object.values(
-    rows.reduce<Record<string, { id: string; tokens: number; min: number; amt: number }>>((acc, r) => {
-      const id = by === "project" ? r.projectId : r.model;
-      const a = (acc[id] ??= { id, tokens: 0, min: 0, amt: 0 });
-      a.tokens += r.inputTokens + r.outputTokens;
-      a.min += r.computeMinutes;
-      a.amt += r.sampleAmount;
-      return acc;
-    }, {}),
+    rows.reduce<Record<string, { id: string; tokens: number; min: number; amt: number }>>(
+      (acc, r) => {
+        const id = by === "project" ? r.projectId : r.model;
+        const a = (acc[id] ??= { id, tokens: 0, min: 0, amt: 0 });
+        a.tokens += r.inputTokens + r.outputTokens;
+        a.min += r.computeMinutes;
+        a.amt += r.sampleAmount;
+        return acc;
+      },
+      {},
+    ),
   ).sort((a, b) => b.amt - a.amt);
   const total = rows.reduce((s, r) => s + r.sampleAmount, 0);
-  const fmtM = (n: number) => `${(n / 1_000_000).toLocaleString("en", { maximumFractionDigits: 2 })} M`;
+  const fmtM = (n: number) =>
+    `${(n / 1_000_000).toLocaleString("en", { maximumFractionDigits: 2 })} M`;
   const overages = metered.filter((e) => e.state === "exceeded");
 
   return (
@@ -103,11 +126,19 @@ export function UsagePanel() {
       <ScopeLine scope="organization" />
       <SampleNote />
       {overages.length ? (
-        <Alert tone="warning" title={`${overages.map((e) => e.label).join(", ")} over the plan limit`}>
-          Work continues; usage over the limit is billed as overage at renewal. The server enforces hard spending limits, not the browser.
+        <Alert
+          tone="warning"
+          title={`${overages.map((e) => e.label).join(", ")} over the plan limit`}
+        >
+          Work continues; usage over the limit is billed as overage at renewal. The server enforces
+          hard spending limits, not the browser.
         </Alert>
       ) : null}
-      <SettingsGroup id="limits" title="This period" description="Measured usage against the plan's limits. The server enforces them; this view only shows them.">
+      <SettingsGroup
+        id="limits"
+        title="This period"
+        description="Measured usage against the plan's limits. The server enforces them; this view only shows them."
+      >
         {metered.length ? (
           <ul className="meter-list">
             {metered.map((e) => (
@@ -118,28 +149,61 @@ export function UsagePanel() {
           <p className="sd-empty">No metered limits reported.</p>
         )}
       </SettingsGroup>
-      <SettingsGroup id="entitlements" title="Included in your plan" description="Allowances and features, separate from metered usage.">
+      <SettingsGroup
+        id="entitlements"
+        title="Included in your plan"
+        description="Allowances and features, separate from metered usage."
+      >
         {others.map((e) => {
           const v = describeEntitlement(e);
-          const numeric = e.kind !== "feature" && ((e.reading === "measured" && e.used !== null) || (e.limitKind === "limited" && e.limit !== null));
+          const numeric =
+            e.kind !== "feature" &&
+            ((e.reading === "measured" && e.used !== null) ||
+              (e.limitKind === "limited" && e.limit !== null));
           return (
-            <Row key={e.key} label={e.label} hint={e.kind === "feature" ? undefined : (v.note ?? undefined)}>
-              {e.kind === "feature" ? <Status value={v.status.value} label={v.status.label} /> : <span className={numeric ? "tabular text-sm" : "text-sm subtle"}>{v.value}</span>}
+            <Row
+              key={e.key}
+              label={e.label}
+              hint={e.kind === "feature" ? undefined : (v.note ?? undefined)}
+            >
+              {e.kind === "feature" ? (
+                <Status value={v.status.value} label={v.status.label} />
+              ) : (
+                <span className={numeric ? "tabular text-sm" : "text-sm subtle"}>{v.value}</span>
+              )}
             </Row>
           );
         })}
       </SettingsGroup>
-      <SettingsGroup id="breakdown" title="Breakdown" description="Where the usage comes from, on request.">
+      <SettingsGroup
+        id="breakdown"
+        title="Breakdown"
+        description="Where the usage comes from, on request."
+      >
         {periods.length === 0 ? (
           <p className="sd-empty">No usage yet. Usage appears after the first task runs.</p>
         ) : (
           <details className="sd-disclosure">
             <summary>
-              Show usage by {by} for {period} <span className="subtle tabular">· total {sampleAmount(total)}</span>
+              Show usage by {by} for {period}{" "}
+              <span className="subtle tabular">· total {sampleAmount(total)}</span>
             </summary>
             <div className="sd-toolbar">
-              <FilterSelect label="Period" value={period} onChange={setPeriod} options={periods.map((p) => ({ value: p, label: p }))} />
-              <FilterSelect label="Group by" value={by} onChange={setBy} options={[{ value: "project", label: "Project" }, { value: "model", label: "Model profile" }]} />
+              <FilterSelect
+                label="Period"
+                value={period}
+                onChange={setPeriod}
+                options={periods.map((p) => ({ value: p, label: p }))}
+              />
+              <FilterSelect
+                label="Group by"
+                value={by}
+                onChange={setBy}
+                options={[
+                  { value: "project", label: "Project" },
+                  { value: "model", label: "Model profile" },
+                ]}
+              />
             </div>
             <div className="sd-table-wrap">
               <table className="sd-table">
@@ -162,11 +226,18 @@ export function UsagePanel() {
                 </thead>
                 <tbody>
                   {groups.map((g) => {
-                    const p = by === "project" ? ctx.scoped.projects.find((x) => x.id === g.id) : null;
+                    const p =
+                      by === "project" ? ctx.scoped.projects.find((x) => x.id === g.id) : null;
                     return (
                       <tr key={g.id}>
                         <th scope="row" className="break-anywhere">
-                          {by === "model" ? modelLabel(g.id) : p ? <Link href={ctx.href(`projects/${p.slug}`)}>{p.name}</Link> : g.id}
+                          {by === "model" ? (
+                            modelLabel(g.id)
+                          ) : p ? (
+                            <Link href={ctx.href(`projects/${p.slug}`)}>{p.name}</Link>
+                          ) : (
+                            g.id
+                          )}
                         </th>
                         <td className="num">{fmtM(g.tokens)}</td>
                         <td className="num">{fmt(g.min)}</td>
@@ -206,7 +277,9 @@ function SubscriptionGroup() {
   const sub = ctx.scoped.subscription;
   const [withdraw, setWithdraw] = useState(false);
   const plan = ctx.data.plans.find((p) => p.id === sub?.planId);
-  const pending = sub?.pendingChange ? ctx.data.plans.find((p) => p.id === sub.pendingChange!.planId) : null;
+  const pending = sub?.pendingChange
+    ? ctx.data.plans.find((p) => p.id === sub.pendingChange!.planId)
+    : null;
   const seats = ctx.scoped.entitlements.find((e) => e.key === "seats");
   const manage = ctx.can("billing.manage");
   return (
@@ -227,7 +300,8 @@ function SubscriptionGroup() {
         <>
           {sub.status === "past_due" ? (
             <Alert tone="danger" title="Payment past due">
-              The last renewal was not paid. Paid features continue during a grace period, then pause; nothing is deleted. Update the payment method to recover.
+              The last renewal was not paid. Paid features continue during a grace period, then
+              pause; nothing is deleted. Update the payment method to recover.
             </Alert>
           ) : null}
           <Row label={`${plan.name} plan`} hint={plan.summary}>
@@ -240,10 +314,18 @@ function SubscriptionGroup() {
             <span className="text-sm tabular">{plan.samplePrice}</span>
           </Row>
           <Row label="Seats">
-            <span className="text-sm tabular">{seats?.reading === "measured" && seats.used !== null ? `${seats.used} of ${sub.seatsIncluded} used` : `${sub.seatsIncluded} included`}</span>
+            <span className="text-sm tabular">
+              {seats?.reading === "measured" && seats.used !== null
+                ? `${seats.used} of ${sub.seatsIncluded} used`
+                : `${sub.seatsIncluded} included`}
+            </span>
           </Row>
           {pending ? (
-            <Row label={`Changing to ${pending.name}`} hint={`Takes effect ${formatDate(sub.pendingChange!.effectiveAt)}. Until then you keep ${plan.name}.`} status="Simulated">
+            <Row
+              label={`Changing to ${pending.name}`}
+              hint={`Takes effect ${formatDate(sub.pendingChange!.effectiveAt)}. Until then you keep ${plan.name}.`}
+              status="Simulated"
+            >
               {manage ? (
                 <Button size="sm" variant="secondary" onClick={() => setWithdraw(true)}>
                   Withdraw change
@@ -252,7 +334,15 @@ function SubscriptionGroup() {
             </Row>
           ) : null}
           {withdraw ? (
-            <InlineConfirm title="Withdraw the scheduled change?" confirmLabel="Withdraw (simulated)" onCancel={() => setWithdraw(false)} onConfirm={() => { if (ctx.org) store.cancelPlanChange(ctx.org.id); setWithdraw(false); }}>
+            <InlineConfirm
+              title="Withdraw the scheduled change?"
+              confirmLabel="Withdraw (simulated)"
+              onCancel={() => setWithdraw(false)}
+              onConfirm={() => {
+                if (ctx.org) store.cancelPlanChange(ctx.org.id);
+                setWithdraw(false);
+              }}
+            >
               You stay on your current plan at renewal.
             </InlineConfirm>
           ) : null}
@@ -264,7 +354,9 @@ function SubscriptionGroup() {
               ))}
             </ul>
           </details>
-          {!manage ? <p className="sd-readonly">Only owners and billing managers change the plan.</p> : null}
+          {!manage ? (
+            <p className="sd-readonly">Only owners and billing managers change the plan.</p>
+          ) : null}
         </>
       )}
     </SettingsGroup>
@@ -296,7 +388,10 @@ function PlanChange() {
   const downgrade = choice ? order.indexOf(choice) < order.indexOf(current) : false;
   // Seats in use, only when measured: an unknown count is not taken as zero.
   const seatLimit = target?.seatLimit ?? null;
-  const check = seatCheck(ctx.scoped.entitlements.find((e) => e.key === "seats"), seatLimit);
+  const check = seatCheck(
+    ctx.scoped.entitlements.find((e) => e.key === "seats"),
+    seatLimit,
+  );
   const seats = check.used;
   const overSeats = downgrade && check.over;
   const seatsUnchecked = downgrade && check.unchecked;
@@ -306,11 +401,20 @@ function PlanChange() {
       <BackLink to="billing.subscription">Billing</BackLink>
       <ScopeLine scope="organization" />
       <SampleNote />
-      <SettingsGroup id="plans" title="Change plan" description="Compare plans, then review the change. Changes take effect at the next renewal.">
+      <SettingsGroup
+        id="plans"
+        title="Change plan"
+        description="Compare plans, then review the change. Changes take effect at the next renewal."
+      >
         <fieldset className="plan-rows">
           <legend className="af-sr-only">Plans</legend>
           {ctx.data.plans.map((p) => (
-            <label key={p.id} className="plan-row" data-current={p.id === current || undefined} data-selected={p.id === choice || undefined}>
+            <label
+              key={p.id}
+              className="plan-row"
+              data-current={p.id === current || undefined}
+              data-selected={p.id === choice || undefined}
+            >
               <input
                 type="radio"
                 name="plan"
@@ -342,20 +446,27 @@ function PlanChange() {
             <span className="tabular">{target.samplePrice}</span>
           </Row>
           <Row label="Proration">Not calculated in this preview.</Row>
-          {target.id === "enterprise" ? <Alert tone="info" title="Enterprise is arranged with sales">There is no self-serve checkout for Enterprise; it becomes a contact request.</Alert> : null}
+          {target.id === "enterprise" ? (
+            <Alert tone="info" title="Enterprise is arranged with sales">
+              There is no self-serve checkout for Enterprise; it becomes a contact request.
+            </Alert>
+          ) : null}
           {overSeats ? (
             <Alert tone="warning" title="More members than the new plan allows">
-              {seats} people are members; {target.name} allows {seatLimit}. Remove members before the renewal, or the change will not apply.
+              {seats} people are members; {target.name} allows {seatLimit}. Remove members before
+              the renewal, or the change will not apply.
             </Alert>
           ) : null}
           {seatsUnchecked ? (
             <Alert tone="info" title="Seats in use are not reported">
-              This preview can&apos;t compare them with the {seatLimit} seats {target.name} allows. The server checks the seat count when the change applies.
+              This preview can&apos;t compare them with the {seatLimit} seats {target.name} allows.
+              The server checks the seat count when the change applies.
             </Alert>
           ) : null}
           {downgrade ? (
             <Alert tone="warning" title="Features you would lose">
-              {currentPlan?.features.filter((f) => !target.features.includes(f)).join("; ") || "None"}
+              {currentPlan?.features.filter((f) => !target.features.includes(f)).join("; ") ||
+                "None"}
             </Alert>
           ) : null}
           {review ? (
@@ -370,7 +481,9 @@ function PlanChange() {
                 }
               }}
             >
-              Recorded in this preview only. In the product, entitlements change only after the payment provider&apos;s signed confirmation reaches the server, never from a browser redirect.
+              Recorded in this preview only. In the product, entitlements change only after the
+              payment provider&apos;s signed confirmation reaches the server, never from a browser
+              redirect.
             </InlineConfirm>
           ) : (
             <div className="sd-inline-actions">
@@ -378,7 +491,11 @@ function PlanChange() {
               <Button variant="ghost" onClick={() => nav.open("billing.subscription")}>
                 Cancel
               </Button>
-              <Button variant="primary" disabled={target.id === "enterprise" || overSeats} onClick={() => setReview(true)}>
+              <Button
+                variant="primary"
+                disabled={target.id === "enterprise" || overSeats}
+                onClick={() => setReview(true)}
+              >
                 Schedule change
               </Button>
             </div>
@@ -405,7 +522,12 @@ function PaymentMethodsGroup() {
       description="Masked sample cards. Full card numbers never reach AgentForge."
       actions={
         manage ? (
-          <Button size="sm" variant="secondary" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-expanded={adding}
+            onClick={() => setAdding((v) => !v)}
+          >
             <CreditCard size={14} aria-hidden="true" /> Add payment method
           </Button>
         ) : undefined
@@ -415,7 +537,9 @@ function PaymentMethodsGroup() {
         <div className="sd-callout" role="note">
           <p className="sd-row-label">Cards are added on the payment provider&apos;s own page</p>
           <p className="sd-row-hint">
-            To keep card numbers away from AgentForge, the product sends you to the provider&apos;s hosted page and only a masked reference comes back. No provider is connected in this preview, so there is no form and nothing is collected.
+            To keep card numbers away from AgentForge, the product sends you to the provider&apos;s
+            hosted page and only a masked reference comes back. No provider is connected in this
+            preview, so there is no form and nothing is collected.
           </p>
           <div>
             <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
@@ -434,7 +558,8 @@ function PaymentMethodsGroup() {
                 <CreditCard size={18} aria-hidden="true" className="subtle flex-none" />
                 <div className="min-w-0">
                   <span className="sd-row-label">
-                    {p.label} <span className="af-mono">•••• {p.last4}</span> {p.isDefault ? <Badge tone="accent">Default</Badge> : null}
+                    {p.label} <span className="af-mono">•••• {p.last4}</span>{" "}
+                    {p.isDefault ? <Badge tone="accent">Default</Badge> : null}
                   </span>
                   <p className="sd-row-hint">Sample card · expires {p.expires}</p>
                 </div>
@@ -443,7 +568,11 @@ function PaymentMethodsGroup() {
                 <div className="sd-list-actions">
                   {!p.isDefault ? (
                     <>
-                      <Button size="sm" variant="secondary" onClick={() => store.setDefaultPaymentMethod(p.id)}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => store.setDefaultPaymentMethod(p.id)}
+                      >
                         Make default<span className="af-sr-only"> (card ending {p.last4})</span>
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => setRemove(p.id)}>
@@ -451,12 +580,23 @@ function PaymentMethodsGroup() {
                       </Button>
                     </>
                   ) : (
-                    <span className="text-xs subtle">Make another card default to remove this one</span>
+                    <span className="text-xs subtle">
+                      Make another card default to remove this one
+                    </span>
                   )}
                 </div>
               ) : null}
               {remove === p.id ? (
-                <InlineConfirm title="Remove this payment method?" confirmLabel="Remove (simulated)" danger onCancel={() => setRemove(null)} onConfirm={() => { store.removePaymentMethod(p.id); setRemove(null); }}>
+                <InlineConfirm
+                  title="Remove this payment method?"
+                  confirmLabel="Remove (simulated)"
+                  danger
+                  onCancel={() => setRemove(null)}
+                  onConfirm={() => {
+                    store.removePaymentMethod(p.id);
+                    setRemove(null);
+                  }}
+                >
                   Open invoices are not paid with it after removal.
                 </InlineConfirm>
               ) : null}
@@ -464,7 +604,9 @@ function PaymentMethodsGroup() {
           ))}
         </ul>
       )}
-      {!manage ? <p className="sd-readonly">Only owners and billing managers change payment methods.</p> : null}
+      {!manage ? (
+        <p className="sd-readonly">Only owners and billing managers change payment methods.</p>
+      ) : null}
     </SettingsGroup>
   );
 }
@@ -475,7 +617,9 @@ function InvoicesGroup() {
   return (
     <SettingsGroup id="invoices" title="Invoices" description="Sample invoices; not tax documents.">
       {all.length === 0 ? (
-        <p className="sd-empty">No invoices yet. The first one is issued at the end of the first paid period.</p>
+        <p className="sd-empty">
+          No invoices yet. The first one is issued at the end of the first paid period.
+        </p>
       ) : (
         <div className="sd-table-wrap">
           <table className="sd-table">
@@ -502,12 +646,15 @@ function InvoicesGroup() {
                     </SettingsLink>
                   </th>
                   <td>
-                    {formatDate(i.periodStart).split(",")[0]} – {formatDate(i.periodEnd).split(",")[0]}
+                    {formatDate(i.periodStart).split(",")[0]} –{" "}
+                    {formatDate(i.periodEnd).split(",")[0]}
                   </td>
                   <td>
                     <Status value={i.status} />
                   </td>
-                  <td className="num">{sampleAmount(i.lines.reduce((s, l) => s + l.sampleAmount, 0))}</td>
+                  <td className="num">
+                    {sampleAmount(i.lines.reduce((s, l) => s + l.sampleAmount, 0))}
+                  </td>
                   <td className="sd-table-chevron">
                     <ChevronRight size={14} aria-hidden="true" className="subtle" />
                   </td>
@@ -549,7 +696,13 @@ function InvoiceDetail({ id }: { id: string }) {
         <Row label="Period">
           {formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}
         </Row>
-        <Row label="Paid with">{pm ? `${pm.label} ending ${pm.last4}` : inv.status === "void" ? "Voided, not paid" : "Not paid yet"}</Row>
+        <Row label="Paid with">
+          {pm
+            ? `${pm.label} ending ${pm.last4}`
+            : inv.status === "void"
+              ? "Voided, not paid"
+              : "Not paid yet"}
+        </Row>
       </SettingsGroup>
       <SettingsGroup id="invoice-lines" title="Lines">
         <div className="sd-table-wrap">

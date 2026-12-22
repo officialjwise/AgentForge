@@ -1,8 +1,18 @@
 import { act, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as voice from "@/components/workspace/voice";
-import type { LevelMeter, RecognitionEventLike, RecognizerLike } from "@/components/workspace/voice";
-import { TalkDialog, TalkSession, useDictation, type TalkPhase, type TalkView } from "@/components/workspace/VoiceInput";
+import type {
+  LevelMeter,
+  RecognitionEventLike,
+  RecognizerLike,
+} from "@/components/workspace/voice";
+import {
+  TalkDialog,
+  TalkSession,
+  useDictation,
+  type TalkPhase,
+  type TalkView,
+} from "@/components/workspace/VoiceInput";
 
 /*
  * Regression tests for the voice races fixed in d99e4f1 and the microphone cleanup that followed it:
@@ -224,7 +234,9 @@ describe("dictation never opens the microphone after it was cancelled", () => {
   });
 
   it("a blocked microphone shows the denied state and opens no recogniser", async () => {
-    openMeter.mockRejectedValueOnce(Object.assign(new Error("blocked"), { name: "NotAllowedError" }));
+    openMeter.mockRejectedValueOnce(
+      Object.assign(new Error("blocked"), { name: "NotAllowedError" }),
+    );
     const { result } = renderHook(() => useDictation(() => undefined));
     await act(async () => {
       result.current.start();

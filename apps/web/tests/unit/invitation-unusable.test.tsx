@@ -93,7 +93,9 @@ for (const signedIn of [true, false]) {
       const html = await render("withdrawn-sample", (s) => {
         if (!signedIn) s.signOut();
       });
-      expect(html).not.toMatch(/Northwind|Orbit Freight|Harbor|@|example\.test|revoked|This invitation expired|was withdrawn|Join /);
+      expect(html).not.toMatch(
+        /Northwind|Orbit Freight|Harbor|@|example\.test|revoked|This invitation expired|was withdrawn|Join /,
+      );
       expect(html).toContain(signedIn ? "Your organizations" : "Sign in");
     });
   });

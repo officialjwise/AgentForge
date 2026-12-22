@@ -27,7 +27,13 @@ async function aside(step: AuthStep): Promise<HTMLElement> {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => root!.render(<PreviewProvider><AuthScreen step={step} /></PreviewProvider>));
+  await act(async () =>
+    root!.render(
+      <PreviewProvider>
+        <AuthScreen step={step} />
+      </PreviewProvider>,
+    ),
+  );
   const el = container.querySelector<HTMLElement>('aside[aria-label="About AgentForge"]');
   expect(el).not.toBeNull();
   return el!;
@@ -35,7 +41,8 @@ async function aside(step: AuthStep): Promise<HTMLElement> {
 
 describe("the brand panel", () => {
   it("has a panel for every signed-out step", () => {
-    for (const step of AUTH_STEPS) expect(BRAND_PANEL[step], step).toMatch(/^(workflow|security|organization|quiet)$/);
+    for (const step of AUTH_STEPS)
+      expect(BRAND_PANEL[step], step).toMatch(/^(workflow|security|organization|quiet)$/);
   });
 
   it("sign-in and sign-up show the product loop, captioned \u201cExample workflow\u201d", async () => {
@@ -43,7 +50,13 @@ describe("the brand panel", () => {
       const el = await aside(step);
       expect(el.dataset.panel).toBe("workflow");
       expect(el.querySelector("figcaption")?.textContent).toBe("Example workflow");
-      expect([...el.querySelectorAll(".auth-flow-label")].map((n) => n.textContent)).toEqual(["Task", "Plan", "Changes", "Tests", "Review"]);
+      expect([...el.querySelectorAll(".auth-flow-label")].map((n) => n.textContent)).toEqual([
+        "Task",
+        "Plan",
+        "Changes",
+        "Tests",
+        "Review",
+      ]);
       act(() => root!.unmount());
       container!.remove();
       root = null;
@@ -75,7 +88,14 @@ describe("the brand panel", () => {
   it("organization steps list the six server roles", async () => {
     const el = await aside("select-organization");
     expect(el.dataset.panel).toBe("organization");
-    expect([...el.querySelectorAll(".auth-roles li")].map((n) => n.textContent)).toEqual(["Owner", "Admin", "Security analyst", "Billing manager", "Auditor", "Member"]);
+    expect([...el.querySelectorAll(".auth-roles li")].map((n) => n.textContent)).toEqual([
+      "Owner",
+      "Admin",
+      "Security analyst",
+      "Billing manager",
+      "Auditor",
+      "Member",
+    ]);
   });
 
   it("signed out, session expired and access denied show the brand line only", async () => {

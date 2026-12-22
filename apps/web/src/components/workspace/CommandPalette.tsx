@@ -1,6 +1,17 @@
 "use client";
 
-import { CornerDownLeft, FolderKanban, History, LayoutGrid, MessagesSquare, Search, Settings2, SquarePen, Zap, X } from "lucide-react";
+import {
+  CornerDownLeft,
+  FolderKanban,
+  History,
+  LayoutGrid,
+  MessagesSquare,
+  Search,
+  Settings2,
+  SquarePen,
+  Zap,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { setPref } from "@/lib/prefs";
@@ -54,22 +65,120 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       const icon = ENTRY_ICONS[e.id] ?? LayoutGrid;
       if (e.settings !== undefined) {
         const location = e.settings;
-        list.push({ id: `e-${e.id}`, type: "setting", label: e.label, detail: "Settings", section: "Settings", keywords: `settings ${group}`, icon, run: () => settings.open(location) });
+        list.push({
+          id: `e-${e.id}`,
+          type: "setting",
+          label: e.label,
+          detail: "Settings",
+          section: "Settings",
+          keywords: `settings ${group}`,
+          icon,
+          run: () => settings.open(location),
+        });
         continue;
       }
-      list.push({ id: `e-${e.id}`, type: "page", label: e.label, detail: group === "Workspace" ? "Page" : group, section: "Pages", keywords: group, icon, run: go(e.scope === "account" ? e.path : orgHref(ctx.slug, e.path)) });
+      list.push({
+        id: `e-${e.id}`,
+        type: "page",
+        label: e.label,
+        detail: group === "Workspace" ? "Page" : group,
+        section: "Pages",
+        keywords: group,
+        icon,
+        run: go(e.scope === "account" ? e.path : orgHref(ctx.slug, e.path)),
+      });
     }
-    for (const p of ctx.scoped.projects) list.push({ id: `p-${p.slug}`, type: "project", label: p.name, detail: "Project", section: "Projects", keywords: `project ${p.slug}`, icon: FolderKanban, run: go(orgHref(ctx.slug, `projects/${p.slug}`)) });
-    for (const t of ctx.scoped.tasks) list.push({ id: `t-${t.id}`, type: "task", label: t.title, detail: `${t.id.toUpperCase()} · ${t.status.replace(/_/g, " ")}`, section: "Tasks", keywords: `task ${t.id} ${t.status}`, icon: History, run: go(orgHref(ctx.slug, `tasks/${t.id}`)) });
-    const orgs = data.organizations.filter((o) => data.memberships.some((m) => m.orgId === o.id && m.userId === data.currentUserId));
-    for (const o of orgs) if (o.slug !== ctx.slug) list.push({ id: `o-${o.id}`, type: "action", label: `Switch to ${o.name}`, detail: "Organization", section: "Actions", keywords: "organization switch", icon: Zap, run: go(orgHref(o.slug, "")) });
-    if (can(ctx.role, "tasks.create")) list.push({ id: "a-task", type: "action", label: "New task", section: "Actions", keywords: "create start task", icon: SquarePen, run: go(orgHref(ctx.slug, "tasks/new")) });
-    if (can(ctx.role, "projects.create")) list.push({ id: "a-project", type: "action", label: "Create a project", section: "Actions", keywords: "new project", icon: FolderKanban, run: go(orgHref(ctx.slug, "projects/new")) });
-    list.push({ id: "a-dark", type: "action", label: "Use the dark theme", section: "Actions", keywords: "theme appearance", icon: Zap, run: () => setPref("ui.theme", "dark") });
-    list.push({ id: "a-light", type: "action", label: "Use the light theme", section: "Actions", keywords: "theme appearance", icon: Zap, run: () => setPref("ui.theme", "light") });
-    list.push({ id: "a-settings", type: "action", label: "Open settings", section: "Actions", keywords: "settings preferences account", icon: Settings2, run: () => settings.open("account") });
+    for (const p of ctx.scoped.projects)
+      list.push({
+        id: `p-${p.slug}`,
+        type: "project",
+        label: p.name,
+        detail: "Project",
+        section: "Projects",
+        keywords: `project ${p.slug}`,
+        icon: FolderKanban,
+        run: go(orgHref(ctx.slug, `projects/${p.slug}`)),
+      });
+    for (const t of ctx.scoped.tasks)
+      list.push({
+        id: `t-${t.id}`,
+        type: "task",
+        label: t.title,
+        detail: `${t.id.toUpperCase()} · ${t.status.replace(/_/g, " ")}`,
+        section: "Tasks",
+        keywords: `task ${t.id} ${t.status}`,
+        icon: History,
+        run: go(orgHref(ctx.slug, `tasks/${t.id}`)),
+      });
+    const orgs = data.organizations.filter((o) =>
+      data.memberships.some((m) => m.orgId === o.id && m.userId === data.currentUserId),
+    );
+    for (const o of orgs)
+      if (o.slug !== ctx.slug)
+        list.push({
+          id: `o-${o.id}`,
+          type: "action",
+          label: `Switch to ${o.name}`,
+          detail: "Organization",
+          section: "Actions",
+          keywords: "organization switch",
+          icon: Zap,
+          run: go(orgHref(o.slug, "")),
+        });
+    if (can(ctx.role, "tasks.create"))
+      list.push({
+        id: "a-task",
+        type: "action",
+        label: "New task",
+        section: "Actions",
+        keywords: "create start task",
+        icon: SquarePen,
+        run: go(orgHref(ctx.slug, "tasks/new")),
+      });
+    if (can(ctx.role, "projects.create"))
+      list.push({
+        id: "a-project",
+        type: "action",
+        label: "Create a project",
+        section: "Actions",
+        keywords: "new project",
+        icon: FolderKanban,
+        run: go(orgHref(ctx.slug, "projects/new")),
+      });
     list.push({
-      id: "a-signout", type: "action", label: "Sign out", section: "Actions", keywords: "log out leave", icon: Zap,
+      id: "a-dark",
+      type: "action",
+      label: "Use the dark theme",
+      section: "Actions",
+      keywords: "theme appearance",
+      icon: Zap,
+      run: () => setPref("ui.theme", "dark"),
+    });
+    list.push({
+      id: "a-light",
+      type: "action",
+      label: "Use the light theme",
+      section: "Actions",
+      keywords: "theme appearance",
+      icon: Zap,
+      run: () => setPref("ui.theme", "light"),
+    });
+    list.push({
+      id: "a-settings",
+      type: "action",
+      label: "Open settings",
+      section: "Actions",
+      keywords: "settings preferences account",
+      icon: Settings2,
+      run: () => settings.open("account"),
+    });
+    list.push({
+      id: "a-signout",
+      type: "action",
+      label: "Sign out",
+      section: "Actions",
+      keywords: "log out leave",
+      icon: Zap,
       run: () => {
         store.signOut("signed-out");
         router.push("/auth/signed-out");
@@ -88,7 +197,16 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           return cap === null || can(ctx.role, cap);
         })
           .slice(0, 6)
-          .map((r) => ({ id: `s-${r.id}`, type: "setting" as const, label: r.label, detail: r.trail, section: "Settings", keywords: r.trail, icon: Settings2, run: () => settings.open(r.location, r.target) }))
+          .map((r) => ({
+            id: `s-${r.id}`,
+            type: "setting" as const,
+            label: r.label,
+            detail: r.trail,
+            section: "Settings",
+            keywords: r.trail,
+            icon: Settings2,
+            run: () => settings.open(r.location, r.target),
+          }))
       : [];
 
   // With no query: recently opened items first.
@@ -98,16 +216,37 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         .slice(0, 5)
         .map((ref): Command | null => {
           const [kind, id] = ref.split(":");
-          const found = kind === "project" ? commands.find((x) => x.id === `p-${id}`) : kind === "task" ? commands.find((x) => x.id === `t-${id}`) : null;
+          const found =
+            kind === "project"
+              ? commands.find((x) => x.id === `p-${id}`)
+              : kind === "task"
+                ? commands.find((x) => x.id === `t-${id}`)
+                : null;
           if (found) return { ...found, id: `r-${found.id}`, section: "Recent" };
-          const conv = kind === "conversation" ? ctx.scoped.conversations.find((x) => x.id === id) : undefined;
-          return conv ? { id: `r-c-${conv.id}`, type: "page", label: conv.title, detail: "Conversation", section: "Recent", keywords: "conversation", icon: MessagesSquare, run: () => router.push(orgHref(ctx.slug, `conversations/${conv.id}`)) } : null;
+          const conv =
+            kind === "conversation" ? ctx.scoped.conversations.find((x) => x.id === id) : undefined;
+          return conv
+            ? {
+                id: `r-c-${conv.id}`,
+                type: "page",
+                label: conv.title,
+                detail: "Conversation",
+                section: "Recent",
+                keywords: "conversation",
+                icon: MessagesSquare,
+                run: () => router.push(orgHref(ctx.slug, `conversations/${conv.id}`)),
+              }
+            : null;
         })
         .filter((c): c is Command => c !== null && (type === "all" || c.type === type));
 
   const base = filterCommands(commands, query, type);
   const seen = new Set(settingMatches.map((c) => c.label));
-  const others = q ? base.filter((c) => !(c.type === "setting" && seen.has(c.label))) : type === "all" ? base.filter((c) => c.type === "page" || c.type === "action").slice(0, 12) : base.slice(0, 40);
+  const others = q
+    ? base.filter((c) => !(c.type === "setting" && seen.has(c.label)))
+    : type === "all"
+      ? base.filter((c) => c.type === "page" || c.type === "action").slice(0, 12)
+      : base.slice(0, 40);
   const results = [...recents, ...others, ...settingMatches];
   const activeIndex = Math.min(active, Math.max(results.length - 1, 0));
   const canCompose = can(ctx.role, "tasks.create");
@@ -127,7 +266,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     const text = query.trim();
     if (!text || !canCompose) return;
     onClose();
-    router.push(`${orgHref(ctx.slug, "tasks/new")}?prompt=${encodeURIComponent(text.slice(0, 4000))}`);
+    router.push(
+      `${orgHref(ctx.slug, "tasks/new")}?prompt=${encodeURIComponent(text.slice(0, 4000))}`,
+    );
   }
 
   return (
@@ -147,8 +288,15 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       }}
     >
       <div className="palette-head">
-        <h2 id="palette-title" className="palette-title">Search</h2>
-        <button type="button" className="icon-button" aria-label="Close search" onClick={() => dialogRef.current?.close()}>
+        <h2 id="palette-title" className="palette-title">
+          Search
+        </h2>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Close search"
+          onClick={() => dialogRef.current?.close()}
+        >
           <X size={18} aria-hidden="true" />
         </button>
       </div>
@@ -160,7 +308,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           role="combobox"
           aria-expanded="true"
           aria-controls={listId}
-          aria-activedescendant={results[activeIndex] ? `cmd-${results[activeIndex]!.id}` : undefined}
+          aria-activedescendant={
+            results[activeIndex] ? `cmd-${results[activeIndex]!.id}` : undefined
+          }
           aria-autocomplete="list"
           aria-label="Search pages, projects, tasks, settings and actions"
           aria-describedby="palette-keys"
@@ -210,7 +360,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       <ul id={listId} role="listbox" aria-label="Results" className="palette-list">
         {results.length === 0 ? (
           <li role="presentation" className="palette-empty">
-            {q ? <>No {type === "all" ? "page, project, task, setting or action" : SEARCH_TYPES.find((t) => t.id === type)!.label.toLowerCase()} matches “{query}”.</> : "Nothing here yet."}
+            {q ? (
+              <>
+                No{" "}
+                {type === "all"
+                  ? "page, project, task, setting or action"
+                  : SEARCH_TYPES.find((t) => t.id === type)!.label.toLowerCase()}{" "}
+                matches “{query}”.
+              </>
+            ) : (
+              "Nothing here yet."
+            )}
           </li>
         ) : (
           results.map((c, i) => {
@@ -218,8 +378,19 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             const Icon = c.icon;
             return (
               <li key={c.id} role="presentation">
-                {heading ? <div className="palette-section" role="presentation">{heading}</div> : null}
-                <div id={`cmd-${c.id}`} role="option" aria-selected={i === activeIndex} className="palette-option" onMouseMove={() => setActive(i)} onClick={() => choose(c)}>
+                {heading ? (
+                  <div className="palette-section" role="presentation">
+                    {heading}
+                  </div>
+                ) : null}
+                <div
+                  id={`cmd-${c.id}`}
+                  role="option"
+                  aria-selected={i === activeIndex}
+                  className="palette-option"
+                  onMouseMove={() => setActive(i)}
+                  onClick={() => choose(c)}
+                >
                   <Icon size={17} aria-hidden="true" className="palette-icon" />
                   <span className="palette-label">
                     <span className="palette-name">{c.label}</span>

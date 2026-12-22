@@ -60,7 +60,15 @@ const SCREENS: Partial<Record<ScreenKey, ComponentType<ScreenProps>>> = {
  * `?state=error` show those states for any screen, and a role without the entry's capability sees the
  * permission denial (the server's 403 in the product).
  */
-export function OrgScreen({ screen, entryId, params }: { screen: ScreenKey; entryId: string; params: Record<string, string> }) {
+export function OrgScreen({
+  screen,
+  entryId,
+  params,
+}: {
+  screen: ScreenKey;
+  entryId: string;
+  params: Record<string, string>;
+}) {
   const ctx = useOrgContext();
   const pathname = usePathname();
   const entry = entryById(entryId);
@@ -93,8 +101,10 @@ export function OrgScreen({ screen, entryId, params }: { screen: ScreenKey; entr
           <h1 className="page-title">{title}</h1>
         </header>
         <Alert tone="danger" title={`${title} could not be loaded`}>
-          The preview is simulating a failed request (error code <span className="af-mono">service.unavailable</span>, correlation ID <span className="af-mono">corr_sample_0001</span>). Nothing on this page is shown from an earlier, possibly stale, response.{" "}
-          <Link href={pathname}>Try again</Link>
+          The preview is simulating a failed request (error code{" "}
+          <span className="af-mono">service.unavailable</span>, correlation ID{" "}
+          <span className="af-mono">corr_sample_0001</span>). Nothing on this page is shown from an
+          earlier, possibly stale, response. <Link href={pathname}>Try again</Link>
         </Alert>
       </div>
     );

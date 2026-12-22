@@ -20,7 +20,13 @@ const KEPT = ["as", "state"] as const;
  * Every organization page of the preview resolves through the route registry; unknown paths are 404.
  * Former settings, people and billing pages open the Settings dialog over Home instead.
  */
-export default async function OrgPage({ params, searchParams }: { params: Params; searchParams: Search }) {
+export default async function OrgPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: Search;
+}) {
   const { org, path } = await params;
   const match = resolve(org, path);
   if (!match) notFound();
@@ -34,5 +40,7 @@ export default async function OrgPage({ params, searchParams }: { params: Params
     }
     redirect(withSettings(`/${org}`, kept.toString(), location));
   }
-  return <OrgScreen screen={match.route.screen} entryId={match.route.entry} params={match.params} />;
+  return (
+    <OrgScreen screen={match.route.screen} entryId={match.route.entry} params={match.params} />
+  );
 }

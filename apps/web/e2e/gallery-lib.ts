@@ -60,7 +60,10 @@ const slug = (g: string) => g.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 export function startGallery(): GalleryRun {
   const root = process.env.GALLERY_ROOT;
-  if (!root) throw new Error("Set GALLERY_ROOT to a private folder outside the repository; the gallery is never written into Git.");
+  if (!root)
+    throw new Error(
+      "Set GALLERY_ROOT to a private folder outside the repository; the gallery is never written into Git.",
+    );
   const commit = (() => {
     try {
       const sha = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
@@ -80,7 +83,8 @@ export function startGallery(): GalleryRun {
   let hasBefore = false;
   if (beforeSrc && existsSync(beforeSrc)) {
     mkdirSync(join(dir, "before"), { recursive: true });
-    for (const f of readdirSync(beforeSrc)) if (f.endsWith(".png")) copyFileSync(join(beforeSrc, f), join(dir, "before", f));
+    for (const f of readdirSync(beforeSrc))
+      if (f.endsWith(".png")) copyFileSync(join(beforeSrc, f), join(dir, "before", f));
     hasBefore = true;
   }
   return { dir, commit, capturedAt, dataSource: DATA_SOURCE, hasBefore, shots: [], missing: [] };
@@ -93,7 +97,12 @@ export async function shot(run: GalleryRun, page: Page, meta: ShotMeta): Promise
 }
 
 /** Runs one capture step; a failure is recorded as missing and the gallery carries on. */
-export async function attempt(run: GalleryRun, id: string, title: string, fn: () => Promise<void>): Promise<void> {
+export async function attempt(
+  run: GalleryRun,
+  id: string,
+  title: string,
+  fn: () => Promise<void>,
+): Promise<void> {
   try {
     await fn();
   } catch (err) {
@@ -102,7 +111,8 @@ export async function attempt(run: GalleryRun, id: string, title: string, fn: ()
   }
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+const esc = (s: string) =>
+  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
 function figure(run: GalleryRun, s: ShotMeta & { file: string }): string {
   return `<figure>
@@ -129,7 +139,10 @@ function section(run: GalleryRun, group: Group): string {
       .join("\n");
     return `<section id="${slug(group)}"><h2>${group} <small>${pairs.length}</small></h2><div class="pairs">${rows}</div></section>`;
   }
-  const items = group === "Key screens" ? run.shots.filter((s) => s.key) : run.shots.filter((s) => s.group === group);
+  const items =
+    group === "Key screens"
+      ? run.shots.filter((s) => s.key)
+      : run.shots.filter((s) => s.group === group);
   if (items.length === 0) return "";
   return `<section id="${slug(group)}"><h2>${group} <small>${items.length}</small></h2><div class="grid">${items.map((s) => figure(run, s)).join("\n")}</div></section>`;
 }
@@ -140,7 +153,10 @@ export function finishGallery(run: GalleryRun): void {
   const present = GROUPS.filter((g) => section(run, g) !== "");
   const missing = run.missing.length
     ? `<section id="not-captured"><h2>Not captured <small>${run.missing.length}</small></h2><ul class="missing">${run.missing
-        .map((m) => `<li><strong>${esc(m.title)}</strong> <code>${esc(m.id)}</code>: ${esc(m.reason)}</li>`)
+        .map(
+          (m) =>
+            `<li><strong>${esc(m.title)}</strong> <code>${esc(m.id)}</code>: ${esc(m.reason)}</li>`,
+        )
         .join("")}</ul></section>`
     : "";
   const html = `<!doctype html>
