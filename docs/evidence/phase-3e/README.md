@@ -101,6 +101,26 @@ Two shared-primitive gaps were reported to the coordinator for Session 4, and th
   - `ea7b9c1` moves that interface into `src/preview/ui.tsx`, behind the runtime alias.
   - The integrated e2e and the scan check the rebuilt output in the next coordinated window.
 
+### Isolation window, 2026-12-22 13:47 to 13:55Z, at `b797883`
+
+| Check | Command | Exit | Result |
+|---|---|---|---|
+| Integrated build | `pnpm --filter @agentforge/admin build` | 0 | 9.00 s, 466 MB |
+| Bundle scan | `node scripts/scan-bundles.mjs` | 1 | integrated client: 14 files, 0 hits on every pattern. Integrated server: 421 files, 0 secret hits, 3 preview-pattern hits, all in server source maps (embedded source text, not executable and not sent to browsers): a Next.js framework comment ("Simulate a RegExp match", a false positive, 2 files) and the default label of `packages/ui`'s `FixtureLabel`, which the console never uses (1 file). Preview client 39 files and server 523 files: 0 secret hits |
+| Integrated e2e | `pnpm --filter @agentforge/admin test:integrated` | 0 | 37 of 37 |
+| Preview build | `pnpm --filter @agentforge/admin build:preview` | 0 | 13.14 s, 484 MB |
+| Preview e2e | `pnpm --filter @agentforge/admin test:e2e` | 0 | 166 passed, 0 failed, 2 skipped by design |
+| Gallery | `pnpm --filter @agentforge/admin gallery`, then a private screenshot comparison with the `612e0a3` run | 0 | 75 screenshots. 69 byte-identical to `612e0a3`; 6 differ, all in chart areas |
+
+- **Before this window:** an earlier scan in the same window, at `765510a`, still found the preview console's "Simulated refusal" view in the integrated client. `b797883` moves it behind `@/screens`.
+- **The statement now holds:** the integrated build carries no preview material of the console's own (ADR-0036 section 2).
+- **It is still not a working console:** the integrated build is a temporary integration boundary, not a working administration console (`apps/admin/docs/3e-4-integration-inventory.md`).
+
+**Known intermittent defect: chart bars offset.** The column charts sometimes draw their bars offset from their category labels and grid lines, although all three use the same measured width.
+- Seen in the `de7c838` and `b797883` galleries, not in `612e0a3`, so it predates the fix work.
+- Its cause is not yet diagnosed; that needs a browser window.
+- The six differing screenshots are this defect, not a change in the preview's design.
+
 ### CSP nonce (DEC-1D-161, ADR-0036 section 8)
 
 - In both builds, `e2e/csp.spec.ts` passed 6 of 6:
