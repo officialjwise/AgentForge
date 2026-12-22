@@ -1,0 +1,282 @@
+// The local environment in one place: set it up, check it, run it, test it, stop it. Only the
+// disposable test stack is ever deleted. See docs/setup/local-development.md.
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { relative, resolve } from "node:path";
+import { variables } from "../../services/api-gateway/src/config/variables.ts";
+import { providerState } from "../identity/provision.mjs";
+import { secrets } from "../identity/store.mjs";
+import { complete, disposable, read, root } from "./local.mjs";
+import { groups } from "./register.mjs";
+import { tables, templates } from "./render.mjs";
+import { findings } from "./scan.mjs";
+
+const gateway = root + "services/api-gateway";
+const guide = "docs/setup/environment-variables.md";
+const described = new Set([
+  ...Object.keys(variables),
+  ...groups.flatMap((g) => Object.keys(g.variables)),
+]);
+// A failure that needs no stack trace.
+class Stop extends Error {}
+const say = (text) => console.log("\n" + text);
+const line = (name, text) => console.log("  " + name.padEnd(18) + text);
+function run(what, command, args, options = {}) {
+  const { status, error } = spawnSync(command, args, { cwd: root, stdio: "inherit", ...options });
+  if (error?.code === "ENOENT") throw new Stop(`${command} is not installed`);
+  if (status !== 0) throw new Stop(`${what} failed`);
+}
+const identity = (...args) =>
+  run("The identity stack", process.execPath, ["infrastructure/identity/cli.mjs", ...args]);
+const build = () =>
+  run("Building the gateway", "pnpm", ["-s", "--filter", "@agentforge/api-gateway", "build"]);
+const compose = (file, ...args) =>
+  run("Docker Compose", "docker", [
+    ...["compose", "--env-file", file, "-f", "infrastructure/docker/compose.dev.yaml"],
+    ...args,
+  ]);
+// The values of a file, for a child process. What the shell sets wins, as with node --env-file.
+const values = (file) => ({ ...read(root + file), ...process.env });
+function prepare(env) {
+  const options = { cwd: gateway, env };
+  run("The migration", process.execPath, ["dist/db/migrate.js", "up"], options);
+  run("Preparing the event stream", process.execPath, ["dist/messaging/setup.js"], options);
+}
+
+function tools() {
+  const wanted = readFileSync(root + ".nvmrc", "utf8")
+    .trim()
+    .split(".")[0];
+  if (process.versions.node.split(".")[0] !== wanted)
+    throw new Stop(`Node.js ${wanted} is needed, and this is ${process.version}. Run: nvm use`);
+  const { status, error } = spawnSync("docker", ["info"], { stdio: "ignore" });
+  if (error) throw new Stop("Docker is not installed");
+  if (status !== 0) throw new Stop("Docker is not running. Start it and run this again");
+}
+function setup() {
+  tools();
+  run("Installing the packages", "pnpm", ["install", "--frozen-lockfile"]);
+  const { created, missing } = complete();
+  if (created) say("Created .env with new passwords and keys");
+  else say(missing.length ? "Added to .env: " + missing.join(", ") : ".env is complete");
+  build();
+  start();
+  prepare(values(".env"));
+  check([]);
+  say("Ready. Next: pnpm backend:dev");
+}
+
+// The gateway's own rules, compiled. Built again when they changed since.
+function rules() {
+  const built = gateway + "/dist/config/config.js";
+  const sources = ["config", "variables"].map((name) => `${gateway}/src/config/${name}.ts`);
+  if (!existsSync(built) || sources.some((s) => statSync(s).mtimeMs > statSync(built).mtimeMs))
+    build();
+  return createRequire(built)(built);
+}
+// Says what is missing or wrong by name, and never repeats a value.
+function processes(env, title) {
+  const { problems } = rules();
+  let sound = true;
+  say(title);
+  for (const [service, name] of [
+    ["api", "Customer API"],
+    ["relay", "Relay"],
+    ["migrate", "Migrations"],
+  ]) {
+    const found = problems(env, service);
+    sound &&= !found.length;
+    line(name, found.length ? "missing or invalid: " + found.join(", ") : "ready");
+  }
+  return sound;
+}
+function check([flag, path]) {
+  if (flag === "--environment") {
+    if (!processes(process.env, "Settings of this environment")) throw new Stop("Not ready");
+    return;
+  }
+  const local = !(flag === "--file" && path);
+  const file = local ? root + ".env" : resolve(process.env.INIT_CWD ?? ".", path);
+  const env = read(file);
+  if (!env)
+    throw new Stop(`There is no ${relative(root, file)}.` + (local ? " Run: pnpm setup:dev" : ""));
+  let sound = processes(env, `Settings in ${relative(root, file)}`);
+  const unknown = Object.keys(env).filter((name) => !described.has(name));
+  if (unknown.length) line("Not a setting", unknown.join(", "));
+  if (local) sound = workstation(env, file) && sound;
+  if (!sound) throw new Stop("Not ready");
+}
+function workstation(env, file) {
+  const open = (statSync(file).mode & 0o077) !== 0;
+  const ignored = spawnSync("git", ["check-ignore", "-q", file], { cwd: root }).status === 0;
+  line("The file", open ? "OTHERS CAN READ IT. Run: chmod 600 .env" : "only you can read it");
+  if (!ignored) line("", "GIT DOES NOT IGNORE IT");
+  // Both ends of the same keys: Keycloak was given the public half of what the store holds.
+  const store = secrets();
+  const other = Object.keys(env).filter((n) => /^OIDC_\w+_KEY$/.test(n) && env[n] !== store[n]);
+  if (other.length) line("Keycloak", "has other keys than .env: " + other.join(", "));
+  let sound = !open && ignored && !other.length;
+  say("Optional parts");
+  for (const [alias, name] of [
+    ["google", "Google sign-in"],
+    ["github", "GitHub sign-in"],
+  ]) {
+    const { state, missing } = providerState(alias, store);
+    const offered = (env.AUTH_PROVIDERS ?? "").split(",").includes(alias);
+    if (state === "configured")
+      line(name, offered ? "on" : `ready. Add ${alias} to AUTH_PROVIDERS to offer it`);
+    else line(name, "off. " + (missing ? `${missing} is empty` : "It needs credentials"));
+    if (offered && state !== "configured") {
+      line("", `AUTH_PROVIDERS OFFERS ${alias}, WHICH CANNOT WORK`);
+      sound = false;
+    }
+  }
+  line("Email", "stays in the local inbox. Real delivery needs a mail server");
+  return sound;
+}
+
+function write([flag]) {
+  const files = templates();
+  const text = readFileSync(root + guide, "utf8");
+  const [head, tail] = ["<!-- generated: tables -->\n", "<!-- /generated -->"];
+  const [from, to] = [text.indexOf(head) + head.length, text.indexOf(tail)];
+  if (from < head.length || to < from) throw new Stop(guide + " lost its markers");
+  files[guide] = text.slice(0, from) + "\n" + tables() + "\n" + text.slice(to);
+  const stale = Object.keys(files).filter(
+    (name) => !existsSync(root + name) || readFileSync(root + name, "utf8") !== files[name],
+  );
+  const found = findings(described);
+  for (const text of found) console.error(text);
+  if (flag === "--check") {
+    if (stale.length) throw new Stop(`Out of date: ${stale.join(", ")}. Run: pnpm env:templates`);
+  } else for (const name of stale) writeFileSync(root + name, files[name]);
+  if (found.length)
+    throw new Stop("Describe variables in variables.ts (gateway) or register.mjs (all others)");
+  console.log(
+    stale.length
+      ? "Wrote " + stale.join(", ")
+      : `${described.size} variables described; templates and guide are up to date`,
+  );
+}
+
+function start() {
+  if (!existsSync(root + ".env")) throw new Stop("There is no .env. Run: pnpm setup:dev");
+  compose(".env", "up", "-d", "--wait");
+  identity("start");
+}
+function dev() {
+  build();
+  const env = values(".env");
+  const children = ["dist/main.js", "dist/outbox/relay.main.js"].map((script) =>
+    spawn(process.execPath, [script], { cwd: gateway, stdio: "inherit", env }),
+  );
+  // Whichever ends first takes the other with it.
+  const stop = () => children.forEach((c) => c.exitCode === null && c.kill("SIGTERM"));
+  for (const child of children)
+    child.once("exit", (code) => {
+      process.exitCode ||= code ?? 1;
+      stop();
+    });
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, stop);
+  say(`Customer API and relay on http://localhost:${env.API_PORT ?? 3001}. Ctrl+C stops both`);
+}
+
+// Every suite of the backend, on a database and a broker of their own that are gone afterwards.
+// journeys and live also use the local identity stack, which stays as it is.
+const testFile = ".env.test";
+const suite = (...args) => [process.execPath, args, gateway];
+const suites = {
+  environment: [
+    process.execPath,
+    [
+      "--test",
+      "infrastructure/environment/environment.test.mjs",
+      "infrastructure/docker/nats-config.test.mjs",
+    ],
+  ],
+  unit: ["pnpm", ["-s", "--filter", "@agentforge/api-gateway", "test"]],
+  integration: suite("--test", "--test-concurrency=2", "coverage/test/integration/*.test.js"),
+  isolation: suite("scripts/isolation.mjs"),
+  crash: suite("coverage/test/integration/crash.js"),
+  outages: suite("coverage/test/integration/failure.js"),
+  identity: ["pnpm", ["-s", "identity:test"]],
+  journeys: ["pnpm", ["-s", "identity:journeys"]],
+  live: suite("--test", "--test-concurrency=1", "coverage/test/live/*.test.js"),
+};
+function test(args) {
+  const keep = args.includes("--keep");
+  const chosen = args.filter((name) => name !== "--keep");
+  const unknown = chosen.filter((name) => !Object.hasOwn(suites, name));
+  if (unknown.length)
+    throw new Stop(`No such suite: ${unknown}. There are ${Object.keys(suites).join(", ")}`);
+  complete(root + testFile, root + testFile + ".example");
+  // Here the file wins, so nothing in the shell can point the suites at another database.
+  const env = { ...process.env, ...read(root + testFile) };
+  if (!disposable(env)) throw new Stop(`COMPOSE_PROJECT_NAME in ${testFile} has to end with -test`);
+  const stack = (...args) =>
+    run(
+      "The test stack",
+      "docker",
+      [
+        ...["compose", "-f", "infrastructure/docker/compose.dev.yaml", "--progress", "quiet"],
+        ...args,
+      ],
+      { env },
+    );
+  build();
+  run("Compiling the tests", "pnpm", ["-s", "--filter", "@agentforge/api-gateway", "exec", "tsc"]);
+  const remove = () => stack("down", "--volumes", "--remove-orphans");
+  remove();
+  const results = [];
+  try {
+    stack("up", "-d", "--wait", "--wait-timeout", "90");
+    prepare(env);
+    const testing = { ...env, NODE_ENV: "test", TEST_AUTH: "1", AF_STAGE: "development" };
+    // Each suite runs even if one before it failed, so one run shows everything that is broken.
+    for (const name of chosen.length ? chosen : Object.keys(suites)) {
+      const [command, args, cwd = root] = suites[name];
+      say("== " + name);
+      const from = Date.now();
+      const { status } = spawnSync(command, args, { cwd, stdio: "inherit", env: testing });
+      results.push([name, status === 0, Math.round((Date.now() - from) / 1000)]);
+    }
+  } finally {
+    if (!keep) remove();
+  }
+  say("Results");
+  for (const [name, passed, seconds] of results)
+    line(name, `${passed ? "passed" : "FAILED"} in ${seconds} s`);
+  if (results.some(([, passed]) => !passed)) throw new Stop("Not everything passed");
+}
+
+const commands = {
+  setup,
+  check,
+  templates: write,
+  start,
+  stop() {
+    compose(".env", "stop");
+    identity("stop");
+  },
+  status() {
+    compose(".env", "ps", "--all");
+    identity("status");
+  },
+  migrate() {
+    build();
+    prepare(values(".env"));
+  },
+  dev,
+  test,
+};
+const [name, ...args] = process.argv.slice(2);
+try {
+  if (!Object.hasOwn(commands, name ?? ""))
+    throw new Stop("Commands: " + Object.keys(commands).join(", "));
+  commands[name](args);
+} catch (e) {
+  if (!(e instanceof Stop)) throw e;
+  console.error("\n" + e.message);
+  process.exitCode = 1;
+}

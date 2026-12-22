@@ -1,0 +1,281 @@
+# Environment variables
+
+Every setting that AgentForge reads from its environment: what it means, where its value comes from and which process needs it. The tables below and the `.env.*.example` files are generated from the code, so they cannot fall behind it.
+
+To set up a machine, you need none of this: `pnpm setup:dev` creates every value that local development needs. See [Local development](local-development.md). What only the owner can obtain is in the [owner credentials checklist](owner-credentials-checklist.md).
+
+## Where the values are
+
+| Place | What it holds | Made by |
+|---|---|---|
+| `.env` | The control plane, its database and its message broker | `pnpm setup:dev` |
+| `~/.agentforge/identity/identity.env` | Keycloak, the mail catcher and your administrator account | `pnpm setup:dev`, or `pnpm identity:start` alone |
+| `.env.test` | The disposable stack for tests | `pnpm backend:test` |
+| `.env.pgadmin`, `.env.pgpass` | The optional database viewer | `node infrastructure/docker/pgadmin.mjs` |
+
+Git ignores all of them, and only your user account can read them. The commands add what is missing and never replace a value that exists. A variable that is set in the shell wins over the file, except in `pnpm backend:test`.
+
+## Templates
+
+| File | Use |
+|---|---|
+| `.env.example` | What `pnpm setup:dev` copies to `.env` |
+| `.env.development.example` | Everything that can be changed on a development machine, with its built-in value |
+| `.env.test.example` | What `pnpm backend:test` copies to `.env.test` |
+| `.env.staging.example` | What a staging server has to be given |
+| `.env.production.example` | What a production server has to be given |
+
+The last two are lists for a secret manager. Do not fill them in and keep the result in a file. Nothing is deployed today, and PostgreSQL and NATS can only be reached on the same machine until hosting is built in Phase 9.
+
+## What a process refuses
+
+Each process checks all of its settings before it opens a port or a connection. If something is wrong, it names every variable concerned, never a value, and stops with exit code 1:
+
+```text
+Invalid configuration for SESSION_SECRET, OIDC_ISSUER. See docs/setup/environment-variables.md
+```
+
+It refuses:
+
+- a value that is missing or has the wrong form
+- two secrets or keys that are the same
+- `TEST_AUTH`, except in a test
+- in development and test: a mail server on another machine
+- in staging and production: an address without `https`, a mail server without encryption, and every built-in value that only suits a development machine
+
+`pnpm env:check` tells you the same without starting anything, and whether Google sign-in, GitHub sign-in and email delivery are ready. `pnpm env:check --file <path>` checks another file, and `pnpm env:check --environment` checks the variables that are already set, for example in a container.
+
+## Stages
+
+| Stage | `NODE_ENV` | `AF_STAGE` |
+|---|---|---|
+| Development | `development`, or unset | unset |
+| Test | `test` | unset |
+| Staging | `production` | `staging` |
+| Production | `production` | `production`, or unset |
+
+## Replacing a secret
+
+| Secret | What happens |
+|---|---|
+| `SESSION_SECRET` | Move the old value to `SESSION_SECRET_PREVIOUS`, set a new one and restart the API. People stay signed in. Remove the old value after 12 hours, the longest a session lasts. |
+| `MAIL_SECRET` | The same with `MAIL_SECRET_PREVIOUS`, for the API and the relay. Remove the old value once the emails that were waiting are delivered. |
+| `CURSOR_SECRET` | Set a new one and restart the API. A list that someone is paging through has to be started again. |
+
+## Adding or changing a variable
+
+1. Describe it in `services/api-gateway/src/config/variables.ts` if the control plane reads it, or else in `infrastructure/environment/register.mjs`.
+2. Run `pnpm env:templates`. It writes the templates and the tables below.
+
+CI runs `pnpm env:templates --check`. It fails when one of these files is out of date, when code reads a variable that nobody described, and when a description has outlived its variable.
+
+## All variables
+
+<!-- generated: tables -->
+
+### Process
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `NODE_ENV` | Node.js mode. Staging and production both run with production. | development, test, production | `development` | API, Relay, Migrations | On a server | You, for each server |
+| `AF_STAGE` | Deployment stage. It selects the event subjects and the safety rules. Defaults to NODE_ENV. | development, test, staging, production |  | API, Relay, Migrations | No | You, for each server |
+
+### HTTP
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `API_PORT` | Loopback port of the customer API. | 1 to 65535 | `3001` | API | No | Built in |
+| `WEB_ORIGIN` | Origin of the customer web application, which proxies /api to this service. It decides the sign-in callback address, the accepted Origin header and the links in emails. | Scheme, host and port, without a path. `https` on a server | `http://localhost:3200` | API | On a server | You, for each server |
+| `BODY_BYTES` | Largest accepted request body, in bytes. | 1 to 1048576 | `1048576` | API | No | Built in |
+| `RATE_PER_MINUTE` | Requests per minute for the whole process. | 1 to 1000000 | `6000` | API | No | Built in |
+| `CALLER_RATE_PER_MINUTE` | Requests per minute for one signed-in caller. | 1 to 100000 | `600` | API | No | Built in |
+| `VISITOR_RATE_PER_MINUTE` | Requests per minute from one address to the routes that work without a session. | 1 to 100000 | `60` | API | No | Built in |
+| `TRUST_PROXY` | Whether X-Forwarded-For is believed when the request comes from this machine. Set loopback only when the web server is the only process that can reach the API port. | none, loopback | `none` | API | No | Built in |
+
+### Database
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `PG_PORT` | Loopback port of PostgreSQL. | 1 to 65535 | `55432` | API, Relay, Migrations, Containers | No | Built in |
+| `PG_BOOTSTRAP_PASSWORD` | Superuser password of the local container. The container start-up and the integration tests use it, the gateway never does. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `PG_OWNER_PASSWORD` | Password of af_owner, which owns the schema and runs migrations. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Migrations, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `PG_APP_PASSWORD` | Password of af_app, the customer API's database role. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `PG_RELAY_PASSWORD` | Password of af_relay, the event relay's database role. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Relay, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `DB_POOL` | Database connections per process. | 1 to 50 | `5` | API, Relay, Migrations | No | Built in |
+| `DB_RETRIES` | Retries after a serialization failure or deadlock. | 1 to 3 | `3` | API, Relay, Migrations | No | Built in |
+| `RETRY_BASE_MS` | First retry delay, in milliseconds. | 1 to 100 | `20` | API, Relay, Migrations | No | Built in |
+
+### Messaging
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `NATS_PORT` | Loopback port of NATS. | 1 to 65535 | `54222` | API, Relay, Migrations, Containers | No | Built in |
+| `NATS_OWNER_PASSWORD` | Password of the NATS user that creates the event stream. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Migrations, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `NATS_APP_PASSWORD` | Password of the NATS user that only checks readiness. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `NATS_RELAY_PASSWORD` | Password of the NATS user that publishes events. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Relay, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `RELAY_POLL_MS` | Pause between polls of an empty outbox, in milliseconds. | 1 to 60000 | `250` | Relay | No | Built in |
+| `RELAY_BATCH` | Events published before the relay pauses. | 1 to 500 | `50` | Relay | No | Built in |
+| `RELAY_ATTEMPTS` | Publish attempts before an event is dead-lettered. | 1 to 100 | `10` | Relay | No | Built in |
+| `RETRY_CAP_S` | Longest pause between publish attempts, in seconds. | 1 to 86400 | `300` | Relay | No | Built in |
+| `DUPLICATE_WINDOW_S` | JetStream duplicate window, in seconds. | 1 to 86400 | `120` | Migrations | No | Built in |
+| `STREAM_BYTES` | Largest size of the event stream, in bytes. | 1 to 512000000 | `268435456` | Migrations | No | Built in |
+| `STREAM_AGE_S` | How long the event stream keeps an event, in seconds. A consumer that was away for longer has to read the current state from the API. | 1 to 2592000 | `1209600` | Migrations | No | Built in |
+
+### Email
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `MAIL_DELIVERY` | Whether the relay process delivers queued emails. While it is off they wait, and one whose link has expired is never sent. | smtp, off | `smtp` | Relay | No | Built in |
+| `SMTP_HOST` | Mail server. Development and test accept only a server on this machine, so nothing can leave it. | Host name or IP address | `localhost` | Relay | On a server | You, for each server |
+| `SMTP_PORT` | Port of the mail server. Usually 587, or 465 for tls. | 1 to 65535 | `51025` | Relay | On a server | You, for each server |
+| `SMTP_SECURITY` | Encryption of the connection to the mail server: starttls or tls. Only development and test accept none. | none, starttls, tls | `none` | Relay | On a server | You, for each server |
+| `SMTP_USER` | User name at the mail server. Leave both this and SMTP_PASSWORD out if it needs none. | Printable characters without spaces |  | Relay | No | Daniel |
+| `SMTP_PASSWORD` | Password or access key at the mail server. | Secret. Printable characters without spaces |  | Relay | No | Daniel |
+| `MAIL_FROM` | Sender address. Its domain must be one the mail server may send for. | One email address | `no-reply@agentforge.test` | Relay | On a server | You, for each server |
+| `MAIL_REPLY_TO` | Address for answers, such as a support mailbox. Without it, answers go to MAIL_FROM. | One email address |  | Relay | No | Daniel |
+
+### Tuning
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `TIMEOUT_MS` | Limit for one database, broker or identity-provider call, in milliseconds. | 1 to 5000 | `2000` | API, Relay, Migrations | No | Built in |
+| `SHUTDOWN_MS` | Time a stopping process gives open requests, in milliseconds. | 1 to 10000 | `10000` | API, Relay, Migrations | No | Built in |
+| `CURSOR_TTL_S` | Lifetime of a pagination cursor, in seconds. | 1 to 86400 | `900` | API | No | Built in |
+| `IDEMPOTENCY_TTL_S` | How long a repeated request returns the stored answer, in seconds. | 1 to 604800 | `86400` | API | No | Built in |
+
+### Secrets
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `CURSOR_SECRET` | Signs pagination cursors. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `SESSION_SECRET` | Protects browser sessions: sign-in state, CSRF tokens and the stored provider tokens. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `SESSION_SECRET_PREVIOUS` | The former SESSION_SECRET during a rotation. Values sealed with it can still be opened. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API | No | Built in |
+| `MAIL_SECRET` | Seals queued emails. The API writes them and the relay process reads them. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Relay | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `MAIL_SECRET_PREVIOUS` | The former MAIL_SECRET during a rotation, until the messages sealed with it are delivered. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Relay | No | Built in |
+
+### Sign-in
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `OIDC_ISSUER` | Issuer of the customer realm. Tokens from any other issuer are refused. | Address of the realm. `https` on a server | `http://localhost:58080/realms/agentforge-customer` | API | On a server | You, for each server |
+| `OIDC_AUDIENCE` | Audience every access token must carry. It is also the client that asks whether a token is still active. | Lowercase letters, digits and `-` | `forge-api` | API | No | Built in |
+| `OIDC_WEB_CLIENT_ID` | Client the API uses to sign people in from the web application. | Lowercase letters, digits and `-` | `forge-web` | API | No | Built in |
+| `OIDC_USER_CLIENTS` | Clients whose tokens may act for a person. | Such names, separated by commas | `forge-web,forge-cli` | API | No | Built in |
+| `OIDC_CLIENT_KEY` | Private key of the web client (EC P-256, PKCS#8, base64url). The identity provider stores only the public key. | Secret. EC P-256 private key (PKCS#8, base64url) |  | API | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `OIDC_API_KEY` | Private key of the API's own client, used to ask whether a token is still active. | Secret. EC P-256 private key (PKCS#8, base64url) |  | API | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `OIDC_REGISTRAR_CLIENT_ID` | Client that may register one identity-provider client per service identity, and nothing else. | Lowercase letters, digits and `-` | `forge-client-registrar` | API | No | Built in |
+| `OIDC_REGISTRAR_KEY` | Private key of the registrar client. | Secret. EC P-256 private key (PKCS#8, base64url) |  | API | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `AUTH_PROVIDERS` | Sign-in methods the application offers. Add google or github only after that provider is configured in the identity provider. | One or more of password, google, github, separated by commas | `password` | API | No | Built in |
+| `AUTH_SELF_REGISTRATION` | Whether the application offers registration. The identity provider has its own switch. | true or false | `true` | API | No | Built in |
+| `PROVISIONER_CLIENT_ID` | Service client that may create an empty tenant through POST /api/v1/tenants. Unset means nobody can. | Lowercase letters, digits and `-` |  | API | No | Built in |
+
+### Local services
+
+Read by the `pnpm services:*` and `pnpm identity:*` commands and the Compose files. Set them in the shell to run a second copy beside the first one, for example `KC_PORT=58081 AF_IDENTITY_PROJECT=second pnpm identity:start`.
+
+| Variable | What it is for | Value | Default | Needed for | From |
+|---|---|---|---|---|---|
+| `COMPOSE_PROJECT_NAME` | Name of the PostgreSQL and NATS containers and their volumes. A checkout that sets its own name keeps its own data. | A Compose project name | `agentforge-dev` | Development | Built in |
+| `PG_MEMORY` | Memory limit of the PostgreSQL container. 256m is enough for development. | A size such as 512m | `512m` | Development | Built in |
+| `NATS_MEMORY` | Memory limit of the NATS container. 128m is enough for development. | A size such as 256m | `256m` | Development | Built in |
+| `AF_IDENTITY_PROJECT` | Name of the Keycloak and mail catcher containers and their volume. | A Compose project name | `agentforge-identity` | Development | Built in |
+| `AGENTFORGE_DEV_HOME` | Where the credentials of the local identity stack are kept, outside the repository. | A folder | `~/.agentforge` | Development | Built in |
+| `KC_PORT` | Loopback port of Keycloak: its sign-in pages and its administration console. | A port | `58080` | Development | Built in |
+| `MAIL_UI_PORT` | Loopback port of the mail catcher's inbox. | A port | `58025` | Development | Built in |
+| `API_ORIGIN` | Where Keycloak may send people back to when a tool calls the API directly. | An origin | `http://localhost:3001` | Development | Built in |
+| `ADMIN_ORIGIN` | Origin of the staff console, for the staff realm's redirect addresses. | An origin | `http://127.0.0.1:3300` | Development | Built in |
+| `ADMIN_PORT` | Loopback port of the administration API (Phase 3C). | A port | `3002` | Development | Built in |
+| `ADMIN_API_ORIGIN` | Origin of the administration API, for the staff realm's redirect addresses. | An origin | `http://localhost:3002` | Development | Built in |
+| `PGADMIN_PORT` | Loopback port of the optional database viewer. | A port | `55050` | Development | Built in |
+| `PGADMIN_DEFAULT_EMAIL` | Sign-in name of the database viewer, in `.env.pgadmin`. | An email address |  | Development | The setup commands |
+| `PGADMIN_DEFAULT_PASSWORD` | Password of the database viewer, in `.env.pgadmin`. | Secret. 64 hexadecimal digits |  | Development | The setup commands |
+| `PG_VIEWER_PASSWORD` | Password of the viewer's read-only database role, in `.env.pgadmin`. | Secret. 64 hexadecimal digits |  | Development | The setup commands |
+| `DOCKER_HOST` | Docker's own variable. The database viewer refuses to run while it points at another machine. | Must be unset |  | Never | Scripts |
+
+### Credentials of the local identity stack
+
+Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm identity:start` creates every value except the four that belong to Google and GitHub. The gateway's `OIDC_*_KEY` variables hold the same keys.
+
+| Variable | What it is for | Value | Default | Needed for | From |
+|---|---|---|---|---|---|
+| `KC_DB_PASSWORD` | Password of Keycloak's database. | Secret. Random text |  | Development | The setup commands |
+| `KC_PROVISIONER_ID` | Client with which the setup commands configure Keycloak. | A client name |  | Development | The setup commands |
+| `KC_PROVISIONER_SECRET` | Its secret. | Secret. Random text |  | Development | The setup commands |
+| `KC_ADMIN_USERNAME` | Your account in the Keycloak administration console. | A user name |  | Development | The setup commands |
+| `KC_ADMIN_PASSWORD` | Its password. Read it with `pnpm identity:credentials admin --copy`. | Secret. 28 letters and digits |  | Development | The setup commands |
+| `STAFF_OIDC_CLIENT_KEY` | Private key of the staff console's client (Phase 3C). | Secret. EC P-256 private key (PKCS#8, base64url) |  | Development | The setup commands |
+| `STAFF_OIDC_API_KEY` | Private key of the administration API's client (Phase 3C). | Secret. EC P-256 private key (PKCS#8, base64url) |  | Development | The setup commands |
+| `DEV_SERVICE_KEY` | Private key of a synthetic service account, for tests. | Secret. EC P-256 private key (PKCS#8, base64url) |  | Development | The setup commands |
+| `DEV_PROVISIONER_KEY` | Private key of the synthetic client that may create empty tenants, for tests. | Secret. EC P-256 private key (PKCS#8, base64url) |  | Development | The setup commands |
+| `KC_GOOGLE_CLIENT_ID` | Client ID of the Google OAuth client. See [Google sign-in](oauth-google.md). | From Google Cloud |  | Google sign-in | Daniel |
+| `KC_GOOGLE_CLIENT_SECRET` | Its secret. | Secret. From Google Cloud |  | Google sign-in | Daniel |
+| `KC_GITHUB_CLIENT_ID` | Client ID of the GitHub OAuth app. See [GitHub sign-in](oauth-github.md). | From GitHub |  | GitHub sign-in | Daniel |
+| `KC_GITHUB_CLIENT_SECRET` | Its secret. | Secret. From GitHub |  | GitHub sign-in | Daniel |
+
+### Keycloak's pages and messages
+
+Read by the AgentForge themes inside the Keycloak container. The local Compose file sets the first three; a hosted Keycloak needs all that apply.
+
+| Variable | What it is for | Value | Default | Needed for | From |
+|---|---|---|---|---|---|
+| `AGENTFORGE_ENVIRONMENT_LABEL` | Shown on every sign-in page and in every message, so nobody mistakes a test for the real thing. Leave it out in production. | A short text | `Local development` | Staging | Built in |
+| `AGENTFORGE_CUSTOMER_URL` | Where the customer pages lead back to. | An origin | `http://localhost:3200` | Staging and production | Built in |
+| `AGENTFORGE_STAFF_URL` | Where the staff pages lead back to. | An origin | `http://127.0.0.1:3300` | Staging and production | Built in |
+| `AGENTFORGE_PRIVACY_URL` | Privacy notice. Without it, the pages show no link. | An address |  | Public launch | Daniel |
+| `AGENTFORGE_TERMS_URL` | Terms of service. Without it, the pages show no link. | An address |  | Public launch | Daniel |
+| `AGENTFORGE_HELP_URL` | Help pages. Without it, the pages show no link. | An address |  | Public launch | Daniel |
+
+### Web applications
+
+None of these is a secret, and no secret belongs in a web application: browsers can read what a page is built with. A name that starts with `NEXT_PUBLIC_` ends up in the browser.
+
+| Variable | What it is for | Value | Default | Needed for | From |
+|---|---|---|---|---|---|
+| `AF_WEB_FIXTURE_PREVIEW` | Builds the customer web application with made-up data for design reviews. An integrated or deployed build refuses it. | 1 or unset |  | Build | Scripts |
+| `AF_WEB_INTEGRATED` | Marks a build for real use, which can never contain the made-up data. | 1 or unset |  | Build | Scripts |
+| `AF_WEB_DIST_DIR` | Output folder of that build. | A folder |  | Build | Scripts |
+| `AF_WEB_TSCONFIG` | TypeScript settings of that build. | A file |  | Build | Scripts |
+| `AF_ADMIN_FIXTURE_PREVIEW` | Builds the staff console with made-up data for design reviews. | 1 or unset |  | Build | Scripts |
+| `NEXT_PUBLIC_AF_ADMIN_MODE` | Tells the staff console's pages which of the two builds they are. | The name of the mode |  | Build | Scripts |
+| `AF_ADMIN_DIST_DIR` | Output folder of that build. | A folder |  | Build | Scripts |
+| `NEXT_PUBLIC_SITE_URL` | Public address of the website. Unset, the website names no canonical address. Set it after you approve a domain. | An origin |  | Public launch | Daniel |
+| `NEXT_PUBLIC_SITE_INDEXABLE` | Whether search engines may list the website. It needs `NEXT_PUBLIC_SITE_URL`. | true or false | `false` | Public launch | Daniel |
+| `NEXT_TELEMETRY_DISABLED` | Keeps Next.js from sending usage data. The package scripts set it. | 1 |  | Build | Scripts |
+| `VERCEL` | Present on the hosting platform. It blocks a build with made-up data. | Set by Vercel |  | Build | Scripts |
+
+### Tests, checks and tools
+
+Never set these for a running service. The gateway refuses to start with `TEST_AUTH`.
+
+| Variable | What it is for | Value | Default | Needed for | From |
+|---|---|---|---|---|---|
+| `TEST_AUTH` | Lets the test suites name their callers. It works only with `NODE_ENV=test`. | 1 |  | Tests | Built in |
+| `CONFIRM_RESET` | Second confirmation for `db:reset`, which deletes the local control database. It also needs `NODE_ENV=test`. | disposable-agentforge |  | Tests | Built in |
+| `CONTRACT_BASE` | The revision that API contracts are compared with. CI sets it. | A commit | `origin/main` | Tests | Built in |
+| `CI` | Set by GitHub Actions. | true |  | CI | Scripts |
+| `AF_E2E_TARGET` | Runs the browser tests of a web application against its integrated build. | integrated or unset |  | Tests | Built in |
+| `PLAYWRIGHT_BASE_URL` | Tests a web application that is already running instead of starting one. | An origin |  | Tests | Built in |
+| `GALLERY_ROOT` | Where the customer web application's screenshots go, outside the repository. | A folder |  | Tests | Built in |
+| `GALLERY_BEFORE` | Earlier screenshots to compare with. | A folder |  | Tests | Built in |
+| `AF_ADMIN_GALLERY_DIR` | Where the staff console's screenshots go, outside the repository. | A folder |  | Tests | Built in |
+| `AF_ADMIN_GALLERY_BEFORE` | Earlier screenshots to compare with. | A folder |  | Tests | Built in |
+| `REMOTION_BROWSER_EXECUTABLE` | Browser that renders the product film, if it is not found by itself. | A file |  | Product film | Built in |
+
+### Native sensor
+
+The sensor itself reads no environment variable. Its settings are in a JSON file. These belong to its build and its tests.
+
+| Variable | What it is for | Value | Default | Needed for | From |
+|---|---|---|---|---|---|
+| `CC` | C compiler for CMake. | A compiler |  | Build | Built in |
+| `CXX` | C++ compiler for CMake. | A compiler |  | Build | Built in |
+| `VCPKG_ROOT` | Where vcpkg is installed. | A folder |  | Build | Built in |
+| `AGENTFORGE_UPDATE_GOLDEN` | Rewrites the expected test output instead of comparing with it. | 1 |  | Tests | Built in |
+| `AGENTFORGE_PRIVATE_EVIDENCE` | Preserved test runs outside the repository. Without it, their checks are skipped. | A folder |  | Tests | Built in |
+| `AGENTFORGE_REQUIRE_LOCAL_EVIDENCE` | Makes those checks fail instead of being skipped. | 1 |  | Tests | Built in |
+| `AGENTFORGE_VERIFY_PROC_ROOT` | Root under which `verify-ebpf-env.sh` looks for `proc`, for its own tests. | A folder | `/` | Tests | Built in |
+| `AGENTFORGE_VERIFY_SYSFS_ROOT` | The same for `sys`. | A folder | `/` | Tests | Built in |
+| `AGENTFORGE_VERIFY_BOOT_ROOT` | The same for `boot`. | A folder | `/` | Tests | Built in |
+| `VERIFY_EBPF_ENV_BASH` | Runs that test with another version of bash. | A shell |  | Tests | Built in |
+
+<!-- /generated -->
