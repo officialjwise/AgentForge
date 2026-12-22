@@ -351,6 +351,42 @@ composer drafts (device state). None of them is built into the integrated build
     working controls in an integrated build; Usage draws only the items the server sends (the
     preview's agent-run and token rows are sample data); Recent Activity reads the audit events.
 
+15. **Cases, evidence, verification and exports** (Session 2's 3B OpenAPI draft, 25 more operations;
+    facts for 3D-4, nothing changed in the preview).
+    - Paths: `/orgs/{org}/cases`, `/cases/{case}`, `.../members`, `.../scope`, `.../scope/revisions`,
+      `.../evidence`, `.../evidence/{id}`, `.../evidence/{id}/raw`, `.../timeline`, `.../custody`,
+      `.../verifications`, `.../exports`.
+    - Case roles `case_lead`, `case_investigator`, `case_viewer`. `security_admin` sees every case and
+      admits people. Opening a case does not make you a member: an `org_owner` may open one, then gets
+      404 for it and 403 for the list (the approved matrix; Session 2 is asking Daniel about
+      one-person organizations). Privileged roles need a second factor in the session to read cases
+      and the audit trail (401 `auth.step_up_required`); every audit read is itself an entry.
+      `organization.permissions` includes `case.read` when the caller has a role in any case; in a
+      list each case carries its own permissions.
+    - No evidence store is connected: every evidence request answers 503
+      `evidence.store_unavailable`, never an empty list, and pages carry `completeness:
+      "not_reported"`, which is never shown as complete. `scope_confirmed` stays false until the
+      store confirms the newest scope, with the same 503 meanwhile. Source IDs are typed by hand and
+      not checked, so a mistyped source finds nothing; the screen says so. `timeline` and `custody`
+      are provisional.
+    - A closed case answers 409 `reason: "case_closed"` for evidence, scope, title, verification and
+      new export requests; members can still be managed and custody stays readable; reopening needs a
+      recent second factor.
+    - Verifications: `running`, `completed` (verdict `pass`, `fail` or `incomplete`) or `failed`.
+      Exports: `pending_approval`, `approved`, `rejected`, `cancelled`, `expired`, `superseded`;
+      refusals are 409 with `already_decided`, `scope_changed`, `request_expired`, `requester_left`
+      or `case_closed`; only the requester cancels, nobody decides their own request, at most 20
+      wait; `bundle_status` is always `unavailable` for now. Each wrong field is reported once.
+    - Not in 3B: notes, hypotheses, linked findings and access requests (Phase 8, FR-INV).
+    **Differences from the preview, for 3D-4:** the preview gives `owner` and `admin` the
+    investigations and evidence capabilities, while 3B gives an organization owner no case access
+    and lists only cases the caller has a role in (section 2 and the row for destinations 14 to 16);
+    the unavailable state reads `evidence.store_unavailable` (503), not `service.unavailable`, and
+    replaces the preview's "No evidence records" empty state while no store is connected;
+    `addInvestigationNote` and `requestCaseAccess` have no 3B endpoint and stay preview-only until
+    Phase 8; a step-up prompt is needed before cases and the audit trail open for privileged roles;
+    the preview already says nothing can be verified, which stays true.
+
 Prepared in the preview (2026-12-22, Daniel's instruction):
 
 - **Invitation links.** `/auth/invitation#token=…` works: `src/lib/invitation-link.ts` reads one
