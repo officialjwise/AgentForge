@@ -90,14 +90,16 @@ Added
 Verification at the merge of `main` into the branch (`3f79bb8`; local macOS, Chromium only):
 
 - apps/web: lint, typecheck, 181 unit tests, the preview and integrated builds, 374 Playwright
-  tests on the desktop and mobile projects with one worker (370 passed, 4 skipped as not applying to
-  that viewport, 0 failed), and 3 isolation
-  tests, all exit 0.
-- packages/ui: typecheck and 81 unit tests, exit 0. apps/website: lint, typecheck, 45
-  unit tests and its build, exit 0; its 273 Playwright tests last ran on the branch before
-  the merge, which changed no file under `apps/` or `packages/ui`.
+  tests on the desktop and mobile projects with one worker (370 passed, 4 skipped as not applying
+  to that viewport, 0 failed) and 3 isolation tests, all exit 0.
+- packages/ui: typecheck and 81 unit tests, exit 0. apps/website: lint, typecheck, 45 unit tests
+  and its build, exit 0; its 273 Playwright tests last ran on the branch before the merge, which
+  changed no file under `apps/` or `packages/ui`.
 - A manual keyboard walk of the shell, the command palette, the Settings dialog and sign-in, a
   200% zoom check and a reduced-motion check.
+- Hosted CI runs lint, typecheck and unit tests for apps/web and packages/ui through `pnpm -r`. It
+  does not run the apps/web builds, its Playwright projects or the isolation project; those run
+  locally only.
 
 Outstanding: 3D-4, the integration with the live control plane and identity, is separately
 assigned and has not started in this change.
@@ -108,6 +110,8 @@ Known limitations
   the shared web foundation.
 - `Permissions-Policy` sends `microphone=()`, so voice input cannot reach the microphone in these
   builds; it needs `microphone=(self)` before voice ships.
+- The integrated build's server source maps (not served; `.map` requests return 404) still contain
+  the fixture label's default text; client bundles contain none.
 - The command palette lets Tab pass once to the browser at the end of its cycle, while the
   Settings dialog wraps.
 - The accessibility walk is keyboard in Chromium plus visual inspection. No screen reader,
