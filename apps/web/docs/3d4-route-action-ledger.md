@@ -121,8 +121,8 @@ connects them.
 | Member detail | remove | `removeMember` | confirmation | owner, admin | `DELETE .../members/{user}` → 204 | last owner | none yet |
 | Teams | list, create | `createTeam` | name, description | list: all; create: `teams.manage` | `GET/POST /api/v1/orgs/{org}/teams` (Idempotency-Key) → 201; `resource.conflict` (name) | empty, unsaved changes on close | `e2e/interactions.spec.ts` (new team) |
 | Team detail | add, remove member | `setTeamMember` | user | `teams.manage` | `PUT/DELETE .../teams/{team}/members/{user}` → 204 | saved team dirty state, reset | `e2e/interactions.spec.ts` (saved-team dirty state) |
-| Invitations | list | store read | address, role, sent, expires, status | `members.view` | `GET /api/v1/orgs/{org}/invitations` (paged) | empty | axe only |
-| Invitations | invite | `invite` | e-mail, role | `invitations.manage` | `POST .../invitations` (Idempotency-Key) → 201; `resource.conflict` (already member or invited), `quota.exceeded` (seats) | duplicate, seat limit | `e2e/journeys.spec.ts` (4); duplicate and seat limit: none yet |
+| Invitations | list | store read | address, role, sent, expires, status, delivery (item 11) | `members.view` | `GET /api/v1/orgs/{org}/invitations` (paged) | empty | axe only |
+| Invitations | invite | `invite` | e-mail, role | `invitations.manage` | `POST .../invitations` (Idempotency-Key) → 201; 409 `resource.conflict` with reason `already_member` or `already_invited`; 403 `entitlement.limit_reached` (seats full); 429 `quota.exceeded` only for technical bounds (item 11) | duplicate, seat limit | `e2e/journeys.spec.ts` (4); duplicate and seat limit: none yet |
 | Invitations | resend, revoke | `resendInvitation`, `revokeInvitation` | none | `invitations.manage` | `POST .../invitations/{id}/resend` → 202, `DELETE .../invitations/{id}` → 204 | expired | none yet |
 
 ## 6. Workspace pages (organization routes)
@@ -257,6 +257,15 @@ composer drafts (device state). None of them is built into the integrated build
      404 → the generic unusable state.
 10. **Sign-up order.** Name and address, then the verification mail, then the password; sign-up is
     never described as choosing a password on the first screen (done in the preview).
+11. **Seats, duplicates and delivery** (Session 2, from the running 3B tenancy operations; binding
+    once its OpenAPI is committed). A full seat allowance is 403 `entitlement.limit_reached`, a new
+    code beside `entitlement.required`; `quota.exceeded` (429) is only for technical bounds such as
+    200 teams. A second invitation to the same address is 409 `resource.conflict` with reason
+    `already_invited`. Each invitation carries `delivery`: `queued`, `sent`, `failed` or null (no
+    longer known), separate from its status. **For 3D-4:** the invite form's seat-limit state reads
+    `entitlement.limit_reached`, not `quota.exceeded`; the duplicate state names which of the two
+    reasons applies; the Invitations list shows a failed delivery in words with Resend, and shows
+    nothing for null rather than guessing "sent".
 
 Prepared in the preview (2026-12-22, Daniel's instruction):
 
