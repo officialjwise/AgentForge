@@ -160,7 +160,7 @@
   ],
   "flows": [
     {
-      "alias": "agentforge-staff-browser-v2",
+      "alias": "agentforge-staff-browser-v3",
       "description": "Password, then a second factor; a passkey or security key where phishing resistance is required",
       "bind": "browserFlow",
       "steps": [
@@ -207,12 +207,52 @@
                   }
                 },
                 {
-                  "authenticator": "auth-otp-form",
-                  "requirement": "REQUIRED",
-                  "config": {
-                    "default.reference.value": "otp",
-                    "default.reference.maxAge": "28800"
-                  }
+                  "flow": "chosen-factor",
+                  "requirement": "CONDITIONAL",
+                  "steps": [
+                    {
+                      "authenticator": "conditional-user-configured",
+                      "requirement": "REQUIRED"
+                    },
+                    {
+                      "authenticator": "auth-otp-form",
+                      "requirement": "ALTERNATIVE",
+                      "config": {
+                        "default.reference.value": "otp",
+                        "default.reference.maxAge": "28800"
+                      }
+                    },
+                    {
+                      "authenticator": "webauthn-authenticator",
+                      "requirement": "ALTERNATIVE",
+                      "config": {
+                        "default.reference.value": "hwk",
+                        "default.reference.maxAge": "28800"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": "first-factor-setup",
+                  "requirement": "CONDITIONAL",
+                  "steps": [
+                    {
+                      "authenticator": "conditional-sub-flow-executed",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "flow_to_check": "agentforge-staff-browser-v3 chosen-factor",
+                        "check_result": "not-executed"
+                      }
+                    },
+                    {
+                      "authenticator": "auth-otp-form",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "default.reference.value": "otp",
+                        "default.reference.maxAge": "28800"
+                      }
+                    }
+                  ]
                 }
               ]
             },
@@ -229,12 +269,26 @@
                   }
                 },
                 {
-                  "authenticator": "webauthn-authenticator",
-                  "requirement": "REQUIRED",
-                  "config": {
-                    "default.reference.value": "hwk",
-                    "default.reference.maxAge": "28800"
-                  }
+                  "flow": "passkey",
+                  "requirement": "CONDITIONAL",
+                  "steps": [
+                    {
+                      "authenticator": "conditional-credential",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "credentials": "webauthn",
+                        "included": "false"
+                      }
+                    },
+                    {
+                      "authenticator": "webauthn-authenticator",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "default.reference.value": "hwk",
+                        "default.reference.maxAge": "28800"
+                      }
+                    }
+                  ]
                 }
               ]
             }

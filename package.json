@@ -33,7 +33,8 @@
     "identity:providers": "node infrastructure/identity/cli.mjs providers",
     "identity:provision": "node infrastructure/identity/cli.mjs provision",
     "identity:check": "node infrastructure/identity/cli.mjs check",
-    "identity:test": "node --test infrastructure/identity/identity.test.mjs"
+    "identity:test": "node --test infrastructure/identity/identity.test.mjs",
+    "identity:journeys": "node --test infrastructure/identity/test/journeys.test.mjs"
   },
   "devDependencies": {
     "prettier": "3.10.2"

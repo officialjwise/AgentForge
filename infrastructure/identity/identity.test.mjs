@@ -1,9 +1,11 @@
 // Fast checks of the identity configuration. They need neither Docker nor a running Keycloak.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, statSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { differences } from "./themes/sync.mjs";
 import { base32, totp } from "./totp.mjs";
 const dir = mkdtempSync(join(tmpdir(), "af-identity-"));
 process.env.AGENTFORGE_DEV_HOME = dir;
@@ -129,4 +131,95 @@ test("every synthetic account has a credential; only enrolled ones have a second
       assert.match(stored[realm][u.email].password, /^.{24}$/);
       assert.equal(!!stored[realm][u.email].totp, !!u.mfa);
     }
+});
+test("every flow a realm file names exists, and staff have no recovery codes", () => {
+  for (const { realm, flows, identityProviders } of realms()) {
+    const names = new Set(["first broker login"]);
+    const collect = (top, steps) => {
+      for (const s of steps)
+        if (s.flow) {
+          names.add(top + " " + s.flow);
+          collect(top, s.steps);
+        }
+    };
+    for (const f of flows) {
+      names.add(f.alias);
+      collect(f.alias, f.steps);
+    }
+    for (const p of identityProviders)
+      for (const alias of [p.firstBrokerLoginFlowAlias, p.postBrokerLoginFlowAlias])
+        assert.ok(names.has(alias), `${realm}: ${p.alias} names the missing flow ${alias}`);
+    for (const [, alias] of JSON.stringify(flows).matchAll(/"flow_to_check":"([^"]+)"/g))
+      assert.ok(names.has(alias), `${realm}: a condition names the missing flow ${alias}`);
+  }
+  const [customer, staff] = realms();
+  assert.match(JSON.stringify(customer.flows), /auth-recovery-authn-code-form/);
+  assert.doesNotMatch(JSON.stringify([staff.flows, staff.requiredActions]), /recovery/i);
+});
+
+const themes = fileURLToPath(new URL("themes/", import.meta.url));
+const read = (path) => readFileSync(themes + path, "utf8");
+const properties = (path) =>
+  Object.fromEntries(
+    read(path)
+      .split("\n")
+      .filter((line) => /^[^#\s][^=]*=/.test(line))
+      .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+  );
+const files = readdirSync(themes, { recursive: true }).filter((f) =>
+  [".ftl", ".css", ".properties"].includes(extname(f)),
+);
+test("each realm selects its own theme, built on the shared one", () => {
+  assert.deepEqual(differences(), []);
+  const chosen = realms().map(({ settings }) => settings.loginTheme);
+  assert.deepEqual(chosen, ["agentforge-customer", "agentforge-staff"]);
+  for (const name of chosen)
+    assert.equal(properties(name + "/login/theme.properties").parent, "agentforge");
+  assert.equal(properties("agentforge/login/theme.properties").parent, "keycloak.v2");
+});
+test("theme files load nothing from elsewhere and print no unchecked markup", () => {
+  assert.ok(files.length > 25);
+  for (const file of files) {
+    const text = read(file).replaceAll("http://www.w3.org/2000/svg", "");
+    assert.doesNotMatch(
+      text,
+      /(?:https?:)?\/\/[\w-]+\.[\w.-]+\//,
+      file + " names an outside address",
+    );
+    for (const line of text.split("\n").filter((l) => l.includes("?no_esc")))
+      assert.match(line, /kcSanitize\(|\$\{heading\b/, file + ": " + line.trim());
+  }
+});
+test("messages never tell whether an account exists or is locked", () => {
+  const all = { ...properties("agentforge/login/messages/messages_en.properties") };
+  const same = (...keys) =>
+    assert.equal(new Set(keys.map((k) => all[k] ?? k)).size, 1, keys.join());
+  same(
+    "invalidUserMessage",
+    "invalidUsernameMessage",
+    "invalidUsernameOrEmailMessage",
+    "invalidPasswordMessage",
+    "accountTemporarilyDisabledMessage",
+    "accountPermanentlyDisabledMessage",
+  );
+  same(
+    "invalidTotpMessage",
+    "accountTemporarilyDisabledMessageTotp",
+    "accountPermanentlyDisabledMessageTotp",
+  );
+  same(
+    "expiredActionMessage",
+    "expiredActionTokenNoSessionMessage",
+    "expiredActionTokenSessionExistsMessage",
+  );
+  // MessageFormat drops a single straight apostrophe and everything it quotes.
+  for (const file of files.filter((f) => f.includes("messages_")))
+    for (const [key, value] of Object.entries(properties(file)))
+      assert.doesNotMatch(value.replaceAll("''", ""), /'/, `${file}: ${key}`);
+});
+test("every adapted template says where it comes from", () => {
+  const recorded = Object.keys(JSON.parse(read("upstream.json")).templates);
+  const own = files.filter((f) => /^agentforge\/login\/.*\.ftl$/.test(f)).map((f) => f.slice(11));
+  assert.deepEqual(own.filter((f) => !recorded.includes(f)).sort(), ["login/icons.ftl"]);
+  for (const f of recorded) assert.match(read("agentforge/" + f), /Keycloak 26\.8\.4/, f);
 });

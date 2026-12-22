@@ -215,7 +215,7 @@
   ],
   "flows": [
     {
-      "alias": "agentforge-browser-v2",
+      "alias": "agentforge-browser-v3",
       "description": "Password first; a second factor when the account has one or the application asks for it",
       "bind": "browserFlow",
       "steps": [
@@ -266,12 +266,60 @@
                   }
                 },
                 {
-                  "authenticator": "auth-otp-form",
-                  "requirement": "REQUIRED",
-                  "config": {
-                    "default.reference.value": "otp",
-                    "default.reference.maxAge": "43200"
-                  }
+                  "flow": "chosen-factor",
+                  "requirement": "CONDITIONAL",
+                  "steps": [
+                    {
+                      "authenticator": "conditional-user-configured",
+                      "requirement": "REQUIRED"
+                    },
+                    {
+                      "authenticator": "auth-otp-form",
+                      "requirement": "ALTERNATIVE",
+                      "config": {
+                        "default.reference.value": "otp",
+                        "default.reference.maxAge": "43200"
+                      }
+                    },
+                    {
+                      "authenticator": "webauthn-authenticator",
+                      "requirement": "ALTERNATIVE",
+                      "config": {
+                        "default.reference.value": "hwk",
+                        "default.reference.maxAge": "43200"
+                      }
+                    },
+                    {
+                      "authenticator": "auth-recovery-authn-code-form",
+                      "requirement": "ALTERNATIVE",
+                      "config": {
+                        "default.reference.value": "otp",
+                        "default.reference.maxAge": "43200"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": "first-factor-setup",
+                  "requirement": "CONDITIONAL",
+                  "steps": [
+                    {
+                      "authenticator": "conditional-sub-flow-executed",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "flow_to_check": "agentforge-browser-v3 chosen-factor",
+                        "check_result": "not-executed"
+                      }
+                    },
+                    {
+                      "authenticator": "auth-otp-form",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "default.reference.value": "otp",
+                        "default.reference.maxAge": "43200"
+                      }
+                    }
+                  ]
                 }
               ]
             },
@@ -283,7 +331,7 @@
                   "authenticator": "conditional-sub-flow-executed",
                   "requirement": "REQUIRED",
                   "config": {
-                    "flow_to_check": "agentforge-browser-v2 second-factor",
+                    "flow_to_check": "agentforge-browser-v3 second-factor",
                     "check_result": "not-executed"
                   }
                 },
@@ -293,7 +341,23 @@
                 },
                 {
                   "authenticator": "auth-otp-form",
-                  "requirement": "REQUIRED",
+                  "requirement": "ALTERNATIVE",
+                  "config": {
+                    "default.reference.value": "otp",
+                    "default.reference.maxAge": "43200"
+                  }
+                },
+                {
+                  "authenticator": "webauthn-authenticator",
+                  "requirement": "ALTERNATIVE",
+                  "config": {
+                    "default.reference.value": "hwk",
+                    "default.reference.maxAge": "43200"
+                  }
+                },
+                {
+                  "authenticator": "auth-recovery-authn-code-form",
+                  "requirement": "ALTERNATIVE",
                   "config": {
                     "default.reference.value": "otp",
                     "default.reference.maxAge": "43200"
@@ -306,7 +370,7 @@
       ]
     },
     {
-      "alias": "agentforge-reset-credentials-v1",
+      "alias": "agentforge-reset-credentials-v2",
       "description": "A password reset keeps the second factor: an enrolled account must also present it",
       "bind": "resetCredentialsFlow",
       "steps": [
@@ -328,7 +392,15 @@
             },
             {
               "authenticator": "auth-otp-form",
-              "requirement": "REQUIRED"
+              "requirement": "ALTERNATIVE"
+            },
+            {
+              "authenticator": "webauthn-authenticator",
+              "requirement": "ALTERNATIVE"
+            },
+            {
+              "authenticator": "auth-recovery-authn-code-form",
+              "requirement": "ALTERNATIVE"
             }
           ]
         },
@@ -339,7 +411,7 @@
       ]
     },
     {
-      "alias": "agentforge-broker-second-factor-v2",
+      "alias": "agentforge-broker-second-factor-v3",
       "description": "After Google or GitHub sign-in: an enrolled account still presents its second factor",
       "steps": [
         {
@@ -352,7 +424,23 @@
             },
             {
               "authenticator": "auth-otp-form",
-              "requirement": "REQUIRED",
+              "requirement": "ALTERNATIVE",
+              "config": {
+                "default.reference.value": "otp",
+                "default.reference.maxAge": "43200"
+              }
+            },
+            {
+              "authenticator": "webauthn-authenticator",
+              "requirement": "ALTERNATIVE",
+              "config": {
+                "default.reference.value": "hwk",
+                "default.reference.maxAge": "43200"
+              }
+            },
+            {
+              "authenticator": "auth-recovery-authn-code-form",
+              "requirement": "ALTERNATIVE",
               "config": {
                 "default.reference.value": "otp",
                 "default.reference.maxAge": "43200"
@@ -362,6 +450,12 @@
         }
       ]
     }
+  ],
+  "requiredActions": [
+    "CONFIGURE_TOTP",
+    "webauthn-register",
+    "CONFIGURE_RECOVERY_AUTHN_CODES",
+    "delete_credential"
   ],
   "identityProviders": [
     {
@@ -373,7 +467,7 @@
       "storeToken": false,
       "linkOnly": false,
       "firstBrokerLoginFlowAlias": "first broker login",
-      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v2",
+      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v3",
       "config": {
         "defaultScope": "openid email profile",
         "syncMode": "IMPORT",
@@ -391,7 +485,7 @@
       "storeToken": false,
       "linkOnly": false,
       "firstBrokerLoginFlowAlias": "first broker login",
-      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v2",
+      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v3",
       "config": {
         "defaultScope": "read:user user:email",
         "syncMode": "IMPORT"
