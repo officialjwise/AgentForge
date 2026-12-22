@@ -26,7 +26,7 @@ services:
     # Catches every message locally. It has no relay configured and accepts only reserved
     # .test recipients (RFC 2606), so nothing can leave this machine through it.
     image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
-    mem_limit: 64m
+    mem_limit: 128m
     user: "65534:65534"
     read_only: true
     cap_drop: [ALL]
