@@ -66,18 +66,34 @@ Inputs:
 - 403 `auth.forbidden` and `policy.denied` with `reason`: the denial with its reason; never a
   silent failure.
 - 412 `precondition.failed`: "changed by someone else", reload; no overwrite.
-- 404 on invitations: the one generic state.
+- 404 on invitations: the one generic state, the same for unknown, expired, withdrawn and used.
+- Sign-up: offered only when `self_registration` is true; its copy follows the provider's order
+  (address, verification link, then password).
 - 503 / `service.unavailable`, `dependency.unavailable`, `evidence.store_unavailable`: the error
   state with code and correlation ID, retry where `retryable`; never stale data, never 0.
 - Entitlements: a missing measurement is shown as unknown or unavailable, never 0 or 0%.
 
 ## 4. Open items with Session 2
 
-1. How an invitation token survives the OIDC sign-in round trip without browser storage.
-2. `auth/providers`: SSO in the list or per e-mail domain; sign-up flag; outage code.
-3. Token format (the preview accepts 8 to 512 URL-safe characters).
-4. 404 parity tests for lookup, accept and decline; body logging off for those routes.
-5. The auditor's final action names (matrix file).
+Answered on 2026-12-22 as Session 2's plan, binding once the 3B OpenAPI is committed (ledger
+section 10, items 3, 8, 9 and 10):
+
+1. Invitation token across sign-in: lookup sets a short-lived HttpOnly cookie with a sealed
+   reference; `GET /api/v1/invitations/pending` after sign-in; `GET /api/v1/me/invitations`
+   after a reload; accept and decline take `{}` or `{invitation_id}`. The page posts the token
+   once and keeps nothing.
+2. `auth/providers`: `sso` listed, false in Phase 3; one answer for sign-in and sign-up plus
+   `self_registration` (done in the preview: missing or not `true` closes sign-up); outage 503
+   `dependency.unavailable`.
+3. Token format: 43 URL-safe characters; the preview's 8 to 512 accepts it.
+4. 404 parity on lookup, accept and decline, no token in any log and one rate-limit answer for
+   valid and invalid tokens: written as 3B tests.
+5. Auditors do not get `entitlement.read`; their billing pages draw not-permitted.
+
+Still open:
+
+1. The auditor's final action names (matrix file).
+2. Everything the contract diff in section 2 finds once the OpenAPI is committed.
 
 ## 5. Holds
 

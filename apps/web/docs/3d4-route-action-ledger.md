@@ -87,13 +87,13 @@ connects them.
 
 | Step | Action | Preview function | Fields | Expected server behaviour | States drawn | Test |
 |---|---|---|---|---|---|---|
-| `sign-in` | start sign-in | `store.signIn` (`src/preview/store.tsx`) | e-mail (optional hint), provider choice (GitHub, Google, e-mail), `return` path | `GET /api/v1/auth/login?return=&login_hint=&idp=` → 302 to the provider; `return` validated as a same-origin relative path | already signed in; return address ignored (unsafe `return`); second step requested | `e2e/auth.spec.ts` (providers, pending, cancel, error, return), `e2e/interactions.spec.ts` (refused return address) |
-| `sign-up` | start registration | none (link) | provider choice | same as sign-in with `prompt=create` | existing account link | `e2e/auth.spec.ts` (create account → verify → choose) |
+| `sign-in` | start sign-in | `store.signIn` (`src/preview/store.tsx`) | e-mail (optional hint), provider choice (GitHub, Google, e-mail), `return` path | methods from `GET /api/v1/auth/providers` (read by the BFF; 503 `dependency.unavailable` → "can't be loaded"); `GET /api/v1/auth/login?return=&login_hint=&idp=` → 302 to the provider; `return` validated as a same-origin relative path | already signed in; return address ignored (unsafe `return`); second step requested; methods follow discovery; discovery unavailable; "Create an account" only when `self_registration` is true | `e2e/auth.spec.ts` (providers, pending, cancel, error, return, discovery), `e2e/interactions.spec.ts` (refused return address), `tests/unit/auth-providers.test.tsx` |
+| `sign-up` | start registration | none (link) | provider choice | `GET /api/v1/auth/login?prompt=create`; same methods as sign-in, offered only when `self_registration` is true. At the identity provider: name and address first, then the verification mail, and the password only after the link is opened | existing account link; registration closed (`?providers=closed`) | `e2e/auth.spec.ts` (create account → verify → choose), `tests/unit/auth-providers.test.tsx` (open, closed, missing flag, copy order) |
 | `verify-email` | resend verification | none (sample) | none | `POST /api/v1/auth/verification/resend` → 202, rate-limited (`rate_limit.exceeded`) | sent, different account | `e2e/auth.spec.ts` |
 | `recover` | start account recovery | none | e-mail | handled at the provider; apps/web links there | recovery started | axe only |
 | `mfa` | second step | none (simulated success, failure) | none in apps/web | at the provider; failure returns to `mfa` with an error | failure, try again, cancel | `e2e/auth.spec.ts` (the second step keeps the destination) |
 | `mfa-recovery` | lost factor | none | none | at the provider | recovery at the provider | axe only |
-| `invitation` | view, accept, decline | `store.acceptInvitation`, `store.declineInvitation` | token from the link | `GET /api/v1/invitations/{token}` (metadata only), `POST .../accept` and `.../decline` (Idempotency-Key) → 200 with the organization; `invitation.invalid` (expired, revoked, used), `resource.conflict` (already a member), different account → sign in as the invited address | invalid link, different account, already a member | `e2e/journeys.spec.ts` (4: accept, then isolation), `tests/unit/preview.test.ts`; decline and the invalid states: none yet |
+| `invitation` | view, accept, decline | `store.acceptInvitation`, `store.declineInvitation`, `store.holdInvitationToken` | token from the link fragment (`#token=`; 3B issues 43 URL-safe characters, the client accepts 8 to 512) | `POST /api/v1/invitations/lookup` `{token}` → the invitation, plus a short-lived HttpOnly cookie holding a sealed reference (not the token); after sign-in `GET /api/v1/invitations/pending` → that invitation or 404; `POST /api/v1/invitations/accept` and `/decline` (Idempotency-Key) with `{}` for the pending one or `{invitation_id}` from `GET /api/v1/me/invitations`; unknown, expired, withdrawn and used → 404 `resource.not_found` on all three, and the same `rate_limit.exceeded` for valid and invalid tokens; accepting requires the signed-in verified address to match; the cookie is cleared on accept, decline and sign-out; `resource.conflict` (already a member) | one unusable state for the four cases; checking the link; different account; already a member | `e2e/journeys.spec.ts` (4: accept, then isolation), `e2e/auth.spec.ts` (unusable regression, fragment), `tests/unit/invitation-unusable.test.tsx`, `tests/unit/invitation-fragment.test.tsx`, `tests/unit/invitation-link.test.ts`, `tests/unit/invitation-decline.test.tsx`, `tests/unit/preview.test.ts` |
 | `select-organization` | choose an organization | `store.setLastOrg` | none | `GET /api/v1/me/organizations` (paged) with effective permissions; the choice is a navigation, the last one may be a server-side preference | no organizations → create; pending invitations | `e2e/auth.spec.ts`, `tests/unit/preview-hydration.test.tsx` |
 | `create-organization` | create | `store.createOrganization` | name, address (slug) | `POST /api/v1/orgs` (Idempotency-Key) → 201; `resource.conflict` (slug taken), `request.validation_failed`, `quota.exceeded` | slug taken, invalid | `e2e/auth.spec.ts` (validation, Back, Cancel), `tests/unit/preview.test.ts` |
 | `access-denied` | none | none | correlation ID | shown for `auth.forbidden` on an organization the user is not in | choose another, go home | axe only |
@@ -208,8 +208,10 @@ composer drafts (device state). None of them is built into the integrated build
    `auth.forbidden` and the codes above; planned values include `last_owner`, `locked`,
    `scope_not_permitted`, `exceeds_restriction`. Self-elevation has its own code.
 3. **Auditor.** Read-only: organization, projects, environments, members, teams, invitations,
-   settings, service identities, entitlements and the audit trail. No evidence outside case roles,
-   no writes. Action names come with the matrix file.
+   settings, service identities and the audit trail. No evidence outside case roles, no writes.
+   **Correction (Session 2):** no `entitlement.read`; the 3B requirements exclude it, so Usage,
+   Subscription, Invoices and Payment Methods show the not-permitted state for an auditor. Action
+   names come with the matrix file.
 4. **Permissions.** `permissions` (a list of action names) with `policy_version` on each item of
    `GET /api/v1/me/organizations` and on `GET /api/v1/orgs/{org_id}`; project responses carry
    their own list.
@@ -221,8 +223,22 @@ composer drafts (device state). None of them is built into the integrated build
    token in the URL fragment (`#token=`), which the page reads and posts; leaving an organization is
    `POST /api/v1/orgs/{org_id}/leave`; changing a member's role sends `If-Match` with the revision
    read.
-8. **Providers.** `GET /api/v1/auth/providers` reports whether password, Google and GitHub sign-in
-   are available, so the buttons follow real state.
+8. **Providers.** `GET /api/v1/auth/providers` → `{ "methods": [{ "id", "available" }],
+   "self_registration": <boolean> }` with ids `password`, `google`, `github`, `sso`; no reasons,
+   client IDs, URLs or realm names. `sso` is listed but always false in Phase 3 (per-domain
+   discovery is not built), so company SSO does not appear against the real server; the preview's
+   default scenario still shows it. One answer for sign-in and sign-up; registration has its own
+   flag. Sign-up starts at `GET /api/v1/auth/login?prompt=create`. A discovery outage is 503
+   `dependency.unavailable`, retryable (rare: the endpoint reads local configuration only).
+9. **Invitations.** As in the section 3 row: lookup with the token in the body sets a pending
+   cookie with a sealed reference; `GET /api/v1/invitations/pending` after sign-in;
+   `GET /api/v1/me/invitations` after a reload without the cookie; accept and decline take `{}` or
+   `{invitation_id}`. 3B tests: one 404 `resource.not_found` for the four unusable cases on lookup,
+   accept and decline; no token in any log; one `rate_limit.exceeded` for valid and invalid
+   tokens. Why an invitation is unusable is kept only in the internal audit trail. Accepting
+   requires the verified address to match.
+10. **Sign-up order.** Name and address, then the verification mail, then the password; sign-up is
+    never described as choosing a password on the first screen (done in the preview).
 
 Prepared in the preview (2026-12-22, Daniel's instruction):
 
@@ -232,20 +248,24 @@ Prepared in the preview (2026-12-22, Daniel's instruction):
   a cookie, a link or the sign-in return path). Invitation pages send `Referrer-Policy:
   no-referrer`. Unknown, expired, withdrawn and already-used links render identically within each
   authentication state. The path form `/auth/invitation/<token>` remains for the preview's own
-  sample links and is removed at 3D-4. **Open with Session 2:** how the token survives the OIDC
-  sign-in round trip without browser storage (proposal: lookup binds a short-lived, single-use
-  pending invitation to the pre-login BFF session).
+  sample links and is removed at 3D-4. **Answered (item 9):** the token survives sign-in as the
+  server's pending cookie; the page holds it in memory only until lookup succeeds, and at 3D-4
+  never past it.
 - **Sign-in methods.** `src/lib/auth-providers.ts` reads the discovery answer (provisional:
   `{ methods: [{ id: "password" | "google" | "github" | "sso", available }] }`), ignoring unknown
   or malformed entries; anything else is "discovery unavailable", which offers no method and a Try
   again. Each method is independent. Order: GitHub, Google, or, email, company SSO. Email and
   password are entered at the identity provider; apps/web has no password field. The preview picks
-  an answer with `?providers=` (email, google, github, social, none, unavailable). **Open with
-  Session 2:** SSO in this list or per e-mail domain; one answer for sign-in and sign-up or a
-  registration flag; the code for a discovery outage.
+  an answer with `?providers=` (email, google, github, social, none, unavailable, closed).
+  **Answered (item 8):** SSO is in the list and false in Phase 3; one answer for both, with
+  `self_registration` (missing or not `true` → sign-up offers nothing and sign-in drops its
+  link); outage 503 `dependency.unavailable`.
 
-Left for 3D-4: the invitation page calls lookup, accept and decline with the token in the body;
-the BFF reads `GET /api/v1/auth/providers` server-side; route entry 37 names the 3B session.
+Left for 3D-4: the invitation page posts the token to lookup once and drops it; after sign-in it
+reads `GET /api/v1/invitations/pending` (or `GET /api/v1/me/invitations` after a reload) and
+accepts or declines by the pending cookie or `invitation_id`; the BFF reads
+`GET /api/v1/auth/providers` server-side; an auditor's billing pages draw not-permitted; route
+entry 37 names the 3B session.
 
 ## 11. Open items (before Session 2's answers)
 
