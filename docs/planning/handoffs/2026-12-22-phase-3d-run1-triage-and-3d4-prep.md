@@ -106,13 +106,34 @@ While writing the Usage change, one more place treated an unknown value as zero:
 counted unknown seats in use as 0, so a downgrade check could pass unseen. `c2e4d88` fixes it (no
 fixture has unknown seats today, so no test failed).
 
+## 3a. Run 3, and the new tests against the code before the fixes
+
+Run 3, 2026-12-22, Session 4's window, revision `06496f5`, built from a clean tree. Checks one at a
+time: eslint exit 0, typecheck exit 0, vitest exit 0 (7 files, 125 tests), `build:preview` exit 0,
+`start:preview` on 127.0.0.1:3201. HTTP: `/` 307, `/auth/sign-in` 200, `/northwind/nope` and
+`/northwind/projects/a/b` 404, `/my-org/nope`, `/auth/bogus` and `/account/bogus` 404,
+`/northwind` 200.
+
+Playwright, one worker, 22 tests named by pattern: run 2's 15, the regression tests in `dc3f175` and
+the usage test in `3caefb2`. **20 passed, 0 failed, 2 skipped**, exit 0, 1.4 min. The two skipped
+cases are the phone runs of the sidebar and rail tests, which skip below 1024 px by design (the
+phone has the drawer, not the sidebar). Journeys 5 and 6 pass, so `5f6d496` is now validated in full.
+
+The same five new browser tests were then run against a production build of `bf2ae46`, the revision
+before the fixes, in a temporary detached worktree that was removed afterwards. **5 of 5 failed**,
+each for the defect it guards: after sign-out, Back showed the signed-in workspace; the menu button
+was not focused after an item was chosen; `/northwind/nope` returned 200; the More panel's bottom
+was at 964.7 px in a 900 px window; "Unknown, not zero" was absent. `seatCheck` (`ef20dc7`) is
+covered by its unit test (`9be57e8`) only.
+
+Validated by these runs: `062cf91`, `8e4ee96`, `065083c`, `d6682e7`, `b8ffa99`, `dc3f175`,
+`d50ecec`, `c2e4d88`, `3caefb2`, `ef20dc7`, `9be57e8`. The font preload warnings were not checked
+separately; the full suite's console checks will show them. Results, with checksums, are in the
+private review folder, outside the repository. The server was stopped and the port confirmed closed.
+
 ## 4. Next verification, in Session 1's schedule
 
-1. In Session 4's next window: eslint, typecheck and vitest one at a time; one `build:preview`;
-   `start:preview` on 127.0.0.1:3201. Then, with one worker, run 2's 15 by name, not
-   `--last-failed`: the voice test is now two tests with new names, and the new regression tests have
-   never failed. Add the regression tests in `dc3f175` and the usage test in `3caefb2`; vitest
-   includes the new `entitlement-display.test.ts`. Stop the server and confirm the port is closed.
+1. Done in run 3 (section 3a).
 2. The complete desktop and mobile suite on the corrected revision.
 3. `build:integrated` with `test:isolation`, website checks, the private gallery (`GALLERY_ROOT`
    required on the publication branch).
@@ -189,8 +210,10 @@ its number, so "provisional" in earlier notes no longer applies.
 | `c2e4d88` | Fix | [validation pending] Usage keeps the six meanings apart; unknown seats are not zero |
 | `3caefb2` | Tests | [validation pending] Usage unit and browser tests; journey 5 per Daniel's decision |
 | `b8c34ef` | Docs | This handoff: the Usage commits |
-| (next two) | Fix, Tests | [validation pending] `seatCheck` as a pure function, and its unit test (unknown seats unchecked, never zero) |
-| this commit | Docs | Daniel's wording beside journey 5 |
+| `ef20dc7` | Fix | `seatCheck` as a pure function |
+| `9be57e8` | Tests | Its unit test: unknown seats unchecked, never zero |
+| `06496f5` | Docs | Daniel's wording beside journey 5 |
+| this commit | Docs | Run 3 and the regression check against `bf2ae46` |
 
 These are `feat/3d-customer-web` hashes; the publication branch has its own for the same changes.
 
