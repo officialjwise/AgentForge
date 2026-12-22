@@ -15,7 +15,7 @@ import { Clock } from "../issuer";
 import { pair, token } from "../program";
 import { bridge } from "./bridge";
 const tool = (name: string) =>
-  import(pathToFileURL(resolve("../../infrastructure/identity/test", name)).href) as Promise<any>;
+  import(pathToFileURL(resolve("../../infrastructure/identity", name)).href) as Promise<any>;
 const LOGIN = "/api/v1/auth/login",
   SESSION = "/api/v1/auth/session",
   OUT = "/api/v1/sessions/current/revoke",
@@ -23,7 +23,7 @@ const LOGIN = "/api/v1/auth/login",
 
 test("the gateway with Keycloak", async (t) => {
   const { Page, post, pkce } = await tool("pages.mjs");
-  const people = await tool("people.mjs");
+  const people = await tool("test/people.mjs");
   const clock = new Clock();
   const f: Setup = await setup({ clock });
   const unbridge = await bridge(cfg.port);

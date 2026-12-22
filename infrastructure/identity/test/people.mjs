@@ -1,7 +1,7 @@
 // Synthetic people for one test run, and what they do on Keycloak's pages.
 import { admin, variables } from "../cli.mjs";
 import { totp } from "../totp.mjs";
-import { issuer, Page, random, start } from "./pages.mjs";
+import { issuer, Page, random, start } from "../pages.mjs";
 
 export const kc = admin();
 const inbox = `http://localhost:${process.env.MAIL_UI_PORT ?? "58025"}/api/v1`;

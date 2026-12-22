@@ -13,7 +13,7 @@ const tool = (name: string) =>
   import(pathToFileURL(resolve("../../infrastructure/identity", name)).href) as Promise<any>;
 
 test("signing in with Google and GitHub", async (t) => {
-  const { Page, post, start } = await tool("test/pages.mjs");
+  const { Page, post, start } = await tool("pages.mjs");
   const people = await tool("test/people.mjs");
   const { provisionRealm, realms } = await tool("provision.mjs");
   const { base, variables } = await tool("cli.mjs");

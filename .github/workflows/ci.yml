@@ -700,4 +700,4 @@ jobs:
           pnpm identity:start
           pnpm identity:check
       - name: Sign-in, recovery, service identities and email against them
-        run: pnpm backend:test identity journeys live
+        run: pnpm backend:test identity journeys live seed

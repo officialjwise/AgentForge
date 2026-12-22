@@ -183,7 +183,7 @@ function dev() {
 }
 
 // Every suite of the backend, on a database and a broker of their own that are gone afterwards.
-// journeys and live also use the local identity stack, which stays as it is.
+// journeys, live and seed also use the local identity stack, which stays as it is.
 const testFile = ".env.test";
 const suite = (...args) => [process.execPath, args, gateway];
 const suites = {
@@ -203,6 +203,7 @@ const suites = {
   identity: ["pnpm", ["-s", "identity:test"]],
   journeys: ["pnpm", ["-s", "identity:journeys"]],
   live: suite("--test", "--test-concurrency=1", "coverage/test/live/*.test.js"),
+  seed: suite("--test", root + "infrastructure/environment/seed.test.mjs"),
 };
 function test(args) {
   const keep = args.includes("--keep");
@@ -266,6 +267,19 @@ const commands = {
   migrate() {
     build();
     prepare(values(".env"));
+  },
+  seed() {
+    build();
+    const env = values(".env");
+    run(
+      "Adding the example data",
+      process.execPath,
+      [root + "infrastructure/environment/seed.mjs"],
+      {
+        cwd: gateway,
+        env,
+      },
+    );
   },
   dev,
   test,

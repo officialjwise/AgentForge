@@ -1,7 +1,7 @@
 // The messages Keycloak sends, from real journeys on the running local stack to the mail catcher.
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { finish, random, start } from "./pages.mjs";
+import { finish, random, start } from "../pages.mjs";
 import {
   account,
   address,

@@ -3,7 +3,7 @@
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { variables } from "../cli.mjs";
-import { claims, finish, issuer, Page, pkce, plain, post, random, start } from "./pages.mjs";
+import { claims, finish, issuer, Page, pkce, plain, post, random, start } from "../pages.mjs";
 import {
   account,
   code,

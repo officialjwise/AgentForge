@@ -1,8 +1,8 @@
 // A very small browser over fetch: cookies, redirects and form posts. Enough to walk Keycloak's pages
 // without starting Chromium. Scripts do not run, so passkeys need the browser tests.
 import { createHash, createPrivateKey, randomBytes, sign } from "node:crypto";
-import { base } from "../cli.mjs";
-import { publicJwk, secrets } from "../store.mjs";
+import { base } from "./cli.mjs";
+import { publicJwk, secrets } from "./store.mjs";
 
 const keys = secrets();
 const entities = { quot: '"', lt: "<", gt: ">", amp: "&" };

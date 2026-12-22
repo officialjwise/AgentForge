@@ -28,6 +28,7 @@
     "services:stop": "pnpm -s environment stop",
     "services:status": "pnpm -s environment status",
     "db:migrate": "pnpm -s environment migrate",
+    "db:seed": "pnpm -s environment seed",
     "backend:dev": "pnpm -s environment dev",
     "backend:test": "pnpm -s environment test",
     "contracts:export": "pnpm --filter @agentforge/api-gateway contracts:export",
