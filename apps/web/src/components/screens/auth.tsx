@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Alert, Badge, Button, TextField } from "@agentforge/ui/react";
-import { signInOptions } from "@/lib/auth-providers";
+import { offersSignUp, signInOptions, signUpOptions } from "@/lib/auth-providers";
 import { takeInvitationToken } from "@/lib/invitation-link";
 import { slugify } from "@/lib/project-form";
 import { ROLE_LABELS } from "@/preview/capabilities";
@@ -156,11 +156,12 @@ function HandoffPanel({ handoff, action, providerText, approveLabel, extra }: { 
 /** E-mail and password are entered at AgentForge's identity provider, which the hand-off names. */
 const EMAIL_HANDOFF = "AgentForge sign-in";
 
-function ProviderChoices({ verb, handoff }: { verb: string; handoff: HandoffState }) {
+function ProviderChoices({ mode, verb, handoff }: { mode: "sign-in" | "sign-up"; verb: string; handoff: HandoffState }) {
   // The server decides which methods exist (src/lib/auth-providers.ts); the preview picks a
   // synthetic answer with ?providers=.
   const search = useSearchParams();
-  const options = signInOptions(providerScenario(search.get("providers")));
+  const discovery = providerScenario(search.get("providers"));
+  const options = mode === "sign-up" ? signUpOptions(discovery) : signInOptions(discovery);
   const [retried, setRetried] = useState(0);
   const pick = (p: IdentityProviderDef) => handoff.start(p.label);
   if (options.none) {
@@ -174,6 +175,8 @@ function ProviderChoices({ verb, handoff }: { verb: string; handoff: HandoffStat
           >
             Nothing was sent. Try again in a moment.{retried ? " The preview is still simulating the outage." : ""}
           </Alert>
+        ) : options.none === "registration-closed" ? (
+          <Alert tone="info" title="Registration isn’t open">New accounts can’t be created right now. If you already have an account, sign in.</Alert>
         ) : (
           <Alert tone="warning" title="No sign-in method is available">Contact your administrator or AgentForge support.</Alert>
         )}
@@ -208,7 +211,11 @@ function ProviderChoices({ verb, handoff }: { verb: string; handoff: HandoffStat
       ) : null}
       <p className="auth-note">
         None of these providers is connected in the preview. Each button walks through a sample hand-off and collects nothing.
-        {options.password ? " With email, the password is entered at AgentForge’s identity provider, never on this page." : ""}
+        {options.password
+          ? mode === "sign-up"
+            ? " With email, you give your name and address at AgentForge’s identity provider, open the verification link it sends, and only then set a password, never on this page."
+            : " With email, the password is entered at AgentForge’s identity provider, never on this page."
+          : ""}
       </p>
     </div>
   );
@@ -278,6 +285,7 @@ function SignIn() {
   const store = useStore();
   const { session } = usePreviewState();
   const { ret, rejected } = useReturn();
+  const signUpOpen = offersSignUp(providerScenario(useSearchParams().get("providers")));
   const handoff = useHandoff(() => {
     store.signIn();
     router.push(ret ?? "/auth/select-organization");
@@ -288,7 +296,7 @@ function SignIn() {
       {session.signedIn && handoff.phase === "idle" ? <Alert tone="info" title="You’re already signed in" actions={<Link className="af-btn" data-variant="secondary" data-size="sm" href={ret ?? `/${session.lastOrgSlug}`}>Continue</Link>}>Signing in again replaces this preview session.</Alert> : null}
       {rejected ? <Alert tone="warning" title="Return address ignored">The link asked to return somewhere outside the workspace, so you will choose an organization instead.</Alert> : null}
       {handoff.phase === "idle" ? (
-        <ProviderChoices verb="Continue" handoff={handoff} />
+        <ProviderChoices mode="sign-in" verb="Continue" handoff={handoff} />
       ) : (
         <HandoffPanel
           handoff={handoff}
@@ -300,7 +308,7 @@ function SignIn() {
       )}
       {ret ? <p className="auth-note">After you sign in you return to <span className="af-mono break-anywhere">{ret}</span>.</p> : null}
       <div className="auth-links">
-        <span>New here? <Link href={withReturn("/auth/sign-up", ret)}>Create an account</Link></span>
+        {signUpOpen ? <span>New here? <Link href={withReturn("/auth/sign-up", ret)}>Create an account</Link></span> : null}
         <Link href="/auth/recover">Can’t sign in?</Link>
       </div>
     </>
@@ -315,7 +323,7 @@ function SignUp() {
     <>
       <Heading title="Create your account">Your account is created at the provider you choose. AgentForge receives only your verified name and email.</Heading>
       {handoff.phase === "idle" ? (
-        <ProviderChoices verb="Sign up" handoff={handoff} />
+        <ProviderChoices mode="sign-up" verb="Sign up" handoff={handoff} />
       ) : (
         <HandoffPanel handoff={handoff} action="create your account" providerText="The provider would confirm your name and email, then send a verification link." approveLabel="Finish at the provider (sample)" />
       )}

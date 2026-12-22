@@ -8,6 +8,8 @@
  * - Methods are independent: a missing Google or GitHub configuration removes only that button.
  * - If the answer cannot be read, no method is shown and the screen offers to try again; it does
  *   not guess.
+ * - The same methods serve sign-in and sign-up; whether new accounts may be created is the
+ *   separate `self_registration` flag (3B plan). Without an explicit `true`, sign-up is not offered.
  */
 export const SOCIAL_METHODS = ["github", "google"] as const;
 export type SocialMethod = (typeof SOCIAL_METHODS)[number];
@@ -16,7 +18,7 @@ export type SignInMethod = SocialMethod | "password" | "sso";
 const ALL_METHODS: readonly SignInMethod[] = [...SOCIAL_METHODS, "password", "sso"];
 
 export type ProviderDiscovery =
-  | { status: "ok"; available: ReadonlySet<SignInMethod> }
+  | { status: "ok"; available: ReadonlySet<SignInMethod>; selfRegistration: boolean }
   | { status: "unavailable" };
 
 export interface SignInOptions {
@@ -26,15 +28,16 @@ export interface SignInOptions {
   sso: boolean;
   /** The divider goes between social buttons and the other methods, only when both are present. */
   divider: boolean;
-  /** No method could be offered: discovery failed, or the server reports none. */
-  none: "discovery-unavailable" | "no-method" | null;
+  /** No method could be offered: discovery failed, the server reports none, or (sign-up only) registration is closed. */
+  none: "discovery-unavailable" | "no-method" | "registration-closed" | null;
 }
 
 /**
  * Reads a discovery answer defensively. Expected (provisional) shape:
- * `{ "methods": [{ "id": "google", "available": true }, …] }`. Unknown method ids, duplicates,
- * non-boolean flags and any extra fields are ignored; anything that is not that shape counts as
- * "discovery unavailable".
+ * `{ "methods": [{ "id": "google", "available": true }, …], "self_registration": true }`. Unknown
+ * method ids, duplicates, non-boolean flags and any other fields are ignored; a missing or
+ * non-boolean `self_registration` means registration is closed; anything without a `methods` list
+ * counts as "discovery unavailable".
  */
 export function parseProviderDiscovery(body: unknown): ProviderDiscovery {
   if (!body || typeof body !== "object" || !Array.isArray((body as { methods?: unknown }).methods)) return { status: "unavailable" };
@@ -47,7 +50,8 @@ export function parseProviderDiscovery(body: unknown): ProviderDiscovery {
     seen.add(id);
     if (on === true) available.add(id as SignInMethod);
   }
-  return { status: "ok", available };
+  const selfRegistration = (body as { self_registration?: unknown }).self_registration === true;
+  return { status: "ok", available, selfRegistration };
 }
 
 export function signInOptions(discovery: ProviderDiscovery): SignInOptions {
@@ -57,4 +61,15 @@ export function signInOptions(discovery: ProviderDiscovery): SignInOptions {
   const sso = discovery.available.has("sso");
   const any = social.length > 0 || password || sso;
   return { social, password, sso, divider: social.length > 0 && (password || sso), none: any ? null : "no-method" };
+}
+
+/** Sign-up offers the same methods as sign-in, and none when the server reports registration closed. */
+export function signUpOptions(discovery: ProviderDiscovery): SignInOptions {
+  if (discovery.status === "ok" && !discovery.selfRegistration) return { social: [], password: false, sso: false, divider: false, none: "registration-closed" };
+  return signInOptions(discovery);
+}
+
+/** Whether sign-in links to sign-up. Kept when discovery failed: the sign-up page says so itself. */
+export function offersSignUp(discovery: ProviderDiscovery): boolean {
+  return discovery.status !== "ok" || discovery.selfRegistration;
 }
