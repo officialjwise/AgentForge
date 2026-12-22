@@ -84,6 +84,28 @@ export function SegmentedControl<T extends string>({
 const DIALOG_FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
+function focusableIn(dialog: HTMLDialogElement): HTMLElement[] {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE)).filter(
+    (el) =>
+      !el.closest("[inert]") &&
+      !el.closest("fieldset[disabled]") &&
+      (el.getClientRects().length > 0 || el === document.activeElement),
+  );
+}
+
+/** The last open modal dialog in document order is the one on top. */
+function isTopmostModal(dialog: HTMLDialogElement): boolean {
+  let modals: HTMLDialogElement[] = [];
+  try {
+    modals = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog:modal"));
+  } catch {
+    // An engine without :modal support; fall through.
+  }
+  // Where :modal is unsupported or matches nothing (a showModal shim), every open dialog counts.
+  if (modals.length === 0) modals = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]"));
+  return modals.length > 0 && modals[modals.length - 1] === dialog;
+}
+
 export function Dialog({
   open,
   onClose,
@@ -101,6 +123,36 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
+
+  // A modal <dialog> makes the page inert, but Chromium still lets Tab leave for the browser's own
+  // controls. Wrap Tab and Shift+Tab between the first and last focusable element, listening on the
+  // document in the capture phase so a Tab pressed after focus has already left (to the body or the
+  // browser and back) also returns into the dialog. Only the topmost open modal dialog acts.
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!open || !dialog) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !dialog.open || !isTopmostModal(dialog)) return;
+      const items = focusableIn(dialog);
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement;
+      const inside = active instanceof Node && dialog.contains(active);
+      if (event.shiftKey && (!inside || active === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || active === last)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [open]);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -125,28 +177,6 @@ export function Dialog({
       onClick={(event) => {
         // A click on the backdrop (the dialog element itself) dismisses.
         if (event.target === event.currentTarget) onClose();
-      }}
-      onKeyDown={(event) => {
-        // A modal <dialog> makes the page inert, but Chromium still lets Tab leave for the browser's
-        // own controls: wrap Tab and Shift+Tab between the first and last focusable element.
-        if (event.key !== "Tab" || !ref.current) return;
-        const items = Array.from(ref.current.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE)).filter(
-          (el) => !el.closest("[inert]") && (el.getClientRects().length > 0 || el === document.activeElement),
-        );
-        if (items.length === 0) {
-          event.preventDefault();
-          return;
-        }
-        const first = items[0]!;
-        const last = items[items.length - 1]!;
-        const active = document.activeElement;
-        if (event.shiftKey && (active === first || !ref.current.contains(active))) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && (active === last || !ref.current.contains(active))) {
-          event.preventDefault();
-          first.focus();
-        }
       }}
     >
       <div className="af-dialog-body">{children}</div>
