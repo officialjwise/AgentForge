@@ -95,19 +95,24 @@ validated: it printed the colours below.
 | Chromium reports the two font preloads as unused on the sign-in screens | 1 (journey 1) | Application, probable cause the prefetch of `/` | `b8ffa99`; unverified |
 | The speech stand-in hears its transcript once per page, and the dictation step used it | 1 axe (voice) | Test error | `d50ecec`, two tests on their own pages |
 | The skip-link test pressed Tab before the workspace rendered; a scripted check showed the first Tab reaches the skip link | 1 | Test race | `d50ecec`, waits for the main heading |
-| Journey 5 expects "Unknown, not zero" in Northwind | 1 | Test, by Daniel's decision | Pending: keep the Evidence retention allowance as "Unknown" with supporting text, correct the test, add a separate scenario with unknown measured usage that is never shown as zero, and keep zero, unknown, unavailable, unlimited, not configured and not included distinct |
+| Journey 5 expects "Unknown, not zero" in Northwind | 1 | Test, by Daniel's decision: keep the Evidence retention allowance as "Unknown" with supporting text, correct the test, add a separate scenario with unknown measured usage that is never shown as zero, and keep zero, unknown, unavailable, unlimited, not configured and not included distinct | `c2e4d88` (application), `3caefb2` (tests and the journey) |
 
 Six distinct application defects if the font warnings share the Back link's cause, seven if they do
-not (to be shown by the rerun); three test problems; one test waiting for the Usage work. The regression tests are in `dc3f175`. None of the
-seven commits after `bf2ae46` has been linted, type-checked, built or run yet.
+not (to be shown by the rerun); three test problems; one test changed by Daniel's Usage decision. The
+regression tests are in `dc3f175`. None of the commits after `bf2ae46` has been linted, type-checked,
+built or run yet.
+
+While writing the Usage change, one more place treated an unknown value as zero: the plan change
+counted unknown seats in use as 0, so a downgrade check could pass unseen. `c2e4d88` fixes it (no
+fixture has unknown seats today, so no test failed).
 
 ## 4. Next verification, in Session 1's schedule
 
 1. In Session 4's next window: eslint, typecheck and vitest one at a time; one `build:preview`;
    `start:preview` on 127.0.0.1:3201. Then, with one worker, run 2's 15 by name, not
    `--last-failed`: the voice test is now two tests with new names, and the new regression tests have
-   never failed. Add the three regression tests in `dc3f175`. Stop the server and confirm the port is
-   closed.
+   never failed. Add the regression tests in `dc3f175` and the usage test in `3caefb2`; vitest
+   includes the new `entitlement-display.test.ts`. Stop the server and confirm the port is closed.
 2. The complete desktop and mobile suite on the corrected revision.
 3. `build:integrated` with `test:isolation`, website checks, the private gallery (`GALLERY_ROOT`
    required on the publication branch).
@@ -180,7 +185,10 @@ its number, so "provisional" in earlier notes no longer applies.
 | `b8ffa99` | Fix | [validation pending] Signed out stays signed out on the way back to the workspace |
 | `dc3f175` | Tests | [validation pending] Regression tests for run 2's application defects |
 | `d50ecec` | Tests | [validation pending] Three tests corrected (voice, skip link, journey 6) |
-| this commit | Docs | This handoff: run 1's counts by unique test, run 2 |
+| `3b2217d` | Docs | This handoff: run 1's counts by unique test, run 2 |
+| `c2e4d88` | Fix | [validation pending] Usage keeps the six meanings apart; unknown seats are not zero |
+| `3caefb2` | Tests | [validation pending] Usage unit and browser tests; journey 5 per Daniel's decision |
+| this commit | Docs | This handoff: the Usage commits |
 
 These are `feat/3d-customer-web` hashes; the publication branch has its own for the same changes.
 
