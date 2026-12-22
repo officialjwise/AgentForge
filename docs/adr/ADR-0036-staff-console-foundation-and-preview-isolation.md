@@ -59,6 +59,7 @@ DEC-1D-161 (recorded in coordination records not yet published) removes `'unsafe
 
 - The console can be reviewed with all roles and states before 3C exists, and an integrated build cannot show fixture data by accident.
 - Two builds must be maintained and both checked. The integrated e2e project needs its own production build.
+- The integrated build is not a working administration console until 3E-4. Its stand-ins for the screens and the preview runtime are temporary integration boundaries. A passing integrated build shows isolation only. `apps/admin/docs/3e-4-integration-inventory.md` lists every route, stand-in and action that 3E-4 connects or restores.
 - The matrix test ties the console to the security record: an owner change to the record makes the test fail until the transcription follows, which is intended.
 - Simulated outcomes may later disagree with 3C's server decisions in detail. 3E-4 replaces the preview store with the API, and the server's decision is the one shown.
 - Until promotion, some components exist in both `apps/web` and `apps/admin` in different forms.

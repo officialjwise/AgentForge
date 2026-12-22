@@ -1,6 +1,9 @@
 import type * as Real from "./runtime";
 
 /**
+ * TEMPORARY INTEGRATION BOUNDARY, replaced in 3E-4 by the administration API client
+ * (docs/3e-4-integration-inventory.md).
+ *
  * Stand-in for ./runtime in the integrated build (next.config.ts). It carries no fixture, persona or
  * simulated decision. Every export matches the real module's type, so the integrated build compiles,
  * but nothing here returns data: the console layout renders the "staff sign-in not available" state

@@ -1,6 +1,8 @@
 import type * as Real from "./screens";
 
 /**
+ * TEMPORARY INTEGRATION BOUNDARY, removed in 3E-4 (docs/3e-4-integration-inventory.md).
+ *
  * Stand-in for ./screens in the integrated build (next.config.ts). Every route there renders the
  * unavailable state first, so these are never called; they exist so the build compiles without
  * any screen.

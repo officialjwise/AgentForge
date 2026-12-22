@@ -13,6 +13,12 @@ The fixture preview runs every screen on typed synthetic data and simulated deci
 
 Synthetic infrastructure, finance, AI usage, worker and operational metrics appear only in the fixture preview, each panel tagged "Synthetic" (DEC-1D-140). Design and rationale: [ADR-0036](../../docs/adr/ADR-0036-staff-console-foundation-and-preview-isolation.md). Integrated builds show unavailable states.
 
+The integrated build is **not a working administration console**. Its two stand-ins are temporary integration boundaries:
+- `src/screens-disabled.ts` replaces every screen;
+- `src/preview/disabled.ts` replaces the preview runtime.
+
+Every route renders only the unavailable state, so its passing tests prove isolation, not administration functions. 3E-4 connects the console to 3C's API and removes the stand-ins (`docs/3e-4-integration-inventory.md`).
+
 ## Run
 
 ```bash
