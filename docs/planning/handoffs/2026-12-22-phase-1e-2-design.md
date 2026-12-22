@@ -8,7 +8,7 @@
 | Branch | `docs/1e-2-design`, local, no upstream, not pushed |
 | Starting `main` SHA | `ca951cc` |
 | Ending state | No pull request. Two ADRs Proposed, waiting for Daniel's decision on each. Commits `7d6abb6` and `12edf6b`, then the commit that adds this handoff |
-| Model and effort used | `fable`, High (effort as reported by the owner); Claude Code in the VS Code extension (the command-line client on the Mac reports 2.1.337) |
+| Model and effort used | `fable`, High (effort as reported by the owner); Claude Code VS Code extension 2.1.353 (the separate command-line client on the Mac reports 2.1.337) |
 
 ## 1. Scope executed and scope not executed
 
@@ -163,7 +163,7 @@ Commits: `7d6abb6` (the two ADRs), `12edf6b` (register, traceability, threat mod
 
 ## 10. Model and effort
 
-`fable`, effort High as reported by the owner, Claude Code in the VS Code extension (the command-line client on the Mac reports 2.1.337). No escalation, no subagent, no second session. The same session slot also holds the Phase 2A work, in its own worktree; the two were not mixed.
+`fable`, effort High as reported by the owner, Claude Code VS Code extension 2.1.353 (the separate command-line client on the Mac reports 2.1.337). No escalation, no subagent, no second session. The same session slot also holds the Phase 2A work, in its own worktree; the two were not mixed.
 
 ## 11. Recommended next model and effort
 
