@@ -138,3 +138,52 @@ test("scripts without this response's nonce are blocked (controlled local fixtur
   await expect.poll(() => hydrated(page)).toBe(true);
   await expect(page.locator("html")).toHaveAttribute("data-theme-pref", /dark|light|system/);
 });
+
+test("a policy or nonce sent by the client is ignored", async ({ request }) => {
+  const spoofed = randomBytes(16).toString("base64");
+  const response = await request.get("/configuration", {
+    headers: {
+      "content-security-policy": `script-src 'nonce-${spoofed}' 'unsafe-inline'`,
+      "content-security-policy-report-only": "script-src *",
+      "x-nonce": spoofed,
+    },
+  });
+  const csp = response.headers()["content-security-policy"] ?? "";
+  const nonce = csp.match(NONCE_SOURCE)?.[1];
+  expect(nonce).toBeDefined();
+  expect(nonce).not.toBe(spoofed);
+  expect(scriptSrc(csp)).not.toContain("'unsafe-inline'");
+  expect(response.headers()["content-security-policy-report-only"]).toBeUndefined();
+  const html = await response.text();
+  expect(html).not.toContain(spoofed);
+  for (const tag of html.match(/<script\b[^>]*>/g) ?? []) expect(tag).toContain(`nonce="${nonce}"`);
+});
+
+test("the not-found page runs under the policy and client navigation leaves it", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await recordViolations(page);
+  const response = await page.goto("/no-such-route");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+  await expect.poll(() => hydrated(page)).toBe(true);
+  // A client-side transition: the router fetches the next page's payload under the same policy.
+  await page.getByRole("link", { name: "Go to the overview" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("h1").first()).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("a redirect is not cached and its target carries a fresh nonce", async ({ request }) => {
+  // The console has no redirects of its own; Next.js removes a trailing slash with one.
+  const redirect = await request.get("/configuration/", { maxRedirects: 0 });
+  expect([307, 308]).toContain(redirect.status());
+  expect(redirect.headers()["location"]).toMatch(/\/configuration$/);
+  expect(redirect.headers()["cache-control"] ?? "").not.toMatch(/public|s-maxage/);
+  const target = await request.get("/configuration/");
+  expect(target.status()).toBe(200);
+  expect(target.headers()["content-security-policy"] ?? "").toMatch(NONCE_SOURCE);
+});
