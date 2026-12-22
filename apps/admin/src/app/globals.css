@@ -1207,8 +1207,11 @@ html[data-links="underline"] a {
   max-width: 48rem;
   color: var(--af-color-text-muted);
 }
+/* Shrinks with the header so its buttons wrap instead of widening a narrow page. */
 .page-actions {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 .page-eyebrow {
   display: flex;
