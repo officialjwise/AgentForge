@@ -88,3 +88,27 @@ for (const path of ROUTES) {
     expect(errors).toEqual([]);
   });
 }
+
+test("no source map is in the client output, and no server source map is reachable", async ({
+  request,
+}) => {
+  const built = join(APP, ".next-integrated");
+  const clientMaps = files(join(built, "static"), /\.map$/);
+  expect(clientMaps).toEqual([]);
+
+  // The server keeps source maps for its own stack traces. None may be served: try each map's path
+  // as it could be guessed (under /_next and under the build directory) and expect 404.
+  const serverMaps = files(join(built, "server"), /\.map$/).slice(0, 10);
+  expect(serverMaps.length).toBeGreaterThan(0);
+  for (const file of serverMaps) {
+    const rel = file.slice(built.length + 1);
+    for (const path of [`/_next/${rel}`, `/.next-integrated/${rel}`, `/_next/static/../${rel}`]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(404);
+    }
+  }
+  // And a client chunk's would-be map.
+  const chunk = files(join(built, "static", "chunks"), /\.js$/)[0]!;
+  const map = `/_next/static/chunks/${chunk.split("/").pop()}.map`;
+  expect((await request.get(map)).status(), map).toBe(404);
+});

@@ -34,6 +34,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // No source map is sent to browsers (the default, made explicit); e2e/integrated.spec.ts checks that
+  // none is in the client output and that the server's own maps are never served.
+  productionBrowserSourceMaps: false,
   distDir: process.env.AF_ADMIN_DIST_DIR ?? ".next",
   transpilePackages: ["@agentforge/ui"],
   env: {
