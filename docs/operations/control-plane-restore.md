@@ -24,7 +24,7 @@ docker compose --env-file .env -f infrastructure/docker/compose.dev.yaml exec -T
 Restore into a new database. The former one stays as it is until you delete its volume.
 
 1. Stop `pnpm backend:dev`, then run `pnpm services:stop`.
-2. In `.env`, give `COMPOSE_PROJECT_NAME` a new value, for example `agentforge-restored`. Leave the passwords and keys as they are.
+2. In `.env`, set a new project name: `COMPOSE_PROJECT_NAME=agentforge-restored`. Add the line if there is none yet. Leave the passwords and keys as they are.
 3. Run `pnpm services:start`. This creates an empty database with the same roles.
 4. Restore, all or nothing:
 
@@ -36,7 +36,7 @@ Restore into a new database. The former one stays as it is until you delete its 
 5. Run `pnpm db:migrate`. It brings an older backup to the present version and creates the event stream.
 6. Start `pnpm backend:dev` and open `http://localhost:3001/readyz`. It answers `ok` once everything fits together.
 
-To go back, set the former `COMPOSE_PROJECT_NAME` again.
+To go back, run `pnpm services:stop`, put the former name back or remove the line you added, and run `pnpm services:start`.
 
 ## After restoring an older state
 
