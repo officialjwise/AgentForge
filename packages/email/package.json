@@ -1,0 +1,27 @@
+{
+  "name": "@agentforge/email",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AgentForge transactional email: the message catalogue, the renderer for HTML and plain text, the SMTP transport and the generator of the identity provider's email themes.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./catalogue.v1.json": "./src/catalogue.v1.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'test/*.test.ts'",
+    "themes": "node src/cli.ts themes",
+    "gallery": "node src/cli.ts gallery",
+    "preview": "node src/cli.ts preview"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
+  }
+}
