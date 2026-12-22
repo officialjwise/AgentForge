@@ -181,3 +181,26 @@ test("an invitation link that can't be used looks the same whatever the reason (
   await expect(page).toHaveURL(/\/auth\/invitation\/orbit-sample$/);
   await generic("used invitation");
 });
+
+test("an invitation token in the link fragment leaves the address bar at once and is never sent", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("af-web-preview-sample", "on"));
+  const urls: string[] = [];
+  const referers: string[] = [];
+  page.on("request", (r) => {
+    // A fragment is never part of an HTTP request; Playwright may still report it on the
+    // navigation's URL, so only what goes on the wire is checked.
+    urls.push(r.url().split("#")[0]!);
+    const ref = r.headers()["referer"];
+    if (ref) referers.push(ref);
+  });
+  const res = await page.goto("/auth/invitation#token=orbit-sample");
+  expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
+  await expect(mainHeading(page)).toHaveText("Join Orbit Freight");
+  await expect.poll(() => page.url()).not.toContain("#");
+  expect(new URL(page.url()).pathname).toBe("/auth/invitation");
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie);
+  expect(stored).not.toContain("orbit-sample");
+  for (const u of [...urls, ...referers]) expect(u, u).not.toContain("orbit-sample");
+  const hrefs = await page.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+  for (const h of hrefs) expect(h, h).not.toContain("orbit-sample");
+});
