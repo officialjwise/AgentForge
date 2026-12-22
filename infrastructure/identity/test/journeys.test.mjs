@@ -2,86 +2,22 @@
 // creates its own synthetic account, so they run side by side; the accounts are removed at the end.
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { admin, variables } from "../cli.mjs";
-import { totp } from "../totp.mjs";
+import { variables } from "../cli.mjs";
 import { claims, finish, issuer, Page, pkce, plain, post, random, start } from "./pages.mjs";
-
-const kc = admin();
-const inbox = `http://localhost:${process.env.MAIL_UI_PORT ?? "58025"}/api/v1`;
-const customer = {
-  realm: "agentforge-customer",
-  id: "forge-web",
-  key: "OIDC_CLIENT_KEY",
-  redirect: `${variables.WEB_ORIGIN}/api/v1/auth/callback`,
-};
-const staff = {
-  realm: "agentforge-staff",
-  id: "forge-admin-console",
-  key: "STAFF_OIDC_CLIENT_KEY",
-  redirect: `${variables.ADMIN_ORIGIN}/admin/v1/auth/callback`,
-};
-const secret = "ABCDEFGHJKLMNPQRSTUV";
-const code = (value = secret) => totp(value, Date.now());
-const run = random()
-  .slice(0, 8)
-  .toLowerCase()
-  .replace(/[^a-z0-9]/g, "x");
-const made = [];
-
-async function account(name, { client = customer, app = false, steps = [] } = {}) {
-  const email = `${name}.${run}@${client === staff ? "staff.agentforge.test" : "northwind.test"}`;
-  const password = random();
-  const credentials = [{ type: "password", value: password, temporary: false }];
-  if (app)
-    credentials.push({
-      type: "otp",
-      userLabel: "Work phone",
-      secretData: JSON.stringify({ value: secret }),
-      credentialData: JSON.stringify({
-        subType: "totp",
-        digits: 6,
-        counter: 0,
-        period: 30,
-        algorithm: "HmacSHA1",
-      }),
-    });
-  const { id } = await kc.post(`/${client.realm}/users`, {
-    username: email,
-    email,
-    emailVerified: true,
-    enabled: true,
-    firstName: "Ama",
-    lastName: "Mensah",
-    requiredActions: steps,
-    credentials,
-  });
-  made.push(`/${client.realm}/users/${id}`);
-  return { email, password };
-}
-async function signIn(who, client = customer, query = {}) {
-  const page = await start(client, query);
-  return page.submit("kc-form-login", { username: who.email, password: who.password });
-}
-async function linkSentTo(email) {
-  for (let i = 0; i < 60; i++) {
-    const query = encodeURIComponent("to:" + email);
-    const { messages } = await (await fetch(`${inbox}/search?query=${query}`)).json();
-    if (messages[0]) {
-      const mail = await (await fetch(`${inbox}/message/${messages[0].ID}`)).json();
-      return /https?:\/\/[^\s<>"]+action-token[^\s<>"]+/.exec(mail.Text)[0];
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw Error("No message arrived");
-}
-async function forgotPassword(email) {
-  const page = await (await start(customer)).follow(/reset-credentials/);
-  await page.submit("kc-reset-password-form", { username: email });
-  return page;
-}
+import {
+  account,
+  code,
+  customer,
+  forgotPassword,
+  linkSentTo,
+  remove,
+  run,
+  signIn,
+  staff,
+} from "./people.mjs";
 
 describe("sign-in journeys", { concurrency: true }, () => {
-  after(() => Promise.all(made.map((path) => kc.del(path))));
+  after(remove);
 
   it("shows each realm in its own theme", async () => {
     const pages = await Promise.all([start(customer), start(staff)]);

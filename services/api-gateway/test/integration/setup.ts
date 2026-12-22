@@ -19,7 +19,7 @@ import type { Sealed } from "../../src/mail/queue";
 import { Broker } from "../../src/messaging/nats";
 import type { ControlEvent } from "../../src/outbox/writer";
 import { authenticator, now, service, user } from "../fixtures";
-import type { Issuer } from "../issuer";
+import type { Clock, Issuer } from "../issuer";
 export const cfg = configuration(process.env),
   worker = configuration(process.env, "relay"),
   owner = configuration(process.env, "owner"),
@@ -85,9 +85,15 @@ export interface Place {
   readonly tenant: string;
 }
 export type Setup = Awaited<ReturnType<typeof setup>>;
-// With an issuer the application signs people in for real. Without one, tests name their callers.
-export async function setup(options: { readonly rate?: number; readonly issuer?: Issuer } = {}) {
-  const { issuer } = options;
+interface Options {
+  readonly rate?: number;
+  // The application signs people in for real, at a provider inside the test process or, with a
+  // clock alone, at the local Keycloak. Without either, tests name their callers.
+  readonly issuer?: Issuer;
+  readonly clock?: Clock;
+}
+export async function setup(options: Options = {}) {
+  const { issuer, clock = issuer?.clock } = options;
   const known = new Map<string, Principal>();
   const ids: string[] = [];
   const lines: string[] = [];
@@ -106,12 +112,13 @@ export async function setup(options: { readonly rate?: number; readonly issuer?:
     },
     issuer ? { ...id, issuer: issuer.url, provisioner: "svc-provisioner" } : id,
     {
-      ...(issuer ? { now: issuer.clock.now } : { auth: authenticator(process.env, known) }),
+      ...(clock ? { now: clock.now } : { auth: authenticator(process.env, known) }),
       log,
       inspect,
     },
   );
-  await app.listen(0, "127.0.0.1");
+  // Keycloak sends its notices to the configured port.
+  await app.listen(clock && !issuer ? cfg.port : 0, "127.0.0.1");
   const baseUrl = await app.getUrl();
   const provisioner = service({ provision: true });
   known.set("provisioner", provisioner);

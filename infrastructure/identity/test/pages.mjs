@@ -26,6 +26,7 @@ export class Page {
   left = undefined;
 
   async open(url, init) {
+    this.left = undefined;
     for (let hop = 0; hop < 12; hop++) {
       this.url = url;
       if (!url.startsWith(base)) {
