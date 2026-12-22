@@ -6,9 +6,9 @@ import type { NextConfig } from "next";
  * - fixture-preview (AF_ADMIN_FIXTURE_PREVIEW=1): the isolated fixture preview. Every screen runs on
  *   typed synthetic fixtures, carries the "Isolated fixture preview" label, and offers a preview-only
  *   persona selector. Nothing in it is authorization.
- * - integrated (default): no fixture code at all. `@/preview/runtime` is aliased to a stub, so the
- *   synthetic dataset, the persona selector and the simulated decisions are not in the bundle
- *   (checked by e2e/integrated.spec.ts). Until 3C exists every route shows that staff sign-in is
+ * - integrated (default): no fixture code at all. `@/preview/runtime` and `@/screens` are aliased
+ *   to stubs, so the synthetic dataset, the persona selector, the simulated decisions and every
+ *   screen are not in the bundle (checked by e2e/integrated.spec.ts and scripts/scan-bundles.mjs). Until 3C exists every route shows that staff sign-in is
  *   not available.
  *
  * The console is a staff surface on its own origin: never indexed, never framed, no connection to
@@ -41,7 +41,12 @@ const nextConfig: NextConfig = {
   },
   turbopack: fixturePreview
     ? undefined
-    : { resolveAlias: { "@/preview/runtime": "./src/preview/disabled.ts" } },
+    : {
+        resolveAlias: {
+          "@/preview/runtime": "./src/preview/disabled.ts",
+          "@/screens": "./src/screens-disabled.ts",
+        },
+      },
   // Guidance for this app lives in apps/admin/CLAUDE.md; do not auto-generate AGENTS.md.
   agentRules: false,
   // The dev-only build indicator overlaps the sidebar footer; the console has its own environment band.

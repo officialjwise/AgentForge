@@ -2,7 +2,7 @@
 
 import { ADMIN_MODE } from "@/lib/mode";
 import { PREVIEW_ENABLED } from "@/preview/runtime";
-import { AuthFlow } from "./AuthFlow";
+import { AuthFlow } from "@/screens";
 import type { FlowId } from "./flows";
 import { IntegratedUnavailable } from "./IntegratedUnavailable";
 

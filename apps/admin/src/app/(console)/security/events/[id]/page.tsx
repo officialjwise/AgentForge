@@ -1,4 +1,4 @@
-import { SecurityEventDetail } from "@/components/screens/security/SecurityEventDetail";
+import { SecurityEventDetail } from "@/screens";
 
 export const metadata = { title: "Security event" };
 

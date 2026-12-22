@@ -1,4 +1,4 @@
-import { SecurityScreen } from "@/components/screens/security/SecurityScreen";
+import { SecurityScreen } from "@/screens";
 
 export const metadata = { title: "Security" };
 

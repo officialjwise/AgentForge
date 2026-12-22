@@ -1,4 +1,4 @@
-import { AiOperationsScreen } from "@/components/screens/ai/AiOperationsScreen";
+import { AiOperationsScreen } from "@/screens";
 
 export const metadata = { title: "AI operations" };
 

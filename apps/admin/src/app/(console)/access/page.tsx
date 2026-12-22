@@ -1,4 +1,4 @@
-import { AccessScreen } from "@/components/screens/access/AccessScreen";
+import { AccessScreen } from "@/screens";
 
 export const metadata = { title: "Delegated access" };
 

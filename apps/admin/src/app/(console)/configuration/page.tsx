@@ -1,4 +1,4 @@
-import { ConfigList } from "@/components/screens/config/ConfigList";
+import { ConfigList } from "@/screens";
 
 export const metadata = { title: "Configuration" };
 

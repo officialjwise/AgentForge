@@ -1,4 +1,4 @@
-import { ApprovalsScreen } from "@/components/screens/approvals/ApprovalsScreen";
+import { ApprovalsScreen } from "@/screens";
 
 export const metadata = { title: "Approvals" };
 

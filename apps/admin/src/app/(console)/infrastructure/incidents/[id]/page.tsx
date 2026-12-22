@@ -1,4 +1,4 @@
-import { IncidentDetail } from "@/components/screens/infra/InfrastructureScreens";
+import { IncidentDetail } from "@/screens";
 
 export const metadata = { title: "Incident" };
 

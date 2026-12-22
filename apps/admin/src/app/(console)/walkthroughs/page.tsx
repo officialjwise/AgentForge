@@ -1,4 +1,4 @@
-import { WalkthroughsScreen } from "@/components/screens/walkthroughs/WalkthroughsScreen";
+import { WalkthroughsScreen } from "@/screens";
 
 export const metadata = { title: "Session walkthroughs" };
 

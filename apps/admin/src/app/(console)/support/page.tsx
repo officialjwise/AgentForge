@@ -1,4 +1,4 @@
-import { SupportScreen } from "@/components/screens/support/SupportScreen";
+import { SupportScreen } from "@/screens";
 
 export const metadata = { title: "Support" };
 

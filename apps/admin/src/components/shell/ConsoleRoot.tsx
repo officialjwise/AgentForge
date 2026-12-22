@@ -16,7 +16,7 @@ import {
   type PreviewState,
 } from "@/preview/runtime";
 import { IntegratedUnavailable } from "../auth/IntegratedUnavailable";
-import { Shell } from "./Shell";
+import { Shell } from "@/screens";
 
 export function ConsoleRoot({ children }: { children: ReactNode }) {
   if (ADMIN_MODE !== "fixture-preview" || !PREVIEW_ENABLED) return <IntegratedUnavailable />;

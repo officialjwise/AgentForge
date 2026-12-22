@@ -1,4 +1,4 @@
-import { ConfigDetail } from "@/components/screens/config/ConfigDetail";
+import { ConfigDetail } from "@/screens";
 
 export const metadata = { title: "Configuration key" };
 

@@ -24,7 +24,7 @@ const SECRETS = {
   home_path: /\/Users\/[A-Za-z]|\/home\/[a-z][a-z0-9_-]*\//,
   next_public: /NEXT_PUBLIC_(?!AF_ADMIN_MODE\b)[A-Z0-9_]+/,
   token_storage:
-    /(localStorage|sessionStorage)\.setItem\(\s*["'`][^"'`]*(token|session|jwt|auth|secret)/i,
+    /(localStorage|sessionStorage)\.setItem\(\s*["'`][^"'`]*(token|session|jwt|auth|secret|csrf)/i,
 };
 
 /** Fixture-preview material: none of it may reach the integrated build. */
@@ -35,6 +35,11 @@ const PREVIEW_ONLY = {
   sample_ids: /\b(APR-1051|SEC-5521|INC-0142|org-northwind|org-kestrel|stf-super)\b/,
   sample_orgs: /Northwind Labs|Kestrel Freight|Orbitwise Education|Lumen Grid/,
   test_currency_amount: /\b\d[\d,]*\.\d\d XTS\b/,
+  // The customer web scan's shipping-build patterns, as Session 4 listed them.
+  example_test: /example\.test/,
+  simulated: /\(simulated\)|\bSimulate[ds]?\b/,
+  role_query: /\?as=[a-z_]+/,
+  test_login: /test[ -]login/i,
 };
 
 function files(dir) {

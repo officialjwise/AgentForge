@@ -1,4 +1,4 @@
-import { OrganizationsScreen } from "@/components/screens/orgs/OrganizationsScreen";
+import { OrganizationsScreen } from "@/screens";
 
 export const metadata = { title: "Organizations" };
 

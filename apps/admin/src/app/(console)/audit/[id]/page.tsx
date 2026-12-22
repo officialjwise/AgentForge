@@ -1,4 +1,4 @@
-import { AuditDetail } from "@/components/screens/audit/AuditScreens";
+import { AuditDetail } from "@/screens";
 
 export const metadata = { title: "Audit record" };
 

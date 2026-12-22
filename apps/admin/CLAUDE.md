@@ -17,7 +17,9 @@ separation of duty section 5).
 ## Rules
 
 - Screens and shell import preview code only through `@/preview/runtime`. `src/preview/disabled.ts`
-  must export every name `runtime.ts` exports and return nothing. `tests/unit/isolation.test.ts` and
+  must export every name `runtime.ts` exports and return nothing. Routes and gates import screens,
+  the shell and the walkthroughs only through `@/screens` (stubbed by `src/screens-disabled.ts`).
+  The preview's own interface and copy live in `src/preview`. `tests/unit/isolation.test.ts` and
   `e2e/integrated.spec.ts` enforce both; do not weaken them.
 - `src/domain/matrix.ts` is a transcription of the security record. Change the record first (owner
   decision), then the transcription; `tests/unit/matrix.test.ts` compares them cell by cell.

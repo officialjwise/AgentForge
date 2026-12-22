@@ -9,7 +9,7 @@ The fixture preview runs every screen on typed synthetic data and simulated deci
 | Mode | How | What it contains |
 |---|---|---|
 | Fixture preview | `AF_ADMIN_FIXTURE_PREVIEW=1` (`pnpm dev`, `pnpm build:preview`) | Synthetic dataset, the persona selector in the preview tools menu, simulated decisions, auth walkthroughs |
-| Integrated (default) | `pnpm build` | No fixture code. `@/preview/runtime` is aliased to `src/preview/disabled.ts`; every route says staff sign-in is not available yet. No silent fallback to fixtures |
+| Integrated (default) | `pnpm build` | No fixture code and no screen. `@/preview/runtime` is aliased to `src/preview/disabled.ts` and `@/screens` to `src/screens-disabled.ts`; every route says staff sign-in is not available yet. No silent fallback to fixtures |
 
 Synthetic infrastructure, finance, AI usage, worker and operational metrics appear only in the fixture preview, each panel tagged "Synthetic" (DEC-1D-140). Design and rationale: [ADR-0036](../../docs/adr/ADR-0036-staff-console-foundation-and-preview-isolation.md). Integrated builds show unavailable states.
 
@@ -50,12 +50,14 @@ pnpm --filter @agentforge/admin build          # integrated, then: start (port 3
 |---|---|
 | `src/proxy.ts`, `src/lib/csp.ts` | The Content Security Policy, with a fresh script nonce for every request (ADR-0036 section 8) |
 | `src/domain` | Roles, the permission matrix (a transcription of `docs/security/platform-administration.md` section 6, checked cell by cell by `tests/unit/matrix.test.ts`), simulated decision rules, panels, configuration rules |
-| `src/preview` | The fixture preview: synthetic data, the store, selectors. `runtime.ts` is the only module screens import; `disabled.ts` replaces it in integrated builds |
+| `src/screens.ts` | The only import path for screens, the shell and the walkthroughs; `src/screens-disabled.ts` replaces it in integrated builds |
+| `src/preview` | The fixture preview: synthetic data, the store, selectors, and the preview's own interface (`ui.tsx`: persona selector, synthetic-data labels). `runtime.ts` is the only module screens import; `disabled.ts` replaces it in integrated builds |
 | `src/components/shell` | Sidebar and icon rail, top bar, command palette, settings dialog, preview tools |
 | `src/components/screens` | Screens |
 | `src/components/ui` | Console components: data grid, tabs, charts, tooltips, toasts, copy control, confirmation dialog. Candidates to promote to `packages/ui` with Session 4 (3D) |
 | `e2e` | Playwright: roles, journeys, configuration, walkthroughs, navigation, accessibility, responsive, CSP nonce (both builds), integrated isolation, private gallery |
 | `tests/unit` | Vitest: matrix, decisions, configuration, store journeys, isolation, charts, pricing, CSP and proxy |
+| `scripts/scan-bundles.mjs` | Scans both builds' output for secrets and the integrated build for anything of the preview |
 | `scripts/measure-render.mjs` | Times document requests against a running server, to compare builds |
 
 ## Checks

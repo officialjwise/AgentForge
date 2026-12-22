@@ -46,12 +46,14 @@ describe("fixture isolation", () => {
     for (const f of domain) expect(f.text, f.path).not.toMatch(/from\s+["'][^"']*preview/);
   });
 
-  it("aliases the runtime to the stub in every build that is not the fixture preview", () => {
+  it("aliases the runtime and the screens to stubs in every build that is not the fixture preview", () => {
     const config = readFileSync(join(ROOT, "next.config.ts"), "utf8");
     expect(config).toMatch(/AF_ADMIN_FIXTURE_PREVIEW === "1"/);
     expect(config).toMatch(
-      /resolveAlias:\s*\{\s*"@\/preview\/runtime":\s*"\.\/src\/preview\/disabled\.ts"\s*\}/,
+      /resolveAlias:\s*\{\s*"@\/preview\/runtime":\s*"\.\/src\/preview\/disabled\.ts",\s*"@\/screens":\s*"\.\/src\/screens-disabled\.ts",?\s*\}/,
     );
+    const stub = readFileSync(join(SRC, "screens-disabled.ts"), "utf8");
+    expect([...stub.matchAll(/^import\s+(type\s+)?/gm)].every((m) => m[1])).toBe(true);
   });
 
   it("gives the stub only type imports, so it carries no fixture module", () => {
@@ -109,6 +111,22 @@ describe("fixture isolation", () => {
         ).toBe(true);
       }
     }
+  });
+
+  it("imports screens, the shell and the walkthroughs only through @/screens", () => {
+    // The integrated build aliases @/screens to a stub, so a direct import would put a screen, and
+    // the preview's copy in it, back into that bundle.
+    const direct =
+      /from\s+["'](@\/components\/screens\/|@\/components\/shell\/Shell|@\/components\/auth\/AuthFlow|\.\/AuthFlow|\.\/Shell)["']/;
+    const offenders = sources
+      .filter(
+        (f) =>
+          f.path.startsWith("app/") ||
+          ["components/auth/AuthGate.tsx", "components/shell/ConsoleRoot.tsx"].includes(f.path),
+      )
+      .filter((f) => direct.test(f.text))
+      .map((f) => f.path);
+    expect(offenders).toEqual([]);
   });
 
   it("writes no value of the synthetic dataset into code outside src/preview", () => {

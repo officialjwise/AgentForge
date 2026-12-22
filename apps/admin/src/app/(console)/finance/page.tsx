@@ -1,4 +1,4 @@
-import { FinanceScreen } from "@/components/screens/finance/FinanceScreen";
+import { FinanceScreen } from "@/screens";
 
 export const metadata = { title: "Finance" };
 

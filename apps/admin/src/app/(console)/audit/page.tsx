@@ -1,4 +1,4 @@
-import { AuditList } from "@/components/screens/audit/AuditScreens";
+import { AuditList } from "@/screens";
 
 export const metadata = { title: "Audit trail" };
 

@@ -1,4 +1,4 @@
-import { RecoveryScreen } from "@/components/screens/recovery/RecoveryScreen";
+import { RecoveryScreen } from "@/screens";
 
 export const metadata = { title: "Bootstrap and recovery" };
 
