@@ -166,8 +166,13 @@ Daniel's decisions of 2026-12-22: the rebuild method, then the approval of amend
   - Base: none exists yet. 3D's PR, merge and post-merge checks come first, and each needs Daniel; Session 1 sends the SHA when it exists.
   - Rehearsal: the private rebuild tools rebuilt the 22 commits onto the local base `ce32d4a`, creating commit objects only (no ref, checkout or push). The checks that need no build passed, and a negative control on the original commits failed as it should. This is a rehearsal, not a result for the publication candidate. It also showed that `2b6ced7`'s invoice amounts were multiples of the removed per-seat price, so the price removal covers them too, as `ad08f8c`'s message already describes.
   - References, 3D: Session 4 supplied the mapping of the five cited 3D commits to `publish/3d-customer-web`. It was verified here by comparing each commit's patch, and is kept with the private mapping.
-  - References, Session 1: `d956c76` and `bfc51e2` are unpublished until amendment A2 is decided.
-  - References, records: the 3E documents cite DEC-1D-116, DEC-1D-118, DEC-1D-136, DEC-1D-140, DEC-1D-151, DC-WEB-002, `prompts/03e-staff-administration-console.md` and `docs/design/phase-3-dashboards.md`. These exist only on the unpublished coordination branch, not on `origin/main` or `publish/3d-customer-web`. The reconciliation commit either waits for them to be published or cites them as not yet published (Session 1 and Daniel to decide).
+  - References, Session 1: `d956c76` and `bfc51e2` are coordination commits that are not published.
+  - References, records: the 3E documents cite DEC-1D-116, DEC-1D-118, DEC-1D-136, DEC-1D-140, DEC-1D-151, DC-WEB-002, `prompts/03e-staff-administration-console.md` and `docs/design/phase-3-dashboards.md`. These exist only on the unpublished coordination branch, not on `origin/main` or `publish/3d-customer-web`.
+- **Coordination citations, decided by Daniel on 2026-12-22 (amendment A2, third option):**
+  - The reconciliation commit cites those decisions and Session 1's commits as recorded in coordination records not yet published, instead of naming an unpublished commit ID or a path that the published branch lacks.
+  - The 3E publication waits for no coordination publication. No private coordination history is published with it.
+  - The citations are reconciled when the coordination documents are published.
+  - ADR-0036 to ADR-0038 and the A6 conditions above are unchanged.
 
 ## 10. Model and effort
 
@@ -204,6 +209,7 @@ A fresh session resumes from Git alone:
 - **Standing holds:**
   - Never push this branch or any branch whose history contains an original 3E commit. The only authorized push is `publish/3e-staff-console`, as a backup, once section 9.1's conditions are met. No PR, hosted CI, merge, force push or deployment.
   - Build `publish/3e-staff-console` only on the updated `main` after 3D merges and its post-merge checks pass, at a base SHA agreed with Session 1 (section 9.1).
+  - Coordination-only records are cited as recorded in coordination records not yet published (section 9.1); the publication adds no dependency on them.
   - ADR-0036 stays Proposed. DEC-1D-140 applies to the isolated preview only and relaxes no integrated or production isolation check.
   - No change to `packages/ui`, `apps/web` or any other shared file. DC-WEB-002 moves at 11A M1 with Session 4. In the lockfile only the `apps/admin` importer changes; any other line stops the work for Session 1.
   - Never stop another session's processes. A plain `git commit` uses the DEC-1D-151 identity; keep the Claude co-author trailer. DEC-1D-118: no subagents, new sessions or model changes.
