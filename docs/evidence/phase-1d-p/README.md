@@ -27,11 +27,31 @@ The lab baseline record of 2026-12-21, kept in the private evidence store ([publ
   - No repository checkout was recorded.
   - Pinning stays an open decision (plan section 14 requirement 7).
 
-## 2. Generator build on the lab (DEC-1D-125): BLOCKED, not run
+## 2. Generator build on the lab (DEC-1D-125): run 2026-12-22, PASS (earlier BLOCKED entries kept below)
 
 [generator-build-runbook.md](generator-build-runbook.md) gives the guarded non-root build of `af_capacity_workload` and `af_exit0` and its checks. On 2026-12-21 the VM was in state `aborted`, so the build waits for Daniel to start it. One check needed no VM, and ran: the private Mac copy of the historical evidence, 1,511 of 1,511 files OK against `SHA256SUMS.copy` (16:42:08 to 16:42:27 UTC, exit 0).
 
 **Later on 2026-12-21 (DEC-1D-127): still BLOCKED.** VirtualBox records the VM as `aborted` at 2026-12-21T15:18:00Z. Its log shows VBoxHeadless receiving SIGTERM and powering off. The Mac itself shut down and rebooted at 15:18 UTC; no software update was installed, and the cause of the host shutdown is not recorded. The one-time headless start authorized by DEC-1D-127 requires external power, and the Mac was on battery, so the VM was not started. The logs and state captures are kept in private storage with a `SHA256SUMS` file, not in Git. No build, test or check has run on Linux since the toolchain baseline in section 1; a build after 2026-12-22 06:47:34 UTC must first be compared with that baseline.
+
+**2026-12-22: run, PASS (DEC-1D-125, DEC-1D-127, DEC-1D-155).** The VM was started once headless at 00:14Z, under DEC-1D-127's preconditions (external power, pressure normal). A fresh non-root preflight passed (DEC-1D-136): new boot `af0c05ee-0411-46ea-ae06-a75b55e6fe16`, NTP synchronized, BTF unchanged, no failed units, no package change since 2026-12-19. Then came the runbook's sequence from 01:27Z to 01:31Z, on `019f82d3cdc16d4f71d51f03f1e2cb8c56e89160` (`feat/1d-p-0`), after the Phase 2A lab run and in the same lab window. Non-root, one build job, no sudo. It ran before the unattended upgrade due at 06:47:34 UTC.
+
+| Step | Result |
+| --- | --- |
+| 1 Target | PASS: `agentforge-lab`, `aarch64`, `6.8.0-155-generic`, the boot above; 7,538,917,376 bytes free (at least 6 GiB) |
+| 2 Clock guard, before | PASS, exit 0 |
+| 3 Package log and toolchain | PASS: the record exits 0. The comparison with the private baseline record of 2026-12-21 (public template `toolchain-baseline-20261221.template.json`) lists only `build_path`, which the runbook expects; GCC, libbpf, clang and the rest are unchanged, so the build is not across a toolchain change |
+| 4 Evidence on the lab | PASS: the four manifest digests of decision preparation section 15.6, 861 items, reference 616, rollback 34, binaries OK, exit 0 |
+| 5 Evidence, Mac copy | Done 2026-12-21 (above), not repeated |
+| 6 Exact commit to the lab | PASS: pushed to the lab's own bare repository as `feat/1d-p-0`, exit 0 |
+| 7 New checkout | PASS: `~/src/AgentForge-1dp-019f82d3cdc1`, detached at the commit, clean |
+| 8 Build, one job | PASS, exit 0: `release`, targets `af_capacity_workload` and `af_exit0`, into `~/agentforge-lab-builds/1dp-019f82d3cdc1-release` |
+| 9 Artifacts | `af_capacity_workload` SHA-256 `e278745791284d9fa92bc2f92603e529b70d985f1c36b86bbdaf317d9384241e`; `af_exit0` SHA-256 `436f4282c2d3cd0529e62c8e6e9734a1bbd0f2c4642c7c7471432253717ee828`, ELF 64-bit aarch64, statically linked, `ldd`: not a dynamic executable |
+| 10 Generators on Linux, no sensor | PASS: `capacity-workload.test.sh` through the scenario ledger, 5 of 5 scenarios, 40 checks passed, 0 failed. One W-exec second at 50/s with `--program` the lab's `af_exit0`: "offered 50, paced 50, achieved 50/s, failed 0"; `ground-truth.py validate`: valid, 50 exec and 50 exit operations, 100 with identity, 0 not OK |
+| 11 Does af_exit0 open a file? | PASS: `strace -f -e trace=open,openat,openat2` prints no open call, only `+++ exited with 0 +++` |
+| 12 Clock guard, after | PASS: the pause guard passes; the UTC guard is reported only (guest minus Mac 211 ms, read half-width 0.13 ms, stable) |
+| 13 Toolchain, after | PASS: "same build inputs" against step 3's record |
+
+What this shows: the generators build and behave on the lab guest without a sensor. It is not a live run under the sensor. The 1D-P.1 field check of section 3 of the runbook, including whether the sensor sees `af_exit0` open nothing, is still to come and needs Daniel's sudo. Raw outputs are in private storage (`<private store>/phase-1d-p/20261222T012700Z-generator-build/`, 15 files, `SHA256SUMS` digest `dbe55f1a…c3db4`), not in Git.
 
 ## 3. Generator test on the Mac: an intermittent failure, preserved and fixed
 
