@@ -7,6 +7,7 @@
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 2A Claude Code session |
 | Finalize in | Phase 2A for the algorithm, key ID, key record and policy v1. Key custody (enrollment in 2C, KMS in 9B) is out of scope here |
 | Related | [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md) section 3 (signatures, key lifecycle); [ADR-0024](ADR-0024-evidence-canonicalization-hashing-and-merkle.md) (framing and tags); [ADR-0026](ADR-0026-evidence-envelope-chains-and-checkpoints.md) (what is signed); [ADR-0023](ADR-0023-sensor-transport-protocol-and-spool.md) (OpenSSL 3.5.10, transport TLS, which is not source authenticity); [prompt 02a](../../prompts/02a-evidence-envelope-integrity.md) sections 9 and 11; threat model; SRS FR-FOR-002, FR-FOR-003, NFR-SEC-002 |
+| Records cited | Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published |
 
 ## Context
 

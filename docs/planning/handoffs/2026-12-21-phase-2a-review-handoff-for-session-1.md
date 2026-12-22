@@ -9,6 +9,7 @@
 | Branch tip | The commit that adds this file, one after the validation commit. It changes nothing else |
 | State | Local only. Not pushed, no PR, no hosted CI, not merged (DEC-1D-116). **The 2A gate is open** |
 | Earlier handoff | [2026-12-21-phase-2a-evidence-envelope-integrity.md](2026-12-21-phase-2a-evidence-envelope-integrity.md), written at `cb9e2b0`. It still applies except where section 4 of this file corrects it |
+| Records cited | Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published |
 
 ## 1. What you need to do, in short
 

@@ -7,6 +7,7 @@
 | Prompt | [prompts/02b-ingestion-vault-custody.md](../../../prompts/02b-ingestion-vault-custody.md), revision 1.0 of 2026-12-06. It was written before 1D and 2A existed. Section 3 lists where the repository now differs from it |
 | Status | **Readiness only. Phase 2B is not started and not authorized.** Its prerequisite "2A Verified" is not met: 2A is implemented and reviewed locally, not run on Linux, not in hosted CI, not merged, not accepted |
 | Written at | `feat/2a-evidence-envelope` after `f708e00`. Facts about the sensor are from the published `main` (`ca951cc`) unless a line says otherwise |
+| Records cited | Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published |
 
 This file prepares 2B. It decides nothing that is Daniel's, starts nothing, and reserves no ADR number or decision ID: both come from the coordinator.
 

@@ -10,6 +10,7 @@
 | Replaces | `738a4b4529ddc958966c11b4818bef3d2398ff69`, named in the earlier handoff and in DEC-1D-134. Do not validate it: the library, the schemas and the golden vectors changed after it |
 | State | Local only. Not pushed, no PR, no hosted CI, not merged, not run on Linux. **The 2A gate is open and Phase 2A is not accepted** |
 | Earlier handoffs | [2026-12-21-phase-2a-evidence-envelope-integrity.md](2026-12-21-phase-2a-evidence-envelope-integrity.md) (at `cb9e2b0`) and [2026-12-21-phase-2a-review-handoff-for-session-1.md](2026-12-21-phase-2a-review-handoff-for-session-1.md) (at `06ca9fa`). Both still apply except where this file says otherwise |
+| Records cited | Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published |
 
 ## 1. What you need to do, in short
 

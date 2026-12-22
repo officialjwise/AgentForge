@@ -9,6 +9,7 @@
 | Starting `main` SHA | `78e2714` (the branch base `c3edd9b` carries the unpushed coordination records) |
 | Ending state | Committed locally; **not pushed, no PR, no hosted CI, no merge** (DEC-1D-116). Phase 2A gate **open**: Linux CI, sanitizer runs and the 10-minute sanitized fuzz runs are outstanding |
 | Model and effort used | `opus` (Claude Code 2.1.337); the effort level is set by Daniel's session and is not visible to it. The coordination handoff names `fable` `high`, with `opus` `xhigh` as the alternative; no switch |
+| Records cited | Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published |
 
 ## 1. Scope executed and scope not executed
 

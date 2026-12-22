@@ -10,6 +10,8 @@ This file records what was run for Phase 2A, where it ran and what it returned. 
 
 A verified record shows that its content matches what its source signed. It does not show that the source told the truth (threat model R-01, R-02).
 
+**Records cited in the Phase 2A files.** Decisions above DEC-1D-95, and register entries that the published register does not hold (among them DC-SEN-049, DC-VAL-007 and the DC-EVD entries), are recorded in coordination records not yet published. This applies to this file and also to the files that carry no note of their own: `native/evidence-integrity/` (its README and `envelope.hpp`), the envelope schema with its pinned 1.0 copy (DEC-1D-120 and DEC-1D-135 in field descriptions) and the contract test `evidence-vectors.test.ts`.
+
 ## 1. Environment
 
 | Item | Value |

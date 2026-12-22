@@ -7,6 +7,7 @@
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 2A Claude Code session |
 | Finalize in | Phase 2A, except the clock fields, which are final only after the sensor clock contract changes of DC-SEN-049 are decided and implemented, and except sections 4A and 5, which are proposals for coordination with the sensor contract. The anchor mechanism for production is an owner decision (OD-07), reviewed in Phase 9B |
 | Related | [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md) sections 2 and 3; [ADR-0024](ADR-0024-evidence-canonicalization-hashing-and-merkle.md); [ADR-0025](ADR-0025-evidence-signatures-keys-and-verification-policy.md); [ADR-0023](ADR-0023-sensor-transport-protocol-and-spool.md) (transport, which is not integrity); [API conventions](../api/conventions.md) sections 5, 6 and 9; [prompt 02a](../../prompts/02a-evidence-envelope-integrity.md) section 10; the sensor clock and health proposal (`docs/planning/sensor-contract-clock-health-proposal.md`, in the coordinator's records, not yet published); register DC-SEN-049, DC-EVD-001, DC-SEN-047; SRS FR-EVD-002 to FR-EVD-007, FR-FOR-001 to FR-FOR-003 |
+| Records cited | Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published |
 
 ## Context
 
