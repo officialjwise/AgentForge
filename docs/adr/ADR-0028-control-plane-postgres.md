@@ -2,7 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 3A, 2026-12-21). Implemented in Phase 3A; the owner reviews it before acceptance |
+| Status | Accepted (2026-12-22) within the documented Phase 3A scope. Delivery is at least once, with idempotent processing |
+| Approval basis | Daniel's written approval, 2026-12-22, given after his review of the isolated validation at `fffa330` and ahead of the update of pull request #18. The entry in [decisions.md](../planning/decisions.md) follows with the coordination records |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3A Claude Code sessions |
 | Finalize in | Phase 3A, before the first merge of the control plane |
@@ -70,7 +71,7 @@ Forces:
 ### Positive
 
 - Isolation is enforced twice, in the query and in the database policy. The cross-tenant tests in the acceptance evidence exercise both.
-- A crash at any point leaves a state that a retry resolves without duplicating anything: 1000 injected relay crashes produced no loss and no duplicate.
+- A crash at any point leaves a state that a retry resolves without duplicating an effect. In the tests, one relay kill during 1,000 publications lost and duplicated nothing, and a kill between the broker's acknowledgement and the database commit led to a second publication but one committed effect ([evidence](../evidence/phase-3a/isolated-validation-2026-12-22.md)).
 - Migration drift is visible before the service reports itself ready.
 - Every later phase extends one pattern rather than inventing its own.
 
@@ -90,7 +91,7 @@ Forces:
 
 ## Owner decisions pending
 
-- Acceptance of this ADR.
+None.
 
 ## References
 

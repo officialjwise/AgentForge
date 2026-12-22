@@ -2,7 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 3A, 2026-12-21). Implemented in Phase 3A; the owner reviews it before acceptance |
+| Status | Accepted (2026-12-22) within the documented Phase 3A scope. The packages stay private to this workspace; publishing them externally is not authorized |
+| Approval basis | Daniel's written approval, 2026-12-22, given after his review of the isolated validation at `fffa330` and ahead of the update of pull request #18. The entry in [decisions.md](../planning/decisions.md) follows with the coordination records |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3A Claude Code sessions |
 | Finalize in | Phase 3A, before the first merge of the control plane. The package scope and registry are revisited before anything is consumed outside this repository |
@@ -49,7 +50,6 @@ CLAUDE.md asks for OpenAPI with generated typed clients. The CLI, Forge Web, the
 
 ## Owner decisions pending
 
-- Acceptance of this ADR.
 - The package scope and the private registry, before any external consumer.
 
 ## References

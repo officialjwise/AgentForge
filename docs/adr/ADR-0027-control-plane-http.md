@@ -2,7 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 3A, 2026-12-21). Implemented in Phase 3A; the owner reviews it before acceptance |
+| Status | Accepted (2026-12-22) within the documented Phase 3A scope. OD-03, the documentation origin, stays open. The event subject layout (decision 7) keeps its review point |
+| Approval basis | Daniel's written approval, 2026-12-22, given after his review of the isolated validation at `fffa330` and ahead of the update of pull request #18. The entry in [decisions.md](../planning/decisions.md) follows with the coordination records |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3A Claude Code sessions |
 | Finalize in | Phase 3A, before the first merge of the control plane. The event subject layout (decision 7) is revisited before Phase 3B adds a second event type or a consumer filters per tenant |
@@ -103,7 +104,6 @@ Forces:
 
 ## Owner decisions pending
 
-- Acceptance of this ADR.
 - OD-03: the documentation origin for problem `type` URIs.
 
 ## References
