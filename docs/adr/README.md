@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Living index. Update it in the same pull request that adds an ADR or changes an ADR's status. |
-| Last updated | 2026-12-22 (index rows for ADR-0024 to ADR-0026, from Phase 2A, and ADR-0030 and ADR-0039, from Phase 3D, added, all Proposed; the next free number corrected; earlier the same day, ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
+| Last updated | 2026-12-22 (index rows for ADR-0024 to ADR-0026, from Phase 2A, and ADR-0030 and ADR-0039, from Phase 3D, added, all Proposed, beside ADR-0036 from Phase 3E (PR #26); the next free number corrected; earlier the same day, ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
 | Owner | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions) |
 | Process | [ADR-0001](ADR-0001-record-architecture-decisions.md) |
 
