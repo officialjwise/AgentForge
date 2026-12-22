@@ -3,26 +3,9 @@
   "version": "1.0.0-draft",
   "note": "Working copy, design-owned (Session 4). The registry is packages/email/src/catalogue.v1.json (Session 2); these entries move there when it merges and this file is removed. For EM-001 to EM-032 Session 2's entries win; here they carry only the design proposal.",
   "vocabulary": {
-    "sensitivity": [
-      "account",
-      "security",
-      "link"
-    ],
-    "status": [
-      "active",
-      "prepared",
-      "design_only"
-    ],
-    "variable_type": [
-      "text",
-      "url",
-      "datetime",
-      "date",
-      "duration",
-      "number",
-      "money",
-      "role"
-    ],
+    "sensitivity": ["account", "security", "link"],
+    "status": ["active", "prepared", "design_only"],
+    "variable_type": ["text", "url", "datetime", "date", "duration", "number", "money", "role"],
     "design.classification": [
       "standard",
       "account_security",
@@ -30,18 +13,8 @@
       "privileged",
       "restricted"
     ],
-    "design.delivery": [
-      "mandatory",
-      "default_on",
-      "default_off",
-      "none"
-    ],
-    "design.template_status": [
-      "design_draft",
-      "design_ready",
-      "implemented",
-      "visually_reviewed"
-    ],
+    "design.delivery": ["mandatory", "default_on", "default_off", "none"],
+    "design.template_status": ["design_draft", "design_ready", "implemented", "visually_reviewed"],
     "design.backend_status": [
       "not_started",
       "planned",
@@ -68,10 +41,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "first completed sign-in",
       "status": "design_only",
@@ -121,9 +91,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "link",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "keycloak",
       "trigger": "registration, or an unverified address at sign-in",
       "status": "design_only",
@@ -177,10 +145,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "not sent: the same moment as EM-001, so it would be a duplicate",
       "status": "prepared",
@@ -225,9 +190,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "link",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "keycloak",
       "trigger": "“Forgot password”",
       "status": "design_only",
@@ -281,10 +244,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "keycloak",
       "trigger": "the password credential is updated (Keycloak event)",
       "status": "design_only",
@@ -334,9 +294,7 @@
       "audience": "customer",
       "recipient": "the new address",
       "sensitivity": "link",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "keycloak",
       "trigger": "a change of sign-in address: the new address confirms",
       "status": "design_only",
@@ -390,10 +348,7 @@
       "audience": "customer",
       "recipient": "the previous address",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "a change of sign-in address: the previous address is told",
       "status": "design_only",
@@ -438,9 +393,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "link",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "keycloak",
       "trigger": "an administrator starts recovery",
       "status": "design_only",
@@ -499,10 +452,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "not sent: covered by EM-001",
       "status": "prepared",
@@ -547,10 +497,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "a sign-in from a device not seen before (needs a record of known devices)",
       "status": "prepared",
@@ -605,10 +552,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "a sign-in flagged as suspicious (needs detection, Phase 8 or later)",
       "status": "prepared",
@@ -663,10 +607,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "keycloak",
       "trigger": "a second factor is added (credential event)",
       "status": "design_only",
@@ -677,11 +618,7 @@
           "name": "method",
           "type": "text",
           "required": true,
-          "values": [
-            "authenticator_app",
-            "passkey",
-            "other"
-          ]
+          "values": ["authenticator_app", "passkey", "other"]
         },
         {
           "name": "time",
@@ -726,10 +663,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "keycloak",
       "trigger": "a second factor is removed (credential event)",
       "status": "design_only",
@@ -740,11 +674,7 @@
           "name": "method",
           "type": "text",
           "required": true,
-          "values": [
-            "authenticator_app",
-            "passkey",
-            "other"
-          ]
+          "values": ["authenticator_app", "passkey", "other"]
         },
         {
           "name": "time",
@@ -789,10 +719,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "keycloak",
       "trigger": "recovery codes are regenerated (credential event)",
       "status": "design_only",
@@ -842,10 +769,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "keycloak",
       "trigger": "a temporary lockout",
       "status": "design_only",
@@ -895,10 +819,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "a session is ended from the sessions page or by an administrator",
       "status": "design_only",
@@ -948,9 +869,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "link",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "keycloak",
       "trigger": "confirmation before linking a sign-in provider",
       "status": "design_only",
@@ -1009,10 +928,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "keycloak",
       "trigger": "a sign-in provider is linked",
       "status": "design_only",
@@ -1067,10 +983,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "keycloak",
       "trigger": "a sign-in provider is unlinked",
       "status": "design_only",
@@ -1125,9 +1038,7 @@
       "audience": "customer",
       "recipient": "the invited address",
       "sensitivity": "link",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "api-gateway",
       "trigger": "an invitation is created or resent",
       "status": "design_only",
@@ -1197,10 +1108,7 @@
       "audience": "customer",
       "recipient": "the inviter",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "an invitation is accepted",
       "status": "design_only",
@@ -1265,10 +1173,7 @@
       "audience": "customer",
       "recipient": "the added member",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "a member is added to a team",
       "status": "design_only",
@@ -1333,10 +1238,7 @@
       "audience": "customer",
       "recipient": "the member",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "a member's role changes",
       "status": "design_only",
@@ -1401,9 +1303,7 @@
       "audience": "customer",
       "recipient": "the removed member",
       "sensitivity": "security",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "api-gateway",
       "trigger": "a member is removed",
       "status": "design_only",
@@ -1453,10 +1353,7 @@
       "audience": "customer",
       "recipient": "the added member",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "a member is added to a project",
       "status": "design_only",
@@ -1526,10 +1423,7 @@
       "audience": "customer",
       "recipient": "all owners",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "api-gateway",
       "trigger": "ownership changes",
       "status": "design_only",
@@ -1599,10 +1493,7 @@
       "audience": "customer",
       "recipient": "owners",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "the platform suspends an organization",
       "status": "design_only",
@@ -1662,10 +1553,7 @@
       "audience": "customer",
       "recipient": "owners",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "the platform reinstates an organization",
       "status": "design_only",
@@ -1720,9 +1608,7 @@
       "audience": "staff",
       "recipient": "the invited staff address",
       "sensitivity": "link",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "platform-administration",
       "trigger": "a staff member is invited",
       "status": "design_only",
@@ -1786,10 +1672,7 @@
       "audience": "staff",
       "recipient": "eligible approvers",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "a class C action needs an independent approver",
       "status": "design_only",
@@ -1858,10 +1741,7 @@
       "audience": "staff",
       "recipient": "the requester",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "an approver approves",
       "status": "design_only",
@@ -1930,10 +1810,7 @@
       "audience": "staff",
       "recipient": "the requester",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "an approver rejects, or the request expires",
       "status": "design_only",
@@ -2002,10 +1879,7 @@
       "audience": "customer",
       "recipient": "owners and security admins of the organization",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "a delegated access grant starts or ends",
       "status": "design_only",
@@ -2021,10 +1895,7 @@
           "name": "phase",
           "type": "text",
           "required": true,
-          "values": [
-            "started",
-            "ended"
-          ]
+          "values": ["started", "ended"]
         },
         {
           "name": "scope",
@@ -2079,10 +1950,7 @@
       "audience": "customer",
       "recipient": "owners and security admins of the organization; staff security roles",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "break-glass access is authorized (unless a documented legal delay applies)",
       "status": "design_only",
@@ -2152,10 +2020,7 @@
       "audience": "staff",
       "recipient": "the staff member",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "a staff member's platform role changes",
       "status": "design_only",
@@ -2215,10 +2080,7 @@
       "audience": "customer",
       "recipient": "the account",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "platform security acts on a customer account",
       "status": "design_only",
@@ -2278,10 +2140,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a subscription becomes active",
       "status": "design_only",
@@ -2381,10 +2240,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a plan change to a higher plan takes effect",
       "status": "design_only",
@@ -2469,10 +2325,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a plan change to a lower plan is scheduled or takes effect",
       "status": "design_only",
@@ -2557,10 +2410,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a renewal is due within the reminder window",
       "status": "design_only",
@@ -2645,10 +2495,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a renewal payment succeeds",
       "status": "design_only",
@@ -2748,10 +2595,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a cancellation is requested",
       "status": "design_only",
@@ -2831,10 +2675,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a subscription ends without renewal",
       "status": "design_only",
@@ -2914,10 +2755,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a trial reaches its reminder point",
       "status": "design_only",
@@ -2975,10 +2813,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "14C billing module",
-          "approved trial policy (owner gate)"
-        ],
+        "dependencies": ["14C billing module", "approved trial policy (owner gate)"],
         "dedupe": null
       }
     },
@@ -2991,10 +2826,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a one-off or additional payment succeeds",
       "status": "design_only",
@@ -3084,10 +2916,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a payment attempt fails",
       "status": "design_only",
@@ -3177,10 +3006,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "an invoice is issued that is not paid at once (for example invoiced terms)",
       "status": "design_only",
@@ -3280,10 +3106,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a refund is issued",
       "status": "design_only",
@@ -3373,10 +3196,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "the default payment method changes",
       "status": "design_only",
@@ -3456,10 +3276,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "the default card expires within the reminder window",
       "status": "design_only",
@@ -3534,10 +3351,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a metered entitlement crosses a configured threshold",
       "status": "design_only",
@@ -3642,10 +3456,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "a hard limit is reached and further use is blocked",
       "status": "design_only",
@@ -3735,10 +3546,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "metered usage beyond the included amount is billed",
       "status": "design_only",
@@ -3828,10 +3636,7 @@
       "audience": "customer",
       "recipient": "organization owners and billing managers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "billing",
       "trigger": "billing contact, address or tax details change",
       "status": "design_only",
@@ -3911,10 +3716,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task is created",
       "status": "design_only",
@@ -3982,10 +3784,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": "In-app only by default; folded into EM-053 when the task starts within a minute."
       }
     },
@@ -3998,10 +3797,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task waits for capacity",
       "status": "design_only",
@@ -4069,10 +3865,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -4085,10 +3878,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task starts running",
       "status": "design_only",
@@ -4156,10 +3946,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -4172,10 +3959,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task finishes and its checks complete",
       "status": "design_only",
@@ -4268,10 +4052,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": "Replaces EM-062 for single tasks; EM-063 is folded in when deliverables exist."
       }
     },
@@ -4284,10 +4065,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task ends in failure",
       "status": "design_only",
@@ -4365,10 +4143,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -4381,10 +4156,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task is cancelled",
       "status": "design_only",
@@ -4452,10 +4224,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -4468,10 +4237,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task pauses (by a person or a policy)",
       "status": "design_only",
@@ -4539,10 +4305,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -4555,10 +4318,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task needs an answer from a person",
       "status": "design_only",
@@ -4631,10 +4391,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -4647,10 +4404,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a plan or a consequential step waits for approval",
       "status": "design_only",
@@ -4728,10 +4482,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": "Uses the existing preference notifications.me.approvals. Decisions are made only in the app, never from the e-mail."
       }
     },
@@ -4744,10 +4495,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task reaches its time limit",
       "status": "design_only",
@@ -4815,10 +4563,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -4831,10 +4576,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task reaches a token, cost or compute budget",
       "status": "design_only",
@@ -4907,10 +4649,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -4923,10 +4662,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "the daily or weekly digest includes agent runs",
       "status": "design_only",
@@ -4999,10 +4735,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": "Part of the digest (EM-099/EM-100); not sent separately when the digest is on."
       }
     },
@@ -5015,10 +4748,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task publishes deliverables (artifacts, reports)",
       "status": "design_only",
@@ -5081,10 +4811,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5097,10 +4824,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a policy blocks an agent's action",
       "status": "design_only",
@@ -5168,10 +4892,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5184,10 +4905,7 @@
       "audience": "customer",
       "recipient": "the task's requester and watchers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "agent-orchestrator",
       "trigger": "a task moves to another agent or owner",
       "status": "design_only",
@@ -5255,10 +4973,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 6 agent orchestrator",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 6 agent orchestrator", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5271,10 +4986,7 @@
       "audience": "customer",
       "recipient": "project members who watch the repository",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a repository is connected to a project",
       "status": "design_only",
@@ -5337,10 +5049,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5353,10 +5062,7 @@
       "audience": "customer",
       "recipient": "project members who watch the repository",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a repository is disconnected",
       "status": "design_only",
@@ -5419,10 +5125,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5435,10 +5138,7 @@
       "audience": "customer",
       "recipient": "project administrators",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "the Git provider authorization stops working",
       "status": "design_only",
@@ -5496,10 +5196,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5512,10 +5209,7 @@
       "audience": "customer",
       "recipient": "the task's requester",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "an agent's changes are ready for a person to review",
       "status": "design_only",
@@ -5598,10 +5292,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": "Folded into EM-077 when a specific reviewer is requested."
       }
     },
@@ -5614,10 +5305,7 @@
       "audience": "customer",
       "recipient": "project members who watch the repository",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a pull request is opened for a task",
       "status": "design_only",
@@ -5685,10 +5373,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5701,10 +5386,7 @@
       "audience": "customer",
       "recipient": "project members who watch the repository",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a pull request is approved",
       "status": "design_only",
@@ -5767,10 +5449,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5783,10 +5462,7 @@
       "audience": "customer",
       "recipient": "project members who watch the repository",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a reviewer requests changes",
       "status": "design_only",
@@ -5854,10 +5530,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5870,10 +5543,7 @@
       "audience": "customer",
       "recipient": "project members who watch the repository",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a pull request is merged",
       "status": "design_only",
@@ -5946,10 +5616,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -5962,10 +5629,7 @@
       "audience": "customer",
       "recipient": "project members who watch the repository",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a test run for a change passes",
       "status": "design_only",
@@ -6028,10 +5692,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -6044,10 +5705,7 @@
       "audience": "customer",
       "recipient": "project members who watch the repository",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a test run for a change fails",
       "status": "design_only",
@@ -6120,10 +5778,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -6136,10 +5791,7 @@
       "audience": "customer",
       "recipient": "project members who watch the repository",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a build for a change fails",
       "status": "design_only",
@@ -6201,10 +5853,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": null
       }
     },
@@ -6217,10 +5866,7 @@
       "audience": "customer",
       "recipient": "the requested reviewer",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "mcp-gateway",
       "trigger": "a person is asked to review",
       "status": "design_only",
@@ -6288,10 +5934,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 5 GitHub App integration",
-          "Phase 3B projects"
-        ],
+        "dependencies": ["Phase 5 GitHub App integration", "Phase 3B projects"],
         "dedupe": "Supersedes EM-069 for the requested reviewer."
       }
     },
@@ -6304,10 +5947,7 @@
       "audience": "customer",
       "recipient": "project members who watch the environment",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "a deployment begins",
       "status": "design_only",
@@ -6380,10 +6020,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -6396,10 +6033,7 @@
       "audience": "customer",
       "recipient": "project members who watch the environment",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "a deployment completes and its health checks pass",
       "status": "design_only",
@@ -6477,10 +6111,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -6493,10 +6124,7 @@
       "audience": "customer",
       "recipient": "project members who watch the environment",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "a deployment fails",
       "status": "design_only",
@@ -6574,10 +6202,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -6590,10 +6215,7 @@
       "audience": "customer",
       "recipient": "project members who watch the environment",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "a rollback starts",
       "status": "design_only",
@@ -6666,10 +6288,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -6682,10 +6301,7 @@
       "audience": "customer",
       "recipient": "project members who watch the environment",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "a rollback completes",
       "status": "design_only",
@@ -6753,10 +6369,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -6769,10 +6382,7 @@
       "audience": "customer",
       "recipient": "environment approvers",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "a deployment waits for environment approval",
       "status": "design_only",
@@ -6855,10 +6465,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": "Approval happens only in the app after sign-in; the e-mail never approves."
       }
     },
@@ -6871,10 +6478,7 @@
       "audience": "customer",
       "recipient": "project members who watch the environment",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "an environment becomes ready",
       "status": "design_only",
@@ -6932,10 +6536,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -6948,10 +6549,7 @@
       "audience": "customer",
       "recipient": "project members who watch the environment",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "an environment stops responding to health checks",
       "status": "design_only",
@@ -7014,10 +6612,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -7030,10 +6625,7 @@
       "audience": "customer",
       "recipient": "project members who watch the environment",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "monitoring detects degraded service",
       "status": "design_only",
@@ -7095,10 +6687,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -7111,10 +6700,7 @@
       "audience": "customer",
       "recipient": "project members who watch the environment",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "a degradation ends",
       "status": "design_only",
@@ -7171,10 +6757,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -7187,10 +6770,7 @@
       "audience": "customer",
       "recipient": "organization owners and administrators",
       "sensitivity": "account",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "deployment",
       "trigger": "maintenance is scheduled",
       "status": "design_only",
@@ -7252,10 +6832,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 9 ForgeDeploy",
-          "Phase 10 ForgeObserve"
-        ],
+        "dependencies": ["Phase 9 ForgeDeploy", "Phase 10 ForgeObserve"],
         "dedupe": null
       }
     },
@@ -7268,10 +6845,7 @@
       "audience": "customer",
       "recipient": "the security team",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "a security finding at or above the organization's threshold is raised",
       "status": "design_only",
@@ -7344,10 +6918,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": "Follows notifications.findings.minSeverity; repeated detections of the same finding update it in-app only."
       }
     },
@@ -7360,10 +6931,7 @@
       "audience": "customer",
       "recipient": "incident responders",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "an incident is declared at critical severity",
       "status": "design_only",
@@ -7420,10 +6988,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": null
       }
     },
@@ -7436,10 +7001,7 @@
       "audience": "customer",
       "recipient": "case members",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "a case is opened",
       "status": "design_only",
@@ -7491,10 +7053,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": "Generic wording: the subject never names the subject of the case."
       }
     },
@@ -7507,10 +7066,7 @@
       "audience": "customer",
       "recipient": "the assigned investigator",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "an investigator is assigned to a case",
       "status": "design_only",
@@ -7567,10 +7123,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": null
       }
     },
@@ -7583,10 +7136,7 @@
       "audience": "customer",
       "recipient": "case members",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "evidence is acquired into a case",
       "status": "design_only",
@@ -7643,10 +7193,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": "Never states that evidence is verified; the case shows the service's verification result."
       }
     },
@@ -7659,10 +7206,7 @@
       "audience": "customer",
       "recipient": "case members",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "an integrity verification fails",
       "status": "design_only",
@@ -7719,10 +7263,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": null
       }
     },
@@ -7735,10 +7276,7 @@
       "audience": "customer",
       "recipient": "case members",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "a gap or anomaly is detected (sequence gap, missing heartbeat, missing anchor)",
       "status": "design_only",
@@ -7795,10 +7333,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": null
       }
     },
@@ -7811,10 +7346,7 @@
       "audience": "customer",
       "recipient": "case members",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "a custody event occurs (transfer, export, hold, release)",
       "status": "design_only",
@@ -7876,10 +7408,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": null
       }
     },
@@ -7892,10 +7421,7 @@
       "audience": "customer",
       "recipient": "case members",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "a signed report is ready",
       "status": "design_only",
@@ -7947,10 +7473,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": "Never attached; opened only in the app."
       }
     },
@@ -7963,10 +7486,7 @@
       "audience": "customer",
       "recipient": "case approvers",
       "sensitivity": "security",
-      "channels": [
-        "email",
-        "in_app"
-      ],
+      "channels": ["email", "in_app"],
       "owner": "investigation",
       "trigger": "an evidence export waits for approval",
       "status": "design_only",
@@ -8028,10 +7548,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 2 evidence API",
-          "Phase 8 investigation service"
-        ],
+        "dependencies": ["Phase 2 evidence API", "Phase 8 investigation service"],
         "dedupe": null
       }
     },
@@ -8044,9 +7561,7 @@
       "audience": "customer",
       "recipient": "members who chose a weekly digest",
       "sensitivity": "account",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "observability",
       "trigger": "the weekly digest runs (preference notifications.me.digest = weekly)",
       "status": "design_only",
@@ -8124,10 +7639,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 10 summaries",
-          "notifications.me.digest preference"
-        ],
+        "dependencies": ["Phase 10 summaries", "notifications.me.digest preference"],
         "dedupe": null
       }
     },
@@ -8140,9 +7652,7 @@
       "audience": "customer",
       "recipient": "organization owners and administrators",
       "sensitivity": "account",
-      "channels": [
-        "email"
-      ],
+      "channels": ["email"],
       "owner": "observability",
       "trigger": "the monthly summary runs for organization owners",
       "status": "design_only",
@@ -8215,10 +7725,7 @@
         "template_status": "design_draft",
         "backend_status": "not_started",
         "test_coverage": "catalogue design-rule test only",
-        "dependencies": [
-          "Phase 10 summaries",
-          "notifications.me.digest preference"
-        ],
+        "dependencies": ["Phase 10 summaries", "notifications.me.digest preference"],
         "dedupe": null
       }
     }

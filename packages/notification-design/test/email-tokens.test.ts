@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio, themeTokens, type ThemeTokenName } from "../../ui/src/tokens";
-import { agentStates, families, glyph, palette, text, toneNames, tones } from "../handoff/email-tokens";
+import {
+  agentStates,
+  families,
+  glyph,
+  palette,
+  text,
+  toneNames,
+  tones,
+} from "../handoff/email-tokens";
 
 /**
  * The e-mail tokens are resolved copies of packages/ui tokens: a solid value must equal its source
@@ -20,7 +28,13 @@ function over(rgba: string, bg: string): string {
   if (!m) throw new Error(`not an rgba token: ${rgba}`);
   const a = Number(m[4]);
   const b = hex(bg);
-  return `#${[1, 2, 3].map((i, k) => Math.round(a * Number(m[i]) + (1 - a) * b[k]!).toString(16).padStart(2, "0")).join("")}`;
+  return `#${[1, 2, 3]
+    .map((i, k) =>
+      Math.round(a * Number(m[i]) + (1 - a) * b[k]!)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
 }
 
 describe("e-mail tokens follow packages/ui", () => {
@@ -48,9 +62,17 @@ describe("e-mail tokens follow packages/ui", () => {
 
     it(`${t}: each status tone is its token and that token's soft fill over the card`, () => {
       for (const n of ["info", "success", "warning", "danger"] as const) {
-        expect(tones[t][n], n).toEqual({ fg: tok(t, `--af-color-${n}`), fill: over(tok(t, `--af-color-${n}-soft`), card), rule: tok(t, `--af-color-${n}`) });
+        expect(tones[t][n], n).toEqual({
+          fg: tok(t, `--af-color-${n}`),
+          fill: over(tok(t, `--af-color-${n}-soft`), card),
+          rule: tok(t, `--af-color-${n}`),
+        });
       }
-      expect(tones[t].brand).toEqual({ fg: tok(t, "--af-color-accent"), fill: over(tok(t, "--af-color-accent-soft"), card), rule: tok(t, "--af-color-accent") });
+      expect(tones[t].brand).toEqual({
+        fg: tok(t, "--af-color-accent"),
+        fill: over(tok(t, "--af-color-accent-soft"), card),
+        rule: tok(t, "--af-color-accent"),
+      });
       expect(tones[t].security.fg).toBe(tok(t, "--af-color-accent-strong"));
       expect(tones[t].critical.fill).toBe(tok(t, "--af-color-danger"));
       expect(tones[t].pending).toEqual(tones[t].warning);
@@ -78,7 +100,8 @@ describe("e-mail contrast (WCAG 2.2 AA; body text 7:1)", () => {
         expect(contrastRatio(s.fg, s.fill), n).toBeGreaterThanOrEqual(4.5);
         if (n !== "critical") expect(contrastRatio(s.fg, p.card), n).toBeGreaterThanOrEqual(4.5);
         // The critical banner is solid and holds only its own label (fg); body text never sits on it.
-        if (n !== "critical") expect(contrastRatio(p.text, s.fill), `${n} body text`).toBeGreaterThanOrEqual(7);
+        if (n !== "critical")
+          expect(contrastRatio(p.text, s.fill), `${n} body text`).toBeGreaterThanOrEqual(7);
       }
     });
   }
@@ -102,7 +125,14 @@ describe("tones never rely on colour alone", () => {
   });
 
   it("every layout family uses a known tone and heading size", () => {
-    expect(Object.keys(families).sort()).toEqual(["activity", "approval_forensic", "authentication", "billing", "security_alert", "welcome"]);
+    expect(Object.keys(families).sort()).toEqual([
+      "activity",
+      "approval_forensic",
+      "authentication",
+      "billing",
+      "security_alert",
+      "welcome",
+    ]);
     for (const [k, f] of Object.entries(families)) {
       expect(toneNames, k).toContain(f.bar);
       expect(Object.keys(text), k).toContain(f.heading);

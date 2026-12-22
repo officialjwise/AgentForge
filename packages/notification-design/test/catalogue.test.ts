@@ -19,8 +19,12 @@ const action = (t: Entry) => t.design.primary_action as Action | null;
 
 /** Forge Web's real routes, read from its route table so a renamed page fails here. */
 const webSrc = new URL("../../../apps/web/src/preview/", import.meta.url);
-const orgPatterns = [...readFileSync(new URL("routes.ts", webSrc), "utf8").matchAll(/\{ pattern: "([^"]*)"/g)].map((m) => m[1]!);
-const authSteps = [...readFileSync(new URL("auth-steps.ts", webSrc), "utf8").matchAll(/^\s+"([a-z-]+)",?$/gm)].map((m) => m[1]!);
+const orgPatterns = [
+  ...readFileSync(new URL("routes.ts", webSrc), "utf8").matchAll(/\{ pattern: "([^"]*)"/g),
+].map((m) => m[1]!);
+const authSteps = [
+  ...readFileSync(new URL("auth-steps.ts", webSrc), "utf8").matchAll(/^\s+"([a-z-]+)",?$/gm),
+].map((m) => m[1]!);
 const accountSections = ["profile", "preferences", "sessions", "organizations"];
 
 function routeExists(hint: string): boolean {
@@ -32,19 +36,28 @@ function routeExists(hint: string): boolean {
   const rest = parts.slice(1);
   return orgPatterns.some((p) => {
     const segs = p === "" ? [] : p.split("/");
-    return segs.length === rest.length && segs.every((s, i) => (s.startsWith(":") ? /^\{[a-z_]+\}$/.test(rest[i]!) : s === rest[i]));
+    return (
+      segs.length === rest.length &&
+      segs.every((s, i) => (s.startsWith(":") ? /^\{[a-z_]+\}$/.test(rest[i]!) : s === rest[i]))
+    );
   });
 }
 
 describe("notification catalogue v1 (registry shape)", () => {
   it("reads Forge Web's routes (the drift check below depends on it)", () => {
-    expect(orgPatterns).toEqual(expect.arrayContaining(["", "members", "tasks/:task", "billing/invoices"]));
-    expect(authSteps).toEqual(expect.arrayContaining(["sign-in", "invitation", "recover", "select-organization"]));
+    expect(orgPatterns).toEqual(
+      expect.arrayContaining(["", "members", "tasks/:task", "billing/invoices"]),
+    );
+    expect(authSteps).toEqual(
+      expect.arrayContaining(["sign-in", "invitation", "recover", "select-organization"]),
+    );
   });
 
   it("covers EM-001 to EM-100 in order; a number may carry several messages, each with its own key", () => {
     const ids = T.map((t) => t.id);
-    expect([...new Set(ids)]).toEqual(Array.from({ length: 100 }, (_, i) => `EM-${String(i + 1).padStart(3, "0")}`));
+    expect([...new Set(ids)]).toEqual(
+      Array.from({ length: 100 }, (_, i) => `EM-${String(i + 1).padStart(3, "0")}`),
+    );
     expect([...ids].sort()).toEqual(ids);
     expect(new Set(T.map((t) => t.key)).size).toBe(T.length);
     for (const t of T) expect(t.key, t.id).toMatch(/^[a-z]+\.[a-z0-9_]+$/);
@@ -60,7 +73,8 @@ describe("notification catalogue v1 (registry shape)", () => {
       expect(V["design.classification"], t.key).toContain(t.design.classification);
       expect(V["design.template_status"], t.key).toContain(t.design.template_status);
       expect(V["design.backend_status"], t.key).toContain(t.design.backend_status);
-      for (const c of Object.values(t.design.delivery)) expect(V["design.delivery"], t.key).toContain(c);
+      for (const c of Object.values(t.design.delivery))
+        expect(V["design.delivery"], t.key).toContain(c);
     }
   });
 
@@ -73,13 +87,19 @@ describe("notification catalogue v1 (registry shape)", () => {
   });
 
   it("channels match the design's delivery", () => {
-    for (const t of T) expect(t.channels, t.key).toEqual(Object.entries(t.design.delivery).filter(([, v]) => v !== "none").map(([c]) => c));
+    for (const t of T)
+      expect(t.channels, t.key).toEqual(
+        Object.entries(t.design.delivery)
+          .filter(([, v]) => v !== "none")
+          .map(([c]) => c),
+      );
   });
 
   it("variables are declared once each, and every placeholder in a subject or preview is required", () => {
     for (const t of T) {
       expect(new Set(declared(t)).size, t.key).toBe(t.variables.length);
-      for (const n of [...names(t.subject), ...names(t.preview)]) expect(required(t), `${t.key} ${n}`).toContain(n);
+      for (const n of [...names(t.subject), ...names(t.preview)])
+        expect(required(t), `${t.key} ${n}`).toContain(n);
     }
   });
 
@@ -97,7 +117,10 @@ describe("notification catalogue v1 (registry shape)", () => {
     for (const t of T) {
       const pa = action(t);
       if (!pa) continue;
-      expect(t.variables.find((x) => x.name === pa.url_variable), `${t.key} ${pa.url_variable}`).toMatchObject({ type: "url", required: true });
+      expect(
+        t.variables.find((x) => x.name === pa.url_variable),
+        `${t.key} ${pa.url_variable}`,
+      ).toMatchObject({ type: "url", required: true });
       expect(pa.url_source, t.key).toBeTruthy();
       for (const n of names(pa.label)) expect(required(t), `${t.key} label ${n}`).toContain(n);
     }
@@ -113,17 +136,25 @@ describe("notification catalogue v1 (registry shape)", () => {
   it("a link message (one-time token) goes only to the address, never into the app", () => {
     for (const t of T.filter((x) => x.sensitivity === "link")) {
       expect(t.channels, t.key).toEqual(["email"]);
-      expect(t.variables.some((v) => v.type === "url" && v.required), t.key).toBe(true);
+      expect(
+        t.variables.some((v) => v.type === "url" && v.required),
+        t.key,
+      ).toBe(true);
     }
   });
 
   it("an invitation link carries its token only in the fragment", () => {
-    expect(action(T.find((t) => t.key === "organization.invitation")!)?.route_hint).toMatch(/^\/auth\/invitation#token=/);
+    expect(action(T.find((t) => t.key === "organization.invitation")!)?.route_hint).toMatch(
+      /^\/auth\/invitation#token=/,
+    );
   });
 
   it("mandatory notifications cannot be switched off: no optional channel", () => {
-    for (const t of T.filter((x) => x.design.mandatory)) for (const [ch, v] of Object.entries(t.design.delivery)) expect(["mandatory", "none"], `${t.key} ${ch}`).toContain(v);
-    for (const t of T.filter((x) => !x.design.mandatory)) expect(Object.values(t.design.delivery), t.key).not.toContain("mandatory");
+    for (const t of T.filter((x) => x.design.mandatory))
+      for (const [ch, v] of Object.entries(t.design.delivery))
+        expect(["mandatory", "none"], `${t.key} ${ch}`).toContain(v);
+    for (const t of T.filter((x) => !x.design.mandatory))
+      expect(Object.values(t.design.delivery), t.key).not.toContain("mandatory");
   });
 
   it("account-security messages are mandatory and marked security or link", () => {
@@ -137,26 +168,34 @@ describe("notification catalogue v1 (registry shape)", () => {
     const independent = new Set(T.filter((t) => t.design.kind === "independent").map((t) => t.id));
     for (const t of T) {
       if (t.design.kind === "independent") expect(t.design.variant_of, t.key).toBeNull();
-      else expect(independent.has(t.design.variant_of ?? ""), `${t.key} -> ${t.design.variant_of}`).toBe(true);
+      else
+        expect(
+          independent.has(t.design.variant_of ?? ""),
+          `${t.key} -> ${t.design.variant_of}`,
+        ).toBe(true);
     }
   });
 
   it("restricted (case) messages name no case subject: only the case reference, counts, kinds and times", () => {
-    const allowed = /^(first_name|link|organization|case_reference|incident_reference|item_count|severity|severity_label|project_name|finding_id|custody_event_label|changed_by|requester|assigned_by|check_kind_label|warning_kind_label|finding_category_label|[a-z_]+_at)$/;
-    for (const t of T.filter((x) => x.design.classification === "restricted")) for (const n of declared(t)) expect(n, t.key).toMatch(allowed);
+    const allowed =
+      /^(first_name|link|organization|case_reference|incident_reference|item_count|severity|severity_label|project_name|finding_id|custody_event_label|changed_by|requester|assigned_by|check_kind_label|warning_kind_label|finding_category_label|[a-z_]+_at)$/;
+    for (const t of T.filter((x) => x.design.classification === "restricted"))
+      for (const n of declared(t)) expect(n, t.key).toMatch(allowed);
   });
 
   it("e-mail never decides: approval and rollback actions open the app, they do not approve", () => {
     for (const t of T) {
       const pa = action(t);
-      if (pa) expect(pa.label, t.key).not.toMatch(/^(Approve|Reject|Deny|Roll back|Deploy|Export)\b/);
+      if (pa)
+        expect(pa.label, t.key).not.toMatch(/^(Approve|Reject|Deny|Roll back|Deploy|Export)\b/);
     }
   });
 
   it("billing amounts are typed money values, never a number beside a currency", () => {
     for (const t of T.filter((x) => x.category === "billing_subscriptions")) {
       expect(declared(t), t.key).not.toContain("currency");
-      for (const v of t.variables.filter((x) => /^amount|_amount$/.test(x.name))) expect(v.type, `${t.key} ${v.name}`).toBe("money");
+      for (const v of t.variables.filter((x) => /^amount|_amount$/.test(x.name)))
+        expect(v.type, `${t.key} ${v.name}`).toBe("money");
       expect(t.design.localization, t.key).toMatch(/ISO 4217/);
     }
   });
@@ -169,6 +208,8 @@ describe("notification catalogue v1 (registry shape)", () => {
 
   it("entries that replace or absorb another say so, and the other exists", () => {
     const ids = new Set(T.map((t) => t.id));
-    for (const t of T) for (const ref of `${t.design.dedupe ?? ""} ${t.trigger}`.match(/EM-\d{3}/g) ?? []) expect(ids.has(ref), `${t.key} mentions ${ref}`).toBe(true);
+    for (const t of T)
+      for (const ref of `${t.design.dedupe ?? ""} ${t.trigger}`.match(/EM-\d{3}/g) ?? [])
+        expect(ids.has(ref), `${t.key} mentions ${ref}`).toBe(true);
   });
 });
