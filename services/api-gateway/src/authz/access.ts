@@ -14,6 +14,7 @@ import { scoped, see } from "../db/transaction";
 import { emit } from "../outbox/writer";
 import type { EventType } from "../outbox/events";
 import { effective, type Key } from "../settings/registry";
+import { lockOrganization } from "./grants";
 import {
   authorize,
   matrix,
@@ -278,32 +279,44 @@ export class Access {
     const { once: shown } = fresh.meta;
     return shown ? new Reply({ ...fresh.body, ...shown }, fresh.meta) : fresh;
   }
+  // The caller's part in one organization. A person has roles there; a service has actions.
+  private async part(tx: PoolClient, { type, id }: Call["principal"], organization: string) {
+    if (type === "user") {
+      const { rows: grants } = await tx.query<GrantRow>(
+        `SELECT tenant_id,role,scope_type,scope_id,valid_from,valid_until FROM control.role_grants
+ WHERE principal_id=$1 AND organization_id=$2 AND revoked_at IS NULL`,
+        [id, organization],
+      );
+      const tenant = grants.find((g) => g.scope_type === "organization")?.tenant_id;
+      return tenant ? { tenant, grants, actions: undefined } : undefined;
+    }
+    const { rows } = await tx.query<{ tenant_id: string; allowed_actions: string[] }>(
+      `SELECT tenant_id,allowed_actions FROM control.service_identities
+ WHERE id=$1 AND organization_id=$2 AND status='active'`,
+      [id, organization],
+    );
+    return (
+      rows[0] && {
+        tenant: rows[0].tenant_id,
+        grants: [] as GrantRow[],
+        actions: rows[0].allowed_actions,
+      }
+    );
+  }
   // Finds the organization among the caller's own grants. There is no other way in, so an
   // organization the caller does not belong to looks exactly like one that does not exist.
   private async enter(tx: PoolClient, call: Call, organization: string | undefined) {
     const { principal } = call;
-    let grants: GrantRow[] = [],
-      actions: readonly string[] | undefined,
-      tenant: string | undefined;
-    if (organization && principal.type === "user") {
-      grants = (
-        await tx.query<GrantRow>(
-          `SELECT tenant_id,role,scope_type,scope_id,valid_from,valid_until FROM control.role_grants
- WHERE principal_id=$1 AND organization_id=$2 AND revoked_at IS NULL`,
-          [principal.id, organization],
-        )
-      ).rows;
-      tenant = grants.find((g) => g.scope_type === "organization")?.tenant_id;
-    } else if (organization) {
-      const { rows } = await tx.query<{ tenant_id: string; allowed_actions: string[] }>(
-        `SELECT tenant_id,allowed_actions FROM control.service_identities
- WHERE id=$1 AND organization_id=$2 AND status='active'`,
-        [principal.id, organization],
-      );
-      tenant = rows[0]?.tenant_id;
-      actions = rows[0]?.allowed_actions;
+    let found = organization ? await this.part(tx, principal, organization) : undefined;
+    if (found) {
+      await see(tx, { tenant: found.tenant });
+      if (call.op.exclusive) {
+        await lockOrganization(tx, organization!);
+        // Someone may have changed or ended the caller's part while this request waited.
+        found = await this.part(tx, principal, organization!);
+      }
     }
-    if (!tenant) {
+    if (!found) {
       this.log.warn({
         event: "security.outside_organization",
         request_id: call.ctx.request_id,
@@ -319,7 +332,7 @@ export class Access {
         );
       return;
     }
-    await see(tx, { tenant });
+    const { grants, actions } = found;
     const { rows } = await tx.query<Organization>(
       `SELECT o.id,o.tenant_id,o.slug,o.name,o.status,o.revision,o.created_at,o.updated_at,
  t.status AS tenant_status,

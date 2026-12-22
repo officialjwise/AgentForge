@@ -546,7 +546,10 @@ export interface paths {
      */
     put: operations["setProjectMember"];
     post?: never;
-    /** Remove a person from a project */
+    /**
+     * Remove a person from a project
+     * @description This also works while the project is archived.
+     */
     delete: operations["removeProjectMember"];
     options?: never;
     head?: never;
@@ -693,16 +696,22 @@ export interface components {
     };
     Membership: {
       id: string;
+      tenant_id: string;
       slug: string;
       name: string;
       /** @enum {string} */
       status: "active" | "suspended" | "pending_deletion";
+      revision: number;
       /** Format: date-time */
-      joined_at: string;
+      created_at: string;
+      /** Format: date-time */
+      updated_at: string;
       /** @enum {string} */
       role: "org_owner" | "org_admin" | "security_admin" | "billing_admin" | "auditor" | "member";
       permissions: string[];
       policy_version: string;
+      /** Format: date-time */
+      joined_at: string;
     };
     CreateOrganization: {
       name: string;
@@ -6569,6 +6578,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description resource.conflict */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description request.too_large */
       413: {
         headers: {
@@ -7155,6 +7175,17 @@ export interface operations {
       };
       /** @description resource.not_found */
       404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.conflict */
+      409: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;

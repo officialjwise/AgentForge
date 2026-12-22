@@ -122,20 +122,18 @@ const access = {
   permissions: permissionList,
   policy_version: { type: "string", maxLength: 40 },
 } as const;
-export const organization = named(
-  "Organization",
-  record({
-    id: id("org"),
-    tenant_id: id("tnt"),
-    slug,
-    name: text(limits.name),
-    status: tenantStatus,
-    revision,
-    created_at: time,
-    updated_at: time,
-    ...access,
-  }),
-);
+const organizationFields = {
+  id: id("org"),
+  tenant_id: id("tnt"),
+  slug,
+  name: text(limits.name),
+  status: tenantStatus,
+  revision,
+  created_at: time,
+  updated_at: time,
+  ...access,
+} as const;
+export const organization = named("Organization", record(organizationFields));
 export const createOrganization = {
   id: "createOrganization",
   method: "POST",
@@ -230,6 +228,7 @@ export const updateMember = {
   access: "user",
   action: "member.manage",
   status: 200,
+  exclusive: true,
   params: member,
   body: named("UpdateMember", body({ role: organizationRole })),
   response: memberView,
@@ -247,6 +246,7 @@ export const removeMember = {
   access: "user",
   action: "member.manage",
   status: 204,
+  exclusive: true,
   params: member,
   errors: ["policy.denied", "policy.self_elevation", "auth.step_up_required"],
 } as const satisfies Operation;
@@ -260,6 +260,7 @@ export const leaveOrganization = {
   access: "user",
   action: "member.leave",
   status: 204,
+  exclusive: true,
   params: org,
   errors: ["policy.denied"],
 } as const satisfies Operation;
@@ -381,6 +382,7 @@ export const addTeamMember = {
   access: "user",
   action: "team.manage",
   status: 204,
+  exclusive: true,
   params: teamUser,
 } as const satisfies Operation;
 export const removeTeamMember = {
@@ -439,6 +441,7 @@ export const createInvitation = {
   access: "user",
   action: "invitation.manage",
   status: 201,
+  exclusive: true,
   params: org,
   body: named("CreateInvitation", body({ email, role: organizationRole })),
   response: invitationView,
@@ -462,6 +465,7 @@ export const resendInvitation = {
   access: "user",
   action: "invitation.manage",
   status: 202,
+  exclusive: true,
   params: invitation,
   response: invitationView,
   idempotent: true,
@@ -482,6 +486,7 @@ export const revokeInvitation = {
   access: "user",
   action: "invitation.manage",
   status: 204,
+  exclusive: true,
   params: invitation,
   errors: ["resource.conflict", "policy.self_elevation", "auth.step_up_required"],
 } as const satisfies Operation;
@@ -534,6 +539,7 @@ export const createProject = {
   access: "principal",
   action: "project.create",
   status: 201,
+  exclusive: true,
   params: org,
   body: named("CreateProject", body(projectFields, ["description", "visibility"])),
   response: projectView,
@@ -629,10 +635,11 @@ export const setProjectMember = {
   access: "user",
   action: "project.member.manage",
   status: 200,
+  exclusive: true,
   params: projectUser,
   body: named("SetProjectMember", body({ role: projectRole })),
   response: projectMember,
-  errors: ["policy.self_elevation"],
+  errors: ["policy.self_elevation", "resource.conflict"],
 } as const satisfies Operation;
 export const removeProjectMember = {
   id: "removeProjectMember",
@@ -640,9 +647,11 @@ export const removeProjectMember = {
   path: "/api/v1/orgs/{org_id}/projects/{project_id}/members/{user_id}",
   tag: projects,
   summary: "Remove a person from a project",
+  description: "This also works while the project is archived.",
   access: "user",
   action: "project.member.manage",
   status: 204,
+  exclusive: true,
   params: projectUser,
   errors: ["policy.self_elevation"],
 } as const satisfies Operation;
@@ -720,7 +729,7 @@ export const deleteEnvironment = {
   action: "environment.manage",
   status: 204,
   params: environment,
-  errors: ["auth.step_up_required"],
+  errors: ["auth.step_up_required", "resource.conflict"],
 } as const satisfies Operation;
 
 // What an invited person sees before joining. The organization's address is shown only to
@@ -817,16 +826,7 @@ export const declineInvitation = {
 } as const satisfies Operation;
 export const membership = named(
   "Membership",
-  record({
-    id: id("org"),
-    slug,
-    name: text(limits.name),
-    status: tenantStatus,
-    joined_at: time,
-    role: organizationRole,
-    permissions: permissionList,
-    policy_version: { type: "string", maxLength: 40 } as const,
-  }),
+  record({ ...organizationFields, role: organizationRole, joined_at: time }),
 );
 export const listMyOrganizations = {
   id: "listMyOrganizations",

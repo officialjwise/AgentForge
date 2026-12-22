@@ -9,17 +9,21 @@ import { closed } from "../../src/api/schema";
 import { createApp, operations } from "../../src/app.module";
 import { codesOf } from "../../src/api/operation";
 import type { Principal } from "../../src/common/auth";
+import { Vault } from "../../src/common/crypto";
 import { external, internal, uuid } from "../../src/common/ids";
 import { logger } from "../../src/common/logging";
 import { configuration, identity } from "../../src/config/config";
-import type { Fact } from "../../src/db/audit";
+import { accountDigest, verify, type AccountEntry, type Fact } from "../../src/db/audit";
 import { pool, scoped } from "../../src/db/transaction";
+import type { Sealed } from "../../src/mail/queue";
 import { Broker } from "../../src/messaging/nats";
+import type { ControlEvent } from "../../src/outbox/writer";
 import { authenticator, now, service, user } from "../fixtures";
 export const cfg = configuration(process.env),
   worker = configuration(process.env, "relay"),
   owner = configuration(process.env, "owner"),
   id = identity(process.env);
+const vault = new Vault(cfg.mailSecrets);
 export const sink = (write: (line: string) => void) =>
   logger(
     new Writable({
@@ -71,7 +75,13 @@ export interface Person {
   readonly name: string;
   readonly principal: Principal;
   readonly as: Asker;
-  readonly session: (changes: Partial<Principal>) => Asker;
+  // Setting a member to undefined takes it away: a session that never proved a second factor.
+  readonly session: (changes: Changes) => Asker;
+}
+type Changes = { readonly [K in keyof Principal]?: Principal[K] | undefined };
+export interface Place {
+  readonly uuid: string;
+  readonly tenant: string;
 }
 export type Setup = Awaited<ReturnType<typeof setup>>;
 export async function setup(options: { readonly rate?: number } = {}) {
@@ -156,9 +166,12 @@ export async function setup(options: { readonly rate?: number } = {}) {
       principal,
       as: (method: string, url: string, a?: Ask) => ask(principal.id, method, url, a),
       // The same person in another session, for example without a second factor.
-      session(changes: Partial<Principal>) {
+      session(changes: Changes) {
         const token = uuid();
-        known.set(token, { ...principal, ...changes });
+        const kept = Object.entries({ ...principal, ...changes }).filter(
+          ([, v]) => v !== undefined,
+        );
+        known.set(token, Object.fromEntries(kept) as unknown as Principal);
         return (method: string, url: string, a?: Ask) => ask(token, method, url, a);
       },
     };
@@ -168,14 +181,49 @@ export async function setup(options: { readonly rate?: number } = {}) {
     const r = await by.as("POST", "/api/v1/orgs", { body: { name, slug } });
     assert.equal(r.status, 201, JSON.stringify(r.json));
     return {
-      ...(r.json as { id: string; tenant_id: string; slug: string; revision: number }),
+      ...(r.json as { id: string; tenant_id: string; slug: string; name: string }),
       uuid: internal("org", r.json.id)!,
       tenant: internal("tnt", r.json.tenant_id)!,
       url: "/api/v1/orgs/" + r.json.id,
     };
   }
+  // An organization in a state that the API alone cannot produce, such as a suspended one.
+  async function seeded(
+    by: Person,
+    { seats = null as number | null, status = "active", tenantStatus = "active" } = {},
+  ) {
+    const tenant = uuid(),
+      org = uuid(),
+      slug = "org-" + randomUUID();
+    await scoped(db, cfg, { tenant }, async (tx) => {
+      await tx.query(
+        "INSERT INTO control.tenants (id,slug,display_name,status) VALUES ($1,$2,'Synthetic',$3)",
+        [tenant, "tnt-" + randomUUID(), tenantStatus],
+      );
+      await tx.query(
+        "INSERT INTO control.organizations (id,tenant_id,slug,name,status) VALUES ($1,$2,$3,'Seeded',$4)",
+        [org, tenant, slug, status],
+      );
+      await tx.query(
+        `INSERT INTO control.tenant_entitlements (tenant_id,plan_code,seat_limit,source,updated_by)
+ VALUES ($1,'dev_fixture',$2,'manual_dev','fixture')`,
+        [tenant, seats],
+      );
+    });
+    const made = {
+      id: external("org", org),
+      tenant_id: external("tnt", tenant),
+      slug,
+      name: "Seeded",
+      uuid: org,
+      tenant,
+      url: "/api/v1/orgs/" + external("org", org),
+    };
+    await join(made, by, "org_owner");
+    return made;
+  }
   // Puts someone into an organization directly. The invitation tests cover the real way in.
-  async function join(org: { uuid: string; tenant: string }, who: Person, role: string) {
+  async function join(org: Place, who: Person, role: string) {
     await scoped(db, cfg, { tenant: org.tenant }, (tx) =>
       tx.query(
         `INSERT INTO control.role_grants
@@ -186,6 +234,53 @@ export async function setup(options: { readonly rate?: number } = {}) {
     );
     return who;
   }
+  // The audit chain of an organization, verified, and the events it announced, in order.
+  const trail = (org: { tenant: string }) =>
+    scoped(db, cfg, { tenant: org.tenant }, async (tx) => {
+      const { rows } = await tx.query(
+        "SELECT * FROM control.audit_events WHERE tenant_id=$1 ORDER BY seq",
+        [org.tenant],
+      );
+      assert.ok(verify(rows), "The audit chain is broken");
+      return rows;
+    });
+  // A person's own trail: what they did outside any organization.
+  const account = (who: Person) =>
+    scoped(db, cfg, { actor: who.id }, async (tx) => {
+      const { rows } = await tx.query<AccountEntry & { entry_hash: Buffer }>(
+        "SELECT * FROM control.account_events WHERE user_id=$1 ORDER BY seq",
+        [who.id],
+      );
+      let last: Buffer | null = null;
+      for (const [i, r] of rows.entries()) {
+        assert.equal(r.seq, String(i + 1));
+        assert.deepEqual(r.prev_hash, last);
+        assert.deepEqual(accountDigest(r), r.entry_hash);
+        last = r.entry_hash;
+      }
+      return rows;
+    });
+  // The messages waiting for an address, opened as the delivery worker opens them.
+  const mails = async (to: string, template?: string) => {
+    const { rows } = await relayDb.query<{ id: string; template: string; payload: Buffer }>(
+      `SELECT id,template,payload FROM control.mail_messages
+ WHERE status='queued' AND created_at>now()-interval '1 hour'
+  AND ($1::text IS NULL OR template=$1) ORDER BY created_at,id`,
+      [template],
+    );
+    return rows.flatMap((r) => {
+      const content = vault.open<Sealed>("mail", r.id, r.payload);
+      return content?.to.email === to ? [{ template: r.template, ...content }] : [];
+    });
+  };
+  const events = async (org: { tenant: string }, type?: string) => {
+    const { rows } = await relayDb.query<{ event: ControlEvent }>(
+      `SELECT event FROM control.outbox_events WHERE tenant_id=$1
+ AND ($2::text IS NULL OR event->>'event_type'=$2) ORDER BY occurred_at,id`,
+      [org.tenant, type],
+    );
+    return rows.map((r) => r.event);
+  };
   const create = async (slug: string) => {
     const r = await ask("provisioner", "POST", "/api/v1/tenants", {
       body: { slug, display_name: "Synthetic" },
@@ -221,7 +316,12 @@ export async function setup(options: { readonly rate?: number } = {}) {
     ask,
     person,
     organization,
+    seeded,
     join,
+    trail,
+    account,
+    mails,
+    events,
     create,
     close,
     startup,

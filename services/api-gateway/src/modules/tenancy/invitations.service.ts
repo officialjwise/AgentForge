@@ -114,7 +114,6 @@ export class Invitations {
     return this.access.run(
       call,
       async (s) => {
-        await lockOrganization(s.tx, s.organization.id);
         const { rows: members } = await s.tx.query(
           `SELECT 1 FROM control.role_grants g JOIN control.users u ON u.id=g.principal_id
  WHERE g.scope_type='organization' AND g.scope_id=$1 AND g.revoked_at IS NULL
@@ -477,7 +476,6 @@ export class Invitations {
   }
   private target(id: string | undefined, found: (row: Row) => void): Loader {
     return async (s) => {
-      await lockOrganization(s.tx, s.organization.id);
       const row = await this.find(s, id);
       if (!row) return;
       found(row);

@@ -5902,6 +5902,16 @@
               "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
             }
           },
+          "409": {
+            "description": "resource.conflict",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
           "413": {
             "description": "request.too_large",
             "headers": {
@@ -5980,6 +5990,7 @@
         "operationId": "removeProjectMember",
         "tags": ["Projects"],
         "summary": "Remove a person from a project",
+        "description": "This also works while the project is archived.",
         "x-agentforge-action": "project.member.manage",
         "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
         "parameters": [
@@ -6756,6 +6767,16 @@
               "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
             }
           },
+          "409": {
+            "description": "resource.conflict",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
           "413": {
             "description": "request.too_large",
             "headers": {
@@ -7025,18 +7046,27 @@
         "type": "object",
         "required": [
           "id",
+          "tenant_id",
           "slug",
           "name",
           "status",
-          "joined_at",
+          "revision",
+          "created_at",
+          "updated_at",
           "role",
           "permissions",
-          "policy_version"
+          "policy_version",
+          "joined_at"
         ],
         "properties": {
           "id": {
             "type": "string",
             "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "maxLength": 30
+          },
+          "tenant_id": {
+            "type": "string",
+            "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$",
             "maxLength": 30
           },
           "slug": {
@@ -7052,7 +7082,9 @@
             "maxLength": 200
           },
           "status": { "type": "string", "enum": ["active", "suspended", "pending_deletion"] },
-          "joined_at": { "type": "string", "format": "date-time" },
+          "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
           "role": {
             "type": "string",
             "enum": [
@@ -7069,7 +7101,8 @@
             "items": { "type": "string", "maxLength": 60 },
             "maxItems": 200
           },
-          "policy_version": { "type": "string", "maxLength": 40 }
+          "policy_version": { "type": "string", "maxLength": 40 },
+          "joined_at": { "type": "string", "format": "date-time" }
         }
       },
       "CreateOrganization": {

@@ -23,6 +23,9 @@ export interface Operation {
   readonly paged?: boolean;
   readonly idempotent?: boolean;
   readonly revision?: boolean;
+  // Changes who belongs to an organization or what they may do. Such requests run one at a time
+  // per organization, and the caller's roles are read once their turn has come.
+  readonly exclusive?: boolean;
   // Sets or clears a cookie.
   readonly cookies?: boolean;
   // A public operation that also recognizes a signed-in visitor.
@@ -92,6 +95,7 @@ export function check(operations: readonly Operation[]) {
     if (o.path.includes("{org_id}") && !o.action) throw Error(at + "needs an action");
     if (o.access === "public" && o.action) throw Error(at + "a public operation has no action");
     if (o.method === "GET" && (o.idempotent || o.body)) throw Error(at + "GET has no effects");
+    if (o.exclusive && !o.path.includes("{org_id}")) throw Error(at + "exclusive in what");
   }
   return operations;
 }

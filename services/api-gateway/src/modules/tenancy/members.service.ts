@@ -4,7 +4,7 @@ import type { Call } from "../../api/http";
 import { contains, paginate } from "../../api/paging";
 import { unchanged, type Access, type Loader, type Scope } from "../../authz/access";
 import { matrix, type OrganizationRole } from "../../authz/engine";
-import { assign, held, keepOwner, lockOrganization, owners } from "../../authz/grants";
+import { assign, held, keepOwner, owners } from "../../authz/grants";
 import type { Mailer } from "../../mail/queue";
 import type {
   getMember,
@@ -145,16 +145,11 @@ export class Members {
     );
   }
   leave(call: Call<typeof leaveOrganization>) {
-    return this.access.run(call, async (s) => {
-      await lockOrganization(s.tx, s.organization.id);
-      await this.end(s, s.actor, "left");
-    });
+    return this.access.run(call, (s) => this.end(s, s.actor, "left"));
   }
-  // The roles a change would take away and give. Read under the lock, so they still hold when the
-  // change is written.
+  // The roles a change would take away and give.
   private target(user: string | undefined, next?: string): Loader {
     return async (s) => {
-      await lockOrganization(s.tx, s.organization.id);
       const now = user && (await held(s.tx, place(s, user)));
       return now
         ? { target: { principal_id: user, roles: next ? [now.role, next] : [now.role] } }
