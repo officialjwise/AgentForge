@@ -2,16 +2,16 @@
 // that can also refuse; packages/email tests the conversation with a server.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { document, letter, MailError, type Letter, type Transport } from "@agentforge/email";
 import { token, Vault } from "../../src/common/crypto";
 import { uuid } from "../../src/common/ids";
 import { delivery } from "../../src/config/config";
-import { scoped } from "../../src/db/transaction";
+import { pool, scoped } from "../../src/db/transaction";
 import { Courier } from "../../src/mail/courier";
 import { Mailer } from "../../src/mail/queue";
 import { tidy } from "../../src/outbox/housekeeping";
-import { cfg, id, quiet, setup, sink, type Person } from "./setup";
+import { cfg, id, quiet, setup, sink, worker, type Person } from "./setup";
 const { sender } = delivery({ ...process.env, MAIL_DELIVERY: "smtp" })!;
 const vault = new Vault(cfg.mailSecrets),
   mailer = new Mailer(vault, id.webOrigin);
@@ -33,12 +33,22 @@ interface Row {
   wait: number;
 }
 
+// What the relay runs goes through a connection of its own, so that its plans are checked too.
+async function start(t: TestContext) {
+  const f = await setup(),
+    relay = pool(worker);
+  t.after(async () => {
+    await relay.end();
+    await f.close();
+  });
+  return { ...f, relay };
+}
+
 test("delivering email", async (t) => {
-  const f = await setup();
-  t.after(f.close);
+  const f = await start(t);
   const lines: string[] = [];
   const log = sink((line) => lines.push(line));
-  const courier = (post: Transport, { secrets = vault, db = f.relayDb, now = Date.now } = {}) =>
+  const courier = (post: Transport, { secrets = vault, db = f.relay, now = Date.now } = {}) =>
     new Courier(db, secrets, post, sender, log, now);
   const row = async (message: string) => {
     const { rows } = await f.relayDb.query<Row>(
@@ -321,8 +331,7 @@ test("delivering email", async (t) => {
 });
 
 test("housekeeping", async (t) => {
-  const f = await setup();
-  t.after(f.close);
+  const f = await start(t);
   const who = await f.person();
   const count = async (from: string, key: unknown) =>
     (await f.beyond("SELECT count(*)::int AS n FROM control." + from + "=$1", [key]))[0]!.n;
@@ -402,7 +411,7 @@ test("housekeeping", async (t) => {
     }
   });
   await t.test("what is old enough goes, and only that", async () => {
-    const removed = await tidy(f.relayDb, quiet);
+    const removed = await tidy(f.relay, quiet);
     assert.deepEqual(Object.keys(removed), [
       "idempotency_keys",
       "mail_messages",

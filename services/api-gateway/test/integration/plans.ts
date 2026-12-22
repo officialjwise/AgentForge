@@ -1,9 +1,8 @@
 // Every statement that a test makes the gateway run has to find its rows through an index. A small
-// database hides a missing one, because reading a small table whole is cheaper. So the planner has
-// to avoid that wherever it can, and what still reads a whole table has no index to use.
+// database hides a missing one, because reading a small table whole is cheaper. So the planner is
+// asked as if the tables were large, and what still reads a whole table has no index to use.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
 import { Client, type Pool, type PoolClient } from "pg";
 import { transaction } from "../../src/db/transaction";
 interface Statement {
@@ -53,8 +52,7 @@ function* reads(node: Node, from?: string): Generator<Read> {
     yield* reads(next, type.startsWith("Bitmap") ? table : undefined);
 }
 // How the statement would be run by its own role. An index that it reads whole is hidden from the
-// planner and the question asked again, because in a small table that is as cheap as looking a row
-// up. What is left is the way it takes in a large one, or no index at all.
+// planner and the question asked again. What is left is a lookup, or no index at all.
 async function explain(tx: PoolClient, { text, values, user }: Statement, first: Indexes) {
   await tx.query("SAVEPOINT explained");
   try {
@@ -92,11 +90,23 @@ export async function indexed(administrator: Pool) {
   await transaction(administrator, async (tx) => {
     // Two suites that hide the same indexes would block each other.
     await tx.query("SELECT pg_advisory_xact_lock(hashtext('explain'))");
+    await tx.query("SAVEPOINT large");
     await tx.query("SET LOCAL search_path=control");
-    // The other joins read one side from end to end, which says nothing about an index for the
-    // lookup. On small tables they win or lose with every change of the statistics.
+    // The other joins read one side from end to end, which says nothing about a lookup.
     for (const way of ["seqscan", "mergejoin", "hashjoin"])
       await tx.query("SELECT set_config($1,'off',true)", ["enable_" + way]);
+    // The planner believes that every table is large and knows nothing else about it. So it does not
+    // matter what the tests have stored and when statistics were gathered.
+    await tx.query(
+      `UPDATE pg_class SET (reltuples,relpages)=
+ (SELECT CASE WHEN used THEN 1e6 ELSE -1 END,CASE WHEN used THEN 1 ELSE 0 END
+  FROM (SELECT pg_relation_size(pg_class.oid)>0 AS used) s)
+ WHERE relkind='r' AND relnamespace='control'::regnamespace`,
+    );
+    await tx.query(
+      `DELETE FROM pg_statistic USING pg_class c
+ WHERE c.oid=starelid AND c.relnamespace='control'::regnamespace`,
+    );
     const { rows } = await tx.query<{ name: string; first: string }>(
       `SELECT c.relname AS name,pg_get_indexdef(i.indexrelid,1,true) AS first
  FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE c.relnamespace='control'::regnamespace`,
@@ -109,8 +119,14 @@ export async function indexed(administrator: Pool) {
       });
       report.add(s.text + "\n" + lines.join("\n") + "\n");
     }
+    await tx.query("ROLLBACK TO SAVEPOINT large");
   });
   mkdirSync("coverage/plans", { recursive: true });
-  writeFileSync(`coverage/plans/${basename(process.argv[1]!, ".js")}.sql`, [...report].join("\n"));
+  // Named after the folder too: two suites are called mail.
+  const suite = process.argv[1]!.split("/").slice(-2).join("-");
+  writeFileSync(
+    `coverage/plans/${suite.replace(/(\.test)?\.js$/, "")}.sql`,
+    [...report].join("\n"),
+  );
   assert.deepEqual(missing, [], "These statements have no index to use");
 }
