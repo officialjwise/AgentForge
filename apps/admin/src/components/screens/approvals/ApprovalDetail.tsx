@@ -55,7 +55,6 @@ function Decision({ s, a }: { s: PreviewState; a: Approval }) {
   const open = a.state === "proposed" || a.state === "cooling_off";
 
   if (!open) {
-    // The dialog stays mounted after the decision so its outcome remains visible.
     return (
       <>
         <Panel aria-labelledby="decision">
@@ -93,110 +92,116 @@ function Decision({ s, a }: { s: PreviewState; a: Approval }) {
     );
   }
 
+  // Both branches render [Panel, dialog] in the same positions, so deciding does not remount the
+  // dialog and reset its step.
   return (
-    <Panel aria-labelledby="decision">
-      <PanelHeader
-        id="decision"
-        title="Your decision"
-        description={
-          isProposer ? "You proposed this. You can cancel it; you can never approve it." : undefined
-        }
-      />
-      <PanelBody>
-        {a.state === "cooling_off" ? (
-          <div style={{ marginBottom: "1rem" }}>
-            <Alert tone="warning" title="Single-operator mode: cooling-off">
-              <p>
-                No second eligible approver existed when this was proposed, so it entered governed
-                single-operator mode: reason, cooling-off, out-of-band notification, cancellation
-                and a retrospective review. It is recorded as single-operator, never as dual
-                control.
-              </p>
-              <p
-                style={{
-                  marginTop: "0.5rem",
-                  display: "flex",
-                  gap: "0.375rem",
-                  alignItems: "center",
-                }}
-              >
-                <Hourglass size={14} aria-hidden="true" /> Cooling-off period:{" "}
-                <strong>not configured</strong> (owner decision OD-17). The preview therefore never
-                completes it.
-              </p>
-            </Alert>
-          </div>
-        ) : null}
-        <div className="actions" style={{ alignItems: "flex-start" }}>
-          {a.state === "proposed" ? (
-            <>
-              <GuardedButton
-                variant="primary"
-                size="md"
-                decision={decision}
-                attempt={() => actions.approve(a.id, "attempt")}
-                onAllowed={() =>
+    <>
+      <Panel aria-labelledby="decision">
+        <PanelHeader
+          id="decision"
+          title="Your decision"
+          description={
+            isProposer
+              ? "You proposed this. You can cancel it; you can never approve it."
+              : undefined
+          }
+        />
+        <PanelBody>
+          {a.state === "cooling_off" ? (
+            <div style={{ marginBottom: "1rem" }}>
+              <Alert tone="warning" title="Single-operator mode: cooling-off">
+                <p>
+                  No second eligible approver existed when this was proposed, so it entered governed
+                  single-operator mode: reason, cooling-off, out-of-band notification, cancellation
+                  and a retrospective review. It is recorded as single-operator, never as dual
+                  control.
+                </p>
+                <p
+                  style={{
+                    marginTop: "0.5rem",
+                    display: "flex",
+                    gap: "0.375rem",
+                    alignItems: "center",
+                  }}
+                >
+                  <Hourglass size={14} aria-hidden="true" /> Cooling-off period:{" "}
+                  <strong>not configured</strong> (owner decision OD-17). The preview therefore
+                  never completes it.
+                </p>
+              </Alert>
+            </div>
+          ) : null}
+          <div className="actions" style={{ alignItems: "flex-start" }}>
+            {a.state === "proposed" ? (
+              <>
+                <GuardedButton
+                  variant="primary"
+                  size="md"
+                  decision={decision}
+                  attempt={() => actions.approve(a.id, "attempt")}
+                  onAllowed={() =>
+                    dlg.open({
+                      title: `Approve: ${a.title}`,
+                      cls: a.cls,
+                      row: a.row,
+                      summary: (
+                        <p>
+                          {a.summary} Approving executes the change at once (simulated) and records
+                          both decisions.
+                        </p>
+                      ),
+                      change: a.change,
+                      confirmLabel: "Confirm and approve",
+                      run: (reason) => actions.approve(a.id, reason),
+                    })
+                  }
+                >
+                  Approve
+                </GuardedButton>
+                <GuardedButton
+                  size="md"
+                  decision={decision}
+                  showReason={false}
+                  attempt={() => actions.reject(a.id, "attempt")}
+                  onAllowed={() =>
+                    dlg.open({
+                      title: `Reject: ${a.title}`,
+                      cls: a.cls,
+                      row: a.row,
+                      summary: <p>Rejecting applies nothing. The proposer sees your reason.</p>,
+                      confirmLabel: "Confirm rejection",
+                      destructive: true,
+                      run: (reason) => actions.reject(a.id, reason),
+                    })
+                  }
+                >
+                  Reject
+                </GuardedButton>
+              </>
+            ) : null}
+            {isProposer ? (
+              <Button
+                onClick={() =>
                   dlg.open({
-                    title: `Approve: ${a.title}`,
+                    title: `Cancel: ${a.title}`,
                     cls: a.cls,
                     row: a.row,
-                    summary: (
-                      <p>
-                        {a.summary} Approving executes the change at once (simulated) and records
-                        both decisions.
-                      </p>
-                    ),
-                    change: a.change,
-                    confirmLabel: "Confirm and approve",
-                    run: (reason) => actions.approve(a.id, reason),
-                  })
-                }
-              >
-                Approve
-              </GuardedButton>
-              <GuardedButton
-                size="md"
-                decision={decision}
-                showReason={false}
-                attempt={() => actions.reject(a.id, "attempt")}
-                onAllowed={() =>
-                  dlg.open({
-                    title: `Reject: ${a.title}`,
-                    cls: a.cls,
-                    row: a.row,
-                    summary: <p>Rejecting applies nothing. The proposer sees your reason.</p>,
-                    confirmLabel: "Confirm rejection",
+                    summary: <p>Cancelling withdraws your proposal. Nothing is applied.</p>,
+                    reasonRequired: false,
+                    confirmLabel: "Confirm cancellation",
                     destructive: true,
-                    run: (reason) => actions.reject(a.id, reason),
+                    run: () => actions.cancel(a.id),
                   })
                 }
               >
-                Reject
-              </GuardedButton>
-            </>
-          ) : null}
-          {isProposer ? (
-            <Button
-              onClick={() =>
-                dlg.open({
-                  title: `Cancel: ${a.title}`,
-                  cls: a.cls,
-                  row: a.row,
-                  summary: <p>Cancelling withdraws your proposal. Nothing is applied.</p>,
-                  reasonRequired: false,
-                  confirmLabel: "Confirm cancellation",
-                  destructive: true,
-                  run: () => actions.cancel(a.id),
-                })
-              }
-            >
-              Cancel proposal
-            </Button>
-          ) : null}
-        </div>
-      </PanelBody>
+                Cancel proposal
+              </Button>
+            ) : null}
+          </div>
+        </PanelBody>
+      </Panel>
       {dlg.element}
-    </Panel>
+    </>
   );
 }
 

@@ -65,6 +65,13 @@ test("every interactive control shows a visible focus indicator", async ({ page 
     const outline = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body) return "none (nothing focused)";
+      // The indicator may be drawn by the control's own field wrapper (:focus-within), as for search.
+      const field = el.parentElement?.matches(":focus-within") ? el.parentElement : null;
+      const ring = (node: Element) => {
+        const st = getComputedStyle(node);
+        return st.outlineStyle !== "none" && st.outlineWidth !== "0px";
+      };
+      if (!ring(el) && field && ring(field) && el.tagName === "INPUT") return "outline";
       const cs = getComputedStyle(el);
       const what = `${el.tagName.toLowerCase()}.${el.className} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`;
       return cs.outlineStyle !== "none" && cs.outlineWidth !== "0px"

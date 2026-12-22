@@ -1668,9 +1668,11 @@ a.row-link:hover {
   background: var(--af-color-bg);
   color: var(--af-color-text-subtle);
 }
+/* The input draws no ring of its own; its field does, at full strength (WCAG 2.4.7, 1.4.11). */
 .grid-search:focus-within {
   border-color: var(--af-color-border-focus);
-  outline: 2px solid color-mix(in srgb, var(--af-color-border-focus) 35%, transparent);
+  outline: 2px solid var(--af-color-border-focus);
+  outline-offset: 1px;
 }
 .grid-search input {
   flex: 1;
@@ -2400,6 +2402,8 @@ a.bar-row:hover {
   gap: var(--af-space-1) var(--af-space-2);
 }
 .class-chip {
+  /* A containing block for its hidden text, so it cannot escape a scrolling table's clip. */
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
