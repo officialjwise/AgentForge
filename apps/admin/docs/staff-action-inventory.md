@@ -10,7 +10,7 @@ These decisions are recorded in coordination records not yet published.
 
 - **Sessions:** 3B builds the web-session module once, with the realm as a parameter, and ships the customer instance. 3C mounts the staff instance on the administration entry point, with its own staff realm, issuer, origin, cookie, session store and token audience. 3E-4 integrates the console with that instance. Customer and staff identity, cookies, audiences and SDKs never mix, and a customer login is never reused for staff.
 - **Step-up:** 3B provides the mechanism: re-authentication with `acr_values` and `max_age`, with `auth_time` and `acr` recorded in the session, a new session ID after step-up, and the RFC 9470 challenge. 3C decides and enforces which actions need fresh MFA, its window and its level, which is phishing-resistant for production staff (ADR-0017). It checks this on every class A, B and C call and answers `401` with code `auth.step_up_required`. The console only reacts: it signs in with the requested values and retries. It never decides by itself.
-- **Retry without duplication:** every mutating call carries an `Idempotency-Key` that the console makes once per user intent. The automatic retry after step-up, and any network retry, sends the same key and the same body. The server returns the original result for a repeated key, and refuses the same key with a different body. A business operation never runs twice.
+- **Retry without duplication** (the console's side is in `src/lib/admin-mutation.ts`, unit-tested against a fake API and connected to nothing yet): every mutating call carries an `Idempotency-Key` that the console makes once per user intent. The automatic retry after step-up, and any network retry, sends the same key and the same body. The server returns the original result for a repeated key, and refuses the same key with a different body. A business operation never runs twice.
 - **Browser storage:** non-sensitive interface preferences may stay in `localStorage`. Authentication and session material never does.
 - **No content:** no staff role has standing access to tenant content, conversations, private evidence or secret values. Delegated access (row 27) and break-glass (row 28) are the only routes, and neither is a content viewer in 3E.
 
@@ -39,6 +39,7 @@ These decisions are recorded in coordination records not yet published.
   | Code | Status | Meaning |
   |---|---|---|
   | `auth.step_up_required` | 401 | Fresh MFA needed |
+| `auth.session_expired` (proposed name) | 401 | The session ended; the console sends the user to sign in again and does not repeat the action without them |
   | `role_not_permitted` | 403 | No role holds the verb |
   | `self_approval_prohibited`, `self_grant_prohibited`, `action_prohibited` | 403 | Class D |
   | `independent_approver_unavailable` | 403 | Class C with no independent approver |
