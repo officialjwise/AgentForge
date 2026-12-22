@@ -163,12 +163,14 @@ test("an invitation link that can't be used looks the same whatever the reason (
   await page.addInitScript(() => localStorage.setItem("af-web-preview-sample", "on"));
   const generic = async (what: string) => {
     await expect(mainHeading(page), what).toHaveText("This invitation can’t be used");
-    await expect(page.locator("main"), what).not.toContainText(/Northwind|Orbit Freight|You already joined|This invitation expired|was withdrawn/);
+    await expect(page.locator("main"), what).not.toContainText(/Northwind|Orbit Freight|@|You already joined|This invitation expired|was withdrawn|Join /);
   };
   await page.goto("/auth/invitation/no-such-link");
   await generic("unknown link");
   await page.goto("/auth/invitation/expired-sample");
   await generic("expired invitation");
+  await page.goto("/auth/invitation/withdrawn-sample");
+  await generic("withdrawn invitation");
 
   // Used: accept the sample invitation, then come back to its link in the same session.
   await page.goto("/auth/invitation/orbit-sample");
