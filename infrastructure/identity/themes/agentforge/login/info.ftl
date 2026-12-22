@@ -2,9 +2,13 @@
 <#import "template.ftl" as layout>
 <#-- Keycloak's own page after signing out. It appears only when no application asked to be returned to. -->
 <#assign signedOut = (message.summary!"") == msg("successLogout")>
+<#-- Here Keycloak names a provider by its alias in the realm. -->
+<#function named text>
+  <#return text?replace(" github account ", " GitHub account ")?replace(" google account ", " Google account ")>
+</#function>
 <@layout.registrationLayout displayMessage=false; section>
   <#if section = "header">
-    <#if messageHeader??>${kcSanitize(msg("${messageHeader}"))?no_esc}<#else>${message.summary}</#if>
+    <#if messageHeader??>${kcSanitize(named(msg("${messageHeader}")))?no_esc}<#else>${message.summary}</#if>
   <#elseif section = "form">
     <div id="kc-info-message" class="auth-stack">
       <#if signedOut>
@@ -14,7 +18,7 @@
         </#if>
       </#if>
       <#if messageHeader?? || requiredActions??>
-      <p class="auth-lede"><#if messageHeader??>${message.summary}</#if><#if requiredActions??><#list requiredActions>${msg("afActionsNeeded")} <strong><#items as reqActionItem>${kcSanitize(msg("requiredAction.${reqActionItem}"))?no_esc}<#sep>, </#sep></#items></strong></#list></#if></p>
+      <p class="auth-lede"><#if messageHeader??>${named(message.summary)}</#if><#if requiredActions??><#list requiredActions>${msg("afActionsNeeded")} <strong><#items as reqActionItem>${kcSanitize(msg("requiredAction.${reqActionItem}"))?no_esc}<#sep>, </#sep></#items></strong></#list></#if></p>
       </#if>
       <#if !skipLink??>
         <#if pageRedirectUri?has_content>

@@ -5,7 +5,7 @@ J-Wise Tech Solutions.
 
 ## Keycloak
 
-The 20 FreeMarker templates listed in `upstream.json` were adapted from the `keycloak.v2` and `base`
+The 21 FreeMarker templates listed in `upstream.json` were adapted from the `keycloak.v2` and `base`
 themes of Keycloak 26.8.4, copyright Red Hat, Inc. and the Keycloak contributors, and **modified by
 AgentForge**. Each file says so in its first lines. They are used under the Apache License 2.0; the full
 text is in [LICENSE-keycloak-apache-2.0.txt](LICENSE-keycloak-apache-2.0.txt), copied unchanged from the

@@ -131,7 +131,10 @@
         "token.endpoint.auth.signing.alg": "ES256"
       },
       "defaultScopes": ["basic", "acr", "forge-api", "profile", "email"],
-      "optionalScopes": []
+      "optionalScopes": [],
+      "scopeMappings": {
+        "account": ["manage-account-links"]
+      }
     },
     {
       "clientId": "forge-api",
@@ -433,7 +436,7 @@
       ]
     },
     {
-      "alias": "agentforge-broker-second-factor-v3",
+      "alias": "agentforge-broker-second-factor-v4",
       "description": "After Google or GitHub sign-in: an enrolled account still presents its second factor",
       "steps": [
         {
@@ -469,6 +472,10 @@
               }
             }
           ]
+        },
+        {
+          "authenticator": "allow-access-authenticator",
+          "requirement": "REQUIRED"
         }
       ]
     }
@@ -495,7 +502,7 @@
       "storeToken": false,
       "linkOnly": false,
       "firstBrokerLoginFlowAlias": "first broker login",
-      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v3",
+      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v4",
       "config": {
         "defaultScope": "openid email profile",
         "syncMode": "IMPORT",
@@ -513,7 +520,7 @@
       "storeToken": false,
       "linkOnly": false,
       "firstBrokerLoginFlowAlias": "first broker login",
-      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v3",
+      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v4",
       "config": {
         "defaultScope": "read:user user:email",
         "syncMode": "IMPORT"

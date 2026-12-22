@@ -21,6 +21,10 @@
       "from": "keycloak.v2/login/login-config-totp.ftl",
       "sha256": "182a0e44f35be72d5cca2446c275c722f4bd60dc0cb21b08314aa9bd5338be1d"
     },
+    "login/login-idp-link-confirm.ftl": {
+      "from": "keycloak.v2/login/login-idp-link-confirm.ftl",
+      "sha256": "d855dc9238a6b6240aee26705ab55f4d654c8af999be8dcaadc87605fd36864f"
+    },
     "login/login-idp-link-email.ftl": {
       "from": "base/login/login-idp-link-email.ftl",
       "sha256": "82336a300f82cc478054b0ed7e3ae7cc766b204ce6d0e4e8de8442e415befc22"

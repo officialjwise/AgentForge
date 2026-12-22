@@ -202,16 +202,19 @@ async function clients(kc, at, spec, scopeId, secrets) {
         if (!now.some((s) => s.name === name))
           await kc.put(path + "/" + kind + "-client-scopes/" + scopeId(name));
     }
-    for (const [target, roles] of Object.entries(serviceAccountClientRoles ?? {})) {
-      const owner = await find(target);
-      const list = [];
-      for (const role of roles)
-        list.push(await kc.get(at + "/clients/" + owner.id + "/roles/" + role));
-      const account = await kc.get(path + "/service-account-user");
-      await kc.post(at + "/users/" + account.id + "/role-mappings/clients/" + owner.id, list);
-      if (scopeMappings?.[target])
-        await kc.post(path + "/scope-mappings/clients/" + owner.id, list);
-    }
+    // The roles its own account has, and the roles it may use for whoever signs in through it.
+    const service = serviceAccountClientRoles && (await kc.get(path + "/service-account-user"));
+    for (const [to, wanted] of [
+      [at + "/users/" + service?.id + "/role-mappings/clients/", serviceAccountClientRoles],
+      [path + "/scope-mappings/clients/", scopeMappings],
+    ])
+      for (const [target, roles] of Object.entries(wanted ?? {})) {
+        const owner = await find(target);
+        const list = [];
+        for (const role of roles)
+          list.push(await kc.get(at + "/clients/" + owner.id + "/roles/" + role));
+        await kc.post(to + owner.id, list);
+      }
   }
 }
 
@@ -469,6 +472,15 @@ export async function drift(kc, file, vars, secrets) {
       out.push(`client ${c.clientId}.key`);
     if (!same([...l.defaultClientScopes].sort(), [...c.defaultScopes].sort()))
       out.push(`client ${c.clientId}.defaultScopes`);
+    const { realmMappings = [], clientMappings = {} } = await kc.get(
+      at + "/clients/" + l.id + "/scope-mappings",
+    );
+    const roles = Object.entries(clientMappings).map(([k, v]) => [
+      k,
+      v.mappings.map((r) => r.name),
+    ]);
+    if (realmMappings.length || !same(Object.fromEntries(roles), c.scopeMappings ?? {}))
+      out.push(`client ${c.clientId}.scopeMappings`);
   }
   const listed = await kc.get(at + "/client-scopes");
   for (const [i, name] of (spec.consentOrder ?? []).entries())
@@ -482,7 +494,14 @@ export async function drift(kc, file, vars, secrets) {
   }
   for (const p of spec.identityProviders) {
     const l = await kc.get(at + "/identity-provider/instances/" + p.alias, [404]);
-    if (!l || l.enabled !== (providerState(p.alias, secrets).state === "configured"))
+    const { credentials: _, config, ...settings } = p;
+    const on = providerState(p.alias, secrets).state === "configured";
+    if (
+      !l ||
+      l.enabled !== on ||
+      Object.entries(settings).some(([k, v]) => l[k] !== v) ||
+      Object.entries(config).some(([k, v]) => l.config[k] !== v)
+    )
       out.push("identity provider " + p.alias);
   }
   return out;
