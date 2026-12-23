@@ -115,7 +115,7 @@ Merged into `main` through [PR #18](https://github.com/officialjwise/AgentForge/
 
 ## 1G. Delivered in Phase 3B
 
-Merged into `main` through the Phase 3B pull request, so it is **Implemented** where the table says so. It is not formally accepted. Results, and what was not checked: [Phase 3B evidence](../evidence/phase-3b/README.md). To try it: [Local development](../setup/local-development.md). Paths starting with `src` or `migrations` are relative to `services/api-gateway`.
+Merged into `main` through [PR #30](https://github.com/officialjwise/AgentForge/pull/30), so it is **Implemented** where the table says so. It is not formally accepted. Results, and what was not checked: [Phase 3B evidence](../evidence/phase-3b/README.md). To try it: [Local development](../setup/local-development.md). Paths starting with `src` or `migrations` are relative to `services/api-gateway`.
 
 | Item | Location | Status | Verification | Notes |
 |---|---|---|---|---|

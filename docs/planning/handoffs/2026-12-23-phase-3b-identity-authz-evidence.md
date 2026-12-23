@@ -96,7 +96,7 @@ NOT APPLICABLE
 
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
-| Opened from this branch | | 17 jobs | Merge commit | | See the [phase index](../../../prompts/PHASE-INDEX.md) |
+| [PR #30](https://github.com/officialjwise/AgentForge/pull/30) | The last commit of the pull request | 17 jobs, on the pull request | Merge commit | On the pull request | See the [phase index](../../../prompts/PHASE-INDEX.md) |
 
 ## 9. Open owner decisions
 
