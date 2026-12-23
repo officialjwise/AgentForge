@@ -132,7 +132,7 @@ export interface Asked {
   readonly factorAt: number | undefined;
   readonly window: number;
 }
-const reading: ReadonlySet<Verb> = new Set<Verb>(["read", "own"]);
+export const reading: ReadonlySet<Verb> = new Set<Verb>(["read", "own"]);
 // The first of the wanted verbs that one of the roles has. Roles count in the order of the
 // catalogue, so the same person always acts in the same role.
 export function allowed(action: Action, held: readonly string[], wanted: readonly Verb[]) {
