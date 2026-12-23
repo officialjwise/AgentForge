@@ -342,8 +342,10 @@ std::vector<Command> case_commands() {
        .run = export_run,
        .options = "--tenant tnt_ID --case case_ID --output DIR --reason TEXT\n"
                   "      [--mode redacted|full] [--evidence evd_ID ...] [--approval apr_ID]",
-       .purpose = "Writes a signed bundle to a new directory outside the vault and outside any "
-                  "Git working\n      tree."},
+       .purpose =
+           "Writes a signed bundle to a new directory outside the vault and outside any "
+           "Git working\n      tree. \"redacted\" concerns the evidence records alone: the custody "
+           "records in the\n      bundle name actors and reasons as they were given."},
   };
 }
 

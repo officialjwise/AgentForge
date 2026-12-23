@@ -129,6 +129,11 @@ function batchesAddUp(manifest: JsonObject): boolean {
     (file) => asObject(file).role === "acquired_object",
   ).length;
   const counts = withheld.map((item) => BigInt(Number(item.batch_count)));
+  const named = withheld.filter((item) => item.batch_ids !== undefined);
+  const idsOf = (item: JsonObject) => asArray(item.batch_ids).map(asString);
+  if (named.some((item) => idsOf(item).length !== Number(item.batch_count))) return false;
+  if (named.some((item) => !sortedAndUnique(idsOf(item)))) return false;
+  if (!sortedAndUnique(named.flatMap(idsOf).sort())) return false;
   return counts.reduce((sum, count) => sum + count, BigInt(included)) === BigInt(batches);
 }
 

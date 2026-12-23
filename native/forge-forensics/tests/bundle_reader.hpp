@@ -104,13 +104,15 @@ class BundleReader {
              file.second.find(text) != std::string::npos;
     });
   }
-  [[nodiscard]] std::uint64_t withheld(std::string_view reason) const {
+  /// The batches whose original the manifest says is withheld for this reason.
+  [[nodiscard]] std::vector<std::string> withheld(std::string_view reason) const {
     for (const auto& item : manifest().withheld) {
       if (item.reason == reason) {
-        return item.batch_count;
+        EXPECT_EQ(item.batch_count, item.batch_ids.size());
+        return item.batch_ids;
       }
     }
-    return 0;
+    return {};
   }
 
  private:

@@ -180,7 +180,7 @@ TEST(ExportManifests, TheNumberOfFilesIsBounded) {
 TEST(ExportManifests, BatchesAreAccountedForWithoutOverflow) {
   const auto with_withheld = [](std::uint64_t first, std::uint64_t second) {
     return accepted("full", [&](ExportManifest& m) {
-      m.withheld = {{"original_disposed", first}, {"partly_outside_export", second}};
+      m.withheld = {{"original_disposed", first, {}}, {"partly_outside_export", second, {}}};
     });
   };
   EXPECT_TRUE(with_withheld(1, 2));
@@ -191,6 +191,28 @@ TEST(ExportManifests, BatchesAreAccountedForWithoutOverflow) {
   EXPECT_FALSE(with_withheld(1, UINT64_MAX));
   EXPECT_FALSE(accepted("redacted", [](ExportManifest& m) { m.batch_count = 0; }));
   EXPECT_FALSE(accepted("full-without-records", [](ExportManifest& m) { m.evidence_count = 1; }));
+}
+
+TEST(ExportManifests, WithheldBatchesAreNamedCompletelyOrNotAtAll) {
+  using Ids = std::vector<std::string>;
+  const std::string first = "bat_01j0000000e008000000000001";
+  const std::string second = "bat_01j0000000e008000000000002";
+  const std::string third = "bat_01j0000000e008000000000003";
+  const auto with_ids = [](const Ids& disposed, const Ids& outside) {
+    return accepted("full", [&](ExportManifest& m) {
+      m.withheld = {{"original_disposed", 1, disposed}, {"partly_outside_export", 2, outside}};
+    });
+  };
+  EXPECT_TRUE(with_ids({}, {})) << "as schema 1.0 has it";
+  EXPECT_TRUE(with_ids({first}, {second, third}));
+  EXPECT_TRUE(with_ids({}, {second, third}));
+  EXPECT_FALSE(with_ids({first}, {second})) << "one is missing";
+  EXPECT_FALSE(with_ids({first, second}, {second, third})) << "one too many";
+  EXPECT_FALSE(with_ids({first}, {third, second})) << "not sorted";
+  EXPECT_FALSE(with_ids({first}, {second, second})) << "twice under one reason";
+  EXPECT_FALSE(with_ids({first}, {first, second})) << "under two reasons";
+  EXPECT_FALSE(with_ids({first}, {second, "bat_3"})) << "not a batch ID";
+  EXPECT_FALSE(with_ids({"evd_01j0000000e008000000000001"}, {second, third}));
 }
 
 TEST(ExportSignatures, NeedATrustedExportKey) {

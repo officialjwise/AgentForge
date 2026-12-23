@@ -56,6 +56,8 @@ struct RedactionPolicyRef {
 struct WithheldBatches {
   std::string reason;
   std::uint64_t batch_count = 0;
+  /// Which ones, sorted. Empty in a manifest of schema 1.0, which only counts them.
+  std::vector<std::string> batch_ids;
 };
 
 struct ExportFile {
@@ -66,6 +68,7 @@ struct ExportFile {
 };
 
 inline constexpr std::size_t kMaxExportFiles = 4096;
+inline constexpr std::size_t kMaxWithheldBatchIds = 16'384;  // For each reason.
 
 /// Export manifest v1 (packages/contracts/schemas/evidence/export-manifest.v1.schema.json), whose
 /// description lists every rule that check_export_manifest() enforces.

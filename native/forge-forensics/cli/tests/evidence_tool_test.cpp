@@ -567,6 +567,40 @@ TEST_F(EvidenceToolTest, AnExportIsWrittenToANewDirectory) {
   EXPECT_EQ(text(*status_of_tenant().find("custody"), "exports"), "2");
 }
 
+/// The class of the data is fixed when a vault is made, and this program knows one: synthetic data
+/// of a development. A vault that states another one is not opened, so nothing leaves it.
+TEST_F(EvidenceToolTest, AVaultThatIsNotForDevelopmentIsNotOpenedOrExported) {
+  const auto tenant = enroll_with_files();
+  ingest_all();
+  const auto case_id = make_case(tenant);
+  const auto export_to = [&](const std::string& directory) {
+    return give({"export", "--tenant", tenant, "--case", case_id, "--output",
+                 scratch_.at(directory), "--mode", "full", "--reason", "a test"});
+  };
+  EXPECT_EQ(export_to("before").status, ToolStatus::ok);
+
+  const auto config = fs::path(scratch_.at("vault")) / "config" / "vault.json";
+  auto text_of_config = content(config);
+  constexpr std::string_view kDevelopment = R"("data_class":"synthetic_development")";
+  const auto place = text_of_config.find(kDevelopment);
+  ASSERT_NE(place, std::string::npos) << text_of_config;
+  text_of_config.replace(place, kDevelopment.size(), R"("data_class":"production")");
+  overwrite(config, text_of_config);
+
+  const auto refused = export_to("after");
+  EXPECT_EQ(refused.status, ToolStatus::vault) << refused.out << refused.err;
+  EXPECT_EQ(refused.out, "");
+  EXPECT_NE(refused.err.find("config_invalid: vault.json: data_class"), std::string::npos)
+      << refused.err;
+  EXPECT_FALSE(fs::exists(scratch_.at("after")));
+  for (const auto& other : std::vector<std::vector<std::string>>{
+           {"vault", "status"},
+           {"ledger", "verify"},
+           {"query", "--tenant", tenant, "--case", case_id, "--operation", "evidence.list"}}) {
+    EXPECT_EQ(give(other).status, ToolStatus::vault) << other.front();
+  }
+}
+
 TEST_F(EvidenceToolTest, ARetainedCopyIsRemovedByName) {
   const auto tenant = enroll_with_files();
   auto changed = content(files_[0]);

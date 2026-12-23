@@ -289,7 +289,12 @@ ExportManifest full_manifest(ExportManifest m) {
   m.approval_id = "apr_01j0000000e008000000000003";
   m.evidence_count = 7;
   m.batch_count = 5;
-  m.withheld = {{"original_disposed", 1}, {"partly_outside_export", 2}};
+  m.withheld = {
+      {"original_disposed", 1, {"bat_01j0000000e008000000000005"}},
+      {"partly_outside_export",
+       2,
+       {"bat_01j0000000e008000000000003", "bat_01j0000000e008000000000004"}},
+  };
   m.files.push_back(export_file("envelopes.jsonl", "envelopes", "synthetic envelopes"));
   m.files.push_back(export_file("source-records.jsonl", "source_records", "synthetic records"));
   m.files.push_back(acquired("synthetic batch one"));
@@ -332,6 +337,13 @@ void add_manifests(Files& files, const ExportManifest& full, const ExportManifes
                full);
   add_manifest(files, "redacted", "A redacted export of selected records: no source material.",
                redacted);
+  auto counted = full;
+  for (auto& item : counted.withheld) {
+    item.batch_ids.clear();
+  }
+  add_manifest(files, "full-with-counts-only",
+               "The same export as schema 1.0 has it: withheld batches are counted, not named.",
+               counted);
   auto empty = base;
   empty.mode = ExportMode::full;
   empty.selection = ExportSelection::whole_case;
@@ -428,6 +440,14 @@ JsonValue withheld(std::initializer_list<std::pair<std::string_view, std::int64_
   return list;
 }
 
+void name_withheld(JsonValue& manifest, std::initializer_list<std::string_view> disposed,
+                   std::initializer_list<std::string_view> outside) {
+  JsonArray items = *member(manifest, "withheld").if_array();
+  items.at(0).set("batch_ids", JsonArray(disposed.begin(), disposed.end()));
+  items.at(1).set("batch_ids", JsonArray(outside.begin(), outside.end()));
+  manifest.set("withheld", std::move(items));
+}
+
 std::vector<Refusal> file_refusals(const ExportManifest& full, const ExportManifest& redacted) {
   return {
       {"files-not-sorted", "The first two files are swapped.", false, &full,
@@ -495,6 +515,29 @@ std::vector<Refusal> statement_refusals(const ExportManifest& full,
        [](JsonValue& m) {
          m.set("withheld", withheld({{"original_disposed", 0}, {"partly_outside_export", 3}}));
        }},
+      {"withheld-batch-not-named", "Two batches are withheld and one is named.", false, &full,
+       [](JsonValue& m) {
+         name_withheld(m, {"bat_01j0000000e008000000000005"}, {"bat_01j0000000e008000000000003"});
+       }},
+      {"withheld-batch-under-two-reasons", "One batch is named for both reasons.", false, &full,
+       [](JsonValue& m) {
+         name_withheld(m, {"bat_01j0000000e008000000000004"},
+                       {"bat_01j0000000e008000000000003", "bat_01j0000000e008000000000004"});
+       }},
+      {"withheld-batches-not-sorted", "The batches are in the wrong order.", false, &full,
+       [](JsonValue& m) {
+         name_withheld(m, {"bat_01j0000000e008000000000005"},
+                       {"bat_01j0000000e008000000000004", "bat_01j0000000e008000000000003"});
+       }},
+      {"withheld-by-another-kind-of-id", "A record is named instead of a batch.", true, &full,
+       [](JsonValue& m) {
+         name_withheld(m, {"evd_01j0000000e008000000000005"},
+                       {"bat_01j0000000e008000000000003", "bat_01j0000000e008000000000004"});
+       }},
+      {"withheld-with-an-empty-list", "A list that names no batch.", true, &full,
+       [](JsonValue& m) {
+         name_withheld(m, {}, {"bat_01j0000000e008000000000003", "bat_01j0000000e008000000000004"});
+       }},
       {"excerpt-of-another-vault", "The evidence ledger is another vault's.", false, &full,
        [id = other_vault](JsonValue& m) { set_excerpt(m, "evidence", "ledger_id", id); }},
       {"excerpt-of-another-tenant", "The custody ledger is another tenant's.", false, &full,
@@ -556,7 +599,12 @@ constexpr auto kReasons = std::to_array<RefusalReason>({
     {"unknown-role-at-a-known-path", "an unknown role at a reserved path"},
     {"unknown-selection", ".selection"},
     {"uppercase-path", "invalid path or role"},
+    {"withheld-batch-not-named", "batch_ids are not batch_count sorted batch IDs"},
+    {"withheld-batch-under-two-reasons", "a batch has two reasons"},
+    {"withheld-batches-not-sorted", "batch_ids are not batch_count sorted batch IDs"},
+    {"withheld-by-another-kind-of-id", "batch_ids are not batch_count sorted batch IDs"},
     {"withheld-not-sorted", "too many, not sorted or not unique"},
+    {"withheld-with-an-empty-list", ".batch_ids"},
     {"withheld-without-a-count", ".batch_count"},
     {"wrong-genesis-hash", ".after_entry_hash"},
 });

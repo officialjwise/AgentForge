@@ -93,7 +93,8 @@ class BundleBuilder {
     return is_too_large() ? VaultResult<void>::success() : close();
   }
   [[nodiscard]] bool is_too_large() const {
-    return room_ == 0 || contents_.originals.size() > kMaxOriginals;
+    return room_ == 0 || contents_.originals.size() > kMaxOriginals ||
+           withheld_count_ > kMaxWithheld;
   }
   [[nodiscard]] BundleContents take() && { return std::move(contents_); }
 
@@ -160,7 +161,8 @@ class BundleBuilder {
     if (has_original) {
       return add_original(*exported.batch);
     }
-    withhold(exported.batch->disposed() ? "original_disposed" : "partly_outside_export");
+    withhold(exported.batch->disposed() ? "original_disposed" : "partly_outside_export",
+             batch.batch_id);
     return VaultResult<void>::success();
   }
 
@@ -228,15 +230,17 @@ class BundleBuilder {
     }
     return add_file(kAcquiredObject, std::string(bytes.value().begin(), bytes.value().end()));
   }
-  void withhold(std::string_view reason) {
+  void withhold(std::string_view reason, const std::string& batch_id) {
     auto& withheld = contents_.withheld;
-    const auto place =
-        std::ranges::lower_bound(withheld, reason, {}, &exports::WithheldBatches::reason);
-    if (place != withheld.end() && place->reason == reason) {
-      ++place->batch_count;
-    } else {
-      withheld.insert(place, {.reason = std::string(reason), .batch_count = 1});
+    auto place = std::ranges::lower_bound(withheld, reason, {}, &exports::WithheldBatches::reason);
+    if (place == withheld.end() || place->reason != reason) {
+      place = withheld.insert(place,
+                              {.reason = std::string(reason), .batch_count = 0, .batch_ids = {}});
     }
+    ++place->batch_count;
+    auto& ids = place->batch_ids;
+    ids.insert(std::ranges::lower_bound(ids, batch_id), batch_id);
+    ++withheld_count_;
   }
 
   /// The keys behind every signature in the bundle, for information. Those of the vault may have
@@ -299,6 +303,7 @@ class BundleBuilder {
   TenantStore* store_;
   std::uint64_t room_;
   BundleContents contents_;
+  std::size_t withheld_count_ = 0;
   std::optional<ExportRedaction> redaction_;
   std::vector<std::string> derived_ids_;
   std::size_t next_derived_ = 0;

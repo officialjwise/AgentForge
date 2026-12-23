@@ -21,6 +21,9 @@ inline constexpr std::string_view kManifestName = "export-manifest.json";
 inline constexpr std::string_view kAcquiredDirectory = "acquired";
 /// What one custody record can name.
 inline constexpr std::size_t kMaxOriginals = 1'024;
+/// For all reasons together: with this many names the manifest stays below 1 MiB.
+inline constexpr std::size_t kMaxWithheld = 16'384;
+static_assert(kMaxWithheld <= evidence::exports::kMaxWithheldBatchIds);
 
 struct BundleFile {
   evidence::exports::ExportFile entry;
@@ -45,7 +48,8 @@ struct BundleContents {
   std::optional<evidence::exports::RedactionPolicyRef> redaction_policy;
 };
 
-/// nullopt: more than `room` bytes, or more originals than one custody record can name.
+/// nullopt: more than `room` bytes, more originals than one custody record can name, or more
+/// withheld batches than the manifest can.
 [[nodiscard]] VaultResult<std::optional<BundleContents>> build_contents(
     const ExportedRecords& records, std::uint64_t room);
 

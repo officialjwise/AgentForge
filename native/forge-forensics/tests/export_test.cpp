@@ -144,6 +144,15 @@ class ExportTest : public testing::AccessFixture {
     }
     return all;
   }
+  [[nodiscard]] static std::vector<std::string> withheld_batches(
+      const std::vector<std::uint32_t>& numbers) {
+    std::vector<std::string> ids;
+    ids.reserve(numbers.size());
+    for (const auto number : numbers) {
+      ids.push_back(SimulatedSource::batch_id(number));
+    }
+    return ids;
+  }
   /// Nothing that belongs to these batches is anywhere in the bundle.
   void expect_no_trace(const BundleReader& bundle, const std::vector<std::uint32_t>& batches,
                        std::string_view tenant = kTenantA) {
@@ -356,7 +365,7 @@ TEST_F(ExportTest, ChosenRecordsShowNothingOfTheirNeighbours) {
   const auto bundle = read(expect_exported(request(ExportMode::full, {ids[1]})));
   EXPECT_EQ(bundle.manifest().selection, evidence::exports::ExportSelection::selected_records);
   EXPECT_EQ(bundle.evidence_ids(), (std::set<std::string>{ids[1]}));
-  EXPECT_EQ(bundle.withheld("partly_outside_export"), 1U);
+  EXPECT_EQ(bundle.withheld("partly_outside_export"), withheld_batches({1}));
   EXPECT_EQ(bundle.lines("source-records.jsonl").size(), 1U);
   EXPECT_TRUE(bundle.unproven().empty()) << "its source record stands in for the batch";
   EXPECT_FALSE(bundle.has(
@@ -387,7 +396,7 @@ TEST_F(ExportTest, ABatchThatIsPartlyInTheScopeIsWithheld) {
   auto expected = as_set(ids_of(3));
   expected.insert(ids_of(1)[2]);
   EXPECT_EQ(bundle.evidence_ids(), expected);
-  EXPECT_EQ(bundle.withheld("partly_outside_export"), 1U);
+  EXPECT_EQ(bundle.withheld("partly_outside_export"), withheld_batches({1}));
   EXPECT_EQ(bundle.lines("source-records.jsonl").size(), 1U);
   EXPECT_EQ(bundle.shown_as("evidence-ledger.jsonl", "gap_detected").size(), 1U)
       << "the source of an exported record has a gap";
@@ -398,7 +407,7 @@ TEST_F(ExportTest, ADisposedOriginalIsWithheldAndItsTombstoneShown) {
   set_period(1);
   dispose(3);
   const auto bundle = read(expect_exported(request()));
-  EXPECT_EQ(bundle.withheld("original_disposed"), 1U);
+  EXPECT_EQ(bundle.withheld("original_disposed"), withheld_batches({3}));
   EXPECT_EQ(bundle.evidence_ids(), ids_of_all({1, 3, 5}));
   EXPECT_EQ(bundle.lines("source-records.jsonl").size(), 2U);
   EXPECT_TRUE(bundle.unproven().empty());
@@ -418,6 +427,7 @@ TEST_F(ExportTest, TheDispositionOfABatchThatIsPartlyOutsideIsNotShown) {
   dispose(1);
   dispose(3);
   const auto bundle = read(expect_exported(request()));
+  EXPECT_EQ(bundle.withheld("original_disposed"), withheld_batches({1, 3}));
   const auto shown = bundle.shown_as("custody-ledger.jsonl", "disposition");
   ASSERT_EQ(shown.size(), 1U);
   EXPECT_EQ(*shown.front().find("object_hashes")->if_array()->front().if_string(),
