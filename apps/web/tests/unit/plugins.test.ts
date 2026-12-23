@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addItems } from "@/components/plugins/AddMenu";
+import { BRAND_LOGOS } from "@/components/plugins/brand-marks";
 import { parseAddresses } from "@/components/plugins/actions";
 import { safeReturn } from "@/components/plugins/connect";
 import { filterListings, filtersActive, readFilters } from "@/components/plugins/explore";
@@ -50,6 +51,19 @@ describe("the preview catalogue", () => {
         l.tools.every((t) => t.access === "read"),
         l.id,
       ).toBe(true);
+  });
+
+  it("draws a logo only for a listed connector, as an SVG with nothing that could run", () => {
+    for (const [id, logo] of Object.entries(BRAND_LOGOS)) {
+      expect(catalogue.find((l) => l.id === id)?.kind, id).toBe("connector");
+      for (const uri of [logo.light, logo.dark].filter((u): u is string => u !== null)) {
+        expect(uri.startsWith("data:image/svg+xml;charset=utf-8,"), id).toBe(true);
+        const svg = decodeURIComponent(uri.split(",").slice(1).join(","));
+        expect(svg, id).not.toMatch(
+          /<script|on[a-z]+\s*=|javascript:|<foreignObject|<image|href="(?!#)/i,
+        );
+      }
+    }
   });
 
   it("marks a verified listing only with a named source", () => {
