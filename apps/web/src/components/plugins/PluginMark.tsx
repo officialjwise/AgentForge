@@ -8,7 +8,7 @@ import { BRAND_LOGOS } from "./brand-marks";
  */
 export function PluginMark({
   listing,
-  size = 32,
+  size = 28,
 }: {
   listing: Pick<PluginListing, "id" | "monogram" | "hue" | "kind">;
   size?: number;
