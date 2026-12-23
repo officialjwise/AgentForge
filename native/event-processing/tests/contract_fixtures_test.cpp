@@ -15,9 +15,9 @@
 
 #include <gtest/gtest.h>
 
-#include "agentforge/sensor/transport/protocol_v1.hpp"
+#include "agentforge/transport/protocol_v1.hpp"
 
-namespace agentforge::sensor::transport {
+namespace agentforge::transport {
 namespace {
 
 const std::filesystem::path kFixtures =
@@ -97,4 +97,4 @@ TEST(TransportFixtures, InvalidAndReaderOnlyMessagesAreRejected) {
 }
 
 }  // namespace
-}  // namespace agentforge::sensor::transport
+}  // namespace agentforge::transport

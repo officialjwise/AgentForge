@@ -1,4 +1,4 @@
-#include "agentforge/sensor/transport/protocol_v1.hpp"
+#include "agentforge/transport/protocol_v1.hpp"
 
 #include <set>
 #include <string>
@@ -9,7 +9,7 @@
 
 #include "test_support.hpp"
 
-namespace agentforge::sensor::transport {
+namespace agentforge::transport {
 namespace {
 
 using test::boot;
@@ -423,4 +423,4 @@ TEST(ProtocolV1, EncodeMessageRespectsTheFrameLimit) {
 }
 
 }  // namespace
-}  // namespace agentforge::sensor::transport
+}  // namespace agentforge::transport

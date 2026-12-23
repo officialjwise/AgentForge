@@ -36,7 +36,7 @@ target_include_directories(agentforge_sensor PUBLIC "$<BUILD_INTERFACE:${CMAKE_C
 target_compile_features(agentforge_sensor PUBLIC cxx_std_20)
 target_link_libraries(
   agentforge_sensor
-  PUBLIC Threads::Threads
+  PUBLIC agentforge::event_processing Threads::Threads
   PRIVATE nlohmann_json::nlohmann_json agentforge::warnings agentforge::sanitizers)
 target_link_libraries(agentforge_sensor PRIVATE OpenSSL::Crypto)
 

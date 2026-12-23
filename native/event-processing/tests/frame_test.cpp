@@ -1,4 +1,4 @@
-#include "agentforge/sensor/transport/frame.hpp"
+#include "agentforge/transport/frame.hpp"
 
 #include <cstdint>
 #include <string>
@@ -6,7 +6,7 @@
 
 #include <gtest/gtest.h>
 
-namespace agentforge::sensor::transport {
+namespace agentforge::transport {
 namespace {
 
 std::string header(std::uint32_t length, std::uint8_t type) {
@@ -156,4 +156,4 @@ TEST(FrameReader, EmptyInputConsumesNothing) {
 }
 
 }  // namespace
-}  // namespace agentforge::sensor::transport
+}  // namespace agentforge::transport

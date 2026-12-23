@@ -167,7 +167,8 @@ include/agentforge/sensor/   public headers (interfaces above, ids, error, resul
   wire/                      raw_event_v1.h (C layout) and parser.hpp
 src/                         implementations (nlohmann-json is a private dependency)
 mock/                        agentforge::sensor_mock: MockEventSource, FaultPlan, wire encoder (tests and benchmarks only)
-transport/                   agentforge::sensor_transport: framing, protocol v1 codec, batcher, backoff, stream tracker;
+transport/                   agentforge::sensor_transport: batcher, backoff, stream tracker, connection interfaces; framing
+                             and the protocol v1 codec are in ../event-processing, forwarded by headers here;
   testing/                   in-memory connections (MemoryNetwork) for tests
 spool/                       agentforge::sensor_spool: the encrypted durable spool (segments, commit state, quarantine)
 tls/                         agentforge::sensor_tls: TLS 1.3 connector and listener with mutual authentication;

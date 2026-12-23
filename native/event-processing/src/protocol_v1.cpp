@@ -1,4 +1,4 @@
-#include "agentforge/sensor/transport/protocol_v1.hpp"
+#include "agentforge/transport/protocol_v1.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -12,14 +12,13 @@
 #include <nlohmann/json.hpp>
 #include <openssl/rand.h>
 
-#include "json_text.hpp"
-#include "strict_reader.hpp"
+#include "agentforge/transport/detail/json_text.hpp"
+#include "agentforge/transport/detail/strict_reader.hpp"
 
-namespace agentforge::sensor::transport {
+namespace agentforge::transport {
 namespace {
 
 using namespace detail;  // NOLINT(google-build-using-namespace)
-using sensor::detail::JsonObjectWriter;
 
 [[nodiscard]] Result<void, ProtocolError> check_limits(const ServerLimits& limits) {
   if (limits.max_frame_bytes < kMinFrameLengthLimit || limits.max_frame_bytes > kMaxFrameLength ||
@@ -645,4 +644,4 @@ std::optional<AckReason> check_batch_against_session(const BatchV1& batch,
   return std::nullopt;
 }
 
-}  // namespace agentforge::sensor::transport
+}  // namespace agentforge::transport

@@ -1,9 +1,9 @@
-#include "agentforge/sensor/transport/frame.hpp"
+#include "agentforge/transport/frame.hpp"
 
 #include <algorithm>
 #include <utility>
 
-namespace agentforge::sensor::transport {
+namespace agentforge::transport {
 namespace {
 
 using FrameResult = Result<std::string, ProtocolError>;
@@ -159,4 +159,4 @@ Frame FrameReader::take() {
   return frame;
 }
 
-}  // namespace agentforge::sensor::transport
+}  // namespace agentforge::transport
