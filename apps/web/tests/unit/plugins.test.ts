@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addItems } from "@/components/plugins/AddMenu";
-import { BRAND_LOGOS } from "@/components/plugins/brand-marks";
 import { parseAddresses } from "@/components/plugins/actions";
 import { safeReturn } from "@/components/plugins/connect";
 import { filterListings, filtersActive, readFilters } from "@/components/plugins/explore";
@@ -53,24 +52,7 @@ describe("the preview catalogue", () => {
       ).toBe(true);
   });
 
-  it("draws a logo only for a listed connector, as an SVG with nothing that could run", () => {
-    for (const [id, logo] of Object.entries(BRAND_LOGOS)) {
-      expect(catalogue.find((l) => l.id === id)?.kind, id).toBe("connector");
-      for (const uri of [logo.light, logo.dark].filter((u): u is string => u !== null)) {
-        expect(uri.startsWith("data:image/svg+xml;charset=utf-8,"), id).toBe(true);
-        const svg = decodeURIComponent(uri.split(",").slice(1).join(","));
-        expect(svg, id).not.toMatch(
-          /<script|on[a-z]+\s*=|javascript:|<foreignObject|<image|href="(?!#)/i,
-        );
-      }
-    }
-  });
-
-  it("shows a provider's own logo only for GitHub and Figma; every other connector is neutral", () => {
-    expect(Object.keys(BRAND_LOGOS).sort()).toEqual(["figma", "github"]);
-    // GitHub's own white file for the dark theme; Figma publishes one full-colour icon.
-    expect(BRAND_LOGOS.github!.dark).not.toBeNull();
-    expect(BRAND_LOGOS.figma!.dark).toBeNull();
+  it("gives every connector a neutral mark: no provider colour, no provider logo", () => {
     for (const l of catalogue.filter((x) => x.kind === "connector")) expect(l.hue, l.id).toBe(0);
   });
 
