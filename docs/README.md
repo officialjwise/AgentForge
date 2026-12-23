@@ -141,6 +141,7 @@ The [index](adr/README.md) lists every record with its status. The table below s
 |---|---|---|
 | [evidence/phase-0a/README.md](evidence/phase-0a/README.md) | Phase 0A validation evidence: commands, results and screenshots | In progress |
 | [evidence/phase-3b/README.md](evidence/phase-3b/README.md) | Phase 3B: identity, organizations, authorization, cases, evidence access and email | In progress |
+| [evidence/phase-3c/README.md](evidence/phase-3c/README.md) | Phase 3C: administration for staff, approvals, audit trail, support access and the first owner | In progress |
 | [public/README.md](public/README.md) | Reviewed customer-facing content only; empty projection for now | Placeholder |
 
 ## Implementation prompts
