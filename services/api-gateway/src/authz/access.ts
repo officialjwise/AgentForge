@@ -8,6 +8,7 @@ import { canonical, sha256 } from "../common/crypto";
 import { Problem, refuse } from "../common/errors/problem";
 import { external, internal } from "../common/ids";
 import { once } from "../common/idempotency/store";
+import { ahead } from "../common/time";
 import type { Config } from "../config/config";
 import { append, appendAccount } from "../db/audit";
 import { scoped, see } from "../db/transaction";
@@ -436,15 +437,14 @@ export class Access {
       return;
     }
     const { grants, actions } = found;
-    const about = await this.organization(tx, organization!);
+    const { now, ...about } = await this.organization(tx, organization!);
     const s = new Scope(tx, call, about, action);
     s.actions = actions;
-    const now = this.now();
     s.inCases = grants.some(
-      (g) => g.scope_type === "case" && (!g.valid_until || now < g.valid_until.getTime()),
+      (g) => g.scope_type === "case" && (!g.valid_until || now < g.valid_until),
     );
     const facts: Facts = {
-      now: now / 1000,
+      now: seconds(now),
       principal: { type: principal.type, id: principal.id },
       tenant_active: active(about),
       governance: governance(about),
@@ -456,17 +456,20 @@ export class Access {
     };
     return { s, facts: { base: facts, grants } };
   }
+  // Also says what time it is, by the clock that wrote when each role begins and ends. Ask after
+  // reading the roles: then every one that was read has begun.
   private async organization(tx: PoolClient, id: string) {
-    const { rows } = await tx.query<Organization>(
+    const { rows } = await tx.query<Organization & { readonly now: Date }>(
       `SELECT o.id,o.tenant_id,o.slug,o.name,o.status,o.revision,o.created_at,o.updated_at,
  t.status AS tenant_status,w.owner_id AS personal_owner,w.provisioned_at AS personal_since,
  w.ended_at AS personal_until,
  (SELECT jsonb_object_agg(s.key,s.value) FROM (SELECT DISTINCT ON (key) key,value
   FROM control.setting_revisions WHERE organization_id=o.id ORDER BY key,revision DESC) s) AS settings,
- (SELECT jsonb_object_agg(p.key,p.value) FROM control.platform_settings p WHERE p.key=ANY($2)) AS bounds
+ (SELECT jsonb_object_agg(p.key,p.value) FROM control.platform_settings p WHERE p.key=ANY($2)) AS bounds,
+ clock_timestamp()+$3*interval '1 second' AS now
  FROM control.organizations o JOIN control.tenants t ON t.id=o.tenant_id
  LEFT JOIN control.personal_workspaces w ON w.organization_id=o.id WHERE o.id=$1`,
-      [id, boundKeys],
+      [id, boundKeys, ahead(this.now)],
     );
     return rows[0]!;
   }
@@ -502,12 +505,11 @@ export class Access {
     const part = known ? await this.part(tx, call.principal, organization.id) : undefined;
     const found = part && (await this.inquiry(tx, organization.id, s.case.id, " FOR SHARE"));
     if (!found || found.sealed) return;
-    const about = await this.organization(tx, organization.id),
-      now = this.now();
+    const { now, ...about } = await this.organization(tx, organization.id);
     // A role that was given while the request ran counts from now on, not from its beginning.
     const grants = part.grants
-      .filter((g) => g.valid_from.getTime() <= now)
-      .filter((g) => !g.valid_until || now < g.valid_until.getTime())
+      .filter((g) => g.valid_from <= now)
+      .filter((g) => !g.valid_until || now < g.valid_until)
       .filter((g) => g.scope_type === "organization" || g.scope_id === found.id)
       .map(({ role }) => ({ role, valid_from: 0, valid_until: null }));
     const { effect } = authorize(matrix, s.action, {

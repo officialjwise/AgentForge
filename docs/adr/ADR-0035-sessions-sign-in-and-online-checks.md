@@ -38,7 +38,7 @@ The owner's instruction for the customer application is binding here: no passwor
 
 5. **Limits.** A browser session ends after 30 minutes without activity and 12 hours after the person signed in. Each organization can set lower values, never higher ones. The 12 hours count from the moment the provider saw the password or passkey, so a new session on top of an old sign-in at the provider does not extend them.
 
-6. **One clock per question.** Whether somebody signed in again after a session was ended is decided from the provider's timestamps alone. Comparing them with ours would let a small clock difference revive a session or refuse a new one.
+6. **One clock per question.** Whether somebody signed in again after a session was ended is decided from the provider's timestamps alone. Comparing them with ours would let a small clock difference revive a session or refuse a new one. There is one exception. When the platform ends every session of a person, one may exist that AgentForge has not seen yet, so a moment of our own clock counts too: a sign-in from before it opens nothing. If the provider's clock is a few seconds behind ours, somebody who signs in again within those seconds is asked once more. If it is ahead, a sign-in from the last seconds before that moment can still open a session, until the relay has ended it at the provider.
 
 7. **What counts as a second factor.** `acr` is `mfa` or `phr`, or `amr` contains `otp`, `hwk`, `swk` or `mfa`. Its age counts from `auth_time`. If an action needs a fresh one, the answer is 401 `auth.step_up_required` with the challenge of RFC 9470. For staff, a sign-in is resistant to phishing only when `acr` is `phr` and `amr` contains `hwk`.
 

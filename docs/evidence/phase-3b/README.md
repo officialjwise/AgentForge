@@ -120,6 +120,15 @@ This was done on 2026-12-22 and 2026-12-23 while the branch was being finished. 
 
 gitleaks 8.30.1 reports one finding in the commits of this phase, and it is a false alarm: the checksum of a stylesheet in `infrastructure/identity/themes/upstream.json`.
 
+## Found afterwards
+
+The complete run for Phase 3C found a mistake in the code of this phase on 2026-12-23. That code had been merged and was not yet accepted.
+
+- **What happened.** A role begins at the time of the database, and the customer API judged it by its own clock. While the database's clock was ahead, even by a few milliseconds, somebody who had just created or joined an organization got 404 for it. In the run, one test of the administration met this once.
+- **What it could do.** It refused too much and let nobody in. In the other direction, a role that ends would have counted for as long as the clocks differ; no operation gives a role an end. The minute between two messages for the same invitation was judged in the same way.
+- **What changed.** The database's clock decides now, as it already did in the administration ([ADR-0042](../../adr/ADR-0042-organizations-roles-and-permission-matrix.md), decision 4).
+- **How it is tested.** `tenancy.test.ts`, "a role counts by the clock that wrote when it begins and ends", runs the API with a clock that is an hour behind and one that is an hour ahead. It fails on the former code.
+
 ## Not checked
 
 | What | State | What is missing |

@@ -1,6 +1,7 @@
 import { Pool, type PoolClient } from "pg";
 import { setTimeout as delay } from "node:timers/promises";
 import { Problem } from "../common/errors/problem";
+import { ahead } from "../common/time";
 import type { Config } from "../config/config";
 export function pool(config: Pick<Config, "db">) {
   const db = new Pool(config.db);
@@ -50,6 +51,14 @@ export async function see(tx: PoolClient, visibility: Visibility) {
     entries.map(([k]) => settings[k]),
     entries.map(([, v]) => v),
   ]);
+}
+// When this transaction began, by the database's clock. The times that decide something were written
+// by that clock, so it also says whether one has come: two machines never agree exactly.
+export async function moment(tx: PoolClient, now: () => number) {
+  const { rows } = await tx.query<{ now: Date }>("SELECT now()+$1*interval '1 second' AS now", [
+    ahead(now),
+  ]);
+  return rows[0]!.now;
 }
 export type Retry = Pick<Config, "retries" | "retryBase">;
 export function withTenantTransaction<T>(

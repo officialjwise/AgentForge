@@ -8,8 +8,9 @@ import { canonical, sha256 } from "../../common/crypto";
 import { Problem, refuse } from "../../common/errors/problem";
 import { external } from "../../common/ids";
 import { once } from "../../common/idempotency/store";
+import { ahead } from "../../common/time";
 import type { Shared, Staff } from "../../config/config";
-import { scoped } from "../../db/transaction";
+import { moment, scoped } from "../../db/transaction";
 import { append, type Fact } from "../audit";
 import { setting } from "../settings";
 import { decide, version, type Action, type Asked, type Decision, type Verb } from "./engine";
@@ -150,16 +151,9 @@ export class Desk {
     private readonly log: Logger,
     private readonly now: () => number = Date.now,
   ) {}
-  // How far a test's clock is ahead. Zero everywhere else.
-  offset() {
-    return (this.now() - Date.now()) / 1000;
-  }
   // The database's clock, which every decision reads.
-  async moment(tx: PoolClient) {
-    const { rows } = await tx.query<{ now: Date }>("SELECT now()+$1*interval '1 second' AS now", [
-      this.offset(),
-    ]);
-    return rows[0]!.now;
+  moment(tx: PoolClient) {
+    return moment(tx, this.now);
   }
   get acr(): "phr" | "mfa" {
     return this.factor === "phishing_resistant" ? "phr" : "mfa";
@@ -257,11 +251,10 @@ export class Desk {
   }
   private async enter(tx: PoolClient, call: Call) {
     const { principal } = call;
-    const offset = this.offset();
     const { rows } = await tx.query<Person & { now: Date }>(
       `SELECT id,status,email,coalesce(display_name,name) AS name,time_zone,
  now()+$2*interval '1 second' AS now FROM platform.users WHERE id=$1`,
-      [principal.id, offset],
+      [principal.id, ahead(this.now)],
     );
     const { now, ...person } = rows[0]!;
     // Between the check of the session and this moment somebody may have suspended them.

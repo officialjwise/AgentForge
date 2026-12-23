@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 import type { Context } from "../../common/correlation/context";
 import type { Vault } from "../../common/crypto";
 import { external } from "../../common/ids";
+import { moment } from "../../db/transaction";
 import {
   reference,
   type Acted,
@@ -43,7 +44,7 @@ export class StaffAccounts implements Observer {
  first_signed_in_at=coalesce(first_signed_in_at,now()) WHERE id=$1`,
       [user],
     );
-    const now = new Date(this.now());
+    const now = await moment(tx, this.now);
     // Somebody who has never been here decides about nothing. From now on they do.
     if (first) await endAlone(tx, now, ctx.request_id);
     // They may have a new passkey, or one less.
@@ -68,7 +69,7 @@ export class StaffAccounts implements Observer {
         parameters: { enrolled: "true" },
         correlation: ctx.request_id,
       },
-      new Date(this.now()),
+      await moment(tx, this.now),
     );
   }
   async lifetimes(tx: PoolClient) {
