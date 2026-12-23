@@ -127,8 +127,9 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
               </button>
             </div>
             <p className="text-sm muted" style={{ margin: 0 }}>
-              The preview opens as a new account with an empty organization. Nothing is sent
-              anywhere, and a reload starts again from the starting state.
+              The preview opens as a new account with no organization yet: it chooses a personal
+              workspace or creates an organization. Nothing is sent anywhere, and a reload starts
+              again from the starting state.
             </p>
             <div className="preview-switch">
               <span className="min-w-0">

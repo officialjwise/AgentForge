@@ -12,6 +12,8 @@ import {
   loadNewAccountSeed,
   loadPreviewSeed,
   OWN_ORG_SLUG,
+  PERSONAL_ORG_ID,
+  PERSONAL_ORG_SLUG,
   SAMPLE_ORG_SLUG,
   settingRegistry,
 } from "@/data/preview";
@@ -1015,6 +1017,7 @@ export class PreviewStore {
           region: "Sample region A",
           createdAt: now,
           isNew: true,
+          governance: "managed",
         });
         d.memberships.push({
           orgId: id,
@@ -1036,6 +1039,192 @@ export class PreviewStore {
       },
       { text: `${name} created in this preview (simulated). You are its owner.`, tone: "success" },
     );
+  }
+
+  /* Personal workspaces and old cases ------------------------------------------------------- */
+
+  /**
+   * `PUT /api/v1/me/personal-workspace`: the caller's personal workspace, created the first time and
+   * only when asked. Asking again changes nothing. An unconfirmed address is refused.
+   */
+  ensurePersonalWorkspace():
+    { ok: true; slug: string } | { ok: false; reason: "email_unverified" } {
+    const d0 = this.state.data;
+    const existing = d0.organizations.find(
+      (o) =>
+        o.governance === "personal" &&
+        d0.memberships.some((m) => m.orgId === o.id && m.userId === d0.currentUserId),
+    );
+    if (existing) return { ok: true, slug: existing.slug };
+    if (!d0.profile.emailVerified) return { ok: false, reason: "email_unverified" };
+    const now = d0.now;
+    this.mutate(
+      (d) => {
+        d.organizations.push({
+          id: PERSONAL_ORG_ID,
+          slug: PERSONAL_ORG_SLUG,
+          name: "Personal workspace",
+          planId: "free",
+          region: "Sample region A",
+          createdAt: now,
+          isNew: true,
+          governance: "personal",
+        });
+        d.memberships.push({
+          orgId: PERSONAL_ORG_ID,
+          userId: d.currentUserId,
+          role: "owner",
+          joinedAt: now,
+          lastActiveAt: now,
+        });
+        if (!d.subscriptions.some((s) => s.orgId === PERSONAL_ORG_ID))
+          d.subscriptions.push({
+            orgId: PERSONAL_ORG_ID,
+            planId: "free",
+            status: "active",
+            seatsIncluded: 1,
+            renewsAt: new Date(Date.parse(now) + 30 * 86_400_000).toISOString(),
+            pendingChange: null,
+          });
+        d.orgSettings[PERSONAL_ORG_ID] ??= {};
+        d.orgSettingsRevision[PERSONAL_ORG_ID] ??= 1;
+      },
+      {
+        text: "Personal workspace created in this preview (simulated). Only you work in it.",
+        tone: "success",
+      },
+    );
+    return { ok: true, slug: PERSONAL_ORG_SLUG };
+  }
+
+  /**
+   * `POST /orgs/{org_id}/convert`: a personal workspace becomes a managed organization for good. Its
+   * cases close, also for the person who opened them; opening one again takes a handover.
+   */
+  convertOrganization(orgId: string): boolean {
+    const d0 = this.state.data;
+    const org = d0.organizations.find((o) => o.id === orgId);
+    const owner = d0.memberships.some(
+      (m) => m.orgId === orgId && m.userId === d0.currentUserId && m.role === "owner",
+    );
+    if (!org || org.governance !== "personal" || !owner) return false;
+    this.mutate(
+      (d) => {
+        const o = d.organizations.find((x) => x.id === orgId)!;
+        o.governance = "managed";
+        o.convertedAt = d.now;
+        o.formerOwnerId = d.currentUserId;
+        for (const inv of d.investigations.filter((i) => i.orgId === orgId)) {
+          d.historicalCases.push({
+            id: `hc-${inv.id}`,
+            orgId,
+            title: inv.title,
+            createdAt: inv.openedAt,
+            handover: null,
+          });
+        }
+        d.investigations = d.investigations.filter((i) => i.orgId !== orgId);
+      },
+      {
+        text: "Turned into an organization in this preview (simulated). This cannot be undone.",
+        tone: "warning",
+      },
+    );
+    return true;
+  }
+
+  /**
+   * Asks to open a case from the personal-workspace time, with a lead and a reason. The former owner
+   * asks; once they have left, an owner asks in their place (`recovery`). A newer request replaces a
+   * pending one. Mirrors the API's refusals.
+   */
+  requestCaseHandover(
+    caseId: string,
+    leadId: string,
+    reason: string,
+    role: PreviewRole,
+  ):
+    | { ok: true; recovery: boolean }
+    | { ok: false; reason: "personal_owner_present" | "forbidden" | "invalid" } {
+    const d0 = this.state.data;
+    const hc = d0.historicalCases.find((c) => c.id === caseId);
+    const org = hc && d0.organizations.find((o) => o.id === hc.orgId);
+    if (!hc || !org || !reason.trim()) return { ok: false, reason: "invalid" };
+    const isMember = (userId: string | undefined) =>
+      !!userId && d0.memberships.some((m) => m.orgId === org.id && m.userId === userId);
+    if (!isMember(leadId)) return { ok: false, reason: "invalid" };
+    const formerPresent = isMember(org.formerOwnerId);
+    let recovery: boolean;
+    if (org.formerOwnerId === d0.currentUserId && formerPresent) recovery = false;
+    else if (role === "owner" && !formerPresent) recovery = true;
+    else if (role === "owner") return { ok: false, reason: "personal_owner_present" };
+    else return { ok: false, reason: "forbidden" };
+    this.mutate(
+      (d) => {
+        const c = d.historicalCases.find((x) => x.id === caseId)!;
+        if (c.handover?.status === "pending") c.handover.status = "replaced";
+        c.handover = {
+          id: this.nextId("ho"),
+          status: "pending",
+          recovery,
+          leadId,
+          reason: reason.trim(),
+          requestedBy: d.currentUserId,
+          requestedAt: d.now,
+          expiresAt: new Date(Date.parse(d.now) + 7 * 86_400_000).toISOString(),
+        };
+      },
+      {
+        text: "Request recorded in this preview (simulated). A security analyst who did not ask decides within 7 days.",
+        tone: "info",
+      },
+    );
+    return { ok: true, recovery };
+  }
+
+  /**
+   * Approves or rejects a pending handover. Only a security analyst who neither asked nor leads the
+   * case decides; a rejection needs a reason; an expired request cannot be decided.
+   */
+  decideCaseHandover(
+    caseId: string,
+    decision: "approve" | "reject",
+    role: PreviewRole,
+    reason = "",
+  ):
+    | { ok: true }
+    | {
+        ok: false;
+        reason:
+          "forbidden" | "separation_of_duties" | "already_decided" | "request_expired" | "invalid";
+      } {
+    const d0 = this.state.data;
+    const h = d0.historicalCases.find((c) => c.id === caseId)?.handover;
+    if (!h) return { ok: false, reason: "invalid" };
+    if (role !== "security") return { ok: false, reason: "forbidden" };
+    if (h.requestedBy === d0.currentUserId || h.leadId === d0.currentUserId)
+      return { ok: false, reason: "separation_of_duties" };
+    if (h.status !== "pending") return { ok: false, reason: "already_decided" };
+    if (Date.parse(h.expiresAt) <= Date.parse(d0.now))
+      return { ok: false, reason: "request_expired" };
+    if (decision === "reject" && !reason.trim()) return { ok: false, reason: "invalid" };
+    this.mutate(
+      (d) => {
+        const x = d.historicalCases.find((c) => c.id === caseId)!.handover!;
+        x.status = decision === "approve" ? "approved" : "rejected";
+        x.decidedBy = d.currentUserId;
+        x.decidedAt = d.now;
+        if (decision === "reject") x.decisionReason = reason.trim();
+      },
+      {
+        text:
+          decision === "approve"
+            ? "Approved in this preview (simulated). The case would open for its lead."
+            : "Rejected in this preview (simulated). The case stays closed.",
+        tone: decision === "approve" ? "success" : "info",
+      },
+    );
+    return { ok: true };
   }
 
   /** Leaving an organization you are not the only owner of. */

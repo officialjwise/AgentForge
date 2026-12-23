@@ -10,15 +10,22 @@ import {
   sampleReply,
 } from "@/components/workspace/voice";
 import { formatSeconds } from "@/components/workspace/VoiceInput";
-import { OWN_ORG_ID, loadNewAccountSeed, loadPreviewSeed } from "@/data/preview";
+import {
+  OWN_ORG_ID,
+  PERSONAL_ORG_ID,
+  PERSONAL_ORG_SLUG,
+  loadNewAccountSeed,
+  loadPreviewSeed,
+} from "@/data/preview";
 import { scope } from "@/preview/context";
 import { IDENTITY_PROVIDERS } from "@/preview/identity-providers";
 import { PreviewStore } from "@/preview/store";
 
 describe("a new account", () => {
-  it("has one organization of your own and no sample records", () => {
+  it("has no organization and no sample records until it chooses where to work", () => {
     const seed = loadNewAccountSeed();
-    expect(seed.organizations.map((o) => o.id)).toEqual([OWN_ORG_ID]);
+    expect(seed.organizations).toEqual([]);
+    expect(seed.memberships).toEqual([]);
     for (const key of [
       "projects",
       "repositories",
@@ -34,6 +41,7 @@ describe("a new account", () => {
       "activity",
       "invitations",
       "teams",
+      "historicalCases",
     ] as const) {
       expect(seed[key], key).toEqual([]);
     }
@@ -42,23 +50,127 @@ describe("a new account", () => {
     expect(JSON.stringify(seed)).not.toMatch(/Northwind|Harbor|Orbit/);
   });
 
-  it("keeps only your own plan and limits", () => {
+  it("keeps the free plan's rows ready for the personal workspace only", () => {
     const seed = loadNewAccountSeed();
-    expect(seed.subscriptions.every((s) => s.orgId === OWN_ORG_ID)).toBe(true);
-    expect(seed.entitlements.every((e) => e.orgId === OWN_ORG_ID)).toBe(true);
+    expect(seed.subscriptions.every((s) => s.orgId === PERSONAL_ORG_ID)).toBe(true);
+    expect(seed.entitlements.every((e) => e.orgId === PERSONAL_ORG_ID)).toBe(true);
     expect(seed.sessions.every((s) => s.current)).toBe(true);
   });
 
-  it("shows what you create in a new organization", () => {
+  it("creates the personal workspace only when asked, once, as its owner", () => {
     const store = new PreviewStore();
-    const project = store.createProject(OWN_ORG_ID, {
+    const first = store.ensurePersonalWorkspace();
+    expect(first).toEqual({ ok: true, slug: PERSONAL_ORG_SLUG });
+    const { data } = store.get();
+    const org = data.organizations.find((o) => o.id === PERSONAL_ORG_ID)!;
+    expect(org.governance).toBe("personal");
+    expect(data.memberships).toEqual([
+      expect.objectContaining({
+        orgId: PERSONAL_ORG_ID,
+        userId: data.currentUserId,
+        role: "owner",
+      }),
+    ]);
+    expect(data.subscriptions.filter((s) => s.orgId === PERSONAL_ORG_ID)).toHaveLength(1);
+    // Asking again changes nothing, as `PUT /me/personal-workspace` does.
+    expect(store.ensurePersonalWorkspace()).toEqual(first);
+    expect(store.get().data.organizations).toHaveLength(1);
+  });
+
+  it("refuses a personal workspace while the email address is unconfirmed", () => {
+    const store = new PreviewStore();
+    store.get().data.profile.emailVerified = false;
+    expect(store.ensurePersonalWorkspace()).toEqual({ ok: false, reason: "email_unverified" });
+    expect(store.get().data.organizations).toEqual([]);
+  });
+
+  it("shows what you create in the personal workspace", () => {
+    const store = new PreviewStore();
+    store.ensurePersonalWorkspace();
+    const project = store.createProject(PERSONAL_ORG_ID, {
       name: "First project",
       slug: "first-project",
       description: "",
       visibility: "organization",
     });
-    const scoped = scope(store.get().data, OWN_ORG_ID, "populated");
+    const scoped = scope(store.get().data, PERSONAL_ORG_ID, "populated");
     expect(scoped.projects.map((p) => p.id)).toEqual([project.id]);
+  });
+});
+
+describe("turning a personal workspace into an organization", () => {
+  it("is one way, closes its cases and records the former owner", () => {
+    const store = new PreviewStore({ sample: true });
+    const before = store.get().data;
+    const open = before.investigations.filter((i) => i.orgId === PERSONAL_ORG_ID).length;
+    expect(store.convertOrganization(PERSONAL_ORG_ID)).toBe(true);
+    const { data } = store.get();
+    const org = data.organizations.find((o) => o.id === PERSONAL_ORG_ID)!;
+    expect(org.governance).toBe("managed");
+    expect(org.formerOwnerId).toBe(data.currentUserId);
+    expect(data.investigations.filter((i) => i.orgId === PERSONAL_ORG_ID)).toEqual([]);
+    expect(data.historicalCases.filter((c) => c.orgId === PERSONAL_ORG_ID)).toHaveLength(open);
+    // Already managed: there is no way back.
+    expect(store.convertOrganization(PERSONAL_ORG_ID)).toBe(false);
+  });
+
+  it("refuses an organization that is already managed", () => {
+    const store = new PreviewStore({ sample: true });
+    expect(store.convertOrganization(OWN_ORG_ID)).toBe(false);
+  });
+});
+
+describe("old cases from the personal-workspace time", () => {
+  const seedCase = (id: string) =>
+    new PreviewStore({ sample: true }).get().data.historicalCases.find((c) => c.id === id)!;
+
+  it("lets the former owner ask, and replaces a pending request", () => {
+    const store = new PreviewStore({ sample: true });
+    const pendingBefore = seedCase("hc-301").handover!;
+    expect(pendingBefore.status).toBe("pending");
+    const r = store.requestCaseHandover("hc-301", store.get().data.currentUserId, "Audit", "owner");
+    // Ada is Northwind's former owner and still a member: her own request, not a recovery.
+    expect(r).toEqual({ ok: true, recovery: false });
+    const h = store.get().data.historicalCases.find((c) => c.id === "hc-301")!.handover!;
+    expect(h.id).not.toBe(pendingBefore.id);
+    expect(h.status).toBe("pending");
+  });
+
+  it("needs a reason and a lead who belongs to the organization", () => {
+    const store = new PreviewStore({ sample: true });
+    const me = store.get().data.currentUserId;
+    expect(store.requestCaseHandover("hc-302", me, "  ", "owner")).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+    expect(store.requestCaseHandover("hc-302", "u-nobody", "Audit", "owner")).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+  });
+
+  it("lets only a security analyst who did not ask decide, and a rejection needs a reason", () => {
+    const store = new PreviewStore({ sample: true });
+    // Ada asked for hc-301 and leads it: she cannot decide it, whatever her role.
+    expect(store.decideCaseHandover("hc-301", "approve", "security")).toEqual({
+      ok: false,
+      reason: "separation_of_duties",
+    });
+    expect(store.decideCaseHandover("hc-401", "approve", "owner")).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
+    expect(store.decideCaseHandover("hc-401", "reject", "security", "")).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+    expect(store.decideCaseHandover("hc-401", "reject", "security", "Not needed")).toEqual({
+      ok: true,
+    });
+    expect(store.decideCaseHandover("hc-401", "approve", "security")).toEqual({
+      ok: false,
+      reason: "already_decided",
+    });
   });
 });
 
@@ -68,7 +180,7 @@ describe("the sample data switch", () => {
   it("starts as a new account and adds the sample organizations when switched on", () => {
     const store = new PreviewStore();
     expect(store.get().sample).toBe(false);
-    expect(store.get().data.organizations).toHaveLength(1);
+    expect(store.get().data.organizations).toEqual([]);
     store.setSampleData(true);
     expect(store.get().sample).toBe(true);
     expect(store.get().data.organizations.length).toBe(loadPreviewSeed().organizations.length);
@@ -79,7 +191,7 @@ describe("the sample data switch", () => {
   it("returns to a new account and forgets the choice when switched off", () => {
     const store = new PreviewStore({ sample: true });
     store.setSampleData(false);
-    expect(store.get().data.organizations.map((o) => o.id)).toEqual([OWN_ORG_ID]);
+    expect(store.get().data.organizations).toEqual([]);
     expect(localStorage.getItem("af-web-preview-sample")).toBeNull();
   });
 

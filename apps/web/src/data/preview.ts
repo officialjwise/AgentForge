@@ -11,11 +11,21 @@ import type { PreviewData } from "@/preview/types";
  * imports this module, so an integrated or production build contains none of it.
  */
 
-/** The account's own organization, present in both datasets. */
+/**
+ * The preview's entry address: the account's own organization in the sample data. A new account has
+ * no organization there, and its entry address leads to the choice of where to work.
+ */
 export const OWN_ORG_ID = "org-mine";
 export const OWN_ORG_SLUG = "my-org";
 /** Where sample data starts when it is switched on. */
 export const SAMPLE_ORG_SLUG = "northwind";
+/**
+ * The account's personal workspace. It exists only after the person chooses to create it (owner
+ * decision P1, recorded in coordination records not yet published): the API creates it on
+ * `PUT /api/v1/me/personal-workspace`, never by itself. Its address has the API's `personal-` form.
+ */
+export const PERSONAL_ORG_ID = "org-personal";
+export const PERSONAL_ORG_SLUG = "personal-7k2m";
 
 /** The full sample world: several organizations with projects, tasks, reviews, findings and more. */
 export function loadPreviewSeed(): PreviewData {
@@ -23,25 +33,29 @@ export function loadPreviewSeed(): PreviewData {
 }
 
 /**
- * A brand-new account, the default: one organization of its own on the free plan, and no projects,
- * tasks, history or other people. Every screen shows its real empty state. Catalogues that are not
+ * A brand-new account, the default: no organization yet. It chooses a personal workspace or an
+ * organization of its own; nothing is created for it. The free plan's rows for the personal workspace
+ * are kept ready so that creating it gives the same result as the API. Catalogues that are not
  * records (plans, the agent roster) stay, because the product ships them.
  */
 export function loadNewAccountSeed(): PreviewData {
   const seed = structuredClone(previewSeed);
   const own = <T extends { orgId: string }>(rows: T[]): T[] =>
     rows.filter((r) => r.orgId === OWN_ORG_ID);
+  // The free plan's rows, ready for the personal workspace once the person creates it.
+  const forPersonal = <T extends { orgId: string }>(rows: T[]): T[] =>
+    own(rows).map((r) => ({ ...r, orgId: PERSONAL_ORG_ID }));
   const me = seed.users.find((u) => u.id === seed.currentUserId)!;
   const neutral = { name: "You", email: "you@example.test", title: "", timezone: "UTC" };
   return {
     ...seed,
-    organizations: seed.organizations.filter((o) => o.id === OWN_ORG_ID),
+    organizations: [],
     users: [{ ...me, ...neutral }],
-    memberships: own(seed.memberships).filter((m) => m.userId === seed.currentUserId),
+    memberships: [],
     profile: { ...seed.profile, ...neutral, displayName: "You" },
     teams: [],
     invitations: [],
-    integrations: own(seed.integrations),
+    integrations: forPersonal(seed.integrations),
     projects: [],
     repositories: [],
     tasks: [],
@@ -52,25 +66,26 @@ export function loadNewAccountSeed(): PreviewData {
     environments: [],
     findings: [],
     investigations: [],
+    historicalCases: [],
     evidence: [],
     timeline: [],
     deployments: [],
     logs: [],
     metrics: [],
-    subscriptions: own(seed.subscriptions),
-    entitlements: own(seed.entitlements),
+    subscriptions: forPersonal(seed.subscriptions),
+    entitlements: forPersonal(seed.entitlements),
     usage: [],
     invoices: [],
     paymentMethods: [],
     apiKeys: [],
     sessions: seed.sessions.filter((s) => s.current),
     activity: [],
-    orgSettings: { [OWN_ORG_ID]: seed.orgSettings[OWN_ORG_ID] ?? {} },
-    orgSettingsRevision: { [OWN_ORG_ID]: seed.orgSettingsRevision[OWN_ORG_ID] ?? 1 },
-    // ?state=stress still has its long-value project, in your own organization.
+    orgSettings: { [PERSONAL_ORG_ID]: {} },
+    orgSettingsRevision: { [PERSONAL_ORG_ID]: 1 },
+    // ?state=stress still has its long-value project, in the personal workspace once it exists.
     stressProject: {
       ...seed.stressProject,
-      orgId: OWN_ORG_ID,
+      orgId: PERSONAL_ORG_ID,
       ownerId: seed.currentUserId,
       name: seed.stressProject.name.replace(/^Northwind\s+/, "Organization-wide "),
     },

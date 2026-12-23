@@ -17,6 +17,15 @@ export interface Organization {
   createdAt: IsoTime;
   /** A brand-new organization shows first-time empty states everywhere. */
   isNew: boolean;
+  /**
+   * `personal`: one person governs it alone; nobody can be invited (the API's `governance`).
+   * `managed`: an organization with members and roles.
+   */
+  governance: "personal" | "managed";
+  /** When a personal workspace was turned into this managed organization. It cannot be undone. */
+  convertedAt?: IsoTime;
+  /** Who governed it alone before the conversion. */
+  formerOwnerId?: string;
 }
 
 export interface User {
@@ -556,6 +565,42 @@ export interface Profile {
   email: string;
   timezone: string;
   title: string;
+  /** Whether the identity provider has confirmed the address. A personal workspace needs it. */
+  emailVerified: boolean;
+}
+
+/**
+ * A request to open a case from the time of a personal workspace, after it became a managed
+ * organization (the API's `CaseHandover`). The former owner asks; once they are gone, an owner asks
+ * in their place (`recovery`). A security analyst who neither asked nor leads decides within seven
+ * days. A newer request replaces an older one (`replaced`).
+ */
+export interface CaseHandover {
+  id: string;
+  status: "pending" | "approved" | "rejected" | "replaced" | "expired";
+  recovery: boolean;
+  leadId: string;
+  reason: string;
+  requestedBy: string;
+  requestedAt: IsoTime;
+  expiresAt: IsoTime;
+  decidedBy?: string;
+  decidedAt?: IsoTime;
+  /** Required when a request is rejected. */
+  decisionReason?: string;
+}
+
+/**
+ * A case opened while the organization was a personal workspace (the API's `HistoricalCase`). It is
+ * closed since the conversion and opens again only through an approved handover.
+ */
+export interface HistoricalCase {
+  id: string;
+  orgId: string;
+  title: string;
+  createdAt: IsoTime;
+  /** The current request, if any. */
+  handover: CaseHandover | null;
 }
 
 /** The whole synthetic world. Plain JSON: it is passed from the server to the preview store. */
@@ -579,6 +624,7 @@ export interface PreviewData {
   environments: Environment[];
   findings: Finding[];
   investigations: Investigation[];
+  historicalCases: HistoricalCase[];
   evidence: Evidence[];
   timeline: TimelineEvent[];
   deployments: Deployment[];

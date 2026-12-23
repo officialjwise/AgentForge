@@ -6,6 +6,7 @@ import {
   NEW_ACCOUNT,
   ORG,
   OWN_ORG,
+  PERSONAL,
   SETTINGS_DETAILS,
   SETTINGS_ENTRIES,
   WORK_ENTRIES,
@@ -145,10 +146,18 @@ test("older settings URLs open the dialog and keep the other parameters", async 
 test.describe("a new account", () => {
   test.use({ storageState: NEW_ACCOUNT });
 
-  test("the root opens your own, empty organization", async ({ page, baseURL }) => {
+  test("the root asks where to work and creates nothing until you choose", async ({
+    page,
+    baseURL,
+  }) => {
     const watch = watchPage(page, baseURL!);
     await page.goto("/");
-    await expect(page).toHaveURL(new RegExp(`/${OWN_ORG}$`));
+    await expect(page).toHaveURL(/\/auth\/select-organization$/);
+    await expect(mainHeading(page)).toHaveText("Choose where to work");
+    await expect(page.getByRole("list", { name: "Your organizations" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^Create an organization/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Create your personal workspace/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/${PERSONAL}$`));
     await expect(mainHeading(page)).toHaveText("Start with a project");
     await expect(page.getByRole("link", { name: "New project" })).toBeVisible();
     // No sample record anywhere: the inbox is empty and the sample organizations are absent.
@@ -159,14 +168,18 @@ test.describe("a new account", () => {
     expect(watch.problems).toEqual([]);
   });
 
-  test("every list starts empty and says so", async ({ page }) => {
-    for (const [path, text] of [
-      ["projects", /no projects/i],
-      ["tasks", /no tasks/i],
-      ["findings", /no findings|nothing/i],
+  test("every list in the new personal workspace starts empty and says so", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /^Create your personal workspace/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/${PERSONAL}$`));
+    // The preview keeps nothing across a reload, so the lists are reached by their links.
+    for (const [label, path, text] of [
+      ["Projects", "projects", /no projects/i],
+      ["Task History", "tasks", /no tasks/i],
+      ["Findings", "findings", /no findings|nothing/i],
     ] as const) {
-      await page.goto(`/${OWN_ORG}/${path}`);
-      await expect(mainHeading(page), path).toBeVisible();
+      await navTo(page, label);
+      await expect(page).toHaveURL(new RegExp(`/${PERSONAL}/${path}$`));
       await expect(page.locator("#main"), path).toContainText(text);
     }
   });

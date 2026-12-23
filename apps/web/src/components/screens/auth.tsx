@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -890,7 +891,9 @@ function SignInFirst({ ret }: { ret: string | null }) {
 function SelectOrganization() {
   const { data, session } = usePreviewState();
   const store = useStore();
+  const router = useRouter();
   const { ret } = useReturn();
+  const [refused, setRefused] = useState(false);
   if (!session.signedIn) return <SignInFirst ret={ret} />;
   const mine = data.memberships.flatMap((m) => {
     if (m.userId !== data.currentUserId) return [];
@@ -900,11 +903,28 @@ function SelectOrganization() {
   const invites = data.invitations.filter(
     (i) => i.email === data.profile.email && i.status === "pending",
   );
+  const none = mine.length === 0;
+  const hasPersonal = mine.some(({ org }) => org.governance === "personal");
+  const verified = data.profile.emailVerified;
+
+  // An explicit choice only: the personal workspace is created when this button is pressed, never
+  // on the person's behalf (owner decision P1, recorded in coordination records not yet published).
+  function openPersonal() {
+    const r = store.ensurePersonalWorkspace();
+    if (!r.ok) {
+      setRefused(true);
+      return;
+    }
+    store.setLastOrg(r.slug);
+    router.push(destinationFor(r.slug, ret));
+  }
 
   return (
     <>
-      <Heading title="Choose an organization">
-        Each organization keeps its own projects, members and billing. You can switch at any time.
+      <Heading title={none ? "Choose where to work" : "Choose an organization"}>
+        {none
+          ? "Start with a personal workspace of your own, or create an organization for a team. Nothing is created until you choose."
+          : "Each organization keeps its own projects, members and billing. You can switch at any time."}
       </Heading>
       {mine.length ? (
         <ul className="org-rows" aria-label="Your organizations">
@@ -915,13 +935,17 @@ function SelectOrganization() {
                 className="org-row"
                 onClick={() => store.setLastOrg(org.slug)}
               >
-                <span className="org-avatar" aria-hidden="true">
-                  {org.name.slice(0, 1)}
+                <span
+                  className="org-avatar"
+                  data-kind={org.governance === "personal" ? "personal" : undefined}
+                  aria-hidden="true"
+                >
+                  {org.governance === "personal" ? <UserRound size={16} /> : org.name.slice(0, 1)}
                 </span>
                 <span className="org-row-text">
                   <span className="org-row-name">{org.name}</span>
                   <span className="org-row-meta">
-                    {ROLE_LABELS[m.role]} ·{" "}
+                    {org.governance === "personal" ? "Personal · only you" : ROLE_LABELS[m.role]} ·{" "}
                     {data.plans.find((p) => p.id === org.planId)?.name ?? "Unknown"} plan
                   </span>
                 </span>
@@ -930,11 +954,7 @@ function SelectOrganization() {
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="auth-note">
-          You’re not a member of any organization yet. Create one, or accept an invitation below.
-        </p>
-      )}
+      ) : null}
       {invites.length ? (
         <section className="org-section" aria-labelledby="org-invites">
           <h2 id="org-invites" className="org-section-title">
@@ -963,15 +983,57 @@ function SelectOrganization() {
           </ul>
         </section>
       ) : null}
-      <div className="auth-actions">
-        <Link
-          className="af-btn"
-          data-variant={mine.length ? "secondary" : "primary"}
-          href={withReturn("/auth/create-organization", ret)}
-        >
-          Create an organization
-        </Link>
-      </div>
+      <section className="org-section" aria-labelledby="org-start">
+        <h2 id="org-start" className="org-section-title">
+          {none ? "Start" : "Start something new"}
+        </h2>
+        <ul className="org-rows">
+          {!hasPersonal ? (
+            <li>
+              <button
+                type="button"
+                className="org-row"
+                onClick={openPersonal}
+                disabled={!verified}
+                aria-describedby="org-personal-meta"
+              >
+                <span className="org-avatar" data-kind="personal" aria-hidden="true">
+                  <UserRound size={16} />
+                </span>
+                <span className="org-row-text">
+                  <span className="org-row-name">Create your personal workspace</span>
+                  <span id="org-personal-meta" className="org-row-meta">
+                    {verified
+                      ? "Only you work there; nobody can be invited. You can turn it into an organization later, for good."
+                      : "Confirm your email address first. The link is in the message we sent you."}
+                  </span>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" className="org-row-chevron" />
+              </button>
+            </li>
+          ) : null}
+          <li>
+            <Link href={withReturn("/auth/create-organization", ret)} className="org-row">
+              <span className="org-avatar" data-kind="organization" aria-hidden="true">
+                <Building2 size={16} />
+              </span>
+              <span className="org-row-text">
+                <span className="org-row-name">Create an organization</span>
+                <span className="org-row-meta">
+                  For a team: invite people, give them roles, share projects.
+                </span>
+              </span>
+              <ChevronRight size={16} aria-hidden="true" className="org-row-chevron" />
+            </Link>
+          </li>
+        </ul>
+        {refused ? (
+          <Alert tone="warning" title="Confirm your email address first">
+            A personal workspace needs a confirmed address. Open the link in the message we sent
+            you, then try again.
+          </Alert>
+        ) : null}
+      </section>
     </>
   );
 }

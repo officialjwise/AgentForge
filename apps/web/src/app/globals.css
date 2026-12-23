@@ -4654,6 +4654,26 @@ html:not([data-theme="light"]) .provider-mark .mark-on-light {
   font-weight: var(--af-weight-semibold);
   font-size: 0.875rem;
 }
+button.org-row {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+button.org-row:disabled {
+  cursor: not-allowed;
+  background: var(--af-color-surface-1);
+}
+button.org-row:disabled .org-row-name,
+button.org-row:disabled .org-avatar {
+  color: var(--af-color-text-muted);
+}
+.org-avatar[data-kind="personal"],
+.org-avatar[data-kind="organization"] {
+  background: var(--af-color-surface-2);
+  color: var(--af-color-text);
+}
 .org-avatar[data-invite] {
   background: var(--af-color-surface-2);
   color: var(--af-color-text-muted);

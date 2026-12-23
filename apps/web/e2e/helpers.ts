@@ -3,8 +3,10 @@ import { AUTH_STEPS } from "../src/preview/auth-steps";
 import { ENTRIES, GROUPS, orgHref, type EntryDef } from "../src/preview/routes";
 
 export const ORG = "northwind";
-/** Your own organization: the only one in a new account, and empty there. */
+/** Your own organization in the sample data: empty, and the preview's entry address. */
 export const OWN_ORG = "my-org";
+/** The personal workspace's address once a new account creates it (`personal-<id>` in the API). */
+export const PERSONAL = "personal-7k2m";
 
 /**
  * Storage for a test about the new account: the projects in playwright.config.ts start with the
@@ -145,7 +147,11 @@ export async function openSettings(page: Page) {
 
 /** Opens a primary entry directly, or another page through More. */
 export async function navTo(page: Page, label: string) {
-  const nav = sidebar(page);
+  // On a narrow screen the sidebar sits in the navigation drawer, opened from the top bar.
+  const menu = page.getByRole("button", { name: "Open navigation menu" });
+  const narrow = await menu.isVisible();
+  if (narrow) await menu.click();
+  const nav = narrow ? page.getByRole("dialog", { name: "Navigation" }) : sidebar(page);
   // Entry labels are title case ("New Task"); the sidebar writes them in sentence case ("New task").
   const direct = nav.getByRole("link", {
     name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),

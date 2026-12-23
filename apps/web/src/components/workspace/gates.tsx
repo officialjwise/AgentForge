@@ -15,8 +15,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 import { EmptyState } from "@agentforge/ui/react";
 import { OWN_ORG_SLUG } from "@/data/preview";
 import { useOrgContext } from "@/preview/context";
@@ -225,8 +225,21 @@ export function SignedInGate({ children }: { children: ReactNode }) {
 /** Organization access: unknown slug, or an organization you are not a member of. No data from it is shown. */
 export function OrgGate({ children }: { children: ReactNode }) {
   const ctx = useOrgContext();
-  const { data, sample, hydrated } = usePreviewState();
+  const { data, sample, hydrated, session } = usePreviewState();
   const store = useStore();
+  const router = useRouter();
+  // An account with no organization at all chooses where to work first: nothing is created for it
+  // (owner decision P1, recorded in coordination records not yet published). Only the preview's
+  // entry address moves on; any other address still says plainly that there is nothing there.
+  const noOrganization =
+    hydrated &&
+    session.signedIn &&
+    !ctx.org &&
+    ctx.slug === OWN_ORG_SLUG &&
+    !data.memberships.some((m) => m.userId === data.currentUserId);
+  useEffect(() => {
+    if (noOrganization) router.replace("/auth/select-organization");
+  }, [noOrganization, router]);
   const pending = ctx.org
     ? data.invitations.find(
         (i) => i.orgId === ctx.org!.id && i.email === data.profile.email && i.status === "pending",
@@ -234,7 +247,7 @@ export function OrgGate({ children }: { children: ReactNode }) {
     : undefined;
   return (
     <SignedInGate>
-      {!ctx.org && !hydrated ? (
+      {(!ctx.org && !hydrated) || noOrganization ? (
         // The device's sample-data choice is not applied yet: wait rather than say "not found".
         <div className="gate-wait" aria-busy="true" />
       ) : !ctx.org ? (
