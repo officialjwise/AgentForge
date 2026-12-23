@@ -1,0 +1,50 @@
+{
+  "vector_version": "1",
+  "description": "A service principal reconciles a case.",
+  "signing_key_label": "control-plane-a",
+  "canonical_query": "{}",
+  "canonical_request": "{\"access_id\":\"acc_01j0000000e008000000000001\",\"access_request_version\":\"1\",\"alg\":\"ed25519\",\"attempt\":1,\"audience\":\"vault-dev-golden\",\"case_id\":\"case_01j0000000e008000000000001\",\"correlation_id\":\"req_01j0000000e008000000000001\",\"decision\":{\"approval_id\":null,\"decision_id\":\"pdc_01j0000000e008000000000001\",\"policy_version\":\"policy-7\"},\"expires_at_utc\":\"2026-03-01T12:00:10Z\",\"idempotency_key\":\"access-golden-1\",\"issued_at_utc\":\"2026-03-01T12:00:00Z\",\"key_id\":\"kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23\",\"nonce\":\"FxcXFxcXFxcXFxcXFxcXFw\",\"operation\":\"case_scope.get\",\"principal\":{\"auth_time_utc\":null,\"client_id\":\"case-reconciler\",\"id\":\"svc_01j0000000e008000000000001\",\"mfa\":null,\"session_ref\":null,\"type\":\"service\"},\"purpose\":\"scope_reconciliation\",\"query\":{},\"query_hash\":\"sha256:01a091c6d56e3d875e79df04527e18a29e5fe0888c31a215a47c43e9ab716d73\",\"reason\":null,\"scope_digest\":\"sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c\",\"scope_version\":\"1\",\"service_id\":\"svc_01j0000000e008000000000001\",\"tenant_id\":\"tnt_01j0000000e008000000000001\"}",
+  "document": {
+    "request": {
+      "access_request_version": "1",
+      "audience": "vault-dev-golden",
+      "service_id": "svc_01j0000000e008000000000001",
+      "operation": "case_scope.get",
+      "tenant_id": "tnt_01j0000000e008000000000001",
+      "case_id": "case_01j0000000e008000000000001",
+      "scope_version": "1",
+      "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+      "principal": {
+        "type": "service",
+        "id": "svc_01j0000000e008000000000001",
+        "session_ref": null,
+        "client_id": "case-reconciler",
+        "auth_time_utc": null,
+        "mfa": null
+      },
+      "decision": {
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "policy_version": "policy-7",
+        "approval_id": null
+      },
+      "purpose": "scope_reconciliation",
+      "reason": null,
+      "correlation_id": "req_01j0000000e008000000000001",
+      "access_id": "acc_01j0000000e008000000000001",
+      "idempotency_key": "access-golden-1",
+      "attempt": 1,
+      "query": {},
+      "query_hash": "sha256:01a091c6d56e3d875e79df04527e18a29e5fe0888c31a215a47c43e9ab716d73",
+      "issued_at_utc": "2026-03-01T12:00:00Z",
+      "expires_at_utc": "2026-03-01T12:00:10Z",
+      "nonce": "FxcXFxcXFxcXFxcXFxcXFw",
+      "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+      "alg": "ed25519"
+    },
+    "signature": {
+      "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+      "alg": "ed25519",
+      "value": "IAfXcPiMswfR7ZOVSoQyhqLMo_moD_x2pLgpNi0rtnD3oqqHGPZEUZfH7LofSvNzGMvWCx49588HQHELUKRBCQ"
+    }
+  }
+}

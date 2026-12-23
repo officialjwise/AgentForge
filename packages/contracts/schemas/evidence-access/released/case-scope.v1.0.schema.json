@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence-access:case-scope:v1",
+  "title": "AgentForge case scope v1 (draft)",
+  "description": "One version of the evidence scope of a case, as the control plane registers it with the vault. scope_digest = H(agentforge/evidence/v1/case-scope, canonical(this document)) under profile agentforge-jcs-1 (ADR-0024). It carries no title, description, member or person. Readers also enforce what a schema cannot: decimal strings at most 18446744073709551615; real calendar dates; ingest_from_utc before ingest_until_utc; source_ids sorted; ranges sorted, not overlapping and each with first at or before last.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence-access/released/. The registration rules are in evidence-access/evidence-access-v1.md.",
+  "type": "object",
+  "required": [
+    "case_scope_version",
+    "tenant_id",
+    "case_id",
+    "scope_version",
+    "status",
+    "purpose",
+    "scope"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "case_scope_version": {
+      "const": "1"
+    },
+    "tenant_id": {
+      "description": "The tenant that owns the case. Immutable for a case.",
+      "type": "string",
+      "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "case_id": {
+      "description": "Issued by the control plane. Immutable.",
+      "type": "string",
+      "pattern": "^case_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "scope_version": {
+      "description": "Number of this version of the case's scope, from 1. Append-only on both sides.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$"
+    },
+    "status": {
+      "description": "open or closed: the case's status as the control plane last stated it. The vault serves reads for both; whether a closed case stays readable is the control plane's policy. revoked: the last version of a case; every later read is refused.",
+      "type": "string",
+      "enum": ["open", "closed", "revoked"]
+    },
+    "purpose": {
+      "description": "The purpose the case's evidence may be read for, snake_case. Open set; never free text.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "scope": {
+      "description": "The evidence the case covers: records of the case's tenant whose source_id is listed, whose ingest_time_utc is within the bounds and, when ranges are given, whose evidence_id is in one of them. Every condition must hold.",
+      "type": "object",
+      "required": ["source_ids", "ingest_from_utc", "ingest_until_utc", "evidence_ranges"],
+      "additionalProperties": false,
+      "properties": {
+        "source_ids": {
+          "description": "Evidence sources in scope. Sorted by byte value, without duplicates, so that one scope has one digest.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          }
+        },
+        "ingest_from_utc": {
+          "description": "Inclusive lower bound of the ingestion time, or null for none.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "ingest_until_utc": {
+          "description": "Exclusive upper bound of the ingestion time, or null for none. Later than ingest_from_utc when both are set.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "evidence_ranges": {
+          "description": "Further restriction to these inclusive ranges of evidence IDs, or null for no further restriction. Sorted, not overlapping. Never an empty array: that would be a scope that contains nothing.",
+          "type": ["array", "null"],
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "required": ["first_evidence_id", "last_evidence_id"],
+            "additionalProperties": false,
+            "properties": {
+              "first_evidence_id": {
+                "type": "string",
+                "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+              },
+              "last_evidence_id": {
+                "type": "string",
+                "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

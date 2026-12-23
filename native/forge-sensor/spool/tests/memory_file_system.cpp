@@ -68,7 +68,7 @@ class MemoryFileSystem::File final : public WritableFile {
   }
 
  private:
-  Result<void> usable() const {
+  [[nodiscard]] Result<void> usable() const {
     if (closed_ || generation_ != owner_.generation_) {
       return Result<void>::failure(io_error("file is closed or lost in a crash", path_));
     }

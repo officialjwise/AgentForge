@@ -1,0 +1,133 @@
+{
+  "description": "Written by hand: documents the registry log stores.",
+  "documents": {
+    "enrollment-record": [
+      {
+        "enrollment_record_version": "1",
+        "submitter_type": "collector",
+        "submitter_id": "collector-golden-1",
+        "enrollment_version": "1",
+        "tenant_id": "tnt_01j0000000e008000000000001",
+        "status": "active",
+        "certificate_spki_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+        "signing_key_ids": ["kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578"],
+        "source_ids": ["sensor-golden-1", "sensor-golden-2"],
+        "enrolled_at_utc": "2026-03-01T12:01:00Z"
+      },
+      {
+        "enrollment_record_version": "1",
+        "submitter_type": "service",
+        "submitter_id": "svc_01j0000000e008000000000001",
+        "enrollment_version": "1",
+        "tenant_id": null,
+        "status": "active",
+        "certificate_spki_sha256": null,
+        "signing_key_ids": ["kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23"],
+        "source_ids": [],
+        "enrolled_at_utc": "2026-03-01T12:01:00Z"
+      }
+    ],
+    "retention-policy": [
+      {
+        "retention_policy_version": "1",
+        "scope": "vault",
+        "evidence": null,
+        "disposition": {
+          "approval_required": true,
+          "data_class": "synthetic_development"
+        },
+        "quota": {
+          "vault_bytes": "2147483648",
+          "tenant_bytes": null,
+          "quarantine_bytes": null,
+          "rejection_log_bytes": "1048576"
+        },
+        "capacity": {
+          "warning_fraction": "0.70",
+          "critical_fraction": "0.90"
+        }
+      },
+      {
+        "retention_policy_version": "1",
+        "scope": "tnt_01j0000000e008000000000001",
+        "evidence": {
+          "mode": "keep",
+          "retain_for_seconds": null,
+          "basis": "ingest_time"
+        },
+        "disposition": null,
+        "quota": {
+          "vault_bytes": null,
+          "tenant_bytes": null,
+          "quarantine_bytes": "67108864",
+          "rejection_log_bytes": "1048576"
+        },
+        "capacity": {
+          "warning_fraction": null,
+          "critical_fraction": null
+        }
+      },
+      {
+        "retention_policy_version": "1",
+        "scope": "tnt_01j0000000e008000000000001",
+        "evidence": {
+          "mode": "retain_for",
+          "retain_for_seconds": "60",
+          "basis": "ingest_time"
+        },
+        "disposition": null,
+        "quota": {
+          "vault_bytes": null,
+          "tenant_bytes": "1048576000",
+          "quarantine_bytes": "67108864",
+          "rejection_log_bytes": "1048576"
+        },
+        "capacity": {
+          "warning_fraction": "0.50",
+          "critical_fraction": "0.75"
+        }
+      }
+    ],
+    "service-key-record": [
+      {
+        "service_key_record_version": "1",
+        "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+        "alg": "ed25519",
+        "public_key": "XoH_Fb-_jAwxkV_vjwxNzcDqILrxwN3t1mmQvBiCMRw",
+        "purpose": "access_request_signing",
+        "service_id": "svc_01j0000000e008000000000001",
+        "valid_from_utc": "2026-01-01T00:00:00Z",
+        "valid_until_utc": null,
+        "revocation": null,
+        "test_only": true
+      },
+      {
+        "service_key_record_version": "1",
+        "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+        "alg": "ed25519",
+        "public_key": "XoH_Fb-_jAwxkV_vjwxNzcDqILrxwN3t1mmQvBiCMRw",
+        "purpose": "access_request_signing",
+        "service_id": "svc_01j0000000e008000000000001",
+        "valid_from_utc": "2026-01-01T00:00:00Z",
+        "valid_until_utc": "2026-06-01T00:00:00Z",
+        "revocation": null,
+        "test_only": true
+      },
+      {
+        "service_key_record_version": "1",
+        "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+        "alg": "ed25519",
+        "public_key": "XoH_Fb-_jAwxkV_vjwxNzcDqILrxwN3t1mmQvBiCMRw",
+        "purpose": "access_request_signing",
+        "service_id": "svc_01j0000000e008000000000001",
+        "valid_from_utc": "2026-01-01T00:00:00Z",
+        "valid_until_utc": null,
+        "revocation": {
+          "revoked_at_utc": "2026-03-01T12:16:00Z",
+          "reason": "synthetic_revocation"
+        },
+        "test_only": true
+      }
+    ]
+  }
+}

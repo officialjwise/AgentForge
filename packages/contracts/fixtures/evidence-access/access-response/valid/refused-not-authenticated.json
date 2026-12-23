@@ -1,0 +1,17 @@
+{
+  "vector_version": "1",
+  "description": "The request did not authenticate: nothing from it is echoed.",
+  "response": {
+    "access_response_version": "1",
+    "access_id": null,
+    "attempt": null,
+    "operation": null,
+    "status": "refused",
+    "custody_id": null,
+    "error": {
+      "code": "caller_not_authenticated",
+      "registered_scope_version": null
+    },
+    "result": null
+  }
+}

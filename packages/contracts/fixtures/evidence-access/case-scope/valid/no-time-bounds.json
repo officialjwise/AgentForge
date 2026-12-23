@@ -1,0 +1,22 @@
+{
+  "vector_version": "1",
+  "description": "Both time bounds are null.",
+  "case_scope": {
+    "case_scope_version": "1",
+    "tenant_id": "tnt_01j0000000e008000000000001",
+    "case_id": "case_01j0000000e008000000000001",
+    "scope_version": "2",
+    "status": "open",
+    "purpose": "incident_investigation",
+    "scope": {
+      "source_ids": [
+        "sensor-golden-1"
+      ],
+      "ingest_from_utc": null,
+      "ingest_until_utc": null,
+      "evidence_ranges": null
+    }
+  },
+  "canonical": "{\"case_id\":\"case_01j0000000e008000000000001\",\"case_scope_version\":\"1\",\"purpose\":\"incident_investigation\",\"scope\":{\"evidence_ranges\":null,\"ingest_from_utc\":null,\"ingest_until_utc\":null,\"source_ids\":[\"sensor-golden-1\"]},\"scope_version\":\"2\",\"status\":\"open\",\"tenant_id\":\"tnt_01j0000000e008000000000001\"}",
+  "scope_digest": "sha256:2ce49db4c422bd27a4af18079f0b9c8b6ab5d3abf549aacdeb3d18e11386acc8"
+}

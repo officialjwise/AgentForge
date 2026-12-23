@@ -1,0 +1,55 @@
+{
+  "vector_version": "1",
+  "description": "A retry of evidence-get: same access and idempotency key, the next attempt, a new decision and a new nonce.",
+  "signing_key_label": "control-plane-a",
+  "canonical_query": "{\"evidence_id\":\"evd_01j0000000e008000000000009\"}",
+  "canonical_request": "{\"access_id\":\"acc_01j0000000e008000000000001\",\"access_request_version\":\"1\",\"alg\":\"ed25519\",\"attempt\":2,\"audience\":\"vault-dev-golden\",\"case_id\":\"case_01j0000000e008000000000001\",\"correlation_id\":\"req_01j0000000e008000000000001\",\"decision\":{\"approval_id\":null,\"decision_id\":\"pdc_01j0000000e008000000000002\",\"policy_version\":\"policy-7\"},\"expires_at_utc\":\"2026-03-01T12:00:10Z\",\"idempotency_key\":\"access-golden-1\",\"issued_at_utc\":\"2026-03-01T12:00:00Z\",\"key_id\":\"kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23\",\"nonce\":\"GBgYGBgYGBgYGBgYGBgYGA\",\"operation\":\"evidence.get\",\"principal\":{\"auth_time_utc\":\"2026-03-01T11:30:00Z\",\"client_id\":\"forge-web\",\"id\":\"usr_01j0000000e008000000000001\",\"mfa\":{\"fresh\":true,\"method_class\":\"phishing_resistant\"},\"session_ref\":\"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo\",\"type\":\"user\"},\"purpose\":\"incident_investigation\",\"query\":{\"evidence_id\":\"evd_01j0000000e008000000000009\"},\"query_hash\":\"sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679\",\"reason\":null,\"scope_digest\":\"sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c\",\"scope_version\":\"1\",\"service_id\":\"svc_01j0000000e008000000000001\",\"tenant_id\":\"tnt_01j0000000e008000000000001\"}",
+  "document": {
+    "request": {
+      "access_request_version": "1",
+      "audience": "vault-dev-golden",
+      "service_id": "svc_01j0000000e008000000000001",
+      "operation": "evidence.get",
+      "tenant_id": "tnt_01j0000000e008000000000001",
+      "case_id": "case_01j0000000e008000000000001",
+      "scope_version": "1",
+      "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+      "principal": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        }
+      },
+      "decision": {
+        "decision_id": "pdc_01j0000000e008000000000002",
+        "policy_version": "policy-7",
+        "approval_id": null
+      },
+      "purpose": "incident_investigation",
+      "reason": null,
+      "correlation_id": "req_01j0000000e008000000000001",
+      "access_id": "acc_01j0000000e008000000000001",
+      "idempotency_key": "access-golden-1",
+      "attempt": 2,
+      "query": {
+        "evidence_id": "evd_01j0000000e008000000000009"
+      },
+      "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679",
+      "issued_at_utc": "2026-03-01T12:00:00Z",
+      "expires_at_utc": "2026-03-01T12:00:10Z",
+      "nonce": "GBgYGBgYGBgYGBgYGBgYGA",
+      "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+      "alg": "ed25519"
+    },
+    "signature": {
+      "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+      "alg": "ed25519",
+      "value": "M29PwrtrLt9uHJrVjm1HRpai6tnz6QrPeMPhQpLXMkqDdidn07DKvWq_cFj4xer1LyWtX3FNw5lEMpL8xIdOBQ"
+    }
+  }
+}

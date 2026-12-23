@@ -1,0 +1,553 @@
+# ADR-0040: Development evidence vault: format, append-only ledgers, retention and the read contract
+
+| Field | Value |
+|---|---|
+| Status | **Accepted for the development implementation** by the product owner on 2026-12-23, under the conditions listed below (DEC-1D-183). Acceptance for production is separate and has not been given. **No vault is implemented.** What exists: the contracts and pure rules of the access interface (section 12), the contracts and hash chain of the four logs (section 3), and the export manifest and ledger excerpts as contracts and pure rules (section 10A). There is no storage, ingestion or custody process. The Phase 3B session agreed to the design of section 12 |
+| Date | 2026-12-22; adopted for development on 2026-12-23 |
+| Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Claude Code session that works on Phases 2A and 2B |
+| Finalize in | Adopted for development before any vault code. Production retention durations, legal-hold ownership, production key management and the production vault are decided in Phase 9B |
+| Related | [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md); [ADR-0024](ADR-0024-evidence-canonicalization-hashing-and-merkle.md); [ADR-0025](ADR-0025-evidence-signatures-keys-and-verification-policy.md); [ADR-0026](ADR-0026-evidence-envelope-chains-and-checkpoints.md); [ADR-0023](ADR-0023-sensor-transport-protocol-and-spool.md); [prompt 02b](../../prompts/02b-ingestion-vault-custody.md); [prompt 03b](../../prompts/03b-identity-authorization-evidence-api.md) |
+| Owner decisions used | DEC-1D-158 (5), DEC-1D-162 (4) to (8), DEC-1D-163 (2) and (3), DEC-1D-164 (2) and DEC-1D-165 (3), all of 2026-12-22, and DEC-1D-183 of 2026-12-23. These six decisions and the register entries DC-EVD-006 and DC-EVD-007 are recorded in coordination records not yet published; this applies to every place in this document that cites one of them. DEC-1D-35, DC-EVD-002, DC-EVD-004 and OD-08 are published in this repository |
+
+## Context
+
+Phase 2B builds the first component that stores evidence: a development ingestion service and a file-based vault. Prompt 02b specifies what it does. It leaves to this ADR the storage format, the rules that make the store append-only and recoverable, and the retention design.
+
+Three owner decisions of 2026-12-22 shape it:
+
+- **OD-08.** The final production retention duration is deferred to Phase 9B. Before persistent evidence storage is implemented, the development retention policy, the configurable keys, the data lifecycle, the deletion behaviour, the preservation obligations and the interaction with integrity and key retirement are defined. The development design may keep evidence with no built-in expiration, subject to storage capacity safeguards. Eligibility may be calculated automatically. Irreversible disposal requires an explicit, authorized and custody-recorded action. The design includes configurable retention policies, storage quotas, capacity warnings, preservation holds and retention metadata.
+- **Derived evidence.** Disposing of a signed original while derived envelopes with related metadata remain is a registered gap (DC-EVD-007). Disposal of the original is never described as complete erasure. The design defines the distinction; the broader disposition decision is made before production.
+- **The 3B interface.** For the initial 2B scope the read-only library and command-line direction stays. The typed read contract that Phase 3B expects is defined, with its ownership, authorization boundaries, error semantics and integration tests. 3B's custody-append requirement is not removed; any functionality that requires custody recording stays unavailable until the path exists and is verified.
+
+Nothing here sets a production value, and no vault is implemented.
+
+## Conditions of the adoption
+
+The owner adopted this design for development on 2026-12-23 (DEC-1D-183) under these conditions. Each one is a requirement on the implementation and is tested before the slice that carries it is called done.
+
+| Condition | Where it is met |
+|---|---|
+| Evidence history and custody history are append-only | Sections 3 and 6 |
+| Storage is durable before a success acknowledgement, and an incomplete durable write is never acknowledged | Section 5 |
+| The full disk flush applies wherever it is available, and its cost in durability and performance is measured | Section 5 |
+| Recovery is safe and deterministic, and never rolls back or loses a batch that has a durable success acknowledgement | Section 6 |
+| Processing is idempotent, with explicit handling of duplicates and conflicts | Sections 6 and 7 |
+| Tenants are isolated, and access to evidence is scoped | Sections 2, 3, 4 and 12 |
+| Quotas are managed, with capacity warnings | Section 9.3 |
+| No evidence is deleted irreversibly by an automatism; holds are explicit and disposition is controlled; keeping is the default | Sections 9 and 10 |
+| Rejections and custody are recorded verifiably, and no required record is lost silently | Sections 3, 3A and 12.4 |
+| Rejections are summarized during a flood in a controlled way; counts, time ranges, rejection classes and the limits of what a summary proves stay visible | Section 3A |
+| A source's statement about lost records counts only when it is authenticated and signed. It never shows that the missing records were recovered, and it never turns an incomplete verdict into a complete one | Section 7 |
+| Every crash boundary, storage failure, partial write, repeated submission and restart is tested; where the environment prevents a test, the record says so | Section 6 |
+
+## Decision
+
+### 1. What the development vault is, and is not
+
+A directory tree on one host, written by one operating system account, for synthetic and development data. It makes alteration **detectable** against an independent copy of a checkpoint. It cannot **prevent** alteration: anyone with the same account, or an administrator, can change files, keys and anchors together. Its anchors are local files and are not independent. Its actor is unauthenticated. There is no write-once storage. These sentences go verbatim into the component's README and the threat model. Production guarantees come from Phase 9B.
+
+### 2. Layout and format version
+
+The layout of prompt 02b section 8 is adopted: a vault root outside the repository with `VAULT_FORMAT`, `config/vault.json`, a registry log, and per tenant an evidence ledger, a custody ledger, a rejection log, acquired objects, derived objects, a quarantine and a recovery area; a keystore directory and an anchor directory on separate paths.
+
+- `VAULT_FORMAT` holds `agentforge-dev-vault/1`. A binary refuses a vault whose major version is newer than its own. An older major needs an explicit, tested migration that only appends.
+- The marker and `config/vault.json` carry `data_class: synthetic_development`. Disposition (section 10) is refused in a vault without that mark.
+- Objects are addressed by the tagged SHA-256 of their bytes, in two directory levels.
+- A second recovery area at the vault root takes what recovery moves from the two logs that belong to no tenant (section 6, addition 9).
+
+### 3. Chained logs
+
+One primitive serves the evidence ledger, the custody ledger and the registry log.
+
+- A segment is a file of JSON Lines. Each line is one canonical JSON object: `entry_version`, `ledger_id`, `position`, `prev_entry_hash`, `body_hash`, `entry_hash`, `body`. Canonical JSON holds no raw newline, so the framing is unambiguous.
+- Two-level hashing: `body_hash` is the tagged hash of the canonical body; `entry_hash` is the tagged hash of `prev_entry_hash || body_hash`, 32 raw bytes each. A reader can verify the chain with a body elided, which is what a scoped export needs.
+- **An elided body must not be guessable.** Many bodies hold few unknown values, so a reader of an export could otherwise try candidates against the `body_hash` that stays. Every evidence ledger body therefore carries a `salt` of 128 random bits, as a source record does, and a custody body its random `custody_id`. The writer refuses a body without it. Added on 2026-12-22 with section 10A. The rejection log and the registry log have no such value, because no export contains them.
+- Each log has its own pair of domain tags, additions to the append-only registry of `native/evidence-integrity`, each with a golden vector. The names were chosen for slice S2a on 2026-12-22:
+
+  | Log | Body tag | Entry tag | Identity (`ledger_id`) |
+  |---|---|---|---|
+  | Evidence ledger | `ledger-entry-body` | `ledger-entry` | `evidence:<vault_id>:<tenant_id>` |
+  | Custody ledger | `custody-record` | `custody-entry` | `custody:<vault_id>:<tenant_id>` |
+  | Rejection log | `rejection-record` | `rejection-entry` | `rejections:<vault_id>:<tenant_id>`, or `:unattributed` |
+  | Registry log | `registry-event` | `registry-entry` | `registry:<vault_id>` |
+
+  A `vault_id` holds at most 64 characters of `[A-Za-z0-9._-]`. A colon is not allowed in it, because two logs could otherwise share one identity.
+- **The start of a log.** The first entry's `prev_entry_hash` is `H(log-genesis, ledger_id)`, never null. Every later hash therefore depends on the log's identity, and entries cannot be moved to the log of another tenant, vault or kind, even with their positions and predecessors rewritten.
+- **Signed entries.** Each entry of the custody ledger and the registry log also carries a signature over the 32 raw bytes of `entry_hash`, under `sig/custody-record` or the new `sig/registry-event`. The entry hash covers the body and all history before it. Both use the vault's `custody_signing` key: the released key record has four purposes and none for a registry, and the separate signature domains keep one from being accepted as the other. A purpose of its own is a question for the production vault.
+- **Entry types are open registries**, as the event types and the access operations are. A reader that meets a type it does not know still checks the chain, and reports the entry as not understood.
+- A full segment is sealed: its file is flushed, made read-only, and the next segment's first entry names the last hash of the sealed one.
+- **Reading an entry does not prove it was flushed.** An entry written by a process that died before its sync can be read by the next one and still be lost with the power. A writer therefore syncs a log once after it opened it or found new entries in it, before it acknowledges anything that rests on what it read.
+- The rejection log uses the same primitive (approved by the owner, DEC-1D-163 (3) and DEC-1D-164 (2)). Its guarantees and bounds are section 3A.
+- A linear chain is enough at development scale. A Merkle log is the recorded option for later growth.
+- **What a chain does not show.** Removing entries from the end leaves a valid, shorter log. Rewriting the end and every hash after the change does too, where the entries are not signed. Only a checkpoint kept elsewhere shows either (section 8). The golden vectors contain both cases with the result "nothing found".
+
+### 3A. The rejection log
+
+**Integrity.** Each tenant's rejection log, and the vault-level log for submissions that could not be attributed to a tenant, is a chained log with its own tags. Removing or altering a record in the middle breaks the chain. Removing records from the end is detectable because every `checkpoint_written` entry of the evidence ledger records the current head (position and entry hash) of the tenant's rejection log and custody ledger, and the registry log does the same for the vault-level log. Rejection records are not individually signed; the signed checkpoint covers them through those heads. A checkpoint covers the entries before its own `checkpoint_written` entry, so the heads recorded there are covered by the **next** checkpoint. Until then the newest rejection and custody records are protected by their own chain only (and the custody records by their signatures).
+
+**Recovery.** The tail rule of section 6 applies: a damaged last line is moved to the recovery area with its hash, and a recovery record says so. A rejection is never the reason ingestion stops: if the rejection log itself cannot be written, the submission is still refused, a counter increases and health reports it.
+
+**Privacy.** A rejection record holds the time, the collector and tenant if authenticated, the typed reason, the SHA-256 and size of the received bytes, the session identifier and a bounded detail (printable ASCII, at most 256 bytes, never payload content). A copy of the rejected bytes is kept only where the bytes are themselves evidence of contradiction or alteration:
+
+| Reason group | Quarantine copy |
+|---|---|
+| `equivocation`, `batch_conflict`, `signature_invalid`, `merkle_mismatch`, `content_hash_mismatch`, `chain_break_in_batch` | Yes, within the quarantine quota |
+| Every other reason, and every unattributed rejection | No. Hash and size only |
+
+The set is a typed setting (`rejection.quarantine_reasons`) whose value can be narrowed and cannot name a reason outside the first row. This is narrower than prompt 02b requirement 6, which keeps a copy for every rejection; the owner decided to avoid retaining unnecessary rejected payloads. Copies are removed only by an explicit, custody-logged command.
+
+**Bounded resources.**
+
+- The rejection log has its own quota (`quota.rejection_log_bytes`, per tenant and for the vault-level log), separate from the evidence quota. Rejections never consume evidence storage, and evidence never consumes the space that records rejections.
+- Per submitter and per reason, rejections above a configured rate are no longer written one by one. They are counted into one summary record per interval with the count per reason and the first and last time. The development defaults of slice S5 are 10 individual records per submitter, reason and interval of 60 seconds. Every rejection is therefore recorded, individually or as a counted member of a summary; none is dropped silently. A session that keeps being rejected is ended.
+- The warning thresholds of section 9.3 apply to the rejection and quarantine quotas. Crossing one changes health and appends an annotation. The default quotas are 16 MiB for a rejection log and 64 MiB for a tenant's quarantine. At the quota, summaries continue in a reserved margin of one sixteenth of it, health reports `rejection_log_full`, and legitimate ingestion for the tenant continues unaffected.
+
+FR-FOR-004 asks that every rejection is recorded. Summary records under a flood are a reading of that requirement; the owner accepted controlled summarization on the condition that counts, time ranges, rejection classes and the limits of a summary stay visible. A summary proves how many submissions were refused, why and between which times. It does not show their bytes or their individual hashes, and each summary record says so. The acceptance fixtures of the requirement are unaffected.
+
+### 4. Writers
+
+- One writer per tenant at any time. Inside `forge-ingestd` that is the tenant's writer thread. The command-line tool also appends (custody records for access, cases, holds, exports, dispositions), possibly while the daemon runs.
+- **Decision:** an operating system advisory lock on a lock file in the tenant directory, held for one append group and released by the kernel if the holder dies. The lock file records the holder's tool name, process ID and start time for diagnosis only; that content is never trusted. An append that cannot take the lock within a bounded wait fails with a typed error and writes nothing.
+- Routing every write through the daemon was considered and not chosen: the tool must work with the daemon stopped.
+- Supported on local file systems of macOS and Linux. A vault on a network file system is unsupported and refused where it can be detected.
+
+### 5. Durable before acknowledgement
+
+The order of prompt 02b requirement 10 is the rule, with no other path to a durable acknowledgement:
+
+1. Write the acquired object to a temporary name, sync the file, rename it, sync the directory.
+2. Store the derived object (below) in the same way. Append `batch_accepted`, the envelope reference entries and any annotations, then `batch_commit`, in one write to one segment; sync the ledger.
+3. Append the custody `acquisition` record; sync the custody ledger.
+4. Send the acknowledgement `accepted` with `durable: true`.
+
+"Sync" means the strongest flush the platform offers for a file. On macOS that is the full-flush control (`F_FULLFSYNC`) and not plain `fsync`, which there does not force the drive's cache. It is required and is the default (`full`, below).
+
+- **Measurement.** Per-batch latency (p50, p95, p99) and throughput with plain sync and with full flush, same batches, three repetitions, on the development Mac's internal APFS volume, with the method recorded. Repeated with the real ledger code in S5 and reported in full in S12.
+- **First measurement, 2026-12-22, ahead of S5.** One batch is an object of 64 KiB, a ledger append of 4 KiB and a custody append of 1 KiB with the four syncs of the order above; synthetic bytes, one thread, 500 batches, three repetitions. MacBook Pro M2, macOS 26.5.1, internal APFS volume. The Mac was not idle (load about 5.5, memory pressure at the warning level). It measures the file operations only: no hashing, signature check, network or real ledger code.
+
+  | Sync | p50 (ms) | p95 (ms) | p99 (ms) | Slowest (ms) | Batches per second |
+  |---|---|---|---|---|---|
+  | `fsync` | 0.26 to 0.34 | 0.52 to 1.28 | 0.79 to 2.82 | 4.2 | 2,058 to 3,317 |
+  | `F_BARRIERFSYNC` | 1.21 to 1.42 | 2.16 to 4.65 | 4.27 to 9.83 | 18.1 | 536 to 726 |
+  | `F_FULLFSYNC` | 12.1 to 13.0 | 15.0 to 17.2 | 17.0 to 25.3 | 70.8 | 75 to 81 |
+
+  The ranges are over the three repetitions. It is a development figure and no capacity commitment (DEC-1D-35).
+- **Recovery implications.** The crash-point tests kill the process. They show the ordering against process death. They do not show durability against power loss or a kernel panic; that rests on the platform's documented flush and is stated as **not demonstrated** in every record.
+- **Platform assumptions.** Local APFS on macOS; local ext4 or XFS on Linux, with file and directory sync. Unsupported: network file systems, user-space file systems, removable media and devices that ignore flush requests. A memory-backed temporary directory in CI can show ordering and nothing about durability, and results from it are labelled so.
+- **No silent weakening.** At start the vault probes the required operation on its own volume. If it is unavailable the ingestion service refuses to start with a typed error. An explicit development setting (`durability.sync_mode`, values `full` and `process_crash_only`) allows the weaker mode for test file systems; it is recorded in the configuration, in every `batch_accepted` entry, in health and in every benchmark, so no acknowledgement was ever made under a mode the record does not name.
+- The grouping of syncs is not changed before the measurement, and no change may weaken the order above.
+
+`highest_contiguous_sequence` reports durable coverage only, because the collector trims its spool on it. It is the coverage of the exact transport stream, stream nonce included. A HELLO with a second nonce for a source and epoch the vault already holds is answered with null, never with the earlier run's value: the collector would otherwise delete batches the vault never received.
+
+A received batch whose range is already held but whose bytes differ is stored durably before it is acknowledged, unless it is rejected as a conflict (section 7).
+
+**The derived object of a batch.** The envelopes of a batch are stored together, as one object, and not one file per envelope: a flush per envelope would cost more than everything else in the order above. It holds JSON Lines. The line at `leaf_index` holds the envelope and the salt of its source record. The last line holds the signed manifest of the batch, or null for an unsigned one, and the version of the transformation that built the envelopes. `batch_commit` names the object's hash and size, and each `envelope_ref` the hash of its envelope. With the salt, a source record and its hash can be computed again from the envelope alone, so the chain and the Merkle root of a batch stay verifiable after the original has been disposed of (section 10).
+
+**What the envelope states and what it leaves open.** The transformation has a version, and these rules belong to version 1:
+
+- `payload_classification` is `c3`, the class SRS section 12 gives to evidence objects.
+- `provenance_confidence` is `observed` for a record of a batch whose signature was verified, and `unknown` for a record of an unsigned one.
+- Fields the source did not state are null or `unknown`, among them the state of its clock.
+- `derived_from`, `transformation` and `checkpoint_ref` are null. The released envelope 1.0 keeps the first two for records derived from other records, named by their evidence identifiers, and the third for a checkpoint that already covers the record, which none does at ingestion. Prompt 02b, written before that schema, asks for them on original records. The vault records the same facts elsewhere: `batch_accepted` names the acquired object, `batch_commit` the version of the transformation, and the ledger position shows which checkpoint covers the record.
+- Evidence identifiers increase within a tenant's ledger, also across aborted batches, so their order is the order of acceptance even when the clock was set back.
+
+### 6. Recovery
+
+On start, before any session is accepted, for each tenant:
+
+- A trailing partial line, or a final line that fails parsing or its hash check, is moved to the recovery area with its bytes and their hash preserved. The segment is truncated to the last valid line. A `recovery` entry records what was moved. A last line without its newline is partial, whatever it holds. This truncation and the append of new lines are the only writes to an existing log file that the code contains; a test proves it by recording open modes.
+- Entries of a batch without a `batch_commit` stay in the ledger, get a `batch_aborted` entry and are excluded from evidence views. A resend is accepted as new.
+- An acquired object that no ledger entry references is listed as an orphan in a `recovery` entry. It is removed only by an explicit, custody-logged command.
+- A chain that does not verify blocks ingestion and reads for that tenant and is reported. Nothing is appended to a broken chain.
+
+Recovery never deletes silently and never rewrites history.
+
+**Corrections of 2026-12-22, from a check of these rules against the durability requirement.** Prompt 02b and the rules above leave seven cases open. The crash tests of slice S11 cover each of them.
+
+1. **Damage is not a crash.** A crash can only harm what was not yet synced. The last line is moved only if no later durable record rests on it: a custody record, a checkpoint in the ledger or in the anchor directory, or an entry of another log that names its position. Otherwise the tenant is blocked and reported. Without this rule, one damaged byte in the last `batch_commit` would turn an acknowledged batch into an aborted one, after the collector had deleted its copy.
+2. **A truncated log.** If the newest anchored checkpoint covers a position the log does not have, entries are missing, and the tenant is blocked.
+3. **A committed batch without its custody record.** A crash between steps 2 and 3 of section 5 leaves one. A resend is answered as a duplicate, so nothing would ever write the record. Recovery writes the `acquisition` record with the basis `recovery` before any session is accepted.
+4. **Signed logs.** A last line with correct hashes and an invalid signature blocks the tenant. No crash produces it.
+5. **A crash during recovery.** The order is: store the moved bytes, truncate, append the `recovery` entry, with a sync after each. A file in the recovery area that no entry names gets its entry at the next start.
+6. **An object that is already there.** After an abort, a resend finds its acquired object under the same address. The bytes are compared and synced again before step 2, because the earlier run may have stopped before its sync. Temporary files left behind count as orphans.
+7. **A failed append or sync while running.** The tenant stops accepting. Its logs go through recovery before anything is appended. A failed sync is never repeated and then trusted: the system may have dropped the data and reported the next sync as good.
+
+**Additions of 2026-12-23, made while the vault was written.**
+
+8. **Two damaged ends.** One crash harms only the log that was being written. If the evidence ledger and the custody ledger of a tenant both end in a damaged line, a crash does not explain it, and the tenant is blocked and reported. The rejection log is left out of this rule, because its trouble never stops ingestion.
+9. **Logs with no evidence ledger beside them.** These are the registry log and the rejection log of submissions without a tenant. Their moved bytes go to a recovery area at the vault root, and a signed `recovery` event of the registry log takes the place of the ledger's `recovery` entry. A damaged end of the registry log is moved only if no tenant's custody ledger names the position it would have had.
+10. **Temporary files** are counted and reported at the start. Only an explicit command, recorded in custody, removes them.
+11. **References between the logs are checked at every start.** A custody record that names a commit or a registry event the other log does not have, or a conflict that names a missing rejection, means that entries were removed. The tenant is blocked. The same holds when a committed batch has lost its stored original or its envelopes without a recorded disposition.
+12. **What a start cannot see.** After a failed flush, the system may still serve the unwritten bytes from memory. If only the program is started again, recovery reads them and takes them for durable. After a failed flush the machine is therefore restarted before the vault is opened again. The error names the failed flush.
+
+### 7. Stream state and annotations
+
+Per tenant, source and stream epoch the vault holds the contiguous sequence, the last record hash, the set of held intervals and the last heartbeat. Gaps, late fills, epoch links, duplicates, conflicts, equivocation and missing heartbeats are ledger annotations as prompt 02b requirements 7 to 9 and ADR-0026 define them. Stored entries never change. This contiguous sequence describes the evidence stream and is never sent to a collector; the acknowledged coverage of section 5 is kept per transport stream.
+
+A conflict exists when one sequence has two different records. A batch that restates a held range without such a contradiction, because one side declares a loss where the other has a record, is an annotated restatement in the ledger. Under transport 1.0 a range that is held completely is answered `duplicate`. A conforming collector can produce such a batch after failed local writes and a restart.
+
+Rules for what arrives, as slice S5 fixed them in the contract:
+
+- `batch_accepted` states two ranges: the sequences of its records and the range the submission accounts for. They are equal for a signed batch.
+- **A gap counts as explained only by signed loss statements that cover all of it.** `loss_declared` records whether the statement was signed. A statement in an unsigned batch is kept and explains nothing. A declared gap is still a gap, and only records that arrive fill it.
+- An unsigned batch that holds loss statements and no record is stored, acknowledged and entered as `batch_without_records`. Nothing becomes evidence.
+- Every arrival that is stored gets a custody `acquisition` record, also a restated range and a batch without records.
+- Unsigned batches carry no chain between their records. The vault states the missing predecessor as null and never computes one for them.
+- An epoch that follows another one without a verifiable link gets `epoch_link_missing` with a typed reason. Two reasons concern statements of the source: `earlier_epoch_held` (it calls this its first epoch and the vault holds an earlier one) and `not_stated` (the batches say nothing about an earlier epoch, which only unsigned ones do).
+
+A typed stream-end statement is carried from the first version and says `not_reported` until the wire formats exist (DC-EVD-002).
+
+### 8. Checkpoints and anchors
+
+Every configured number of entries or interval of activity (prompt defaults: 1,000 entries, 60 seconds) the vault signs a checkpoint with its checkpoint key, passes it to the `AnchorSink` of ADR-0026 and appends `checkpoint_written` with the receipt. A receipt from the local file sink is never called independent.
+
+Additions of 2026-12-23:
+
+- **Order.** The evidence ledger, the custody ledger and the rejection log are flushed first. Then the vault signs the head, anchors it, and appends `checkpoint_written`. A checkpoint therefore never covers an entry that a power failure could still remove.
+- **A position is anchored once.** The anchor directory holds one checkpoint and one receipt per position and tenant. If the anchor cannot be written, nothing is recorded, ingestion goes on, and the same checkpoint is offered again later.
+- **What the anchor is used for at a start.** A log that ends before the position of its newest anchored checkpoint, or has another hash there, is refused. The heads of the custody ledger and the rejection log in the last `checkpoint_written` entry are used in the same way.
+- **An anchored checkpoint that the ledger does not record** is what a crash between the two steps leaves. Recovery adds the entry.
+
+### 9. Retention and lifecycle
+
+#### 9.1 Policy
+
+- The development default for every tenant is **keep**: nothing expires.
+- No duration exists in code, in a schema default or in a fixture as a production value. A duration exists only where a configuration names one. Tests name their own short durations on synthetic data with a fake clock.
+- Retention applies to acquired objects, the signed originals. Records that prove what happened to evidence are kept for the life of the vault and have no retention key: both ledgers, the registry, the rejection log, checkpoints, anchor receipts, public key records, tombstones and recovery entries.
+
+#### 9.2 Settings and policy changes
+
+Per tenant, validated by `retention-policy.v1`. Each key has a stable name, a type, a scope and validation rules; an invalid document is refused as a whole and the previous policy stays in force.
+
+| Key | Type and validation | Scope | Development default |
+|---|---|---|---|
+| `evidence.mode` | Enum: `keep`, `retain_for` | Tenant | `keep` |
+| `evidence.retain_for` | Duration; required with `retain_for`, forbidden with `keep` | Tenant | Absent. There is no default |
+| `evidence.basis` | Enum: `ingest_time` | Tenant | `ingest_time`; never a time the source claims |
+| `disposition.approval_required` | Constant `true` | Vault | `true`; cannot be set to false |
+| `disposition.data_class` | Enum: `synthetic_development` | Vault | The only class this vault disposes of |
+| `quota.vault_bytes` | Integer bytes, above zero | Vault | 2 GiB (prompt) |
+| `quota.tenant_bytes` | Integer bytes, above zero, at most the vault quota; or absent | Tenant | Absent |
+| `quota.quarantine_bytes` | Integer bytes, above zero | Tenant | 64 MiB (prompt) |
+| `quota.rejection_log_bytes` | Integer bytes, above zero | Tenant, and the vault-level log | To be set from measurement in S5 |
+| `capacity.warning_fraction` | Decimal with two places, above 0 and below `capacity.critical_fraction` | Vault, with an optional tenant override | `0.70` |
+| `capacity.critical_fraction` | Decimal with two places, above `capacity.warning_fraction` and below 1 | Vault, with an optional tenant override | `0.90` |
+
+The two fractions are approved as configurable development defaults (DEC-1D-164 (2)). Their order is strict: a document in which the warning fraction is not below the critical one is invalid.
+
+**Policy changes are signed registry events** (approved, DEC-1D-164 (2)). A `policy_changed` event records: the policy kind, the tenant or vault scope, the new policy version (a number that only increases), the hash of the canonical policy document and of its predecessor, the effective time on the vault clock (never earlier than the event), the authorized actor, a change reference (the approval or decision it rests on) and a reason. The policy document itself is stored as an object addressed by that hash and is kept for the life of the vault.
+
+**Historical context.** Every `batch_accepted` entry names the policy version in force. Every custody record whose outcome depended on a policy (a disposition, a refusal, a hold, a computed eligibility that was acted on) names the policy version and hash it was evaluated under. A policy is never edited or removed, so an earlier decision can always be re-evaluated against the policy that governed it. Whether a shortened retention applies to evidence ingested under a longer one is a production question for Phase 9B; in development the current policy applies and the tombstone records both versions.
+
+#### 9.3 Capacity safeguards
+
+For each quota (vault, tenant, quarantine, rejection log):
+
+| Usage | Behaviour |
+|---|---|
+| Reaches the warning fraction | Health `degraded`, reason `capacity_warning`, with used and remaining bytes; one annotation per crossing. Nothing is refused or removed |
+| Reaches the critical fraction | Health `degraded`, reason `capacity_critical`; one annotation. Nothing is refused or removed |
+| Reaches the quota | New batches for the affected tenant (for all tenants at the vault quota) are rejected with `vault_full` and no durable acknowledgement, so the sensor's spool keeps them. A full quarantine still logs the rejection and counts it |
+
+**Storage pressure never deletes evidence**, automatically or silently, by any path. Space is regained only by the explicit dispositions of section 10.
+
+#### 9.4 Retention metadata
+
+- The `batch_accepted` entry records the retention policy version in force at ingestion and the basis time.
+- The current state of a batch is **computed** from the ledger, the current policy and the holds, and is exposed by the read contract: `retained`, `held` (with hold identifiers), `eligible` (with the time it became eligible) or `original_disposed` (with the tombstone position). Envelopes are immutable and carry none of it.
+- Computing `eligible` is the only automatic step. It removes nothing and writes nothing irreversible.
+
+#### 9.5 Preservation holds
+
+- A hold is placed on a case and covers all evidence associated with it; placing needs a reason, releasing needs a reason and an approval reference. Both are custody records.
+- A hold blocks disposition and stops retention expiry for what it covers. Evidence under several holds stays held until the last is released.
+- Who owns a hold in production and who may approve a release is deferred to Phase 9B with the durations.
+
+#### 9.6 Lifecycle
+
+```mermaid
+flowchart LR
+  R["received"] -->|"fails a check"| X["rejected: logged, bounded quarantine copy"]
+  R -->|"verified, written, synced"| C["committed"]
+  C --> S["sealed, checkpointed, anchored"]
+  S --> H["held"]
+  H -->|"released: reason and approval reference"| S
+  S -->|"retention passed, no hold (computed)"| E["eligible"]
+  E -->|"explicit, authorized, custody-recorded command"| D["original disposed: tombstone"]
+```
+
+### 10. Disposition of the original is not erasure
+
+Two words are kept apart in code, schemas, tool output and documents.
+
+- **Disposition of the original** is what 2B implements: the acquired object file of a batch is removed by an explicit command that carries an approval reference, an actor and a reason.
+- **Erasure** would mean that the information is gone. 2B does not implement it and never claims it.
+
+Rules:
+
+1. The command is refused for evidence under hold, within its retention period, in a vault not marked `synthetic_development`, or without an approval reference. Each refusal is recorded.
+2. It appends a `disposition_tombstone` ledger entry and a custody `disposition` record. The tombstone names the removed object's hash and states what **remains**: the count of derived envelopes with the related redacted metadata, the ledger entries and hashes, the custody records, and the identifiers of exports already produced that include the batch. It carries `erasure: false`.
+3. Tool output and documents say "original disposed". They do not say erased, deleted evidence or destroyed.
+4. After disposition the batch's signature cannot be checked again from source bytes. A reader is told that the batch verified at ingestion and that its original was disposed of; the range is not presented as verified now, and it is distinguishable from a gap and from tampering. The verification reason code for it is added by Phase 2C to the append-only registry; no existing code is reused.
+5. Removing a file on a development file system is not secure deletion.
+6. Quarantine copies, recovered bytes and orphans are removed only by explicit, custody-logged commands, never by a timer.
+
+Whether and how derived records, exports outside the vault and backups are disposed of is the broader decision, registered as DC-EVD-007 and scheduled before the Phase 9B production vault. The reconciliation of automatic disposal (NFR-PRV-001, retained as written) with these rules is DC-EVD-006.
+
+### 10A. Export bundles
+
+Added on 2026-12-22. Slice S10 builds the writer; the reader is Phase 2C's verifier. The contracts and the rules that need no files exist: `export-manifest.v1`, `elided-entry.v1`, `export-proof.v1`, the registry `export-contents.json` and the library `agentforge::evidence_export`.
+
+**Layout.** A directory with `export-manifest.json` and the files it lists, each at the one path of its role in the registry. Collections are JSON Lines files instead of the directories that prompt 02b sketches, so a large export has few files. Only acquired objects are single files, `acquired/<hash>`. A role that a reader does not know must not use a path of a known role, or a reader that knows fewer roles would skip the known file. Development bounds: 4,096 files and a manifest of at most 1 MiB. A larger export is refused, not split.
+
+**What the manifest states.** The export, vault, tenant and case; the registered scope with its version and digest; purpose, reason, actor and approval; the mode; whether it covers the whole case or only selected records; the redaction policy with its hash; how many records and batches; the batches whose original is withheld, by reason; the two excerpts; every file with its size and hash. The signature is by a key with the purpose `export_signing`, under a domain of its own.
+
+**Excerpts.** The evidence ledger and the custody ledger, each without a hole, from the checkpoint before the earliest included entry to the latest checkpoint after the last one. Entries outside the case, or outside the selection, are elided to position, predecessor and body hash. A custody entry loses its signature with its body. The reader walks from the stated start to the stated end, counts the elided entries, and compares the end with a checkpoint.
+
+An entry inside the case is elided too when it holds a hash of content that the bundle leaves out and no random value protects that hash (2026-12-23). Otherwise a reader could try values, for example every IPv4 address, until the hash fits. In a redacted bundle this concerns every `envelope_ref`, because `envelope_hash` covers the original envelope. For an unsigned batch it also concerns the entries and custody records that name the hash of its bytes, unless the bytes are in the bundle. The bytes of a signed batch and every derived object hold the salts of their records, and `content_hash` is salted, so those hashes stay. What a reader of a redacted bundle loses is the ledger entry of the single record. The signed batch manifest, the inclusion proof and the entries of the batch remain.
+
+**Two modes.**
+
+| | `full` | `redacted` |
+|---|---|---|
+| Envelopes | As stored | Derived by the redaction policy (`export_redaction`), with the original `content_hash` |
+| Source material | The original bytes of each batch that lies wholly inside the case. For a batch that is only partly inside, the source records of the case, one by one | None |
+| Signed batch manifests and inclusion proofs | Yes | Yes |
+
+"Inside the case" means inside the selection when the export covers selected records only. A batch only partly inside is **withheld**, because its bytes would show records of other cases. Prompt 02b does not say this; it is stricter than its text. The signature over the batch can still be checked through the signed manifest, and each record through its proof. An original that was disposed of is withheld too, and its tombstone is in the excerpt.
+
+**Redaction.** The policies are in `export-redaction.json`. The one there now, `development-default` version 1, removes what names a person, a machine, a workload or a place, such as addresses, ports, process and container names, and it replaces file paths and free text by `<redacted>`. Whatever a policy does not name is left out, so a member that a later contract adds never leaves the vault by accident. The IDs of the source and the collector stay, because the proofs and the batch manifests name them; a collector should therefore get an ID that says nothing about its machine. Numbers that an event contract requires stay, for example process and user IDs. Every derived envelope gets an `evidence_id` of its own and names the original one in `derived_from`.
+
+**Custody.** `release_attempted` is durable before the bundle leaves its staging directory, then `completed` or `failed` follows. The record names the manifest's hash. After a crash between the two, recovery writes `outcome_indeterminate`: the bundle may have been taken. Redacted envelopes also get a `derivative_creation` record. An export adds no evidence and changes none.
+
+**What a bundle does not show.**
+
+- An elided entry is outside the case or the selection because the vault says so. A vault that hides an entry of the case this way cannot be told from an honest one by the bundle alone. The signed count and the custody record keep the statement attributable.
+- It discloses that other entries exist and how many, and the sequence range and record count of each batch it includes.
+- The manifest's time is the vault's clock.
+- Trusted keys come from the reader's own trust file. The key records in the bundle are for information.
+
+### 11. Integrity and key retirement
+
+- A disposition never rewrites or removes a log line.
+- Public key records of collectors and the vault's own public keys are kept as long as anything they signed is kept; in this vault that is its whole life, because the registry is never disposed of. Retirement and revocation change what is accepted from then on and never remove a record.
+- The retirement grace of policy v1 (a development constant, DC-EVD-004) governs the acceptance of new submissions. It is not a retention period, and neither is derived from the other.
+- Retiring or destroying one of the vault's private keys is key management. Everything it signed stays verifiable with the public record.
+- Three kinds of key stay apart on disk and in code: TLS client certificates, collector batch-signing keys, and the vault's keys for checkpoints, custody and exports. The keystore is a separate owner-only directory whose permissions are checked at start.
+
+### 12. The read contract for Phase 3B and the custody of access
+
+Reconciled with the Phase 3B session and the coordinating session on 2026-12-22, and with the owner's conditions for the joint custody-access slice (DEC-1D-163 (2), DEC-1D-164 (2)) and the owner's approval of the design direction and the case ownership split (DEC-1D-165). The field ownership and the scope-version rules of sections 12.1 and 12.5 were reconciled with the Phase 3B session's proposal the same day.
+
+#### 12.1 Ownership
+
+| Matter | Owner |
+|---|---|
+| The read contract: versioned request and response schemas, a closed error-code registry, fixtures | Phase 2B, delivered in slice S2 |
+| Case management, membership and authorization; authentication of the person | Phase 3B |
+| The registered case scope that custody records depend on; custody records; holds | Phase 2B (the vault) |
+| The consumer, `ForensicStoreClient`, with a fixture client and a live client | Phase 3B |
+
+**One authoritative source for each field** (the owner's condition). The other side holds a copy or a reference and never treats it as authority.
+
+| Field | Authoritative source | The other side holds |
+|---|---|---|
+| Case identifier and tenant | Phase 3B; immutable once created | The vault: a registered copy |
+| Title and description | Phase 3B | Nothing. Never sent to the vault |
+| Members, case roles, authorization decisions, policy version | Phase 3B | The vault: only the decision identifier and policy version inside each signed request |
+| Requested scope and purpose, as numbered scope versions | Phase 3B | The vault: each version it registered |
+| Case status, open or closed | Phase 3B | The vault: the last registered value |
+| **Effective custody scope** | The vault: the last version it registered | Phase 3B: the acknowledged version and its digest as a cache |
+| Hold state | The vault, because a hold blocks disposition (section 9.5) | Phase 3B: the request and its approval. No operation of the joint slice places a hold from the control plane |
+| `access_id`, idempotency key, attempt | Phase 3B | The vault: copied into the custody record |
+| Custody records, their identifiers, verification status | The vault | Phase 3B: the custody identifier as a reference |
+| Session reference | Phase 3B, as a keyed hash | The vault: the same opaque value. Never a raw session identifier, credential or token |
+| The definition of the scope digest; the lifetime of a signed request | The vault (section 12.5) | Phase 3B computes the digest by that definition and signs within that lifetime |
+
+Nothing outside `native/forge-forensics` opens a vault file. No operation available to the control plane writes, changes or removes an evidence object or an evidence ledger entry.
+
+#### 12.2 Initial scope: a guarded development boundary
+
+A read-only library interface, and `forge-evidence query` with machine-readable output as a process boundary. Approved by the owner as a guarded development CLI boundary, subject to performance and security validation. The guards: the caller starts the tool from a fixed configured path with an argument vector and never through a shell; the request document is passed on standard input, never in arguments; the caller applies a timeout, a bound on concurrent processes and a cap on output size; output is validated against the schemas with duplicate-key rejection. Process start-up is measured by Phase 3B against its latency target, and the boundary is reconsidered if it misses. Opening the vault for one request therefore never verifies the whole ledger, whose length has no bound; the full verification is a command of its own.
+
+First operations, in the order Phase 3B needs them:
+
+| Operation | Returns |
+|---|---|
+| List envelopes in a case scope | Envelopes, cursor-paged with a bounded page size. Each page is its own access |
+| Get one envelope | Its metadata, the verification status recorded at ingestion, redaction indicators and the computed retention state of section 9.4 |
+| Custody history of a case | Custody records v1 |
+| Annotations and stream end state for a scope | Gaps, duplicates, conflicts, missing heartbeats, recovery and tombstone entries; the typed statement of section 7. Not in the interface contract yet: it is added with slice S8, which builds the annotations |
+
+Timeline, graph and offline verification are Phase 2C's. 2B writes export bundles (section 10A), and 2C reads and verifies them. An export is not one of these operations: until the owner schedules it, Phase 3B has no way to request one.
+
+Encoding follows Phase 2A: 64-bit values as decimal strings, RFC 3339 UTC times, TypeIDs. The control plane sends tenant identifiers in the canonical lowercase form only.
+
+#### 12.3 Errors
+
+Typed codes and documented exit codes; message text is never contract. First set: `not_found`, `request_invalid`, `request_expired`, `request_replayed`, `caller_not_authenticated`, `case_not_registered`, `scope_outside_case`, `scope_stale`, `scope_version_unregistered`, `scope_conflict`, `scope_revoked`, `reason_required`, `cursor_invalid`, `limit_exceeded`, `vault_format_unsupported`, `vault_unverified`, `custody_unavailable`, `lock_timeout`, `internal_error`, `operation_unsupported` (the vault does not offer the named operation).
+
+- With every error no evidence data is returned.
+- A read that names a case of another tenant is answered `case_not_registered`, exactly like a case the vault does not know. Corrected on 2026-12-22, before any implementation: this section first said `not_found` for the one and `case_not_registered` for the other, and the difference would have told a caller that the case exists.
+- **Purpose.** A read or an access record is served only for the purpose the registered scope names; another purpose is `scope_outside_case`. Added on 2026-12-22 while reviewing the contract, which carried both values and did not say how they relate.
+- **Evidence outside the case.** An evidence identifier that is not a record in the case's scope is answered `not_found`, whether the tenant has such a record or not. `scope_outside_case` is only for what the request itself shows: a source the scope does not list, or another purpose. An answer therefore never shows that a record outside the case exists.
+- Registering a case identifier that another tenant holds is answered `not_found`, with an operator alert (section 12.5).
+- **Residual.** On the registration path that answer still differs from the success a free identifier gets. An authenticated service that holds a leaked case identifier can therefore learn that it is registered elsewhere, and nothing more. Bounded by identifiers that the control plane issues and nobody can guess, and by the alert each attempt raises.
+- **Fail closed.** A request is refused when authorization or evidence scope is stale, inconsistent or missing: an unregistered case, a revoked registration, a scope version or scope digest that differs from the registered one in either direction, a case with a recorded scope conflict, a principal or decision reference that is absent, an expired request. A stale, missing or conflicting case scope never grants access, and no rule lets the vault choose between two scopes.
+
+#### 12.4 The custody of an access
+
+One custody action, `access`, with a phase. Every record carries an `access_id` (issued by the caller: one per API request, and one per list page), an idempotency key and an attempt number.
+
+| Phase | Appended | States |
+|---|---|---|
+| `release_attempted` | Durably, before any data leaves the vault. If it cannot be appended the call fails with `custody_unavailable` and returns nothing | That the vault's checks passed and a release was authorized and begun. **Not** that data was delivered |
+| `release_completed` | After the full result was written and flushed to the caller's channel; the tool exits with success only after this append | Delivery to the caller's channel as observed by the vault. Never delivery to a person |
+| `release_failed` | When the write to the caller fails, or when the control plane reports a failure | The observed failure and its code |
+| `outcome_indeterminate` | By the vault's start-up recovery for an attempt of its own with neither completion nor failure; or by the control plane's reconciler. The record names which | That the outcome is not known |
+| `release_refused` | When an authenticated request fails the vault's own checks | The refusal and its code |
+| `access_recorded` | When the control plane reports an access it served itself, for example from a cache | What the control plane reported. **Not** a release by the vault. Added on 2026-12-22: the other phases all say something about a release by the vault, which this is not |
+
+Rules:
+
+1. No record states or implies human observation, and none states delivery beyond the caller's channel.
+2. A retry under the same idempotency key appends a new attempt linked to the same `access_id`. A reused attempt number, or the same key with a different request, is refused.
+3. Records are append-only. A later failure in the control plane, including a rolled-back transaction, never removes or changes one; reconciliation only appends.
+4. A caller discards the output of a call whose exit code and response document do not agree. A served result counts only with exit code 0. A refusal counts with the exit code registered for its code, so the control plane can act on it.
+5. A request that fails authentication is not a custody record. It goes to the rejection log, bounded and rate-limited (section 3A), so the custody ledger cannot be flooded by an unauthenticated caller.
+6. An attempt has one outcome. The control plane can state one only for an attempt of its own service, tenant and case that has none; a later statement appends nothing and is answered with the record that stands. It states one only after its call has ended, so the vault cannot complete a release after the outcome was stated.
+7. The attempt record of a list or a single read, and an `access_recorded`, name the evidence records concerned (`evidence_ids`). Added on 2026-12-22 at the control plane side's request: with a count alone the ledger could not answer who was given one item.
+
+From slice S9 the same phases apply to 2B's own reads with the development actor. `custody-record.v1` therefore has the phase, `access_id`, idempotency key and attempt fields from slice S2, and `actor.authentication` is a registry in which 2B itself writes only `dev_local_unauthenticated`.
+
+#### 12.5 The joint custody-access slice
+
+Approved in principle by the owner, with mandatory guarantees (DEC-1D-163 (2)); case registration, updates, revocation and reconciliation included by DEC-1D-165. Not in 2B's S0 to S12; it follows 2B's custody slice (S9) and 3B.3 and precedes live evidence reads in 3B.4. The native side is the 2B owner's, the consumer side the Phase 3B session's, and the coordinating session reconciles the prompts.
+
+**Authentication of the calling service.** The principal and scope reach the vault through a trusted, authenticated interface. The control plane produces the canonical form and the signature in TypeScript, tested against the golden vectors that slice S2a delivers:
+
+- A request document signed with the control plane's service key (Ed25519, a new signature domain tag of the Phase 2A library, canonical form `agentforge-jcs-1`). The signature covers the audience, operation, tenant, case, scope version, scope digest, principal, decision identifier, policy version, purpose, query hash, `access_id`, idempotency key, attempt, issue and expiry times and a nonce. The vault verifies it before anything else and refuses expired or replayed requests. A request is used once: a retry is a new attempt and therefore a new signed document, and each list page is its own request.
+- The vault learns the service's public key from a service key record and a service enrollment in its registry log, signed registry events like those of a collector. The key record is a contract of its own, `service-key-record.v1`, with the one purpose `access_request_signing`. It is not a new purpose of the Phase 2A `key-record.v1`: the contract policy treats a new value of a closed list as a breaking change, and a separate contract also means that an evidence key can never authenticate a request, or a service key verify evidence.
+- For this slice the target transport is a local socket to the vault process running under its own operating system user, with a peer-credential check as a second factor. A subprocess under the control plane's account cannot enforce custody before release, because that account can read the vault's files; it stays the development and fixture boundary of section 12.2. The request document and the schemas are the same on both.
+- The vault records the principal as authenticated by the control plane and attested by that service (`control_plane_attested`). It never claims to have authenticated the person.
+
+**Principal metadata** (as the Phase 3B session proposed and the owner approved): principal type and identifier, the authenticated tenant, the case, an opaque session reference (a keyed hash, never a raw session identifier), the client identifier, the authentication time, the freshness and method class of multi-factor authentication, the authorization decision identifier and policy version, the approval identifier for exports, the stated purpose, the correlation identifier and a query hash. No email address, name or token.
+
+**Case scope.** The control plane registers a case and its evidence scope with the vault through the signed interface, and the vault appends it. The slice includes registration, updates, revocation and reconciliation.
+
+*Scope versions.* Phase 3B numbers them from 1, and they are append-only on both sides. The vault accepts only the next number, so its history has no hole. A case closed, a scope narrowed or widened and a revocation are each a scope version. A revocation is the last one: no version follows it.
+
+*Scope digest.* SHA-256 under a new domain tag of the Phase 2A library over the canonical form (`agentforge-jcs-1`) of the case-scope record: case, tenant, scope version, scope, purpose, status. The schema `case-scope.v1`, the tag and golden vectors are delivered in slice S2a, so the control plane computes the same digest in TypeScript. There is one definition, and it is the vault's.
+
+| Operation | Vault behaviour |
+|---|---|
+| Register (version 1) | Appends a case-scope record and a custody `case_scope_registered`. No title is stored. The acknowledgement is returned only after the append is durable (section 5) and carries the case, the version, the digest the vault computed and the record's identifier |
+| Update (version n + 1) | Appends the version. A repeat of a version already registered with the same digest is acknowledged again and appends nothing |
+| Revoke | Appends the revoking version. Every later read for the case is refused with `scope_revoked`. Records already written stay |
+| A version already registered, with another digest | Refused with `scope_conflict`. The vault appends a scope-conflict record with both digests and from then refuses every read for the case with `scope_conflict`. The freeze applies only to a digest conflict inside one tenant's case |
+| A case identifier already registered under another tenant | Refused with `not_found`, written to the rejection log with an operator alert (section 3A). The first tenant's case, its reads and its records are untouched, and the answer does not reveal that the case exists. The control plane issues case identifiers, so this arises only from a defect or a compromised caller, and its effect stays with the second request |
+| A version beyond the next number | Refused with `scope_version_unregistered` and the registered version number. Nothing is appended to the scope history; the control plane sends the missing versions in order. The one exception is a resolving version, below |
+| Reconcile | The control plane compares version and digest for all its cases with the vault's registered scopes. Differences are appended as facts on both sides; nothing is edited. It may resend missing versions in order; it never widens a scope by itself |
+
+*Every read* carries the scope version and scope digest that the control plane authorized against. The vault compares both with its registered scope and serves only when both are equal; the scope it then applies is its own registered one.
+
+| The request names | Vault answer | Meaning for the control plane |
+|---|---|---|
+| The registered version and digest | Served, if every other check passes | |
+| An older version than the registered one | `scope_stale`, with the registered version number | Normal for a request signed before an update was acknowledged. If the control plane's own latest version is also older, the vault is ahead of it: that is a conflict, the control plane stops reads for the case and a person resolves it |
+| A newer version than the registered one | `scope_version_unregistered`, with the registered version number | The vault is behind. The control plane sends the missing versions in order |
+| The registered version with another digest | `scope_conflict`, and the scope-conflict record above | Reads for the case stop on both sides |
+| A case the vault does not know, or one of another tenant | `case_not_registered`; the two are indistinguishable | The control plane registers again from its own record. If that is answered `not_found`, the identifier is taken: it stops and alerts |
+
+These refusals are `release_refused` custody records (section 12.4), since the request's signature verified. The exception is `case_not_registered`: no custody ledger holds the case, so it goes to the rejection log.
+
+*Narrowing and widening.* Narrowing: the control plane stops authorizing the removed scope when its own transaction commits, and holds all reads of the case until the vault acknowledges the new version; from that acknowledgement the vault refuses a request that names the old version, whatever its expiry. Widening takes effect only after the vault's acknowledgement.
+
+*A conflict is resolved by a person.* The resolution reaches the vault as a new scope version, higher than every version either side holds, that names the conflict record it resolves and the decision identifier of the person who decided. The vault appends it and serves again from that version. Nothing is merged or overwritten automatically, and the conflict record stays.
+
+A resolving version is the one exception to the next-number rule, because the control plane may hold versions the vault never registered and cannot send them while the case is in conflict. It may skip numbers only if it names the conflict record and lists the range of numbers it supersedes. The vault appends that range as never registered here, so the hole in its history is explained; a number in the range can never be registered afterwards. A version that skips numbers without both statements, or for a case with no recorded conflict, is refused as before.
+
+*Membership or role revocation* never involves the vault: the control plane authorizes before every attempt, so the next request is not signed. A request already signed and not yet used stays usable until it expires, which is why its lifetime is bounded by the vault:
+
+| Key | Type and validation | Scope | Development default |
+|---|---|---|---|
+| `access.request_max_lifetime` | Duration in whole seconds, from 1 to 60. A request whose expiry is later than its issue time plus this value is refused with `request_invalid` | Vault | 10 seconds. A proposal; the production value is not set here |
+| `access.clock_skew_allowance` | Duration in whole seconds, from 0 to 5. A request issued further in the future than this is refused | Vault | 0 while both run on one host |
+
+A request is expired from the exact instant of its expiry, and the skew allowance never extends it: it concerns the issue time only. Expiry, the nonce and the scope comparison are checked once, on receipt and before the `release_attempted` append. A call already running is then bounded by the vault's own limits (section 13) and by the caller's process time limit, not by the request's expiry. The default of 10 seconds is provisional until the development boundary has been measured (section 12.2).
+
+The vault remembers each nonce until the request's expiry plus the allowance, in a bounded table; a request that would overflow the table is refused, never admitted unchecked. The table lives as long as the process. Across a restart, and at the command-line boundary where each call is a process, the attempt number in the custody ledger refuses the second use. Both keys change only through a `policy_changed` event (section 9.2).
+
+Reads for an unregistered case are unavailable. Holds stay the vault's; who may place one from the control plane is not part of this slice.
+
+**Accesses that never reach the vault.** A narrow `custody record-access` operation, through the same authenticated interface.
+
+**The transaction boundary.** The control plane writes its own access record and outbox event in one transaction. The vault's records are separate durable appends made first. A control-plane rollback after a vault append leaves custody records of an access whose data never reached a user; the reconciler appends `release_failed` or `outcome_indeterminate` and never deletes.
+
+**Until this slice exists and is verified, live evidence reads through Phase 3B are unavailable** with a typed error, and only a clearly labelled fixture client runs. Contract-based development against the S2 fixtures proceeds.
+
+**Open for the slice's own plan:** where the separation of operating system users is demonstrated (it cannot be set up on the development Mac without administrator actions that nobody has authorized); whether the socket route goes through `forge-ingestd` or a separate reader process (the leaning of both sessions is a separate reader, so that a fault in reading cannot stop ingestion, provided it appends custody records under the vault's per-tenant lock of section 4); whether the vault signs its registration acknowledgement (in this design it does not: the channel is local and peer-checked, and the control plane compares the returned digest with its own; a vault on another host would reopen the point).
+
+#### 12.6 Integration tests
+
+- From S2: every fixture validated in C++ and TypeScript with equal results; the Phase 3B fixture client against the same fixtures.
+- From S9, with the development actor: one `release_attempted` per read and exactly one outcome; a read refused when the custody append is made to fail; a crash between attempt and completion recovered as `outcome_indeterminate`; a cursor that stays stable across an append.
+- In the joint slice (the owner's list): authorization failures at the control plane and at the vault; cross-tenant access refused on both sides; unavailable custody storage with no data released; interrupted releases that end as failed or indeterminate and never as completed; duplicates and retries under one idempotency key with every attempt visible; partial failures in both directions; recovery after a crash at each step; stale, revoked and unregistered case scopes refused; a scope version ahead of and behind the vault's; the same version with another digest, after which every read of the case is refused until a resolving version; a skipped version number; a resolving version that skips numbers with and without the named conflict and range; a case identifier registered a second time under another tenant, answered `not_found` with the first tenant's reads unaffected; a narrowing after which a request signed under the old version is refused before its expiry; a request whose lifetime exceeds the maximum; a replayed nonce; reconciliation that finds a record on one side only and only appends.
+
+### 13. Bounds
+
+Writer queue 64 batches per tenant, 16 concurrent sessions, 1 MiB frames, the quotas of section 9.2. A full writer queue stops the session's reads, so backpressure reaches the sensor's spool. A read call of section 12 has a bounded page size and a time limit per call inside the vault, both set as typed settings in slice S9; a call that exceeds the limit ends as `release_failed`. These are development bounds for controlled workloads. No production capacity, throughput default or sizing follows from them or from the portable benchmarks.
+
+## Alternatives considered
+
+| Alternative | Why not now |
+|---|---|
+| PostgreSQL or SQLite for ledgers and metadata | Excluded from Phase 2 by prompt 02; a database adds a second place where history can be rewritten. Revisited by ADR from Phase 3 on |
+| A Merkle log in the style of certificate transparency | Better inclusion and consistency proofs; more than development scale needs. Recorded as the growth path |
+| One ledger for all tenants | Simpler ordering, but every export would disclose the existence and volume of other tenants' entries |
+| Exporting the whole original of a batch that is partly outside the case | The reader could check the batch from its bytes, but would see records of other cases |
+| All writes through the daemon | The tool would stop working when the daemon is stopped, including for recovery |
+| A time-based deletion job | Excluded by the owner: no irreversible automatic evidence deletion |
+| Removing derived envelopes together with the original | Changes what stays verifiable and what an export can show; a production decision (DC-EVD-007) |
+| A query service or a database projection for Phase 3B | A new deployable inside 2B; the owner kept the library and command-line direction for the initial scope |
+| A general custody append interface for other components | A write path into the evidence store from outside it. The joint slice adds three narrow, authenticated, append-only operations (case scope, access outside the vault, reconciled outcomes) and none that touches evidence |
+| The subprocess as the final interface between the control plane and the vault | It cannot enforce custody before release against a caller whose account can read the files |
+
+## Consequences
+
+- The vault is slow by design where durability is concerned: several full flushes per batch. The measured cost is reported; it is not hidden by grouping.
+- A full vault stops ingestion and never deletes. The sensor's spool is the buffer, and its bound becomes the limit of a long outage.
+- Disposition leaves metadata behind. This is stated wherever disposition is mentioned.
+- Phase 3B can develop against fixtures as soon as slice S2 is merged, and cannot read live evidence until the custody path is approved, built and verified.
+- A lost or altered keystore, anchor directory and vault together are undetectable without an independent copy of a checkpoint. That is the development guarantee.
+
+## Decided, and still open
+
+Decided by the owner on 2026-12-22 (DEC-1D-163, DEC-1D-164 and DEC-1D-165): the chained rejection log; policy changes as signed registry events; the 0.70 and 0.90 warning fractions as configurable development defaults; evaluation and implementation planning of the full flush on macOS; the joint custody-access slice in principle, with its guarantees; the guarded development CLI boundary; the principal metadata; the first operations; the case ownership split.
+
+Decided by the owner on 2026-12-23 (DEC-1D-183): adoption for development under the conditions above, among them the full flush as a requirement and controlled summarization of rejections.
+
+Still open. None of these holds up an earlier slice:
+
+| # | Point | Where |
+|---|---|---|
+| 1 | How a signed batch travels from a collector to the vault. Transport 1.0 is unchanged and carries no signed batch manifest, so the vault's ingestion core takes a submission that does not depend on the transport | Before the ingestion service (S7) |
+| 2 | The measured cost of the full flush in the real ledger code | Section 5; slices S5 and S12 |
+| 3 | Whether the default quota of the rejection log and the default rate for summaries fit a measured flood | Section 3A; measurement in S12 |
+| 4 | The three open points of the joint slice | Section 12.5 |
+| 5 | The development default of 10 seconds for the lifetime of a signed request | Section 12.5 |
+| 6 | **For the owner, before slice S10:** what the export redaction policy removes; whether an export from a development vault needs an approval reference (the contract allows none); and whether a batch only partly inside the case stays withheld, as proposed. **2026-12-23:** slice S10 was built before the owner answered, with development defaults: the policy `development-default` version 1, no approval reference required, and such a batch withheld. The three questions are still open for the owner, and until they are answered the export is for development only | Section 10A |
+
+## Follow-ups
+
+- Phase 2C: the reason code for a disposed original; the bundle reader.
+- Joint slice with Phase 3B, and before the first export bundle: a limit in the case scope on the times that a source itself states, so that a case of a converted personal workspace never gets a record from the personal time that arrives late ([ADR-0048](ADR-0048-personal-workspaces.md)). Until then the gateway leaves such records out of its answers, and no bundle may be released for such a case.
+- Not scheduled: a way for the control plane to list a tenant's enrolled source IDs, so that a person can choose the sources of a case from a list. The enrollment records hold them, but a request of version 1 names a case, a scope version and a digest, which do not exist before the first scope. It is not one of the first operations the owner approved (DEC-1D-165).
+- Phase 9B: production durations, hold ownership, the broader disposition decision (DC-EVD-007), independent anchors, write-once storage.
+- Phase 13: verification of NFR-PRV-001 after its reconciliation (DC-EVD-006).
+
+## References
+
+- NIST SP 800-86, <https://doi.org/10.6028/NIST.SP.800-86>; NIST SP 800-201, <https://doi.org/10.6028/NIST.SP.800-201>.
+- RFC 9162, Certificate Transparency Version 2.0 (the Merkle log alternative).

@@ -1,0 +1,10 @@
+{
+  "description": "As relabelled-entry, linked to the right start: its hashes were made under the other log's tags.",
+  "log": "evidence",
+  "ledger_id": "evidence:vault-dev-golden:tnt_01j0000000e008000000000001",
+  "expected_finding": "body_hash_mismatch",
+  "expected_index": 0,
+  "lines": [
+    "{\"body\":{\"channel\":\"ingestion\",\"detail\":\"two records at one sequence\",\"quarantined\":true,\"reason\":\"equivocation\",\"received_bytes\":\"1024\",\"received_hash\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"record_type\":\"rejection\",\"recorded_at_utc\":\"2026-03-01T12:05:00Z\",\"session_id\":\"cccccccccccccccccccccccccccccccc\",\"submitter_id\":\"collector-golden-1\"},\"body_hash\":\"sha256:279115e7189916b6b7599ebf3f88289a59614f83f3c212d99252beb6c52c564d\",\"entry_hash\":\"sha256:76621fae42f04f55f4d84a6ee3c1e38986d64c96ce36c5c1c8fe3048cf044182\",\"entry_version\":\"1\",\"ledger_id\":\"evidence:vault-dev-golden:tnt_01j0000000e008000000000001\",\"position\":\"1\",\"prev_entry_hash\":\"sha256:3b60cc7749ec87f15cff7cb7db13b8a3e2201651070f77fe0bb57436ce87acb8\"}"
+  ]
+}

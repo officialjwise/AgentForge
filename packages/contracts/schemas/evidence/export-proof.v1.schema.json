@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:export-proof:v1",
+  "title": "AgentForge export proof line v1 (draft)",
+  "description": "One line of an export bundle's inclusion-proofs.jsonl: the proof that the record of one exported envelope is in its signed batch. The leaf is the envelope's content_hash, the root and the number of records are the batch manifest's. Its siblings are content hashes of other records of the batch; every source record carries a random salt, so they cannot be confirmed by guessing.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/.",
+  "type": "object",
+  "required": ["proof_line_version", "evidence_id", "batch_id", "proof"],
+  "additionalProperties": false,
+  "properties": {
+    "proof_line_version": {
+      "const": "1"
+    },
+    "evidence_id": {
+      "description": "The original record, also in a redacted bundle.",
+      "type": "string",
+      "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "batch_id": {
+      "type": "string",
+      "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "proof": {
+      "description": "Valid against evidence/inclusion-proof.v1.schema.json.",
+      "type": "object"
+    }
+  }
+}

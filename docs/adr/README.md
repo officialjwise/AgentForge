@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0049** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0031, ADR-0032, ADR-0037, ADR-0038, ADR-0040 and ADR-0047 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
+**ADR-0049** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0031, ADR-0032, ADR-0037, ADR-0038 and ADR-0047 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -61,6 +61,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0035](ADR-0035-sessions-sign-in-and-online-checks.md) | Browser sessions, sign-in and online session checks | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; decision 4 with the production identity provider (OD-10) |
 | [ADR-0036](ADR-0036-staff-console-foundation-and-preview-isolation.md) | Staff console foundation, fixture-preview isolation and simulated decisions | Proposed (written by the Phase 3E session; acceptance is the owner's) | 2026-12-21 | Phase 3E-4 (staff sign-in and the real administration API, after 3C), Phase 11C |
 | [ADR-0039](ADR-0039-voice-interaction-customer-workspace.md) | Voice interaction in the customer workspace | Proposed (Phase 3D; merged in PR #25, acceptance is the owner's) | 2026-12-21 | Before any server-side speech, a model call from voice, or audio storage; at the latest Phase 6 and Phase 11A |
+| [ADR-0040](ADR-0040-development-evidence-vault.md) | Development evidence vault: format, append-only ledgers, retention and the read contract | Accepted for the development implementation, with conditions; production acceptance is separate (Phase 2B; no vault is implemented) | 2026-12-23 | Production choices in Phase 9B |
 | [ADR-0042](ADR-0042-organizations-roles-and-permission-matrix.md) | Organizations, roles and one permission matrix | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; Phase 5A extends it with approvals |
 | [ADR-0043](ADR-0043-one-registry-for-operations.md) | One registry for the operations of the API | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review |
 | [ADR-0044](ADR-0044-service-identities.md) | Service identities are clients of the identity provider | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; first real programs in Phase 4 |

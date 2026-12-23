@@ -1,0 +1,31 @@
+{
+  "vector_version": "1",
+  "violation": "ranges do not overlap",
+  "schema_rejects": false,
+  "case_scope": {
+    "case_scope_version": "1",
+    "tenant_id": "tnt_01j0000000e008000000000001",
+    "case_id": "case_01j0000000e008000000000001",
+    "scope_version": "1",
+    "status": "open",
+    "purpose": "incident_investigation",
+    "scope": {
+      "source_ids": [
+        "sensor-golden-1",
+        "sensor-golden-2"
+      ],
+      "ingest_from_utc": "2026-02-01T00:00:00Z",
+      "ingest_until_utc": null,
+      "evidence_ranges": [
+        {
+          "first_evidence_id": "evd_01j0000000e008000000000001",
+          "last_evidence_id": "evd_01j0000000e008000000000005"
+        },
+        {
+          "first_evidence_id": "evd_01j0000000e008000000000005",
+          "last_evidence_id": "evd_01j0000000e008000000000009"
+        }
+      ]
+    }
+  }
+}

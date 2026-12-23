@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fails when a portable ForgeSensor source includes an operating-system header (NFR-SEN-007).
+# Fails when a portable ForgeSensor or event-processing source includes an operating-system header
+# (NFR-SEN-007).
 #
 # The portable core (include/, src/, mock/, tests/, fuzz/, bench/) must build and test on macOS and
 # Linux alike; Linux-only code goes behind explicit platform targets (CLAUDE.md section 4), which
@@ -9,6 +10,8 @@
 # fsync(2), rename(2) and directory fsync for crash safety, which no standard C++ header offers. It
 # is one source behind the SpoolFileSystem interface; the spool logic and its tests stay portable.
 # So is native/forge-sensor/tls/ (Phase 1D): TLS over TCP needs POSIX sockets and poll(2).
+#
+# native/event-processing/ (Phase 2B) holds the transport codec and has no exceptions.
 #
 #   scripts/check-native-portability.sh [repository-root]
 #
@@ -42,10 +45,11 @@ while IFS= read -r -d '' file; do
   fi
 done < <(git -C "${root}" ls-files -z --cached --others --exclude-standard -- \
   'native/forge-sensor/*.c' 'native/forge-sensor/*.h' 'native/forge-sensor/*.cpp' \
-  'native/forge-sensor/*.hpp')
+  'native/forge-sensor/*.hpp' 'native/event-processing/*.c' 'native/event-processing/*.h' \
+  'native/event-processing/*.cpp' 'native/event-processing/*.hpp')
 
 if [[ "${found}" -ne 0 ]]; then
   echo "check-native-portability: operating-system headers in portable sources (see above)" >&2
   exit 1
 fi
-echo "check-native-portability: no operating-system headers in portable ForgeSensor sources"
+echo "check-native-portability: no operating-system headers in portable ForgeSensor and event-processing sources"

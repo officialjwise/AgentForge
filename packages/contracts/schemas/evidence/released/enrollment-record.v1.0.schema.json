@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:enrollment-record:v1",
+  "title": "AgentForge enrollment record v1 (draft)",
+  "description": "Which authenticated peer may submit or read for which tenant. The tenant of every submission comes only from here (FR-EVD-002), never from a payload. A later version replaces an earlier one; all stay in the registry log. Readers also enforce: source_ids and signing_key_ids sorted; source_ids empty for a service and not empty for a collector.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/.",
+  "type": "object",
+  "required": [
+    "enrollment_record_version",
+    "submitter_type",
+    "submitter_id",
+    "enrollment_version",
+    "tenant_id",
+    "status",
+    "certificate_spki_sha256",
+    "signing_key_ids",
+    "source_ids",
+    "enrolled_at_utc"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "enrollment_record_version": {
+      "const": "1"
+    },
+    "submitter_type": {
+      "description": "collector: sends batches. service: the control plane, sends signed access requests.",
+      "type": "string",
+      "enum": ["collector", "service"]
+    },
+    "submitter_id": {
+      "description": "The collector_id, or the svc_ identifier of a service.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "enrollment_version": {
+      "description": "From 1; the previous version plus one.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$"
+    },
+    "tenant_id": {
+      "description": "The collector's tenant. Null for a service, whose requests name the tenant it authenticated.",
+      "type": ["string", "null"],
+      "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "status": {
+      "description": "revoked is final.",
+      "type": "string",
+      "enum": ["active", "suspended", "revoked"]
+    },
+    "certificate_spki_sha256": {
+      "description": "SHA-256 of the TLS client certificate's SubjectPublicKeyInfo. Null for a service on a local socket.",
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signing_key_ids": {
+      "description": "Registered keys the submitter signs with. For a collector: key records (key-record.v1) with purpose batch_signing. For a service: service key records (service-key-record.v1).",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^kid_[0-9a-f]{64}$"
+      }
+    },
+    "source_ids": {
+      "description": "Sources the collector may submit for.",
+      "type": "array",
+      "maxItems": 256,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+      }
+    },
+    "enrolled_at_utc": {
+      "description": "When version 1 was recorded.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+    }
+  }
+}

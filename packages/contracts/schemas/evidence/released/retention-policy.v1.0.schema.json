@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:retention-policy:v1",
+  "title": "AgentForge vault retention policy v1 (draft)",
+  "description": "Retention, disposition and capacity settings of a development vault, for the vault or for one tenant (ADR-0040 section 9.2). A document is accepted or refused as a whole. Nothing here removes evidence: an expired period makes a batch eligible, and only an explicit, authorized and custody-recorded command disposes of an original. Readers also enforce: retain_for_seconds set exactly when mode is retain_for; the members marked vault or tenant only set in a document of that scope; the tenant quota at most the vault's; the warning fraction below the critical one, after a tenant's values are applied.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/.",
+  "type": "object",
+  "required": ["retention_policy_version", "scope", "evidence", "disposition", "quota", "capacity"],
+  "additionalProperties": false,
+  "properties": {
+    "retention_policy_version": {
+      "const": "1"
+    },
+    "scope": {
+      "description": "vault, or the tenant.",
+      "type": "string",
+      "pattern": "^(vault|tnt_[0-7][0-9a-hjkmnp-tv-z]{25})$"
+    },
+    "evidence": {
+      "description": "Tenant only; null in a vault document.",
+      "type": ["object", "null"],
+      "required": ["mode", "retain_for_seconds", "basis"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "keep: nothing expires. The development default.",
+          "type": "string",
+          "enum": ["keep", "retain_for"]
+        },
+        "retain_for_seconds": {
+          "description": "There is no default.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "basis": {
+          "const": "ingest_time"
+        }
+      }
+    },
+    "disposition": {
+      "description": "Vault only; null in a tenant document.",
+      "type": ["object", "null"],
+      "required": ["approval_required", "data_class"],
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "const": true
+        },
+        "data_class": {
+          "const": "synthetic_development"
+        }
+      }
+    },
+    "quota": {
+      "type": "object",
+      "required": ["vault_bytes", "tenant_bytes", "quarantine_bytes", "rejection_log_bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "vault_bytes": {
+          "description": "Vault only.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "tenant_bytes": {
+          "description": "Tenant only. Null: no limit of its own.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "quarantine_bytes": {
+          "description": "Tenant only.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "rejection_log_bytes": {
+          "description": "For the tenant's log, or in a vault document for the log of submissions without a tenant.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      }
+    },
+    "capacity": {
+      "type": "object",
+      "required": ["warning_fraction", "critical_fraction"],
+      "additionalProperties": false,
+      "properties": {
+        "warning_fraction": {
+          "description": "Two decimals. Null in a tenant document: the vault's value applies.",
+          "type": ["string", "null"],
+          "pattern": "^0\\.(0[1-9]|[1-9][0-9])$"
+        },
+        "critical_fraction": {
+          "description": "As warning_fraction.",
+          "type": ["string", "null"],
+          "pattern": "^0\\.(0[1-9]|[1-9][0-9])$"
+        }
+      }
+    }
+  }
+}

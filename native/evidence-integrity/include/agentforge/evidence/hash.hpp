@@ -37,18 +37,31 @@ enum class HashTag : std::uint8_t {
   batch_manifest,   // canonical batch manifest -> manifest_hash
   checkpoint,       // canonical checkpoint -> checkpoint_hash
   raw_object,       // raw bytes as received (2B)
-  ledger_entry,     // reserved for 2B
-  custody_record,   // reserved for 2B
-  export_manifest,  // reserved for 2B
+  ledger_entry,     // evidence log: predecessor's hash followed by the body hash (2B)
+  custody_record,   // canonical custody record: the body of a custody log entry (2B)
+  export_manifest,  // canonical export manifest -> its hash (2B)
   key_id,           // algorithm name, a zero byte, raw public key
+  case_scope,       // canonical case scope -> scope_digest (2B access interface)
+  access_query,     // canonical access query -> query_hash (2B access interface)
+  // The vault's chained logs (2B, ADR-0040 section 3). A body tag covers the canonical body of an
+  // entry; an entry tag covers the predecessor's entry hash followed by the body hash.
+  log_genesis,        // the log's identity -> what its first entry names as predecessor
+  ledger_entry_body,  // evidence log body
+  custody_entry,      // custody log entry; its body is custody_record
+  rejection_record,   // rejection log body
+  rejection_entry,    // rejection log entry
+  registry_event,     // registry log body
+  registry_entry,     // registry log entry
 };
 
 /// Signature domains: the same framing, distinct context strings, never hashed by tagged_hash.
 enum class SignatureTag : std::uint8_t {
   batch_manifest,
   checkpoint,
-  custody_record,   // reserved for 2B
-  export_manifest,  // reserved for 2B
+  custody_record,   // the entry hash of a custody log entry, signed by the vault (2B)
+  export_manifest,  // canonical export manifest, signed by the vault (2B)
+  access_request,   // canonical access request, signed by a control-plane service key (2B)
+  registry_event,   // the entry hash of a registry log entry, signed by the vault (2B)
 };
 
 /// The exact ASCII context string, for example "agentforge/evidence/v1/source-record".

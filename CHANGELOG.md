@@ -6,6 +6,24 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
+
+There is no vault yet: nothing here stores, ingests or releases evidence.
+
+- **ADR-0040** is accepted for the development implementation of the evidence vault, under the
+  conditions it lists. Acceptance for production is separate.
+- **Transport codec in its own library.** `native/event-processing` holds the frame and message codec
+  that the sensor and the later ingestion service share. Transport 1.0 is unchanged: same messages,
+  fields, limits and vectors.
+- **Access interface.** Schemas, registries and golden vectors for the signed access request and its
+  seven operations, with case scopes and scope registration, in C++ and TypeScript.
+- **Chained logs.** Schemas, registries and golden vectors for the evidence ledger, the custody ledger,
+  the rejection log and the registry log, each with its own domain tags, and entries whose body an
+  excerpt can leave out without breaking the chain.
+- **Export bundle.** Manifest and proof schemas, the ledger excerpts and their rules.
+- Three fuzz harnesses with replayed corpora. Results and limits are in
+  [the Phase 2B evidence record](docs/evidence/phase-2b/README.md).
+
 ### Phase 2A corrections: placeholder values, raw references, correlation examples (2026-12-23)
 
 Four requirements that the merged Phase 2A met only in part (FR-EVD-001, FR-EVD-005, FR-EVD-006,
