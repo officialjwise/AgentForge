@@ -58,11 +58,9 @@ test("the Add menu works from the keyboard, submenu included", async ({ page }) 
 
 test("filters live in the address, and Back from a plugin keeps them", async ({ page }) => {
   await page.goto(`/${ORG}/plugins/directory`);
-  // The segments follow the address: a click on the visible label changes it, then the state.
-  await main(page)
-    .getByRole("group", { name: "Show" })
-    .getByText("Skills", { exact: true })
-    .click();
+  // The segments follow the address: a click (the radio covers its label) changes it, then the
+  // checked state follows.
+  await main(page).getByRole("radio", { name: "Skills" }).click();
   await expect(page).toHaveURL(/type=skill/);
   await expect(main(page).getByRole("radio", { name: "Skills" })).toBeChecked();
   await main(page).getByLabel("Search plugins").fill("review");
