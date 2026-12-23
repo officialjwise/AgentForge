@@ -14,7 +14,8 @@
       "change_ref": null,
       "details": {
         "vault_format": "agentforge-dev-vault/1",
-        "data_class": "synthetic_development"
+        "data_class": "synthetic_development",
+        "configuration_hash": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
       }
     },
     {

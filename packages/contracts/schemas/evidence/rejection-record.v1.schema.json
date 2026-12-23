@@ -126,7 +126,8 @@
         "submitter_id",
         "first_at_utc",
         "last_at_utc",
-        "counts"
+        "counts",
+        "submissions_identified"
       ],
       "additionalProperties": false,
       "properties": {
@@ -157,6 +158,10 @@
           "description": "The last one.",
           "type": "string",
           "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "submissions_identified": {
+          "description": "What a summary does not show: which submissions it counts. Their hashes, sizes, sessions and details were not recorded and cannot be recovered from this log.",
+          "const": false
         },
         "counts": {
           "description": "Rejections by reason, sorted by reason, each at least 1.",

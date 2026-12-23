@@ -120,7 +120,7 @@
     "vault_created_details": {
       "description": "The first event of every vault.",
       "type": "object",
-      "required": ["vault_format", "data_class"],
+      "required": ["vault_format", "data_class", "configuration_hash"],
       "additionalProperties": false,
       "properties": {
         "vault_format": {
@@ -128,6 +128,11 @@
         },
         "data_class": {
           "const": "synthetic_development"
+        },
+        "configuration_hash": {
+          "description": "H(agentforge/evidence/v1/raw-object, canonical(configuration)) of the configuration the vault was created with. A vault whose configuration file no longer has this hash is refused.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
         }
       }
     },
