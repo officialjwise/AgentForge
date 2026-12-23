@@ -4,11 +4,11 @@
 |---|---|
 | Date | 2026-12-23 |
 | Phase or subphase | 2B (prompt: `prompts/02b-ingestion-vault-custody.md`) |
-| Environment | macOS local; hosted CI for the foundation only |
+| Environment | macOS local; hosted CI on Linux x86-64 for the foundation and for the vault's pull request |
 | Branch | `feat/2b-vault` (the vault). The contracts and rules came with `feat/2b-foundation`, which is merged |
 | Starting `main` SHA | `116a943` is merged in |
 | Ending state | See section 8. Not complete and not accepted |
-| Model and effort used | `opus`; the owner's allocation also asks for an independent review by `fable`, which has not taken place |
+| Model and effort used | `opus` up to `339cb87`; `fable` from `294e73e1` on, after the owner switched the session. The owner's allocation also asks for an independent review by a `fable` session that wrote none of this, which has not taken place |
 
 ## 1. Scope executed and scope not executed
 
@@ -34,13 +34,16 @@
 
 ## 4. Commands and results
 
-The [evidence record](../../evidence/phase-2b/README.md) has every result with its commit, the matrices of crash points, refusals and isolation, and the benchmarks. In short, on one Mac at `e343411a9e26b1b74850efd339561ccd5aca57b9`:
+The [evidence record](../../evidence/phase-2b/README.md) has every result with its commit, the matrices of crash points, refusals and isolation, the kill test and the benchmarks. In short:
 
-| Check | Result |
-|---|---|
-| Tests of the vault, the command line and the service | 421 passed, 0 failed |
-| Crash matrix | 31 passed, 0 failed |
-| Linux, x86-64, GCC 13, AddressSanitizer, ThreadSanitizer | NOT RUN |
+| Check | Result | On commit |
+|---|---|---|
+| Tests of the vault, the command line, the service and the tooling, on the Mac | 423 passed, 0 failed | `8cbff66b` |
+| Hosted jobs on Linux x86-64: GCC 13, Clang 18, AddressSanitizer, ThreadSanitizer, crash matrix under AddressSanitizer, fuzzing | 20 of 20 jobs passed | `8cbff66b` and `4244b614` |
+| The real service ended with SIGKILL at random points, on the Mac | 6 seeds, 48 vaults, 1,200 kills, no breach. Four earlier runs do not count; section 4A of the evidence record says why | programs of `8cbff66b` |
+| Crash matrix on the Mac | 31 passed, 0 failed | `e343411` |
+
+`8cbff66b` is the last commit that changes code of the product.
 
 ## 5. Security, privacy and evidence impact
 
@@ -54,7 +57,7 @@ New trust boundaries: the TLS listener of `forge-ingestd` on the loopback addres
 
 | Item | Status | Missing prerequisite | Command to run later |
 |---|---|---|---|
-| Linux, GCC 13, sanitizers, crash matrix on Linux, fuzzing | NOT RUN | The pull request of the vault | Hosted CI |
+| The kill test's script was changed four times after results | Known | The independent review says whether a change can hide a loss | |
 | Independent review of the order of ingestion and of the integrity rules | NOT RUN | The owner's choice of model for a session | |
 | A real loss of power | NOT RUN | A machine that may lose power | |
 | A bad batch holds up its stream | Known | A published minor version of the transport with an answer that says so | |
@@ -73,7 +76,7 @@ NOT APPLICABLE. The lab was not used.
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
 | [#34](https://github.com/officialjwise/AgentForge/pull/34), foundation | `f0bd3d4` | 17 of 17 jobs passed | Merge commit | `116a943` | Merged. Not accepted |
-| The vault | not pushed when this was written | | | | No pull request yet |
+| [#39](https://github.com/officialjwise/AgentForge/pull/39), the vault | See the pull request; `4244b614` when this was written | 20 of 20 jobs passed on `4244b614` | | | Draft. It merges only with the owner's authorization, after the independent review |
 
 ## 9. Open owner decisions
 
@@ -95,4 +98,4 @@ Decided since: the defaults of the export, **for controlled development only and
 
 ## 12. Next-session instruction
 
-> Read `CLAUDE.md`, `docs/planning/current.md` and this handoff. Finish Phase 2B: open the pull request of the vault, repair what Linux and the sanitizers find, and complete the evidence record. Do not start Phase 2C before the owner has accepted 2B. The start instruction for 2C is in section 22 of `prompts/02c-provenance-timeline-verifier.md`.
+> Read `CLAUDE.md`, `docs/planning/current.md` and this handoff. Finish Phase 2B: run the benchmarks and the deliberate mistakes in ingestion and recovery, complete the evidence record, and bring the pull request of the vault through the independent review. It stays a draft until the owner authorizes its merge. Do not start Phase 2C before the owner has accepted 2B. The start instruction for 2C is in section 22 of `prompts/02c-provenance-timeline-verifier.md`.
