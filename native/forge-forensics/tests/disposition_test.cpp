@@ -40,7 +40,8 @@ class DispositionTest : public testing::AccessFixture {
     AccessFixture::SetUp();
     source_.produce(12);
     for (std::uint32_t number = 1; number <= 3; ++number) {
-      expect_accepted(source_, source_.batch(2 * number - 1, 2 * number, number));
+      const auto last = std::uint64_t{number} * 2;
+      expect_accepted(source_, source_.batch(last - 1, last, number));
     }
     end_every_period();
     register_scope(scope_of());
@@ -101,14 +102,14 @@ TEST_F(DispositionTest, AnOriginalIsRemovedAfterItsTwoRecords) {
   EXPECT_TRUE(original_is_there(2));
 
   // Custody record, then tombstone, each flushed, then the removal.
+  const std::vector<std::pair<std::string, std::string>> places{
+      {layout().custody, "custody"}, {layout().ledger, "ledger"}, {layout().acquired, "original"}};
   std::vector<std::string> order;
   for (const auto& operation : files_->operations()) {
-    const auto place = operation.path.starts_with(layout().custody)    ? "custody"
-                       : operation.path.starts_with(layout().ledger)   ? "ledger"
-                       : operation.path.starts_with(layout().acquired) ? "original"
-                                                                       : "";
-    if (*place != '\0') {
-      order.push_back(std::string(to_string(operation.kind)) + " " + place);
+    for (const auto& [directory, name] : places) {
+      if (operation.path.starts_with(directory)) {
+        order.push_back(std::string(to_string(operation.kind)) + " " + name);
+      }
     }
   }
   const std::vector<std::string> expected{"append custody", "sync_file custody", "append ledger",

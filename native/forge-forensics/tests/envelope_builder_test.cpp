@@ -166,7 +166,7 @@ class DerivedBatchTest : public ::testing::Test {
     }
     encoded_ = encode_derived_batch(batch_).value();
   }
-  void expect_corrupt(const std::string& bytes, std::string_view what) {
+  static void expect_corrupt(const std::string& bytes, std::string_view what) {
     const auto decoded = decode_derived_batch(bytes);
     ASSERT_FALSE(decoded) << what;
     EXPECT_EQ(decoded.error().code, VaultErrorCode::log_corrupt) << what;

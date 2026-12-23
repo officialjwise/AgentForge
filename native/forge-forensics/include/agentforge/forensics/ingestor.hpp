@@ -152,6 +152,7 @@ class Ingestor {
   [[nodiscard]] VaultResult<void> open_tenant(const std::string& tenant_id);
   /// The tenant's store under its lock and up to date. Everything a call does happens inside.
   struct Session {
+    std::string tenant_id;
     TenantStore* store = nullptr;
     std::unique_ptr<FileLock> lock;
     evidence::UtcTime now;
@@ -159,6 +160,15 @@ class Ingestor {
   [[nodiscard]] VaultResult<Session> begin(const std::string& tenant_id);
   [[nodiscard]] VaultResult<IngestOutcome> commit(Session& session, const Submitter& submitter,
                                                   Submission& submission);
+  /// A batch that passed every check. May move from `batch`, except from its bytes as received.
+  [[nodiscard]] VaultResult<IngestOutcome> add(Session& session, const Submitter& submitter,
+                                               CheckedBatch& batch);
+  /// This program refused its own data before any of it reached the ledger. The batch may be good,
+  /// so the refusal says whose mistake it is. Every other error is passed on.
+  [[nodiscard]] VaultResult<IngestOutcome> refuse_for_own_mistake(Session& session,
+                                                                  const Submitter& submitter,
+                                                                  std::string_view received,
+                                                                  const VaultError& error);
   [[nodiscard]] VaultResult<IngestOutcome> add_batch(Session& session, CheckedBatch& batch,
                                                      const Placement& placement);
   [[nodiscard]] VaultResult<IngestOutcome> add_without_records(Session& session,
@@ -194,6 +204,7 @@ class Ingestor {
   /// After an error of a write or a read, the state in memory is no longer known to be what is on
   /// disk. The tenant is closed until recovery has looked at it.
   void stop_tenant(const std::string& tenant_id, const VaultError& error);
+  void block(const std::string& tenant_id, const VaultError& error);
   template <typename T>
   [[nodiscard]] VaultResult<T> stop(const std::string& tenant_id, VaultError error) {
     stop_tenant(tenant_id, error);

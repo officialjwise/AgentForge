@@ -248,11 +248,15 @@ void Ingestor::stop_tenant(const std::string& tenant_id, const VaultError& error
                         error.code == VaultErrorCode::invalid_argument ||
                         error.code == VaultErrorCode::internal_error;
   if (!harmless) {
-    blocked_.emplace(tenant_id, error);
-    if (const auto found = stores_.find(tenant_id); found != stores_.end()) {
-      blocked_bytes_ += found->second->evidence_bytes();
-      stores_.erase(found);
-    }
+    block(tenant_id, error);
+  }
+}
+
+void Ingestor::block(const std::string& tenant_id, const VaultError& error) {
+  blocked_.emplace(tenant_id, error);
+  if (const auto found = stores_.find(tenant_id); found != stores_.end()) {
+    blocked_bytes_ += found->second->evidence_bytes();
+    stores_.erase(found);
   }
 }
 
@@ -267,6 +271,7 @@ VaultResult<Ingestor::Session> Ingestor::begin(const std::string& tenant_id) {
     }
   }
   Session session;
+  session.tenant_id = tenant_id;
   session.store = store(tenant_id);
   auto lock = session.store->lock();
   if (!lock) {
@@ -298,18 +303,41 @@ VaultResult<IngestOutcome> Ingestor::ingest(const Submitter& submitter, Submissi
 
 VaultResult<IngestOutcome> Ingestor::commit(Session& session, const Submitter& submitter,
                                             Submission& submission) {
-  auto& store = *session.store;
   const CheckRules rules{.accept_unsigned = vault_->config().accept_unsigned,
                          .allow_test_keys = vault_->config().allow_test_keys};
   auto checked = check_submission(vault_->registry().state(), validator_, rules, submitter,
                                   submission, session.now);
   if (!checked) {
-    return pass_on<IngestOutcome>(checked.error());
+    return refuse_for_own_mistake(session, submitter, submission.received, checked.error());
   }
   if (const auto* refused = std::get_if<Refused>(&checked.value()); refused != nullptr) {
     return record_refusal(session, submitter, *refused, submission.received, nullptr, std::nullopt);
   }
   auto& batch = std::get<CheckedBatch>(checked.value());
+  auto outcome = add(session, submitter, batch);
+  return outcome ? std::move(outcome)
+                 : refuse_for_own_mistake(session, submitter, batch.submission.received,
+                                          outcome.error());
+}
+
+VaultResult<IngestOutcome> Ingestor::refuse_for_own_mistake(Session& session,
+                                                            const Submitter& submitter,
+                                                            std::string_view received,
+                                                            const VaultError& error) {
+  // Everything else is a failure of the disk or of another process, and the logs are not touched
+  // again. A blocked tenant has no store any more.
+  if (error.code != VaultErrorCode::internal_error || blocked_.contains(session.tenant_id)) {
+    return pass_on<IngestOutcome>(error);
+  }
+  return record_refusal(
+      session, submitter,
+      {.reason = "internal_error", .detail = error.detail, .tenant_id = session.tenant_id},
+      received, nullptr, std::nullopt);
+}
+
+VaultResult<IngestOutcome> Ingestor::add(Session& session, const Submitter& submitter,
+                                         CheckedBatch& batch) {
+  auto& store = *session.store;
   const auto received = object_hash(evidence::as_bytes(batch.submission.received));
   if (!received) {
     return pass_on<IngestOutcome>(received.error());
@@ -555,7 +583,10 @@ VaultResult<IngestOutcome> Ingestor::finish(Session& session, const CheckedBatch
   }
   outcome.ledger_position = stored.value().back().entry.position;
   if (auto recorded = store.record_acquisitions(kBasisIngestion); !recorded) {
-    return stop<IngestOutcome>(store.tenant_id(), recorded.error());
+    // Whatever the reason: a batch is in the ledger without its custody record, and recovery has to
+    // write it before anything else happens.
+    block(session.tenant_id, recorded.error());
+    return pass_on<IngestOutcome>(recorded.error());
   }
   const auto& submission = batch.submission;
   outcome.coverage = store.ledger().state().coverage(submission.stream, submission.collector_id,

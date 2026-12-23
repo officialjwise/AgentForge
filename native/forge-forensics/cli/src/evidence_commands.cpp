@@ -98,8 +98,9 @@ constexpr std::size_t kSessionIdBytes = 16;
     }
     ++answered;
     batches.push_back(describe_ingested(file, outcome.value()));
-    if (outcome.value().status == IngestStatus::refused) {
-      status = ToolStatus::refused;
+    if (outcome.value().status == IngestStatus::refused && status != ToolStatus::internal) {
+      status =
+          outcome.value().reason == "internal_error" ? ToolStatus::internal : ToolStatus::refused;
     }
   }
   JsonValue unfinished(nullptr);

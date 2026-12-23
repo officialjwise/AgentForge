@@ -379,8 +379,12 @@ class Check {
                                     : std::optional(refuse("unsigned_batch_rejected"));
     }
     const auto& key_id = stated->key_id;
-    if (registry_->key(key_id) == nullptr) {
+    const auto* key = registry_->key(key_id);
+    if (key == nullptr) {
       return refuse("key_unknown");
+    }
+    if (key->purpose != evidence::KeyPurpose::batch_signing) {
+      return refuse("key_wrong_purpose");
     }
     if (!std::ranges::binary_search(enrolled_->signing_key_ids, key_id)) {
       return refuse("key_not_owned");

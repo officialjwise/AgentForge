@@ -1,13 +1,19 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include <gtest/gtest.h>
 
+#include "agentforge/evidence/errors.hpp"
+#include "agentforge/evidence/ids.hpp"
 #include "agentforge/evidence/testing.hpp"
+#include "agentforge/evidence/time.hpp"
 #include "agentforge/forensics/memory_file_system.hpp"
 #include "agentforge/forensics/vault.hpp"
 
@@ -18,12 +24,46 @@ inline constexpr std::string_view kTenantB = "tnt_01j0000000e008000000000002";
 inline constexpr std::string_view kSpki =
     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
+/// Counts down to the one call that a test lets fail. 1: the next one. 0: none.
+class FailingCall {
+ public:
+  void fail_at_call(std::size_t number) noexcept { calls_left_ = number; }
+
+ protected:
+  [[nodiscard]] bool fails_now() noexcept { return calls_left_ > 0 && --calls_left_ == 0; }
+  [[nodiscard]] static evidence::Error failure() {
+    return {.code = evidence::ErrorCode::randomness_unavailable, .detail = "a test"};
+  }
+
+ private:
+  std::size_t calls_left_ = 0;
+};
+class TestRandom final : public evidence::RandomSource, public FailingCall {
+ public:
+  explicit TestRandom(std::string seed) : random_(std::move(seed)) {}
+  [[nodiscard]] evidence::Result<void> fill(std::span<std::uint8_t> buffer) override {
+    return fails_now() ? evidence::Result<void>::failure(failure()) : random_.fill(buffer);
+  }
+
+ private:
+  evidence::testing::DeterministicRandom random_;
+};
+class TestIds final : public evidence::IdGenerator, public FailingCall {
+ public:
+  [[nodiscard]] evidence::Result<evidence::Uuid> next() override {
+    return fails_now() ? evidence::Result<evidence::Uuid>::failure(failure()) : ids_.next();
+  }
+
+ private:
+  evidence::testing::SequentialIdGenerator ids_;
+};
+
 /// Clock, randomness and identifiers that give the same vault every time.
 struct TestSources {
   explicit TestSources(std::string seed = "forensics") : random(std::move(seed)) {}
   evidence::testing::FixedClock clock{evidence::testing::utc("2026-03-01T12:00:00Z")};
-  evidence::testing::DeterministicRandom random;
-  evidence::testing::SequentialIdGenerator ids;
+  TestRandom random;
+  TestIds ids;
 
   [[nodiscard]] Sources get() { return {.clock = &clock, .random = &random, .ids = &ids}; }
   void advance(std::int64_t seconds) { clock.set(evidence::add_seconds(clock.now_utc(), seconds)); }

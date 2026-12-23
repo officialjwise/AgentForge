@@ -51,7 +51,7 @@ constexpr std::string_view kTime = "2026-03-01T12:00:00Z";
   for (auto& member : members) {
     body.push_back(std::move(member));
   }
-  return JsonValue(std::move(body));
+  return {std::move(body)};
 }
 
 // A batch as its writer describes it. Its records take every number from first to last.

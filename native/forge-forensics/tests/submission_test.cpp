@@ -34,8 +34,8 @@ class SignedBatchFileTest : public ::testing::Test {
     return encode_signed_batch(source.sign(source.records(), 1), source.records(), source.nonce())
         .value();
   }
-  void expect_refused(std::string text, std::string_view detail,
-                      std::string_view reason = "schema_invalid") {
+  static void expect_refused(std::string text, std::string_view detail,
+                             std::string_view reason = "schema_invalid") {
     const auto before = text;
     const auto read = read_signed_batch(text);
     const auto* refused = std::get_if<Refused>(&read);

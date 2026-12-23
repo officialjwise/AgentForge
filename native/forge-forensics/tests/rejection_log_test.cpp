@@ -144,7 +144,7 @@ TEST_F(RejectionLogTest, AFloodOfOneKindIsCountedAndHidesNoOther) {
 TEST_F(RejectionLogTest, TheNextIntervalBeginsWithTheSummaryOfTheLast) {
   open();
   for (int count = 0; count < 15; ++count) {
-    static_cast<void>(record(refusal(), 2 * count));
+    static_cast<void>(record(refusal(), std::int64_t{2} * count));
   }
   EXPECT_FALSE(record(refusal(), 59));
   EXPECT_TRUE(record(refusal(), 60));

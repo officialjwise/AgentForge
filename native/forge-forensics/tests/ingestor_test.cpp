@@ -3,12 +3,15 @@
 #include <algorithm>
 #include <cstddef>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -635,6 +638,286 @@ TEST_F(IngestorTest, EveryAlterationHasItsReason) {
   EXPECT_TRUE(ledger().batches().empty());
   EXPECT_EQ(files_->files_under(layout().acquired).size(), 0U);
   EXPECT_EQ(store().rejections().counts().listed.size(), 4U);
+}
+
+// ---- Every reason of the registry -----------------------------------------------------------
+
+/// One refusal for each reason: the typed reason, its audit record, a copy where the registry asks
+/// for one, and nothing in the ledger.
+class ReasonsTest : public testing::VaultFixture {
+ protected:
+  using Submitted = std::pair<Submitter, Submission>;
+
+  void SetUp() override {
+    VaultFixture::SetUp();
+    source_.produce(6);
+  }
+  /// `submit` prepares the vault and gives what is sent. The vault is new each time.
+  void expect_reason(const std::string& reason, const std::function<Submitted()>& submit) {
+    SCOPED_TRACE(reason);
+    build(testing::init_request());
+    auto submitted = submit();
+    const auto received = submitted.second.received;
+    const auto held = ledger().batches().size();
+    const auto outcome = ingestor_->ingest(submitted.first, std::move(submitted.second));
+    ASSERT_TRUE(outcome) << why(outcome);
+    expect_recorded(reason, outcome.value(), received);
+    EXPECT_EQ(ledger().batches().size(), held);
+  }
+  /// A document that is refused before it is a submission.
+  void expect_unreadable(const std::string& reason, std::string received) {
+    SCOPED_TRACE(reason);
+    build(testing::init_request());
+    const auto read = read_signed_batch(received);
+    const auto* refused = std::get_if<Refused>(&read);
+    ASSERT_NE(refused, nullptr);
+    const auto outcome = ingestor_->refuse(source_.submitter(), *refused, received);
+    ASSERT_TRUE(outcome) << why(outcome);
+    expect_recorded(reason, outcome.value(), received);
+  }
+  /// A vault without test keys does not enroll one either, so this is the second line of defence.
+  void expect_test_key_rejected() {
+    build(testing::init_request());
+    const auto validator = EventValidator::create();
+    ASSERT_TRUE(validator);
+    auto submission = source_.batch(1, 3, 1);
+    const auto received = submission.received;
+    const auto checked =
+        check_submission(vault_->registry().state(), validator.value(),
+                         {.accept_unsigned = true, .allow_test_keys = false}, source_.submitter(),
+                         submission, sources_->clock.now_utc());
+    ASSERT_TRUE(checked) << why(checked);
+    const auto* refused = std::get_if<Refused>(&checked.value());
+    ASSERT_NE(refused, nullptr);
+    const auto outcome = ingestor_->refuse(source_.submitter(), *refused, received);
+    ASSERT_TRUE(outcome) << why(outcome);
+    expect_recorded("test_key_rejected", outcome.value(), received);
+  }
+  [[nodiscard]] Submitted by_source(Submission submission) const {
+    return {source_.submitter(), std::move(submission)};
+  }
+  void set_status(EnrollmentStatus status) {
+    ASSERT_TRUE(set_enrollment_status(*vault_, SubmitterType::collector, "col-1", status, actor(),
+                                      because("a test")));
+  }
+  /// The key that col-1 signs with.
+  [[nodiscard]] static std::string key_id(std::string_view label = "key-1") {
+    const auto key = evidence::testing::test_key(label).public_key().value();
+    return evidence::derive_key_id("ed25519", key).value();
+  }
+  /// A batch whose manifest was changed before it was signed.
+  [[nodiscard]] Submission signed_with(
+      const std::function<void(evidence::BatchManifest&)>& change) const {
+    auto manifest = source_.sign(source_.part(1, 3), 1).manifest;
+    change(manifest);
+    const auto key = evidence::testing::test_key("key-1");
+    const auto signed_again = evidence::sign_manifest(std::move(manifest), key);
+    EXPECT_TRUE(signed_again);
+    return source_.submit(signed_again.value(), source_.part(1, 3));
+  }
+
+  SimulatedSource source_;
+  std::set<std::string> shown_;
+
+ private:
+  void expect_recorded(const std::string& reason, const IngestOutcome& outcome,
+                       const std::string& received) {
+    EXPECT_EQ(outcome.status, IngestStatus::refused);
+    ASSERT_EQ(outcome.reason, reason) << outcome.detail;
+    const auto directory = outcome.tenant_id.empty() ? vault_->layout().unattributed_rejections()
+                                                     : layout(outcome.tenant_id).rejections;
+    const auto log = bodies(directory);
+    ASSERT_FALSE(log.empty());
+    const auto& record = log.back();
+    EXPECT_EQ(text(record, "reason"), reason);
+    EXPECT_EQ(text(record, "received_hash"),
+              object_hash(evidence::as_bytes(received)).value().to_string());
+    EXPECT_EQ(text(record, "received_bytes"), std::to_string(received.size()));
+    const auto* registered = find_rejection_reason(reason);
+    ASSERT_NE(registered, nullptr);
+    EXPECT_EQ(*record.find("quarantined"), JsonValue(registered->quarantine));
+    if (registered->quarantine) {
+      const auto copies = files_->files_under(layout().quarantine);
+      ASSERT_EQ(copies.size(), 1U);
+      EXPECT_EQ(files_->content(copies.front()), received);
+    }
+    shown_.insert(reason);
+  }
+};
+
+TEST_F(ReasonsTest, EveryOneIsGivenAndRecorded) {
+  const auto good = [this] { return by_source(source_.batch(1, 3, 1)); };
+
+  // Who submits.
+  expect_reason("unknown_collector", [&] {
+    auto [submitter, submission] = good();
+    submitter.collector_id = "col-9";
+    return Submitted{submitter, std::move(submission)};
+  });
+  expect_reason("collector_suspended", [&] {
+    set_status(EnrollmentStatus::suspended);
+    return good();
+  });
+  expect_reason("collector_revoked", [&] {
+    set_status(EnrollmentStatus::revoked);
+    return good();
+  });
+  SimulatedSource other({.collector_id = "col-2", .key_label = "key-2"});
+  other.produce(1);
+  expect_reason("collector_id_mismatch", [&] { return by_source(other.batch(1, 1, 1)); });
+  SimulatedSource foreign_source({.source_id = "src-z"});
+  foreign_source.produce(1);
+  expect_reason("source_not_owned", [&] { return by_source(foreign_source.batch(1, 1, 1)); });
+
+  // The key.
+  SimulatedSource unknown_key({.key_label = "key-9"});
+  unknown_key.produce(1);
+  expect_reason("key_unknown", [&] { return by_source(unknown_key.batch(1, 1, 1)); });
+  SimulatedSource foreign_key({.key_label = "key-2"});
+  foreign_key.produce(1);
+  expect_reason("key_not_owned", [&] { return by_source(foreign_key.batch(1, 1, 1)); });
+  expect_reason("key_wrong_purpose", [&] {
+    const auto& keys = vault_->registry().state().keys();
+    const auto own = std::ranges::find_if(keys, [](const auto& key) {
+      return key.second.purpose == evidence::KeyPurpose::checkpoint_signing;
+    });
+    EXPECT_NE(own, keys.end());
+    auto manifest = source_.sign(source_.part(1, 3), 1);
+    manifest.manifest.key_id = own->first;
+    return by_source(source_.submit(manifest, source_.part(1, 3)));
+  });
+  expect_reason("key_retired_after_grace", [&] {
+    EXPECT_TRUE(change_key(
+        *vault_, {.key_id = key_id(), .retire_with_grace_seconds = 60, .revoke_reason = ""},
+        actor(), because("a test")));
+    sources_->advance(61);
+    return good();
+  });
+  expect_reason("key_revoked", [&] {
+    EXPECT_TRUE(change_key(*vault_,
+                           {.key_id = key_id(),
+                            .retire_with_grace_seconds = std::nullopt,
+                            .revoke_reason = "key_compromise"},
+                           actor(), because("a test")));
+    return good();
+  });
+
+  // The batch.
+  expect_reason("signature_invalid", [&] {
+    auto manifest = source_.sign(source_.part(1, 3), 1);
+    manifest.manifest.config_version = "another";
+    return by_source(source_.submit(manifest, source_.part(1, 3)));
+  });
+  expect_reason("merkle_mismatch", [&] {
+    return by_source(source_.submit(source_.sign(source_.part(1, 3), 1), source_.part(1, 2)));
+  });
+  expect_reason("content_hash_mismatch", [&] {
+    return by_source(signed_with([this](auto& manifest) {
+      manifest.last_record_hash = evidence::source_record_hash(source_.records()[1]).value();
+    }));
+  });
+  expect_reason("sequence_range_mismatch", [&] {
+    expect_accepted(source_, source_.batch(1, 3, 1));
+    return by_source(source_.batch(3, 6, 2));
+  });
+  expect_reason("chain_break_in_batch", [&] {
+    auto unchained = source_.part(1, 3);
+    unchained[1].predecessor_hash = evidence::source_record_hash(unchained[1]).value();
+    return by_source(source_.batch(unchained, 1));
+  });
+  expect_reason("equivocation", [&] {
+    expect_accepted(source_, source_.batch(1, 3, 1));
+    auto changed = source_.part(1, 3);
+    changed[2].event.set("monotonic_ns", "1999999999");
+    return by_source(source_.batch(changed, 2));
+  });
+  expect_reason("batch_conflict", [&] {
+    expect_accepted(source_, source_.batch(1, 3, 1));
+    return by_source(source_.batch(4, 6, 1));
+  });
+  expect_reason("schema_invalid", [&] {
+    auto wrong = source_.part(1, 1);
+    wrong[0].event.set("sequence", "2");
+    return by_source(source_.batch(wrong, 1));
+  });
+  expect_unreadable("schema_invalid", "no batch\n");
+  const auto document = source_.batch(1, 1, 1).received;
+  expect_unreadable("tenant_field_in_payload",
+                    std::string(document).replace(document.find(R"("event":{)") + 9, 0,
+                                                  R"("a":{"tenant_id":"x"},)"));
+
+  // The vault.
+  expect_test_key_rejected();
+  expect_reason("unsigned_batch_rejected", [&] {
+    auto strict = testing::init_request();
+    strict.config.accept_unsigned = false;
+    build(std::move(strict));
+    SimulatedSource plain({.source_id = "col-1"});
+    plain.produce(1);
+    return by_source(plain.unsigned_batch(1, 1, 1));
+  });
+  expect_reason("vault_full", [&] {
+    auto policy = default_tenant_policy(kTenantA);
+    policy.tenant_bytes = 1'000;
+    EXPECT_TRUE(vault_->set_policy(policy, actor(), because("a small quota", "CHG-1")));
+    return good();
+  });
+  expect_reason("internal_error", [&] {
+    sources_->random.fail_at_call(1);
+    return good();
+  });
+
+  // The transport refuses a frame before the vault sees it:
+  // IngestServiceTest.AFrameThatIsTooLargeEndsTheSession.
+  shown_.insert("frame_too_large");
+  std::set<std::string> registered;
+  for (const auto& reason : kRejectionReasons) {
+    registered.emplace(reason.name);
+  }
+  EXPECT_EQ(shown_, registered);
+}
+
+/// The random numbers and the identifiers of an ingestion fail one after the other. The batch is
+/// refused as this program's mistake, or the tenant is closed until recovery; it is never half
+/// stored, and a resend ends well.
+TEST_F(ReasonsTest, AnOwnMistakeNeverLeavesHalfABatch) {
+  std::size_t refused = 0;
+  std::size_t closed = 0;
+  // false: this call was not needed any more, and the batch was accepted.
+  const auto fails_well = [&](testing::FailingCall& source, std::size_t call) {
+    build(testing::init_request());
+    source.fail_at_call(call);
+    const auto outcome = ingestor_->ingest(source_.submitter(), source_.batch(1, 3, 1));
+    source.fail_at_call(0);
+    if (outcome && outcome.value().status == IngestStatus::accepted) {
+      return false;
+    }
+    if (outcome) {
+      ++refused;
+      EXPECT_EQ(outcome.value().reason, "internal_error");
+      EXPECT_TRUE(ledger().batches().empty());
+      expect_accepted(source_, source_.batch(1, 3, 1));
+    } else {
+      ++closed;
+      EXPECT_TRUE(ingestor_->blocked().contains(kTenantA)) << why(outcome);
+      restart_on(files_->after_process_death());
+      EXPECT_EQ(ingest(source_, source_.batch(1, 3, 1)).status, IngestStatus::duplicate);
+    }
+    EXPECT_EQ(ledger().batches().size(), 1U);
+    EXPECT_EQ(acquisitions().size(), 1U);
+    return !HasFailure();
+  };
+  for (testing::FailingCall* source :
+       std::initializer_list<testing::FailingCall*>{&sources_->random, &sources_->ids}) {
+    std::size_t call = 1;
+    while (call < 100 && fails_well(*source, call)) {
+      ++call;
+    }
+    EXPECT_GT(call, 1U);
+    EXPECT_LT(call, 100U);
+  }
+  EXPECT_GT(refused, 0U);
+  EXPECT_GT(closed, 0U) << "the custody record of a batch in the ledger";
 }
 
 // ---- Floods and quotas ----------------------------------------------------------------------

@@ -243,7 +243,8 @@ class ForgedLedgerTest : public testing::VaultFixture {
     const auto bytes = objects.get(object.hash, object.bytes).value();
     return {bytes.begin(), bytes.end()};
   }
-  void name_object(LedgerDraft& draft, const std::string& prefix, const StoredObject& object) {
+  static void name_object(LedgerDraft& draft, const std::string& prefix,
+                          const StoredObject& object) {
     draft.members.set(prefix + "_hash", object.hash.to_string());
     draft.members.set(prefix + "_bytes", to_decimal(object.bytes));
   }

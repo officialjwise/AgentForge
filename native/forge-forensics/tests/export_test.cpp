@@ -525,7 +525,7 @@ TEST_F(ExportTest, TheExcerptsBeginBeforeTheFirstRecordOfTheCase) {
   for (std::uint32_t round = 0; round < 3; ++round) {
     ASSERT_TRUE(ingestor_->checkpoint(true));
     sources_->advance(10);
-    const auto first = std::uint64_t{9} + round * 2;
+    const auto first = std::uint64_t{9} + (std::uint64_t{round} * 2);
     expect_accepted(first_, first_.batch(first, first + 1, 7 + round));
   }
   const auto bundle = read(expect_exported(request()));

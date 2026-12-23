@@ -62,7 +62,7 @@ class AccessTest : public testing::AccessFixture {
     expect_accepted(other_, other_.batch(1, 3, 6));
     register_scope(scope_of());
   }
-  [[nodiscard]] Ask list(std::int64_t limit = 100, JsonValue cursor = nullptr) const {
+  [[nodiscard]] static Ask list(std::int64_t limit = 100, JsonValue cursor = nullptr) {
     return {.operation = "evidence.list", .query = list_query(limit, std::move(cursor))};
   }
   [[nodiscard]] static Ask get(std::string evidence_id) {
@@ -89,11 +89,11 @@ class AccessTest : public testing::AccessFixture {
   [[nodiscard]] std::vector<Served> pages(const AskPage& ask_page) {
     std::vector<Served> all;
     JsonValue next(nullptr);
-    do {
+    while (all.empty() || (!next.is_null() && all.size() < 50)) {
       all.push_back(ask(ask_page(all.size(), next)));
       EXPECT_EQ(all.back().code(), "");
       next = cursor(all.back());
-    } while (!next.is_null() && all.size() < 50);
+    }
     return all;
   }
   [[nodiscard]] static std::vector<std::string> members(const JsonValue& body,
