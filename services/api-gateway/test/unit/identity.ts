@@ -229,6 +229,32 @@ test("signing keys", async (t) => {
     );
     assert.equal(state.asked, 3);
   });
+  await t.test("a new key is found right after a fetch for something else, too", async () => {
+    const { clock, keys } = fresh();
+    // A new realm: the provider makes the key when it signs the first token.
+    state.keys = [];
+    assert.equal(await keys.healthy(), true);
+    state.keys = [first.jwk];
+    await Promise.all(Array.from({ length: 50 }, () => keys.find(header("first"))));
+    assert.equal(state.asked, 2);
+    // Whoever invents keys gets no more fetches because somebody else asks for the state.
+    for (let i = 0; i < 20; i++) {
+      clock.pass(16);
+      await keys.healthy();
+      await assert.rejects(keys.find(header("invented-" + i)));
+    }
+    // In 320 seconds: ten for the invented keys, and at most ten for the state.
+    assert.ok(state.asked <= 22, String(state.asked));
+  });
+  await t.test("a fetch from before the new key does not count as a look for it", async () => {
+    const { clock, keys } = fresh();
+    await keys.find(header("first"));
+    clock.pass(31);
+    const check = keys.healthy();
+    state.keys = [second.jwk, first.jwk];
+    assert.ok(await keys.find(header("second")));
+    assert.deepEqual([await check, state.asked], [true, 3]);
+  });
   await t.test("a token has to name its key, even if there is only one", async () => {
     const { keys } = fresh();
     assert.ok(await keys.find(header("first")));
