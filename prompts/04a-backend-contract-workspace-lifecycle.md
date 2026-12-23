@@ -8,7 +8,7 @@
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): capability report gains `tenancy`; run requests reference a compute profile |
 | Parent phase | [Phase 4 overview and exit gate](04-forgeruntime.md) |
-| Prerequisites | Phase 3 gate passed (service identities, tenancy, migration mechanism, outbox pattern), or every condition of the 4A entry exception in [Phase 4 overview section 2.1](04-forgeruntime.md#21-entry-exception-for-4a-only) (DEC-1D-190, recorded in coordination records not yet published). |
+| Prerequisites | Phase 3 gate passed (service identities, tenancy, migration mechanism, outbox pattern), or every condition of the 4A entry exception in [Phase 4 overview section 2.1](04-forgeruntime.md#21-entry-exception-for-4a-only) ([DEC-1D-190, DEC-1D-200](../docs/planning/decisions.md)). |
 | Estimated sessions | 2 (1: contracts, state machines, persistence, fake adapter, contract suite; 2: local backend, workspace file API, artifacts, event stream, runtimectl, CI) |
 | Environment class | Local macOS; hosted Linux CI. The Linux lab is optional for a compile and contract-suite check only. |
 

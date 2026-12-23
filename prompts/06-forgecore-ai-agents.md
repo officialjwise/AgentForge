@@ -9,7 +9,7 @@
 | Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): milestone DF-1 (controlled internal dogfooding) after the phase gate; 2026-12-08: DF-1 optional (DEC-1D-03) |
 | Parent | Build order, CLAUDE.md section 11 |
 | Subphases | [6A](06a-model-gateway.md) model gateway; [6B](06b-forgeharness-state-machine.md) ForgeHarness loop and durable state machine; [6C](06c-forgememory-forgeindex.md) ForgeMemory and ForgeIndex; [6D](06d-forgetest-runner.md) ForgeTest; [6E](06e-forgebrowser-web-tools.md) ForgeBrowser headless slice and web tools; [6F](06f-cli-alpha-end-to-end.md) CLI alpha and end-to-end issue to PR |
-| Prerequisites | 4B (ForgeTerminal) and 5A (policy, approvals, gateway) merged; Phase 5 gate passed for Git/PR flows in 6F; 6E needs 4B and the 4C egress proxy. |
+| Prerequisites | 4B (ForgeTerminal) and 5A (policy, approvals, gateway) merged; for Git/PR flows in 6F, 5A and 5B merged and verified to begin implementation, and the Phase 5 gate passed before the Phase 6 gate is assessed ([DEC-1D-199](../docs/planning/decisions.md)); 6E needs 4B and the 4C egress proxy. |
 | Estimated sessions | 6A: 2; 6B: 3; 6C: 2 to 3; 6D: 2; 6E: 2; 6F: 2 to 3; phase gate: 1 |
 | Environment class | Local macOS (Python, TypeScript, Go services, mocked providers, local runtime backend, headless Chromium); authorized Linux lab only for runs on the Docker backend and ForgeSensor correlation; hosted CI with mocks only. Never the Coolify VPS. |
 

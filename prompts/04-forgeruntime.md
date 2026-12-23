@@ -9,7 +9,7 @@
 | Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
 | Parent | Build order, CLAUDE.md section 11 |
 | Subphases | [4A](04a-backend-contract-workspace-lifecycle.md) BackendAdapter contract, workspace and run lifecycle; [4B](04b-forgeterminal-execution.md) ForgeTerminal; [4C](04c-container-isolation-egress.md) Docker isolation, egress, credentials, quotas; [4D](04d-remote-backends-switching-sensor-mapping.md) remote backends, enrollment, switching, sensor mapping |
-| Prerequisites | Phase 3 gate passed (identity, service identities, tenancy). 4D additionally needs 1D (workload attribution, transport) for sensor mapping. **4A only** may instead enter under the narrow entry exception of section 2.1 (DEC-1D-190, recorded in coordination records not yet published); 4B, 4C, 4D and the Phase 4 gate do not. |
+| Prerequisites | Phase 3 gate passed (identity, service identities, tenancy). 4D additionally needs 1D (workload attribution, transport) for sensor mapping. **4A only** may instead enter under the narrow entry exception of section 2.1 ([DEC-1D-190, DEC-1D-200](../docs/planning/decisions.md)); 4B, 4C, 4D and the Phase 4 gate do not. |
 | Estimated sessions | 4A: 2; 4B: 2 to 3; 4C: 3; 4D: 2 to 3; phase gate: 1 |
 | Environment class | Local macOS for orchestration and portable tests; **Authorized isolated Linux lab** (`ssh agentforge-lab`) for Linux-specific isolation, cgroup and sensor-mapping tests; hosted Linux CI for compile and unprivileged tests. Never the Coolify VPS. |
 
@@ -18,6 +18,7 @@
 - No access to the Hostinger KVM 4 / Coolify production VPS (full restriction in section 10). No paid resources, no cloud provisioning, no public deployment, no real secrets, no fabricated results.
 - Linux-specific isolation results count only when produced in the authorized lab at a recorded commit SHA. Results from Docker Desktop's internal Linux VM on the Mac or from hosted CI are labeled as such and never substituted for lab evidence.
 - Do not install Docker Engine, gVisor or other packages in the lab or on the Mac without Daniel's explicit approval.
+- Foundational observability only ([DEC-1D-201](../docs/planning/decisions.md)): the 3A structured-logging and correlation-ID conventions, trace context on runtime events, plain counters. No OpenTelemetry collector, dashboards or alerting until 10A is authorized.
 
 ## 1. Objective and outcome
 
@@ -56,7 +57,7 @@ Verify before starting any Phase 4 session:
 
 ### 2.1 Entry exception for 4A only
 
-This section records an owner decision (DEC-1D-190, recorded in coordination records not yet published). The Phase 3 gate is not passed while its evidence API part is **Blocked**. It stays Blocked until the evidence vault (2B) and its live dependencies exist and are verified, and nothing in this section changes that.
+This section records owner decisions [DEC-1D-190 and DEC-1D-200](../docs/planning/decisions.md). The Phase 3 gate is not passed while its evidence API part is **Blocked**. It stays Blocked until the evidence vault (2B) and its live dependencies exist and are verified, and nothing in this section changes that.
 
 Phase 4A may begin without the complete evidence vault only when every one of these conditions holds and is recorded:
 
@@ -69,6 +70,42 @@ Phase 4A may begin without the complete evidence vault only when every one of th
 7. The gate report confirms, item by item, that Phase 4A depends on none of those blocked capabilities. In particular, the runtime-to-evidence consumer of [4A section 11](04a-backend-contract-workspace-lifecycle.md#11-evidence-audit-and-forensic-impacts) stays out of scope until the 2B ingestion contracts are available. 4A emits runtime events through its outbox only.
 8. Daniel has reviewed the gate report.
 9. Daniel has separately instructed that 4A implementation begin. Meeting conditions 1 to 8 does not start it.
+
+Outstanding Phase 3 items when this exception was published (2026-12-23, main `6ef2f74`). The gate report re-checks each at the revision it is run on, and a later fix is recorded there, not here:
+
+| Item | State | Blocks the gate? | Needed by 4A? |
+|---|---|---|---|
+| 3C, platform administration foundation (FR-ADM-002 to 018, 024, 026, 028 to 030, FR-IDN-009, NFR-ADM-001 to 003, 005, 006) | Planned; not merged | Yes; condition 1 | No: 4A uses service identities and tenancy, not the staff realm |
+| Evidence API reading the real vault, export bundles (FR-IDN-007) | In progress; Blocked until 2B is merged; timelines and verification reports until 2C | Yes; the evidence part stays Blocked | No: 4A emits runtime events to its outbox only (condition 7) |
+| Evidence submissions forwarded to the vault (FR-ADM-010) | Recorded, not forwarded; Blocked until 2B | Yes (evidence part) | No |
+| Least privilege across the platform (FR-SEC-007) | In progress; the customer API part implemented | Partly; the gate report states which part | Yes, in its own scope: 4A applies deny-by-default to the runtime broker and its `runtime` schema |
+| Refresh-token reuse rejection | Configured and checked by hand; automated test missing | Yes (identity flows) | Indirectly: 4A validates service tokens, not refresh tokens |
+| Identity-provider readiness | Correction not merged | Yes (identity flows) | Indirectly: the broker needs a known readiness signal for token validation |
+| Real-broker dead letter (G-5) | Real connection failures tested; broker-stopped case untested | No (outbox reliability follow-up) | Yes: 4A uses the same outbox pattern and inherits the gap until it is closed |
+| Pinned action runtime in CI (G-1) | Open | No (CI hygiene) | No |
+| Live Google and GitHub sign-in | In verification with the owner's local credentials | No (provider validation, recorded separately) | No |
+| Real e-mail delivery | Not authorized | No | No |
+| 3A and 3B requirements marked Implemented | Implemented, not formally accepted (3B acceptance follows the readiness and reuse tests) | Gate items pass or fail on the gate run, not on this table | Yes: 4A builds on the 3B token format and JWKS, and the 3A migration runner |
+
+Risks accepted by entering 4A early, each to be named in the gate report:
+
+- **Contract drift.** 4A builds on 3B's service-token format, audience and JWKS, and on 3A's migration and outbox conventions, before 3B is formally accepted. A later change to them means rework in 4A. Mitigation: 4A pins the versions it consumes and its contract tests fail on drift.
+- **An evidence gap.** Until 2B is merged, runtime events are not mapped to evidence. Runs made in that period have no independent evidence record. Mitigation: those runs are development-only and synthetic, and 4A records the gap in its coverage report.
+- **Inherited reliability gap.** The outbox's dead letter with the broker stopped is untested (G-5). 4A must not claim more delivery guarantees than the outbox has shown.
+- **Trusted local execution.** The local backend has weaker guarantees and must never be presented or selected as an isolated sandbox. Isolation arrives only with 4C.
+
+Restrictions while 4A runs under the exception:
+
+- 4A runs with synthetic workspaces and local development identities only. No customer data, real credentials, deployment, provisioning, public endpoint, real e-mail or lab privilege.
+- Nothing in 4A reads or writes the evidence vault, case or custody records, or claims evidence coverage.
+- 4A does not change 3A, 3B or 3C code, migrations or contracts. It consumes them, and any needed change goes to their owning session.
+- Foundational observability only ([DEC-1D-201](../docs/planning/decisions.md)): the 3A structured-logging and correlation-ID conventions, trace context carried on runtime events, and plain counters for runs, cancellations and cleanups. No OpenTelemetry collector, dashboards or alerting; those stay with 10A, which is deferred.
+
+Acceptance conditions:
+
+- 4A may be merged when its own acceptance criteria and CI pass, under the normal delivery rules.
+- Its formal acceptance is reviewed only after the Phase 3 gate passes in full, evidence items included, unless Daniel records an explicit decision accepting 4A with named open items. Starting or merging 4A is not acceptance of 4A or of Phase 3 ([DEC-1D-199](../docs/planning/decisions.md)).
+- If a Phase 3 item fails after 4A has started, the 4A session stops, reports which 4A work depends on it, and waits for Daniel.
 
 Limits of the exception:
 
