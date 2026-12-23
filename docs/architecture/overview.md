@@ -25,7 +25,7 @@ flowchart TB
     CLOUD["Cloud provider (AWS first)"]
     IDP["OIDC identity provider"]
     XMCP["Approved external MCP servers"]
-    INTG["Integrations: Slack, Linear, Notion (later)"]
+    INTG["Integrations: Phase 5D connector catalogue"]
     PAY["Payment provider (to be decided by owner)"]
     REG["Private artifact and extension registries"]
 

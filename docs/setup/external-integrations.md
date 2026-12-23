@@ -30,13 +30,13 @@ None of these is built. Nothing needs to be bought, registered or decided for th
 | Integration | Phase | Open decision |
 |---|---|---|
 | Sign-in through a customer's own identity provider, and SCIM | 13 | |
-| GitHub App for repositories, pull requests and checks | 5B | |
+| GitHub App for repositories, pull requests, checks, and repository and issue creation | 5B | |
 | Anthropic and Google Gemini model access | 6A | |
 | Key management service for signing and encryption keys | 9 | OD-07 |
 | Build signing and private registry | 9A | OD-13 |
 | AWS account, staging and protected evidence storage | 9B | OD-08, OD-09 |
 | Hosted Keycloak | 9 and 13 | |
-| Slack, Linear and Notion | 10B | |
+| Connector catalogue (every provider in [5D](../../prompts/05d-connectors-and-plugins.md)): GitLab, Bitbucket; GitHub Issues through the 5B GitHub App; ClickUp, Jira, Linear, Asana, Trello, monday.com, Notion; Gmail, Outlook Mail; Google Calendar, Outlook Calendar; Slack, Microsoft Teams, Discord, Telegram; Google Drive, Docs, Sheets and Slides, Confluence; Supabase, Neon, MongoDB, Redis, Firebase; AWS, Kubernetes, Google Cloud, Azure, DigitalOcean; Vercel, Netlify, Render, Coolify, Railway; Figma, Canva, Penpot; draw.io, Excalidraw, Miro, Lucidchart; Sentry, Datadog, Grafana; Stripe and Paystack in test mode. The local diagram tools Mermaid, PlantUML and Graphviz need no account | 5D, reused by 10B | Each live test account, sandbox or paid plan needs its own owner authorization |
 | Code signing and notarization of the desktop application | 12C | OD-12 |
 | Payment provider | 14C | OD-11 |
 

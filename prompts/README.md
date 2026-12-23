@@ -121,6 +121,7 @@ For a new contributor or a session preparing a phase:
 | 5A | [05a-policy-approval-mcp-gateway.md](05a-policy-approval-mcp-gateway.md) | Policy and approval service, MCP gateway |
 | 5B | [05b-git-github-app.md](05b-git-github-app.md) | Git/GitHub MCP and GitHub App |
 | 5C | [05c-build-database-evidence-connectors.md](05c-build-database-evidence-connectors.md) | Build/test, read-only DB and evidence connectors |
+| 5D | [05d-connectors-and-plugins.md](05d-connectors-and-plugins.md) | Plugin catalogue, projects, reminders and reviewed actions |
 | 6 | [06-forgecore-ai-agents.md](06-forgecore-ai-agents.md) | ForgeCore and initial coding agent (overview and gate) |
 | 6A | [06a-model-gateway.md](06a-model-gateway.md) | Model gateway: Anthropic and Gemini adapters |
 | 6B | [06b-forgeharness-state-machine.md](06b-forgeharness-state-machine.md) | ForgeHarness loop and durable state machine |

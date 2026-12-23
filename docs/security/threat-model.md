@@ -259,6 +259,13 @@ Each table lists the most significant threat per STRIDE category, its mitigation
 | I | Token passthrough to third-party servers | No arbitrary bearer forwarding; scoped downstream credentials | 5A |
 | D | Slow or hanging tools block runs | Timeouts, cancellation, bounded payloads | 5A |
 | E | Agent approves its own PR or bypasses branch protection | GitHub App permissions; branch protection enforced; separate user and app identities; no force-push by default | 5B |
+| I | A repository is created public, or a draft reaches the wrong recipients | Private by default; public creation needs its own disclosure confirmation; the review shows the full destination, recipients and content; the approval binds to them | 5B, 5D |
+| T | Content changes after review (edited body, added recipient, other account) | Single-use approval bound to workspace, actor, account, destination, operation and exact content; an edit or expiry invalidates it | 5D |
+| E | A personal consent or a reminder used as authority for a team change | Personal grants never extend to a team; organization installations need admin approval; a reminder notifies only and never authorizes a message or change | 5D |
+| S | Provider consent callback replayed or bound to the wrong tenant | Callback state bound to tenant, principal and nonce; replay rejected; membership and policy rechecked at execution | 5D |
+| R | A write times out and is repeated, or its outcome is unknown | Operation ID persisted before dispatch; redacted receipts and provider IDs; uncertain outcomes reconciled before any retry | 5D |
+| I | Retrieved mail, messages or documents carry injected instructions or secrets | Treated as untrusted data; tokens and message bodies kept out of telemetry; scopes limited to selected resources | 5D |
+| D | Provider rate limits or outages stall runs | Rate limits respected; timeouts and cancellation; per-item outcomes | 5D |
 
 ### 6.6 ForgeRuntime, ForgeTerminal and ForgeBrowser
 
