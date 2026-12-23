@@ -525,24 +525,23 @@ export const templates: Readonly<Record<string, Template>> = {
       }),
     }),
   ),
-  "staff.invitation": define<"role" | "link" | "expires_at", "invited_by">(
-    ({ role, link, expires_at, invited_by }, t) => ({
+  "staff.invitation": define<"required_steps" | "link" | "link_expiry">(
+    ({ required_steps, link, link_expiry }, t) => ({
       heading: t("Set up your staff account"),
       blocks: [
         text(
-          invited_by
-            ? t("{invited_by} invited you to AgentForge platform administration.", { invited_by })
-            : t("You are invited to AgentForge platform administration."),
+          t("You have an account for AgentForge platform administration. Complete these steps:"),
         ),
-        facts(fact(t("Role"), role), fact(t("Valid until"), expires_at)),
+        facts(fact(t("Steps"), required_steps)),
         action(t, t("Set up account"), link),
+        note(once(t, link_expiry)),
         note(t("You need a passkey to finish. Staff accounts have no recovery codes.")),
         warning(
           t("Weren’t expecting this?"),
           t("Don’t open the link. Tell AgentForge platform security."),
         ),
       ],
-      reason: t("You get this email because somebody invited this address as AgentForge staff."),
+      reason: t("You get this email because this address belongs to an AgentForge staff account."),
     }),
   ),
   "approval.requested": define<"operation" | "class" | "requested_by" | "expires_at" | "link">(
@@ -560,6 +559,33 @@ export const templates: Readonly<Record<string, Template>> = {
         note(t("You approve or reject it in the console, never by email.")),
       ],
       reason: t("You get this email because your staff role may decide on this request."),
+    }),
+  ),
+  "approval.held": define<"operation" | "class" | "requested_by" | "executes_at" | "link">(
+    (v, t) => ({
+      heading: t("A change is held back"),
+      blocks: [
+        { type: "status", tone: "pending", label: t("Held back") },
+        text(
+          t(
+            "Nobody else can approve this change, so it waits. It is carried out at the time below unless somebody stops it.",
+          ),
+        ),
+        facts(
+          fact(t("Action"), v.operation),
+          fact(t("Class"), v.class),
+          fact(t("Requested by"), v.requested_by),
+          fact(t("Carried out"), v.executes_at),
+        ),
+        action(t, t("Review request"), v.link),
+        warning(
+          t("Weren’t expecting this?"),
+          t("Stop the change in the console and tell AgentForge platform security."),
+        ),
+      ],
+      reason: t(
+        "You get this email because you made this request or oversee AgentForge platform administration.",
+      ),
     }),
   ),
   "approval.approved": define<"operation" | "decided_by" | "time" | "link", "reason">((v, t) => ({
@@ -589,6 +615,33 @@ export const templates: Readonly<Record<string, Template>> = {
       action(t, t("View request"), v.link),
     ],
     reason: t("You get this email because you made this request."),
+  })),
+  "access.requested": define<
+    "organization" | "requested_by" | "purpose" | "scope" | "duration" | "expires_at" | "link"
+  >((v, t) => ({
+    heading: t("Support asks for access"),
+    blocks: [
+      { type: "status", tone: "pending", label: t("Waiting for your decision") },
+      text(
+        t(
+          "AgentForge support would like to look at a part of {organization}. Support sees nothing until you agree, and can never change anything.",
+          { organization: v.organization },
+        ),
+      ),
+      facts(
+        fact(t("Requested by"), v.requested_by),
+        fact(t("Purpose"), v.purpose),
+        fact(t("Limited to"), v.scope),
+        fact(t("For"), v.duration),
+        fact(t("Decide before"), v.expires_at),
+      ),
+      action(t, t("Review request"), v.link),
+      note(t("You agree or decline in AgentForge, never by email.")),
+    ],
+    reason: t(
+      "You get this email because you are responsible for the security of {organization} on AgentForge.",
+      { organization: v.organization },
+    ),
   })),
   "access.privileged": define<
     "organization" | "phase" | "scope" | "starts_at" | "ends_at" | "reference"
@@ -652,6 +705,67 @@ export const templates: Readonly<Record<string, Template>> = {
       warning(t("Weren’t expecting this?"), t("Tell AgentForge platform security right away.")),
     ],
     reason: t("You get this email because you have an AgentForge staff account."),
+  })),
+  // It has no link: whoever expects one here is easier to deceive with a copy of it.
+  "staff.authenticator_changed": define<"change" | "time", "name">((v, t) => ({
+    heading: t("How you sign in changed"),
+    blocks: [
+      text(t("The change applies right away.")),
+      facts(fact(t("Change"), v.change), fact(t("Name"), v.name), fact(t("Time"), v.time)),
+      warning(t("Weren’t expecting this?"), t("Tell AgentForge platform security right away.")),
+    ],
+    reason: t("You get this email because you have an AgentForge staff account."),
+  })),
+  // Without a link it goes to somebody outside of the staff, whom the owner of the platform named.
+  "staff.recovery": define<"outcome" | "reason" | "effective_at", "link">((v, t) => ({
+    heading: t("A recovery was requested"),
+    blocks: [
+      { type: "status", tone: "pending", label: t("Waiting period") },
+      text(
+        t(
+          "Somebody with the recovery key asked to restore AgentForge platform administration. It takes effect at the time below unless it is stopped before.",
+        ),
+      ),
+      facts(
+        fact(t("Outcome"), v.outcome),
+        fact(t("Reason"), v.reason),
+        fact(t("Takes effect"), v.effective_at),
+      ),
+      ...(v.link ? [action(t, t("Review recovery"), v.link)] : []),
+      warning(
+        t("Weren’t expecting this?"),
+        v.link
+          ? t("Ask an owner to cancel it, and tell AgentForge platform security right away.")
+          : t(
+              "Tell an owner of AgentForge, or whoever runs it, right away. They can stop it until it is completed.",
+            ),
+      ),
+    ],
+    reason: v.link
+      ? t("You get this email because you have an AgentForge staff account.")
+      : t("You get this email because AgentForge named you as a contact for recoveries."),
+  })),
+  "member.security_intervention": define<
+    "organization" | "person" | "intervention" | "reference" | "time"
+  >(({ organization, person, intervention, reference, time }, t) => ({
+    heading: t("We acted to protect the account of a member"),
+    blocks: [
+      facts(
+        fact(t("Member"), person),
+        fact(t("What we did"), intervention),
+        fact(t("Time"), time),
+        fact(t("Reference"), reference),
+      ),
+      text(
+        t("The audit trail of {organization} has the same entry with the reason.", {
+          organization,
+        }),
+      ),
+    ],
+    reason: t(
+      "You get this email because you are responsible for the security of {organization} on AgentForge.",
+      { organization },
+    ),
   })),
   "account.security_intervention": define<"intervention" | "next_step" | "reference" | "time">(
     ({ intervention, next_step, reference, time }, t, audience) => ({

@@ -71,11 +71,12 @@ To add a message:
 
 Keycloak sends its own messages at once, without a queue. Everything else takes this way:
 
-1. The API gateway queues the message in the database transaction of the change it tells about
+1. The API that makes a change queues the message about it in the same database transaction
    (`services/api-gateway/src/mail/queue.ts`). If the change is rolled back, there is no message.
-   Recipient and values are stored encrypted.
-2. The gateway's relay process (`pnpm --filter @agentforge/api-gateway relay`) takes the message that has
-   waited longest, renders it and hands it to the mail server (`src/mail/courier.ts`).
+   Recipient and values are stored encrypted. The customer API and the administration each use a key of
+   their own.
+2. The relay process (`pnpm --filter @agentforge/api-gateway relay`) holds both keys. It takes the message
+   that has waited longest, renders it and hands it to the mail server (`src/mail/courier.ts`).
 3. The content is erased as soon as the message is sent, given up or withdrawn. For 30 more days the row
    says when that was, which template it used and which error code it ended with.
 
@@ -87,7 +88,7 @@ Keycloak sends its own messages at once, without a queue. Everything else takes 
 | The link in a message has expired | The message is never sent and ends as `failed` |
 | The same event is handled twice | One message per event and person |
 | The process dies after the server took a message | The message goes out again with the same Message-ID, so a person can receive it twice |
-| Somebody causes many messages | At most 20 of one kind to one address in an hour, and five invitations |
+| Somebody causes many messages | At most 20 of one kind to one address in an hour, and five invitations. Staff get at most 30 of one kind |
 | Stopping the process | It finishes the message in hand, which takes at most 30 seconds. Give a container 35 |
 
 Logs name a message by its ID and template, never by address, name or link. The numbers of sent, retried
