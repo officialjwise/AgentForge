@@ -714,6 +714,23 @@ test("an emergency takes two people, and the customer hears of it at once", asyn
   assert.equal((await visit(c, pass, "/projects")).json.reason, "grant_ended");
 });
 
+test("an emergency is asked for once, and by everybody for themselves", async (t) => {
+  const { f, c } = await office(t, { decided: { emergency_access: longest } });
+  const guard = await f.colleague(["security_administrator"], "Selma Security"),
+    second = await f.colleague(["security_administrator"], "Simon Security");
+  await f.colleague(["platform_owner"], "Petra Owner");
+  const k = await customer(c);
+  const body = { organization_id: k.org.id, resource: "projects", minutes: 60, reason: danger };
+  const ask = (who: Colleague, more: object = {}) =>
+    who.as("POST", emergency, { body: { ...body, ...more } });
+  assert.equal((await ask(guard)).json.outcome, "proposed");
+  const twice = await ask(guard, { reason: "The build machines still leak keys" });
+  assert.deepEqual([twice.status, twice.json.reason], [409, "already_requested"]);
+  assert.equal((await ask(guard, { resource: "teams" })).json.outcome, "proposed");
+  // The access is for one person, so this is another one.
+  assert.equal((await ask(second)).json.outcome, "proposed");
+});
+
 test("an emergency opens one kind of content, for as long as was agreed and no longer", async (t) => {
   const { f, c } = await office(t, { decided: { emergency_access: longest } });
   const guard = await f.colleague(["security_administrator"], "Selma Security"),

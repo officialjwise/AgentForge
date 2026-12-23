@@ -232,6 +232,60 @@ test("of two people who decide at the same moment, one does", async (t) => {
   assert.equal(twice.find((a) => a.status === 409)!.json.reason, "already_requested");
 });
 
+test("the same is not asked for twice, also when the server names what it is about", async (t) => {
+  const f = await office(t);
+  const colleagues = (role: Role) => Promise.all([f.colleague([role]), f.colleague([role])]);
+  const [owner] = await colleagues("platform_owner"),
+    [chief, deputy] = await colleagues("super_administrator"),
+    [pavel, paula] = await colleagues("platform_auditor"),
+    [sunny, sven] = await colleagues("customer_support_agent");
+  const someone = () => randomUUID() + "@staff.example.test";
+  const last_sequence = await f.last();
+  const cases: [Colleague, Colleague, Colleague, string, object, object][] = [
+    [
+      chief,
+      deputy,
+      owner,
+      "/admin/v1/staff/invitations",
+      { email: someone(), name: "Ama Mensah", role: "finance_administrator" },
+      { email: someone() },
+    ],
+    [
+      pavel,
+      paula,
+      owner,
+      "/admin/v1/audit/exports",
+      { first_sequence: 1, last_sequence, with_reasons: false },
+      { with_reasons: true },
+    ],
+    [
+      sunny,
+      sven,
+      chief,
+      "/admin/v1/notices",
+      { kind: "announcement", title: "Database work", message: "No changes on Sunday." },
+      { title: "Network work" },
+    ],
+  ];
+  for (const [first, second, decider, url, body, other] of cases) {
+    const asked = await first.as("POST", url, { body: { ...body, reason } });
+    assert.equal(asked.json.outcome, "proposed", JSON.stringify(asked.json));
+    // Neither who asks nor why makes it something else.
+    const more = "Somebody else would like this as well";
+    const twice = await second.as("POST", url, { body: { ...body, reason: more } });
+    assert.deepEqual([twice.status, twice.json.reason], [409, "already_requested"], url);
+    const different = await first.as("POST", url, { body: { ...body, ...other, reason } });
+    assert.equal(different.json.outcome, "proposed", url);
+    // Once it is decided, it can be asked for again.
+    const no = await decider.as("POST", about(asked.json.approval_id, "reject"), {
+      body: { reason },
+    });
+    assert.equal(no.json.state, "rejected", JSON.stringify(no.json));
+    const again = await second.as("POST", url, { body: { ...body, reason } });
+    assert.equal(again.json.outcome, "proposed", url);
+  }
+});
+
 test("a repeated key repeats the answer and does nothing twice", async (t) => {
   const f = await office(t);
   const owner = await f.colleague(["platform_owner"]),
