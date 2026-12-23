@@ -73,6 +73,25 @@ describe("the problem mapping (S7)", () => {
     expect(archived.message).toMatch(/archived/);
   });
 
+  it("says changes are paused for maintenance, and reading still works", () => {
+    const v = describeProblem(
+      problem("service.unavailable", { status: 503, retryable: true, reason: "maintenance" }),
+      120,
+    );
+    expect(v.state).toBe("unavailable");
+    expect(v.message).toMatch(/paused for maintenance/);
+    expect(v.message).toMatch(/still read/);
+    expect(v.retryLater).toBe(true);
+    expect(v.retryAfter).toBe(120);
+  });
+
+  it("says a feature is switched off for everyone, not by the organization", () => {
+    const v = describeProblem(problem("policy.denied", { reason: "feature_off" }));
+    expect(v.state).toBe("refused");
+    expect(v.message).toMatch(/for everyone/);
+    expect(v.retryLater).toBe(false);
+  });
+
   it("shows field errors only for a validation failure", () => {
     const errors = [{ pointer: "/name", code: "invalid" }];
     expect(describeProblem(problem("request.validation_failed", { errors })).fields).toEqual(
