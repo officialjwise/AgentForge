@@ -1,6 +1,6 @@
 {
   "registry_version": "1",
-  "description": "Redaction policies for the envelopes of a redacted export bundle, in the order they were added. Append-only: another rule is another policy_version. An export manifest names a policy with policy_hash = H(agentforge/evidence/v1/raw-object, canonical(policy)), and each derived envelope names it as transformation.version, policy_id:policy_version. A member is named by its path; [] stands for every item of an array. keep: as in the original. remove: null. mask: a text that is not empty becomes redacted. mark: this member becomes redacted when the member it names was removed and was not null. set: the derivation sets it: a new evidence_id, derived_from with the original one, and transformation; metadata has the rules of its event type. A member that no rule names is left out, and metadata of an event type without rules becomes an empty object, so what a policy does not know never leaves the vault. Numbers that a metadata contract requires stay, for example a process ID and a user ID. A vault uses the last policy. development-default removes what names a person, a machine, a workload or a place, and free text. It is a default for development, not an approved policy for production.",
+  "description": "Redaction policies for the envelopes of a redacted export bundle, in the order they were added. Append-only: another rule is another policy_version. An export manifest names a policy with policy_hash = H(agentforge/evidence/v1/raw-object, canonical(policy)), and each derived envelope names it as transformation.version, policy_id:policy_version. A member is named by its path; [] stands for every item of an array. keep: as in the original. remove: null. mask: a text that is not empty becomes <redacted>, which is how a sensor writes a path it does not show. mark: this member becomes redacted when the member it names was removed or masked and was not null. set: the derivation sets it: a new evidence_id, derived_from with the original one, and transformation; metadata has the rules of its event type. A member that no rule names is left out, and metadata of an event type without rules becomes an empty object, so what a policy does not know never leaves the vault. Numbers that a metadata contract requires stay, for example a process ID and a user ID. A vault uses the last policy. development-default removes what names a person, a machine, a workload or a place, and free text. It is a default for development, not an approved policy for production.",
   "policies": [
     {
       "policy_id": "development-default",
@@ -127,8 +127,6 @@
           ],
           "remove": [
             "cgroup_id",
-            "new_path",
-            "path",
             "process.comm",
             "synthetic_workload_id",
             "workload.container_id",
@@ -136,7 +134,7 @@
             "workload.run_id",
             "workload.workspace_id"
           ],
-          "mask": [],
+          "mask": ["new_path", "path"],
           "mark": {
             "new_path_redaction": "new_path",
             "path_redaction": "path"
@@ -161,6 +159,10 @@
             "loss.staging",
             "loss.transport",
             "loss_marker.count",
+            "loss_marker.from_sequence",
+            "loss_marker.reason",
+            "loss_marker.stage",
+            "loss_marker.to_sequence",
             "monotonic_ns",
             "observed_time_utc",
             "schema",
