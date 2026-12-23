@@ -23,7 +23,7 @@ async function history(db: Pool | PoolClient) {
     throw Error("Incompatible migration history");
   return rows.length;
 }
-export async function current(db: Pool) {
+export async function current(db: Pool | PoolClient) {
   return files.length > 0 && (await history(db)) === files.length;
 }
 // All files, or the first so many of them, as an older release had them.
@@ -34,7 +34,9 @@ export async function migrate(db: Pool, count = files.length) {
       "CREATE SCHEMA IF NOT EXISTS control; CREATE TABLE IF NOT EXISTS control.migrations(name text PRIMARY KEY,digest text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())",
     );
     for (const f of files.slice(await history(tx), count)) {
-      await tx.query(f.sql);
+      await tx.query(f.sql).catch((e) => {
+        throw Object.assign(e as Error, { migration: f.name });
+      });
       await tx.query("INSERT INTO control.migrations(name,digest) VALUES($1,$2)", [
         f.name,
         f.digest,
@@ -55,7 +57,7 @@ async function run() {
         process.env.CONFIRM_RESET !== "disposable-agentforge"
       )
         throw Error("Reset refused");
-      await db.query("DROP SCHEMA control CASCADE");
+      await db.query("DROP SCHEMA control CASCADE; DROP SCHEMA IF EXISTS platform CASCADE");
     }
     if (cmd === "up" || cmd === "reset") await migrate(db);
     if (!(await current(db))) throw Error("Migrations pending");
@@ -66,11 +68,21 @@ async function run() {
 }
 if (require.main === module)
   void run().catch((e) => {
-    const refused = (e as { code?: string }).code === "28P01";
+    const known: Readonly<Record<string, string>> = {
+      "28P01":
+        "PostgreSQL refuses PG_OWNER_PASSWORD. Its volume was created with other passwords: use that checkout's .env, or give this one its own COMPOSE_PROJECT_NAME and ports.",
+      // undefined_object
+      "42704":
+        "A database role is missing. Start the services with `pnpm services:start`, which creates it, and migrate again.",
+      // query_canceled
+      "57014":
+        "A step took longer than TIMEOUT_MS allows, so nothing was changed. Run this command again with a larger value.",
+    };
+    const { code = "", migration } = e as { code?: string; migration?: string };
     console.error(
-      refused
-        ? "PostgreSQL refuses PG_OWNER_PASSWORD. Its volume was created with other passwords: use that checkout's .env, or give this one its own COMPOSE_PROJECT_NAME and ports."
-        : reason(e, "Migration failed or pending. Check local roles, reset guard and history."),
+      (known[code] ??
+        reason(e, "Migration failed or pending. Check local roles, reset guard and history.")) +
+        (migration ? ` (${migration}, ${code})` : ""),
     );
     process.exitCode = 1;
   });

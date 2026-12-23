@@ -10,6 +10,8 @@ export interface Mail {
   readonly to: Recipient;
   readonly tenant?: string;
   readonly user?: string;
+  // A member of staff instead. Only the administration writes to them.
+  readonly staff?: string;
   // Names the business event. The same event never sends a second message to the same person.
   readonly event: string;
   // Nothing is sent after this moment, for example because the link inside has expired.
@@ -45,17 +47,18 @@ export class Mailer {
     const id = uuid();
     const content: Sealed = { to: mail.to, values: mail.values };
     const { rowCount } = await tx.query(
-      `INSERT INTO control.mail_messages (id,template,tenant_id,user_id,recipient_hash,dedupe_key,payload,expires_at)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (dedupe_key) DO NOTHING`,
+      `INSERT INTO control.mail_messages (id,template,tenant_id,user_id,staff_id,recipient_hash,dedupe_key,
+ payload,expires_at) VALUES ($1,$2,$3,$4,$9,$5,$6,$7,$8) ON CONFLICT (dedupe_key) DO NOTHING`,
       [
         id,
         mail.template,
         mail.tenant ?? null,
         mail.user ?? null,
         this.recipient(mail.to.email),
-        [mail.template, mail.event, mail.user ?? "address"].join(":"),
+        [mail.template, mail.event, mail.user ?? mail.staff ?? "address"].join(":"),
         this.vault.seal("mail", id, content),
         mail.expires ?? new Date(Date.now() + day),
+        mail.staff ?? null,
       ],
     );
     return rowCount ? id : undefined;

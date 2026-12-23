@@ -2,7 +2,7 @@ import { Pool, type PoolClient } from "pg";
 import { setTimeout as delay } from "node:timers/promises";
 import { Problem } from "../common/errors/problem";
 import type { Config } from "../config/config";
-export function pool(config: Config) {
+export function pool(config: Pick<Config, "db">) {
   const db = new Pool(config.db);
   db.on("error", () => process.stderr.write('{"event":"db.idle_connection_lost"}\n'));
   return db;

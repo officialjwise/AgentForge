@@ -23,6 +23,7 @@ import { same } from "../common/crypto";
 import { invalidField, Problem, slowDown, validation } from "../common/errors/problem";
 import { keyOf } from "../common/idempotency/store";
 import type { Limiter } from "../common/limiter";
+import { ticketOf } from "../common/support";
 import type { Config } from "../config/config";
 import {
   nestPath,
@@ -38,8 +39,11 @@ import { position } from "./paging";
 import type { Schema } from "./schema";
 export interface Call<O extends Operation = Operation> {
   readonly op: O;
-  // Undefined only for public operations.
+  // Undefined for public operations, where nobody has to sign in, and for those that a ticket opens.
   readonly principal: O extends { readonly access: "public" } ? Principal | undefined : Principal;
+  // The digest of a ticket for support access. What it is worth is decided where it is used, in the
+  // transaction that reads something with it.
+  readonly ticket?: Buffer;
   readonly params: ParamsOf<O>;
   readonly query: QueryOf<O>;
   readonly body: BodyOf<O>;
@@ -67,6 +71,11 @@ export class Reply<T> {
     readonly body: T,
     readonly meta: Meta = {},
   ) {}
+  // The first answer to a request, with the members that no repetition gets.
+  first(): Reply<T> {
+    const { once } = this.meta;
+    return once ? new Reply({ ...this.body, ...once }, this.meta) : this;
+  }
 }
 const OPERATION = "agentforge:operation";
 type Answer<O extends Operation> = O extends { readonly response: object }
@@ -192,6 +201,8 @@ export interface Rules {
   readonly visitors: Limiter;
   readonly paging: Pick<Config, "cursor" | "cursorTtl">;
   readonly now: () => number;
+  // Whether the platform has paused changes of customers. The administration has no such rule.
+  readonly paused?: () => Promise<boolean>;
 }
 export class Pipeline implements CanActivate {
   constructor(private readonly rules: Rules) {}
@@ -199,8 +210,13 @@ export class Pipeline implements CanActivate {
     const op = operationOf(host);
     if (!op) throw new Problem("resource.not_found");
     const req = host.switchToHttp().getRequest<FastifyRequest>();
-    let principal: Principal | undefined;
-    if (op.access === "public") {
+    let principal: Principal | undefined, ticket: Buffer | undefined;
+    if (op.access === "ticket") {
+      ticket = ticketOf(req);
+      if (!ticket) throw new Problem("auth.unauthenticated");
+      const wait = this.rules.callers.hit("ticket " + ticket.toString("hex"));
+      if (wait) throw slowDown(wait);
+    } else if (op.access === "public") {
       if (!op.unmetered) {
         const wait = this.rules.visitors.hit(op.id + " " + req.ip);
         if (wait) throw slowDown(wait);
@@ -230,6 +246,7 @@ export class Pipeline implements CanActivate {
     const call: Call = {
       op,
       principal: principal as Principal,
+      ...(ticket ? { ticket } : {}),
       params,
       query: values as Call["query"],
       body: input as Call["body"],
@@ -243,6 +260,12 @@ export class Pipeline implements CanActivate {
       op.paged && cursor !== undefined
         ? { ...call, after: position(this.rules.paging, call).decode(cursor) }
         : call;
+    // The last question, because it is the only one that costs a query.
+    if (unsafe(op.method) && !op.always && (await this.rules.paused?.()))
+      throw new Problem("service.unavailable", undefined, undefined, {
+        reason: "maintenance",
+        retryAfter: 60,
+      });
     return true;
   }
   private async visitor(req: FastifyRequest) {

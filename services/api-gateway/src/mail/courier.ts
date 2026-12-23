@@ -15,7 +15,7 @@ import {
   type Transport,
 } from "@agentforge/email";
 import type { Vault } from "../common/crypto";
-import { retrySeconds } from "../outbox/relay";
+import { retrySeconds } from "../common/retry";
 import type { Sealed } from "./queue";
 interface Row {
   readonly id: string;
