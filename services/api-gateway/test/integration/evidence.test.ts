@@ -192,6 +192,7 @@ test("evidence", async (t) => {
         w.ids.case_id,
         {
           access_id,
+          governance: "managed",
           operation: "evidence.get",
           outcome: "completed",
           record_count: 1,
@@ -698,6 +699,7 @@ const exports_ = (t: test.TestContext, f: Setup, store: SyntheticStore) =>
         decided_by: null,
         decided_at: null,
         decision_reason: null,
+        approver_available: true,
         // Nothing can produce the copy yet, and nothing pretends to.
         bundle_status: "unavailable",
       });

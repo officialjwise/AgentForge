@@ -37,6 +37,8 @@ import { EvidenceController } from "./modules/evidence/evidence.controller";
 import { Evidence } from "./modules/evidence/evidence.service";
 import { ExportsController } from "./modules/evidence/exports.controller";
 import { Exports } from "./modules/evidence/exports.service";
+import { HandoversController } from "./modules/evidence/handovers.controller";
+import { Handovers } from "./modules/evidence/handovers.service";
 import { evidenceOperations } from "./modules/evidence/operations";
 import { unavailable, type ForensicStore } from "./modules/evidence/store";
 import { Accounts } from "./modules/identity/accounts";
@@ -119,7 +121,8 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
   );
   const access = new Access(db, cfg, log, now);
   const entitlements = new ManualDevProvider();
-  const accesses = new Accesses(access, store, log);
+  const accesses = new Accesses(access, store, log),
+    copies = new Exports(access);
   const adapter = new FastifyAdapter({
     bodyLimit: cfg.body,
     requestTimeout: cfg.shutdown,
@@ -192,13 +195,17 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
         CasesController,
         EvidenceController,
         ExportsController,
+        HandoversController,
       ],
       providers: [
         provide(Readiness, checks),
         provide(SignIn, new SignIn(id, realm, login, sessions, tokens, provider, access)),
         provide(Me, new Me(access, sessions, mail)),
         provide(Tenants, new Tenants(access)),
-        provide(Organizations, new Organizations(access, entitlements)),
+        provide(
+          Organizations,
+          new Organizations(access, entitlements, (s) => copies.withdrawAll(s)),
+        ),
         provide(Members, new Members(access, mail)),
         provide(Teams, new Teams(access, mail)),
         provide(Invitations, new Invitations(access, mail, entitlements, vault)),
@@ -219,7 +226,8 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
         provide(Accesses, accesses),
         provide(Cases, new Cases(access, entitlements)),
         provide(Evidence, new Evidence(access, accesses)),
-        provide(Exports, new Exports(access)),
+        provide(Exports, copies),
+        provide(Handovers, new Handovers(access)),
       ],
     },
     adapter,

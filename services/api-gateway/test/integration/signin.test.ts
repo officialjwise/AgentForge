@@ -703,14 +703,24 @@ test("staying signed in", async (t) => {
     ]);
     assert.equal(b.jar.size, 0);
   });
-  await t.test("raw evidence and exports do not rely on a remembered answer", async () => {
+  await t.test("what weighs most does not rely on a remembered answer", async () => {
     const all: readonly Operation[] = operations;
     assert.deepEqual(
       all
         .filter((op) => op.fresh)
         .map((op) => op.id)
         .sort(),
-      ["approveExport", "getRawEvidence", "rejectExport", "requestExport"],
+      [
+        "approveCaseHandover",
+        "approveExport",
+        "convertOrganization",
+        "getRawEvidence",
+        "rejectCaseHandover",
+        "rejectExport",
+        "requestCaseHandover",
+        "requestCaseRecovery",
+        "requestExport",
+      ],
     );
     const b = browser();
     const { session } = await b.signIn(account());

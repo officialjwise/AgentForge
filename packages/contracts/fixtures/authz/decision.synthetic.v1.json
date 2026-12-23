@@ -4,7 +4,7 @@
       "decision_id": "pdc_01kd3h7v2n8q4r6s9t1w3x5y7z",
       "effect": "allow",
       "reason_code": "allowed",
-      "policy_version": "authz-2026.1",
+      "policy_version": "authz-2026.2",
       "action": "evidence.read_metadata",
       "resource": {
         "type": "case",
@@ -17,7 +17,7 @@
       "decision_id": "pdc_01kd3h7v2n8q4r6s9t1w3x5y7z",
       "effect": "deny",
       "reason_code": "role_not_permitted",
-      "policy_version": "authz-2026.1",
+      "policy_version": "authz-2026.2",
       "action": "project.update",
       "resource": {
         "type": "project",

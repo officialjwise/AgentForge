@@ -27,7 +27,8 @@
         "project_viewer",
         "case_lead",
         "case_investigator",
-        "case_viewer"
+        "case_viewer",
+        "case_personal"
       ]
     },
     "scope_type": {
@@ -39,8 +40,9 @@
       "pattern": "^(org|prj|case)_[0-7][0-9a-hjkmnp-tv-z]{25}$"
     },
     "granted_by": {
-      "type": "string",
-      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+      "type": ["string", "null"],
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+      "description": "Null: no person gave the role. The system gives the owner of a personal workspace theirs."
     }
   }
 }

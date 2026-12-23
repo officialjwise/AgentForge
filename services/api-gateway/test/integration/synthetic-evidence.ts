@@ -114,7 +114,7 @@ export function syntheticStore() {
       ids: [evidence_id],
     })),
     raw: answer("raw", (at, { evidence_id }: { evidence_id: string }) => ({
-      value: { raw_object_ref: one(at, evidence_id).raw_object_ref },
+      value: one(at, evidence_id),
       ids: [evidence_id],
     })),
     timeline: answer("timeline", (at, q: Page) => {
@@ -125,7 +125,7 @@ export function syntheticStore() {
         source_id: String(e.source_id),
         event_type: String(e.event_type),
         lane: String(e.source_id),
-        earliest: e.observed_time_utc as string | null,
+        earliest: (e.event_time_utc ?? e.observed_time_utc) as string | null,
         latest: null,
         time_basis: "observed",
         order_basis: "sequence",

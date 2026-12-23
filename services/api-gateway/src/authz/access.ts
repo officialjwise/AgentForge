@@ -5,7 +5,7 @@ import type { Logger } from "pino";
 import { Reply, type Call } from "../api/http";
 import type { Operation } from "../api/operation";
 import { canonical, sha256 } from "../common/crypto";
-import { Problem } from "../common/errors/problem";
+import { Problem, refuse } from "../common/errors/problem";
 import { external, internal } from "../common/ids";
 import { once } from "../common/idempotency/store";
 import type { Config } from "../config/config";
@@ -14,7 +14,7 @@ import { scoped, see } from "../db/transaction";
 import { emit } from "../outbox/writer";
 import type { EventType } from "../outbox/events";
 import { effective, type Key } from "../settings/registry";
-import { lockOrganization } from "./grants";
+import { lockOrganization, memberRole } from "./grants";
 import {
   authorize,
   matrix,
@@ -35,7 +35,22 @@ export interface Organization {
   readonly created_at: Date;
   readonly updated_at: Date;
   readonly settings: Readonly<Record<string, unknown>> | null;
+  // Whose personal workspace it is, or was until somebody turned it into a managed organization.
+  readonly personal_owner: string | null;
+  readonly personal_since: Date | null;
+  readonly personal_until: Date | null;
 }
+type Origin = Pick<Organization, "personal_owner" | "personal_until">;
+// Personal only as long as the database says so. Without a word about it an organization is managed.
+export const governance = (o: Origin): Facts["governance"] =>
+  o.personal_owner !== null && o.personal_until === null ? "personal" : "managed";
+// What the roles of a caller permit in an organization, for showing and hiding controls.
+export const shown = (o: Origin, roles: readonly string[], caller: string) =>
+  permissions(matrix, roles, {
+    governance: governance(o),
+    personal_owner:
+      o.personal_owner === null ? undefined : o.personal_owner === caller ? "caller" : "member",
+  });
 export interface Project {
   readonly id: string;
   readonly slug: string;
@@ -54,6 +69,20 @@ export interface Case {
   readonly scope_revision: number;
   // The newest scope that the evidence store has confirmed.
   readonly registered_revision: number | null;
+  // The newest scope whose sources it has found among those of this tenant.
+  readonly sources_verified_revision: number | null;
+}
+export const caseColumns =
+  "id,status,revision,scope_revision,registered_revision,sources_verified_revision";
+const caseById =
+  "SELECT " +
+  caseColumns +
+  `,control.sealed(id) AS sealed,EXISTS (SELECT 1 FROM control.case_handovers h
+  WHERE h.case_id=cases.id AND h.status='approved') AS handed_over
+ FROM control.cases WHERE id=$1 AND organization_id=$2`;
+interface Found extends Case {
+  readonly sealed: boolean;
+  readonly handed_over: boolean;
 }
 interface GrantRow {
   readonly tenant_id: string;
@@ -67,6 +96,7 @@ export type Loader = (s: Scope) => Promise<Partial<Facts> | undefined>;
 type Outcome<T> = { readonly reply: Reply<T> } | { readonly problem: Problem };
 type Hook = () => void | Promise<void>;
 const seconds = (d: Date) => d.getTime() / 1000;
+const active = (o: Organization) => o.status === "active" && o.tenant_status === "active";
 const plain = (g: GrantRow): Grant => ({
   role: g.role,
   valid_from: seconds(g.valid_from),
@@ -82,6 +112,9 @@ const refusals: Readonly<Record<Exclude<Reason, "allowed">, () => Problem>> = {
   service_not_permitted: () => new Problem("auth.forbidden"),
   case_membership_required: () => new Problem("auth.forbidden"),
   approver_is_requester: () => new Problem("policy.separation_of_duties"),
+  not_personal_owner: () => new Problem("auth.forbidden"),
+  personal_owner_present: () => refuse("policy.denied", "personal_owner_present"),
+  personal_workspace: () => refuse("policy.denied", "personal_workspace"),
   role_not_grantable: () => new Problem("policy.self_elevation"),
   self_change: () => new Problem("policy.self_elevation"),
   mfa_required: () => new Problem("auth.step_up_required"),
@@ -107,6 +140,8 @@ export class Scope {
   // Takes back what was done outside the database, if the work is not committed. It must not throw.
   undo: Hook[] = [];
   decision!: Decision;
+  // What the decision was based on.
+  facts!: Facts;
   readonly decisionId = external("pdc");
   roles: readonly string[] = [];
   // Whether the caller has a role in any case here. Their roles in this request need not include it.
@@ -120,7 +155,8 @@ export class Scope {
     // Another transaction may finish what this one begins.
     public tx: PoolClient,
     readonly call: Call,
-    readonly organization: Organization,
+    // Replaced by a request that changes it.
+    public organization: Organization,
     // What this request needs permission for.
     readonly action: string,
   ) {}
@@ -129,6 +165,9 @@ export class Scope {
   }
   get actor() {
     return this.call.principal.id;
+  }
+  get personal() {
+    return governance(this.organization) === "personal";
   }
   // The entry of this request is written with its outcome, in a later transaction.
   later() {
@@ -141,19 +180,29 @@ export class Scope {
     this.written++;
     await this.write(action, "allowed", type, target, details);
   }
+  // Something the system does by itself as part of a request, such as giving a role that nobody has
+  // to give. The entry names the part of the system and shares the decision of the request.
+  system(by: string, action: string, type: string, target: string, details: object = {}) {
+    return this.write(action, "allowed", type, target, details, by);
+  }
   async write(
     action: string,
     outcome: "allowed" | "denied",
     target_type: string,
     target: string,
     details: object,
+    system?: string,
   ) {
     const { principal, ctx } = this.call;
     await append(this.tx, this.tenant, {
-      actor_type: principal.type,
-      actor_id: actorOf(this.call),
-      client_id: principal.client,
-      session_ref: principal.sessionRef ?? null,
+      ...(system
+        ? { actor_type: "system", actor_id: system, client_id: null, session_ref: null }
+        : {
+            actor_type: principal.type,
+            actor_id: actorOf(this.call),
+            client_id: principal.client,
+            session_ref: principal.sessionRef ?? null,
+          }),
       action,
       outcome,
       reason_code: this.decision.reason_code,
@@ -173,7 +222,7 @@ export class Scope {
   permissions(roles = this.roles) {
     return this.actions
       ? matrix.service_actions.filter((a) => this.actions!.includes(a))
-      : permissions(matrix, roles);
+      : shown(this.organization, roles, this.actor);
   }
 }
 // Work that concerns only the caller, such as their profile, or that creates an organization.
@@ -387,15 +436,8 @@ export class Access {
       return;
     }
     const { grants, actions } = found;
-    const { rows } = await tx.query<Organization>(
-      `SELECT o.id,o.tenant_id,o.slug,o.name,o.status,o.revision,o.created_at,o.updated_at,
- t.status AS tenant_status,
- (SELECT jsonb_object_agg(s.key,s.value) FROM (SELECT DISTINCT ON (key) key,value
-  FROM control.setting_revisions WHERE organization_id=o.id ORDER BY key,revision DESC) s) AS settings
- FROM control.organizations o JOIN control.tenants t ON t.id=o.tenant_id WHERE o.id=$1`,
-      [organization],
-    );
-    const s = new Scope(tx, call, rows[0]!, action);
+    const about = await this.organization(tx, organization!);
+    const s = new Scope(tx, call, about, action);
     s.actions = actions;
     const now = this.now();
     s.inCases = grants.some(
@@ -404,7 +446,8 @@ export class Access {
     const facts: Facts = {
       now: now / 1000,
       principal: { type: principal.type, id: principal.id },
-      tenant_active: rows[0]!.status === "active" && rows[0]!.tenant_status === "active",
+      tenant_active: active(about),
+      governance: governance(about),
       grants: grants.filter((g) => g.scope_type === "organization").map(plain),
       mfa_at: principal.mfaAt,
       mfa_required: s.setting("auth.mfa.requirement"),
@@ -412,6 +455,62 @@ export class Access {
       service_actions: actions,
     };
     return { s, facts: { base: facts, grants } };
+  }
+  private async organization(tx: PoolClient, id: string) {
+    const { rows } = await tx.query<Organization>(
+      `SELECT o.id,o.tenant_id,o.slug,o.name,o.status,o.revision,o.created_at,o.updated_at,
+ t.status AS tenant_status,w.owner_id AS personal_owner,w.provisioned_at AS personal_since,
+ w.ended_at AS personal_until,
+ (SELECT jsonb_object_agg(s.key,s.value) FROM (SELECT DISTINCT ON (key) key,value
+  FROM control.setting_revisions WHERE organization_id=o.id ORDER BY key,revision DESC) s) AS settings
+ FROM control.organizations o JOIN control.tenants t ON t.id=o.tenant_id
+ LEFT JOIN control.personal_workspaces w ON w.organization_id=o.id WHERE o.id=$1`,
+      [id],
+    );
+    return rows[0]!;
+  }
+  private async inquiry(tx: PoolClient, organization: string, id: string | undefined, lock = "") {
+    const { rows } = await tx.query<Found>(caseById + lock, [id, organization]);
+    return rows[0];
+  }
+  // Where the person is now whose personal workspace the organization was.
+  private async formerly(s: Scope): Promise<Facts["personal_owner"]> {
+    const { id, personal_owner: owner } = s.organization;
+    if (owner === null) return;
+    if (owner === s.actor) return "caller";
+    return (await memberRole(s.tx, id, owner)) ? "member" : "gone";
+  }
+  // Asks again whether the caller may see what their request asked for, in the transaction that is
+  // about to show it. The organization and the case are held until it ends, so a change of roles,
+  // scope or governance comes before this answer or after it, never in between. How recent the
+  // second factor has to be was judged when the request arrived. Returns the case as it is now.
+  async still(s: Scope): Promise<Case | undefined> {
+    const { tx, call, organization } = s,
+      { id, session = null } = call.principal;
+    await tx.query("SELECT 1 FROM control.organizations WHERE id=$1 FOR SHARE", [organization.id]);
+    const { rowCount: known } = await tx.query(
+      `SELECT 1 FROM control.users WHERE id=$1 AND status='active' AND NOT EXISTS (
+ SELECT 1 FROM control.auth_sessions a WHERE a.id=$2 AND a.revoked_at IS NOT NULL)`,
+      [id, session],
+    );
+    const part = known ? await this.part(tx, call.principal, organization.id) : undefined;
+    const found = part && (await this.inquiry(tx, organization.id, s.case.id, " FOR SHARE"));
+    if (!found || found.sealed) return;
+    const about = await this.organization(tx, organization.id),
+      now = this.now();
+    // A role that was given while the request ran counts from now on, not from its beginning.
+    const grants = part.grants
+      .filter((g) => g.valid_from.getTime() <= now)
+      .filter((g) => !g.valid_until || now < g.valid_until.getTime())
+      .filter((g) => g.scope_type === "organization" || g.scope_id === found.id)
+      .map(({ role }) => ({ role, valid_from: 0, valid_until: null }));
+    const { effect } = authorize(matrix, s.action, {
+      ...s.facts,
+      tenant_active: active(about),
+      governance: governance(about),
+      grants,
+    });
+    return effect === "allow" ? found : undefined;
   }
   private async decide(
     s: Scope,
@@ -421,9 +520,11 @@ export class Access {
   ): Promise<Problem | undefined> {
     const within = (type: string, id: string) =>
       grants.filter((g) => g.scope_type === type && g.scope_id === id).map(plain);
+    const { historical = false, anyCase } = s.call.op;
     let facts = base,
       missing = false,
-      container: "project.read" | "case.read" | undefined;
+      container: "project.read" | "case.read" | "case.handover.read" | undefined;
+    if (historical) facts = { ...facts, personal_owner: await this.formerly(s) };
     if (params.project_id !== undefined) {
       container = "project.read";
       const { rows } = await s.tx.query<Project>(
@@ -440,21 +541,20 @@ export class Access {
         };
       } else missing = true;
     } else if (params.case_id !== undefined) {
-      container = "case.read";
-      const { rows } = await s.tx.query<Case>(
-        `SELECT id,status,revision,scope_revision,registered_revision FROM control.cases
- WHERE id=$1 AND organization_id=$2`,
-        [internal("case", params.case_id), s.organization.id],
-      );
-      if (rows[0]) {
-        s.case = rows[0];
-        facts = { ...facts, grants: [...facts.grants, ...within("case", rows[0].id)] };
+      container = historical ? "case.handover.read" : "case.read";
+      const found = await this.inquiry(s.tx, s.organization.id, internal("case", params.case_id));
+      // A case that waits for its handover exists for the operations about handovers and for no other.
+      if (found && (historical ? found.sealed || found.handed_over : !found.sealed)) {
+        s.case = found;
+        facts = { ...facts, grants: [...facts.grants, ...within("case", found.id)] };
       } else missing = true;
-    } else if (s.call.op.anyCase)
-      facts = {
-        ...facts,
-        grants: [...facts.grants, ...grants.filter((g) => g.scope_type === "case").map(plain)],
-      };
+    } else if (anyCase) {
+      const everywhere = grants.filter((g) => g.scope_type === "case").map(plain);
+      // The owner of a personal workspace can ask for its cases before there is one.
+      if (s.personal && s.organization.personal_owner === s.actor)
+        everywhere.push({ role: "case_personal", valid_from: 0, valid_until: null });
+      facts = { ...facts, grants: [...facts.grants, ...everywhere] };
+    }
     s.roles = facts.grants
       .filter((g) => g.valid_from <= facts.now && (!g.valid_until || facts.now < g.valid_until))
       .map((g) => g.role);
@@ -463,7 +563,8 @@ export class Access {
       if (more) facts = { ...facts, ...more };
       else missing = true;
     }
-    s.decision = authorize(matrix, s.action, { ...facts, missing });
+    s.facts = { ...facts, missing };
+    s.decision = authorize(matrix, s.action, s.facts);
     const { reason_code } = s.decision;
     if (reason_code === "allowed") return missing ? new Problem("resource.not_found") : undefined;
     const about = addressed(s);
@@ -471,8 +572,10 @@ export class Access {
       action: s.action,
       ...about.details,
     });
-    // A project or case the caller may not even see is reported as missing.
-    if (container && !(reason_code === "mfa_required" || reason_code === "tenant_suspended"))
+    // A project or case the caller may not even see is reported as missing. The owner of a personal
+    // workspace sees everything there is in it.
+    const open = ["mfa_required", "personal_workspace", "tenant_suspended"].includes(reason_code);
+    if (container && !open)
       if (missing || authorize(matrix, container, facts).effect === "deny")
         return new Problem("resource.not_found");
     if (reason_code === "mfa_required")

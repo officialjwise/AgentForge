@@ -21,7 +21,8 @@ export async function held(tx: PoolClient, at: Place) {
   );
   return rows[0];
 }
-export async function revoke(tx: PoolClient, at: Place, by: string) {
+// Null: the system did it, not a person.
+export async function revoke(tx: PoolClient, at: Place, by: string | null) {
   const { rows } = await tx.query<Held & { active: boolean }>(
     `UPDATE control.role_grants SET revoked_at=now(),revoked_by=$4
  WHERE scope_type=$1 AND scope_id=$2 AND principal_id=$3 AND revoked_at IS NULL
@@ -34,7 +35,7 @@ export async function assign(
   tx: PoolClient,
   at: Place & { readonly tenant: string; readonly organization: string },
   role: string,
-  by: string,
+  by: string | null,
 ) {
   const previous = await revoke(tx, at, by);
   const id = uuid();
@@ -57,6 +58,33 @@ export async function assign(
     ],
   );
   return { id, previous, now: rows[0]! };
+}
+// The role of somebody in an organization, as long as their account works.
+export async function memberRole(tx: PoolClient, organization: string, user: string) {
+  const { rows } = await tx.query<{ role: string }>(
+    `SELECT g.role FROM control.role_grants g JOIN control.users u ON u.id=g.principal_id
+ WHERE g.scope_type='organization' AND g.scope_id=$1 AND g.principal_id=$2 AND g.revoked_at IS NULL
+  AND (g.valid_until IS NULL OR g.valid_until>now()) AND u.status='active'`,
+    [organization, user],
+  );
+  return rows[0]?.role;
+}
+// The people who could decide about something now: a working account and one of the roles, in the
+// organization or in the case. Whether one of them may decide a particular request is decided then.
+export async function holders(
+  tx: PoolClient,
+  roles: readonly string[],
+  at: { readonly organization: string; readonly case?: string },
+) {
+  const { rows } = await tx.query<{ id: string }>(
+    `SELECT DISTINCT g.principal_id AS id FROM control.role_grants g
+ JOIN control.users u ON u.id=g.principal_id
+ WHERE (g.scope_type='organization' AND g.scope_id=$1 OR g.scope_type='case' AND g.scope_id=$2)
+  AND g.role=ANY($3) AND g.revoked_at IS NULL AND (g.valid_until IS NULL OR g.valid_until>now())
+  AND u.status='active'`,
+    [at.organization, at.case ?? null, roles],
+  );
+  return rows.map((r) => r.id);
 }
 // Changes to who owns an organization and how many seats it uses happen one at a time.
 export const lockOrganization = (tx: PoolClient, organization: string) =>

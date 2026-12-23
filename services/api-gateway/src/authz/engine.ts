@@ -4,9 +4,13 @@ import source from "@agentforge/contracts/authz/permission-matrix.v1.json";
 export const conditions = [
   "approver_not_requester",
   "case_member",
+  "handover_party",
+  "managed_organization",
   "mfa_for_privileged_role",
   "mfa_fresh_15m",
   "no_self_elevation",
+  "personal_owner",
+  "personal_owner_gone",
   "production_change",
   "project_visible",
 ] as const;
@@ -16,7 +20,8 @@ export type Action = keyof typeof source.actions;
 export const roleNames = {
   organization: ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
   project: ["project_admin", "project_maintainer", "project_developer", "project_viewer"],
-  case: ["case_lead", "case_investigator", "case_viewer"],
+  // The last one belongs to the owner of a personal workspace, in the cases of that workspace.
+  case: ["case_lead", "case_investigator", "case_viewer", "case_personal"],
 } as const;
 export type OrganizationRole = (typeof roleNames.organization)[number];
 export type ProjectRole = (typeof roleNames.project)[number];
@@ -73,6 +78,9 @@ export type Facts = {
   readonly now: number;
   readonly principal: { readonly type: "user" | "service"; readonly id: string };
   readonly tenant_active: boolean;
+  // Who governs the organization: one person alone, or people with roles. Any other value has the
+  // rights of neither.
+  readonly governance: "personal" | "managed";
   readonly grants: readonly Grant[];
   // Seconds since the epoch at which this session last proved a second factor.
   readonly mfa_at?: number | undefined;
@@ -84,6 +92,9 @@ export type Facts = {
   readonly project?: { readonly visibility: "organization" | "private" } | undefined;
   readonly environment_class?: string | undefined;
   readonly requested_by?: string | undefined;
+  // About cases from before the organization was managed: where the person is now whose personal
+  // workspace it was.
+  readonly personal_owner?: "caller" | "member" | "gone" | undefined;
   // The person an action is about, and every role it would give or take away.
   readonly target?:
     { readonly principal_id?: string | undefined; readonly roles: readonly string[] } | undefined;
@@ -98,6 +109,9 @@ export type Reason =
   | "grant_expired"
   | "mfa_required"
   | "no_grant"
+  | "not_personal_owner"
+  | "personal_owner_present"
+  | "personal_workspace"
   | "role_not_grantable"
   | "role_not_permitted"
   | "self_change"
@@ -111,6 +125,8 @@ export type Decision = {
 };
 // Roles that see every project, private ones included.
 export const oversight = ["org_owner", "org_admin", "security_admin", "auditor"];
+// Roles that see which cases from the time of a personal workspace are still closed.
+const guardians = ["org_owner", "security_admin"];
 export function authorize(m: Matrix, action: string, f: Facts): Decision {
   const decide = (reason_code: Reason, obligations: string[] = []): Decision => ({
     effect: reason_code === "allowed" ? "allow" : "deny",
@@ -124,6 +140,7 @@ export function authorize(m: Matrix, action: string, f: Facts): Decision {
     (g) => g.valid_from <= f.now && (g.valid_until === null || f.now < g.valid_until),
   );
   const held = new Set(valid.map((g) => g.role));
+  if (f.governance !== "personal") held.delete("case_personal");
   if (f.principal.type === "service") {
     if (!f.tenant_active) return decide("tenant_suspended");
     return decide(
@@ -137,6 +154,9 @@ export function authorize(m: Matrix, action: string, f: Facts): Decision {
   // Membership first: someone outside the organization learns nothing, not even its status.
   if (!valid.length) return decide(f.grants.length ? "grant_expired" : "no_grant");
   if (!f.tenant_active) return decide("tenant_suspended");
+  // Nobody can do these alone, whatever their role.
+  if (rule.conditions.includes("managed_organization") && f.governance !== "managed")
+    return decide("personal_workspace");
   const roles = rule.allow.filter((r) => held.has(r));
   if (!roles.length)
     return decide(
@@ -161,6 +181,13 @@ export function authorize(m: Matrix, action: string, f: Facts): Decision {
     } else if (c === "approver_not_requester") {
       if (!f.missing && (f.requested_by === undefined || f.requested_by === f.principal.id))
         return decide("approver_is_requester");
+    } else if (c === "personal_owner") {
+      if (!f.missing && f.personal_owner !== "caller") return decide("not_personal_owner");
+    } else if (c === "personal_owner_gone") {
+      if (!f.missing && f.personal_owner !== "gone") return decide("personal_owner_present");
+    } else if (c === "handover_party") {
+      if (f.personal_owner !== "caller" && !guardians.some((r) => held.has(r)))
+        return decide("role_not_permitted");
     } else if (c === "no_self_elevation") {
       if (!f.target) continue;
       if (f.target.principal_id === f.principal.id) return decide("self_change");
@@ -185,9 +212,28 @@ export function authorize(m: Matrix, action: string, f: Facts): Decision {
   }
   return decide("allowed", action === "evidence.read_metadata" ? ["redact"] : []);
 }
-// What a role may do before any condition is considered. For display only.
-export function permissions(m: Matrix, roles: readonly string[]) {
+// What a role may do before most conditions are considered. For display only. Left out is what can
+// never succeed in this organization, because one person governs it alone or never did.
+export function permissions(
+  m: Matrix,
+  roles: readonly string[],
+  { governance, personal_owner }: Pick<Facts, "governance" | "personal_owner">,
+) {
+  const converted = governance === "managed" && personal_owner !== undefined,
+    own = personal_owner === "caller",
+    held = roles.filter((r) => governance === "personal" || r !== "case_personal");
+  const possible = (action: string) => {
+    const asked = (c: Condition) => m.actions[action]!.conditions.includes(c);
+    if (asked("managed_organization")) return governance === "managed";
+    if (action === "organization.convert") return governance === "personal";
+    if (!action.startsWith("case.handover.")) return true;
+    if (asked("personal_owner")) return converted && own;
+    if (asked("personal_owner_gone")) return converted && !own;
+    if (asked("handover_party"))
+      return converted && (own || guardians.some((r) => held.includes(r)));
+    return converted;
+  };
   return Object.keys(m.actions)
-    .filter((a) => m.actions[a]!.allow.some((r) => roles.includes(r)))
+    .filter((a) => m.actions[a]!.allow.some((r) => held.includes(r)) && possible(a))
     .sort();
 }

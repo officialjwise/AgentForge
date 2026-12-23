@@ -69,9 +69,9 @@ test("tenant isolation", async (t) => {
   await t.test("someone else's organization looks like none, for every operation", async () => {
     for (const op of inside) {
       for (const [ids, body] of [
-        [theirs.ids, bodyOf(op)],
+        [theirs.at(op), bodyOf(op)],
         // Also while naming people and things of one's own.
-        [{ ...mine.ids, org_id: theirs.id }, bodyOf(op)],
+        [{ ...mine.at(op), org_id: theirs.id }, bodyOf(op)],
       ] as const)
         await hidden(
           op,
@@ -86,15 +86,15 @@ test("tenant isolation", async (t) => {
       for (const [name, schema] of Object.entries(op.params ?? {})) {
         if (name === "org_id" || !isId(schema)) continue;
         const body = bodyOf(op),
-          ids = mine.ids;
-        const real = await send(op, me, { ...ids, [name]: theirs.ids[name]! }, body);
+          ids = mine.at(op);
+        const real = await send(op, me, { ...ids, [name]: theirs.at(op)[name]! }, body);
         const absent = await send(op, me, { ...ids, [name]: unknown(op)[name]! }, body);
         await hidden(op, theirs, real, absent);
       }
   });
   await t.test("lists and records of one's own organization show nothing of theirs", async () => {
     for (const op of inside.filter((o) => o.method === "GET")) {
-      const a = await send(op, me, mine.ids);
+      const a = await send(op, me, mine.at(op));
       assert.equal(a.status, 200, op.id + " " + JSON.stringify(a.json));
       silent(op, a, theirs);
       count(op);
@@ -103,7 +103,7 @@ test("tenant isolation", async (t) => {
   await t.test("a service of one organization is nobody in another", async () => {
     const ask = (method: string, url: string, a?: object) => f.ask("robot", method, url, a);
     for (const op of inside) {
-      const real = await send(op, ask, theirs.ids);
+      const real = await send(op, ask, theirs.at(op));
       count(op);
       if (op.access === "user") assert.deepEqual([real.status, real.code], [403, "auth.forbidden"]);
       else await hidden(op, theirs, real, await send(op, ask, unknown(op)));
@@ -113,7 +113,7 @@ test("tenant isolation", async (t) => {
     const nobody = (method: string, url: string, a?: object) => f.ask(undefined, method, url, a);
     for (const op of all) {
       if (op.access === "public") continue;
-      const a = await send(op, nobody, theirs.ids);
+      const a = await send(op, nobody, theirs.at(op));
       assert.deepEqual([a.status, a.code], [401, "auth.unauthenticated"], op.id);
       count(op);
     }
@@ -134,7 +134,7 @@ test("tenant isolation", async (t) => {
   await t.test("a suspended organization answers nobody, not even its owner", async () => {
     const closed = await world(f, { status: "suspended" });
     for (const op of inside) {
-      const a = await send(op, closed.owner.as, closed.ids);
+      const a = await send(op, closed.owner.as, closed.at(op));
       assert.deepEqual([a.status, a.code], [403, "tenant.suspended"], op.id);
       count(op);
     }
@@ -232,6 +232,7 @@ const elsewhere: Readonly<Record<string, (c: Case) => Promise<void>>> = {
     );
     assert.equal(rowCount, 1);
   },
+  ensurePersonalWorkspace: own,
   listTenants: empty,
   listMyOrganizations: empty,
   listMyInvitations: empty,

@@ -54,6 +54,7 @@ async function decisions() {
       now,
       principal: { type: "user", id: "asker" },
       tenant_active: true,
+      governance: role === "case_personal" ? "personal" : "managed",
       grants: ["member", role].map((r) => ({ role: r, valid_from: 0, valid_until: null })),
       mfa_at: now - (i % 2) * 1000,
       mfa_required: "privileged_roles",

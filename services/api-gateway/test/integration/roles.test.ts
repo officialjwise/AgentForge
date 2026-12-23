@@ -5,7 +5,7 @@ import test from "node:test";
 import type { Operation } from "../../src/api/operation";
 import { operations } from "../../src/app.module";
 import { matrix, roleNames } from "../../src/authz/engine";
-import { authority, consequential, privileged } from "../authority";
+import { authority, conditional, consequential, personal, privileged } from "../authority";
 import { issuer } from "../issuer";
 import { parties, setup, type Person } from "./setup";
 import { syntheticStore } from "./synthetic-evidence";
@@ -13,8 +13,14 @@ import { assigned, bodyOf, send, wanted, world, type World } from "./world";
 const inside = (operations as readonly Operation[]).filter((op) => op.action);
 const inCases = inside.filter((op) => op.path.includes("/cases"));
 const isCaseRole = (role: string) => (roleNames.case as readonly string[]).includes(role);
+// The role of a personal workspace exists only there. personal.test.ts covers it.
+const caseRoles = roleNames.case.filter((r) => r !== personal);
+// Who learns which cases from the time of a personal workspace wait: these, and that person.
+const guardian = (role: string) => role === "org_owner" || role === "security_admin";
+const looking = conditional["that person, an owner or a security administrator"]!;
 const may = (role: string, op: Operation) =>
-  authority[role]!.has(op.action!) || (isCaseRole(role) && authority.member!.has(op.action!));
+  (authority[role]!.has(op.action!) || (isCaseRole(role) && authority.member!.has(op.action!))) &&
+  (!looking.includes(op.action!) || guardian(role));
 
 test("roles over HTTP", async (t) => {
   // Service identities get their credentials from a provider.
@@ -29,18 +35,40 @@ test("roles over HTTP", async (t) => {
     if (isCaseRole(role)) await assigned(f, w, who, role);
     return who;
   }
+  // The world in which an operation can succeed at all.
+  const scene = (op: Operation) => world(f, { gone: op.id === "requestCaseRecovery" });
   async function attempt(op: Operation, w: World, who: Person, as = who.as) {
     cases++;
     // Only one's own request can be taken back.
-    const ids = op.id === "cancelExport" ? { ...w.ids, export_id: await wanted(f, w, who) } : w.ids;
-    return send(op, as, ids);
+    const ids =
+      op.id === "cancelExport" ? { ...w.ids, export_id: await wanted(f, w, who) } : w.at(op);
+    // And only one's own former workspace can be handed over.
+    if (op.id === "requestCaseHandover") await formerly(w, who);
+    return send(op, as, ids, wellFormed(op, w));
   }
+  const formerly = (w: World, who: Person) =>
+    f.beyond("UPDATE control.personal_workspaces SET owner_id=$2 WHERE organization_id=$1", [
+      w.uuid,
+      who.id,
+    ]);
+  // The lead of a case has to be somebody who is there.
+  const wellFormed = (op: Operation, w: World) => {
+    const body = bodyOf(op);
+    return body && typeof body === "object" && "lead_id" in body
+      ? { ...body, lead_id: w.member.wire }
+      : body;
+  };
   // A second case or project of the same organization.
-  async function another(w: World, place: "case" | "project") {
+  async function another(w: World, place: "case" | "project", historical = false) {
+    const scope = {
+      purpose: "exercise",
+      source_ids: ["other"],
+      ...(historical ? { ingested_from: "2020-01-15T00:00:00Z" } : {}),
+    };
     const made = await w.owner.as("POST", `${w.url}/${place}s`, {
       body:
         place === "case"
-          ? { title: "Other", scope: { purpose: "exercise", source_ids: ["other"] } }
+          ? { title: "Other", scope }
           : { name: "Other", slug: "other", visibility: "private" },
     });
     assert.equal(made.status, 201, JSON.stringify(made.json));
@@ -49,11 +77,12 @@ test("roles over HTTP", async (t) => {
   await t.test("every operation lets in exactly the roles that may do it", async () => {
     for (const op of inside)
       for (const role of roleNames.organization) {
-        const w = await world(f);
+        const w = await scene(op);
         const a = await attempt(op, w, await enter(w, role));
         const at = `${op.id} as ${role}: ${a.status} ${a.code ?? ""}`;
         // Someone who may not see a case is not told that it exists.
-        const hidden = op.path.includes("{case_id}") && !authority[role]!.has("case.read");
+        const seeing = op.historical ? guardian(role) : authority[role]!.has("case.read");
+        const hidden = op.path.includes("{case_id}") && !seeing;
         if (may(role, op)) {
           assert.equal(a.status, op.status, at);
           continue;
@@ -69,7 +98,7 @@ test("roles over HTTP", async (t) => {
             "access.denied",
             "denied",
             place ?? "operation",
-            place ? w.ids[place + "_id"] : op.id,
+            place ? w.at(op)[place + "_id"] : op.id,
             { action: op.action, ...(place ? { operation: op.id } : {}) },
             [],
           ],
@@ -79,7 +108,7 @@ test("roles over HTTP", async (t) => {
   });
   await t.test("and exactly the roles in a case", async () => {
     for (const op of inCases)
-      for (const role of roleNames.case) {
+      for (const role of caseRoles) {
         const w = await world(f);
         const a = await attempt(op, w, await enter(w, role));
         const at = `${op.id} as ${role}: ${a.status} ${a.code ?? ""}`;
@@ -114,14 +143,19 @@ test("roles over HTTP", async (t) => {
       const place = address.exec(op.path)?.[1] as "case" | "project" | undefined;
       if (!place) continue;
       const w = await world(f),
-        ids = await another(w, place);
-      // Somebody with every right in both. Only one's own request can be taken back.
-      const who = op.id === "cancelExport" ? w.member : w.owner;
-      if (place === "case") await assigned(f, { ...w, ids }, who, "case_lead");
+        ids = await another(w, place, op.historical);
+      // Somebody with every right in both. Only one's own request can be taken back, and nobody
+      // decides about their own.
+      const who = op.historical
+        ? await enter(w, "security_admin")
+        : op.id === "cancelExport"
+          ? w.member
+          : w.owner;
+      if (place === "case" && !op.historical) await assigned(f, { ...w, ids }, who, "case_lead");
       const a = await send(op, who.as, ids);
       assert.deepEqual([a.status, a.code], [404, "resource.not_found"], op.id);
       // Nothing happened to it, so the right address still works.
-      assert.equal((await send(op, who.as, w.ids)).status, op.status, op.id);
+      assert.equal((await send(op, who.as, w.at(op))).status, op.status, op.id);
       cases += 2;
     }
   });
@@ -137,8 +171,8 @@ test("roles over HTTP", async (t) => {
   await t.test("a privileged role without a second factor can look and not touch", async () => {
     for (const op of inside)
       for (const role of privileged) {
-        if (!authority[role]!.has(op.action!)) continue;
-        const w = await world(f),
+        if (role === personal || !authority[role]!.has(op.action!)) continue;
+        const w = await scene(op),
           who = await enter(w, role);
         const a = await attempt(op, w, who, who.session({ mfaAt: undefined }));
         const at = op.id + " as " + role;
@@ -152,8 +186,8 @@ test("roles over HTTP", async (t) => {
     "whatever is always recorded leaves an entry, whatever is not leaves none",
     async () => {
       for (const op of inside) {
-        const role = [...roleNames.organization, ...roleNames.case].find((r) => may(r, op))!;
-        const w = await world(f),
+        const role = [...roleNames.organization, ...caseRoles].find((r) => may(r, op))!;
+        const w = await scene(op),
           who = await enter(w, role);
         const a = await attempt(op, w, who);
         assert.equal(a.status, op.status, op.id + " " + JSON.stringify(a.json));
@@ -165,7 +199,7 @@ test("roles over HTTP", async (t) => {
           assert.match(e.decision_id, /^pdc_/);
           assert.equal(e.policy_version, matrix.policy_version);
           // An entry about something in a case says which case.
-          if (op.path.includes("{case_id}")) assert.equal(e.target, w.ids.case_id, op.id);
+          if (op.path.includes("{case_id}")) assert.equal(e.target, w.at(op).case_id, op.id);
         }
       }
     },

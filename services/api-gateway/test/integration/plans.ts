@@ -95,12 +95,13 @@ export async function indexed(administrator: Pool) {
     // The other joins read one side from end to end, which says nothing about a lookup.
     for (const way of ["seqscan", "mergejoin", "hashjoin"])
       await tx.query("SELECT set_config($1,'off',true)", ["enable_" + way]);
-    // The planner believes that every table is large and knows nothing else about it. So it does not
-    // matter what the tests have stored and when statistics were gathered.
+    // The planner believes that every table has a million rows and knows nothing else about it. It
+    // counts the pages itself and multiplies, so they have to be right. Then it does not matter what
+    // the tests have stored and when statistics were gathered.
     await tx.query(
       `UPDATE pg_class SET (reltuples,relpages)=
- (SELECT CASE WHEN used THEN 1e6 ELSE -1 END,CASE WHEN used THEN 1 ELSE 0 END
-  FROM (SELECT pg_relation_size(pg_class.oid)>0 AS used) s)
+ (SELECT CASE WHEN pages>0 THEN 1e6 ELSE -1 END,pages
+  FROM (SELECT pg_relation_size(pg_class.oid)/current_setting('block_size')::int AS pages) s)
  WHERE relkind='r' AND relnamespace='control'::regnamespace`,
     );
     await tx.query(

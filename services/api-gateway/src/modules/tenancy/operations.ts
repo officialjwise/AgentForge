@@ -130,6 +130,8 @@ const organizationFields = {
   slug,
   name: text(limits.name),
   status: tenantStatus,
+  // personal: one person governs it alone and nobody else can join. Everything else is managed.
+  governance: oneOf("personal", "managed"),
   revision,
   created_at: time,
   updated_at: time,
@@ -149,6 +151,19 @@ export const createOrganization = {
   body: named("CreateOrganization", body({ name: text(limits.name), slug })),
   response: organization,
   idempotent: true,
+  errors: ["resource.conflict", "quota.exceeded"],
+} as const satisfies Operation;
+export const ensurePersonalWorkspace = {
+  id: "ensurePersonalWorkspace",
+  method: "PUT",
+  path: "/api/v1/me/personal-workspace",
+  tag: tenancy,
+  summary: "Open your personal workspace",
+  description:
+    "Creates it the first time and returns the same one after that. A personal workspace is an organization that you govern alone: nobody else can join it, and in the cases you open there you get the limited role case_personal without a second person. It needs a confirmed email address. Each account and each address has one at most.",
+  access: "user",
+  status: 200,
+  response: organization,
   errors: ["resource.conflict", "quota.exceeded"],
 } as const satisfies Operation;
 export const getOrganization = {
@@ -177,6 +192,23 @@ export const updateOrganization = {
   response: organization,
   revision: true,
   errors: ["resource.conflict"],
+} as const satisfies Operation;
+export const convertOrganization = {
+  id: "convertOrganization",
+  method: "POST",
+  path: "/api/v1/orgs/{org_id}/convert",
+  tag: tenancy,
+  summary: "Turn a personal workspace into a managed organization",
+  description:
+    "After this other people can join and the rules for managed organizations apply. Nothing leads back. The cases from before stay as they are and close for everybody, you included, until their handover is approved: see listHistoricalCases. Open export requests are withdrawn. An organization that is managed already does not change.",
+  access: "user",
+  action: "organization.convert",
+  fresh: true,
+  status: 200,
+  exclusive: true,
+  params: org,
+  response: organization,
+  idempotent: true,
 } as const satisfies Operation;
 
 export const memberView = named(
@@ -849,8 +881,10 @@ export const tenancyOperations = [
   getTenant,
   listMyOrganizations,
   createOrganization,
+  ensurePersonalWorkspace,
   getOrganization,
   updateOrganization,
+  convertOrganization,
   listMembers,
   getMember,
   updateMember,

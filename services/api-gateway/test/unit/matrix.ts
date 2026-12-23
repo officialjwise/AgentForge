@@ -15,7 +15,15 @@ import {
   type Facts,
   type Reason,
 } from "../../src/authz/engine";
-import { authority, conditional, consequential, gives, privileged, serviceMay } from "../authority";
+import {
+  authority,
+  conditional,
+  consequential,
+  gives,
+  personal,
+  privileged,
+  serviceMay,
+} from "../authority";
 const roles: readonly string[] = Object.values(roleNames).flat();
 const actions = Object.keys(matrix.actions);
 const at = 1800000000;
@@ -25,6 +33,8 @@ const facts = (held: readonly string[], changes: Partial<Facts> = {}): Facts => 
   now: at,
   principal: { type: "user", id: "me" },
   tenant_active: true,
+  // Each role in the kind of organization it exists in.
+  governance: held.includes(personal) ? "personal" : "managed",
   grants: held.map(grant),
   mfa_at: at - 10,
   mfa_required: "privileged_roles",
@@ -32,9 +42,17 @@ const facts = (held: readonly string[], changes: Partial<Facts> = {}): Facts => 
   project: { visibility: "organization" },
   environment_class: "development",
   requested_by: "someone else",
+  personal_owner: "caller",
   target: { principal_id: "someone else", roles: [] },
   ...changes,
 });
+// Two actions exclude each other: one is for the person whose workspace it was, the other for the
+// time after that person has gone.
+const inOrder = (held: readonly string[], action: string, changes: Partial<Facts> = {}) =>
+  facts(held, {
+    ...(asks("that person is gone", action) ? { personal_owner: "gone" } : {}),
+    ...changes,
+  });
 const asks = (condition: string, action: string) => conditional[condition]!.includes(action);
 const oversight = ["org_owner", "org_admin", "security_admin", "auditor"];
 const unknownRole = (action: string): Reason =>
@@ -47,6 +65,19 @@ interface Toggle {
 }
 const always = (reason: Reason) => () => reason;
 const recent = (action: string) => asks("recent second factor", action);
+const together = (action: string) => asks("managed organization", action);
+// Whose workspace it was does not matter to anybody else's actions.
+const former = (action: string, caller: Reason | undefined, gone: Reason | undefined) =>
+  asks("asked by that person", action)
+    ? caller
+    : asks("that person is gone", action)
+      ? gone
+      : undefined;
+const guardian = (role: string) => role === "org_owner" || role === "security_admin";
+const looking = (role: string, action: string): Reason | undefined =>
+  asks("that person, an owner or a security administrator", action) && !guardian(role)
+    ? "role_not_permitted"
+    : undefined;
 const self = "nobody changes their own role or gives more than they may";
 const toggles: readonly Toggle[] = [
   {
@@ -111,6 +142,29 @@ const toggles: readonly Toggle[] = [
       asks("someone else asked", action) ? "approver_is_requester" : undefined,
   },
   {
+    name: "the person whose workspace it was is somebody else",
+    change: () => ({ personal_owner: "member" }),
+    effect: (role, action) =>
+      looking(role, action) ?? former(action, "not_personal_owner", "personal_owner_present"),
+  },
+  {
+    name: "the person whose workspace it was is gone",
+    change: () => ({ personal_owner: "gone" }),
+    effect: (role, action) =>
+      looking(role, action) ?? former(action, "not_personal_owner", undefined),
+  },
+  {
+    name: "the person whose workspace it was is the caller",
+    change: () => ({ personal_owner: "caller" }),
+    effect: (_, action) => former(action, undefined, "personal_owner_present"),
+  },
+  {
+    name: "it never was a personal workspace",
+    change: () => ({ personal_owner: undefined }),
+    effect: (role, action) =>
+      looking(role, action) ?? former(action, "not_personal_owner", "personal_owner_present"),
+  },
+  {
     name: "private project",
     change: () => ({ project: { visibility: "private" } }),
     effect: (role, action) =>
@@ -145,9 +199,10 @@ const toggles: readonly Toggle[] = [
       target: undefined,
       project: undefined,
       requested_by: undefined,
+      personal_owner: undefined,
       environment_class: undefined,
     }),
-    effect: () => undefined,
+    effect: looking,
   },
 ];
 
@@ -171,11 +226,13 @@ test("permission matrix", async (t) => {
   await t.test("every role against every action", () => {
     for (const role of roles)
       for (const action of actions) {
-        const d = decide(action, facts([role]));
+        const d = decide(action, inOrder([role], action));
         const may = authority[role]!.has(action);
+        const otherwise =
+          role === personal && together(action) ? "personal_workspace" : unknownRole(action);
         assert.deepEqual(
           [d.effect, d.reason_code],
-          may ? ["allow", "allowed"] : ["deny", unknownRole(action)],
+          may ? ["allow", "allowed"] : ["deny", otherwise],
           role + " " + action,
         );
         assert.equal(d.policy_version, matrix.policy_version);
@@ -189,13 +246,36 @@ test("permission matrix", async (t) => {
     for (const { name, change, effect } of toggles)
       for (const role of roles)
         for (const action of actions) {
-          const d = decide(action, facts([role], change(role)));
+          const d = decide(action, inOrder([role], action, change(role)));
           const at = `${name}: ${role} ${action}`;
           if (authority[role]!.has(action))
             assert.equal(d.reason_code, effect(role, action) ?? "allowed", at);
           // No change of circumstances helps someone whose role does not permit the action.
           else assert.equal(d.effect, "deny", at);
         }
+  });
+  await t.test("the governance of an organization decides who it is for", () => {
+    for (const role of roles)
+      for (const action of actions) {
+        const may = authority[role]!.has(action);
+        // One person alone lets nobody in, however many roles they have.
+        const alone = decide(action, inOrder([role], action, { governance: "personal" }));
+        if (together(action)) assert.equal(alone.reason_code, "personal_workspace", action);
+        else assert.equal(alone.effect === "allow", may, role + " " + action);
+        // The role of that person counts for nothing where others govern too.
+        const managed = decide(action, inOrder([role], action, { governance: "managed" }));
+        assert.equal(managed.effect === "allow", may && role !== personal, role + " " + action);
+        // A value that nobody knows has the rights of neither.
+        const unknown = decide(
+          action,
+          inOrder([role], action, { governance: "shared" as Facts["governance"] }),
+        );
+        assert.equal(
+          unknown.effect === "allow",
+          may && role !== personal && !together(action),
+          role + " " + action,
+        );
+      }
   });
   await t.test("every role that could be given or taken away", () => {
     for (const role of roles)
@@ -211,7 +291,9 @@ test("permission matrix", async (t) => {
               (asks("recent second factor for a privileged role", action) &&
                 privileged.includes(target));
             const expected: Reason = !authority[role]!.has(action)
-              ? "role_not_permitted"
+              ? role === personal && together(action)
+                ? "personal_workspace"
+                : "role_not_permitted"
               : !gives[role]?.includes(target)
                 ? "role_not_grantable"
                 : needsRecent && mfa_at < at - 900
@@ -228,12 +310,15 @@ test("permission matrix", async (t) => {
   await t.test("two roles together permit what either permits", () => {
     for (const a of roles)
       for (const b of roles)
-        for (const action of actions)
+        for (const action of actions) {
+          const alone = [a, b].includes(personal);
           assert.equal(
-            decide(action, facts([a, b])).effect === "allow",
-            authority[a]!.has(action) || authority[b]!.has(action),
+            decide(action, inOrder([a, b], action)).effect === "allow",
+            (authority[a]!.has(action) || authority[b]!.has(action)) &&
+              !(alone && together(action)),
             `${a} + ${b} ${action}`,
           );
+        }
   });
   await t.test("a service does only what it was given, and never enters a private project", () => {
     for (const action of actions)
@@ -274,6 +359,10 @@ test("permission matrix", async (t) => {
         fc.record({ visibility: fc.constantFrom("organization" as const, "private" as const) }),
       ),
       environment_class: optional(fc.constantFrom("development", "production")),
+      governance: fc.constantFrom("personal" as const, "managed" as const),
+      personal_owner: optional(
+        fc.constantFrom("caller" as const, "member" as const, "gone" as const),
+      ),
       requested_by: optional(fc.constantFrom("me", "someone else")),
       target: optional(
         fc.record({
@@ -304,9 +393,42 @@ test("permission matrix", async (t) => {
     );
   });
   await t.test("the list of permissions shown to a client is the same table", () => {
-    for (const role of roles)
-      assert.deepEqual(permissions(matrix, [role]), [...authority[role]!].sort());
-    assert.deepEqual(permissions(matrix, []), []);
+    const handovers = actions.filter((a) => a.startsWith("case.handover."));
+    // What nobody can do in an organization of this kind, whatever their role.
+    const situations: [
+      Pick<Facts, "governance" | "personal_owner">,
+      (role: string) => readonly string[],
+    ][] = [
+      // An ordinary organization.
+      [{ governance: "managed" }, () => ["organization.convert", ...handovers]],
+      // The caller's own personal workspace.
+      [
+        { governance: "personal", personal_owner: "caller" },
+        () => [...conditional["managed organization"]!, ...handovers],
+      ],
+      // One that used to be the caller's personal workspace.
+      [
+        { governance: "managed", personal_owner: "caller" },
+        () => ["organization.convert", "case.handover.recover"],
+      ],
+      // One that used to be somebody else's.
+      [
+        { governance: "managed", personal_owner: "member" },
+        (role) => [
+          "organization.convert",
+          "case.handover.request",
+          ...(guardian(role) ? [] : ["case.handover.read"]),
+        ],
+      ],
+    ];
+    for (const [kind, hidden] of situations) {
+      for (const role of roles) {
+        const nothing = role === personal && kind.governance !== "personal";
+        const expected = [...authority[role]!].filter((a) => !nothing && !hidden(role).includes(a));
+        assert.deepEqual(permissions(matrix, [role], kind), expected.sort(), role);
+      }
+      assert.deepEqual(permissions(matrix, [], kind), []);
+    }
   });
   await t.test("a matrix with a mistake stops the process", () => {
     const broken: [RegExp, (m: any) => void][] = [

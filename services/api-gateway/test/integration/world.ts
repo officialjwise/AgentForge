@@ -10,11 +10,26 @@ import { scoped } from "../../src/db/transaction";
 import { cfg, type Answer, type Asker, type Person, type Setup } from "./setup";
 import { source } from "./synthetic-evidence";
 export type World = Awaited<ReturnType<typeof world>>;
-export async function world(f: Setup, state: { readonly status?: string } = {}) {
+// Every world was the personal workspace of its owner for a month, long ago.
+const began = "2020-01-01T00:00:00Z",
+  ended = "2020-02-01T00:00:00Z";
+interface State {
+  readonly status?: string;
+  // It was the workspace of somebody who has left since.
+  readonly gone?: boolean;
+}
+export async function world(f: Setup, { gone = false, ...state }: State = {}) {
   const owner = await f.person("Ama Mensah"),
-    member = await f.person("Kofi Boateng");
+    member = await f.person("Kofi Boateng"),
+    former = gone ? await f.person("Yaa Asante") : owner;
   const place = await f.seeded(owner, state);
   await f.join(place, member, "member");
+  await f.beyond(
+    `INSERT INTO control.personal_workspaces
+ (organization_id,tenant_id,owner_id,address_hash,provisioned_at,ended_at,ended_by)
+ VALUES ($1,$2,$3,$4,$5,$6,$3)`,
+    [place.uuid, place.tenant, former.id, randomBytes(32), began, ended],
+  );
   const session = uuid(),
     team = uuid(),
     project = uuid(),
@@ -23,8 +38,10 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
     service = uuid(),
     inquiry = uuid(),
     copy = uuid(),
-    verification = uuid();
-  await scoped(f.db, cfg, { tenant: place.tenant }, async (tx) => {
+    verification = uuid(),
+    waiting = uuid(),
+    handover = uuid();
+  await scoped(f.db, cfg, { tenant: place.tenant, actor: owner.id }, async (tx) => {
     const add = (table: string, row: Record<string, unknown>) => {
       const all = { tenant_id: place.tenant, ...row };
       return tx.query(
@@ -95,8 +112,29 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
       status: "open",
       purpose: "exercise",
       source_ids: [source],
+      ingested_from: ended,
       changed_by: owner.id,
       ...decided,
+    });
+    // A case from the personal time, which the member is to lead if somebody agrees.
+    await add("cases", { id: waiting, organization_id, title: "Old case", created_by: former.id });
+    await add("case_scopes", {
+      case_id: waiting,
+      revision: 1,
+      status: "open",
+      purpose: "exercise",
+      source_ids: [source],
+      ingested_from: began,
+      changed_by: former.id,
+      ...decided,
+    });
+    await add("case_handovers", {
+      id: handover,
+      case_id: waiting,
+      recovery: gone,
+      lead_id: member.id,
+      reason: "synthetic",
+      requested_by: owner.id,
     });
     for (const [who, role] of [
       [owner, "case_lead"],
@@ -157,12 +195,16 @@ export async function world(f: Setup, state: { readonly status?: string } = {}) 
     invitation_id: external("inv", invitation),
     service_identity_id: external("svc", service),
     case_id: external("case", inquiry),
+    waiting_case_id: external("case", waiting),
+    handover_id: external("hov", handover),
     export_id: external("exp", copy),
     verification_id: external("vrf", verification),
     ...(f.store ? { evidence_id: f.store.add(place.tenant_id).evidence_id } : {}),
     setting_key: "auth.mfa.requirement",
   };
-  return { ...place, owner, member, ids };
+  // The IDs for the path of an operation. Two kinds of cases are addressed by the same name.
+  const at = (op: Operation) => (op.historical ? { ...ids, case_id: ids.waiting_case_id! } : ids);
+  return { ...place, owner, member, former, ids, at };
 }
 // Gives somebody a role in the case or the project of a world. Other tests cover the real way in.
 export const assigned = (f: Setup, w: World, who: Person, role: string) => {

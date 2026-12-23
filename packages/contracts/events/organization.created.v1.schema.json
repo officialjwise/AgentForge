@@ -1,12 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["organization_id", "created_by"],
+  "required": ["organization_id", "governance", "created_by"],
   "additionalProperties": false,
   "properties": {
     "organization_id": {
       "type": "string",
       "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "governance": {
+      "type": "string",
+      "enum": ["personal", "managed"]
     },
     "created_by": {
       "type": "string",

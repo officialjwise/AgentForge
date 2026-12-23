@@ -31,7 +31,11 @@ const org = { org_id: id("org") } as const;
 const inCase = { ...org, case_id: id("case") } as const;
 const evidenceId = id("evd");
 const reason = text(512);
+// The roles that people give each other in a case.
 export const caseRole = oneOf("case_lead", "case_investigator", "case_viewer");
+// The roles that people have. Nobody gives the last one: it belongs to the owner of a personal
+// workspace, in the cases of that workspace.
+const heldRole = oneOf("case_lead", "case_investigator", "case_viewer", "case_personal");
 // Why a case may look at evidence. It is part of every request the evidence store records.
 export const purpose = oneOf(
   "incident_investigation",
@@ -84,7 +88,7 @@ const summary = {
   purpose,
   revision,
   // Your own role in the case. Null for a security administrator who is not a member.
-  role: nullable(caseRole),
+  role: nullable(heldRole),
   permissions: list({ type: "string", maxLength: 60 } as const, 200),
   policy_version: { type: "string", maxLength: 40 },
   member_count: integer(0, 1000000),
@@ -98,7 +102,14 @@ const summary = {
 export const caseSummary = named("CaseSummary", record(summary));
 export const caseView = named(
   "Case",
-  record({ ...summary, description: note(4000), scope: caseScope }),
+  record({
+    ...summary,
+    description: note(4000),
+    scope: caseScope,
+    // Only right after opening a case that reaches back into the time when the organization was
+    // somebody's personal workspace: it is closed to everybody until its handover is approved.
+    awaiting_handover: flag,
+  }),
 );
 export const createCase = {
   id: "createCase",
@@ -107,7 +118,7 @@ export const createCase = {
   tag: cases,
   summary: "Open a case",
   description:
-    "Opening a case does not make you a member of it: a security administrator adds the people who work on it, and nobody can add themselves. The title and the description are never copied into the audit trail.",
+    "Opening a case does not make you a member of it: a security administrator adds the people who work on it, and nobody can add themselves. In a personal workspace you get the limited role case_personal, the scope begins with the workspace, and evidence_ranges is refused. In an organization that was a personal workspace a scope without ingested_from begins with the conversion; one that begins earlier makes a case that stays closed until its handover is approved, and the person whose workspace it was sees its title and scope. The title and the description are never copied into the audit trail.",
   access: "user",
   action: "case.create",
   status: 201,
@@ -207,7 +218,7 @@ export const changeCaseScope = {
   tag: cases,
   summary: "Change what a case may look at",
   description:
-    "Send the revision of the scope you read in If-Match. Evidence stays unavailable until the evidence store has confirmed the new scope, and open export requests lapse.",
+    "Send the revision of the scope you read in If-Match. Evidence stays unavailable until the evidence store has confirmed the new scope, and open export requests lapse. No change can reach back into the time when the organization was a personal workspace (historical_evidence): that takes a case of its own.",
   access: "user",
   action: "case.scope.update",
   status: 200,
@@ -237,7 +248,7 @@ export const caseMember = named(
     user_id: id("usr"),
     name: nullable(text(200)),
     email: nullable(email),
-    role: caseRole,
+    role: heldRole,
     granted_at: time,
     revision,
   }),
@@ -296,8 +307,11 @@ const reading = ["resource.conflict", "evidence.store_unavailable"] as const;
 const paged = { cursor: { type: "string", maxLength: 2048 } } as const;
 // No list says of itself that it is complete until the store reports gaps and losses with it.
 const completeness = oneOf("not_reported");
+// How many records of this page are left out, because they may be from the time when the organization
+// was somebody's personal workspace.
+const withheld = integer(0, 100);
 const evidencePage = <const S extends Schema>(name: string, item: S) =>
-  named(name, record({ data: list(item), page: pageInfo, completeness }));
+  named(name, record({ data: list(item), withheld, page: pageInfo, completeness }));
 export const listEvidence = {
   id: "listEvidence",
   method: "GET",
@@ -305,7 +319,7 @@ export const listEvidence = {
   tag: evidence,
   summary: "List the evidence a case may look at",
   description:
-    "In the order the evidence store received it. A page can be shorter than its limit; only has_more tells whether another follows." +
+    "In the order the evidence store received it. A page can be shorter than its limit; only has_more tells whether another follows. In an organization that was a personal workspace, a case that was not handed over leaves out every record that may be from that time and says how many in `withheld`." +
     recorded,
   access: "user",
   action: "evidence.read_metadata",
@@ -400,6 +414,7 @@ export const listTimeline = {
         unordered_group: nullable(integer(1, 2147483647)),
       }),
     ),
+    withheld,
     page: pageInfo,
     completeness,
   }),
@@ -537,6 +552,9 @@ export const exportRequest = named(
     decided_by: nullable(person),
     decided_at: nullable(time),
     decision_reason: nullable(reason),
+    // Whether somebody else has a role that could approve it now. In a personal workspace nobody has,
+    // so a request there cannot be approved. Null once it is decided or has lapsed.
+    approver_available: nullable(flag),
     // unavailable: the evidence store cannot produce the bundle of an approved request yet.
     bundle_status: oneOf("unavailable"),
   }),
@@ -641,6 +659,140 @@ export const cancelExport = {
   idempotent: true,
   errors: ["resource.conflict"],
 } as const satisfies Operation;
+
+// Cases that reach back into the time when the organization was somebody's personal workspace. They
+// are closed to everybody. One opens when that person, or an owner once that person is gone, asks
+// for it and a security administrator who is neither of the two people named agrees.
+const historical = "Historical cases";
+export const caseHandover = named(
+  "CaseHandover",
+  record({
+    id: id("hov"),
+    // expired: nobody decided in time. replaced: somebody asked for the same case again.
+    status: oneOf("pending", "approved", "rejected", "replaced", "expired"),
+    // An owner asked, because the person whose workspace it was is gone.
+    recovery: flag,
+    // Who leads the case once this is approved.
+    lead: person,
+    reason,
+    requested_by: person,
+    requested_at: time,
+    expires_at: time,
+    decided_by: nullable(person),
+    decided_at: nullable(time),
+    decision_reason: nullable(reason),
+    // Whether there is a security administrator who may decide it now. Null once it is decided or
+    // has lapsed.
+    approver_available: nullable(flag),
+  }),
+);
+export const historicalCase = named(
+  "HistoricalCase",
+  record({
+    id: id("case"),
+    created_at: time,
+    // Shown to the person whose workspace it was, and while a request is open to the person who made
+    // it and to security administrators. Null means: not for you now.
+    title: nullable(text(200)),
+    scope: nullable(caseScope),
+    // The newest one.
+    handover: nullable(caseHandover),
+  }),
+);
+export const listHistoricalCases = {
+  id: "listHistoricalCases",
+  method: "GET",
+  path: "/api/v1/orgs/{org_id}/historical-cases",
+  tag: historical,
+  summary: "List the cases that wait for a handover",
+  description:
+    "Cases that reach back into the time when the organization was somebody's personal workspace, and are closed to everybody. For that person, owners and security administrators.",
+  access: "user",
+  action: "case.handover.read",
+  historical: true,
+  status: 200,
+  params: org,
+  paged: true,
+  response: page("HistoricalCasePage", historicalCase),
+} as const satisfies Operation;
+const waiting = { ...org, case_id: id("case") } as const;
+const askForHandover = named("RequestCaseHandover", body({ lead_id: id("usr"), reason }));
+export const requestCaseHandover = {
+  id: "requestCaseHandover",
+  method: "POST",
+  path: "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers",
+  tag: historical,
+  summary: "Ask to open a case from your personal workspace to the organization",
+  description:
+    "Only the person whose workspace it was can ask. Name who is to lead the case, which can be you. A security administrator who is neither you nor the lead has to approve it within 7 days. The case then opens with exactly the scope it has now, and is an ordinary case from then on. A new request takes the place of an open one.",
+  access: "user",
+  action: "case.handover.request",
+  historical: true,
+  fresh: true,
+  status: 201,
+  params: waiting,
+  body: askForHandover,
+  response: caseHandover,
+  idempotent: true,
+  errors: ["resource.conflict"],
+} as const satisfies Operation;
+export const requestCaseRecovery = {
+  id: "requestCaseRecovery",
+  method: "POST",
+  path: "/api/v1/orgs/{org_id}/historical-cases/{case_id}/recovery",
+  tag: historical,
+  summary: "Ask to open a case whose person is gone",
+  description:
+    "For an owner, once the person whose workspace it was no longer belongs to the organization or their account is disabled. Everything else is as for a handover: it opens nothing by itself, and somebody else has to approve it.",
+  access: "user",
+  action: "case.handover.recover",
+  historical: true,
+  fresh: true,
+  status: 201,
+  params: waiting,
+  body: askForHandover,
+  response: caseHandover,
+  idempotent: true,
+  errors: ["resource.conflict"],
+} as const satisfies Operation;
+const oneHandover = { ...waiting, handover_id: id("hov") } as const;
+export const approveCaseHandover = {
+  id: "approveCaseHandover",
+  method: "POST",
+  path: "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/approve",
+  tag: historical,
+  summary: "Approve the handover of a case",
+  description:
+    "For a security administrator who neither asked for it nor would lead the case. It needs a second factor from the last minutes. The person who asked must still be entitled to ask, and the lead must still belong to the organization.",
+  access: "user",
+  action: "case.handover.decide",
+  historical: true,
+  fresh: true,
+  status: 200,
+  exclusive: true,
+  params: oneHandover,
+  response: caseHandover,
+  idempotent: true,
+  errors: ["resource.conflict", "policy.separation_of_duties", "policy.self_elevation"],
+} as const satisfies Operation;
+export const rejectCaseHandover = {
+  id: "rejectCaseHandover",
+  method: "POST",
+  path: "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/reject",
+  tag: historical,
+  summary: "Reject the handover of a case",
+  description: "The case stays closed. It can be asked for again.",
+  access: "user",
+  action: "case.handover.decide",
+  historical: true,
+  fresh: true,
+  status: 200,
+  params: oneHandover,
+  body: named("RejectCaseHandover", body({ reason })),
+  response: caseHandover,
+  idempotent: true,
+  errors: ["resource.conflict", "policy.separation_of_duties", "policy.self_elevation"],
+} as const satisfies Operation;
 export const evidenceOperations = [
   createCase,
   listCases,
@@ -667,4 +819,9 @@ export const evidenceOperations = [
   approveExport,
   rejectExport,
   cancelExport,
+  listHistoricalCases,
+  requestCaseHandover,
+  requestCaseRecovery,
+  approveCaseHandover,
+  rejectCaseHandover,
 ] as const satisfies readonly Operation[];

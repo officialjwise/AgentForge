@@ -54,6 +54,7 @@ test("cases", async (t) => {
         member_count: 0,
         // Only the evidence store can confirm a scope.
         scope_confirmed: false,
+        awaiting_handover: false,
         created_by: { user_id: admin.wire, name: "Yaw Darko" },
         created_at: "",
         updated_at: "",

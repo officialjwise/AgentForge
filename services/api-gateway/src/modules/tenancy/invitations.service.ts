@@ -1,8 +1,8 @@
 import type { PoolClient } from "pg";
 import { Reply, type Call } from "../../api/http";
 import { paginate } from "../../api/paging";
-import { actorOf, type Access, type Loader, type Own, type Scope } from "../../authz/access";
-import { matrix, permissions, type OrganizationRole } from "../../authz/engine";
+import { actorOf, shown, type Access, type Loader, type Own, type Scope } from "../../authz/access";
+import type { OrganizationRole } from "../../authz/engine";
 import { assign, held, lockOrganization } from "../../authz/grants";
 import type { Principal } from "../../common/auth";
 import { cookie, cookies, expired } from "../../common/cookies";
@@ -25,7 +25,7 @@ import type {
   resendInvitation,
   revokeInvitation,
 } from "./operations";
-import { organizationView } from "./organizations.service";
+import { organizationById, organizationView } from "./organizations.service";
 type Stored = "pending" | "accepted" | "declined" | "revoked" | "expired";
 interface Row {
   id: string;
@@ -259,15 +259,7 @@ export class Invitations {
     const reply = await this.recorded(call, () =>
       this.access.own(call, async (s) => {
         const row = await this.answered(s, call.body);
-        const { rows } = await s.tx.query<
-          Parameters<typeof organizationView>[0] & { tenant_status: string }
-        >(
-          `SELECT o.id,o.tenant_id,o.slug,o.name,o.status,o.revision,o.created_at,o.updated_at,
- t.status AS tenant_status FROM control.organizations o JOIN control.tenants t ON t.id=o.tenant_id
- WHERE o.id=$1`,
-          [row.organization_id],
-        );
-        const organization = rows[0]!;
+        const organization = await organizationById(s.tx, row.organization_id);
         if (organization.status !== "active" || organization.tenant_status !== "active")
           throw new Problem("tenant.suspended");
         const at = {
@@ -302,7 +294,7 @@ export class Invitations {
             link: this.mail.to(organization.slug, "members"),
           },
         });
-        return organizationView(organization, [row.role], permissions(matrix, [row.role]));
+        return organizationView(organization, [row.role], shown(organization, [row.role], s.actor));
       }),
     );
     return new Reply(reply.body, { ...reply.meta, cookies: [expired(COOKIE)] });

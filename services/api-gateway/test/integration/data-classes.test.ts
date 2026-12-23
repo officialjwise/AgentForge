@@ -25,6 +25,7 @@ const digests = [
   "evidence_access_records.query_hash",
   "idempotency_keys.request_hash",
   "mail_messages.recipient_hash",
+  "personal_workspaces.address_hash",
 ];
 test("data classes", async (t) => {
   const db = pool(owner);
@@ -62,7 +63,7 @@ test("data classes", async (t) => {
   });
   await t.test("reading a case, its evidence or an audit trail is recorded every time", () => {
     const actions = matrix.actions as Readonly<Record<string, { readonly record: string }>>;
-    const restricted = operations.filter((o) => /\/(cases|audit)\b/.test(o.path));
+    const restricted = operations.filter((o) => /\b(cases|audit)\b/.test(o.path));
     assert.ok(restricted.length > 20);
     for (const o of restricted) assert.equal(actions[o.action!]!.record, "always", o.id);
   });

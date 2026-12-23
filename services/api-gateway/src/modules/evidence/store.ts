@@ -92,10 +92,8 @@ export class StoreFailure extends Error {
 export interface ForensicStore {
   list(at: Attested, query: EvidenceQuery): Promise<Released<Listing<Envelope>>>;
   get(at: Attested, query: { readonly evidence_id: string }): Promise<Released<Envelope>>;
-  raw(
-    at: Attested,
-    query: { readonly evidence_id: string },
-  ): Promise<Released<Pick<Envelope, "raw_object_ref">>>;
+  // The whole record as well. Only the reference is shown; the rest is compared with the case.
+  raw(at: Attested, query: { readonly evidence_id: string }): Promise<Released<Envelope>>;
   timeline(at: Attested, query: Page): Promise<Released<Listing<TimelineEntry>>>;
   // Without an evidence ID: everything recorded about the case.
   custody(

@@ -50,21 +50,105 @@ export function terms(input: Infer<typeof scopeInput>, at = ""): Terms {
     evidence_ranges: ranges ?? null,
   };
 }
+// How far back a case may look, where somebody governed the organization alone. What a personal
+// workspace received belongs to its owner, so a case there begins with the workspace and covers whole
+// sources: nobody has checked single records. Once other people can join, a case without a
+// beginning begins with that moment.
+export function bounded(s: Scope, t: Terms, at = ""): Terms {
+  const { personal_since, personal_until } = s.organization;
+  const floor = personal_until ?? personal_since;
+  if (!floor) return t;
+  if (s.personal) {
+    if (t.evidence_ranges) throw invalidField(at + "/evidence_ranges");
+    if (t.ingested_from && t.ingested_from < floor) throw invalidField(at + "/ingested_from");
+  }
+  const from = t.ingested_from ?? floor;
+  if (t.ingested_until && t.ingested_until <= from) throw invalidField(at + "/ingested_until");
+  return { ...t, ingested_from: from };
+}
+// Whether it reaches back into the time when the organization was somebody's personal workspace.
+export function historical(s: Scope, { ingested_from }: Pick<Terms, "ingested_from">) {
+  const until = s.organization.personal_until;
+  return until !== null && (ingested_from === null || ingested_from < until);
+}
+// A case that nobody handed over shows nothing from that time, also not what arrived after it.
+export const shownSince = (s: Scope, t: Terms) =>
+  historical(s, t) ? null : s.organization.personal_until;
+// One record as an answer would show it. Null: the answer should say it and does not. Undefined:
+// there is nothing to compare.
+export interface Shown {
+  readonly evidence_id: string;
+  readonly tenant_id?: string | null | undefined;
+  readonly source_id?: string | null | undefined;
+  readonly ingest_time_utc?: string | null | undefined;
+  // When it happened and when it was noticed, as its source says. Null: the source does not know.
+  readonly own_times: readonly (string | null)[];
+}
+// The records that may be from before a moment. A source that was offline delivers them later, so
+// the time of arrival does not tell. One that does not know any time of its own counts as well.
+export function earlier(moment: Date, shown: readonly Shown[]) {
+  const early = shown.filter(({ own_times }) => {
+    const known = own_times.filter((t) => t !== null);
+    return !known.length || !known.every((t) => Date.parse(t) >= moment.getTime());
+  });
+  return new Set(early.map((r) => r.evidence_id));
+}
+// Whether everything the evidence store released belongs to the case, is what was asked for, and is
+// named in the store's own record of the release. The store enforces the scope itself; this notices
+// if the two ever disagree about it.
+export function fits(
+  tenant: string,
+  scope: CaseScope,
+  released: readonly string[],
+  shown: readonly Shown[],
+  only?: readonly string[] | null,
+) {
+  const { source_ids, ingested_from: from, ingested_until: until, evidence_ranges: ranges } = scope;
+  const wanted = (id: string) =>
+    (!only || only.includes(id)) &&
+    (!ranges || ranges.some((r) => r.first_evidence_id <= id && id <= r.last_evidence_id));
+  const inTime = (value: string | null) => {
+    const at = Date.parse(value ?? "");
+    return (!from || at >= from.getTime()) && (!until || at < until.getTime());
+  };
+  return (
+    released.every(wanted) &&
+    shown.every(
+      ({ evidence_id, tenant_id, source_id, ingest_time_utc }) =>
+        released.includes(evidence_id) &&
+        (tenant_id === undefined || tenant_id === tenant) &&
+        (source_id === undefined || source_ids.includes(source_id ?? "")) &&
+        (ingest_time_utc === undefined || inTime(ingest_time_utc)),
+    )
+  );
+}
 const columns = `s.revision,s.status,s.purpose,s.source_ids,s.ingested_from,s.ingested_until,
- s.evidence_ranges,s.reason,s.changed_by,coalesce(u.display_name,u.name) AS changer,s.created_at
- FROM control.case_scopes s LEFT JOIN control.users u ON u.id=s.changed_by WHERE s.case_id=$1`;
+ s.evidence_ranges,s.reason,s.changed_by,coalesce(u.display_name,u.name) AS changer,s.created_at`;
+const from = ` FROM control.case_scopes s LEFT JOIN control.users u ON u.id=s.changed_by
+ WHERE s.case_id=`;
 export async function newestScope(s: Scope) {
   const { rows } = await s.tx.query<ScopeRow>(
-    "SELECT " + columns + " ORDER BY s.revision DESC LIMIT 1",
+    "SELECT " + columns + from + "$1 ORDER BY s.revision DESC LIMIT 1",
     [s.case.id],
   );
   return rows[0]!;
+}
+export async function newestScopes(s: Scope, cases: readonly string[]) {
+  const { rows } = await s.tx.query<ScopeRow & { case_id: string }>(
+    "SELECT DISTINCT ON (s.case_id) s.case_id," +
+      columns +
+      from +
+      "ANY($1) ORDER BY s.case_id,s.revision DESC",
+    [cases],
+  );
+  return new Map(rows.map((r) => [r.case_id, r]));
 }
 export async function scopeRevisions(s: Scope, before: string | undefined, limit: number) {
   const { rows } = await s.tx.query<ScopeRow>(
     "SELECT " +
       columns +
-      " AND ($2::integer IS NULL OR s.revision<$2) ORDER BY s.revision DESC LIMIT $3",
+      from +
+      "$1 AND ($2::integer IS NULL OR s.revision<$2) ORDER BY s.revision DESC LIMIT $3",
     [s.case.id, before, limit],
   );
   return rows;

@@ -20,7 +20,8 @@
     { "name": "Audit" },
     { "name": "Cases" },
     { "name": "Evidence" },
-    { "name": "Evidence exports" }
+    { "name": "Evidence exports" },
+    { "name": "Historical cases" }
   ],
   "paths": {
     "/livez": {
@@ -823,6 +824,16 @@
               "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
             }
           },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
           "429": {
             "description": "rate_limit.exceeded",
             "headers": {
@@ -1422,6 +1433,16 @@
           },
           "413": {
             "description": "request.too_large",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -2246,6 +2267,132 @@
         }
       }
     },
+    "/api/v1/me/personal-workspace": {
+      "put": {
+        "operationId": "ensurePersonalWorkspace",
+        "tags": ["Organizations"],
+        "summary": "Open your personal workspace",
+        "description": "Creates it the first time and returns the same one after that. A personal workspace is an organization that you govern alone: nobody else can join it, and in the cases you open there you get the limited role case_personal without a second person. It needs a confirmed email address. Each account and each address has one at most.",
+        "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "ETag": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Organization" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_invalid, auth.forbidden",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "409": {
+            "description": "resource.conflict",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "413": {
+            "description": "request.too_large",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "quota.exceeded, rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{org_id}": {
       "get": {
         "operationId": "getOrganization",
@@ -2498,6 +2645,171 @@
           },
           "422": {
             "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "428": {
+            "description": "precondition.required",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/convert": {
+      "post": {
+        "operationId": "convertOrganization",
+        "tags": ["Organizations"],
+        "summary": "Turn a personal workspace into a managed organization",
+        "description": "After this other people can join and the rules for managed organizations apply. Nothing leads back. The cases from before stay as they are and close for everybody, you included, until their handover is approved: see listHistoricalCases. Open export requests are withdrawn. An organization that is managed already does not change.",
+        "x-agentforge-action": "organization.convert",
+        "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[!-~]+$", "minLength": 16, "maxLength": 128 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Idempotent-Replayed": { "schema": { "type": "string" } },
+              "ETag": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Organization" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_invalid, auth.forbidden, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "409": {
+            "description": "idempotency.in_progress",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "413": {
+            "description": "request.too_large",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "idempotency.key_reused, request.validation_failed",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -4765,7 +5077,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_invalid, auth.forbidden, entitlement.limit_reached, policy.self_elevation, tenant.suspended",
+            "description": "auth.csrf_invalid, auth.forbidden, entitlement.limit_reached, policy.denied, policy.self_elevation, tenant.suspended",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -4950,7 +5262,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_invalid, auth.forbidden, entitlement.limit_reached, policy.self_elevation, tenant.suspended",
+            "description": "auth.csrf_invalid, auth.forbidden, entitlement.limit_reached, policy.denied, policy.self_elevation, tenant.suspended",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -5113,7 +5425,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_invalid, auth.forbidden, policy.self_elevation, tenant.suspended",
+            "description": "auth.csrf_invalid, auth.forbidden, policy.denied, policy.self_elevation, tenant.suspended",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -7126,7 +7438,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_invalid, auth.forbidden, policy.self_elevation, tenant.suspended",
+            "description": "auth.csrf_invalid, auth.forbidden, policy.denied, policy.self_elevation, tenant.suspended",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -7298,7 +7610,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_invalid, auth.forbidden, policy.self_elevation, tenant.suspended",
+            "description": "auth.csrf_invalid, auth.forbidden, policy.denied, policy.self_elevation, tenant.suspended",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -10021,7 +10333,7 @@
         "operationId": "createCase",
         "tags": ["Cases"],
         "summary": "Open a case",
-        "description": "Opening a case does not make you a member of it: a security administrator adds the people who work on it, and nobody can add themselves. The title and the description are never copied into the audit trail.",
+        "description": "Opening a case does not make you a member of it: a security administrator adds the people who work on it, and nobody can add themselves. In a personal workspace you get the limited role case_personal, the scope begins with the workspace, and evidence_ranges is refused. In an organization that was a personal workspace a scope without ingested_from begins with the conversion; one that begins earlier makes a case that stays closed until its handover is approved, and the person whose workspace it was sees its title and scope. The title and the description are never copied into the audit trail.",
         "x-agentforge-action": "case.create",
         "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
         "parameters": [
@@ -11057,7 +11369,7 @@
         "operationId": "changeCaseScope",
         "tags": ["Cases"],
         "summary": "Change what a case may look at",
-        "description": "Send the revision of the scope you read in If-Match. Evidence stays unavailable until the evidence store has confirmed the new scope, and open export requests lapse.",
+        "description": "Send the revision of the scope you read in If-Match. Evidence stays unavailable until the evidence store has confirmed the new scope, and open export requests lapse. No change can reach back into the time when the organization was a personal workspace (historical_evidence): that takes a case of its own.",
         "x-agentforge-action": "case.scope.update",
         "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
         "parameters": [
@@ -11618,7 +11930,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_invalid, auth.forbidden, policy.self_elevation, tenant.suspended",
+            "description": "auth.csrf_invalid, auth.forbidden, policy.denied, policy.self_elevation, tenant.suspended",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -11779,7 +12091,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_invalid, auth.forbidden, policy.self_elevation, tenant.suspended",
+            "description": "auth.csrf_invalid, auth.forbidden, policy.denied, policy.self_elevation, tenant.suspended",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -11868,7 +12180,7 @@
         "operationId": "listEvidence",
         "tags": ["Evidence"],
         "summary": "List the evidence a case may look at",
-        "description": "In the order the evidence store received it. A page can be shorter than its limit; only has_more tells whether another follows. Every request is recorded with its outcome. 503 evidence.store_unavailable means that nothing can be said about the evidence, never that there is none.",
+        "description": "In the order the evidence store received it. A page can be shorter than its limit; only has_more tells whether another follows. In an organization that was a personal workspace, a case that was not handed over leaves out every record that may be from that time and says how many in `withheld`. Every request is recorded with its outcome. 503 evidence.store_unavailable means that nothing can be said about the evidence, never that there is none.",
         "x-agentforge-action": "evidence.read_metadata",
         "security": [{ "bearer": [] }, { "session": [] }],
         "parameters": [
@@ -12442,7 +12754,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data", "page", "completeness"],
+                  "required": ["data", "withheld", "page", "completeness"],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -12533,6 +12845,7 @@
                       },
                       "maxItems": 100
                     },
+                    "withheld": { "type": "integer", "minimum": 0, "maximum": 100 },
                     "page": {
                       "type": "object",
                       "required": ["next_cursor", "has_more"],
@@ -14463,6 +14776,907 @@
           }
         }
       }
+    },
+    "/api/v1/orgs/{org_id}/historical-cases": {
+      "get": {
+        "operationId": "listHistoricalCases",
+        "tags": ["Historical cases"],
+        "summary": "List the cases that wait for a handover",
+        "description": "Cases that reach back into the time when the organization was somebody's personal workspace, and are closed to everybody. For that person, owners and security administrators.",
+        "x-agentforge-action": "case.handover.read",
+        "security": [{ "bearer": [] }, { "session": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+          },
+          { "in": "query", "name": "cursor", "schema": { "type": "string", "maxLength": 512 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HistoricalCasePage" }
+              }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.forbidden, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers": {
+      "post": {
+        "operationId": "requestCaseHandover",
+        "tags": ["Historical cases"],
+        "summary": "Ask to open a case from your personal workspace to the organization",
+        "description": "Only the person whose workspace it was can ask. Name who is to lead the case, which can be you. A security administrator who is neither you nor the lead has to approve it within 7 days. The case then opens with exactly the scope it has now, and is an ordinary case from then on. A new request takes the place of an open one.",
+        "x-agentforge-action": "case.handover.request",
+        "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^case_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 31
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[!-~]+$", "minLength": 16, "maxLength": 128 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/RequestCaseHandover" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Location": { "schema": { "type": "string" } },
+              "Idempotent-Replayed": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CaseHandover" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_invalid, auth.forbidden, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "409": {
+            "description": "idempotency.in_progress, resource.conflict",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "413": {
+            "description": "request.too_large",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "415": {
+            "description": "request.unsupported_media_type",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "idempotency.key_reused, request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "428": {
+            "description": "precondition.required",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/historical-cases/{case_id}/recovery": {
+      "post": {
+        "operationId": "requestCaseRecovery",
+        "tags": ["Historical cases"],
+        "summary": "Ask to open a case whose person is gone",
+        "description": "For an owner, once the person whose workspace it was no longer belongs to the organization or their account is disabled. Everything else is as for a handover: it opens nothing by itself, and somebody else has to approve it.",
+        "x-agentforge-action": "case.handover.recover",
+        "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^case_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 31
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[!-~]+$", "minLength": 16, "maxLength": 128 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/RequestCaseHandover" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Location": { "schema": { "type": "string" } },
+              "Idempotent-Replayed": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CaseHandover" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_invalid, auth.forbidden, policy.denied, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "409": {
+            "description": "idempotency.in_progress, resource.conflict",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "413": {
+            "description": "request.too_large",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "415": {
+            "description": "request.unsupported_media_type",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "idempotency.key_reused, request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "428": {
+            "description": "precondition.required",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/approve": {
+      "post": {
+        "operationId": "approveCaseHandover",
+        "tags": ["Historical cases"],
+        "summary": "Approve the handover of a case",
+        "description": "For a security administrator who neither asked for it nor would lead the case. It needs a second factor from the last minutes. The person who asked must still be entitled to ask, and the lead must still belong to the organization.",
+        "x-agentforge-action": "case.handover.decide",
+        "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^case_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 31
+            }
+          },
+          {
+            "in": "path",
+            "name": "handover_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^hov_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[!-~]+$", "minLength": 16, "maxLength": 128 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Idempotent-Replayed": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CaseHandover" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_invalid, auth.forbidden, policy.self_elevation, policy.separation_of_duties, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "409": {
+            "description": "idempotency.in_progress, resource.conflict",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "413": {
+            "description": "request.too_large",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "idempotency.key_reused, request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "428": {
+            "description": "precondition.required",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/reject": {
+      "post": {
+        "operationId": "rejectCaseHandover",
+        "tags": ["Historical cases"],
+        "summary": "Reject the handover of a case",
+        "description": "The case stays closed. It can be asked for again.",
+        "x-agentforge-action": "case.handover.decide",
+        "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^case_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 31
+            }
+          },
+          {
+            "in": "path",
+            "name": "handover_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^hov_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[!-~]+$", "minLength": 16, "maxLength": 128 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/RejectCaseHandover" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Idempotent-Replayed": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CaseHandover" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.step_up_required, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_invalid, auth.forbidden, policy.self_elevation, policy.separation_of_duties, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "409": {
+            "description": "idempotency.in_progress, resource.conflict",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "413": {
+            "description": "request.too_large",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "415": {
+            "description": "request.unsupported_media_type",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "idempotency.key_reused, request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "428": {
+            "description": "precondition.required",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14544,9 +15758,14 @@
               "current_session",
               "email_unverified",
               "exceeds_restriction",
+              "historical_evidence",
               "invitation_account_mismatch",
               "last_owner",
+              "lead_left",
               "locked",
+              "personal_owner_present",
+              "personal_workspace",
+              "personal_workspace_exists",
               "request_expired",
               "requester_left",
               "scope_changed",
@@ -14954,6 +16173,7 @@
           "slug",
           "name",
           "status",
+          "governance",
           "revision",
           "created_at",
           "updated_at",
@@ -14986,6 +16206,7 @@
             "maxLength": 200
           },
           "status": { "type": "string", "enum": ["active", "suspended", "pending_deletion"] },
+          "governance": { "type": "string", "enum": ["personal", "managed"] },
           "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
           "created_at": { "type": "string", "format": "date-time" },
           "updated_at": { "type": "string", "format": "date-time" },
@@ -15036,6 +16257,7 @@
           "slug",
           "name",
           "status",
+          "governance",
           "revision",
           "created_at",
           "updated_at",
@@ -15067,6 +16289,7 @@
             "maxLength": 200
           },
           "status": { "type": "string", "enum": ["active", "suspended", "pending_deletion"] },
+          "governance": { "type": "string", "enum": ["personal", "managed"] },
           "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
           "created_at": { "type": "string", "format": "date-time" },
           "updated_at": { "type": "string", "format": "date-time" },
@@ -16645,7 +17868,8 @@
           "updated_at",
           "closed_at",
           "description",
-          "scope"
+          "scope",
+          "awaiting_handover"
         ],
         "properties": {
           "id": {
@@ -16674,7 +17898,10 @@
           "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
           "role": {
             "anyOf": [
-              { "type": "string", "enum": ["case_lead", "case_investigator", "case_viewer"] },
+              {
+                "type": "string",
+                "enum": ["case_lead", "case_investigator", "case_viewer", "case_personal"]
+              },
               { "type": "null" }
             ]
           },
@@ -16718,7 +17945,8 @@
             "pattern": "^(\\n|[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])*$",
             "maxLength": 4000
           },
-          "scope": { "$ref": "#/components/schemas/CaseScope" }
+          "scope": { "$ref": "#/components/schemas/CaseScope" },
+          "awaiting_handover": { "type": "boolean" }
         }
       },
       "CaseScope": {
@@ -16885,7 +18113,10 @@
           "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
           "role": {
             "anyOf": [
-              { "type": "string", "enum": ["case_lead", "case_investigator", "case_viewer"] },
+              {
+                "type": "string",
+                "enum": ["case_lead", "case_investigator", "case_viewer", "case_personal"]
+              },
               { "type": "null" }
             ]
           },
@@ -17107,7 +18338,10 @@
               { "type": "null" }
             ]
           },
-          "role": { "type": "string", "enum": ["case_lead", "case_investigator", "case_viewer"] },
+          "role": {
+            "type": "string",
+            "enum": ["case_lead", "case_investigator", "case_viewer", "case_personal"]
+          },
           "granted_at": { "type": "string", "format": "date-time" },
           "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
         }
@@ -17122,13 +18356,14 @@
       },
       "EvidencePage": {
         "type": "object",
-        "required": ["data", "page", "completeness"],
+        "required": ["data", "withheld", "page", "completeness"],
         "properties": {
           "data": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/EvidenceSummary" },
             "maxItems": 100
           },
+          "withheld": { "type": "integer", "minimum": 0, "maximum": 100 },
           "page": {
             "type": "object",
             "required": ["next_cursor", "has_more"],
@@ -17913,6 +19148,7 @@
           "decided_by",
           "decided_at",
           "decision_reason",
+          "approver_available",
           "bundle_status"
         ],
         "properties": {
@@ -18019,6 +19255,7 @@
               { "type": "null" }
             ]
           },
+          "approver_available": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
           "bundle_status": { "type": "string", "enum": ["unavailable"] }
         }
       },
@@ -18042,6 +19279,206 @@
         }
       },
       "RejectExport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "HistoricalCasePage": {
+        "type": "object",
+        "required": ["data", "page"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/HistoricalCase" },
+            "maxItems": 100
+          },
+          "page": {
+            "type": "object",
+            "required": ["next_cursor", "has_more"],
+            "properties": {
+              "next_cursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "has_more": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "HistoricalCase": {
+        "type": "object",
+        "required": ["id", "created_at", "title", "scope", "handover"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^case_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "maxLength": 31
+          },
+          "created_at": { "type": "string", "format": "date-time" },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              { "type": "null" }
+            ]
+          },
+          "scope": { "anyOf": [{ "$ref": "#/components/schemas/CaseScope" }, { "type": "null" }] },
+          "handover": {
+            "anyOf": [{ "$ref": "#/components/schemas/CaseHandover" }, { "type": "null" }]
+          }
+        }
+      },
+      "CaseHandover": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "recovery",
+          "lead",
+          "reason",
+          "requested_by",
+          "requested_at",
+          "expires_at",
+          "decided_by",
+          "decided_at",
+          "decision_reason",
+          "approver_available"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^hov_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "maxLength": 30
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "approved", "rejected", "replaced", "expired"]
+          },
+          "recovery": { "type": "boolean" },
+          "lead": {
+            "type": "object",
+            "required": ["user_id", "name"],
+            "properties": {
+              "user_id": {
+                "type": "string",
+                "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+                "maxLength": 30
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  { "type": "null" }
+                ]
+              }
+            }
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "requested_by": {
+            "type": "object",
+            "required": ["user_id", "name"],
+            "properties": {
+              "user_id": {
+                "type": "string",
+                "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+                "maxLength": 30
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  { "type": "null" }
+                ]
+              }
+            }
+          },
+          "requested_at": { "type": "string", "format": "date-time" },
+          "expires_at": { "type": "string", "format": "date-time" },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["user_id", "name"],
+                "properties": {
+                  "user_id": {
+                    "type": "string",
+                    "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+                    "maxLength": 30
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      { "type": "null" }
+                    ]
+                  }
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "decided_at": {
+            "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
+          },
+          "decision_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              { "type": "null" }
+            ]
+          },
+          "approver_available": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+        }
+      },
+      "RequestCaseHandover": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["lead_id", "reason"],
+        "properties": {
+          "lead_id": {
+            "type": "string",
+            "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "maxLength": 30
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "RejectCaseHandover": {
         "type": "object",
         "additionalProperties": false,
         "required": ["reason"],

@@ -13,6 +13,10 @@ export class OrganizationsController {
   create(@Input() call: Call<typeof operations.createOrganization>) {
     return this.organizations.create(call);
   }
+  @Op(operations.ensurePersonalWorkspace)
+  personal(@Input() call: Call<typeof operations.ensurePersonalWorkspace>) {
+    return this.organizations.personal(call);
+  }
   @Op(operations.getOrganization)
   get(@Input() call: Call<typeof operations.getOrganization>) {
     return this.organizations.get(call);
@@ -20,5 +24,9 @@ export class OrganizationsController {
   @Op(operations.updateOrganization)
   update(@Input() call: Call<typeof operations.updateOrganization>) {
     return this.organizations.update(call);
+  }
+  @Op(operations.convertOrganization)
+  convert(@Input() call: Call<typeof operations.convertOrganization>) {
+    return this.organizations.convert(call);
   }
 }

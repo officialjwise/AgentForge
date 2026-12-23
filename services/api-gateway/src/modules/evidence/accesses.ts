@@ -14,13 +14,15 @@ import { external, uuid } from "../../common/ids";
 import { append } from "../../db/audit";
 import { scoped } from "../../db/transaction";
 import { emit } from "../../outbox/writer";
-import { newestScope, type CaseScope } from "./scopes";
+import { earlier, fits, newestScope, shownSince, type CaseScope, type Shown } from "./scopes";
 import { StoreFailure, type Attested, type ForensicStore, type Released } from "./store";
 export interface Plan<Q> {
   readonly operation: string;
   readonly query: Q;
   // Reading how evidence was handled does not end with the case. Reading evidence does.
   readonly whileClosed?: boolean;
+  // The only records that the answer may be about.
+  readonly only?: readonly string[] | null;
 }
 interface Begun<Q> extends Plan<Q> {
   readonly s: Scope;
@@ -30,16 +32,26 @@ interface Begun<Q> extends Plan<Q> {
   readonly hash: Buffer;
   // Why the store is not asked at all.
   readonly refusal: StoreFailure | undefined;
+  // Records that may be from before this moment are left out.
+  readonly since: Date | null;
 }
 // A caller can do something about a few refusals. Every other one means that nothing can be said
-// about the evidence now; its code stays in the record and in the log.
+// about the evidence now; its code stays in the record and in the log. Whoever lost the right to ask
+// is told what every later request will tell them.
 function answerTo({ code }: StoreFailure) {
   if (code === "case_closed") return refuse("resource.conflict", "case_closed");
-  if (code === "not_found") return new Problem("resource.not_found");
+  if (code === "not_found" || code === ended || code === early)
+    return new Problem("resource.not_found");
   if (code === "cursor_invalid") return invalidField("/cursor");
   return new Problem("evidence.store_unavailable");
 }
 const interrupted = "5 minutes";
+// The store released something that does not belong to the case, or that it did not record.
+const outside = "outside_case";
+// The caller's right to see the answer ended before there was one.
+const ended = "access_ended";
+// It may be from the time when the organization was somebody's personal workspace.
+const early = "personal_time";
 export class Accesses {
   constructor(
     private readonly access: Access,
@@ -50,28 +62,68 @@ export class Accesses {
     call: Call<O>,
     plan: (scope: CaseScope) => Plan<Q>,
     send: (store: ForensicStore, at: Attested, query: Q) => Promise<Released<T>>,
-    // Turns what the store released into the answer, while the outcome is being written.
-    finish: (released: Released<T>, begun: Begun<Q>) => W | Promise<W>,
+    // The records in the answer, to be compared with the case.
+    shown: (value: T, query: Q) => readonly Shown[],
+    // Turns what the store released into the answer, while the outcome is being written. The answer
+    // has to leave out some of the records.
+    finish: (
+      released: Released<T>,
+      begun: Begun<Q>,
+      without: ReadonlySet<string>,
+    ) => W | Promise<W>,
   ): Promise<W> {
     const { body: begun } = await this.access.run(call, (s) => this.begin(s, plan));
     let released: Released<T> | undefined,
-      failure = begun.refusal;
-    if (!failure)
+      refused = begun.refusal;
+    if (!refused)
       try {
         released = await send(this.store, begun.at, begun.query);
       } catch (e) {
-        failure = this.failed(e, begun);
+        refused = this.failed(e, begun);
       }
-    const answer = await this.access.complete(begun.s, async () => {
-      await this.end(begun, released, failure);
-      return released && finish(released, begun);
+    const { failure, answer } = await this.access.complete(begun.s, async () => {
+      const records = refused ? [] : shown(released!.value, begun.query),
+        without = begun.since ? earlier(begun.since, records) : new Set<string>();
+      const failure =
+        refused ??
+        (await this.objection(begun, released!, records)) ??
+        // Asked for by its ID, a record that would be left out does not exist.
+        (begun.only?.some((id) => without.has(id))
+          ? new StoreFailure(early, "refused")
+          : undefined);
+      await this.end(begun, released, failure, without);
+      return { failure, answer: failure ? undefined : await finish(released!, begun, without) };
     });
     if (failure) throw answerTo(failure);
     return answer as W;
   }
+  // Why something that the store released is not shown after all. The request took time: whoever
+  // lost the right to see the answer meanwhile does not get it. The store's record of the release
+  // stays as it is, and ours says that nothing was shown.
+  private async objection<Q>(
+    { s, at, operation, only, whileClosed }: Begun<Q>,
+    { evidence_ids, custody_id }: Released<unknown>,
+    shown: readonly Shown[],
+  ) {
+    const now = await this.access.still(s);
+    if (!now) return new StoreFailure(ended, "refused");
+    if (now.status === "closed" && !whileClosed) return new StoreFailure("case_closed", "refused");
+    if (now.scope_revision !== at.scope.revision)
+      return new StoreFailure("scope_changed", "refused");
+    if (fits(at.tenant_id, at.scope, evidence_ids, shown, only)) return;
+    this.log.error({
+      event: "security.evidence_outside_case",
+      request_id: at.correlation_id,
+      access_id: at.access_id,
+      case_id: at.case_id,
+      custody_id,
+      operation,
+    });
+    return new StoreFailure(outside, "failed");
+  }
   private async begin<Q extends object>(s: Scope, plan: (scope: CaseScope) => Plan<Q>) {
     const scope = await newestScope(s),
-      { operation, query, whileClosed = false } = plan(scope);
+      { operation, query, whileClosed = false, only = null } = plan(scope);
     const id = uuid(),
       attempt = 1,
       { principal, ctx } = s.call;
@@ -118,13 +170,24 @@ export class Accesses {
       purpose: scope.purpose,
       correlation_id: ctx.request_id,
     };
-    const refusal =
-      s.case.status === "closed" && !whileClosed
-        ? new StoreFailure("case_closed", "refused")
-        : s.case.registered_revision !== scope.revision
-          ? new StoreFailure("scope_unconfirmed", "refused")
-          : undefined;
-    return { s, at, id, attempt, operation, query, whileClosed, hash, refusal } as Begun<Q>;
+    const reason = await this.reasonNotToAsk(s, scope, whileClosed),
+      refusal = reason && new StoreFailure(reason, "refused");
+    const begun = { s, at, id, attempt, operation, query, whileClosed, only, hash, refusal };
+    return { ...begun, since: shownSince(s, scope) } as Begun<Q>;
+  }
+  private async reasonNotToAsk(s: Scope, { revision }: CaseScope, whileClosed: boolean) {
+    if (s.case.status === "closed" && !whileClosed) return "case_closed";
+    if (s.case.registered_revision !== revision) return "scope_unconfirmed";
+    // In a personal workspace one person named the sources and nobody else looked at them.
+    if (s.personal && s.case.sources_verified_revision !== revision) return "sources_unverified";
+    // After a release that did not belong to the case, nothing more until its scope is confirmed anew.
+    const { rowCount } = await s.tx.query(
+      `SELECT 1 FROM control.evidence_access_outcomes o JOIN control.evidence_access_records r
+ ON r.access_id=o.access_id AND r.attempt=o.attempt
+ WHERE o.code='outside_case' AND r.case_id=$1 AND r.scope_revision=$2 LIMIT 1`,
+      [s.case.id, revision],
+    );
+    return rowCount ? "scope_distrusted" : undefined;
   }
   // What the store did not explain itself could mean anything, a release included.
   private failed(e: unknown, { at, operation }: Pick<Begun<object>, "at" | "operation">) {
@@ -142,11 +205,12 @@ export class Accesses {
     { s, at, id, attempt, operation, hash }: Begun<Q>,
     released: Released<unknown> | undefined,
     failure: StoreFailure | undefined,
+    without: ReadonlySet<string>,
   ) {
     // Somebody has closed this attempt as interrupted already, so nothing may be shown any more.
     if (!(await settle(s.tx, id, attempt))) throw new Problem("evidence.store_unavailable");
     const outcome = failure?.ending ?? "completed",
-      ids = released?.evidence_ids ?? [];
+      ids = failure ? [] : released!.evidence_ids.filter((id) => !without.has(id));
     await s.tx.query(
       `INSERT INTO control.evidence_access_outcomes
  (tenant_id,access_id,attempt,outcome,code,record_count,evidence_ids,custody_id)
@@ -167,7 +231,9 @@ export class Accesses {
       operation,
       outcome,
       record_count: ids.length,
+      ...(!failure && without.size && { withheld_count: without.size }),
       scope_revision: at.scope.revision,
+      governance: s.personal ? "personal" : "managed",
     });
     await s.emit("evidence.accessed", at.case_id, {
       organization_id: external("org", s.organization.id),

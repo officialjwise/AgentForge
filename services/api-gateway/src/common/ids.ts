@@ -20,6 +20,7 @@ export type Prefix =
   | "evd"
   | "evt"
   | "exp"
+  | "hov"
   | "inv"
   | "org"
   | "pdc"

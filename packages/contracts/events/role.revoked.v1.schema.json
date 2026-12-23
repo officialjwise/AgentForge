@@ -27,7 +27,8 @@
         "project_viewer",
         "case_lead",
         "case_investigator",
-        "case_viewer"
+        "case_viewer",
+        "case_personal"
       ]
     },
     "scope_type": {

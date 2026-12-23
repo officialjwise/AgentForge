@@ -5,7 +5,8 @@ import type { Call } from "../../api/http";
 import { paginate } from "../../api/paging";
 import type { Infer } from "../../api/schema";
 import type { Access, Loader, Scope } from "../../authz/access";
-import { held } from "../../authz/grants";
+import { matrix } from "../../authz/engine";
+import { held, holders } from "../../authz/grants";
 import { Problem, refuse } from "../../common/errors/problem";
 import { external, internal, uuid } from "../../common/ids";
 import { limits } from "../../config/config";
@@ -55,7 +56,13 @@ async function find(s: Scope, id: string) {
   return rows[0];
 }
 const person = (id: string, name: string | null) => ({ user_id: external("usr", id), name });
-const wire = (r: Row) => ({
+// Whoever could approve a request in this case now, if it were not their own.
+const approvers = (s: Scope) =>
+  holders(s.tx, matrix.actions["evidence.export.approve"]!.allow, {
+    organization: s.organization.id,
+    case: s.case.id,
+  });
+const wire = (r: Row, able: readonly string[]) => ({
   id: external("exp", r.id),
   status: r.status,
   scope_revision: r.scope_revision,
@@ -68,8 +75,11 @@ const wire = (r: Row) => ({
   decided_by: r.decided_by === null ? null : person(r.decided_by, r.decider),
   decided_at: r.decided_at?.toISOString() ?? null,
   decision_reason: r.decision_reason,
+  approver_available:
+    r.status === "pending_approval" ? able.some((id) => id !== r.requested_by) : null,
   bundle_status: "unavailable" as const,
 });
+const view = async (s: Scope, id: string) => wire((await find(s, id))!, await approvers(s));
 // Why a request can no longer be decided.
 function standing({ status }: Row, ...allowed: Row["status"][]) {
   if (allowed.includes(status)) return;
@@ -115,12 +125,13 @@ export class Exports {
         export_id,
         requested_by: external("usr", s.actor),
       });
-      return wire((await find(s, id))!);
+      return view(s, id);
     });
   }
   list(call: Call<typeof listExports>) {
-    return this.access.run(call, (s) =>
-      paginate(
+    return this.access.run(call, async (s) => {
+      const able = await approvers(s);
+      return paginate(
         this.access.cfg,
         call,
         async (after, limit) =>
@@ -133,16 +144,16 @@ export class Exports {
             )
           ).rows,
         (r) => r.id,
-        wire,
-      ),
-    );
+        (r) => wire(r, able),
+      );
+    });
   }
   get(call: Call<typeof getExport>) {
     const id = internal("exp", call.params.export_id);
     return this.access.run(call, async (s) => {
       const row = id && (await find(s, id));
       if (!row) throw new Problem("resource.not_found");
-      return wire(row);
+      return wire(row, await approvers(s));
     });
   }
   approve(call: Call<typeof approveExport>) {
@@ -177,7 +188,7 @@ export class Exports {
           requested_by,
           approved_by: external("usr", s.actor),
         });
-        return wire((await find(s, id!))!);
+        return view(s, id!);
       },
       this.asked(id),
     );
@@ -192,7 +203,7 @@ export class Exports {
         await s.audit("evidence.export_rejected", "case", call.params.case_id, {
           export_id: call.params.export_id,
         });
-        return wire((await find(s, id!))!);
+        return view(s, id!);
       },
       this.asked(id),
     );
@@ -210,10 +221,20 @@ export class Exports {
           export_id: call.params.export_id,
           from: row.status,
         });
-        return wire((await find(s, id!))!);
+        return view(s, id!);
       },
       this.asked(id),
     );
+  }
+  // Takes back every open request in the organization. Whoever works on a case later asks again.
+  async withdrawAll(s: Scope) {
+    const { rowCount } = await s.tx.query(
+      `UPDATE control.evidence_export_requests SET status='cancelled',decided_by=$2,decided_at=now(),
+ decision_id=$3,policy_version=$4 WHERE status='pending_approval' AND expires_at>now()
+  AND case_id IN (SELECT id FROM control.cases WHERE organization_id=$1)`,
+      [s.organization.id, s.actor, s.decisionId, s.decision.policy_version],
+    );
+    return rowCount ?? 0;
   }
   // One decision at a time. Whoever comes second sees what the first one decided. The case is held
   // as well, so its scope cannot change underneath a decision.

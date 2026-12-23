@@ -3,7 +3,7 @@ import { external, internal, uuid } from "../../common/ids";
 import type { Call } from "../../api/http";
 import { contains, paginate } from "../../api/paging";
 import type { Infer } from "../../api/schema";
-import { unchanged, type Access, type Case, type Scope } from "../../authz/access";
+import { caseColumns, unchanged, type Access, type Case, type Scope } from "../../authz/access";
 import { matrix, roleNames, type CaseRole as Role } from "../../authz/engine";
 import { assign, held, revoke } from "../../authz/grants";
 import { canonical } from "../../common/crypto";
@@ -23,7 +23,16 @@ import type {
   setCaseMember,
   updateCase,
 } from "./operations";
-import { appendScope, newestScope, scopeRevisions, terms, wireScope, type Terms } from "./scopes";
+import {
+  appendScope,
+  bounded,
+  historical,
+  newestScope,
+  scopeRevisions,
+  terms,
+  wireScope,
+  type Terms,
+} from "./scopes";
 interface Row extends Case {
   title: string;
   description: string;
@@ -70,7 +79,7 @@ function wire(s: Scope, c: Row, role: Role | undefined) {
       .filter((a) =>
         c.status === "closed"
           ? whileClosed.includes(a)
-          : /^(case|evidence)\./.test(a) && a !== "case.create",
+          : /^(case|evidence)\./.test(a) && !/^case\.(create|handover\..*)$/.test(a),
       ),
     policy_version: matrix.policy_version,
     member_count: c.members,
@@ -88,13 +97,13 @@ async function whole(s: Scope, id = s.case.id) {
     ...wire(s, rows[0]!, ownRole(s)),
     description: rows[0]!.description,
     scope: wireScope(await newestScope(s)),
+    awaiting_handover: false,
   };
 }
 // Reads the case again under a lock. What it was when the request was allowed may have changed.
 async function lock(s: Scope) {
   const { rows } = await s.tx.query<Case>(
-    `SELECT id,status,revision,scope_revision,registered_revision FROM control.cases WHERE id=$1
- FOR UPDATE`,
+    "SELECT " + caseColumns + " FROM control.cases WHERE id=$1 FOR UPDATE",
     [s.case.id],
   );
   s.case = rows[0]!;
@@ -126,7 +135,7 @@ export class Cases {
   AND g.principal_id=$2 AND g.revoked_at IS NULL AND (g.valid_until IS NULL OR g.valid_until>now())
  WHERE c.organization_id=$1 AND ($3 OR g.id IS NOT NULL) AND ($4::uuid IS NULL OR c.id>$4)
   AND ($6::text IS NULL OR c.status=$6) AND ($7::text IS NULL OR c.title ILIKE $7)
- ORDER BY c.id LIMIT $5`,
+  AND NOT ($8 AND control.sealed(c.id)) ORDER BY c.id LIMIT $5`,
               [
                 s.organization.id,
                 s.actor,
@@ -135,6 +144,7 @@ export class Cases {
                 limit,
                 status,
                 q && contains(q),
+                s.organization.personal_until !== null,
               ],
             )
           ).rows,
@@ -148,10 +158,12 @@ export class Cases {
   }
   create(call: Call<typeof createCase>) {
     const { title, description = "" } = call.body,
-      scope = terms(call.body.scope, "/scope");
+      asked = terms(call.body.scope, "/scope");
     return this.access.run(call, async (s) => {
       const id = uuid(),
-        at = { tenant: s.tenant, organization: s.organization.id };
+        at = { tenant: s.tenant, organization: s.organization.id },
+        scope = bounded(s, asked, "/scope"),
+        awaiting_handover = historical(s, scope);
       await requireFeature(s.tx, this.entitlements, at, "cases");
       const { rowCount } = await s.tx.query(
         `INSERT INTO control.cases (id,tenant_id,organization_id,title,description,created_by)
@@ -161,13 +173,62 @@ export class Cases {
       if (!rowCount) throw new Problem("quota.exceeded");
       await appendScope(s, id, { revision: 1, status: "open", ...scope }, null);
       const case_id = external("case", id);
-      await s.audit("case.created", "case", case_id, { scope_revision: 1 });
+      await s.audit("case.created", "case", case_id, {
+        scope_revision: 1,
+        ...(awaiting_handover && { awaiting_handover }),
+      });
       await s.emit("case.created", case_id, {
         organization_id: external("org", s.organization.id),
         case_id,
         created_by: external("usr", s.actor),
       });
-      return whole(s, id);
+      if (s.personal) await this.provision(s, id);
+      const created = await whole(s, id);
+      // It exists and is closed to everybody, the person who opened it included.
+      return awaiting_handover
+        ? { ...created, role: null, permissions: [], awaiting_handover }
+        : created;
+    });
+  }
+  // The owner of a personal workspace is the only person in it, so nobody could add them to a case.
+  // The system does, with a role that exists only there and only for them. This happens for the case
+  // they are opening and for no other, and no request can ask for it.
+  private async provision(s: Scope, id: string) {
+    const role = "case_personal",
+      case_id = external("case", id),
+      user_id = external("usr", s.actor),
+      organization_id = external("org", s.organization.id);
+    await assign(
+      s.tx,
+      {
+        scope_type: "case",
+        scope_id: id,
+        principal: s.actor,
+        tenant: s.tenant,
+        organization: s.organization.id,
+      },
+      role,
+      null,
+    );
+    s.roles = [...s.roles, role];
+    await s.system("personal-workspace", "case.member_provisioned", "case", case_id, {
+      user_id,
+      to: role,
+    });
+    await s.emit("role.granted", organization_id, {
+      organization_id,
+      user_id,
+      role,
+      scope_type: "case",
+      scope_id: case_id,
+      granted_by: null,
+    });
+    await s.emit("case.member.added", case_id, {
+      organization_id,
+      case_id,
+      user_id,
+      role,
+      added_by: null,
     });
   }
   update(call: Call<typeof updateCase>) {
@@ -212,17 +273,21 @@ export class Cases {
     });
   }
   changeScope(call: Call<typeof changeCaseScope>) {
-    const next = terms(call.body);
+    const asked = terms(call.body);
     return this.access.run(call, async (s) => {
       await lock(s);
       writable(s);
       unchanged(s.case.scope_revision, call.revision);
+      const next = bounded(s, asked);
       const { purpose, source_ids, ingested_from, ingested_until, evidence_ranges } =
         await newestScope(s);
       const now = { purpose, source_ids, ingested_from, ingested_until, evidence_ranges };
       const changed = (Object.keys(now) as (keyof Terms)[]).filter(
         (k) => comparable(now[k]) !== comparable(next[k]),
       );
+      // What a handover opened is what was approved. Another look into that time is another case.
+      if (changed.length && historical(s, next))
+        throw refuse("resource.conflict", "historical_evidence");
       if (changed.length) await this.advance(s, s.case.status, next, call.body.reason);
       await s.audit("case.scope_changed", "case", call.params.case_id, {
         changed: changed.sort(),

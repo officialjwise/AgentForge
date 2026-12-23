@@ -17,7 +17,9 @@ import { eventFor, type Published } from "../../src/outbox/writer";
 import { cfg, fact, owner, quiet, superuser, worker } from "./setup";
 // The files of Phase 3A. Databases exist that stop there.
 const former = 3;
-const files = readdirSync("migrations").filter((f) => f.endsWith(".sql"));
+const files = readdirSync("migrations")
+  .filter((f) => f.endsWith(".sql"))
+  .sort();
 
 async function scratch(t: TestContext) {
   const name = "upgrade_" + randomUUID().replaceAll("-", "");
@@ -151,6 +153,64 @@ test("a database from Phase 3A keeps everything it holds and goes on", async (t)
   assert.deepEqual(
     published.map((e) => e.event_id).sort(),
     tenants.map((one) => one.waiting).sort(),
+  );
+});
+
+test("organizations from before personal workspaces stay managed", async (t) => {
+  const { admin, app, root } = await scratch(t);
+  await migrate(admin, files.indexOf("0015_personal_workspaces.sql"));
+  // Somebody who was alone all along, and a case of theirs that looks back without a limit.
+  const [tenant, organization, person, inquiry] = [uuid(), uuid(), uuid(), uuid()] as const;
+  const at = { tenant, actor: person };
+  await scoped(app, cfg, at, async (tx) => {
+    const user = "INSERT INTO control.users (id,issuer,subject,email,email_verified,name) VALUES";
+    await tx.query(user + " ($1,'https://issuer.test','alone','ama@example.test',true,'Ama')", [
+      person,
+    ]);
+    await tx.query("INSERT INTO control.tenants (id,slug,display_name) VALUES ($1,'alone','A')", [
+      tenant,
+    ]);
+    await tx.query(
+      "INSERT INTO control.organizations (id,tenant_id,slug,name) VALUES ($1,$2,'alone','A')",
+      [organization, tenant],
+    );
+    const grant = `INSERT INTO control.role_grants
+ (id,tenant_id,organization_id,principal_id,role,scope_type,scope_id,granted_by) VALUES`;
+    await tx.query(grant + " ($1,$2,$3,$4,'org_owner','organization',$3,$4)", [
+      ...[uuid(), tenant, organization, person],
+    ]);
+    await tx.query(
+      `INSERT INTO control.cases (id,tenant_id,organization_id,title,created_by)
+ VALUES ($1,$2,$3,'Old',$4)`,
+      [inquiry, tenant, organization, person],
+    );
+    await tx.query(
+      `INSERT INTO control.case_scopes (tenant_id,case_id,revision,status,purpose,source_ids,
+ changed_by,decision_id,policy_version) VALUES ($1,$2,1,'open','exercise','{a}',$3,'pdc_x','x')`,
+      [tenant, inquiry, person],
+    );
+    await tx.query(grant + " ($1,$2,$3,$4,'case_lead','case',$5,$4)", [
+      ...[uuid(), tenant, organization, person, inquiry],
+    ]);
+  });
+  await migrate(admin);
+  assert.equal((await root.query("SELECT 1 FROM control.personal_workspaces")).rowCount, 0);
+  await scoped(app, cfg, at, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT control.sealed($1) AS sealed,array_agg(role ORDER BY role) AS roles
+ FROM control.role_grants WHERE revoked_at IS NULL`,
+      [inquiry],
+    );
+    assert.deepEqual(rows, [{ sealed: false, roles: ["case_lead", "org_owner"] }]);
+  });
+  // Nothing can make it one afterwards.
+  const personal = `INSERT INTO control.personal_workspaces
+ (organization_id,tenant_id,owner_id,address_hash) VALUES ($1,$2,$3,$4)`;
+  await assert.rejects(
+    scoped(app, cfg, at, (tx) =>
+      tx.query(personal, [organization, tenant, person, sha256("ama@example.test")]),
+    ),
+    /row-level security policy/,
   );
 });
 

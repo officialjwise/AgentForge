@@ -43,7 +43,9 @@ test("organizations", async (t) => {
     assert.equal(made.headers.etag, '"1"');
     assert.equal(made.json.role, "org_owner");
     assert.equal(made.json.policy_version, matrix.policy_version);
-    assert.deepEqual(made.json.permissions, permissions(matrix, ["org_owner"]));
+    assert.equal(made.json.governance, "managed");
+    const ordinary = { governance: "managed", personal_owner: undefined } as const;
+    assert.deepEqual(made.json.permissions, permissions(matrix, ["org_owner"], ordinary));
     const again = await ama.as("POST", "/api/v1/orgs", { body, key });
     assert.equal(again.headers["idempotent-replayed"], "true");
     assert.deepEqual(again.json, made.json);

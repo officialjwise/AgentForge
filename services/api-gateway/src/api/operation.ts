@@ -1,3 +1,4 @@
+import { matrix } from "../authz/engine";
 import type { Code } from "../common/errors/problem";
 import { limits } from "../config/config";
 import { type Infer, type Schema } from "./schema";
@@ -41,6 +42,9 @@ export interface Operation {
   readonly fresh?: boolean;
   // Open to someone with a role in any case of the organization. The handler shows only those cases.
   readonly anyCase?: boolean;
+  // About cases from the time when the organization was somebody's personal workspace, which stay
+  // closed until their handover. For every other operation they do not exist.
+  readonly historical?: boolean;
   // Skips query members it does not know. OAuth asks this of a callback address.
   readonly tolerant?: boolean;
   // Nothing can fill the answer yet, so its members may still change.
@@ -76,16 +80,18 @@ export function codesOf(op: Operation) {
   const add = (when: unknown, ...more: Code[]) => {
     if (when) for (const c of more) codes.add(c);
   };
-  add(
-    op.params || op.query || op.paged || op.body || op.idempotent || op.revision,
-    "request.validation_failed",
-  );
+  // Also for a body where none belongs.
+  add(op.params || op.query || op.paged || unsafe(op.method), "request.validation_failed");
   add(unsafe(op.method), "request.too_large");
   add(op.body, "request.unsupported_media_type");
   add(unsafe(op.method) && !op.form, "auth.csrf_invalid");
   add(op.access !== "public", "auth.unauthenticated", "auth.session_revoked");
   add(op.access === "user" || op.action, "auth.forbidden");
   add(op.action, "resource.not_found", "tenant.suspended", "auth.step_up_required");
+  // Refused because of who governs the organization, whatever the caller's role is.
+  const asked = (op.action && matrix.actions[op.action]?.conditions) || [];
+  add(asked.includes("managed_organization"), "policy.denied");
+  add(asked.includes("personal_owner_gone"), "policy.denied");
   add(op.recent, "auth.step_up_required");
   add(op.idempotent, "precondition.required", "idempotency.key_reused", "idempotency.in_progress");
   add(op.revision, "precondition.required", "precondition.failed");
@@ -116,6 +122,8 @@ export function check(operations: readonly Operation[]) {
     if (o.exclusive && !o.path.includes("{org_id}")) throw Error(at + "exclusive in what");
     if (o.anyCase && (!o.path.includes("{org_id}") || o.path.includes("{case_id}")))
       throw Error(at + "any case of what");
+    if (o.historical !== (o.path.includes("/historical-cases") || undefined))
+      throw Error(at + "historical cases");
     if (o.fresh && o.access === "public") throw Error(at + "a public operation has no session");
   }
   return operations;

@@ -19,10 +19,19 @@ import type {
   requestVerification,
   verification,
 } from "./operations";
-import type { EvidenceQuery, Listing } from "./store";
+import type { Shown } from "./scopes";
+import type { Envelope, EvidenceQuery, Listing } from "./store";
 const moment = (value: string | undefined, pointer: string) =>
   value === undefined ? null : instant(value, pointer).toISOString();
 const unreported = { completeness: "not_reported" } as const;
+const said = (value: unknown) => (typeof value === "string" ? value : null);
+const origin = (e: Envelope): Shown => ({
+  evidence_id: e.evidence_id,
+  tenant_id: said(e.tenant_id),
+  source_id: said(e.source_id),
+  ingest_time_utc: said(e.ingest_time_utc),
+  own_times: [said(e.event_time_utc), said(e.observed_time_utc)],
+});
 interface Row {
   access_id: string;
   scope_revision: number;
@@ -99,8 +108,10 @@ export class Evidence {
         };
       },
       (store, at, query) => store.list(at, query),
-      ({ value }) => ({
-        data: value.items.map(summary),
+      ({ items }) => items.map(origin),
+      ({ value }, _, without) => ({
+        data: value.items.filter((e) => !without.has(e.evidence_id)).map(summary),
+        withheld: without.size,
         page: this.page(call, value),
         ...unreported,
       }),
@@ -110,8 +121,9 @@ export class Evidence {
     const { evidence_id } = call.params;
     return this.accesses.ask(
       call,
-      () => ({ operation: "evidence.get", query: { evidence_id } }),
+      () => ({ operation: "evidence.get", query: { evidence_id }, only: [evidence_id] }),
       (store, at, query) => store.get(at, query),
+      (envelope) => [origin(envelope)],
       ({ value }) => full(value),
     );
   }
@@ -119,8 +131,9 @@ export class Evidence {
     const { evidence_id } = call.params;
     return this.accesses.ask(
       call,
-      () => ({ operation: "evidence.get_raw", query: { evidence_id } }),
+      () => ({ operation: "evidence.get_raw", query: { evidence_id }, only: [evidence_id] }),
       (store, at, query) => store.raw(at, query),
+      (envelope) => [origin(envelope)],
       ({ value }) => ({ evidence_id, raw_object_ref: value.raw_object_ref }),
     );
   }
@@ -132,7 +145,18 @@ export class Evidence {
         query: { limit: call.query.limit, cursor: call.after ?? null },
       }),
       (store, at, query) => store.timeline(at, query),
-      ({ value }) => ({ data: [...value.items], page: this.page(call, value), ...unreported }),
+      ({ items }) =>
+        items.flatMap(({ evidence_id, source_id, earliest }) =>
+          evidence_id === null
+            ? []
+            : [{ evidence_id, source_id: source_id ?? undefined, own_times: [earliest] }],
+        ),
+      ({ value }, _, without) => ({
+        data: value.items.filter((e) => e.evidence_id === null || !without.has(e.evidence_id)),
+        withheld: without.size,
+        page: this.page(call, value),
+        ...unreported,
+      }),
     );
   }
   custody(call: Call<typeof listCustody>) {
@@ -145,6 +169,7 @@ export class Evidence {
         whileClosed: true,
       }),
       (store, at, query) => store.custody(at, query),
+      () => [],
       ({ value }) => ({ data: [...value.items], page: this.page(call, value) }),
     );
   }
@@ -153,8 +178,9 @@ export class Evidence {
       evidence_ids = some ? [...some].sort() : null;
     return this.accesses.ask(
       call,
-      () => ({ operation: "evidence.verify", query: { evidence_ids } }),
+      () => ({ operation: "evidence.verify", query: { evidence_ids }, only: evidence_ids }),
       (store, at, query) => store.verify(at, query),
+      () => [],
       async ({ value }, { s, id, attempt }) => {
         await s.tx.query(
           `INSERT INTO control.evidence_verifications
