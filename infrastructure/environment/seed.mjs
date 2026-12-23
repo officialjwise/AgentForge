@@ -1,4 +1,5 @@
-// Two example organizations with every role, for trying things out and for the Postman collections.
+// Two example organizations with every role and one personal workspace, for trying things out and for
+// the Postman collections.
 // Everything goes through the real sign-in pages and the public API, so people could have made the
 // same by hand. What exists stays as it is: run again, this adds only what is missing.
 import { createRequire } from "node:module";
@@ -70,6 +71,12 @@ export const examples = [
     ],
   },
 ];
+// Somebody who also works alone. In their own workspace they open cases without a second person.
+const alone = {
+  by: "olivia",
+  title: "My own build machine",
+  scope: { purpose: "exercise", source_ids: ["example-own-machine"] },
+};
 
 // The customer API inside this process, and browsers in which the synthetic accounts are signed in.
 export async function open(env) {
@@ -202,6 +209,16 @@ export async function seed({ visit }, log = () => {}) {
         );
     }
   }
+  const { by, ...own } = alone,
+    owner = await visit(at(by));
+  let home = (await owner.all("/api/v1/me/organizations")).find((o) => o.governance === "personal");
+  if (!home) {
+    ({ json: home } = await owner.ask("PUT", "/api/v1/me/personal-workspace"));
+    add(`the personal workspace of ${at(by)}`);
+  }
+  const url = `/api/v1/orgs/${home.id}/cases`;
+  if (!(await owner.all(url)).some((c) => c.title === own.title))
+    await post(owner, url, own, `the case ${own.title}`);
   return made;
 }
 

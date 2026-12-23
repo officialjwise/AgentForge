@@ -191,6 +191,12 @@ test("signing in with Google and GitHub", async (t) => {
     const at = await begin();
     await password(esi, at);
     const { user } = (await arrive(at)).session;
+    const workspace = async ({ b }: { b: Browser }) => {
+      const { status, json } = await b.ask("PUT", "/api/v1/me/personal-workspace");
+      assert.equal(status, 200, JSON.stringify(json));
+      return json.id as string;
+    };
+    const home = await workspace(at);
     const connect = "?action=link_github&return=/settings/security";
     const answer = id.webOrigin + "/settings/security?action=link_github&action_status=";
 
@@ -217,6 +223,8 @@ test("signing in with Google and GitHub", async (t) => {
     assert.equal(next.user.id, user.id);
     assert.equal(next.user.email, esi.email);
     assert.ok(next.second_factor_at);
+    // Another way in is not another person, so it leads to the same personal workspace.
+    assert.equal(await workspace(again), home);
 
     // Nobody else can connect the same one.
     const yaw = await account("yaw");
