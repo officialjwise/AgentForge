@@ -17,7 +17,8 @@ namespace {
 
 using evidence::JsonValue;
 
-/// What stands for a text that was replaced, and for the state of a member that was removed.
+/// What stands for a text that was replaced, and what the member beside it then says.
+constexpr std::string_view kMasked = "<redacted>";
 constexpr std::string_view kRedacted = "redacted";
 
 template <typename T>
@@ -51,7 +52,7 @@ template <typename T>
   if (text == nullptr) {
     return {};
   }
-  return text->empty() ? value : JsonValue(kRedacted);
+  return text->empty() ? value : JsonValue(kMasked);
 }
 
 }  // namespace

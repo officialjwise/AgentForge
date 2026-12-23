@@ -35,7 +35,7 @@ class ExportRedaction {
   struct Rules {
     /// By the path of the member. "[]" stands for every item of an array.
     std::map<std::string, Rule, std::less<>> members;
-    /// The members that say so when another one was removed.
+    /// The members that say so when another one was removed or masked.
     std::map<std::string, std::string, std::less<>> marks;
 
     /// Does a rule name something inside this member?

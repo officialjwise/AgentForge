@@ -134,6 +134,19 @@ TEST_F(DispositionTest, AnOriginalIsRemovedAfterItsTwoRecords) {
   EXPECT_EQ(*tombstone.find("remaining")->find("envelope_count")->if_integer(), 2);
 }
 
+TEST_F(DispositionTest, AReaderOfACaseSeesThatItHappenedAndNotTheReason) {
+  ASSERT_TRUE(dispose(request(1)));
+  const auto entries = items(
+      ask({.operation = "custody.history", .query = testing::history_query(ids_of(1).front())}),
+      "entries");
+  const auto found = std::ranges::find_if(
+      entries, [](const JsonValue& entry) { return text(entry, "action") == "disposition"; });
+  ASSERT_NE(found, entries.end());
+  EXPECT_EQ(text(*found, "outcome_code"), "ok");
+  EXPECT_TRUE(found->find("reason")->is_null()) << "it could speak of evidence outside the case";
+  EXPECT_TRUE(found->find("evidence_count")->is_null());
+}
+
 TEST_F(DispositionTest, WhatRemainsStaysReadableAndSaysWhatHappened) {
   const auto evidence_ids = ids_of(1);
   ASSERT_TRUE(dispose(request(1)));

@@ -113,7 +113,8 @@ class BundleBuilder {
     if (!redaction) {
       return pass_on(redaction.error());
     }
-    auto ids = consecutive_ids(*store_->vault().sources().ids, evidence::kEvidenceIdPrefix, "",
+    auto ids = consecutive_ids(*store_->vault().sources().ids, evidence::kEvidenceIdPrefix,
+                               store_->ledger().state().last_evidence_id(),
                                static_cast<std::size_t>(records_->record_count()));
     if (!ids) {
       return pass_on(ids.error());

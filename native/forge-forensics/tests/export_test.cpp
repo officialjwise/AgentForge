@@ -61,13 +61,21 @@ class ExportTest : public testing::AccessFixture {
     expect_accepted(second_, second_.batch(4, 5, 4));  // Number 3 is missing.
     sources_->advance(100);
     expect_accepted(first_, first_.batch(7, 8, 5));  // Number 6 is missing.
+    skip_ids();
     expect_accepted(other_, other_.batch(1, 3, 6));
+    skip_ids();
     register_scope(scope_of());
     register_scope(scope_of(kCaseB, 1, {"src-b"}));
     const auto other_case = scope_of(kOtherCase, 1, {"src-a"}, kTenantB);
     register_scope(other_case);
   }
 
+  /// The identifiers of a test follow each other. Real ones are far apart.
+  void skip_ids() {
+    for (int id = 0; id < 100; ++id) {
+      ASSERT_TRUE(sources_->ids.next());
+    }
+  }
   [[nodiscard]] ExportRequest request(ExportMode mode = ExportMode::full,
                                       std::vector<std::string> evidence_ids = {}) {
     return {.case_id = std::string(kCaseA),
@@ -226,7 +234,7 @@ TEST_F(ExportTest, TheExcerptsShowWhatConcernsTheCase) {
   EXPECT_EQ(bundle.shown_as(ledger, "batch_commit").size(), 3U);
   const auto gaps = bundle.shown_as(ledger, "gap_detected");
   ASSERT_EQ(gaps.size(), 1U) << "of its own source and not of the other one";
-  EXPECT_EQ(text(gaps.front(), "from_sequence"), "6");
+  EXPECT_EQ(text(gaps.front(), "first_sequence"), "6");
   EXPECT_GT(bundle.manifest().evidence_excerpt.elided_count, 0U);
 
   const std::string custody = "custody-ledger.jsonl";
@@ -322,7 +330,21 @@ TEST_F(ExportTest, EveryKindOfEventCanBeRedacted) {
   auto wanted = request(ExportMode::redacted);
   wanted.case_id = kCaseB;
   const auto bundle = read(expect_exported(wanted));
-  EXPECT_EQ(bundle.envelopes().size(), 4 + source.records().size());
+  const auto derived = bundle.envelopes();
+  ASSERT_EQ(derived.size(), 4 + source.records().size());
+  for (std::size_t index = 0; index < source.records().size(); ++index) {
+    const auto& event = source.records()[index].event;
+    const auto& kept = *derived[4 + index].find("metadata");
+    if (const auto* loss = event.find("loss_marker"); loss != nullptr) {
+      EXPECT_EQ(evidence::canonicalize(*kept.find("loss_marker")).value(),
+                evidence::canonicalize(*loss).value())
+          << "what a source says it lost is never left out";
+    }
+    if (const auto* path = event.find("path"); path != nullptr && !path->is_null()) {
+      EXPECT_EQ(text(kept, "path"), "<redacted>");
+      EXPECT_EQ(text(kept, "path_redaction"), "redacted");
+    }
+  }
 }
 
 TEST_F(ExportTest, ChosenRecordsShowNothingOfTheirNeighbours) {
@@ -366,8 +388,8 @@ TEST_F(ExportTest, ABatchThatIsPartlyInTheScopeIsWithheld) {
   EXPECT_EQ(bundle.evidence_ids(), expected);
   EXPECT_EQ(bundle.withheld("partly_outside_export"), 1U);
   EXPECT_EQ(bundle.lines("source-records.jsonl").size(), 1U);
-  EXPECT_TRUE(bundle.shown_as("evidence-ledger.jsonl", "gap_detected").empty())
-      << "found when batch 5 arrived, which is not in the scope";
+  EXPECT_EQ(bundle.shown_as("evidence-ledger.jsonl", "gap_detected").size(), 1U)
+      << "the source of an exported record has a gap";
   expect_no_trace(bundle, {5});
 }
 
@@ -467,10 +489,12 @@ TEST_F(ExportTest, WhatNoCheckpointCoversGetsOneFirst) {
 
   sources_->advance(10);
   expect_accepted(first_, first_.batch(9, 10, 7));
-  auto late = scope_of(kCaseA, 2);
+  auto late = scope_of("case_01j0000000e008000000000022");
   late.ingest_from_utc = sources_->clock.now_utc();
   register_scope(late);
-  const auto third = read(expect_exported(request()));
+  auto of_late_case = request();
+  of_late_case.case_id = late.case_id;
+  const auto third = read(expect_exported(of_late_case));
   EXPECT_EQ(entries("checkpoint_written").size(), 2U);
   EXPECT_EQ(third.evidence_ids(), ids_of_all({7}));
   EXPECT_GT(third.manifest().evidence_excerpt.after.position, 0U) << "from the first checkpoint";
