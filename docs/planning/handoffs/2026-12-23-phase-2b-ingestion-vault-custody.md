@@ -114,7 +114,7 @@ The session that wrote Phase 2B changed its model during the work. The times are
 
 The commit that adds this section and every later commit of this branch are made with Fable 5.2 as well, unless a later handoff says otherwise. So are the runs dated after the change: the kill test of section 4A of the evidence record, the times to open a tenant, the results on `ba81fd85` and the run of the real programs with a held lock.
 
-**This is not the independent review.** The owner's allocation asks for a review by a fresh, read-only Fable session that wrote none of the vault. It has not taken place. The reviewer shares its model with the author of the parts listed above, and should know that when it weighs them: three changes to the code of the product, the kill test and its five runs, and the documents since `8cbff66b`.
+**This is not the independent review.** The owner asked for this record on 2026-12-23 and said that the author's own work does not count as that review (DEC-1D-261, recorded in coordination records not yet published). His allocation asks for a review by a fresh, read-only Fable session that wrote none of the vault. It has not taken place. The reviewer shares its model with the author of the parts listed above, and should know that when it weighs them: three changes to the code of the product, the kill test and its five runs, and the documents since `8cbff66b`.
 
 ## 11. Recommended next model and effort
 
