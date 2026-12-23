@@ -105,14 +105,16 @@ Dependency refinements in words:
 
 ## 3. Phases, prompts and status
 
+The status of each subphase, separating local, published, merged and accepted work, is in the [status matrix of current.md](docs/planning/current.md#status-matrix-2026-12-23). This table summarizes it.
+
 | Phase | Title | Phase prompt | Status |
 |---|---|---|---|
 | 0A | Public website first | [prompts/00a-public-website-first.md](prompts/00a-public-website-first.md) | **Implemented** |
 | 0B | Engineering foundation | [prompts/00-engineering-foundation.md](prompts/00-engineering-foundation.md) | **Implemented** |
-| 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | 1A, 1B and 1C **Implemented**; 1C **Verified** within the lab scope (DEC-1C-30); 1D and 1E Planned |
-| 2 | ForgeForensics foundation | [prompts/02-forgeforensics.md](prompts/02-forgeforensics.md) | Planned |
-| 3 | Identity and control plane | [prompts/03-identity-control-plane.md](prompts/03-identity-control-plane.md) | Planned |
-| 4 | ForgeRuntime | [prompts/04-forgeruntime.md](prompts/04-forgeruntime.md) | Planned |
+| 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | 1A, 1B, 1C and 1D merged. Baseline gate **Verified** within the demonstrated ARM64 laboratory scope (2026-12-21), with items 8 and 10 Blocked. 1D-P In progress (slice 1D-P.0, draft PR #35). 1E Planned; the 1E-2 design is accepted and not yet published |
+| 2 | ForgeForensics foundation | [prompts/02-forgeforensics.md](prompts/02-forgeforensics.md) | In progress: 2A **Implemented**, not accepted; 2B contracts and pure rules merged (PR #34), the vault in draft PR #39; 2C Planned |
+| 3 | Identity and control plane | [prompts/03-identity-control-plane.md](prompts/03-identity-control-plane.md) | In progress: 3A, 3B, 3D and 3E **Implemented**, not accepted; 3C In progress, not merged; exit gate not run, its evidence part Blocked |
+| 4 | ForgeRuntime | [prompts/04-forgeruntime.md](prompts/04-forgeruntime.md) | Planned; 4A may start under the entry exception of its section 2.1 |
 | 5 | ForgeMCP and Git | [prompts/05-forgemcp-git-infrastructure.md](prompts/05-forgemcp-git-infrastructure.md) | Planned |
 | 6 | ForgeCore and initial AI coding agent | [prompts/06-forgecore-ai-agents.md](prompts/06-forgecore-ai-agents.md) | Planned |
 | 7 | Full lifecycle and specialized agents | [prompts/07-software-engineering-lifecycle.md](prompts/07-software-engineering-lifecycle.md) | Planned |
