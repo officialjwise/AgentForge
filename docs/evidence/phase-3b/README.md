@@ -1,6 +1,122 @@
 # Phase 3B evidence
 
-What was checked for identity, organizations, authorization, cases, evidence access and email, with which result, and what was not checked. How to run the backend and its tests is in [Local development](../../setup/local-development.md).
+What was checked for identity, organizations, personal workspaces, authorization, cases, evidence access and email, with which result, and what was not checked. How to run the backend and its tests is in [Local development](../../setup/local-development.md).
+
+**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. It is not formally accepted. No evidence vault is connected yet, and nothing was tried with a real Google, GitHub or mail account.
+
+## Results
+
+At commit `f37b015` on an Apple M2 with 8 GiB. `pnpm backend:test` runs every suite but the last and needs only Docker and Node.js. Hosted CI runs all of them again, and the checks of the pull request show how that went.
+
+| Suite | What it checks | With | Result |
+|---|---|---|---|
+| `environment` | Settings, their templates and the checks at start | | 11 tests passed |
+| `unit` | Tokens, the permission matrix, request rules, email, limits | | 79 tests passed |
+| `integration` | Every endpoint, upgrades from Phase 3A, and that queries find their rows through an index | A | 317 tests passed |
+| `isolation` | Every operation, called by somebody from another organization | A | 100 operations, 530 cases, no operation without one |
+| `crash` | The relay is killed while it sends 1,000 events | A | All arrived, and each took effect once |
+| `outages` | NATS and PostgreSQL stop and come back | A | Passed |
+| `restore` | A backup is restored after the server and its volume were deleted | A | All 32 tables are the same |
+| `identity` | The settings of both Keycloak realms and the commands around them | | 16 tests passed |
+| `journeys` | Registration, sign-in, second factor, password reset and sign-out on Keycloak's own pages | K | 25 tests passed |
+| `live` | The API together with Keycloak, its messages and its sign-out notices, and Google and GitHub sign-in with simulated providers | K | 21 tests passed |
+| `seed` | The example data | K | 5 tests passed |
+| `pnpm identity:verify-restart` | Keycloak is restarted and replaced, and a start fails | K | 4 tests passed |
+
+- **A:** the real API with PostgreSQL 17.12 and NATS 2.12.15 in containers. The identity provider is a small one inside the tests. It signs real tokens, and a test can stop it or let it answer wrongly.
+- **K:** the same with Keycloak 26.8.4 and a local mail catcher. The journeys fill in Keycloak's pages over HTTP, without a browser.
+- Evidence always comes from a store written for the tests. It is part of no build.
+
+## Requirements
+
+The numbers are those of the [Phase 3B prompt](../../../prompts/03b-identity-authorization-evidence-api.md#8-requirements). The files are in `services/api-gateway`, and the names of tests stand in quotes.
+
+| Requirement | Subject | Tests |
+|---|---|---|
+| 3B-F01 | Which access tokens count | `test/unit/identity.ts`: "everything else is refused, without a reason", "the three algorithms, and a header that marks an access token". `test/integration/signin.test.ts`: "tokens that are not for us" |
+| 3B-F02 | Where signing keys come from and how long they are kept | `test/unit/identity.ts`: "signing keys", "nothing goes to the provider unencrypted, even where its own document says so". `test/integration/signin.test.ts`: "a new signing key" |
+| 3B-F03 | A person comes from issuer and subject. A token gives no role | `test/unit/identity.ts`: "roles and organizations in a token are not even read". `test/integration/signin.test.ts`: "the same account from two browsers at once is one person" |
+| 3B-F04 | Sessions and how they end | `test/integration/signin.test.ts`: "signing out ends everything", "the provider says that a session ended", "the provider ends a session and says nothing". `test/live/keycloak.test.ts`: "the provider's notice arrives before a remembered answer runs out" |
+| 3B-F05 | Organizations, teams, projects, environments, and the database rules that keep them apart | `test/integration/tenancy.test.ts`. `test/integration/data-classes.test.ts`: "what belongs to a customer or a person is behind row-level security". `test/integration/control.test.ts`: "references between rows of an organization name the organization" |
+| 3B-F06 | The organization comes from the address and the membership, never from a claim | `test/integration/isolation.test.ts`. `test/unit/http.ts`: "client claims cannot grant provisioning or tenant membership" |
+| 3B-F07 | Invitations | `test/integration/invitations.test.ts` |
+| 3B-F08 | Service identities | `test/integration/service-identities.test.ts`. `test/live/keycloak.test.ts`: "a program with a secret, then with its own key, then stopped" |
+| 3B-F09 | One matrix decides | `test/unit/matrix.ts`, `test/integration/roles.test.ts` |
+| 3B-F10 | Conditions on a permission | `test/unit/matrix.ts`: "every condition, one at a time, for every role and action". `test/integration/tenancy.test.ts`: "a production environment needs an admin and a recent second factor". `test/integration/evidence.test.ts`: "nobody decides about their own request" |
+| 3B-F11 | Asking for a second factor | `test/integration/roles.test.ts`: "a privileged role without a second factor can look and not touch". `test/live/keycloak.test.ts`: "a password, and a second factor when it is asked for" |
+| 3B-F12 | 404 across organizations, 403 with a reason inside | `test/integration/isolation.test.ts`. `test/integration/roles.test.ts`: "every operation lets in exactly the roles that may do it" |
+| 3B-F13 | Company sign-in, prepared only | [Design](../../architecture/identity-federation.md), and a table that the application can only read |
+| 3B-F14 | Plans and seats | `test/integration/entitlements.test.ts`: "the count is the one that is enforced", "a case that opens again needs room as well". `test/integration/invitations.test.ts`: "seats" |
+| 3B-F15 | Cases, their members and their scope | `test/integration/cases.test.ts` |
+| 3B-F16 | Asking for evidence | `test/integration/evidence.test.ts`: "filters and pages", "evidence arrives as it was recorded, except for two members", "what lies outside the scope does not exist" |
+| 3B-F17 | Every access is on record, or it does not happen | `test/integration/evidence.test.ts`: "a request is on record before the store hears of it", "a request that cannot be written down is never made", "an outcome that cannot be written down is not shown" |
+| 3B-F18 | Checking evidence | `test/integration/evidence.test.ts`: "a check has a result, runs or has failed" |
+| 3B-F19 | Exports that somebody else approves | `test/integration/evidence.test.ts`: "exports" |
+| 3B-F20 | Nothing changes or deletes evidence | `test/unit/evidence.ts`: "no published operation changes or deletes evidence" |
+| FR-IDN-010, added by the owner | Personal workspaces, and what becomes of their cases when other people join | `test/integration/personal.test.ts`: "nobody can be let in", "their own evidence, on record and without the raw part", "nobody who joins finds any of it, whatever their role", "nobody decides about something of their own", "what was recorded then and arrives now stays closed as well" |
+| 3B-N01, N02, N06 | Speed | [Measurements](#measurements) |
+| 3B-N03 | A session that ended is refused within a minute | `test/unit/identity.ts`: "yes is remembered for 30 seconds", with a clock that the test sets |
+| 3B-N04 | The whole matrix, and every condition switched | `test/unit/matrix.ts`: 85,061 decisions |
+| 3B-N05 | Every operation is tried from another organization | `scripts/isolation.mjs` fails when an operation has no such test |
+| 3B-N07 | The identity provider is away | `test/unit/identity.ts`: "during an outage the last ones work for an hour, and then nothing does". `test/integration/signin.test.ts`: "without the provider's keys nobody gets in, and the process says so", "an outage does not sign anybody out" |
+| 3B-N08 | Nothing secret in the logs | `test/integration/signin.test.ts`: "nothing secret is logged". `test/unit/http.ts`: "HTTP boundary, readiness, correlation, redaction and body cap" |
+
+F16 to F19 are tested on the side of the API only. With a real vault they are BLOCKED, see [Not checked](#not-checked).
+
+## Measurements
+
+Same commit and machine, Node.js 22.23.5. The first three rows are 10,000 calls each, in one process.
+
+| What | Required | Measured, p95 |
+|---|---|---|
+| Checking an access token | under 5 ms | 0.10 ms with RS256, 0.10 ms with ES256 |
+| One decision | under 2 ms | 0.001 ms |
+| 100 of 10,000 evidence records | under 200 ms | 19.4 ms for the first page, 28.9 ms for the next ones, 24.4 ms with a filter |
+
+The synthetic store answers at once, so the last row is the share of the API alone. A real vault adds its own time, and the requirement has to be measured again with it.
+
+These were required and measured in Phase 3A. They were measured again because much was added:
+
+| What | Required | Measured |
+|---|---|---|
+| Start of the API, until it is ready | under 10 s | 540 ms |
+| Health check, p95 | under 20 ms | 0.34 ms |
+| Reading one tenant, p95 | under 50 ms | 4.2 ms |
+| From writing an event to its arrival at 100 events a second, p95 | under 2 s | 244 ms in five of six runs. 1.9 s in the first one, which began right after the measurement above |
+| Memory of the API at rest | under 250 MiB | 139 MiB |
+
+## Lookups in the database
+
+The integration tests note every statement that the API and the relay send. Afterwards the database is asked how it would run each one if every table had a million rows. All 184 find their rows through an index, except one: the readiness check reads the short list of migrations whole. The most frequent questions:
+
+| Question | Index |
+|---|---|
+| The roles of a caller, once per request | `grants_of_principal` (person, organization) |
+| The role of one person in one organization, project or case | `one_active_role` (kind, place, person) |
+| A case | `cases_by_organization` (organization, case) |
+| The newest scope of a case | `case_scopes_pkey` (case, revision) |
+| An access to evidence, when it ends | The key of `evidence_access_records` (tenant, access, attempt) |
+| The checks of a case | `verifications_by_case` (case, access) |
+| Accesses that were left open | `interrupted_accesses` (start) |
+
+A run writes each statement with its index and condition to `services/api-gateway/coverage/plans`.
+
+## Would the tests notice a mistake?
+
+A test that never fails proves nothing. So 218 mistakes were put into the compiled code, one at a time: a condition left out, a limit moved, a filter dropped, a second person not asked for. After each one the tests of that part ran.
+
+| | Mistakes |
+|---|---|
+| A test failed | 212 |
+| Nothing failed, because a second safeguard does the same | 6 |
+
+The six are four clean-up periods that the database enforces as well, one comparison of addresses that another check repeats, and one look for the last owner that the order of role changes makes unnecessary. Some of the others were not noticed at first. The missing tests were added, and those mistakes were tried again.
+
+This was done on 2026-12-22 and 2026-12-23 while the branch was being finished. It was not repeated at the last commit.
+
+## Secret scan
+
+gitleaks 8.30.1 reports one finding in the commits of this phase, and it is a false alarm: the checksum of a stylesheet in `infrastructure/identity/themes/upstream.json`.
 
 ## Not checked
 
@@ -10,6 +126,7 @@ What was checked for identity, organizations, authorization, cases, evidence acc
 | GitHub sign-in with GitHub | NOT RUN | Credentials, see [GitHub sign-in](../../setup/oauth-github.md) |
 | Email to a real mailbox | NOT RUN | A mail provider and a staging server, see [Email](../../setup/email-configuration.md) |
 | Reading evidence from the real vault | BLOCKED | Phase 2B is not merged. The gateway side is tested with a synthetic store |
+| Whether a source belongs to the organization whose case names it | BLOCKED | The same. Until the vault confirms it, a personal workspace shows no evidence |
 | Timelines, verification reports, raw evidence and export bundles | BLOCKED | Phase 2C |
 
 ## Trying Google and GitHub for real
