@@ -672,10 +672,11 @@ class AccessCommandTest : public EvidenceToolTest {
   [[nodiscard]] static evidence::Ed25519PrivateKey key() {
     return evidence::testing::test_key("control-plane-a");
   }
-  /// What a control plane signs, now.
+  /// What a control plane signs now, or signed `seconds_ago_`.
   [[nodiscard]] std::string request(const std::string& operation, JsonValue query) {
     SystemSources sources;
-    const auto now = sources.get().clock->now_utc();
+    auto now = sources.get().clock->now_utc();
+    now.seconds -= seconds_ago_;
     ++requests_;
     access::AccessRequest request;
     request.audience = "dev-vault";
@@ -732,6 +733,7 @@ class AccessCommandTest : public EvidenceToolTest {
 
   std::string tenant_;
   access::CaseScope scope_;
+  std::int64_t seconds_ago_ = 0;
   int requests_ = 0;
 };
 
@@ -797,6 +799,13 @@ TEST_F(AccessCommandTest, AWrongPathIsUsageAndADamagedVaultIsAnAnswer) {
   EXPECT_EQ(damaged.status, ToolStatus::vault);
   EXPECT_EQ(text(damaged.document(), "error.code"), "vault_unverified");
   EXPECT_EQ(damaged.out.find("evd_"), std::string::npos);
+
+  // Too late to count: this is decided before the logs of the tenant are opened, or the damage
+  // would be the answer here too.
+  seconds_ago_ = 60;
+  const auto expired = ask(listing());
+  EXPECT_EQ(expired.status, ToolStatus::refused);
+  EXPECT_EQ(text(expired.document(), "error.code"), "request_expired");
 }
 
 TEST_F(AccessCommandTest, ARevokedServiceKeyEndsItsAccess) {

@@ -92,6 +92,8 @@ class ServedCall {
         options_(&options),
         context_(&context),
         began_at_(store.vault().sources().clock->now_utc()),
+        deadline_(evidence::add_seconds(context.received_at_utc.value_or(began_at_),
+                                        options.deadline_seconds)),
         of_case_(store.custody().state().find_case(context.case_id)) {
     if (context.caller.has_value()) {
       scope_ = {.version = context.caller->scope_version, .digest = context.caller->scope_digest};
@@ -412,7 +414,7 @@ class ServedCall {
     if (!found) {
       return refuse(found.error());
     }
-    if (evidence::add_seconds(began_at_, options_->deadline_seconds) <= now()) {
+    if (deadline_ <= now()) {
       return refuse(refusal(AccessErrorCode::limit_exceeded, "the call took too long"));
     }
     auto& data = found.value();
@@ -426,7 +428,7 @@ class ServedCall {
     }
     return {.custody_id = custody_id_of(stored.value().entry),
             .result = std::move(data.result),
-            .release_until = evidence::add_seconds(began_at_, options_->deadline_seconds),
+            .release_until = deadline_,
             .release_position = stored.value().entry.position};
   }
 
@@ -515,6 +517,7 @@ class ServedCall {
   const AccessOptions* options_;
   const AccessContext* context_;
   evidence::UtcTime began_at_;
+  evidence::UtcTime deadline_;
   /// Null: the tenant has no such case, or the call names none.
   const CaseRecord* of_case_;
   /// What the request was authorized against; for the development tool what is registered.

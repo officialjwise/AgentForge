@@ -77,6 +77,26 @@ TEST_F(AccessDoorTest, AnEnrolledServiceIsHeard) {
   ASSERT_EQ(without_tenant().size(), 1U);
 }
 
+// Between the two the program opens the logs of the tenant.
+TEST_F(AccessDoorTest, TheDeadlineOfACallCountsFromItsReceipt) {
+  enroll_service_with({public_key()});
+  register_scope(scope_of());
+  const auto received_at = sources_->clock.now_utc();
+  const auto in_time = receive_request(*vault_, question());
+  const auto late = receive_request(*vault_, question());
+  ASSERT_TRUE(in_time.call.has_value() && late.call.has_value());
+
+  sources_->advance(kReleaseDeadlineSeconds - 1);
+  const auto served = serve(*in_time.call);
+  EXPECT_EQ(served.code(), "");
+  EXPECT_EQ(served.answer.release_until,
+            evidence::add_seconds(received_at, kReleaseDeadlineSeconds));
+
+  sources_->advance(1);
+  EXPECT_EQ(serve(*late.call).code(), "limit_exceeded");
+  EXPECT_EQ(this->text(custody("access").back(), "phase"), "release_refused");
+}
+
 TEST_F(AccessDoorTest, WhoDidNotAuthenticateIsOnRecordWithoutATenant) {
   const auto unknown = question();
   EXPECT_EQ(answer_to(unknown), "caller_not_authenticated");

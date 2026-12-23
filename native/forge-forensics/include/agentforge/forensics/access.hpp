@@ -57,6 +57,9 @@ struct AccessContext {
   std::optional<AttestedCaller> caller{};
   /// The document that asked, for the rejection log.
   std::optional<evidence::Sha256Digest> received_hash{};
+  /// When it arrived. The deadline of the call counts from here, so that the time it takes to open
+  /// the vault's logs is part of it. Unset: it counts from serve().
+  std::optional<evidence::UtcTime> received_at_utc{};
   // NOLINTEND(readability-redundant-member-init)
   std::uint64_t received_bytes = 0;
 };

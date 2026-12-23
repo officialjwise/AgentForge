@@ -80,6 +80,7 @@ ReceivedRequest receive_request(Vault& vault, std::string_view document) {
   if (!call) {
     return {.refusal = refusal_of(call.error())};
   }
+  call.value().context.received_at_utc = received_at;
   return {.refusal = std::nullopt,
           .call = std::move(call).value(),
           .tenant_id = verified.value().request.tenant_id};
