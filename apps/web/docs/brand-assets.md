@@ -47,12 +47,13 @@ correct colours in every browser is checked only by eye in the private gallery, 
 
 Daniel asked on 2026-12-23 for the providers' own logos in the plugins preview, drawn as the
 providers publish them. They are in `src/components/plugins/brand-marks.ts`, generated from two
-CC0-1.0 sets and embedded as SVG data URIs in preview code only (no file in `public/`). Each logo
-belongs to its owner and identifies that provider's connector only.
+CC0-1.0 sets and four providers' own files, and embedded as SVG data URIs in preview code only
+(no file in `public/`). Each logo belongs to its owner and identifies that provider's connector
+only.
 
 | Set | Version | npm tarball SHA-256 | Used for |
 |---|---|---|---|
-| Iconify `@iconify-json/logos` (SVG Logos by Gil Barbara) | 1.2.21 | `d4ba118bf759f999e7c83daeddeef6feb8d25d9fcbe915151ad9491e637a0300` | 40 full-colour logos |
+| Iconify `@iconify-json/logos` (SVG Logos by Gil Barbara) | 1.2.21 | `d4ba118bf759f999e7c83daeddeef6feb8d25d9fcbe915151ad9491e637a0300` | 39 full-colour logos |
 | Simple Icons | 16.41.0 | `1c3449241d3069e6cdb778f64477ac7e4ebc5fff3e315a46b06d5386eceb42c1` | Google Docs, Sheets and Slides, Render, Coolify, draw.io, Excalidraw, Lucidchart: the single-colour mark in its recorded brand colour |
 
 - Unmodified except for one change: for a logo drawn in black only, a dark-theme copy draws the
@@ -61,9 +62,25 @@ belongs to its owner and identifies that provider's connector only.
   external reference fails it. A unit test checks the generated file again.
 - Decorative images (`alt=""`); the plugin's name is always written beside its logo. Never
   recoloured otherwise, stretched or combined with AgentForge's mark.
-- Outlook Mail, Outlook Calendar, Canva, Graphviz and Paystack have no logo in either set (Simple
-  Icons removed several at their owners' request) and keep a neutral monogram. Their own brand
-  kits would be needed, as for GitHub and Google above.
+- Outlook Mail, Outlook Calendar, Canva and Paystack have no logo in either set (Simple Icons
+  removed several at their owners' request), and Stripe's Iconify drawing is its wordmark. At
+  Daniel's request of 2026-12-23 these use the files
+  the providers publish themselves, unmodified, fetched that day:
+
+  | Provider | Published by | File | SHA-256 |
+  |---|---|---|---|
+  | Outlook Mail and Outlook Calendar | Microsoft, Fluent UI product icons (CDN `res-1.cdn.office.net`, release folder `fabric-cdn-prod_20230815.002`) | `outlook_48x1.svg` | `0884e0478f7e073163febe67eaff20be97ae38373b0866c9668f81c2f6bd26c2` |
+  | Canva | Canva, `Canva-logos.zip` linked from its developer brand guidelines at canva.dev (zip SHA-256 `425137e2b6820efc1cd9e8a07af1d5be5ac203514ffc18c728b870c34c9729a3`) | `Canva Icon logo.svg` | `fbbd91cfb0dcc0f9e9eeabc7ea5a6393974167bb06902c27df0b5b50c1fe798f` |
+  | Stripe | Stripe, the square mark its newsroom page serves (`images.stripeassets.com`); `Stripe_logo_kit.zip` on the same page (SHA-256 `30f4308c21a8f6c3fe603354ce69222fd498afeb80f54fda193fb7291208906f`) holds wordmarks only, too small to read at 28 px | `favicon.svg` | `7253e3eb4657773723a696a1f4ad9c8f62794191b9f09c1359db74a51d2d3ae5` |
+  | Paystack | Paystack, GitHub repository `PaystackHQ/nigerialogos` (MIT) at commit `de4a691f3c24e8a9cb3438e3c2d1f99ad5eef955` | `public/logos/paystack/paystack.svg` | `a288a39e40e7a4b6d0c0a89fd53161a9511dbd8d140876ae8a7e71434a266e78` |
+
+  Microsoft publishes no separate Calendar icon, so both Outlook connectors use the Outlook icon.
+  The Fluent CDN file is the icon design Microsoft serves there; whether a newer Outlook design
+  has replaced it in Microsoft's current guidance has not been checked. Paystack publishes no
+  press kit that could be found, and paystack.com refuses automated requests; the repository
+  above is Paystack's own. Canva's guidelines ask that the logo is not recoloured or reshaped and
+  keeps its padding; it is shown as published.
+- Graphviz has no logo in either set and keeps a neutral monogram.
 
 Open points (owner and legal review): CC0 covers the drawings, not the trademarks. Each brand's
 guidelines for showing its logo in a third-party integration directory have not been reviewed;
