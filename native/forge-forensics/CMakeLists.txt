@@ -144,3 +144,5 @@ gtest_discover_tests(
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS portable TIMEOUT 300)
 
+add_subdirectory(tooling)
+add_subdirectory(server)
