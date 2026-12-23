@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronRight, Mail, Plug, Plus, ShieldCheck, UserMinus } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Avatar, Badge, Button, SelectField, TextField } from "@agentforge/ui/react";
 import { safetyInvariants } from "@/data/preview";
@@ -10,6 +11,8 @@ import { useStore } from "@/preview/store";
 import type { Integration, PreviewRole } from "@/preview/types";
 import { FilterSelect, NoResults, SearchBox, Status, Time } from "@/components/workspace/ui";
 import { Pager, usePaged } from "@/components/screens/shared";
+import { StepUpDialog } from "@/components/workspace/StepUpDialog";
+import { formatDate } from "@/lib/format";
 import { InlineConfirm } from "../InlineConfirm";
 import { BackLink, OrgSettingsForm, Row, ScopeLine, SettingsGroup, SettingsLink } from "../common";
 import { useSettingsNav, useUnsavedChanges } from "../settings-context";
@@ -53,6 +56,7 @@ export function GeneralPanel() {
   return (
     <>
       <ScopeLine scope="organization" />
+      <WorkspaceTypeGroup />
       <OrgSettingsForm
         label="Organization settings"
         groups={[
@@ -93,15 +97,116 @@ export function GeneralPanel() {
   );
 }
 
+/**
+ * Whether this is a personal workspace or an organization (owner decision P2, recorded in
+ * coordination records not yet published). A personal workspace can become an organization once,
+ * for good: `POST /orgs/{org_id}/convert`, owner only, with a recent second factor.
+ */
+function WorkspaceTypeGroup() {
+  const ctx = useOrgContext();
+  const store = useStore();
+  const [open, setOpen] = useState(false);
+  const [understood, setUnderstood] = useState(false);
+  const org = ctx.org;
+  if (!org) return null;
+  const personal = org.governance === "personal";
+  const owner = ctx.membership?.role === "owner";
+  const formerOwner = org.formerOwnerId
+    ? (ctx.data.users.find((u) => u.id === org.formerOwnerId)?.name ?? "A former member")
+    : null;
+  const openCases = ctx.data.investigations.filter((i) => i.orgId === org.id).length;
+
+  return (
+    <SettingsGroup
+      id="workspace-type"
+      title="Workspace type"
+      description={
+        personal
+          ? "A personal workspace has you alone. Nobody can be invited or join."
+          : "An organization: members, roles, teams and invitations."
+      }
+    >
+      <Row
+        label={personal ? "Personal workspace" : "Organization"}
+        hint={
+          personal
+            ? "In the cases you open here you have the limited role of a personal case owner, without a second person. To work with others, turn it into an organization or create a new organization."
+            : org.convertedAt
+              ? `This was ${formerOwner === null ? "a" : `${formerOwner}'s`} personal workspace until ${formatDate(org.convertedAt)}. Cases from that time stay closed until their handover is approved (Investigations › Cases from the personal workspace).`
+              : "It has always been an organization."
+        }
+        status={
+          <Badge tone={personal ? "info" : "neutral"}>{personal ? "Personal" : "Managed"}</Badge>
+        }
+      >
+        {personal && owner ? (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setUnderstood(false);
+              setOpen(true);
+            }}
+          >
+            Turn into an organization…
+          </Button>
+        ) : personal ? (
+          <span className="sd-row-hint">Only its owner can turn it into an organization.</span>
+        ) : null}
+      </Row>
+      <StepUpDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Turn ${org.name} into an organization?`}
+        confirmLabel="Turn into an organization"
+        danger
+        confirmDisabled={!understood}
+        action="Turning this workspace into an organization"
+        onConfirm={() => store.convertOrganization(org.id)}
+      >
+        <p>This can’t be undone. Once it is an organization:</p>
+        <ul className="dialog-list">
+          <li>Other people can be invited, and the rules for organizations apply.</li>
+          <li>There is no way back to a personal workspace.</li>
+          <li>
+            {openCases === 0
+              ? "Cases opened here before the change close, for you too, until a security analyst who did not ask approves their handover. There are none at the moment."
+              : `Its ${openCases === 1 ? "case closes" : `${openCases} cases close`}, for you too, until a security analyst who did not ask approves the handover.`}
+          </li>
+          <li>Open evidence export requests are withdrawn.</li>
+        </ul>
+        <p>
+          If you only need a place for a team, create a new organization instead: this workspace
+          stays as it is. <Link href="/auth/create-organization">Create an organization</Link>
+        </p>
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={understood}
+            onChange={(e) => setUnderstood(e.target.checked)}
+          />
+          <span>I understand that this is permanent.</span>
+        </label>
+      </StepUpDialog>
+    </SettingsGroup>
+  );
+}
+
 /* People ------------------------------------------------------------------------------------- */
 
 export function PeoplePanel({ item }: { item: readonly string[] }) {
+  const ctx = useOrgContext();
   const [kind, id] = item;
   if (kind === "member" && id) return <MemberDetail userId={id} />;
   if (kind === "team" && id) return <TeamDetail teamId={id} />;
   return (
     <>
       <ScopeLine scope="organization" />
+      {ctx.org?.governance === "personal" ? (
+        <p className="sd-note" role="note">
+          A personal workspace has you alone: nobody can be invited or join. To work with others,
+          turn it into an organization (General › Workspace type) or create a new organization.
+        </p>
+      ) : null}
       <MembersGroup />
       <TeamsGroup />
       <InvitationsGroup />

@@ -311,7 +311,7 @@ function AccountArea() {
       type: "link",
       href: orgHref(o.slug, ""),
       label: o.name,
-      detail: `${ROLE_LABELS[data.memberships.find((m) => m.orgId === o.id && m.userId === data.currentUserId)!.role]}${o.isNew ? " · new" : ""}`,
+      detail: `${o.governance === "personal" ? "Personal · only you" : ROLE_LABELS[data.memberships.find((m) => m.orgId === o.id && m.userId === data.currentUserId)!.role]}${o.isNew ? " · new" : ""}`,
       current: o.slug === ctx.slug,
     })),
     {

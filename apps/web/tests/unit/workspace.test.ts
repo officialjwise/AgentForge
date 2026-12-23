@@ -17,7 +17,7 @@ import {
   loadNewAccountSeed,
   loadPreviewSeed,
 } from "@/data/preview";
-import { scope } from "@/preview/context";
+import { orgCan, scope } from "@/preview/context";
 import { IDENTITY_PROVIDERS } from "@/preview/identity-providers";
 import { PreviewStore } from "@/preview/store";
 
@@ -98,6 +98,26 @@ describe("a new account", () => {
   });
 });
 
+describe("the step-up", () => {
+  it("is fresh for 15 minutes after the second factor, and never before it", () => {
+    const store = new PreviewStore();
+    expect(store.secondFactorFresh(1_000_000)).toBe(false);
+    store.confirmSecondFactor(1_000_000);
+    expect(store.secondFactorFresh(1_000_000 + 15 * 60_000)).toBe(true);
+    expect(store.secondFactorFresh(1_000_000 + 15 * 60_000 + 1)).toBe(false);
+    // A time ahead of the clock is not trusted.
+    expect(store.secondFactorFresh(999_999)).toBe(false);
+    expect(store.get().notice?.text).toMatch(/simulated/);
+  });
+
+  it("is forgotten at sign-out", () => {
+    const store = new PreviewStore();
+    store.confirmSecondFactor(1_000_000);
+    store.signOut();
+    expect(store.get().session.secondFactorAt).toBeNull();
+  });
+});
+
 describe("turning a personal workspace into an organization", () => {
   it("is one way, closes its cases and records the former owner", () => {
     const store = new PreviewStore({ sample: true });
@@ -117,6 +137,19 @@ describe("turning a personal workspace into an organization", () => {
   it("refuses an organization that is already managed", () => {
     const store = new PreviewStore({ sample: true });
     expect(store.convertOrganization(OWN_ORG_ID)).toBe(false);
+  });
+});
+
+describe("what a personal workspace allows", () => {
+  it("refuses member and invitation changes there, as the API does, and leaves teams alone", () => {
+    const personal = { governance: "personal" as const };
+    const managed = { governance: "managed" as const };
+    expect(orgCan("owner", personal, "members.manage")).toBe(false);
+    expect(orgCan("owner", personal, "invitations.manage")).toBe(false);
+    expect(orgCan("owner", personal, "teams.manage")).toBe(true);
+    expect(orgCan("owner", personal, "settings.manage")).toBe(true);
+    expect(orgCan("owner", managed, "members.manage")).toBe(true);
+    expect(orgCan("member", managed, "members.manage")).toBe(false);
   });
 });
 

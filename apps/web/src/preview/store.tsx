@@ -47,6 +47,11 @@ export interface PreviewSession {
   /** The organization last opened, used by account pages and sign-in. */
   lastOrgSlug: string;
   endReason: "signed-out" | "expired" | null;
+  /**
+   * When a second factor was last confirmed in this tab (milliseconds, this device's clock), or null.
+   * Simulated: the product learns it from the identity provider's token, never from the browser.
+   */
+  secondFactorAt: number | null;
 }
 
 export interface Notice {
@@ -101,7 +106,11 @@ const INITIAL_SESSION: PreviewSession = {
   role: "owner",
   lastOrgSlug: OWN_ORG_SLUG,
   endReason: null,
+  secondFactorAt: null,
 };
+
+/** How recent a second factor must be for the actions whose rule says `mfa_fresh_15m`. */
+export const STEP_UP_MAX_AGE_MS = 15 * 60_000;
 
 /** Device-level switch for the sample organizations (preview only). */
 export const SAMPLE_STORAGE_KEY = "af-web-preview-sample";
@@ -305,6 +314,27 @@ export class PreviewStore {
       ...this.state,
       session: { ...this.state.session, signedIn: true, endReason: null },
     });
+  }
+  /**
+   * The step-up (state S1), simulated: in the product the identity provider asks for the second
+   * factor (`GET /api/v1/auth/login?acr=mfa`) and the request is then sent again with the same
+   * Idempotency-Key. Here nothing is sent anywhere; the tab only remembers the time.
+   */
+  confirmSecondFactor(now = Date.now()): void {
+    this.emit({
+      ...this.state,
+      session: { ...this.state.session, secondFactorAt: now },
+      notice: {
+        id: this.state.counter + 1,
+        text: "Second factor confirmed in this preview (simulated). Nothing was sent to an identity provider.",
+        tone: "info",
+      },
+      counter: this.state.counter + 1,
+    });
+  }
+  secondFactorFresh(now = Date.now()): boolean {
+    const at = this.state.session.secondFactorAt;
+    return at !== null && at <= now && now - at <= STEP_UP_MAX_AGE_MS;
   }
   /** Sign out clears every transient change and the preview role. Display preferences stay (they are per device). */
   holdInvitationToken(token: string | null): void {

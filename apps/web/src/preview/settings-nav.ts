@@ -143,10 +143,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
     id: "general",
     group: "Workspace",
     label: "General",
-    summary: "Organization defaults and security policy.",
+    summary: "Workspace type, organization defaults and security policy.",
     capability: "settings.view",
     scope: "organization",
     anchors: [
+      {
+        id: "workspace-type",
+        label: "Workspace type",
+        keywords: ["personal workspace", "turn into an organization", "convert", "managed"],
+      },
       {
         id: "defaults",
         label: "Organization defaults",

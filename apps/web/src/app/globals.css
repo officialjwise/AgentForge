@@ -1536,6 +1536,14 @@ html[data-theme="light"] .palette::backdrop {
 .dialog-content p {
   margin: 0;
 }
+.dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--af-space-2);
+  margin: 0;
+  padding-inline-start: var(--af-space-5);
+  list-style: disc;
+}
 .no-results {
   display: flex;
   flex-direction: column;
@@ -1572,6 +1580,23 @@ html[data-theme="light"] .palette::backdrop {
 }
 .list-body {
   margin-top: var(--af-space-1);
+}
+/* A row that opens nothing: cases from a personal workspace stay closed until a handover. */
+.historical-title {
+  color: var(--af-color-text);
+  font-weight: var(--af-weight-medium);
+  overflow-wrap: anywhere;
+}
+.historical-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--af-space-2);
+}
+@media (max-width: 479.98px) {
+  .historical-aside {
+    align-items: flex-start;
+  }
 }
 .list-aside {
   flex: none;

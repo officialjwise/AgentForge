@@ -267,11 +267,14 @@ function OrganizationsGroup() {
                 <Avatar name={org.name} size="sm" />
                 <div className="min-w-0">
                   <span className="sd-row-label">
-                    {org.name} {current ? <Badge tone="accent">Current</Badge> : null}
+                    {org.name}{" "}
+                    {org.governance === "personal" ? <Badge tone="info">Personal</Badge> : null}{" "}
+                    {current ? <Badge tone="accent">Current</Badge> : null}
                   </span>
                   <p className="sd-row-hint">
-                    {ROLE_LABELS[m.role]} · {data.plans.find((p) => p.id === org.planId)?.name} plan
-                    · joined <Time iso={m.joinedAt} now={data.now} />
+                    {org.governance === "personal" ? "Only you" : ROLE_LABELS[m.role]} ·{" "}
+                    {data.plans.find((p) => p.id === org.planId)?.name} plan · joined{" "}
+                    <Time iso={m.joinedAt} now={data.now} />
                   </p>
                 </div>
               </div>
@@ -287,7 +290,9 @@ function OrganizationsGroup() {
                     Open<span className="af-sr-only"> {org.name}</span>
                   </Link>
                 ) : null}
-                {soleOwner ? (
+                {org.governance === "personal" ? (
+                  <span className="text-xs subtle">Stays with your account</span>
+                ) : soleOwner ? (
                   <span className="text-xs subtle">Only owner: transfer ownership to leave</span>
                 ) : (
                   <Button size="sm" variant="ghost" onClick={() => setLeave(org.id)}>
