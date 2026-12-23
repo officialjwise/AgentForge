@@ -58,7 +58,7 @@ The next sections introduce the commands that start with `identity:` and `mail:`
 
 ## Example accounts
 
-Setup creates ten customers and eleven staff members. They are made up, have `.test` addresses, and each has a random password that exists on your machine only. The six people of Northwind Labs have one role each, so you can see what every role may do.
+Setup creates ten customers and eleven staff members. They are made up, have `.test` addresses, and each has a random password that exists on your machine only. The six people of Northwind Labs have one role each, so you can see what every role may do. Olivia Owner also has a personal workspace with a case in it.
 
 ```bash
 pnpm identity:users                                            # everyone, with their role

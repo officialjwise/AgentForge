@@ -2,7 +2,7 @@
 
 For people who write a client: the web application, the command line, an extension or a test.
 
-**State:** 93 operations work on a development machine. Nothing is deployed, so there is no public address. The questions about evidence are complete on this side and answer 503 until an evidence store is connected.
+**State:** 100 operations work on a development machine. Nothing is deployed, so there is no public address. The questions about evidence are complete on this side and answer 503 until an evidence store is connected.
 
 The [OpenAPI document](../../packages/contracts/openapi/control-plane.v1.json) describes every operation: input, answer, errors and the permission it needs. This page explains what a description of single operations cannot show. General rules, such as paging and errors, are in the [conventions](conventions.md).
 
@@ -60,6 +60,28 @@ Show or hide buttons by the `permissions` in the answer about an organization, a
 - An invitation counts for one address. If the person is not signed in yet, the API remembers it during the sign-in, and `GET /invitations/pending` returns it afterwards.
 - An organization has at least one owner. An owner can give every role. An administrator can give `org_admin`, `auditor` and `member`.
 
+### Personal workspaces
+
+A personal workspace is an organization that one person governs alone. `governance` in the answer about an organization is `personal` or `managed`.
+
+- `PUT /me/personal-workspace` returns the caller's workspace and creates it the first time. It takes no body, and asking again changes nothing. Everything else works under `/orgs/{org_id}` as usual.
+- Without a confirmed address the answer is 403 with the reason `email_unverified`. The reason `personal_workspace_exists` (409) means that another account with this address already has one.
+- Nobody can be invited or added. These requests answer 403 `policy.denied` with the reason `personal_workspace`, and the permissions are missing from the list, so the buttons are not shown either.
+- The owner is a member of each case they open there, with the role `case_personal`. They can read evidence metadata, ask for verifications and ask for exports. They cannot read raw evidence, and nobody can approve their export: `approver_available` is false. Say so before somebody asks for one.
+- `POST /orgs/{org_id}/convert` turns it into a managed organization. This cannot be undone. Say before the button is pressed: the cases from this time will close, also for the owner, and opening one takes two people.
+- Somebody who wants to keep their history to themselves does not convert. They create a new organization and keep the workspace.
+
+After the conversion, the page for these cases needs four operations. Show it when `case.handover.read` is in the permissions of the organization.
+
+| Step | Operation | Who |
+|---|---|---|
+| See which cases are closed | `GET /orgs/{org_id}/historical-cases` | The former owner, owners, security administrators |
+| Ask to open one | `POST …/{case_id}/handovers` with a lead and a reason | The former owner |
+| Ask in their place | `POST …/{case_id}/recovery` | An owner, once the former owner is gone. Before that: 403 with the reason `personal_owner_present` |
+| Decide within 7 days | `POST …/{case_id}/handovers/{handover_id}/approve` or `/reject` | A security administrator who neither asked nor will lead the case |
+
+Asking and deciding need a second factor from the last 15 minutes. `title` and `scope` are null for people who do not need them.
+
 ### Projects
 
 - A project is open to the organization, or private. A private one is visible to its members and to owners, administrators, security administrators and auditors.
@@ -78,7 +100,9 @@ Show or hide buttons by the `permissions` in the answer about an organization, a
 - Opening a case does not make somebody a member. A security administrator or a lead of the case adds people, never themselves. An owner who opened a case gets 404 for it until somebody adds them.
 - `scope_confirmed` says whether the evidence store has accepted the current scope. Until then nothing can be read.
 - Evidence records arrive with their provenance, coverage and uncertainty. Show those as well: a gap is information.
-- An export is asked for by one person and approved by another, who needs a second factor from the last 15 minutes. The bundle itself does not exist yet.
+- `withheld` on a page of evidence says how many records are left out because they may be from the time of a personal workspace. Show the number if it is not 0.
+- A new case with `awaiting_handover: true` looks back into that time. It is closed from the start and appears among the historical cases.
+- An export is asked for by one person and approved by another, who needs a second factor from the last 15 minutes. The bundle itself does not exist yet. `approver_available: false` means that nobody could approve it now.
 - [ADR-0045](../adr/ADR-0045-cases-and-access-to-evidence.md) explains why it works this way.
 
 ## What does not exist yet

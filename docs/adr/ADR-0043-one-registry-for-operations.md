@@ -10,7 +10,7 @@
 
 ## Context
 
-Phase 3A had six operations. Phase 3B brings the API to 93, and Phase 3C adds more. Each one needs a route, input checks, an authorization rule, a published schema, documented errors, a client method, tests for foreign tenants and an entry in the Postman collection. Kept in separate places, these drift apart, and the place that is forgotten is a security hole: a route without a check, or an operation nobody tests across tenants.
+Phase 3A had six operations. Phase 3B brings the API to 100, and Phase 3C adds more. Each one needs a route, input checks, an authorization rule, a published schema, documented errors, a client method, tests for foreign tenants and an entry in the Postman collection. Kept in separate places, these drift apart, and the place that is forgotten is a security hole: a route without a check, or an operation nobody tests across tenants.
 
 ## Decision
 

@@ -140,7 +140,7 @@ Codes are `<domain>.<reason>` in lowercase `snake_case`. Codes are added, never 
 | `spend_limit.reached` | 403 | No | Hard spending limit would be exceeded (FR-COM-007) |
 | `entitlement.required` | 403 | No | The plan does not include the feature |
 | `entitlement.limit_reached` | 403 | No | The plan includes it, and its number is used up, for example seats |
-| `policy.denied` | 403 | No | Deterministic policy denied the action (FR-POL-001). `reason` can be `last_owner` or `exceeds_restriction` |
+| `policy.denied` | 403 | No | Deterministic policy denied the action (FR-POL-001). `reason` can be `last_owner`, `exceeds_restriction`, `personal_workspace` or `personal_owner_present` |
 | `policy.separation_of_duties` | 403 | No | Somebody else has to do this, for example approve one's own request |
 | `policy.self_elevation` | 403 | No | Nobody changes their own role or gives more than they may |
 | `approval.required` | 409 | No (obtain approval) | Action is suspended pending approval |
@@ -369,6 +369,7 @@ Implemented in the control plane without a library; evidence IDs follow in Phase
 | `ses` | Session | `exp` | Evidence export request (Phase 3B) |
 | `team` | Team | `vrf` | Evidence verification request (Phase 3B) |
 | `env` | Project environment | `inv` | Invitation |
+| `hov` | Handover of a case from a personal workspace (Phase 3B) | | |
 | `svc` | Service or workload identity | `bat` | Evidence batch or manifest |
 | `wsp` | Workspace | `case` | Investigation case |
 | `bke` | Backend | `col` | Collector |

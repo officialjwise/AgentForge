@@ -2,7 +2,7 @@
 
 The backend of AgentForge for customers: sign-in, organizations, people, projects, settings, cases and the way to evidence. It is a NestJS application on Fastify with PostgreSQL and NATS.
 
-**State:** 93 operations under `/api/v1` work locally and are tested. It is not deployed anywhere. No evidence store is connected yet, so every question about evidence answers `evidence.store_unavailable`. The administration API is planned for Phase 3C.
+**State:** 100 operations under `/api/v1` work locally and are tested. It is not deployed anywhere. No evidence store is connected yet, so every question about evidence answers `evidence.store_unavailable`. The administration API is planned for Phase 3C.
 
 To run it, follow [Local development](../../docs/setup/local-development.md). What the operations do is in the [API guide](../../docs/api/customer-api.md), and the rules they share are in the [conventions](../../docs/api/conventions.md).
 

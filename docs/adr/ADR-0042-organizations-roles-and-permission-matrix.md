@@ -6,7 +6,7 @@
 | Date | 2026-12-22 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3B Claude Code session |
 | Finalize in | Phase 3B gate review. Phase 5A extends the decision with approvals |
-| Related | [ADR-0017](ADR-0017-platform-identity-roles-and-privileged-access.md) (platform roles are another scope); [ADR-0028](ADR-0028-control-plane-postgres.md) (row-level security); [ADR-0043](ADR-0043-one-registry-for-operations.md); [ADR-0045](ADR-0045-cases-and-access-to-evidence.md); [prompt 03b](../../prompts/03b-identity-authorization-evidence-api.md); FR-IDN-005, FR-IDN-006, NFR-IDN-002 |
+| Related | [ADR-0017](ADR-0017-platform-identity-roles-and-privileged-access.md) (platform roles are another scope); [ADR-0028](ADR-0028-control-plane-postgres.md) (row-level security); [ADR-0043](ADR-0043-one-registry-for-operations.md); [ADR-0045](ADR-0045-cases-and-access-to-evidence.md); [ADR-0048](ADR-0048-personal-workspaces.md); [prompt 03b](../../prompts/03b-identity-authorization-evidence-api.md); FR-IDN-005, FR-IDN-006, NFR-IDN-002 |
 
 ## Context
 
@@ -22,17 +22,17 @@ Phase 3A isolated tenants and refused every request that named one. Phase 3B dec
    |---|---|
    | Organization | `org_owner`, `org_admin`, `security_admin`, `billing_admin`, `auditor`, `member` |
    | Project | `project_admin`, `project_maintainer`, `project_developer`, `project_viewer` |
-   | Case | `case_lead`, `case_investigator`, `case_viewer` |
+   | Case | `case_lead`, `case_investigator`, `case_viewer`; and `case_personal`, which only the owner of a personal workspace has ([ADR-0048](ADR-0048-personal-workspaces.md)) |
 
    A person has one role per organization, project or case. Platform roles are a separate scope with its own matrix (Phase 3C).
 
-3. **One matrix, as data.** [`permission-matrix.v1.json`](../../packages/contracts/authz/permission-matrix.v1.json) says for each action which roles may perform it, under which conditions and what is recorded. It is JSON and not YAML, as the phase prompt had suggested: every language in this repository reads JSON without another parser. Its version, `authz-2026.1`, is part of every decision and audit entry. An unknown role, action or condition stops the process at start.
+3. **One matrix, as data.** [`permission-matrix.v1.json`](../../packages/contracts/authz/permission-matrix.v1.json) says for each action which roles may perform it, under which conditions and what is recorded. It is JSON and not YAML, as the phase prompt had suggested: every language in this repository reads JSON without another parser. Its version, `authz-2026.2`, is part of every decision and audit entry. An unknown role, action or condition stops the process at start.
 
 4. **The decision is a pure function.** The facts (roles, second factor, project, case) are read in the same transaction as the work, and roles come from our database only. Roles or organizations in a token are not even read. For changes that depend on who else has a role, the organization's row is locked first, so two requests cannot both remove the last but one owner.
 
 5. **Outsiders learn nothing.** Whoever has no role in an organization gets the same 404 for it as for one that does not exist. The same holds for a project or a case the caller may not see. 403 goes only to somebody who may know that the thing exists.
 
-6. **Second factor.** The four privileged roles (`org_owner`, `org_admin`, `security_admin`, `billing_admin`) need one before they change anything. An organization can require it from everyone. Sensitive changes need one from the last 15 minutes. That is checked last, so nobody has to sign in again for something they may not do anyway.
+6. **Second factor.** The four privileged roles (`org_owner`, `org_admin`, `security_admin`, `billing_admin`) and the owner of a personal workspace in its cases need one before they change anything. An organization can require it from everyone. Sensitive changes need one from the last 15 minutes. That is checked last, so nobody has to sign in again for something they may not do anyway.
 
 7. **Giving roles.** The matrix lists which role may give which. Nobody changes their own role or approves their own request, and the last owner of an organization can neither leave nor be demoted. Removing somebody also ends their team, project and case roles and withdraws the invitations they sent. After a demotion, invitations they could no longer send are withdrawn.
 
@@ -57,7 +57,7 @@ Phase 3A isolated tenants and refused every request that named one. Phase 3B dec
 
 ### Positive
 
-- The matrix is tested against a second one written by hand: 76,449 combinations. A guard fails the build when an operation has no cross-tenant test; there are 491 such cases now.
+- The matrix is tested against a second one written by hand: 85,061 combinations. A guard fails the build when an operation has no cross-tenant test; there are 530 such cases now.
 - A decision takes about a thousandth of a millisecond (p95), so it can run on every request.
 - Clients receive the caller's `permissions` with each organization and project and need no rules of their own.
 
@@ -65,7 +65,7 @@ Phase 3A isolated tenants and refused every request that named one. Phase 3B dec
 
 - A changed rule needs a release. That is intended: it is reviewed and versioned.
 - Roles are read from the database on every request, which adds two or three queries each time.
-- An owner cannot look into a case without being let in by somebody else. In an organization of one person nobody can ([ADR-0045](ADR-0045-cases-and-access-to-evidence.md)).
+- An owner cannot look into a case without being let in by somebody else. In a managed organization with one member nobody can ([ADR-0045](ADR-0045-cases-and-access-to-evidence.md)). Personal workspaces are the exception ([ADR-0048](ADR-0048-personal-workspaces.md)).
 
 ## Follow-ups
 

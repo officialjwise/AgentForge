@@ -6,7 +6,7 @@
 | Date | 2026-12-22 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3B Claude Code session |
 | Finalize in | Phase 3B gate review. The part that needs the evidence vault is confirmed when Phase 2B is connected |
-| Related | [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md) and [ADR-0026](ADR-0026-evidence-envelope-chains-and-checkpoints.md) (evidence); [ADR-0028](ADR-0028-control-plane-postgres.md); [ADR-0035](ADR-0035-sessions-sign-in-and-online-checks.md); [ADR-0042](ADR-0042-organizations-roles-and-permission-matrix.md); [prompt 03b](../../prompts/03b-identity-authorization-evidence-api.md), requirements 3B-F15 to F20; FR-IDN-007 |
+| Related | [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md) and [ADR-0026](ADR-0026-evidence-envelope-chains-and-checkpoints.md) (evidence); [ADR-0028](ADR-0028-control-plane-postgres.md); [ADR-0035](ADR-0035-sessions-sign-in-and-online-checks.md); [ADR-0042](ADR-0042-organizations-roles-and-permission-matrix.md); [prompt 03b](../../prompts/03b-identity-authorization-evidence-api.md), requirements 3B-F15 to F20; [ADR-0048](ADR-0048-personal-workspaces.md) (the exception for personal workspaces); FR-IDN-007 |
 
 ## Context
 
@@ -31,6 +31,8 @@ The vault is not on `main` yet. Phase 3B therefore builds everything on the API'
 
 3. **Reading takes two transactions.** The first records who asks for what, in which session, under which decision and scope. Only then is the vault asked. The second records how it ended, together with the audit entry and the event. Only then is anything shown. If either record cannot be written, nothing is shown.
 
+   Before the second one is written, the API asks its own database again whether the caller may still see the answer, and compares the answer with the case. Somebody who lost their role in between gets nothing. If the vault released something that does not belong to the case, nothing is shown, an operator is alerted, and the case stays closed to further reading until its scope is confirmed anew.
+
    The phase prompt asked for one transaction. One is not possible when the vault has to be asked in between, and a single one afterwards would lose an access if the process stopped at the wrong moment.
 
 4. **An interrupted access is closed as "unknown".** Whether the vault released something cannot be known here, so the record says so instead of guessing. A job does this after five minutes. A late answer to such a request is thrown away.
@@ -39,11 +41,11 @@ The vault is not on `main` yet. Phase 3B therefore builds everything on the API'
 
 6. **Evidence is shown as it was recorded.** Names and values come from the evidence envelope contract, with provenance, coverage gaps and time uncertainty. Two members are left out: the tenant, and the reference to a raw object. That reference has an operation of its own, for leads and investigators with a fresh second factor. This is how the obligation `redact` of the permission matrix is met.
 
-7. **Membership is given, not taken.** Owners and security administrators can open a case. Only a security administrator or a lead of the case adds people, and nobody adds themselves. Whoever is not a member cannot read its evidence, whatever their role in the organization. A security administrator sees the case and its members, not its evidence.
+7. **Membership is given, not taken.** Owners and security administrators can open a case. Only a security administrator or a lead of the case adds people, and nobody adds themselves. Whoever is not a member cannot read its evidence, whatever their role in the organization. A security administrator sees the case and its members, not its evidence. The only exception is the owner of a personal workspace ([ADR-0048](ADR-0048-personal-workspaces.md)).
 
 8. **A closed case shows no evidence.** Its custody history stays readable. Reopening needs a reason and a fresh second factor.
 
-9. **An export takes two people.** A lead or investigator asks with a reason. Somebody else approves, with a fresh second factor, within 7 days. The approval counts for this request and this scope, for 24 hours, and ends when the scope changes. A request cannot be approved once its author has left the case. The bundle itself comes with Phase 2C, so its status is `unavailable`.
+9. **An export takes two people.** A lead or investigator asks with a reason. Somebody else approves, with a fresh second factor, within 7 days. The approval counts for this request and this scope, for 24 hours, and ends when the scope changes. A request cannot be approved once its author has left the case. Every open request says whether anybody could approve it now. The bundle itself comes with Phase 2B and is verified in Phase 2C, so its status is `unavailable`.
 
 10. **A verification is an access like any other.** The vault checks and answers with a verdict, four counts and the digest of its report. The API stores and shows them and draws no conclusion of its own.
 
@@ -68,7 +70,7 @@ The vault is not on `main` yet. Phase 3B therefore builds everything on the API'
 ### Negative and risks
 
 - **Not connected yet.** All tests use a synthetic store. Reading real evidence, confirming a scope and comparing both records are open until Phase 2B is on `main`.
-- An organization of one person cannot read evidence, because nobody can add them to a case. An owner who opens a case cannot see it either until they are let in.
+- In a managed organization with one member nobody can read evidence, because nobody can add them to a case. An owner who opens a case cannot see it either until they are let in. Somebody who works alone uses a personal workspace ([ADR-0048](ADR-0048-personal-workspaces.md)).
 - A scope cannot name a workload or a run, and it cannot be "this source, or that period". A case that needs that takes wider conditions than necessary.
 - The API cannot offer a list of sources. People type the identifier, and a mistyped one simply finds nothing.
 - Three places have to be available at the same moment: the API's database, the vault and the identity provider for raw evidence. If one is missing, evidence cannot be read. That is intended.
@@ -78,15 +80,18 @@ The vault is not on `main` yet. Phase 3B therefore builds everything on the API'
 | Item | Where |
 |---|---|
 | Connect the vault: confirm scopes, sign requests, compare records | Joint slice of Phases 2B and 3B |
-| Timeline, verification and export bundles with real evidence | Phase 2C |
+| Export bundles, and what the redaction profile `standard` removes from them | Phase 2B; verified in Phase 2C |
+| Timeline and verification with real evidence. The vault's interface has neither yet | Phase 2C |
 | Full case management: findings, notes, assignments, legal hold requests | Phase 8B, on top of this case |
 
 ## Owner decisions pending
 
-- May an organization of one person let its owner read evidence, for example after a waiting period and with a permanent mark in the record? Until this is decided, the answer is no.
+- Acceptance of this record.
+
+Answered on 2026-12-22: an organization of one person gives its owner no access to evidence, however it came to have one member. Only a personal workspace does, within the limits of [ADR-0048](ADR-0048-personal-workspaces.md).
 
 ## References
 
 - [`accesses.ts`](../../services/api-gateway/src/modules/evidence/accesses.ts), [`store.ts`](../../services/api-gateway/src/modules/evidence/store.ts)
-- [Migration 0011](../../services/api-gateway/migrations/0011_cases_and_evidence_access.sql)
+- Migrations [0011](../../services/api-gateway/migrations/0011_cases_and_evidence_access.sql) and [0015](../../services/api-gateway/migrations/0015_personal_workspaces.sql)
 - [Evidence envelope](../../packages/contracts/schemas/evidence/envelope.v1.schema.json)
