@@ -43,7 +43,14 @@ test("every client keeps the security settings that must never vary", () => {
       assert.equal(c.implicitFlowEnabled, false, at);
       assert.equal(c.directAccessGrantsEnabled, false, at + " must not take passwords");
       assert.equal(c.fullScopeAllowed, false, at);
-      assert.ok(c.publicClient || c.key, at + " needs a key");
+      if (c.clientId === "_system")
+        // Without a key it can prove nothing, and it has no way to sign anybody in either.
+        assert.deepEqual(
+          [c.clientAuthenticatorType, c.standardFlowEnabled, c.serviceAccountsEnabled],
+          ["client-jwt", false, false],
+          at,
+        );
+      else assert.ok(c.publicClient || c.key, at + " needs a key");
       if (c.standardFlowEnabled)
         assert.equal(c.attributes["pkce.code.challenge.method"], "S256", at);
       for (const uri of c.redirectUris) assert.doesNotMatch(uri, /\*/, at + " redirect wildcard");
@@ -76,6 +83,14 @@ test("the two realms share no client, audience or account", () => {
   assert.equal(staff.settings.registrationAllowed, false);
   assert.equal(staff.clients[0].attributes["minimum.acr.value"], "mfa");
   assert.ok(staff.users.every((u) => u.mfa));
+});
+test("a realm that switches Keycloak's own client off brings the one that stands in for it", () => {
+  for (const { realm, clients, disabledClients = [] } of realms())
+    assert.equal(
+      clients.some((c) => c.clientId === "_system"),
+      disabledClients.includes("account"),
+      realm,
+    );
 });
 test("refresh tokens rotate and cannot be replayed in either realm", () => {
   for (const { settings, realm } of realms()) {

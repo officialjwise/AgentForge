@@ -55,6 +55,13 @@ After the merge, a second reading of the code, the [first start in a new clone](
 | Ctrl+C on `pnpm backend:dev` could end with an error although nothing had failed | One program got the signal to stop twice | Each program is asked once. `infrastructure/environment/environment.test.mjs` |
 | The check that every operation has a test from another organization did not know the five reads of support | One of the five had such a test, in `support.test.ts` | Each of the five has one in `test/integration/isolation.test.ts`, and `scripts/isolation.mjs` reads every contract except the administration's, whose staff work across organizations |
 
+**Two tests failed now and then after that**, each when two things met at the same moment. The first one also made a complete run of the corrections above fail.
+
+| What failed | Why | Now |
+|---|---|---|
+| A file with tests of the administration, after every test in it had passed | A helper changes what PostgreSQL knows about the size of the tables, to ask for its query plans. PostgreSQL's own statistics job writes the same two catalogs in the other order, so each waited for the other | The helper keeps that job away from the tables while it works |
+| The page for signing out of the staff realm | Keycloak uses a client of its own for a page that belongs to no application. The usual one is switched off for staff, so it made another with the first request. When several came at once, only one succeeded. This could happen once in the life of a realm, and nobody got in or stayed in because of it | The realm file brings that client, with every way to sign in switched off. `journeys.test.mjs`: "lets several people sign out of a new staff realm at the same moment" |
+
 ## Requirements
 
 The numbers are those of the [Phase 3C prompt](../../../prompts/03c-platform-administration-foundation.md#8-requirements). The files are in `services/api-gateway`, most of them in `test/administration`, and the names of tests stand in quotes.
