@@ -124,9 +124,10 @@ header and `vmlinux.h`; it is a build tool and nothing of it is linked.
 
 | Component | Version | License | Use |
 |---|---|---|---|
-| Keycloak theme templates (keycloak.v2 and base) | 26.8.4 | Apache-2.0 | 21 FreeMarker templates adapted and modified by AgentForge; each modified file states the change, and `themes/NOTICE.md` keeps the upstream notices (Apache-2.0 section 4) |
+| Keycloak theme templates (keycloak.v2 and base) | 26.8.4 | Apache-2.0 | 22 FreeMarker templates adapted and modified by AgentForge; each modified file states the change, and `themes/NOTICE.md` keeps the upstream notices (Apache-2.0 section 4) |
 | Inter (from @fontsource-variable/inter) | 5.3.1 | SIL OFL 1.1 | `inter-latin-opsz-normal.woff2`, unmodified, licence text beside it |
 | JetBrains Mono (from @fontsource-variable/jetbrains-mono) | 5.3.1 | SIL OFL 1.1 | `jetbrains-mono-latin-wght-normal.woff2`, unmodified, licence text beside it |
+| Google Sans Medium, Latin part (from Google Fonts) | 77 | SIL OFL 1.1 | `google-sans-latin-500.woff2`, unmodified, licence text beside it. Only the label of Google's sign-in button uses it |
 | Lucide icon shapes | 1.88.0 | ISC (some shapes derive from Feather, MIT) | Icons in `icons.ftl` and `resources/css/icons.css`; the ISC and MIT texts are in `themes/NOTICE.md` |
 
 ## Container images for local development (Phases 3A and 3B, not distributed)
@@ -193,8 +194,8 @@ The AgentForge name, wordmark, mark and app icon in `packages/ui/src/brand/` are
 provisional assets created for this project. Final brand approval rests with the owner.
 
 The GitHub Invertocat and the Google "G" on the identity sign-in pages are used unmodified as
-trademarks on the sign-in buttons only, under each owner's brand guidelines. They come from the same
-source files as `apps/web/docs/brand-assets.md`.
+trademarks inside the providers' buttons only, under each owner's brand guidelines. Their sources and the
+guidelines are in `infrastructure/identity/themes/NOTICE.md`.
 
 ## Private API gateway and generated client (Phase 3A)
 

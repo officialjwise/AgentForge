@@ -27,6 +27,17 @@
 <#-- Where a closing page can offer to sign in again. Empty when no application address is configured. -->
 <#assign signInUrl = (properties.afHomeUrl!"")?has_content?then((properties.afHomeUrl!"") + (properties.afSignInPath!""), "")>
 
+<#-- Keycloak refuses another email for a while and says how long. In any language the seconds stand where
+     the text has its {0}. The answer is 0 for every other message. -->
+<#function cooldown text>
+  <#local around = msg("emailVerifySendCooldown", "#")?split("#")>
+  <#if around?size == 2 && text?starts_with(around[0]) && text?ends_with(around[1])>
+    <#local seconds = text?remove_beginning(around[0])?remove_ending(around[1])>
+    <#if seconds?matches("[0-9]{1,3}")><#return seconds?number></#if>
+  </#if>
+  <#return 0>
+</#function>
+
 <#macro username>
   <div class="auth-account">
     <span class="auth-account-text">
@@ -45,7 +56,7 @@
 <#local stepKey = "afStep." + pageId>
 <#local ownStep = message?has_content && message.type == "warning" && !isAppInitiatedAction?? && msg(stepKey) != stepKey>
 <#local ledeKey = ownStep?then(stepKey, "afLede." + pageId)>
-<#local lede = msg(ledeKey)>
+<#local lede = msg(ledeKey, (idpDisplayName)!"")>
 <#local environment = (properties.afEnvironment!"")?trim>
 <#-- The staff band already names the environment, so its footer does not repeat it. -->
 <#local footerLabel = (properties.afAudience! == "staff")?then("", environment)>
@@ -78,7 +89,7 @@
   </script>
   <#if properties.scripts?has_content>
     <#list properties.scripts?split(' ') as script>
-  <script src="${url.resourcesPath}/${script}" type="text/javascript"></script>
+  <script src="${url.resourcesPath}/${script}?v=${properties.afThemeVersion!}" type="text/javascript"></script>
     </#list>
   </#if>
   <#if scripts??>
@@ -146,10 +157,12 @@
       <#-- An action the person started themselves shows no "you must complete this" warning. -->
       <#if displayMessage && message?has_content && !ownStep && (message.type != 'warning' || !isAppInitiatedAction??)>
       <#-- Keycloak marks the reason for a required step as a warning. It is information, so it looks like it. -->
-      <#local tone = {"error": "danger", "success": "success"}[message.type]!"info">
-      <div class="af-alert is-${tone}" role="${(tone == 'danger')?then('alert', 'status')}">
-        <span class="af-alert-icon"><@icons.icon size=16 name={"danger": "circle-alert", "success": "circle-check", "info": "info"}[tone]/></span>
-        <p class="af-alert-text kc-feedback-text">${message.summary}</p>
+      <#-- Having to wait is no failure either. js/cooldown.js lets the seconds run. -->
+      <#local wait = cooldown(message.summary)>
+      <#local tone = (wait gt 0)?then("info", {"error": "danger", "success": "success"}[message.type]!"info")>
+      <div class="af-alert is-${tone}" role="${(tone == 'danger')?then('alert', 'status')}"<#if wait gt 0> data-af-cooldown="${wait?c}" data-af-many="${msg('emailVerifySendCooldown', '#')}" data-af-one="${msg('afCooldownOne')}" data-af-over="${msg('afCooldownOver')}"</#if>>
+        <span class="af-alert-icon"><@icons.icon size=16 name=(wait gt 0)?then("clock", {"danger": "circle-alert", "success": "circle-check", "info": "info"}[tone])/></span>
+        <p class="af-alert-text kc-feedback-text">${(wait == 1)?then(msg("afCooldownOne"), message.summary)}</p>
       </div>
       </#if>
 
