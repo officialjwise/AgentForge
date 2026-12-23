@@ -2,7 +2,7 @@
 
 import { FlaskConical, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { PREVIEW_ROLES, ROLE_LABELS, ROLE_SUMMARIES } from "@/preview/capabilities";
 import { DATA_STATES, useOrgContext, type DataState } from "@/preview/context";
@@ -42,7 +42,13 @@ export const AUTH_SCREENS: readonly { href: string; label: string }[] = [
 export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
   const ctx = useOrgContext();
   const store = useStore();
-  const { sample } = usePreviewState();
+  const { sample, session } = usePreviewState();
+  // The workspace routes are one catch-all: a case page is `/<org>/investigations/<id>`.
+  const params = useParams<{ path?: string[] }>();
+  const caseId =
+    Array.isArray(params.path) && params.path[0] === "investigations" && params.path[1]
+      ? params.path[1]
+      : null;
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -127,8 +133,9 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
               </button>
             </div>
             <p className="text-sm muted" style={{ margin: 0 }}>
-              The preview opens as a new account with an empty organization. Nothing is sent
-              anywhere, and a reload starts again from the starting state.
+              The preview opens as a new account with no organization yet: it chooses a personal
+              workspace or creates an organization. Nothing is sent anywhere, and a reload starts
+              again from the starting state.
             </p>
             <div className="preview-switch">
               <span className="min-w-0">
@@ -187,6 +194,36 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
                   ))}
                 </select>
               </label>
+              {ctx.org ? (
+                <label className="af-field">
+                  <span className="af-label">Organization status</span>
+                  <select
+                    className="af-select"
+                    value={ctx.org.status ?? "active"}
+                    onChange={(e) =>
+                      store.setOrganizationStatus(
+                        ctx.org!.id,
+                        e.target.value as "active" | "suspended" | "pending_deletion",
+                      )
+                    }
+                  >
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                    <option value="pending_deletion">Scheduled for deletion</option>
+                  </select>
+                </label>
+              ) : null}
+              <label className="af-field">
+                <span className="af-label">Email address</span>
+                <select
+                  className="af-select"
+                  value={ctx.data.profile.emailVerified ? "confirmed" : "unconfirmed"}
+                  onChange={(e) => store.setEmailVerified(e.target.value === "confirmed")}
+                >
+                  <option value="confirmed">Confirmed</option>
+                  <option value="unconfirmed">Not confirmed</option>
+                </select>
+              </label>
             </div>
             <p className="text-xs muted" style={{ margin: 0 }}>
               <strong className="font-medium">{ROLE_LABELS[ctx.role]}:</strong>{" "}
@@ -218,6 +255,45 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
                 >
                   Session expiry
                 </button>
+                <button
+                  type="button"
+                  className="af-btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  onClick={() => store.simulateProfileChangedElsewhere()}
+                >
+                  Your profile changes on another device
+                </button>
+                <button
+                  type="button"
+                  className="af-btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  aria-pressed={session.planFull}
+                  onClick={() => store.setPlanFull(!session.planFull)}
+                >
+                  {session.planFull ? "The plan has room again" : "The plan has no room"}
+                </button>
+                {caseId && ctx.scoped.investigations.some((i) => i.id === caseId) ? (
+                  <button
+                    type="button"
+                    className="af-btn"
+                    data-variant="secondary"
+                    data-size="sm"
+                    onClick={() =>
+                      store.setCaseScopeConfirmed(
+                        caseId,
+                        ctx.scoped.investigations.find((i) => i.id === caseId)?.scopeConfirmed ===
+                          false,
+                      )
+                    }
+                  >
+                    {ctx.scoped.investigations.find((i) => i.id === caseId)?.scopeConfirmed ===
+                    false
+                      ? "The evidence store confirms the scope"
+                      : "A scope change awaits the evidence store"}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="af-btn"
