@@ -6,6 +6,18 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D design work on preview data (2026-12-23; PR #42, merge `d2fb32c`)
+
+Merged, not formally accepted. The owner gave visual acceptance of the design that the review gallery
+shows; live 3D-4 integration is not authorized, and nothing here connects to a backend.
+
+- Notifications (design draft): the catalogue v1 (EM-001 to EM-100), e-mail design tokens, the inbox
+  Updates view and categories, and a development-only review gallery in `packages/notification-design`.
+- Personal workspaces and old cases, states S1 to S10, plugins and connectors (connectors with no
+  backend are labelled planned), and a sign-in design for connecting GitHub or Google.
+- `packages/ui` Dialog acts only on its own `close` event, so closing a nested dialog no longer closes
+  the outer one (regression test included).
+
 ### Phase 3C: platform administration foundation, API only (2026-12-23; PR #45, merge `8bb78c7`)
 
 Merged, not formally accepted. The staff side of the control plane: its own entry point, realm,
