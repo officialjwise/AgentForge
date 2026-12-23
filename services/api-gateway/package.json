@@ -12,6 +12,8 @@
     "db:migrate": "node --env-file=../../.env dist/db/migrate.js up",
     "db:status": "node --env-file=../../.env dist/db/migrate.js status",
     "db:reset": "node --env-file=../../.env dist/db/migrate.js reset",
+    "admin:bootstrap": "node --env-file=../../.env dist/admin/ceremony.main.js bootstrap",
+    "admin:recovery": "node --env-file=../../.env dist/admin/ceremony.main.js recovery",
     "contracts:export": "pnpm build && node scripts/contracts.mjs",
     "contracts:check": "pnpm build && node scripts/contracts.mjs --check",
     "test": "node --test scripts/*.test.mjs && pnpm --filter @agentforge/email build && tsc && node --test --experimental-test-coverage --test-concurrency=1 coverage/test/unit/*.js",

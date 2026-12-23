@@ -95,16 +95,23 @@ export const samples: Readonly<Record<string, Readonly<Record<string, unknown>>>
   },
   "organization.reinstated": { organization, reference, time },
   "staff.invitation": {
-    role: "Support specialist",
-    invited_by: "Yaw Darko",
-    link: "https://console.agentforge.test/auth/invitation#token=" + token,
-    expires_at: later,
+    required_steps: "Choose a new password, Add a passkey",
+    link:
+      "https://id.agentforge.test/realms/agentforge-staff/login-actions/action-token?key=" + token,
+    link_expiry: 14400,
   },
   "approval.requested": {
     operation: "Restore an organization",
     class: "C, needs an independent approver",
     requested_by: "Yaw Darko",
     expires_at: later,
+    link: "https://console.agentforge.test/approvals/example",
+  },
+  "approval.held": {
+    operation: "Reinstate an organization",
+    class: "B",
+    requested_by: "Yaw Darko",
+    executes_at: later,
     link: "https://console.agentforge.test/approvals/example",
   },
   "approval.approved": {
@@ -121,6 +128,15 @@ export const samples: Readonly<Record<string, Readonly<Record<string, unknown>>>
     time,
     link: "https://console.agentforge.test/approvals/example",
   },
+  "access.requested": {
+    organization,
+    requested_by: "Efua Sarpong",
+    purpose: "Find out why the last deployment of the invoice service is not shown",
+    scope: "The project Invoice service, read only",
+    duration: 14400,
+    expires_at: later,
+    link,
+  },
   "access.privileged": {
     organization,
     phase: "started",
@@ -131,7 +147,7 @@ export const samples: Readonly<Record<string, Readonly<Record<string, unknown>>>
   },
   "access.emergency": {
     organization,
-    scope: "Sign-in settings, read only",
+    scope: "The organization and its settings",
     reason: "Nobody in the organization can sign in",
     starts_at: time,
     ends_at: later,
@@ -141,6 +157,24 @@ export const samples: Readonly<Record<string, Readonly<Record<string, unknown>>>
     role: "Security operations",
     former_role: "Support specialist",
     by: "Yaw Darko",
+    time,
+  },
+  "staff.authenticator_changed": {
+    change: "Passkey removed",
+    name: "Laptop at the office",
+    time,
+  },
+  "staff.recovery": {
+    outcome: "Abena Asante becomes a platform owner",
+    reason: "The only owner has left the company",
+    effective_at: later,
+    link: "https://console.agentforge.test/recovery",
+  },
+  "member.security_intervention": {
+    organization,
+    person: "Kofi Boateng",
+    intervention: "The account was disabled",
+    reference,
     time,
   },
   "account.security_intervention": {

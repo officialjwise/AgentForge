@@ -1,0 +1,865 @@
+{
+  "schema_version": "1.0",
+  "policy_version": "platform-2026.1",
+  "roles": {
+    "platform_owner": {
+      "title": "Platform Owner",
+      "column": "Owner",
+      "console_id": "platform_owner"
+    },
+    "super_administrator": {
+      "title": "Super Administrator",
+      "column": "Super",
+      "console_id": "super_admin"
+    },
+    "infrastructure_administrator": {
+      "title": "Infrastructure Administrator",
+      "column": "Infra",
+      "console_id": "infra_admin"
+    },
+    "security_administrator": {
+      "title": "Security Administrator",
+      "column": "Security",
+      "console_id": "security_admin"
+    },
+    "finance_administrator": {
+      "title": "Finance Administrator",
+      "column": "Finance",
+      "console_id": "finance_admin"
+    },
+    "ai_operations_administrator": {
+      "title": "AI Operations Administrator",
+      "column": "AI Ops",
+      "console_id": "ai_ops_admin"
+    },
+    "release_manager": {
+      "title": "Release Manager",
+      "column": "Release",
+      "console_id": "release_manager"
+    },
+    "customer_support_agent": {
+      "title": "Customer Support Agent",
+      "column": "Support",
+      "console_id": "support_agent"
+    },
+    "platform_auditor": {
+      "title": "Platform Auditor",
+      "column": "Auditor",
+      "console_id": "platform_auditor"
+    }
+  },
+  "elevated_roles": ["platform_owner", "super_administrator", "security_administrator"],
+  "exclusions": [
+    { "roles": ["platform_auditor", "*"], "waivable": "never" },
+    { "roles": ["finance_administrator", "super_administrator"], "waivable": "bootstrap" }
+  ],
+  "verbs": {
+    "read": "R",
+    "change": "W",
+    "execute": "X",
+    "propose": "P",
+    "approve": "A",
+    "consent": "K",
+    "rotate": "rot",
+    "own": "own",
+    "ceremony": "section 7, 8"
+  },
+  "rows": [
+    {
+      "row": 1,
+      "title": "Platform overview (aggregates)",
+      "class": "read",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["read"],
+        "super_administrator": ["read"],
+        "infrastructure_administrator": ["read"],
+        "security_administrator": ["read"],
+        "finance_administrator": ["read"],
+        "ai_operations_administrator": ["read"],
+        "release_manager": ["read"],
+        "customer_support_agent": ["read"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 2,
+      "title": "Organization and user directory (operational metadata)",
+      "class": "read",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["read"],
+        "super_administrator": ["read"],
+        "security_administrator": ["read"],
+        "finance_administrator": ["read"],
+        "customer_support_agent": ["read"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 3,
+      "title": "Suspend an organization",
+      "class": "A",
+      "phase": "3C",
+      "cells": {
+        "super_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 4,
+      "title": "Reinstate an organization",
+      "class": "B",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "super_administrator": ["propose"],
+        "security_administrator": ["propose", "approve"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 5,
+      "title": "Disable a user, revoke sessions",
+      "class": "A",
+      "phase": "3C",
+      "cells": {
+        "super_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "customer_support_agent": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 6,
+      "title": "Reset a customer user's MFA enrollment",
+      "class": "C",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "super_administrator": ["propose"],
+        "security_administrator": ["propose", "approve"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 7,
+      "title": "Appoint staff to a role not listed in row 8",
+      "class": "B",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "super_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 8,
+      "title": "Grant Platform Owner, Super Administrator or Security Administrator; widen an existing principal's authority",
+      "class": "C",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "super_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 9,
+      "title": "Grant to oneself; approve one's own proposal",
+      "class": "D",
+      "phase": "3C",
+      "cells": {}
+    },
+    {
+      "row": 10,
+      "title": "Activate a provider that changes where data flows",
+      "class": "C",
+      "phase": "6A",
+      "cells": {
+        "platform_owner": ["approve"],
+        "security_administrator": ["approve"],
+        "ai_operations_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 11,
+      "title": "Activate, stage or roll back a reviewed model or routing version",
+      "class": "B",
+      "phase": "6A",
+      "cells": {
+        "security_administrator": ["approve"],
+        "ai_operations_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 12,
+      "title": "Disable a model, provider or agent version in an emergency",
+      "class": "A",
+      "phase": "6A",
+      "cells": {
+        "security_administrator": ["execute"],
+        "ai_operations_administrator": ["execute"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 13,
+      "title": "Re-enable a model, provider or agent version disabled for cause",
+      "class": "B",
+      "phase": "6A",
+      "cells": {
+        "security_administrator": ["approve"],
+        "ai_operations_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 14,
+      "title": "Rotate a provider credential",
+      "class": "A",
+      "phase": "6A",
+      "cells": {
+        "security_administrator": ["rotate"],
+        "ai_operations_administrator": ["rotate"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 15,
+      "title": "Activate or roll back a reviewed agent manifest that does not widen permissions",
+      "class": "B",
+      "phase": "7B",
+      "cells": {
+        "security_administrator": ["approve"],
+        "ai_operations_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 16,
+      "title": "Activate an agent manifest that widens permissions",
+      "class": "C",
+      "phase": "7B",
+      "cells": {
+        "platform_owner": ["approve"],
+        "security_administrator": ["approve"],
+        "ai_operations_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 17,
+      "title": "Cordon or drain a pool; scale in",
+      "class": "A",
+      "phase": "9C-5",
+      "cells": {
+        "infrastructure_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 18,
+      "title": "Scale within approved ceilings; remove a cordon",
+      "class": "routine",
+      "phase": "9C-5",
+      "cells": { "infrastructure_administrator": ["change"], "platform_auditor": ["read"] }
+    },
+    {
+      "row": 19,
+      "title": "Lower a capacity ceiling or spending limit",
+      "class": "A",
+      "phase": "9C-1",
+      "cells": {
+        "infrastructure_administrator": ["execute"],
+        "finance_administrator": ["execute"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 20,
+      "title": "Raise a capacity ceiling or spending limit",
+      "class": "B",
+      "phase": "9C-1",
+      "cells": {
+        "platform_owner": ["approve"],
+        "infrastructure_administrator": ["propose"],
+        "finance_administrator": ["propose", "approve"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 21,
+      "title": "Stop new managed admission, globally or for a tenant",
+      "class": "A",
+      "phase": "9C-1",
+      "cells": {
+        "infrastructure_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "finance_administrator": ["execute"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 22,
+      "title": "Resume managed admission",
+      "class": "routine",
+      "phase": "9C-1",
+      "cells": {
+        "infrastructure_administrator": ["change"],
+        "security_administrator": ["change"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 23,
+      "title": "Define or change a compute profile",
+      "class": "B",
+      "phase": "9C-1",
+      "cells": {
+        "platform_owner": ["approve"],
+        "infrastructure_administrator": ["propose"],
+        "finance_administrator": ["approve"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 24,
+      "title": "Run and workspace operational metadata",
+      "class": "read",
+      "phase": "6B",
+      "cells": {
+        "infrastructure_administrator": ["read"],
+        "security_administrator": ["read"],
+        "customer_support_agent": ["read"]
+      }
+    },
+    {
+      "row": 25,
+      "title": "Cancel or quarantine a run or workspace",
+      "class": "A",
+      "phase": "6B",
+      "cells": {
+        "infrastructure_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "customer_support_agent": ["consent"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 26,
+      "title": "Release a workspace from quarantine",
+      "class": "B",
+      "phase": "9C-2",
+      "cells": { "security_administrator": ["propose", "approve"], "platform_auditor": ["read"] }
+    },
+    {
+      "row": 27,
+      "title": "Read tenant content through delegated access",
+      "class": "consent",
+      "phase": "3C",
+      "cells": { "customer_support_agent": ["consent"], "platform_auditor": ["read"] }
+    },
+    {
+      "row": 28,
+      "title": "Break-glass access to tenant content",
+      "class": "C",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "security_administrator": ["propose", "approve"],
+        "platform_auditor": ["read"]
+      }
+    },
+    { "row": 29, "title": "Evidence and case data", "class": "D", "phase": "3C", "cells": {} },
+    {
+      "row": 30,
+      "title": "Evidence vault health, coverage and custody metadata",
+      "class": "read",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["read"],
+        "infrastructure_administrator": ["read"],
+        "security_administrator": ["read"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 31,
+      "title": "Plans, quotas and entitlement definitions",
+      "class": "B",
+      "phase": "14C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "finance_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 32,
+      "title": "Assign a pre-commercial entitlement or limit to a tenant (FR-MEX-029)",
+      "class": "B",
+      "phase": "9C-1",
+      "cells": {
+        "platform_owner": ["approve"],
+        "super_administrator": ["propose"],
+        "finance_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 33,
+      "title": "Refund, credit or entitlement override",
+      "class": "B or C",
+      "phase": "14C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "finance_administrator": ["propose"],
+        "customer_support_agent": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 34,
+      "title": "Cost ledger and margin",
+      "class": "read",
+      "phase": "9C-5",
+      "cells": {
+        "platform_owner": ["read"],
+        "infrastructure_administrator": ["read"],
+        "finance_administrator": ["read"],
+        "ai_operations_administrator": ["read"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 35,
+      "title": "Tighten a platform policy default",
+      "class": "A",
+      "phase": "3C",
+      "cells": { "security_administrator": ["execute"], "platform_auditor": ["read"] }
+    },
+    {
+      "row": 36,
+      "title": "Broaden a platform policy default",
+      "class": "C",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "security_administrator": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 37,
+      "title": "Approve a tool-registry pin; re-approve a drifted tool (5A-F05, 5A-F11)",
+      "class": "B",
+      "phase": "5A",
+      "cells": {
+        "platform_owner": ["approve"],
+        "security_administrator": ["propose", "approve"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 38,
+      "title": "Platform security incidents and abuse cases",
+      "class": "routine",
+      "phase": "8A",
+      "cells": {
+        "platform_owner": ["read"],
+        "infrastructure_administrator": ["read"],
+        "security_administrator": ["change"],
+        "customer_support_agent": ["read"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 39,
+      "title": "Release metadata and pre-release channels",
+      "class": "routine",
+      "phase": "14D",
+      "cells": {
+        "security_administrator": ["read"],
+        "release_manager": ["change"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 40,
+      "title": "Promote a release to a stable channel",
+      "class": "B",
+      "phase": "14D",
+      "cells": {
+        "platform_owner": ["approve"],
+        "release_manager": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 41,
+      "title": "Revoke a release",
+      "class": "A",
+      "phase": "14D",
+      "cells": {
+        "security_administrator": ["execute"],
+        "release_manager": ["execute"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 42,
+      "title": "Signing keys",
+      "class": "D to read",
+      "phase": "14D",
+      "cells": { "security_administrator": ["rotate"] }
+    },
+    {
+      "row": 43,
+      "title": "Feature flag not marked security-sensitive",
+      "class": "routine",
+      "phase": "3C",
+      "cells": {
+        "super_administrator": ["change"],
+        "infrastructure_administrator": ["change"],
+        "security_administrator": ["change"],
+        "ai_operations_administrator": ["change"],
+        "release_manager": ["change"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 44,
+      "title": "Feature flag marked security-sensitive",
+      "class": "B",
+      "phase": "3C",
+      "cells": {
+        "super_administrator": ["propose"],
+        "infrastructure_administrator": ["propose"],
+        "security_administrator": ["approve"],
+        "ai_operations_administrator": ["propose"],
+        "release_manager": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 45,
+      "title": "Maintenance mode on",
+      "class": "A",
+      "phase": "3C",
+      "cells": {
+        "infrastructure_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 46,
+      "title": "Maintenance mode off; announcements and status incidents",
+      "class": "routine",
+      "phase": "3C",
+      "cells": {
+        "super_administrator": ["change"],
+        "infrastructure_administrator": ["change"],
+        "security_administrator": ["change"],
+        "customer_support_agent": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 47,
+      "title": "Support tickets and redacted diagnostics",
+      "class": "routine",
+      "phase": "3C",
+      "cells": { "customer_support_agent": ["change"], "platform_auditor": ["read"] }
+    },
+    {
+      "row": 48,
+      "title": "Data export and deletion requests",
+      "class": "B",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "security_administrator": ["approve"],
+        "customer_support_agent": ["propose"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 49,
+      "title": "Platform audit trail",
+      "class": "read",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["read"],
+        "super_administrator": ["own"],
+        "infrastructure_administrator": ["own"],
+        "security_administrator": ["read"],
+        "finance_administrator": ["own"],
+        "ai_operations_administrator": ["own"],
+        "release_manager": ["own"],
+        "customer_support_agent": ["own"],
+        "platform_auditor": ["read"]
+      }
+    },
+    {
+      "row": 50,
+      "title": "Audit export",
+      "class": "B",
+      "phase": "3C",
+      "cells": {
+        "platform_owner": ["approve"],
+        "security_administrator": ["approve"],
+        "platform_auditor": ["propose"]
+      }
+    },
+    {
+      "row": 51,
+      "title": "Owner bootstrap; governed recovery",
+      "class": "ceremony",
+      "phase": "3C",
+      "cells": { "platform_owner": ["ceremony"], "platform_auditor": ["read"] }
+    },
+    {
+      "row": 52,
+      "title": "Read a secret; modify or delete evidence; disable audit; general database access; internal execution bypass",
+      "class": "D",
+      "phase": "3C",
+      "cells": {}
+    }
+  ],
+  "actions": {
+    "overview.read": { "row": 1 },
+    "service.read": {
+      "class": "read",
+      "cells": {
+        "platform_owner": ["read"],
+        "super_administrator": ["read"],
+        "infrastructure_administrator": ["read"],
+        "security_administrator": ["read"],
+        "finance_administrator": ["read"],
+        "ai_operations_administrator": ["read"],
+        "release_manager": ["read"],
+        "customer_support_agent": ["read"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "Says which parts of the platform exist yet. It names phases and no customer, like the overview."
+    },
+    "organization.read": { "row": 2 },
+    "user.read": { "row": 2 },
+    "organization.suspend": { "row": 3 },
+    "organization.reinstate": { "row": 4 },
+    "user.disable": { "row": 5 },
+    "user.sessions.revoke": { "row": 5 },
+    "user.reinstate": {
+      "row": 4,
+      "derived": "Turning something on again that was disabled for cause is class B. The record has no row of its own for a person, so the cells of row 4 decide."
+    },
+    "user.mfa.reset": { "row": 6 },
+    "staff.read": {
+      "class": "read",
+      "cells": {
+        "platform_owner": ["read"],
+        "super_administrator": ["read"],
+        "security_administrator": ["read"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "Everybody who decides about staff in rows 5, 7 and 8, and the auditor."
+    },
+    "staff.appoint": { "row": 7 },
+    "staff.elevate": { "row": 8 },
+    "staff.reinstate": {
+      "row": 7,
+      "derived": "Gives a suspended person their roles back, so it takes what appointing them takes."
+    },
+    "staff.reinstate.elevated": {
+      "row": 8,
+      "derived": "The same for somebody who holds one of the roles of row 8."
+    },
+    "staff.suspend": {
+      "class": "A",
+      "cells": {
+        "super_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "Row 5 applied to staff. Support proposes only about customers."
+    },
+    "staff.sessions.revoke": {
+      "class": "A",
+      "cells": {
+        "super_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "Row 5 applied to staff."
+    },
+    "staff.grant.revoke": {
+      "class": "A",
+      "cells": {
+        "super_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "Taking a role away only reduces what somebody can do, like row 5."
+    },
+    "staff.authenticators.reset": {
+      "row": 6,
+      "derived": "Replacing every authenticator of a member of staff takes what it takes for a customer."
+    },
+    "staff.self_grant": { "row": 9 },
+    "authenticator.manage": {
+      "class": "routine",
+      "cells": {
+        "platform_owner": ["change"],
+        "super_administrator": ["change"],
+        "infrastructure_administrator": ["change"],
+        "security_administrator": ["change"],
+        "finance_administrator": ["change"],
+        "ai_operations_administrator": ["change"],
+        "release_manager": ["change"],
+        "customer_support_agent": ["change"],
+        "platform_auditor": ["change"]
+      },
+      "derived": "Everybody looks after their own passkeys (FR-ADM-030)."
+    },
+    "approval.read": {
+      "class": "read",
+      "cells": {
+        "platform_owner": ["read"],
+        "super_administrator": ["read"],
+        "security_administrator": ["read"],
+        "platform_auditor": ["read"],
+        "infrastructure_administrator": ["own"],
+        "finance_administrator": ["own"],
+        "ai_operations_administrator": ["own"],
+        "release_manager": ["own"],
+        "customer_support_agent": ["own"]
+      },
+      "derived": "Everybody sees their own requests and those they have a part in. Who decides about staff and customers, and the auditor, see all of them."
+    },
+    "approval.decide": {
+      "class": "request",
+      "cells": {
+        "platform_owner": ["approve"],
+        "super_administrator": ["approve"],
+        "infrastructure_administrator": ["approve"],
+        "security_administrator": ["approve"],
+        "finance_administrator": ["approve"],
+        "ai_operations_administrator": ["approve"],
+        "release_manager": ["approve"],
+        "customer_support_agent": ["approve"]
+      },
+      "derived": "The row of the requested action decides whether somebody may approve, reject or withdraw it, and its class is the class of the decision."
+    },
+    "review.read": {
+      "class": "read",
+      "cells": {
+        "platform_owner": ["read"],
+        "super_administrator": ["read"],
+        "security_administrator": ["read"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "The list of what has to be looked at afterwards (FR-ADM-026)."
+    },
+    "review.complete": {
+      "class": "routine",
+      "cells": { "platform_owner": ["change"], "security_administrator": ["change"] },
+      "derived": "Somebody other than the person who acted looks at it. The auditor changes nothing, so an owner or the security administrator records the result."
+    },
+    "support.access.read": {
+      "class": "read",
+      "cells": {
+        "platform_owner": ["read"],
+        "security_administrator": ["read"],
+        "platform_auditor": ["read"],
+        "customer_support_agent": ["own"]
+      },
+      "derived": "The parties of rows 27 and 28, and the auditor, who sees that access happened and never the content."
+    },
+    "support.access.request": { "row": 27 },
+    "support.ticket.issue": {
+      "class": "consent",
+      "cells": { "customer_support_agent": ["consent"], "security_administrator": ["consent"] },
+      "derived": "Opens what a customer consented to (row 27) or what was approved in an emergency (row 28), for the person it was given to."
+    },
+    "support.access.end": {
+      "class": "A",
+      "cells": {
+        "super_administrator": ["execute"],
+        "security_administrator": ["execute"],
+        "customer_support_agent": ["own"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "Ending access early only reduces exposure, like row 5."
+    },
+    "support.access.emergency": { "row": 28 },
+    "evidence.read": { "row": 29 },
+    "evidence.health.read": { "row": 30 },
+    "configuration.read": {
+      "class": "read",
+      "cells": {
+        "platform_owner": ["read"],
+        "super_administrator": ["read"],
+        "infrastructure_administrator": ["read"],
+        "security_administrator": ["read"],
+        "ai_operations_administrator": ["read"],
+        "release_manager": ["read"],
+        "customer_support_agent": ["read"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "Everybody who has a part in rows 35, 36 and 43 to 46, and the auditor. The registry holds no secret."
+    },
+    "policy.tighten": { "row": 35 },
+    "policy.broaden": { "row": 36 },
+    "flag.change": { "row": 43 },
+    "flag.sensitive.change": { "row": 44 },
+    "maintenance.start": { "row": 45 },
+    "maintenance.end": { "row": 46 },
+    "notice.publish": { "row": 46 },
+    "notice.withdraw": { "row": 46 },
+    "diagnostics.read": { "row": 47 },
+    "data_request.read": {
+      "class": "read",
+      "cells": {
+        "platform_owner": ["read"],
+        "security_administrator": ["read"],
+        "customer_support_agent": ["read"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "The parties of row 48."
+    },
+    "data_request.open": { "row": 48 },
+    "audit.read": { "row": 49 },
+    "audit.verify": {
+      "class": "read",
+      "cells": {
+        "platform_owner": ["read"],
+        "security_administrator": ["read"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "Checks the whole trail, so it belongs to those who may read all of it (row 49)."
+    },
+    "audit.export": { "row": 50 },
+    "recovery.read": {
+      "class": "read",
+      "cells": {
+        "platform_owner": ["read"],
+        "super_administrator": ["read"],
+        "security_administrator": ["read"],
+        "platform_auditor": ["read"]
+      },
+      "derived": "A recovery under way is shown to everybody who decides about staff."
+    },
+    "recovery.cancel": {
+      "class": "A",
+      "cells": { "platform_owner": ["execute"], "platform_auditor": ["read"] },
+      "derived": "Any existing owner can stop a recovery (section 8 of the record)."
+    },
+    "prohibited": { "row": 52 }
+  }
+}

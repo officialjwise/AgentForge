@@ -887,8 +887,7 @@
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "the platform suspends an organization",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration",
+      "status": "active",
       "subject": "{organization} is suspended on AgentForge",
       "preview": "Nobody can use the organization until it is reinstated.",
       "variables": [
@@ -927,8 +926,7 @@
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "the platform reinstates an organization",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration",
+      "status": "active",
       "subject": "{organization} is active again on AgentForge",
       "preview": "Everybody can use the organization again.",
       "variables": [
@@ -954,28 +952,22 @@
       "key": "staff.invitation",
       "name": "Staff invitation",
       "category": "platform_administration",
-      "purpose": "Carries the link that sets up a staff account.",
+      "purpose": "Carries the link to the steps that set up a staff account, or its second factor again.",
       "family": "authentication",
       "audience": "staff",
       "recipient": "the invited staff address",
       "sensitivity": "link",
       "channels": ["email"],
-      "owner": "platform-administration",
-      "trigger": "a staff member is invited",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration",
+      "owner": "keycloak",
+      "trigger": "an approved invitation has created the account, or the second factor of a staff account was reset",
+      "status": "active",
       "subject": "Set up your AgentForge staff account",
       "preview": "You need a passkey to finish.",
       "variables": [
         {
-          "name": "role",
+          "name": "required_steps",
           "type": "text",
           "required": true
-        },
-        {
-          "name": "invited_by",
-          "type": "text",
-          "required": false
         },
         {
           "name": "link",
@@ -983,8 +975,8 @@
           "required": true
         },
         {
-          "name": "expires_at",
-          "type": "datetime",
+          "name": "link_expiry",
+          "type": "duration",
           "required": true
         }
       ]
@@ -1002,8 +994,7 @@
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "an action needs an independent approver",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration",
+      "status": "active",
       "subject": "Approval needed: {operation}",
       "preview": "{requested_by} asked for a decision.",
       "variables": [
@@ -1047,8 +1038,7 @@
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "an approver approves",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration",
+      "status": "active",
       "subject": "Approved: {operation}",
       "preview": "{decided_by} approved your request.",
       "variables": [
@@ -1092,8 +1082,7 @@
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "an approver rejects",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration",
+      "status": "active",
       "subject": "Not approved: {operation}",
       "preview": "{decided_by} did not approve your request.",
       "variables": [
@@ -1137,8 +1126,7 @@
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "support access that the organization agreed to begins or ends",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration",
+      "status": "active",
       "subject": "AgentForge support access to {organization}",
       "preview": "Access is limited to what your organization agreed to.",
       "variables": [
@@ -1187,9 +1175,8 @@
       "sensitivity": "security",
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
-      "trigger": "emergency access is authorized",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration. A documented legal delay can postpone it.",
+      "trigger": "emergency access is authorized; a documented legal delay can postpone the message",
+      "status": "active",
       "subject": "Emergency access to {organization} was authorized",
       "preview": "The access is limited in time and recorded.",
       "variables": [
@@ -1238,8 +1225,7 @@
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "a staff member's platform role changes",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration",
+      "status": "active",
       "subject": "Your AgentForge staff role changed",
       "preview": "Your role is now {role}.",
       "variables": [
@@ -1278,8 +1264,7 @@
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
       "trigger": "platform security acts on a customer account",
-      "status": "prepared",
-      "dependency": "Phase 3C, platform administration",
+      "status": "active",
       "subject": "We acted to protect your AgentForge account",
       "preview": "Read what happened and what to do next.",
       "variables": [
@@ -1297,6 +1282,221 @@
           "name": "reference",
           "type": "text",
           "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-101",
+      "key": "approval.held",
+      "name": "Change held back",
+      "category": "platform_administration",
+      "purpose": "Says that somebody changes something alone, while there is still time to stop it.",
+      "family": "approval_forensic",
+      "audience": "staff",
+      "recipient": "whoever oversees the platform, and the person themselves",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "one person asks for a change that nobody else can approve",
+      "status": "active",
+      "subject": "One person acts alone: {operation}",
+      "preview": "It is carried out unless somebody stops it.",
+      "variables": [
+        {
+          "name": "operation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "class",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "requested_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "executes_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-102",
+      "key": "staff.recovery",
+      "name": "Recovery requested",
+      "category": "platform_administration",
+      "purpose": "Says that a recovery has begun, while it can still be stopped.",
+      "family": "security_alert",
+      "audience": "staff",
+      "recipient": "every member of staff, and the contacts that the owner of the platform registered for recoveries",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "a recovery ceremony begins",
+      "status": "active",
+      "subject": "A recovery of AgentForge platform administration was requested",
+      "preview": "It takes effect unless it is stopped before.",
+      "variables": [
+        {
+          "name": "outcome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "effective_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-103",
+      "key": "member.security_intervention",
+      "name": "Security intervention on a member",
+      "category": "platform_administration",
+      "purpose": "Tells those who answer for an organization what the platform did to the account of a member. The member gets account.security_intervention (EM-032) instead.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the organization's owners and security analysts, except the member",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "platform security acts on the account of a member",
+      "status": "active",
+      "subject": "We acted on the account of a member of {organization}",
+      "preview": "Read what happened and to whose account.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "person",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "intervention",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-104",
+      "key": "access.requested",
+      "name": "Support access requested",
+      "category": "platform_administration",
+      "purpose": "Asks the organization to decide about access for support. The decision is made in the web application, never by email.",
+      "family": "approval_forensic",
+      "audience": "customer",
+      "recipient": "the organization's owners and security analysts",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "support asks for access",
+      "status": "active",
+      "subject": "AgentForge support asks for access to {organization}",
+      "preview": "Support sees nothing until you agree.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "requested_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "duration",
+          "type": "duration",
+          "required": true
+        },
+        {
+          "name": "expires_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-105",
+      "key": "staff.authenticator_changed",
+      "name": "Staff authenticator changed",
+      "category": "platform_administration",
+      "purpose": "Tells a staff member that one of the ways in which they sign in is gone, or that one appeared for which nobody asked. The identity provider confirms what they set up themselves.",
+      "family": "security_alert",
+      "audience": "staff",
+      "recipient": "the staff member",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "a passkey or an authenticator app of a staff member is removed, or appears without a request",
+      "status": "active",
+      "subject": "How you sign in to AgentForge administration changed",
+      "preview": "{change}.",
+      "variables": [
+        {
+          "name": "change",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false
         },
         {
           "name": "time",

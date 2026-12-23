@@ -5,6 +5,7 @@ import { createHash, createPublicKey, randomUUID, type KeyObject } from "node:cr
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT, type JWK } from "jose";
+import { Directory, type Answer } from "./directory";
 export class Clock {
   private ahead = 0;
   readonly now = () => Date.now() + this.ahead;
@@ -26,6 +27,8 @@ export interface Session {
   readonly account: Account;
   authTime: number;
   second: boolean;
+  // The second factor was a passkey or a security key.
+  resistant?: boolean;
   over: boolean;
 }
 interface Refresh {
@@ -39,6 +42,13 @@ interface Code {
   readonly challenge: string;
   readonly redirect: string;
   used: boolean;
+}
+// Somebody who signs in on another device (RFC 8628).
+interface Device {
+  readonly user: string;
+  readonly challenge: string;
+  session?: Session;
+  over?: "access_denied" | "expired_token";
 }
 interface Signer {
   readonly kid: string;
@@ -55,6 +65,10 @@ export interface Parties {
   readonly api: Party;
   // May register clients for programs, and nothing else.
   readonly registrar: Party;
+  // May change accounts, and nothing else.
+  readonly operator?: Party;
+  // A public client on a command line. Whoever runs it signs in on another device.
+  readonly device?: string;
 }
 // A client that was registered for a program. It proves itself with a secret or with its own key.
 interface Program {
@@ -72,19 +86,31 @@ export const account = (extra: Partial<Account> = {}): Account => ({
   name: "Ama Mensah",
   ...extra,
 });
-export async function issuer({ web, api, registrar }: Parties, clock = new Clock()) {
+export async function issuer(parties: Parties, clock = new Clock()) {
+  const { web, api, registrar, operator, device } = parties;
   const codes = new Map<string, Code>(),
+    devices = new Map<string, Device>(),
     refreshes = new Map<string, Refresh>(),
     sessions = new Map<string, Session>(),
     programs = new Map<string, Program>();
-  const count = { keys: 0, token: 0, introspection: 0, logout: 0, registered: 0 };
+  const count = { keys: 0, token: 0, introspection: 0, logout: 0, registered: 0, changes: 0 };
+  const directory = new Directory();
   // What the next answers look like.
   const state = {
     down: false,
     slow: 0,
     mixed: undefined as Session | undefined,
+    // Whom an access token names as the client it was issued to.
+    client: undefined as string | undefined,
     // Runs after a client was registered and before the answer that says so.
     registered: undefined as (() => Promise<void>) | undefined,
+    // The connection breaks at this request to the administration interface, counted from now: before
+    // the provider sees it, or after it was carried out.
+    lost: undefined as { at: number; readonly when: "before" | "after" } | undefined,
+    // Runs before a request to the administration interface is carried out.
+    changing: undefined as ((what: string) => Promise<void> | void) | undefined,
+    // The administration interface does not know the operator's token any more, once.
+    forgotten: false,
   };
   async function signer(alg: string): Promise<Signer> {
     const { privateKey, publicKey } = await generateKeyPair(alg, { extractable: true });
@@ -95,16 +121,24 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
   let signing = await signer("ES256");
   let published = [signing.jwk];
   const server = createServer((req, res) => {
-    const send = (status: number, body?: object) => {
-      res.writeHead(status, { "content-type": "application/json" });
+    const send = ([status, body, location]: Answer) => {
+      res.writeHead(status, {
+        "content-type": "application/json",
+        ...(location ? { location } : {}),
+      });
       res.end(body && JSON.stringify(body));
     };
     void (async () => {
       if (state.down) return void req.socket.destroy();
       if (state.slow) await new Promise((r) => setTimeout(r, state.slow));
-      const [status, body] = await answer(req.url!.slice(path.length), req);
-      send(status, body);
-    })().catch(() => send(500, { error: "server_error" }));
+      if (!req.url!.startsWith("/admin" + path))
+        return send(await answer(req.url!.slice(path.length), req));
+      const when = state.lost && --state.lost.at === 0 ? state.lost.when : undefined;
+      if (when === "before") return void req.socket.destroy();
+      const made = await change(req);
+      if (when === "after") return void req.socket.destroy();
+      send(made);
+    })().catch(() => send([500, { error: "server_error" }]));
   });
   const path = "/realms/test";
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -122,6 +156,7 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
           authorization_endpoint: endpoint("auth"),
           token_endpoint: endpoint("token"),
           introspection_endpoint: endpoint("token/introspect"),
+          device_authorization_endpoint: endpoint("auth/device"),
           end_session_endpoint: endpoint("logout"),
           registration_endpoint: url + registrations,
           jwks_uri: endpoint("certs"),
@@ -139,16 +174,26 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
     }
     if (at.startsWith(registrations)) return registration(at.slice(registrations.length + 1), req);
     const form = new URLSearchParams(await read(req));
+    if (device && form.get("client_id") === device) return elsewhere(at, form);
     const caller = await client(form, req.headers.authorization);
     if (!caller) return [401, { error: "invalid_client" }];
     if (at === "/protocol/openid-connect/token/introspect") {
       count.introspection++;
       return [200, { active: caller === api.id && (await live(form.get("token") ?? "")) }];
     }
-    if (at === "/protocol/openid-connect/token" && form.get("grant_type") === "client_credentials")
-      return caller === registrar.id || programs.has(caller)
-        ? [200, { access_token: await program(caller), expires_in: 300, token_type: "Bearer" }]
+    if (
+      at === "/protocol/openid-connect/token" &&
+      form.get("grant_type") === "client_credentials"
+    ) {
+      // The operator's token is for the administration interface and opens nothing else.
+      const aud = caller === operator?.id ? origin : api.id;
+      return aud === origin || caller === registrar.id || programs.has(caller)
+        ? [
+            200,
+            { access_token: await program(caller, { aud }), expires_in: 300, token_type: "Bearer" },
+          ]
         : [401, { error: "unauthorized_client" }];
+    }
     if (caller !== web.id) return [401, { error: "unauthorized_client" }];
     if (at === "/protocol/openid-connect/logout") {
       count.logout++;
@@ -185,6 +230,62 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
     }
     held.state = "used";
     return [200, await grant(held.session, caller)];
+  }
+  // The command gets two codes: one to ask with, and one that the person sees on both devices.
+  async function elsewhere(at: string, form: URLSearchParams): Promise<[number, object?]> {
+    if (at === "/protocol/openid-connect/auth/device") {
+      if (form.get("code_challenge_method") !== "S256" || form.get("acr_values") !== "phr")
+        return [400, { error: "invalid_request" }];
+      const code = randomUUID(),
+        user = code.slice(0, 8).toUpperCase();
+      devices.set(code, { user, challenge: form.get("code_challenge")! });
+      const page = url + "/device";
+      return [
+        200,
+        {
+          device_code: code,
+          user_code: user,
+          verification_uri: page,
+          verification_uri_complete: page + "?user_code=" + user,
+          expires_in: 600,
+          interval: 0.02,
+        },
+      ];
+    }
+    const asked = devices.get(form.get("device_code") ?? "");
+    const digest = createHash("sha256")
+      .update(form.get("code_verifier") ?? "")
+      .digest("base64url");
+    if (
+      at !== "/protocol/openid-connect/token" ||
+      form.get("grant_type") !== "urn:ietf:params:oauth:grant-type:device_code" ||
+      asked?.challenge !== digest
+    )
+      return [400, { error: "invalid_grant" }];
+    if (asked.over) return [400, { error: asked.over }];
+    if (!asked.session) return [400, { error: "authorization_pending" }];
+    devices.delete(form.get("device_code")!);
+    return [200, await grant(asked.session, device!)];
+  }
+  // The administration interface takes a token of the operator only, and one for that interface.
+  async function change(req: IncomingMessage): Promise<Answer> {
+    count.changes++;
+    const claims = await verified(req.headers.authorization?.replace(/^Bearer /, "") ?? "");
+    if (state.forgotten || !operator || claims?.azp !== operator.id || claims.aud !== origin) {
+      state.forgotten = false;
+      return [401, { error: "HTTP 401 Unauthorized" }];
+    }
+    const body = await read(req);
+    const url = new URL(req.url!.slice(("/admin" + path).length), origin);
+    await state.changing?.(req.method! + " " + url.pathname);
+    return directory.answer(req.method!, url, body ? JSON.parse(body) : undefined);
+  }
+  // What the person does on the page that the command named.
+  function confirm(user: string, what: Session | NonNullable<Device["over"]>) {
+    const asked = [...devices.values()].find((d) => d.user === user);
+    if (!asked) throw Error("No such code");
+    if (typeof what === "string") asked.over = what;
+    else asked.session = what;
   }
   // OpenID Connect dynamic registration, and removing a client with the token it came with.
   async function registration(id: string, req: IncomingMessage): Promise<[number, object?]> {
@@ -240,7 +341,8 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
       const [id = "", secret] = Buffer.from(basic, "base64").toString().split(":");
       return secret && programs.get(id)?.secret === secret ? id : undefined;
     }
-    const keys = [web, api, registrar].map(({ id, key }) => ({ id, key: createPublicKey(key) }));
+    const own = [web, api, registrar, ...(operator ? [operator] : [])];
+    const keys = own.map(({ id, key }) => ({ id, key: createPublicKey(key) }));
     for (const { id, key } of programs.values()) if (key) keys.push({ id, key });
     for (const { id, key } of keys)
       try {
@@ -296,8 +398,8 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
     iat: clock.seconds,
     exp: clock.seconds + 300,
     auth_time: s.authTime,
-    acr: s.second ? "mfa" : "pwd",
-    amr: s.second ? ["pwd", "otp"] : ["pwd"],
+    acr: s.resistant ? "phr" : s.second ? "mfa" : "pwd",
+    amr: s.resistant ? ["pwd", "hwk"] : s.second ? ["pwd", "otp"] : ["pwd"],
     email: s.account.email,
     email_verified: s.account.verified,
     name: s.account.name,
@@ -308,7 +410,7 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
     const refresh = randomUUID();
     refreshes.set(refresh, { session: s, client, state: "current" });
     return {
-      access_token: await access(state.mixed ?? s, client),
+      access_token: await access(state.mixed ?? s, state.client ?? client),
       expires_in: 300,
       refresh_expires_in: 1800,
       refresh_token: refresh,
@@ -330,7 +432,12 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
     return s;
   }
   // What happens on the provider's pages. It answers with the address the browser is sent back to.
-  function visit(location: string, who: Account | Session, { second = false, status = "" } = {}) {
+  // less: the provider lets somebody through with less than it was asked for.
+  function visit(
+    location: string,
+    who: Account | Session,
+    { second = false, status = "", less = false } = {},
+  ) {
     const asked = new URL(location),
       q = asked.searchParams;
     if (asked.href.split("?")[0] !== endpoint("auth")) throw Error("Not the sign-in address");
@@ -341,9 +448,11 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
     let s = "sid" in who ? who : session(who, { second });
     if (!known && "sid" in who) s = session(who.account, { second });
     // Asked for again, or for more: the person proves it now.
-    if (q.get("prompt") === "login" || (q.get("acr_values") === "mfa" && !s.second)) {
+    const asks = less ? null : q.get("acr_values");
+    if (q.get("prompt") === "login" || (asks === "mfa" && !s.second) || asks === "phr") {
       s.authTime = clock.seconds;
-      s.second ||= q.get("acr_values") === "mfa" || second;
+      s.second ||= asks !== null || second;
+      s.resistant ||= asks === "phr";
     }
     const code = randomUUID();
     codes.set(code, {
@@ -426,8 +535,10 @@ export async function issuer({ web, api, registrar }: Parties, clock = new Clock
     program,
     programs,
     revoked,
+    directory,
     grant,
     visit,
+    confirm,
     abandon,
     notice,
     rotate,

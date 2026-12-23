@@ -309,6 +309,42 @@ test("signing in with a browser", async (t) => {
     await failed(CALLBACK, "expired", "");
     await failed(CALLBACK + "?state=x&code=y&unknown=" + "z".repeat(100), "expired", "");
   });
+  await t.test("a tab that waited while another one finished the same sign-in", async () => {
+    const b = browser(),
+      who = account();
+    const start = await b.ask("GET", LOGIN + "?return=/projects");
+    const { url } = idp.visit(String(start.headers.location), who);
+    assert.equal((await b.ask("GET", url)).headers.location, id.webOrigin + "/projects");
+    const { session } = b;
+    const { json } = await b.ask("GET", "/api/v1/auth/session");
+    // The provider sends the first tab back with the same attempt, whatever it says about it.
+    const back = [url, CALLBACK + "?state=x&code=y", CALLBACK + "?error=access_denied"];
+    for (const address of back) {
+      const late = await b.ask("GET", address);
+      assert.deepEqual([late.status, late.headers.location], [302, id.webOrigin + "/"]);
+      assert.equal(late.headers["set-cookie"], undefined);
+      assert.equal(b.session, session);
+    }
+    const { rows } = await own(json.user.id, (tx) =>
+      tx.query("SELECT ended_at FROM control.web_sessions"),
+    );
+    assert.deepEqual(rows, [{ ended_at: null }]);
+    // Whoever is no longer signed in reads that this attempt is over.
+    await f.beyond(
+      "UPDATE control.auth_sessions SET revoked_at=now(),revoke_reason='user_revoked' WHERE user_id=$1 RETURNING id",
+      [internal("usr", json.user.id)],
+    );
+    for (const address of back)
+      assert.equal(
+        (await b.ask("GET", address)).headers.location,
+        id.webOrigin + "/auth/sign-in?error=expired",
+      );
+    b.jar.set("__Host-af_session", "not a session");
+    assert.equal(
+      (await b.ask("GET", url)).headers.location,
+      id.webOrigin + "/auth/sign-in?error=expired",
+    );
+  });
   await t.test("tokens of two different sign-ins in one answer", async () => {
     const who = account(),
       b = browser();
@@ -537,8 +573,9 @@ test("staying signed in", async (t) => {
     await nearEnd(page.json.user.id);
     idp.state.down = true;
     assert.equal((await b.ask("GET", SESSION)).status, 200);
+    idp.clock.pass(31);
     const ready = await f.ask(undefined, "GET", "/readyz");
-    assert.equal(ready.status, 200);
+    assert.deepEqual([ready.status, ready.json], [200, { status: "ok", degraded: ["identity"] }]);
     await own(page.json.user.id, (tx) =>
       tx.query(
         "UPDATE control.web_sessions SET access_expires_at=now()-interval '1 second',refreshing_until=NULL",
@@ -548,7 +585,11 @@ test("staying signed in", async (t) => {
     assert.deepEqual([a.status, a.code], [502, "dependency.unavailable"]);
     assert.ok(b.session);
     // Nobody can start a sign-in either, and the page says why.
+    const start = async () => String((await browser().ask("GET", LOGIN)).headers.location);
+    assert.equal(await start(), id.webOrigin + "/auth/sign-in?error=unavailable");
     idp.state.down = false;
+    idp.clock.pass(2);
+    assert.equal((await start()).startsWith(idp.url), true);
     await own(page.json.user.id, (tx) =>
       tx.query("UPDATE control.web_sessions SET refreshing_until=NULL"),
     );

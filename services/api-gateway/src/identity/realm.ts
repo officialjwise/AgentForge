@@ -24,6 +24,10 @@ export interface Realm {
     // Removed as well when someone signs out.
     readonly others: readonly string[];
   };
+  // What a sign-in must have proved to be worth anything here. Undefined: no more than who it is.
+  readonly demand?: "mfa" | "phr";
+  // Which statements of the provider count as resistant to phishing. Without the list none does.
+  readonly resistant?: { readonly acr: readonly string[]; readonly amr: readonly string[] };
 }
 export const customers = (id: Identity): Realm => ({
   ...id,

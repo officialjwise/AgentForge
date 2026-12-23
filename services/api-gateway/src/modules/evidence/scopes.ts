@@ -1,7 +1,7 @@
 // What a case may look at, and why. Every change is a new numbered revision and none is ever
 // rewritten. The evidence store keeps its own copy and enforces it; until it has confirmed the
 // newest revision it gives out nothing.
-import { invalidField } from "../../common/errors/problem";
+import { invalidField, refuse } from "../../common/errors/problem";
 import { external } from "../../common/ids";
 import { instant } from "../../common/time";
 import type { Scope } from "../../authz/access";
@@ -74,6 +74,14 @@ export function historical(s: Scope, { ingested_from }: Pick<Terms, "ingested_fr
 // A case that nobody handed over shows nothing from that time, also not what arrived after it.
 export const shownSince = (s: Scope, t: Terms) =>
   historical(s, t) ? null : s.organization.personal_until;
+// Whether a copy of evidence may leave the organization at all. One that began as a personal workspace
+// would have to leave out what was recorded then and arrived later, as every answer here does. The
+// evidence store cannot do that in a bundle yet, and it cannot tell such an organization from another
+// one, so nothing leaves it, also not from a case that was handed over.
+export function exportable(s: Scope) {
+  if (s.organization.personal_until !== null)
+    throw refuse("resource.conflict", "historical_evidence");
+}
 // One record as an answer would show it. Null: the answer should say it and does not. Undefined:
 // there is nothing to compare.
 export interface Shown {

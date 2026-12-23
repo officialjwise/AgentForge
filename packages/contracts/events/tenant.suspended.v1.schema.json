@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The platform suspended an organization. Work that is under way for it has to end; nothing of it is deleted.",
+  "type": "object",
+  "required": ["tenant_id", "organization_id", "principal"],
+  "additionalProperties": false,
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "organization_id": {
+      "type": "string",
+      "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "principal": {
+      "description": "The member of the platform's staff who decided it.",
+      "type": "object",
+      "required": ["type", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "platform"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^stf_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        }
+      }
+    }
+  }
+}

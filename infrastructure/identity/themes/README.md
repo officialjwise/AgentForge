@@ -21,7 +21,7 @@ takes our styles through `theme.properties`. The administration console keeps Ke
 - **Production (not provisioned):** copy the three theme directories into the image that is deployed, at
   `/opt/keycloak/themes`. Do not mount them from a host. Production mode caches templates in memory and
   resources in the browser for 30 days, so raise `afThemeVersion` in `agentforge/login/theme.properties`
-  whenever a style changes.
+  whenever a style or a script changes.
 
 Optional environment variables, read by `theme.properties`:
 
@@ -66,6 +66,9 @@ A message we do not replace, such as Keycloak's own test message, keeps the text
 - Never print a value with `?no_esc` unless Keycloak already sanitized it (`kcSanitize`). User input is
   escaped by FreeMarker.
 - No resource from another origin: no font, image, script or tracker.
+- A provider's mark stands only inside its own button, beside the words, and never next to AgentForge's mark.
+  The colours, font and spacing of Google's button are Google's, not tokens of ours. A test keeps both rules;
+  [NOTICE.md](NOTICE.md) says where the guidelines are.
 - Wording lives in `messages/messages_en.properties`. To add a language, add `messages_<tag>.properties`
   with the same keys, list the tag under `locales` in `theme.properties`, and allow it in the realm file.
 

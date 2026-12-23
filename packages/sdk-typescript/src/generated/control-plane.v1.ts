@@ -1004,7 +1004,7 @@ export interface paths {
     };
     /**
      * List what happened in an organization
-     * @description The newest first: every consequential action and every refused one. action takes a full name or the part before a dot, so member finds member.removed. from is included, to is not.
+     * @description The newest first: every consequential action and every refused one, also what the platform did here: actor.type is platform then, and support.read finds what support has read. action takes a full name or the part before a dot, so member finds member.removed. from is included, to is not.
      */
     get: operations["listAuditEvents"];
     put?: never;
@@ -1027,6 +1027,103 @@ export interface paths {
      * @description Recomputes the chain of hashes from the oldest entry on, or from the entry named by after and after_hash. Keep the head of an answer and pass it later: a trail that was cut or rewritten since then no longer contains it. When complete is false, go on from last.
      */
     get: operations["verifyAuditEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/support-access": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List what support asked for and may read
+     * @description The newest first. Support can only read, never cases or evidence, and everything it reads stands in your audit trail as support.read.
+     */
+    get: operations["listOrganizationSupportAccess"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/support-access/{grant_id}/grant": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Let support read
+     * @description The person named in the request can read what it names from now on, for the minutes it names. You can end it earlier.
+     */
+    post: operations["grantSupportAccess"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/support-access/{grant_id}/decline": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Decline a request of support */
+    post: operations["declineSupportAccess"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/support-access/{grant_id}/revoke": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * End what support may read
+     * @description At once: the next request of support is refused. Emergency access is ended by the platform alone.
+     */
+    post: operations["revokeSupportAccess"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/notices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the platform has to say at this moment
+     * @description While changes_paused is true, every change is refused as service.unavailable with reason maintenance, and reading goes on. Signing in and out, ending sessions and ending support access always work.
+     */
+    get: operations["listNotices"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1351,7 +1448,7 @@ export interface paths {
     put?: never;
     /**
      * Ask for a redacted copy of evidence
-     * @description Somebody else has to approve it within 7 days. An approval is bound to this request and to the scope the case has now, and counts for 24 hours. The bundle itself cannot be produced yet, which bundle_status says.
+     * @description Somebody else has to approve it within 7 days. An approval is bound to this request and to the scope the case has now, and counts for 24 hours. The bundle itself cannot be produced yet, which bundle_status says. An organization that began as a personal workspace cannot export anything yet: resource.conflict with the reason historical_evidence. The evidence store cannot leave out what was recorded in the personal time and arrived later.
      */
     post: operations["requestExport"];
     delete?: never;
@@ -1592,11 +1689,13 @@ export interface components {
         | "current_session"
         | "email_unverified"
         | "exceeds_restriction"
+        | "feature_off"
         | "historical_evidence"
         | "invitation_account_mismatch"
         | "last_owner"
         | "lead_left"
         | "locked"
+        | "maintenance"
         | "personal_owner_present"
         | "personal_workspace"
         | "personal_workspace_exists"
@@ -2162,7 +2261,7 @@ export interface components {
       /** @enum {string} */
       outcome: "allowed" | "denied";
       actor: {
-        type: ("user" | "service" | "system") | null;
+        type: ("user" | "service" | "system" | "platform") | null;
         id: string;
         name: string | null;
       };
@@ -2195,6 +2294,55 @@ export interface components {
         sequence: string;
         entry_hash: string;
       } | null;
+    };
+    OrganizationSupportAccessPage: {
+      data: components["schemas"]["OrganizationSupportAccess"][];
+      page: {
+        next_cursor: string | null;
+        has_more: boolean;
+      };
+    };
+    OrganizationSupportAccess: {
+      id: string;
+      /** @enum {string} */
+      kind: "consent" | "emergency";
+      /** @enum {string} */
+      state: "requested" | "active" | "declined" | "withdrawn" | "lapsed" | "ended" | "expired";
+      project: {
+        id: string;
+        name: string;
+      } | null;
+      resource: ("organization" | "teams" | "projects") | null;
+      requested_by: string;
+      purpose: string;
+      minutes: number;
+      /** Format: date-time */
+      requested_at: string;
+      /** Format: date-time */
+      lapses_at: string;
+      decided_by: {
+        user_id: string;
+        name: string | null;
+      } | null;
+      decided_at: string | null;
+      expires_at: string | null;
+      ended_at: string | null;
+      ended_by: ("customer" | "staff" | "platform") | null;
+      can: ("grant" | "decline" | "revoke")[];
+    };
+    Notices: {
+      changes_paused: boolean;
+      notices: components["schemas"]["Notice"][];
+    };
+    Notice: {
+      id: string;
+      /** @enum {string} */
+      kind: "announcement" | "maintenance" | "incident";
+      title: string;
+      message: string;
+      /** Format: date-time */
+      starts_at: string;
+      ends_at: string | null;
     };
     CreateCase: {
       title: string;
@@ -3810,6 +3958,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -4489,6 +4648,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -4794,7 +4964,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description auth.csrf_invalid, auth.forbidden */
+      /** @description auth.csrf_invalid, auth.forbidden, policy.denied */
       403: {
         headers: {
           "X-Request-Id"?: string;
@@ -4894,6 +5064,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -4952,7 +5133,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description auth.csrf_invalid, auth.forbidden */
+      /** @description auth.csrf_invalid, auth.forbidden, policy.denied */
       403: {
         headers: {
           "X-Request-Id"?: string;
@@ -5021,6 +5202,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -5346,6 +5538,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -5500,6 +5703,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -5905,6 +6119,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -6084,6 +6309,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -6210,6 +6446,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -6528,6 +6775,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -6792,6 +7050,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -6973,6 +7242,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -7249,6 +7529,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -7377,6 +7668,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -7695,6 +7997,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -7859,6 +8172,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -7997,6 +8321,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -8551,6 +8886,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -8716,6 +9062,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -9026,6 +9383,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -9353,6 +9721,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -9517,6 +9896,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -9672,6 +10062,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -9977,6 +10378,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -10105,6 +10517,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -10424,6 +10847,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -10563,6 +10997,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -10754,6 +11199,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -11064,6 +11520,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -11391,6 +11858,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -11561,6 +12039,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -12030,6 +12519,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -12574,6 +13074,738 @@ export interface operations {
       };
     };
   };
+  listOrganizationSupportAccess: {
+    parameters: {
+      query?: {
+        state?: "requested" | "active" | "declined" | "withdrawn" | "ended";
+        limit?: number;
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OrganizationSupportAccessPage"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.forbidden, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  grantSupportAccess: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        org_id: string;
+        grant_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Idempotent-Replayed"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OrganizationSupportAccess"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.in_progress, resource.conflict */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.key_reused, request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.required */
+      428: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  declineSupportAccess: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        org_id: string;
+        grant_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Idempotent-Replayed"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OrganizationSupportAccess"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.in_progress, resource.conflict */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.key_reused, request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.required */
+      428: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  revokeSupportAccess: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        org_id: string;
+        grant_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Idempotent-Replayed"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OrganizationSupportAccess"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.in_progress, resource.conflict */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.key_reused, request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.required */
+      428: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listNotices: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Notices"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.forbidden */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listCases: {
     parameters: {
       query?: {
@@ -12861,6 +14093,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -13188,6 +14431,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -13367,6 +14621,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -13537,6 +14802,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -13727,6 +15003,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -14151,6 +15438,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -14279,6 +15577,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -15385,7 +16694,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description evidence.store_unavailable */
+      /** @description evidence.store_unavailable, service.unavailable */
       503: {
         headers: {
           "X-Request-Id"?: string;
@@ -15835,6 +17144,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -16127,6 +17447,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -16306,6 +17637,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -16461,6 +17803,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -16778,6 +18131,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -16957,6 +18321,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Typed failure */
       default: {
         headers: {
@@ -17112,6 +18487,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;
@@ -17291,6 +18677,17 @@ export interface operations {
       };
       /** @description dependency.unavailable */
       502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;

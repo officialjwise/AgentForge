@@ -1,13 +1,13 @@
 // The local environment in one place: set it up, check it, run it, test it, stop it. Only the
 // disposable test stack is ever deleted. See docs/setup/local-development.md.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { relative, resolve } from "node:path";
 import { variables } from "../../services/api-gateway/src/config/variables.ts";
 import { providerState } from "../identity/provision.mjs";
 import { secrets } from "../identity/store.mjs";
-import { complete, disposable, read, root } from "./local.mjs";
+import { complete, disposable, paired, personal, read, root } from "./local.mjs";
 import { groups } from "./register.mjs";
 import { tables, templates } from "./render.mjs";
 import { findings } from "./scan.mjs";
@@ -36,6 +36,11 @@ const compose = (file, ...args) =>
     ...["compose", "--env-file", file, "-f", "infrastructure/docker/compose.dev.yaml"],
     ...args,
   ]);
+// A volume from before a role existed gets it now.
+const roles = [
+  ...["exec", "-T", "postgres", "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres"],
+  ...["-d", "agentforge", "-f", "/docker-entrypoint-initdb.d/roles.sql"],
+];
 // The values of a file, for a child process. What the shell sets wins, as with node --env-file.
 const values = (file) => ({ ...read(root + file), ...process.env });
 function prepare(env) {
@@ -57,7 +62,7 @@ function tools() {
 function setup() {
   tools();
   run("Installing the packages", "pnpm", ["install", "--frozen-lockfile"]);
-  const { created, missing } = complete();
+  const { created, missing } = complete(undefined, undefined, personal());
   if (created) say("Created .env with new passwords and keys");
   else say(missing.length ? "Added to .env: " + missing.join(", ") : ".env is complete");
   build();
@@ -82,8 +87,9 @@ function processes(env, title) {
   say(title);
   for (const [service, name] of [
     ["api", "Customer API"],
+    ["admin", "Administration"],
     ["relay", "Relay"],
-    ["migrate", "Migrations"],
+    ["migrate", "Commands"],
   ]) {
     const found = problems(env, service);
     sound &&= !found.length;
@@ -114,7 +120,7 @@ function workstation(env, file) {
   if (!ignored) line("", "GIT DOES NOT IGNORE IT");
   // Both ends of the same keys: Keycloak was given the public half of what the store holds.
   const store = secrets();
-  const other = Object.keys(env).filter((n) => /^OIDC_\w+_KEY$/.test(n) && env[n] !== store[n]);
+  const other = Object.keys(env).filter((n) => paired.test(n) && env[n] !== store[n]);
   if (other.length) line("Keycloak", "has other keys than .env: " + other.join(", "));
   let sound = !open && ignored && !other.length;
   say("Optional parts");
@@ -133,6 +139,11 @@ function workstation(env, file) {
     }
   }
   line("Email", "stays in the local inbox. Real delivery needs a mail server");
+  const without = Object.keys(variables).filter(
+    (name) => variables[name].source === "decision" && !env[name],
+  );
+  line("Owner decisions", without.length ? "without " + without.join(", ") : "all there");
+  if (without.length) line("", "The administration refuses what depends on one of them");
   return sound;
 }
 
@@ -163,15 +174,16 @@ function write([flag]) {
 function start() {
   if (!existsSync(root + ".env")) throw new Stop("There is no .env. Run: pnpm setup:dev");
   compose(".env", "up", "-d", "--wait");
+  compose(".env", ...roles);
   identity("start");
 }
 function dev() {
   build();
   const env = values(".env");
-  const children = ["dist/main.js", "dist/outbox/relay.main.js"].map((script) =>
-    spawn(process.execPath, [script], { cwd: gateway, stdio: "inherit", env }),
+  const children = ["dist/main.js", "dist/admin/main.js", "dist/outbox/relay.main.js"].map(
+    (script) => spawn(process.execPath, [script], { cwd: gateway, stdio: "inherit", env }),
   );
-  // Whichever ends first takes the other with it.
+  // Whichever ends first takes the others with it.
   const stop = () => children.forEach((c) => c.exitCode === null && c.kill("SIGTERM"));
   for (const child of children)
     child.once("exit", (code) => {
@@ -179,11 +191,27 @@ function dev() {
       stop();
     });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, stop);
-  say(`Customer API and relay on http://localhost:${env.API_PORT ?? 3001}. Ctrl+C stops both`);
+  say(
+    `Customer API on http://localhost:${env.API_PORT ?? 3001}, administration API on ` +
+      `http://localhost:${env.ADMIN_PORT ?? 3002}, and the relay. Ctrl+C stops all three`,
+  );
+}
+
+// The two ceremonies of the administration. They ask questions, so they get the terminal, and their exit
+// code counts. Making a key and signing with it need no settings, because both happen elsewhere.
+function ceremony(name, args) {
+  build();
+  const script = ["dist/admin/ceremony.main.js", name, ...args];
+  const { status } = spawnSync(process.execPath, script, {
+    cwd: gateway,
+    stdio: "inherit",
+    env: values(".env"),
+  });
+  process.exitCode = status ?? 1;
 }
 
 // Every suite of the backend, on a database and a broker of their own that are gone afterwards.
-// journeys, live and seed also use the local identity stack, which stays as it is.
+// journeys, live and seed also use the local identity stack. live stops Keycloak once and starts it again.
 const testFile = ".env.test";
 const suite = (...args) => [process.execPath, args, gateway];
 const suites = {
@@ -197,6 +225,10 @@ const suites = {
   ],
   unit: ["pnpm", ["-s", "--filter", "@agentforge/api-gateway", "test"]],
   integration: suite("--test", "--test-concurrency=2", "coverage/test/integration/*.test.js"),
+  // One file at a time: what the platform's staff change counts for every customer at once.
+  administration: suite("--test", "--test-concurrency=1", "coverage/test/administration/*.test.js"),
+  // After administration: compares what that suite saw in the audit trail with the contract.
+  audited: suite("scripts/audited.mjs"),
   isolation: suite("scripts/isolation.mjs"),
   crash: suite("coverage/test/integration/crash.js"),
   outages: suite("coverage/test/integration/failure.js"),
@@ -208,8 +240,9 @@ const suites = {
   restore: suite("coverage/test/integration/restore.js"),
 };
 function test(args) {
-  const keep = args.includes("--keep");
-  const chosen = args.filter((name) => name !== "--keep");
+  const flags = args.filter((name) => name.startsWith("--"));
+  const keep = flags.includes("--keep");
+  const chosen = args.filter((name) => !name.startsWith("--"));
   const unknown = chosen.filter((name) => !Object.hasOwn(suites, name));
   if (unknown.length)
     throw new Stop(`No such suite: ${unknown}. There are ${Object.keys(suites).join(", ")}`);
@@ -228,6 +261,8 @@ function test(args) {
       { env },
     );
   build();
+  // A test that was moved or removed must not run any more.
+  rmSync(gateway + "/coverage", { recursive: true, force: true });
   run("Compiling the tests", "pnpm", ["-s", "--filter", "@agentforge/api-gateway", "exec", "tsc"]);
   const remove = () => stack("down", "--volumes", "--remove-orphans");
   remove();
@@ -238,10 +273,14 @@ function test(args) {
     const testing = { ...env, NODE_ENV: "test", TEST_AUTH: "1", AF_STAGE: "development" };
     // Each suite runs even if one before it failed, so one run shows everything that is broken.
     for (const name of chosen.length ? chosen : Object.keys(suites)) {
-      const [command, args, cwd = root] = suites[name];
+      const [command, given, cwd = root] = suites[name];
       say("== " + name);
       const from = Date.now();
-      const { status } = spawnSync(command, args, { cwd, stdio: "inherit", env: testing });
+      const { status } = spawnSync(command, given, {
+        cwd,
+        stdio: "inherit",
+        env: testing,
+      });
       results.push([name, status === 0, Math.round((Date.now() - from) / 1000)]);
     }
   } finally {
@@ -284,6 +323,8 @@ const commands = {
     );
   },
   dev,
+  bootstrap: (args) => ceremony("bootstrap", args),
+  recovery: (args) => ceremony("recovery", args),
   test,
 };
 const [name, ...args] = process.argv.slice(2);

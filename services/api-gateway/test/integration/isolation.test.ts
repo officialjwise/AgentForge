@@ -56,15 +56,23 @@ test("tenant isolation", async (t) => {
   const idp = await issuer(parties);
   const f = await setup({ issuer: idp, named: true, store: syntheticStore() });
   t.after(() => f.close());
-  const theirs = await world(f),
-    mine = await world(f);
-  const before = await rows(f, theirs);
-  const robot = service({ client: "svc-" + mine.uuid });
+  const pair = async (converted: boolean) => ({
+    theirs: await world(f, { converted }),
+    mine: await world(f, { converted }),
+  });
+  const usual = await pair(false),
+    former = await pair(true);
+  // The two organizations between which an operation has something to find.
+  const sides = (op: Operation) => (op.historical ? former : usual);
+  const state = async () => [await rows(f, usual.theirs), await rows(f, former.theirs)];
+  const before = await state();
+  const robot = service({ client: "svc-" + usual.mine.uuid });
   f.known.set("robot", robot);
-  const me = mine.owner.as;
 
   await t.test("someone else's organization looks like none, for every operation", async () => {
     for (const op of inside) {
+      const { theirs, mine } = sides(op),
+        me = mine.owner.as;
       for (const [ids, body] of [
         [theirs.at(op), bodyOf(op)],
         // Also while naming people and things of one's own.
@@ -82,6 +90,8 @@ test("tenant isolation", async (t) => {
     for (const op of inside)
       for (const [name, schema] of Object.entries(op.params ?? {})) {
         if (name === "org_id" || !isId(schema)) continue;
+        const { theirs, mine } = sides(op),
+          me = mine.owner.as;
         const body = bodyOf(op),
           ids = mine.at(op);
         const real = await send(op, me, { ...ids, [name]: theirs.at(op)[name]! }, body);
@@ -91,7 +101,8 @@ test("tenant isolation", async (t) => {
   });
   await t.test("lists and records of one's own organization show nothing of theirs", async () => {
     for (const op of inside.filter((o) => o.method === "GET")) {
-      const a = await send(op, me, mine.at(op));
+      const { theirs, mine } = sides(op);
+      const a = await send(op, mine.owner.as, mine.at(op));
       assert.equal(a.status, 200, op.id + " " + JSON.stringify(a.json));
       silent(op, a, theirs);
       count(op);
@@ -100,6 +111,7 @@ test("tenant isolation", async (t) => {
   await t.test("a service of one organization is nobody in another", async () => {
     const ask = (method: string, url: string, a?: object) => f.ask("robot", method, url, a);
     for (const op of inside) {
+      const { theirs } = sides(op);
       const real = await send(op, ask, theirs.at(op));
       count(op);
       if (op.access === "user") assert.deepEqual([real.status, real.code], [403, "auth.forbidden"]);
@@ -110,7 +122,7 @@ test("tenant isolation", async (t) => {
     const nobody = (method: string, url: string, a?: object) => f.ask(undefined, method, url, a);
     for (const op of all) {
       if (op.access === "public") continue;
-      const a = await send(op, nobody, theirs.at(op));
+      const a = await send(op, nobody, sides(op).theirs.at(op));
       assert.deepEqual([a.status, a.code], [401, "auth.unauthenticated"], op.id);
       count(op);
     }
@@ -120,13 +132,13 @@ test("tenant isolation", async (t) => {
     for (const op of outside) {
       const check = elsewhere[op.id];
       assert.ok(check, `${op.id} needs a case in elsewhere, in isolation.test.ts`);
-      await check({ op, f, theirs, stranger });
+      await check({ op, f, theirs: usual.theirs, stranger });
       count(op);
     }
     assert.deepEqual(Object.keys(elsewhere).sort(), outside.map((op) => op.id).sort());
   });
   await t.test("none of this changed a single row of theirs", async () => {
-    assert.deepEqual(await rows(f, theirs), before);
+    assert.deepEqual(await state(), before);
   });
   await t.test("a suspended organization answers nobody, not even its owner", async () => {
     const closed = await world(f, { status: "suspended" });
@@ -192,6 +204,8 @@ const elsewhere: Readonly<Record<string, (c: Case) => Promise<void>>> = {
   listSignInMethods: nothing,
   getSession: own,
   getMe: own,
+  // The same for everybody.
+  listNotices: own,
   signOut: own,
   listMySessions: empty,
   // A notice without the provider's signature ends nobody's session.

@@ -2,15 +2,34 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0 |
-| Status | Planning record, approved by the owner on 2026-12-08 as a planning record only (DEC-PAM-02 to DEC-PAM-08, DEC-PAM-18, DEC-PAM-37, DEC-PAM-39); nothing described here is implemented. ADR-0016 and ADR-0017 are Accepted; ADR-0018 is Proposed. Durations are owner-approved, configurable values to be finalized before production activation, and every item in section 12 is an open owner decision |
-| Date | 2026-12-08 |
+| Version | 1.1 |
+| Status | Design approved by the owner on 2026-12-08 (DEC-PAM-02 to DEC-PAM-08, DEC-PAM-18, DEC-PAM-37, DEC-PAM-39). Phase 3C builds it as an API, tested on development machines: [what is built](#what-is-built). There is no console yet (Phase 11C), no deployment and no formal acceptance. ADR-0016 and ADR-0017 are Accepted; ADR-0018 and ADR-0047 are Proposed. The final durations for production and every item in section 12 are open owner decisions |
+| Date | 2026-12-08, last changed 2026-12-23 |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Requirements | [SRS-AF-001](../srs/SRS-AF-001.md) section 10.35 (FR-ADM-001 to FR-ADM-030), NFR-ADM-001 to NFR-ADM-006, FR-IDN-009, FR-COM-013, CON-019, ASM-015 |
-| Decisions | [ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md), [ADR-0017](../adr/ADR-0017-platform-identity-roles-and-privileged-access.md), [ADR-0018](../adr/ADR-0018-platform-configuration-and-versioned-activation.md) |
+| Decisions | [ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md), [ADR-0017](../adr/ADR-0017-platform-identity-roles-and-privileged-access.md), [ADR-0018](../adr/ADR-0018-platform-configuration-and-versioned-activation.md), [ADR-0047](../adr/ADR-0047-administration-entry-point.md) |
 | Related | [threat model](threat-model.md) (TH-14 to TH-19, R-14, R-18), [trust domains](../architecture/trust-domains.md), [module map](../architecture/module-map.md), prompts [3C](../../prompts/03c-platform-administration-foundation.md) and [11C](../../prompts/11c-platform-administration-console.md) |
 
-This document is the design record behind the platform administration requirements. It defines who J-Wise staff are to the platform, what each role may do, which actions need whose approval, and how staff reach customer data, which by default they cannot. The permission matrix in section 6 becomes a versioned data file in Phase 3C; until then this table is the reviewed source. Custody arrangements for recovery material are deliberately not recorded here: they are approved separately before production implementation (OD-18).
+This document is the design record behind the platform administration requirements. It defines who J-Wise staff are to the platform, what each role may do, which actions need whose approval, and how staff reach customer data, which by default they cannot. The permission matrix in section 6 is the approved source. The API decides with the same matrix as a [versioned file](../../packages/contracts/authz/platform-matrix.v1.json), and a test compares the two cell by cell. Custody arrangements for recovery material are deliberately not recorded here: they are approved separately before production implementation (OD-18).
+
+## What is built
+
+State on 2026-12-23, after Phase 3C. "Tested" means with synthetic people on development machines and in CI. The tests and their results are in the [Phase 3C evidence](../evidence/phase-3c/README.md), and how the parts work together is in [ADR-0047](../adr/ADR-0047-administration-entry-point.md).
+
+| Section | State | Open |
+|---|---|---|
+| Section 1, principals | Built and tested, also against the real Keycloak with a software passkey | |
+| Section 2, what staff can see | Built and tested: process, token, policy, module boundary, database role, audit | The network layer. Both APIs listen on the local computer only, and private access is not chosen (OD-20) |
+| Section 3, roles | Built and tested | |
+| Section 4, action classes | Built and tested, with the mode for a person who is still alone | The final duration for production (OD-17) |
+| Section 5, separation of duties | Built and tested for everything that exists | Releases (Phase 14D) and deployment identities (Phase 9) |
+| Section 6, matrix | Rows 1 to 9, 27 to 30, 35, 36 and 43 to 52 have operations | The other rows belong to modules of later phases. They have no operation, so nobody can do them |
+| Section 7, first owner | Built and tested | Who runs it in production (OD-18) |
+| Section 8, recovery | Built and tested with keys made for the test, all three outcomes | Custody, contacts and the final waiting period for production (OD-18) |
+| Section 9, support access | Built and tested for an organization, its teams and its projects | Runs, workspaces and attachments do not exist yet |
+| Section 10, break-glass | Built and tested on the same path | The final duration for production, the legal procedure and the wording for customers (OD-19) |
+| Section 11, audit | Built and tested: chain, offline check, anchors in a file, copies for customers, comparison | An independent target for the anchors (OD-07). What is meant as evidence waits in a table until an evidence vault is connected |
+
 
 ## 1. Three kinds of principal
 
@@ -69,6 +88,20 @@ Enforcement is layered so that one missed check cannot expose every tenant (FR-A
 
 A founder may hold several explicitly granted roles where the separation-of-duty rules allow it (DEC-PAM-04). Nothing is granted implicitly through ownership. Break-glass and on-call are time-bound grants of a capability, not roles.
 
+The names of the roles in the API, in the database and in the audit trail are the ones in the [matrix file](../../packages/contracts/authz/platform-matrix.v1.json). The console of Phase 3E was drawn with six shorter names. The file maps them, and the console translates when it connects:
+
+| Role in the API | Name in the console's drafts |
+|---|---|
+| `platform_owner` | the same |
+| `super_administrator` | `super_admin` |
+| `infrastructure_administrator` | `infra_admin` |
+| `security_administrator` | `security_admin` |
+| `finance_administrator` | `finance_admin` |
+| `ai_operations_administrator` | `ai_ops_admin` |
+| `release_manager` | the same |
+| `customer_support_agent` | `support_agent` |
+| `platform_auditor` | the same |
+
 ## 4. Action classes
 
 Every mutating administration action carries exactly one label (FR-ADM-007).
@@ -99,7 +132,7 @@ Rules for single-operator mode (DEC-PAM-05):
 | Finance Administrator and Super Administrator are not held together | Grant-time constraint; may be declared in the bootstrap role set while a single operator exists, recorded as an exception and listed for review |
 | A stable release promotion is approved by someone other than the Release Manager who proposed it | Approval record |
 | No platform role carries an evidence-writer, evidence-reader or deployment identity | Separate accounts and identities ([trust domains](../architecture/trust-domains.md)) |
-| At least one active Platform Owner grant exists | Database constraint checked under a lock |
+| At least one Platform Owner stays who is active and has signed in before. An invitation that nobody has used yet does not count | Database constraint checked under a lock |
 | A time-bound grant lapses without anyone acting | Expiry evaluated at decision time (FR-ADM-006) |
 
 ## 6. Permission matrix
@@ -169,6 +202,30 @@ Notes:
 
 "P, A" in one cell means the role may propose and, for another person's proposal, approve. The proposer never approves their own proposal.
 
+### Actions without a row of their own
+
+The API needs a rule for some actions that no row names. Each one was derived from a row or a section, and the owner has not confirmed them yet. The file states the reason for each.
+
+| Action | Class | Who | Derived from |
+|---|---|---|---|
+| Let a customer's account back in | B | As row 4 | Row 4, the return of what was disabled |
+| Suspend a member of staff, end their sessions, take away a role | A | Super, Security; the Auditor reads | Row 5 |
+| Let a member of staff back in | B, or C with an elevated role | As row 7 or 8 | Rows 7 and 8 |
+| Reset the authenticators of a member of staff | C | As row 6 | Row 6 |
+| Look after one's own passkeys | routine | Everybody | FR-ADM-030 |
+| End support access | A | Super, Security, and Support its own; the Auditor reads | Row 5 |
+| Open a ticket for support access | consent | Support and Security, each for their own access | Rows 27 and 28 |
+| Cancel a recovery | A | Owner; the Auditor reads | Section 8, step 3 |
+| Write down the result of a review | routine | Owner, Security, and never about one's own action | FR-ADM-026 |
+| Decide about a request | that of the requested action | Whoever that row lets approve. The person who asked can withdraw it | Rows with P or A |
+| Read staff, reviews and recoveries | read | Owner, Super, Security, Auditor | Rows 5 to 8 |
+| Read requests | read | The same four. Everybody else sees their own | Rows with P or A |
+| Read support access | read | Owner, Security, Auditor, and Support its own | Rows 27 and 28 |
+| Read data requests | read | Owner, Security, Support, Auditor | Row 48 |
+| Read the settings | read | Everybody but Finance | Rows 35, 36 and 43 to 46 |
+| Read which parts of the platform exist | read | Everybody | Row 1 |
+| Check the audit trail | read | Owner, Security, Auditor | Row 49 |
+
 ## 7. Bootstrap of the first owner
 
 Requirements: FR-ADM-010. No hard-coded privileged credential and no master account exist.
@@ -182,7 +239,7 @@ Requirements: FR-ADM-010. No hard-coded privileged credential and no master acco
 
 ## 8. Governed recovery
 
-Requirements: FR-ADM-011. The same procedure restores owner access and, where needed, restores single-operator mode after approvers have been lost.
+Requirements: FR-ADM-011. The same procedure restores owner access and, where needed, restores single-operator mode after approvers have been lost. Since the amendment of 2026-12-23 it can also restore the Super Administrator role for one person (step 7).
 
 1. It cannot be started from the console or the API.
 2. It needs a request authenticated by a trust anchor held outside the application and outside the cloud account it recovers.
@@ -190,8 +247,9 @@ Requirements: FR-ADM-011. The same procedure restores owner access and, where ne
 4. Its outcome is one grant bound to one authenticated identity. It creates no unrestricted or reusable master credential.
 5. It never leaves the platform without an owner and never removes the last one.
 6. It is recorded like the bootstrap, as a `recovery` exception.
+7. **Second stage, for the operational role.** An owner alone cannot bring the platform back to work: only a Super Administrator proposes appointments (row 7 of the matrix). Where an active owner exists and no eligible member of staff can propose an appointment, a second recovery restores the Super Administrator role for one person. It is a separate procedure with a signed request, a waiting period, a notification and a chance to cancel of its own, and its request counts only when it was signed after the last owner recovery was completed. The conditions are checked at the request and again at the end of the wait. No other role can be asked for, the rules about role pairs stay in force, and the role ends after the longest time allowed for elevated roles. The person may be the only owner; that creates no dual control. Nobody approves their own request in any role, class C stays refused without a second person, single-operator mode is not restored with it, and it gives no access to tenant content.
 
-Open, and approved separately before production implementation (OD-18): who holds the trust anchor and where, redundant owner authenticators and offline arrangements, and the final waiting period.
+Open, and approved separately before production implementation (OD-18): who holds the trust anchor and where, redundant owner authenticators and offline arrangements, and the final waiting period for production. The development value was decided on 2026-12-23.
 
 ## 9. Delegated support access
 
@@ -237,9 +295,9 @@ Requirements: FR-ADM-009, NFR-ADM-003.
 
 | ID | Decision |
 |---|---|
-| OD-17 | Final cooling-off period, the list of class B actions, the staff authenticator policy, any hardware key purchase |
-| OD-18 | Recovery trust-anchor custody, redundant authenticators, offline arrangements, final waiting period |
-| OD-19 | Final break-glass duration, the legal-delay procedure, legal review of customer notification |
+| OD-17 | Final cooling-off period for production (development value decided 2026-12-23), the list of class B actions, the staff authenticator policy, any hardware key purchase |
+| OD-18 | Recovery trust-anchor custody, redundant authenticators, offline arrangements, final waiting period for production (development value decided 2026-12-23) |
+| OD-19 | Final break-glass duration for production (development value decided 2026-12-23), the legal-delay procedure, legal review of customer notification |
 | OD-20 | The administration access mechanism and hosting of the staff identity realm |
 | OD-21 | Financial approval thresholds, the aggregate window and which adjustments are high-risk |
 | OD-33 | Scope of the governed configuration-proposal workflow (FR-ADM-027) |

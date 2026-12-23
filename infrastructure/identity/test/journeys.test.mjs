@@ -3,13 +3,27 @@
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { variables } from "../cli.mjs";
-import { claims, finish, issuer, Page, pkce, plain, post, random, start } from "../pages.mjs";
+import {
+  arrive,
+  claims,
+  exchange,
+  finish,
+  issuer,
+  Page,
+  pkce,
+  plain,
+  post,
+  random,
+  start,
+} from "../pages.mjs";
 import {
   account,
+  address,
   code,
   customer,
   forgotPassword,
   linkSentTo,
+  registered,
   remove,
   run,
   signIn,
@@ -152,6 +166,33 @@ describe("sign-in journeys", { concurrency: true }, () => {
     assert.match(page.text, /We need your name before you continue\./);
     assert.doesNotMatch(page.html, /class="af-alert/);
   });
+  it("says how long to wait for another confirmation email", async () => {
+    const email = address("waiting");
+    const page = await start(customer, { prompt: "create" });
+    await page.submit("kc-register-form", { firstName: "Ama", lastName: "Mensah", email });
+    await registered(email);
+    assert.equal(page.title, "Check your inbox");
+    await page.follow(/login-actions\/required-action/);
+    const box = /<div class="af-alert[^>]*>/.exec(page.html)?.[0] ?? "";
+    const seconds = Number(/data-af-cooldown="(\d+)"/.exec(box)?.[1]);
+    assert.ok(seconds > 0 && seconds <= 30, box);
+    assert.match(box, /is-info" role="status"/);
+    assert.match(
+      page.text,
+      new RegExp(`Wait ${seconds} seconds? before you ask for another link\\.`),
+    );
+    // The page works without its script: Keycloak decides whether another email is sent.
+    assert.match(page.tag("kc-resend"), / href="[^"]+"/);
+    assert.match(page.html, /<script src="[^"]+\/js\/cooldown\.js\?v=/);
+  });
+  it("explains a sign-in that is no longer open in this browser", async () => {
+    const page = await signIn(await account("elsewhere", { steps: ["UPDATE_PROFILE"] }));
+    page.cookies.clear();
+    await page.open(page.url);
+    assert.equal(page.status, 400);
+    assert.match(page.text, /no longer open in this browser.+you can sign in now/);
+    assert.match(page.tag("backToApplication"), / href="[^"]+"/);
+  });
   it("connects a device only after the person allows what is listed", async () => {
     const { verifier, query } = pkce();
     const at = `${issuer(customer.realm)}/protocol/openid-connect`;
@@ -200,6 +241,26 @@ describe("sign-in journeys", { concurrency: true }, () => {
     await lower.submit("kc-form-login", await credentials("low"));
     assert.equal(lower.id, "login-config-totp", "asking for less does not give less");
   });
+  for (const [realm, client] of Object.entries({ customer, staff }))
+    it(`accepts a refresh token of the ${realm} realm once, and nothing after it comes back`, async () => {
+      const who = await account("renew", { client, app: true });
+      const page = await signIn(who, client);
+      await page.submit("kc-otp-login-form", { otp: code() });
+      const first = await arrive(client, page);
+      const renew = ({ refresh_token }) =>
+        exchange(client, { grant_type: "refresh_token", refresh_token });
+      const second = await renew(first);
+      assert.notEqual(second.refresh_token, first.refresh_token);
+      const facts = ({ access_token }) => {
+        const { sub, sid, acr, amr, auth_time } = claims(access_token);
+        return { sub, sid, acr, amr: [...amr].sort(), auth_time };
+      };
+      assert.deepEqual(facts(second), facts(first), "how somebody signed in stays the same");
+      const third = await renew(second);
+      // Two people hold it now, and nobody can tell which of them is the right one.
+      await assert.rejects(renew(second), /400 invalid_grant/);
+      await assert.rejects(renew(third), /400 invalid_grant/);
+    });
   it("ends on a signed-out page with a way back in both realms", async () => {
     for (const { realm } of [customer, staff]) {
       const page = await new Page().open(`${issuer(realm)}/protocol/openid-connect/logout`);

@@ -6,6 +6,7 @@ import { cookie, expired } from "../common/cookies";
 import { token, type Vault } from "../common/crypto";
 import type { Context } from "../common/correlation/context";
 import { invalidField, Problem, trace } from "../common/errors/problem";
+import type { KeySet } from "./keys";
 import { Cancelled, Expired, Refused, type Provider } from "./provider";
 import type { Realm } from "./realm";
 import { Again, type Sessions } from "./sessions";
@@ -40,12 +41,13 @@ export interface Step {
 const lifetime = 3600;
 const attempts = 4;
 // A path on the application's own origin. Everything a browser could read as another address is
-// refused, and so is the API itself.
+// refused, and so are the APIs themselves.
+const programs = /^\/(\/|(api|admin\/v1|support\/v1)(\/|$))/i;
 export function localPath(value: string | undefined, origin: string) {
   if (value === undefined) return "/";
   if (value.length <= 1024 && /^\/(?![/\\])[^\\\u0000-\u0020\u007f]*$/.test(value)) {
     const url = new URL(value, origin);
-    if (url.origin === origin && !/^\/(\/|api(\/|$))/i.test(url.pathname))
+    if (url.origin === origin && !programs.test(url.pathname))
       return url.pathname + url.search + url.hash;
   }
   throw invalidField("/return");
@@ -54,6 +56,7 @@ export class Login {
   constructor(
     private readonly realm: Realm,
     private readonly provider: Provider,
+    private readonly keys: Pick<KeySet, "reachable">,
     private readonly sessions: Sessions,
     private readonly vault: Vault,
     private readonly log: Logger,
@@ -69,6 +72,8 @@ export class Login {
     };
     let url: URL;
     try {
+      // The provider's addresses are remembered, so having one does not mean that anybody answers there.
+      if (!(await this.keys.reachable())) throw new Problem("dependency.unavailable");
       url = await this.provider.authorize(pending, attempt.parameters);
     } catch (e) {
       return this.fail(e instanceof Problem ? "unavailable" : "failed", attempt.to);
@@ -93,16 +98,24 @@ export class Login {
     const used = sealed === undefined ? [] : [expired(name)];
     const pending =
       sealed && this.vault.open<Pending>("login", state, Buffer.from(sealed, "base64url"));
-    if (!pending || this.now() / 1000 - pending.at > lifetime)
-      return this.fail("expired", "/", used);
+    const over = !pending || this.now() / 1000 - pending.at > lifetime;
     try {
+      // A tab that waited for a confirmed email address comes back after another tab has finished the
+      // same attempt. Whoever is signed in by now goes on to the application. Nothing else changes.
+      if (over)
+        return (await this.sessions.live(browser.jar.get(this.realm.cookies.session)))
+          ? { location: new URL("/", this.realm.webOrigin).href, cookies: used }
+          : this.fail("expired", "/", used);
       const grant = await this.provider.exchange(query, pending);
-      const { value } = await this.sessions.begin(grant, pending.nonce, browser, pending.second);
+      const status = asked.get("kc_action_status");
+      const { value } = await this.sessions.begin(grant, pending.nonce, browser, {
+        second: !!pending.second,
+        did: status === "success" ? pending.action : undefined,
+      });
       const { session } = this.realm.cookies;
       await this.sessions.replace(browser.jar.get(session));
       const to = new URL(pending.to, this.realm.webOrigin);
       if (pending.action) {
-        const status = asked.get("kc_action_status");
         to.searchParams.set("action", pending.action);
         to.searchParams.set(
           "action_status",
@@ -111,7 +124,7 @@ export class Login {
       }
       return { location: to.href, cookies: [cookie(session, value), ...used] };
     } catch (e) {
-      if (e instanceof Again && !pending.again) {
+      if (e instanceof Again && pending && !pending.again) {
         const { to, parameters, second, action } = pending;
         const step = await this.begin(
           {
@@ -125,7 +138,7 @@ export class Login {
         );
         return { ...step, cookies: [...step.cookies, ...used] };
       }
-      return this.fail(this.reason(e, browser.ctx), pending.to, used);
+      return this.fail(this.reason(e, browser.ctx), over ? "/" : pending.to, used);
     }
   }
   fail(error: Failure, to: string, cookies: readonly string[] = []): Step {

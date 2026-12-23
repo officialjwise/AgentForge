@@ -27,10 +27,13 @@ interface File {
 }
 const both: readonly Audience[] = ["customer", "staff"];
 const customer: readonly Audience[] = ["customer"];
+const staff: readonly Audience[] = ["staff"];
 // A value written as =expression is FreeMarker; anything else is a fixed value.
 const link = { link: "=link", link_expiry: "=linkExpirationFormatter(linkExpiration)" };
 // Times are in UTC and say so: the identity provider does not know the reader's time zone.
 const event = { time: "=time", ip_address: '=(event.ipAddress)!"-"' };
+const required =
+  '<#assign steps><#list requiredActions![] as step>${msg("requiredAction." + step)}<#sep>, </#sep></#list></#assign>';
 const moment = '<#assign time = event.date?string("d MMMM yyyy, HH:mm") + " UTC">';
 const credential = moment + '\n<#assign kind = (event.getDetail("credential_type"))!"">';
 const provider =
@@ -59,10 +62,16 @@ const files: readonly File[] = [
   {
     name: "executeActions",
     subject: "executeActionsSubject",
-    audiences: both,
-    setup:
-      '<#assign steps><#list requiredActions![] as step>${msg("requiredAction." + step)}<#sep>, </#sep></#list></#assign>',
+    audiences: customer,
+    setup: required,
     sources: [{ key: "account.recovery", values: { ...link, required_steps: "=steps" } }],
+  },
+  {
+    name: "executeActions",
+    subject: "executeActionsSubject",
+    audiences: staff,
+    setup: required,
+    sources: [{ key: "staff.invitation", values: { ...link, required_steps: "=steps" } }],
   },
   {
     name: "identity-provider-link",

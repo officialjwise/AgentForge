@@ -162,6 +162,7 @@ export const disableServiceIdentity = {
   params: service,
   response: serviceIdentity,
   idempotent: true,
+  always: true,
 } as const satisfies Operation;
 export const serviceIdentityOperations = [
   listServiceIdentities,

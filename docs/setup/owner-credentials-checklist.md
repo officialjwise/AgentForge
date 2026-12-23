@@ -8,8 +8,8 @@ Everything around credentials, accounts and settings that needs Daniel, in one p
 
 | Order | What | Why now |
 |---|---|---|
-| 1 | [Create the Google credentials](oauth-google.md#1-create-the-credentials) and switch them on | The code is finished. Only a test with Google itself is missing |
-| 2 | [Create the GitHub credentials](oauth-github.md#1-create-the-credentials) and switch them on | The same for GitHub |
+| 1 | Finish trying [Google](oauth-google.md#3-try-it) and [GitHub](oauth-github.md#3-try-it) sign-in on your machine | The credentials are in place since 2026-12-23. [Some steps are still open](../evidence/phase-3b/README.md#trying-google-and-github-for-real) |
+| 2 | Read [Staging configuration](staging-configuration.md), and decide on the address of the staff console | You chose Resend and a testing domain. The console's address is the one name still missing |
 | 3 | Read the decisions in [section F](#f-configuration-required-before-production-deployment) that are marked "before Phase 3C goes into production" | Phase 3C is built with these left open on purpose |
 
 Everything else can wait for the phase named with it.
@@ -31,10 +31,10 @@ Everything else can wait for the phase named with it.
 
 | What | Where |
 |---|---|
-| Passwords of the four database and three NATS users | `.env` |
-| Keys that protect sessions, page cursors and queued emails | `.env` |
-| Private keys of the customer API at Keycloak | `.env` and `~/.agentforge/identity/identity.env` |
-| Private keys of the staff console and of two test services | `~/.agentforge/identity/identity.env` |
+| Passwords of the five database and three NATS users | `.env` |
+| Keys that protect sessions, page cursors and queued emails, for customers and staff separately | `.env` |
+| Private keys of the customer API, the administration API and the relay at Keycloak | `.env` and `~/.agentforge/identity/identity.env` |
+| Private keys of two test services | `~/.agentforge/identity/identity.env` |
 | Passwords of Keycloak's database and its setup account, and your administrator password | `~/.agentforge/identity/identity.env` |
 | Passwords and authenticator keys of the example accounts | `~/.agentforge/identity/users.json` |
 
@@ -48,7 +48,7 @@ To read a password, use a command instead of opening a file: `pnpm identity:cred
 |---|---|---|---|
 | Google client ID and secret | `~/.agentforge/identity/identity.env` | Trying Google sign-in | [Google sign-in](oauth-google.md) |
 | GitHub client ID and secret | `~/.agentforge/identity/identity.env` | Trying GitHub sign-in | [GitHub sign-in](oauth-github.md) |
-| SMTP user and password | The secret manager of the staging server | Sending real emails | [Email](email-configuration.md#on-a-server) |
+| Two Resend keys for staging, one for the relay and one for Keycloak | The secret manager of the staging server. Until it exists, `~/.agentforge/staging.env` | Sending real emails | [Staging configuration](staging-configuration.md#email-through-resend) |
 
 Staging and production need their own Google, GitHub and SMTP credentials. Never reuse the local ones.
 
@@ -56,16 +56,16 @@ Staging and production need their own Google, GitHub and SMTP credentials. Never
 
 | Account | State | When |
 |---|---|---|
-| Google Cloud project for AgentForge | You have a Google Cloud account. The project does not exist yet | Before trying Google sign-in |
-| GitHub OAuth app | Uses your GitHub account or an organization you administer | Before trying GitHub sign-in |
-| Email provider | To be chosen | Before staging sends emails |
-| Domain at a registrar | To be decided (OD-03) | Before staging has a public address. Google's brand check and email delivery depend on it |
+| Google Cloud project for AgentForge | Done for local development | Staging needs a client of its own |
+| GitHub OAuth app | Done for local development | Staging needs an app of its own, because an app has one callback address |
+| Email provider | Resend for staging. Open for production | Before staging sends emails |
+| Domain at a registrar | A temporary domain for testing. AgentForge's own domain is open (OD-03) | Google's brand check and email delivery in production depend on it |
 
 ## E. Configuration required before real external testing
 
 In this order. Each guide says what has to happen at each step.
 
-1. Run `pnpm env:check`. All three processes have to be ready.
+1. Run `pnpm env:check`. All four processes have to be ready.
 2. Follow [Google sign-in](oauth-google.md), steps 1 to 3.
 3. Follow [GitHub sign-in](oauth-github.md), steps 1 to 3.
 4. Try Google and GitHub accounts with the same address, one after the other. The second one has to ask before it connects.
@@ -88,7 +88,7 @@ Nothing is deployed, and nothing may be deployed without your approval.
 | AWS account, region and budget | OD-09 |
 | Domain and the date from which search engines may list the site | OD-03 |
 | Legal review of the privacy notice and the terms | OD-04 |
-| Email provider and sender domain | [Email](email-configuration.md#on-a-server) |
+| Email provider and sender domain for production | [Email](email-configuration.md#on-a-server) |
 | A separate operating system user for the evidence vault, and how long its signed requests stay valid in production | Phase 2B |
 | Whether Docker Desktop's current terms fit the company, or another container engine is used. Check the terms at that time | |
 
@@ -98,9 +98,9 @@ Before Phase 3C goes into production:
 |---|---|
 | Address of the staff console and how staff reach it: a private network or identity-aware access. A list of allowed IP addresses alone is not enough | OD-20, ADR-0016 |
 | Which phishing-resistant second factors staff use, and whether to buy security keys | OD-17, ADR-0017 |
-| How long a single operator has to wait before approving their own action | OD-17 |
-| Who keeps the recovery key, and how long a recovery waits | OD-18 |
-| The longest emergency access, and when a customer may be told later | OD-19 |
+| How long a single operator has to wait before approving their own action. Decided for development only | OD-17 |
+| Who keeps the recovery key, who hears of every recovery, and how long one waits. Decided for development: the wait | OD-18 |
+| The longest emergency access, and when a customer may be told later. Decided for development: the longest time | OD-19 |
 | From which amount a second person has to approve | OD-21 |
 | Accepting the remaining risks R-14 and R-18, which are presented at the Phase 3 gate | [Threat model](../security/threat-model.md) |
 
@@ -122,7 +122,6 @@ None of these exists in the code yet. Do not create accounts for them now.
 | Key with which the control plane signs requests to the evidence vault, `EVIDENCE_SIGNING_KEY` | When 2B is merged | Generated locally in development. Production key custody is part of OD-07 |
 | Evidence vault: its folders, key store and local certificates | 2B | Generated by its own setup command |
 | Address of the API for the customer web application, `AF_WEB_API_ORIGIN` | 3D, integration | Read by its server only. Not a secret |
-| Settings of the administration API | 3C | Its keys at Keycloak are generated already |
 | GitHub App for repositories | 5B | Separate from GitHub sign-in |
 | Anthropic and Google Gemini API keys | 6A | Kept on the server, never in a client |
 | Signing of builds and the private package registry | 9A | OD-13 |

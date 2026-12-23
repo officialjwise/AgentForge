@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Living index. Update it in the same pull request that adds an ADR or changes an ADR's status. |
-| Last updated | 2026-12-23 (Phase 3B: ADR-0034, Accepted for local development, ADR-0035, ADR-0042 to ADR-0046 and ADR-0048, all Proposed, added; the next free number corrected; earlier the same day, index rows for ADR-0024 to ADR-0026, from Phase 2A, and ADR-0030 and ADR-0039, from Phase 3D, added, all Proposed, beside ADR-0036 from Phase 3E (PR #26); the next free number corrected; earlier the same day, ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
+| Last updated | 2026-12-23 (Phase 3C: ADR-0047, Proposed, added; ADR-0016 to ADR-0018 say what is built; earlier the same day, Phase 3B: ADR-0034, Accepted for local development, ADR-0035, ADR-0042 to ADR-0046 and ADR-0048, all Proposed, added; the next free number corrected; earlier the same day, index rows for ADR-0024 to ADR-0026, from Phase 2A, and ADR-0030 and ADR-0039, from Phase 3D, added, all Proposed, beside ADR-0036 from Phase 3E (PR #26); the next free number corrected; earlier the same day, ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
 | Owner | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions) |
 | Process | [ADR-0001](ADR-0001-record-architecture-decisions.md) |
 
@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0049** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0031, ADR-0032, ADR-0037, ADR-0038 and ADR-0047 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
+**ADR-0049** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0031, ADR-0032, ADR-0037 and ADR-0038 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -43,7 +43,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0014](ADR-0014-sensor-privilege-model-and-process-hooks.md) | ForgeSensor privilege model and process hooks (tp_btf, CAP_BPF and CAP_PERFMON) | Accepted (2026-12-08) | 2026-12-07 | Phase 1B owner gate review |
 | [ADR-0015](ADR-0015-file-and-network-metadata-hooks.md) | ForgeSensor file and network metadata hooks, attribution and redaction (tp_btf syscall and socket-state hooks, socket map, redaction in userspace) | Accepted | 2026-12-08 | Accepted by the owner on 2026-12-08 (DEC-1C-25) for controlled live validation in the lab; license string provisional (OD-06) |
 | [ADR-0016](ADR-0016-administration-surface-and-api-boundary.md) | Administration surface and API boundary | Accepted (2026-12-08, DEC-PAM-38); the access mechanism stays open (OD-20) | 2026-12-08 | Phase 3C, Phase 11C |
-| [ADR-0017](ADR-0017-platform-identity-roles-and-privileged-access.md) | Platform identity, roles and privileged access | Accepted (2026-12-08, DEC-PAM-38); durations, custody and authenticators stay open (OD-17 to OD-19) | 2026-12-08 | Phase 3C |
+| [ADR-0017](ADR-0017-platform-identity-roles-and-privileged-access.md) | Platform identity, roles and privileged access | Accepted (2026-12-08, DEC-PAM-38; amended 2026-12-23); production durations, custody and authenticators stay open (OD-17 to OD-19) | 2026-12-08 | Phase 3C |
 | [ADR-0018](ADR-0018-platform-configuration-and-versioned-activation.md) | Platform configuration and versioned activation | Proposed (direction approved by the owner, DEC-PAM-31; acceptance pending) | 2026-12-08 | Phase 3C, Phase 6A, Phase 7B |
 | [ADR-0019](ADR-0019-managed-execution-isolation-and-tenancy.md) | Managed execution isolation and tenancy | Accepted (2026-12-08, DEC-PAM-38); no environment approved (OD-09, OD-22) | 2026-12-08 | Phase 9C |
 | [ADR-0020](ADR-0020-compute-profiles-admission-and-execution-authority.md) | Compute profiles, admission and execution authority | Proposed (direction approved by the owner, DEC-PAM-14, DEC-PAM-25, DEC-PAM-26; acceptance pending; all values open) | 2026-12-08 | Phase 9C |
@@ -67,6 +67,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0044](ADR-0044-service-identities.md) | Service identities are clients of the identity provider | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; first real programs in Phase 4 |
 | [ADR-0045](ADR-0045-cases-and-access-to-evidence.md) | Cases and access to evidence | Proposed (Phase 3B; no evidence store is connected yet) | 2026-12-22 | Phase 3B gate review; when Phase 2B is connected |
 | [ADR-0046](ADR-0046-transactional-email-and-operational-retention.md) | Transactional email and how long operational records stay | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; retention with OD-08 |
+| [ADR-0047](ADR-0047-administration-entry-point.md) | The administration entry point and its governance | Proposed (Phase 3C; local development only) | 2026-12-23 | Phase 3 gate review; Phase 3E-4 and Phase 11C for the console |
 | [ADR-0048](ADR-0048-personal-workspaces.md) | Personal workspaces | Proposed (Phase 3B; the owner set its limits on 2026-12-22, acceptance pending; no evidence store is connected yet) | 2026-12-23 | Phase 3B gate review; when Phase 2B is connected |
 
 ADR-0003 and ADR-0034 are superseded in part, by ADR-0013 and ADR-0035. No ADR is Deprecated or Rejected.

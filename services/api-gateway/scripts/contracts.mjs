@@ -1,42 +1,85 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { format, resolveConfig } from "prettier";
 import openapiTS, { astToString } from "openapi-typescript";
-import { operations } from "../dist/app.module.js";
+import { operations as administration } from "../dist/admin/app.module.js";
+import { delegatedOperations, operations } from "../dist/app.module.js";
 import { variables } from "../dist/config/variables.js";
 import { createTenantBody, tenant, tenantPage } from "../dist/modules/tenancy/operations.js";
 import { comparePaths, compatible } from "./compatible.mjs";
-import { document, registry } from "./openapi.mjs";
-const base = "../../packages/contracts/";
-const errors = "errors/error-codes.v1.json",
-  snapshot = "openapi/control-plane.v1.json";
-const doc = document(operations, {
-  title: "AgentForge control plane",
-  description:
-    "The customer API. Every failure is a Problem with a stable code; branch on the code and never on the title. Retry only retryable failures, after Retry-After, with the original Idempotency-Key. A resource of another organization answers exactly like one that does not exist. Operations that name an x-agentforge-action are decided by the permission matrix. " +
-    `Requests are counted by the minute: ${variables.CALLER_RATE_PER_MINUTE.default} for one signed-in caller over all operations, and ${variables.VISITOR_RATE_PER_MINUTE.default} from one address for each operation that needs no credentials, health checks excepted. An installation can set other limits.`,
-  // Published in Phase 3A under these names, next to the inline copies of its three operations.
-  components: { CreateTenant: createTenantBody, Tenant: tenant, TenantPage: tenantPage },
-  tags: [...new Set(operations.map((o) => o.tag))].map((name) => ({ name })),
-});
+import { customers, document, registry, staff, support } from "./openapi.mjs";
+const base = "../../packages/contracts/",
+  errors = "errors/error-codes.v1.json",
+  generated = "/src/generated/";
+const failures =
+  "Every failure is a Problem with a stable code; branch on the code and never on the title. Retry only retryable failures, after Retry-After, with the original Idempotency-Key. ";
+const signedIn = `${variables.CALLER_RATE_PER_MINUTE.default} for one signed-in caller over all operations`;
+const unknown = `${variables.VISITOR_RATE_PER_MINUTE.default} from one address for each operation that needs no credentials, health checks excepted. An installation can set other limits.`;
+// Three contracts, because three kinds of callers use them. The customers' client is a package of its
+// own, so nothing of the administration can reach a customer's browser through it.
+const contracts = [
+  {
+    snapshot: "openapi/control-plane.v1.json",
+    client: "../../packages/sdk-typescript" + generated + "control-plane.v1.ts",
+    doc: document(operations, customers, {
+      title: "AgentForge control plane",
+      description:
+        "The customer API. " +
+        failures +
+        "A resource of another organization answers exactly like one that does not exist. Operations that name an x-agentforge-action are decided by the permission matrix. " +
+        `Requests are counted by the minute: ${signedIn}, and ${unknown}`,
+      // Published in Phase 3A under these names, next to the inline copies of its three operations.
+      components: { CreateTenant: createTenantBody, Tenant: tenant, TenantPage: tenantPage },
+    }),
+  },
+  {
+    snapshot: "openapi/administration.v1.json",
+    client: "../../packages/sdk-administration" + generated + "administration.v1.ts",
+    doc: document(administration, staff, {
+      title: "AgentForge platform administration",
+      description:
+        "For the staff of the platform only, served by a process of its own with its own sign-in and its own session. No credential of the customer API opens it. " +
+        failures +
+        "x-agentforge-duty names every action of the platform matrix that an operation can be, with its class. read changes nothing. consent needs the customer's agreement. routine takes effect at once. A takes effect at once and is reviewed by somebody else afterwards. B needs somebody else's approval, or waits before one person alone can carry it out. C always needs somebody else. request has the class of the request that is decided. Whatever changes something needs a recent second factor and an entry in the audit trail; without either it does not happen. Operations without a duty concern only the caller's own account. " +
+        `Requests are counted by the minute: ${signedIn}, and ${unknown}`,
+    }),
+  },
+  {
+    snapshot: "openapi/support.v1.json",
+    client: "../../packages/sdk-administration" + generated + "support.v1.ts",
+    doc: document(delegatedOperations, support, {
+      title: "AgentForge support access",
+      description:
+        "What a member of the platform's staff can read of one customer who agreed to it, or in an emergency that two people decided about. The customer API serves it, never the administration. Nothing here changes anything, every request stands in the customer's audit trail, and there is no address for a case, evidence, a member list, a secret or an audit trail. " +
+        failures +
+        `Requests are counted by the minute: ${variables.CALLER_RATE_PER_MINUTE.default} for one ticket.`,
+    }),
+  },
+];
 const check = process.argv.includes("--check");
 async function emit(path, text) {
   const out = await format(text, { ...(await resolveConfig(path)), filepath: path });
-  if (!check) writeFileSync(path, out);
-  else if (readFileSync(path, "utf8") !== out) throw Error("Contract drift in " + path);
+  if (!check) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, out);
+  } else if (!existsSync(path) || readFileSync(path, "utf8") !== out)
+    throw Error("Contract drift in " + path);
 }
-await emit(base + snapshot, JSON.stringify(doc));
-await emit(
-  "../../packages/sdk-typescript/src/generated/control-plane.v1.ts",
-  "// Generated by pnpm contracts:export.\n" + astToString(await openapiTS(doc)),
-);
+for (const { snapshot, client, doc } of contracts) {
+  await emit(base + snapshot, JSON.stringify(doc));
+  await emit(
+    client,
+    "// Generated by pnpm contracts:export.\n" + astToString(await openapiTS(doc)),
+  );
+}
 if (check) {
   const ref = process.env.CONTRACT_BASE || "origin/main";
   const git = (...args) => execFileSync("git", args, { cwd: "../..", encoding: "utf8" }).trim();
   const existing = git("ls-tree", "-r", "--name-only", ref, "packages/contracts").split("\n");
   // Without a published contract there is nothing to compare, and silence would look like success.
-  for (const file of [snapshot, errors])
+  for (const file of [contracts[0].snapshot, errors])
     if (!existing.includes("packages/contracts/" + file)) throw Error(ref + " has no " + file);
   const previous = (path) => JSON.parse(git("show", ref + ":packages/contracts/" + path));
   for (const file of existing.filter(
@@ -52,8 +95,19 @@ if (check) {
     if (file && git("hash-object", file) !== blob)
       throw Error("Immutable migration changed: " + file);
   }
-  comparePaths(previous(snapshot).paths, doc.paths);
-  compatible(previous(snapshot).components, doc.components, "components");
+  // Whatever was published stays published.
+  for (const file of existing.filter((f) => f.startsWith("packages/contracts/openapi/")))
+    if (!contracts.some((c) => file.endsWith("/" + c.snapshot))) throw Error("Gone: " + file);
+  for (const { snapshot, doc } of contracts) {
+    const count = Object.values(doc.paths).flatMap(Object.keys).length + " operations";
+    if (!existing.includes("packages/contracts/" + snapshot)) {
+      console.log(`${snapshot}: ${count}, not published at ${ref} yet`);
+      continue;
+    }
+    comparePaths(previous(snapshot).paths, doc.paths);
+    compatible(previous(snapshot).components, doc.components, "components");
+    console.log(`${snapshot}: ${count}, compatible with ${ref}`);
+  }
   compatible(previous(errors), registry, "errors");
-  console.log("Snapshot and client match. Compared with " + ref);
+  console.log("Snapshots and clients match.");
 }

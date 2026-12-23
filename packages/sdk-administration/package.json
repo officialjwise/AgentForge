@@ -1,0 +1,17 @@
+{
+  "name": "@agentforge/sdk-administration",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed clients for the staff of the platform: the administration API and support access. Never part of a customer application.",
+  "license": "UNLICENSED",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --strict --skipLibCheck --module Node16 --target ES2022 --noEmit src/index.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

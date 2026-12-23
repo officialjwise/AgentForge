@@ -3,21 +3,31 @@
 import { variables } from "../../services/api-gateway/src/config/variables.ts";
 import { groups } from "./register.mjs";
 
-const readers = { api: "API", relay: "Relay", migrate: "Migrations", compose: "Containers" };
+const readers = {
+  api: "API",
+  admin: "Administration",
+  relay: "Relay",
+  migrate: "Commands",
+  compose: "Containers",
+};
 const kinds = {
-  integer: (v) => `1 to ${v.max}`,
+  integer: (v) =>
+    v.source === "decision" ? "Whole minutes, set by the owner" : `${v.min ?? 1} to ${v.max}`,
   choice: (v) => v.values.join(", "),
   choices: (v) => `One or more of ${v.values.join(", ")}, separated by commas`,
   flag: () => "true or false",
   secret: () => "Secret. 32 to 128 letters, digits, `-` or `_`",
   password: () => "Secret. Printable characters without spaces",
   key: () => "Secret. EC P-256 private key (PKCS#8, base64url)",
+  verifier: () => "Ed25519 public key (SPKI, base64url)",
+  path: () => "Absolute path of a file",
   origin: () => "Scheme, host and port, without a path. `https` on a server",
   issuer: () => "Address of the realm. `https` on a server",
   name: () => "Lowercase letters, digits and `-`",
   names: () => "Such names, separated by commas",
   host: () => "Host name or IP address",
   address: () => "One email address",
+  addresses: () => "Up to 20 email addresses, separated by commas",
 };
 const needed = (v) => {
   if (v.optional) return "No";
@@ -29,6 +39,7 @@ const origin = {
   local: "You, for each server",
   generated: "`pnpm setup:dev`; on a server, your secret manager",
   owner: "Daniel",
+  decision: "Owner decision",
   script: "Scripts",
 };
 const cell = (text) => String(text).replaceAll("|", "\\|");
@@ -131,7 +142,8 @@ const server = (stage) => {
         v.group === group &&
         name !== "NODE_ENV" &&
         v.services.some((s) => s !== "compose") &&
-        (["local", "generated", "owner"].includes(v.source) || decided.includes(name)) &&
+        (["local", "generated", "owner", "decision"].includes(v.source) ||
+          decided.includes(name)) &&
         !(v.optional && v.source === "generated") &&
         name !== "AF_STAGE",
     );
@@ -153,7 +165,13 @@ export const templates = () => ({
     [
       "Settings of a development machine. `pnpm setup:dev` copies this file to .env and fills in the empty values. Never commit .env.",
     ],
-    [...secrets(), ...ports({ PG_PORT: 55432, NATS_PORT: 54222, API_PORT: 3001 })],
+    [
+      ...secrets(),
+      ...ports({ PG_PORT: 55432, NATS_PORT: 54222, API_PORT: 3001, ADMIN_PORT: 3002 }),
+      // The synthetic staff have an authenticator app and no passkey.
+      ...heading("Staff sign-in"),
+      "STAFF_FACTOR=second_factor",
+    ],
   ),
   ".env.development.example": file(
     [

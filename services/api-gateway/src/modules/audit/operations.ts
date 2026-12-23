@@ -25,7 +25,7 @@ export const listAuditEvents = {
   tag,
   summary: "List what happened in an organization",
   description:
-    "The newest first: every consequential action and every refused one. action takes a full name or the part before a dot, so member finds member.removed. from is included, to is not.",
+    "The newest first: every consequential action and every refused one, also what the platform did here: actor.type is platform then, and support.read finds what support has read. action takes a full name or the part before a dot, so member finds member.removed. from is included, to is not.",
   access: "principal",
   action: "audit.read",
   status: 200,
@@ -33,7 +33,7 @@ export const listAuditEvents = {
   query: {
     outcome: oneOf("allowed", "denied"),
     action: { type: "string", pattern: "^[a-z_]+(\\.[a-z_]+)*$", maxLength: 60 },
-    actor_id: { type: "string", pattern: "^(usr|svc)_" + suffix + "$" },
+    actor_id: { type: "string", pattern: "^(usr|svc|stf)_" + suffix + "$" },
     target_id: text(200),
     from: time,
     to: time,
@@ -50,7 +50,8 @@ export const listAuditEvents = {
         outcome: oneOf("allowed", "denied"),
         actor: record({
           // Null on entries from before the kind of caller was recorded.
-          type: nullable(oneOf("user", "service", "system")),
+          // platform: somebody who works for AgentForge.
+          type: nullable(oneOf("user", "service", "system", "platform")),
           id: label,
           // The current name, or null when there is none.
           name: nullable(text(200)),

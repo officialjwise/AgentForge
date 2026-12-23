@@ -17,6 +17,14 @@
   font-weight: 100 800;
   src: url("../fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
 }
+/* Only for the label of Google's button. A browser loads it when that button is on the page. */
+@font-face {
+  font-family: "Google Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("../fonts/google-sans-latin-500.woff2") format("woff2");
+}
 
 *,
 *::before,
@@ -82,6 +90,16 @@ a:hover {
 }
 [hidden] {
   display: none !important;
+}
+/* For screen readers only */
+.af-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .break-anywhere,
 .auth-title,
@@ -766,7 +784,7 @@ ul.af-error {
   border-color: var(--af-color-border-strong);
   color: var(--af-color-text);
 }
-.af-btn.is-secondary:hover:not(:disabled) {
+.af-btn.is-secondary:hover:not(:disabled, .is-disabled) {
   background: var(--af-color-surface-3);
 }
 .af-btn.is-ghost {
@@ -798,6 +816,7 @@ ul.af-error {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* Both providers' buttons have the same size and weight, as Google's guidelines ask. */
 .provider-btn {
   display: flex;
   align-items: center;
@@ -809,12 +828,18 @@ ul.af-error {
   border-radius: var(--af-radius-md);
   background: var(--af-color-surface-1);
   color: var(--af-color-text);
-  font-size: 0.9375rem;
+  font-family: inherit;
+  font-size: 0.875rem;
   font-weight: var(--af-weight-medium);
+  line-height: 1.25rem;
   text-decoration: none;
+  cursor: pointer;
   transition:
     border-color var(--af-duration-fast) ease,
     background-color var(--af-duration-fast) ease;
+}
+.provider-btn.is-block {
+  width: 100%;
 }
 .provider-btn:hover {
   border-color: var(--af-color-accent-line);
@@ -825,8 +850,30 @@ ul.af-error {
 .provider-mark img {
   display: block;
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
+}
+/* Google sets the colours, the font and the spacing of its button, so none of them is a token of ours.
+   themes/NOTICE.md says where its guidelines are. */
+.provider-btn[data-provider="google"] {
+  gap: 10px;
+  padding: 0 12px;
+  border-color: #8e918f;
+  background: #131314;
+  color: #e3e3e3;
+  font-family: "Google Sans", "Inter Variable", system-ui, sans-serif;
+  font-weight: 500;
+}
+.provider-btn[data-provider="google"]:hover {
+  background: linear-gradient(rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.08)) #131314;
+}
+html[data-theme="light"] .provider-btn[data-provider="google"] {
+  border-color: #747775;
+  background: #ffffff;
+  color: #1f1f1f;
+}
+html[data-theme="light"] .provider-btn[data-provider="google"]:hover {
+  background: linear-gradient(rgb(48 48 48 / 0.08), rgb(48 48 48 / 0.08)) #ffffff;
 }
 /* GitHub's guidelines: the white mark on dark surfaces, the black mark on light ones. */
 html[data-theme="light"] .mark-on-dark,
@@ -856,6 +903,9 @@ html:not([data-theme="light"]) .mark-on-light {
   border: 1px solid var(--af-color-info);
   border-radius: var(--af-radius-md);
   background: var(--af-color-info-soft);
+}
+.af-alert-text {
+  font-variant-numeric: tabular-nums;
 }
 .af-alert-icon {
   flex: none;
@@ -1103,6 +1153,54 @@ label.auth-choice:hover {
 }
 .auth-title p {
   font: inherit;
+}
+
+/* Connecting a provider */
+.link-summary {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--af-color-border);
+  border-radius: var(--af-radius-lg);
+  background: var(--af-color-surface-1);
+}
+.link-summary > div {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: var(--af-space-3);
+  padding: 0.625rem var(--af-space-4);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.link-summary > div + div {
+  border-top: 1px solid var(--af-color-border);
+}
+.link-summary dt {
+  color: var(--af-color-text-muted);
+}
+.link-summary dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--af-color-text);
+}
+@media (max-width: 479.98px) {
+  .link-summary > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+}
+.link-note {
+  display: flex;
+  gap: var(--af-space-2);
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--af-color-text-muted);
+}
+.link-note svg {
+  flex: none;
+  margin-top: 0.15rem;
+  color: var(--af-color-success);
 }
 
 /* Icons addressed by class name, including the few names Keycloak's own templates use */

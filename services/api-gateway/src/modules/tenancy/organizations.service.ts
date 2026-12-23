@@ -10,6 +10,7 @@ import { assign } from "../../authz/grants";
 import { limits } from "../../config/config";
 import type { EntitlementProvider } from "../../entitlements/provider";
 import { enqueue } from "../../outbox/writer";
+import { offered } from "../../settings/features";
 import type {
   convertOrganization,
   createOrganization,
@@ -80,7 +81,10 @@ export class Organizations {
   ) {}
   create(call: Call<typeof createOrganization>) {
     const { name, slug } = call.body;
-    return this.access.own(call, (s) => this.establish(s, uuid(), name, slug));
+    return this.access.own(call, async (s) => {
+      await offered(s.tx, "feature.organization_creation");
+      return this.establish(s, uuid(), name, slug);
+    });
   }
   // The caller's personal workspace. It is created the first time somebody asks for it, and nothing
   // the caller sends decides that it is one.
@@ -96,6 +100,7 @@ export class Organizations {
         [s.actor],
       );
       if (rows[0]) return this.owned(s, rows[0]);
+      await offered(s.tx, "feature.personal_workspaces");
       const { email, email_verified } = people[0]!;
       if (email === null || !email_verified) throw refuse("auth.forbidden", "email_unverified");
       const id = uuid(),

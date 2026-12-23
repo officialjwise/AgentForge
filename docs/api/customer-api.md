@@ -2,7 +2,7 @@
 
 For people who write a client: the web application, the command line, an extension or a test.
 
-**State:** 100 operations work on a development machine. Nothing is deployed, so there is no public address. The questions about evidence are complete on this side and answer 503 until an evidence store is connected.
+**State:** 105 operations work on a development machine. Nothing is deployed, so there is no public address. The questions about evidence are complete on this side and answer 503 until an evidence store is connected.
 
 The [OpenAPI document](../../packages/contracts/openapi/control-plane.v1.json) describes every operation: input, answer, errors and the permission it needs. This page explains what a description of single operations cannot show. General rules, such as paging and errors, are in the [conventions](conventions.md).
 
@@ -19,13 +19,13 @@ TypeScript code uses the generated client, `controlPlane` from `@agentforge/sdk-
 The API does the whole sign-in. A web application only sends the browser there and reads who came back.
 
 1. Open `/api/v1/auth/login?return=/projects` as a page, not with `fetch`. Add `prompt=create` for the registration or `provider=google` for one provider. `GET /api/v1/auth/providers` says what is offered.
-2. The browser comes back to `return` with a session cookie. If something went wrong, it comes back to `/auth/sign-in` with an `error`.
+2. The browser comes back to `return` with a session cookie. If something went wrong, it comes back to `/auth/sign-in` with an `error`: `cancelled`, `expired`, `unavailable`, `account_disabled` or `failed`. A tab that finishes late, after somebody has signed in elsewhere in the same browser, simply comes back to `/`.
 3. `GET /api/v1/auth/session` says who is signed in and gives the `csrf_token`. Send it as `X-CSRF-Token` with every request that changes something.
 4. `POST /api/v1/sessions/current/revoke` signs out.
 
 The web application and the API have to share an origin, because the cookie belongs to one. In development and in production, the web server passes `/api` on to the API.
 
-The same address handles everything a person can do with their account at the identity provider: `action=update_password`, `add_authenticator`, `add_passkey`, `replace_recovery_codes`, `update_email`, `update_profile`, `link_google` and `link_github`. The browser returns with `action_status`.
+The same address handles everything a person can do with their account at the identity provider: `action=update_password`, `add_authenticator`, `add_passkey`, `replace_recovery_codes`, `update_email`, `update_profile`, `link_google` and `link_github`. Offer these only to somebody who is signed in. The browser returns with `action_status`.
 
 ### The command line
 
@@ -43,9 +43,12 @@ An administrator creates a [service identity](../adr/ADR-0044-service-identities
 | 401 `auth.step_up_required` | Open the sign-in with `acr=mfa`, then repeat the request. With the reason `sign_in_again`, use `prompt=login` instead |
 | 403 `auth.csrf_invalid` | Read the session again and repeat once |
 | 403 `entitlement.required` or `entitlement.limit_reached` | Say that the plan does not include it, or that its seats are used up |
+| 403 `policy.denied` with the reason `feature_off` | Say that this is switched off for everybody at the moment. It concerns new organizations and new personal workspaces |
+| 403 `tenant.suspended` | Say that the organization is suspended and that its owners have a message about it |
 | 404 | Treat it as "does not exist". It can also mean "not for you", and the API never says which |
 | 412 | Somebody else changed it. Read it again and show the difference |
 | 429 | Wait for the seconds in `Retry-After` |
+| 503 `service.unavailable` with the reason `maintenance` | Say that changes are paused and that reading works. Try again after `Retry-After`; `GET /notices` says what is going on |
 | 503 `evidence.store_unavailable` | Say that evidence cannot be read now. Never show an empty list |
 
 Show or hide buttons by the `permissions` in the answer about an organization, a project or a case. They are the names from `x-agentforge-action`. The API decides again when the request comes.
@@ -64,11 +67,12 @@ Show or hide buttons by the `permissions` in the answer about an organization, a
 
 A personal workspace is an organization that one person governs alone. `governance` in the answer about an organization is `personal` or `managed`.
 
-- `PUT /me/personal-workspace` returns the caller's workspace and creates it the first time. It takes no body, and asking again changes nothing. Everything else works under `/orgs/{org_id}` as usual.
+- `PUT /me/personal-workspace` returns the caller's workspace and creates it the first time. It takes no body, and asking again changes nothing. After a conversion it creates a new, empty one. Everything else works under `/orgs/{org_id}` as usual.
 - Without a confirmed address the answer is 403 with the reason `email_unverified`. The reason `personal_workspace_exists` (409) means that another account with this address already has one.
 - Nobody can be invited or added. These requests answer 403 `policy.denied` with the reason `personal_workspace`, and the permissions are missing from the list, so the buttons are not shown either.
 - The owner is a member of each case they open there, with the role `case_personal`. They can read evidence metadata, ask for verifications and ask for exports. They cannot read raw evidence, and nobody can approve their export: `approver_available` is false. Say so before somebody asks for one.
 - `POST /orgs/{org_id}/convert` turns it into a managed organization. This cannot be undone. Say before the button is pressed: the cases from this time will close, also for the owner, and opening one takes two people.
+- After the conversion nobody can export evidence from this organization, from no case. Asking and approving answer 409 with the reason `historical_evidence`. This ends when the evidence store can leave out records from the personal time. Say this as well before the button is pressed.
 - Somebody who wants to keep their history to themselves does not convert. They create a new organization and keep the workspace.
 
 After the conversion, the page for these cases needs four operations. Show it when `case.handover.read` is in the permissions of the organization.
@@ -90,9 +94,23 @@ Asking and deciding need a second factor from the last 15 minutes. `title` and `
 
 ### Settings, plan and audit trail
 
-- Each of the five settings has a maximum from the platform. An organization can only be stricter. `null` removes its own value.
+- Each of the five settings has a maximum from the platform. An organization can only be stricter. `null` removes its own value. The platform's staff can lower the maximum, so read it from the answer and never write it into a screen.
 - The plan shows limits and use, and never a price. Prices, invoices and payment come with Phase 14.
 - The audit trail is read newest first. `GET …/audit-events/verification` recomputes the chain in steps and says whether something was changed.
+- An entry whose `actor.type` is `platform` is something that AgentForge's staff did here, such as a suspension or reading for support. `actor.name` is given only where support asked for access under that name.
+
+### Support access and notices
+
+AgentForge's staff cannot see what belongs to an organization. If support needs to look at something, it asks, and the organization decides.
+
+- `GET /orgs/{org_id}/support-access` lists the requests with the person who asked, the purpose, what they want to see and for how long. `project` is null when they ask about the whole organization: its settings, its teams and all of its projects, private ones included. They never see cases, evidence, members or secrets, and they can change nothing.
+- An owner or a security administrator decides with `POST …/{grant_id}/grant` or `/decline`, and ends it at any time with `/revoke`. All three need a second factor from the last 15 minutes. `can` says which of them work now.
+- A request that nobody answers lapses at `lapses_at`.
+- `kind: emergency` means that nobody was asked: two people at AgentForge decided, for a reason that could not wait. `resource` says which kind of content it opens. Only the platform can end it. Show it prominently.
+- Whatever support reads stands in the audit trail as `support.read`.
+- **Before this feature is switched on anywhere, the web application needs a screen for it.** The message about a request leads to the organization's start page. As long as there is no screen, the platform's switch for support access stays off.
+
+`GET /notices` returns what the platform has to say to everybody: planned maintenance, an incident or an announcement. `changes_paused` is true while changes are refused. Signing in and out, ending sessions and ending support access keep working during that time.
 
 ### Cases and evidence
 
@@ -112,7 +130,7 @@ Asking and deciding need a second factor from the last 15 minutes. `title` and `
 | Evidence itself, timelines, checked integrity, export bundles | Phases 2B and 2C, connected afterwards |
 | Personal preferences on the server, such as theme or notifications | Not planned yet |
 | Sending the confirmation email again through this API | Keycloak's own page does it |
-| Disconnecting Google or GitHub through this API | Keycloak's account page does it |
+| Listing or disconnecting Google and GitHub through this API | Keycloak's account page does it |
 | Notes, findings and assignments in a case | Phase 8 |
 | Runs, repositories, deployments, budgets | Phases 4 to 9 |
 | Prices, payment, invoices | Phase 14 |

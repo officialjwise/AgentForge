@@ -305,6 +305,16 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/sdk-administration:
+    dependencies:
+      openapi-fetch:
+        specifier: 0.17.0
+        version: 0.17.0
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/sdk-typescript:
     dependencies:
       openapi-fetch:
