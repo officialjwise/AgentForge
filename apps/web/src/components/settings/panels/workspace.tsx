@@ -111,9 +111,11 @@ function WorkspaceTypeGroup() {
   if (!org) return null;
   const personal = org.governance === "personal";
   const owner = ctx.membership?.role === "owner";
-  const formerOwner = org.formerOwnerId
-    ? (ctx.data.users.find((u) => u.id === org.formerOwnerId)?.name ?? "A former member")
-    : null;
+  const formerOwner = !org.formerOwnerId
+    ? null
+    : org.formerOwnerId === ctx.data.currentUserId
+      ? "your"
+      : `${ctx.data.users.find((u) => u.id === org.formerOwnerId)?.name ?? "a former member"}’s`;
   const openCases = ctx.data.investigations.filter((i) => i.orgId === org.id).length;
 
   return (
@@ -132,7 +134,7 @@ function WorkspaceTypeGroup() {
           personal
             ? "In the cases you open here you have the limited role of a personal case owner, without a second person. To work with others, turn it into an organization or create a new organization."
             : org.convertedAt
-              ? `This was ${formerOwner === null ? "a" : `${formerOwner}'s`} personal workspace until ${formatDate(org.convertedAt)}. Cases from that time stay closed until their handover is approved (Investigations › Cases from the personal workspace).`
+              ? `This was ${formerOwner ?? "a"} personal workspace until ${formatDate(org.convertedAt)}. Cases from that time stay closed until their handover is approved (Investigations › Cases from the personal workspace).`
               : "It has always been an organization."
         }
         status={
