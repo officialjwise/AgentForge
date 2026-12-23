@@ -38,7 +38,6 @@ import {
 import { RESERVED_SLUGS } from "@/preview/routes";
 import { usePreviewState, useStore } from "@/preview/store";
 import { BRAND_PANEL, Standalone } from "@/components/workspace/gates";
-import { Mark } from "@/components/shell/Logo";
 import type { AuthStep } from "@/preview/auth-steps";
 
 /**
@@ -360,7 +359,10 @@ function ProviderChoices({
 
 const providerDef = (label: string | null) => IDENTITY_PROVIDERS.find((p) => p.label === label);
 
-/** The provider's own mark, in the variant its guidelines give for the current theme. Decorative: the button text names it. */
+/**
+ * The provider's own mark, in the variant its guidelines give for the current theme, or a neutral
+ * placeholder where the provider's rules do not allow the mark here. Decorative: the text names it.
+ */
 export function ProviderMark({
   provider,
   size = 18,
@@ -368,6 +370,15 @@ export function ProviderMark({
   provider: IdentityProviderDef;
   size?: number;
 }) {
+  if (!provider.mark)
+    return (
+      <span
+        className="provider-mark provider-placeholder"
+        aria-hidden="true"
+        data-placeholder=""
+        style={{ width: size, height: size }}
+      />
+    );
   return (
     <span className="provider-mark" aria-hidden="true" style={{ width: size, height: size }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a fixed-size local SVG; next/image adds nothing here */}
@@ -1279,11 +1290,9 @@ function ConnectProvider() {
   return (
     <>
       <div className="auth-heading">
+        {/* The provider's mark alone: AgentForge's mark is never paired with a third-party logo
+            (docs/design/brand-guidelines.md). */}
         <div className="link-marks" aria-hidden="true">
-          <span className="link-mark is-brand">
-            <Mark size={26} />
-          </span>
-          <span className="link-arrow" />
           <span className="link-mark">
             <ProviderMark provider={provider} size={26} />
           </span>

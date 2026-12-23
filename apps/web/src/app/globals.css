@@ -4518,27 +4518,6 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   background: linear-gradient(180deg, var(--af-color-surface-2), var(--af-color-surface-1));
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
 }
-.link-mark.is-brand {
-  border-color: var(--af-color-accent-line);
-  color: var(--af-color-text);
-}
-.link-arrow {
-  position: relative;
-  z-index: 1;
-  width: 2.5rem;
-  border-top: 1.5px dashed var(--af-color-border-strong);
-}
-.link-arrow::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  top: -4.5px;
-  width: 7px;
-  height: 7px;
-  border-top: 1.5px solid var(--af-color-border-strong);
-  border-right: 1.5px solid var(--af-color-border-strong);
-  transform: rotate(45deg);
-}
 .link-summary {
   display: grid;
   margin: 0;
@@ -4691,6 +4670,14 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   display: block;
   width: 100%;
   height: 100%;
+}
+/* A provider whose rules do not allow its mark here: a neutral dashed ring, no letter or colour. */
+.provider-placeholder::before {
+  content: "";
+  width: 80%;
+  height: 80%;
+  border: 1.5px dashed var(--af-color-text-muted);
+  border-radius: 50%;
 }
 /* GitHub's guidelines: the white mark on dark surfaces, the black mark on light ones. */
 html[data-theme="light"] .provider-mark .mark-on-dark,

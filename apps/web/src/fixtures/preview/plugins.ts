@@ -370,7 +370,7 @@ export const pluginCatalogue: PluginListing[] = [
     kind: "connector",
     publisher: "AgentForge",
     monogram: "SL",
-    hue: 300,
+    hue: 0,
     category: "messaging",
     summary: "Send messages, find threads and share run summaries",
     description: [
@@ -433,7 +433,7 @@ export const pluginCatalogue: PluginListing[] = [
     kind: "connector",
     publisher: "AgentForge",
     monogram: "GM",
-    hue: 25,
+    hue: 0,
     category: "mail",
     summary: "Draft, review and send email from the accounts you connect",
     description: [
@@ -499,7 +499,7 @@ export const pluginCatalogue: PluginListing[] = [
     kind: "connector",
     publisher: "AgentForge",
     monogram: "GC",
-    hue: 220,
+    hue: 0,
     category: "calendar",
     summary: "Plan reviews, release windows and reminders on your calendar",
     description: [
@@ -556,7 +556,7 @@ export const pluginCatalogue: PluginListing[] = [
     kind: "connector",
     publisher: "AgentForge",
     monogram: "LI",
-    hue: 250,
+    hue: 0,
     category: "planning",
     summary: "Turn findings and reviews into issues, and keep their status in sync",
     description: [
@@ -649,7 +649,7 @@ export const pluginCatalogue: PluginListing[] = [
     kind: "connector",
     publisher: "AgentForge",
     monogram: "FI",
-    hue: 15,
+    hue: 0,
     category: "design",
     summary: "Bring design context into implementation, and send results back",
     description: [
@@ -695,7 +695,7 @@ export const pluginCatalogue: PluginListing[] = [
     kind: "connector",
     publisher: "AgentForge",
     monogram: "GD",
-    hue: 140,
+    hue: 0,
     category: "documents",
     summary: "Use the documents you pick as context for a task",
     description: ["Pick documents for a task; agents read only those."],

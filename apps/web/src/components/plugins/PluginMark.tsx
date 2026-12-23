@@ -2,9 +2,10 @@ import type { PluginListing } from "@/preview/plugin-types";
 import { BRAND_LOGOS } from "./brand-marks";
 
 /**
- * The mark of a plugin: the provider's own logo where one is recorded (brand-marks.ts), drawn bare
- * as the provider publishes it, otherwise a neutral monogram tile. Skills, which are AgentForge's
- * own, keep the monogram. Decorative: the name is always written beside it.
+ * The mark of a plugin: the provider's own logo where its owner's rule allows it (brand-marks.ts),
+ * drawn bare as the provider publishes it; otherwise a neutral grey monogram tile, with no brand
+ * colour. Skills, which are AgentForge's own, keep their tinted monogram. Decorative: the name is
+ * always written beside it.
  */
 export function PluginMark({
   listing,
@@ -36,8 +37,8 @@ export function PluginMark({
           width: size,
           height: size,
           fontSize: Math.round(size * 0.36),
-          "--mark-hue": listing.hue,
-          "--mark-chroma": listing.hue === 0 ? 0 : 0.09,
+          "--mark-hue": listing.kind === "connector" ? 0 : listing.hue,
+          "--mark-chroma": listing.kind === "connector" || listing.hue === 0 ? 0 : 0.09,
         } as React.CSSProperties
       }
     >
