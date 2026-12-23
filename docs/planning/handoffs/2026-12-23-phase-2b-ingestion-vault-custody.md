@@ -111,6 +111,9 @@ The session that wrote Phase 2B changed its model during the work. The times are
 | `ba81fd85` | 19:35 | Tests, one sentence of ADR-0040 | A third test of the wait for a lock |
 | `e54fa6cf` | 21:54 | Merge | `main` at `8bb78c72`; three documents resolved by hand |
 | `7d95dbee`, `b59787fe`, `c755b9f7` | 21:57 to 22:26 | Documents | Evidence record, ADR-0040, the module's README, and the entry DC-EVD-018 in the register of deferred capabilities |
+| `c1afdf66`, `6505b291` | 22:33 to 22:35 | Documents | This section of the handoff |
+| `ced4c50a` | 22:57 | Merge, made with a mistake | `main` at `67beed2a`. Three documents resolved by hand. **The commit carries the message of another change and left conflict markers in `CHANGELOG.md`**: a fourth conflict was overlooked, and a commit meant for one line of the phase index completed the merge. Not rewritten |
+| `cca71d1d` | 22:59 | Documents | Resolves `CHANGELOG.md` and says in its message what the merge did |
 
 The commit that adds this section and every later commit of this branch are made with Fable 5.2 as well, unless a later handoff says otherwise. So are the runs dated after the change: the kill test of section 4A of the evidence record, the times to open a tenant, the results on `ba81fd85` and the run of the real programs with a held lock.
 

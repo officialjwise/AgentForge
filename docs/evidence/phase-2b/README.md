@@ -38,34 +38,36 @@ Between `e343411` and `8cbff66b` the code of the product changed in these ways: 
 
 Between `8cbff66b` and `ba81fd85` it changed in two ways: the access command takes its time limit at its start (`--time-limit-seconds`, 1 to 30), and the wait for a lock is part of that limit (ADR-0040, section 13); and the command line has a second entry point that takes its clock and its other sources from the caller, which one test uses. The Mac results above were run on 2026-12-23 between 21:05Z and 21:17Z.
 
-**Hosted**, run 51385006169 on `8cbff66b`: 20 of 20 jobs passed. **The hosted jobs have NOT RUN on `ba81fd85` yet.**
+**Hosted**, run 51453304575 on `c755b9f7`, whose code of the product is that of `ba81fd85`, on 2026-12-23 from 22:28Z: **20 of 20 jobs passed, one of them only on its second attempt.** GitHub tested the merge of that commit with `main` at `d2fb32c`.
 
 | Hosted job (Linux x86-64) | Result | Time |
 |---|---|---|
-| Control plane and versioned contracts | success | 3 min 04 s |
-| Evidence fuzz smoke (libFuzzer, 60 s per harness) | success | 8 min 30 s |
-| Identity provider journeys | success | 2 min 52 s |
-| License inventory | success | 0 min 27 s |
-| Native Linux (clang-18) | success | 16 min 48 s |
-| Native Linux (gcc-13) | success | 15 min 50 s |
-| Native benchmarks (build and smoke run) | success | 7 min 35 s |
-| Native eBPF compile (x86-64, compile-only) | success | 14 min 04 s |
-| Native format (clang-format 18) | success | 0 min 27 s |
-| Native fuzz smoke (libFuzzer, 60 s per harness) | success | 18 min 43 s |
-| Native lint (clang-tidy 18, shard 1 of 4) | success | 19 min 34 s |
-| Native lint (clang-tidy 18, shard 2 of 4) | success | 13 min 09 s |
-| Native lint (clang-tidy 18, shard 3 of 4) | success | 11 min 19 s |
-| Native lint (clang-tidy 18, shard 4 of 4) | success | 11 min 23 s |
-| Native sanitizers (asan) | success | 17 min 09 s |
-| Native sanitizers (tsan) | success | 12 min 55 s |
-| Secret scan | success | 0 min 06 s |
-| Vault crash matrix (asan) | success | 5 min 55 s |
-| Verify-eBPF-env script | success | 0 min 35 s |
-| Website and tokens | success | 4 min 58 s |
+| Control plane and versioned contracts | success on the second attempt; see below | 4 min 04 s |
+| Evidence fuzz smoke (libFuzzer, 60 s per harness) | success | 7 min 50 s |
+| Identity provider journeys | success | 4 min 01 s |
+| License inventory | success | 0 min 19 s |
+| Native Linux (clang-18) | success | 13 min 15 s |
+| Native Linux (gcc-13) | success | 10 min 28 s |
+| Native benchmarks (build and smoke run) | success | 6 min 19 s |
+| Native eBPF compile (x86-64, compile-only) | success | 13 min 45 s |
+| Native format (clang-format 18) | success | 0 min 33 s |
+| Native fuzz smoke (libFuzzer, 60 s per harness) | success | 19 min 49 s |
+| Native lint (clang-tidy 18, shard 1 of 4) | success | 14 min 13 s |
+| Native lint (clang-tidy 18, shard 2 of 4) | success | 12 min 55 s |
+| Native lint (clang-tidy 18, shard 3 of 4) | success | 15 min 02 s |
+| Native lint (clang-tidy 18, shard 4 of 4) | success | 15 min 58 s |
+| Native sanitizers (asan) | success | 13 min 05 s |
+| Native sanitizers (tsan) | success | 11 min 13 s |
+| Secret scan | success | 0 min 17 s |
+| Vault crash matrix (asan) | success | 9 min 26 s |
+| Verify-eBPF-env script | success | 0 min 34 s |
+| Website and tokens | success | 9 min 43 s |
 
-The two earlier hosted runs of this pull request: on `ec80296`, four jobs failed (members without a default value, which GCC and Clang on Linux refuse, and a race in a test double that ThreadSanitizer found) and the fuzz job ran into its time limit, because it also ran the crash matrix; on `7005732`, with these corrected and the crash matrix left to its own job, 20 of 20 passed.
+The job "Control plane and versioned contracts" failed in the first attempt. Its two contract steps passed. In its backend suites, one test of the control plane's administration suite ended with PostgreSQL's error "deadlock detected" in a hook that closes the test's data; 160 tests of that suite passed and 1 failed. That code is on `main` and this pull request does not change it; its owner found the cause in a test helper and recorded it for a later change. The failed job was run again once, with that cause on record, and passed; its log has no deadlock. The other 19 jobs passed in the first attempt, among them every job that builds or tests the vault.
 
-**The programs together**, on `e343411`, with real files and processes: a vault was made; five signed batches were ingested; the same batch again was a duplicate; a batch under a wrong collector was refused; `forge-ingestd` took five unsigned batches over TLS and ended cleanly on SIGTERM; the ledgers verified; a case was listed, read and followed; a request for the other tenant was refused; a hold stopped a disposition; a redacted and a full bundle were written. Every command ended with the exit status it should have. On copies of the vault, a changed, a removed and a moved custody entry were each found. NOT RUN again on `8cbff66b`.
+The hosted run before it, 51385006169 on `8cbff66b`: 20 of 20 passed. So did run 51403758491 on `4244b614`. The two first hosted runs of this pull request: on `ec80296`, four jobs failed (members without a default value, which GCC and Clang on Linux refuse, and a race in a test double that ThreadSanitizer found) and the fuzz job ran into its time limit, because it also ran the crash matrix; on `7005732`, with these corrected and the crash matrix left to its own job, 20 of 20 passed.
+
+**The programs together**, on `e343411`, with real files and processes: a vault was made; five signed batches were ingested; the same batch again was a duplicate; a batch under a wrong collector was refused; `forge-ingestd` took five unsigned batches over TLS and ended cleanly on SIGTERM; the ledgers verified; a case was listed, read and followed; a request for the other tenant was refused; a hold stopped a disposition; a redacted and a full bundle were written. Every command ended with the exit status it should have. On copies of the vault, a changed, a removed and a moved custody entry were each found. Run again on 2026-12-23 at 22:16Z with the Debug programs of `ba81fd85`, with the same steps and the same result: 34 commands, each with the exit status it should have, and the service ended cleanly. That run also asked for a time limit outside its range (refused as wrong usage, exit status 2) and held a lock against a command (section 10).
 
 ## 3. Acceptance criteria of prompt 02b, section 18
 
