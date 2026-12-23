@@ -14,29 +14,31 @@ AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). They r
 
 ## 2. Results
 
-Tested commit: `8cbff66b2332a244ca5ea1dcdc60911f58003d01`, the last one that changes code of the product. Later commits change documents and the kill test of section 4A only.
+Tested commit: `ba81fd85ea766a6c94c774ef777f673dbb6ff333`, the last one that changes code of the product. Later commits change documents only; one of them, `e54fa6cf`, merges `main`, which brought no change to native code.
 
 **On the Mac**, Debug build, `dev` preset:
 
 | Check | Result | On commit |
 |---|---|---|
-| Vault library, without the crash matrix (`forge_forensics_tests`) | 338 passed, 0 failed | `8cbff66b` |
-| Command line (`forge_evidence_tool_tests`) | 28 passed, 0 failed | `8cbff66b` |
-| Ingestion service in memory (`forge_ingestion_tests`) | 39 passed, 0 failed | `8cbff66b` |
-| Ingestion service over TLS on the loopback address (`forge_ingestion_loopback_tests`) | 12 passed, 0 failed | `8cbff66b` |
-| Shared tooling (`forge_forensics_tooling_tests`) | 6 passed, 0 failed | `8cbff66b` |
-| Golden vectors of the envelope, the access interface, the logs and the export bundle | 4 of 4: the generators reproduce the committed files | `8cbff66b` |
-| `clang-tidy` 18 | No finding on the four source files that `8cbff66b` changes. The others were read after their last change, in several passes | `8cbff66b` |
-| `clang-format` 18; native portability script | PASS | `8cbff66b` |
+| Vault library, without the crash matrix (`forge_forensics_tests`) | 341 passed, 0 failed | `ba81fd85` |
+| Command line (`forge_evidence_tool_tests`) | 31 passed, 0 failed | `ba81fd85` |
+| Ingestion service in memory (`forge_ingestion_tests`) | 39 passed, 0 failed | `ba81fd85` |
+| Ingestion service over TLS on the loopback address (`forge_ingestion_loopback_tests`) | 12 passed, 0 failed | `ba81fd85` |
+| Shared tooling (`forge_forensics_tooling_tests`) | 6 passed, 0 failed | `ba81fd85` |
+| Golden vectors of the envelope, the access interface, the logs and the export bundle | 4 of 4: the generators reproduce the committed files | `ba81fd85` |
+| `clang-tidy` 18 | No finding on the five source files that the commits `804006f0` to `ba81fd85` change. The others were read after their last change, in several passes | `ba81fd85` |
+| `clang-format` 18; native portability script | PASS | `ba81fd85` |
 | Kills of the real service at random points | Section 4A | programs of `8cbff66b` |
-| Crash matrix (label `crash-matrix`) | 31 passed, 0 failed. NOT RUN on the Mac since; the hosted job below ran it on `8cbff66b` | `e343411` |
-| All native tests of the repository, without the crash matrix (`ctest`) | 1,449 passed, 2 skipped by design, 0 failed. NOT RUN on the Mac since; the hosted jobs below ran them on `8cbff66b` | `3ee59d9` |
+| Crash matrix (label `crash-matrix`) | 31 passed, 0 failed | `ba81fd85` |
+| All native tests of the repository, with the crash matrix (`ctest`, two at a time) | 1,489 tests: 1,487 passed, 2 skipped by design, 0 failed | `ba81fd85` |
 | Seeds of the fuzz harness: written again and compared; replayed | PASS: 13 seeds, no difference | `e343411` |
 | libFuzzer with UBSan on the batch readers, 120 s | PASS: section 11 | `e343411` |
 
 Between `e343411` and `8cbff66b` the code of the product changed in these ways: default values for members that Linux compilers asked for, a lock in a test double, a contract version of the export manifest, and the time limit of an access call, which now counts from the receipt of the request.
 
-**Hosted**, run 51385006169 on `8cbff66b`: 20 of 20 jobs passed.
+Between `8cbff66b` and `ba81fd85` it changed in two ways: the access command takes its time limit at its start (`--time-limit-seconds`, 1 to 30), and the wait for a lock is part of that limit (ADR-0040, section 13); and the command line has a second entry point that takes its clock and its other sources from the caller, which one test uses. The Mac results above were run on 2026-12-23 between 21:05Z and 21:17Z.
+
+**Hosted**, run 51385006169 on `8cbff66b`: 20 of 20 jobs passed. **The hosted jobs have NOT RUN on `ba81fd85` yet.**
 
 | Hosted job (Linux x86-64) | Result | Time |
 |---|---|---|
@@ -313,6 +315,7 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | The throughput benchmarks on the final code; the time to open a tenant of 10,000 batches | NOT RUN. Section 10 has the time to open at 100 and 1,000 batches |
 | Deliberate mistakes in ingestion, recovery and the service | NOT RUN. Section 11 has the two campaigns that were run |
 | One access request reads and verifies every log of its tenant, twice, and the two logs of the vault as a whole. It reads no other tenant's logs | A deviation from the merged access contract, which forbids it (ADR-0040, section 15). The API is not connected to the vault until it is solved. How long it takes: section 10 |
+| Requests for one tenant at the same time wait for each other's lock. Measured with three queries at once (section 10): at 100 batches all three were answered; at 1,000 batches one was answered and the other two ended after 5.03 s with exit status 4 and nothing on standard output | A known limit. A command waits at most 5 seconds for its tenant's lock, and an access call no longer than its own time limit; it is then refused with `lock_timeout` and releases nothing (`AccessCommandTest.TheWaitForTheTenantsLockIsPartOfTheTimeLimit`). **Open, for the owner to decide:** an access call that never gets the lock leaves no custody record in the vault, because writing the record needs that lock. The caller receives the refusal and is meant to record it on its side; that code does not exist yet |
 | The custody records in a bundle, also a redacted one, name actors and reasons as they were given | By design for now, and said in the contract, the command's help and the README. For the independent review |
 
 ## 14. How to repeat it
