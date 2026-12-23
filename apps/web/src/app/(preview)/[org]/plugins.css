@@ -373,7 +373,6 @@ html[data-theme="light"] .plugin-mark {
 .plugin-grid .plugin-row-link {
   align-items: flex-start;
 }
-.plugin-grid .plugin-row-link > .plugin-logo,
 .plugin-grid .plugin-row-link > .plugin-mark {
   margin-top: 2px;
 }
@@ -1507,28 +1506,6 @@ html[data-theme="light"] .plugin-sheet::backdrop {
   .feature-card {
     transition: none;
   }
-}
-
-/* A provider's own logo, bare, as published. A black logo has a white variant for the dark theme. */
-.plugin-logo {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-}
-.plugin-logo img {
-  display: block;
-  width: 86%;
-  height: 86%;
-  object-fit: contain;
-}
-.plugin-logo img[data-variant="light"] {
-  display: none;
-}
-html[data-theme="light"] .plugin-logo img[data-variant="light"] {
-  display: block;
-}
-html[data-theme="light"] .plugin-logo img[data-variant="dark"] {
-  display: none;
 }
 
 /* Compact sizes, measured from the owner's reference (2026-12-23): 15 px names, 13 px meta, 28 px
