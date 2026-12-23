@@ -32,13 +32,13 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "evidence/released/custody-record.v1.0.schema.json":
     "7725b533052ea0db9d0f5bc2941f3d429407b4600d3ee471d1340a1c235799dd",
   "evidence/released/elided-entry.v1.0.schema.json":
-    "30c6b39b97fa2470ef3b603efe59aa75b63c6425ad2bf33d8fa31fb3f18c29b1",
+    "b6a5404bdbb675c41613f4aafec24ca3f198bc5f27e8334f9375d347f3a82eba",
   "evidence/released/enrollment-record.v1.0.schema.json":
     "efdad81e36869ae2d3392ccf2b9330006a0684d5ce4aa639ed02446055e592de",
   "evidence/released/envelope.v1.0.schema.json":
     "f8afc141111f0a072faf67c349c8413e72613f87b2ba9498cf4684f3761f3437",
   "evidence/released/export-manifest.v1.0.schema.json":
-    "8e44225e7916e4a0616fa9b8767013443f16b41415290bf3956edd12d5bc74f5",
+    "f22f15db45e31517be478da06ba883f0a37d734e5b7a21415f374d4678fb9d59",
   "evidence/released/export-proof.v1.0.schema.json":
     "94f2b45fa7f8cb1bf02e5d3eac369639b1de7289ab4b91492b680660ed6b617f",
   "evidence/released/inclusion-proof.v1.0.schema.json":

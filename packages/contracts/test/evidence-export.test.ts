@@ -3,7 +3,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
-import { asArray, asObject, asString, type Json, type JsonObject } from "./support/evidence-access";
+import {
+  asArray,
+  asObject,
+  asString,
+  canonicalize,
+  type Json,
+  type JsonObject,
+} from "./support/evidence-access";
 import {
   exportSignatureValid,
   fileHash,
@@ -95,6 +102,98 @@ describe("excerpts", () => {
       "wrong_end",
       "wrong_log",
       "wrong_position",
+    ]);
+  });
+});
+
+describe("redaction policies", () => {
+  const redaction = readObject(join(schemasDir, "export-redaction.json"));
+  const policies = asArray(redaction.policies).map(asObject);
+  const eventTypes = asObject(readObject(join(schemasDir, "event-types.json")).event_types);
+  type Leaf = { readonly nullable: boolean; readonly types: ReadonlySet<string> };
+
+  /** Every member that holds a value, by its path, with the types its contract allows. */
+  function leavesOf(schema: JsonObject): ReadonlyMap<string, Leaf> {
+    const leaves = new Map<string, Leaf>();
+    const variants = (value: JsonObject): JsonObject[] => {
+      if (typeof value.$ref === "string") {
+        return variants(asObject(asObject(schema.$defs)[value.$ref.split("/").at(-1) ?? ""]));
+      }
+      const choices = value.anyOf ?? value.oneOf;
+      return choices === undefined ? [value] : asArray(choices).map(asObject).flatMap(variants);
+    };
+    const walk = (value: JsonObject, path: string): void => {
+      const all = variants(value);
+      const object = all.find((variant) => variant.properties !== undefined);
+      if (object !== undefined) {
+        for (const [name, member] of Object.entries(asObject(object.properties))) {
+          walk(asObject(member), path === "" ? name : `${path}.${name}`);
+        }
+        return;
+      }
+      const items = all.find((variant) => variant.items !== undefined)?.items;
+      if (items !== undefined && variants(asObject(items)).some((item) => item.properties)) {
+        walk(asObject(items), `${path}[]`);
+        return;
+      }
+      const types = new Set(
+        all.flatMap((variant) =>
+          Array.isArray(variant.type)
+            ? variant.type.map(asString)
+            : typeof variant.type === "string"
+              ? [variant.type]
+              : [],
+        ),
+      );
+      leaves.set(path, { nullable: types.has("null"), types });
+    };
+    walk(schema, "");
+    return leaves;
+  }
+  const texts = (value: Json | undefined) => asArray(value ?? []).map(asString);
+
+  function expectOneRuleEach(rules: JsonObject, leaves: ReadonlyMap<string, Leaf>): void {
+    const named = [...texts(rules.keep), ...texts(rules.remove), ...texts(rules.mask)];
+    expect([...named].sort()).toEqual([...leaves.keys()].sort());
+    for (const path of texts(rules.remove)) {
+      expect(leaves.get(path)?.nullable, `${path} can be null`).toBe(true);
+    }
+    for (const path of texts(rules.mask)) {
+      expect(leaves.get(path)?.types.has("string"), `${path} is a text`).toBe(true);
+    }
+    for (const [marked, removed] of Object.entries(asObject(rules.mark ?? {}))) {
+      expect(texts(rules.keep)).toContain(marked);
+      expect(texts(rules.remove)).toContain(asString(removed));
+    }
+  }
+
+  it.each(policies.map((policy) => [asString(policy.policy_id), policy] as const))(
+    "%s has one rule for every member of every contract it covers",
+    (_id, policy) => {
+      const set = new Set(texts(policy.set));
+      const envelope = [
+        ...leavesOf(readObject(join(schemasDir, "envelope.v1.schema.json"))),
+      ].filter(([path]) => !set.has(path.split(".")[0] ?? ""));
+      expectOneRuleEach(asObject(policy.envelope), new Map(envelope));
+      const metadata = asObject(policy.metadata);
+      expect(Object.keys(metadata).sort()).toEqual(Object.keys(eventTypes).sort());
+      for (const [type, rules] of Object.entries(metadata)) {
+        const file = asString(asObject(eventTypes[type]).schema_file);
+        expectOneRuleEach(asObject(rules), leavesOf(readObject(join(schemasDir, file))));
+      }
+    },
+  );
+
+  it("are never changed: another rule is another version", () => {
+    const hashes = policies.map((policy) => [
+      `${asString(policy.policy_id)}:${asString(policy.policy_version)}`,
+      fileHash(canonicalize(policy)),
+    ]);
+    expect(hashes).toEqual([
+      [
+        "development-default:1",
+        "sha256:3ab21b25f699ba5fe4fc0a2472ac0e8a5c4a96bcaab843a7bb96dfd9671b64d8",
+      ],
     ]);
   });
 });
