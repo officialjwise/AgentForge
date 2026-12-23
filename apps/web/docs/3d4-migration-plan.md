@@ -166,3 +166,9 @@ redirects to the issuer. And Safari may refuse the `Secure` session cookie on pl
 | P2 | Whether to draw the personal-workspace screens: the governance label, the convert confirmation, the Old cases page with handovers | New screens the contract now supports (inventory section 6) |
 | P3 | Drawing states S1 to S10 | They change approved screens; no backend is needed to draw them |
 | P4 | The Security policy panel from the server's five settings | The preview's yes/no second-factor switch becomes a choice between "privileged roles" and "everyone", and two new limits appear |
+
+Daniel approved P1 to P4 for design and implementation preparation, subject to the existing
+security controls (recorded in coordination records not yet published). They are drawn on the
+design branch: P1 in Select organization, P2 in the organization lists, Settings → General and
+Investigations, P3 as the inventory's section 5 lists, P4 in the Security policy panel. Visual
+acceptance is still Daniel's, and live integration still waits for its own instruction.

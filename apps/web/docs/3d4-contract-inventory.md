@@ -77,7 +77,7 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | Operation | Forge Web use | Status |
 |---|---|---|
 | `GET /livez`, `/healthz`, `/readyz` | The web server's own readiness may read `/readyz`; no screen | BFF only |
-| `GET /api/v1/auth/login` (`startSignIn`) | Sign-in, sign-up (`prompt=create`), step-up (`acr=mfa`, `prompt=login`), account actions (C1) | partial: account action links and the step-up prompt (section 5, S1, S2) |
+| `GET /api/v1/auth/login` (`startSignIn`) | Sign-in, sign-up (`prompt=create`), step-up (`acr=mfa`, `prompt=login`), account actions (C1) | drawn: account action results (S2) and both step-up kinds (S1); the action links return at once in the preview |
 | `GET /api/v1/auth/callback` (`finishSignIn`) | Gateway only; the browser lands on `return` | BFF only |
 | `GET /api/v1/auth/providers` (`listSignInMethods`) | Sign-in and sign-up methods, registration flag, discovery outage | drawn |
 | `GET /api/v1/auth/session` (`getSession`) | BFF reads it; CSRF token stays server-side | BFF only |
@@ -89,10 +89,10 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | Operation | Forge Web use | Status |
 |---|---|---|
 | `GET /api/v1/me` | Profile, account menu | drawn |
-| `PATCH /api/v1/me` | Profile: display name, title, time zone; last organization | partial: no "changed elsewhere" (412) state on Profile; last organization is device state in the preview |
+| `PATCH /api/v1/me` | Profile: display name, title, time zone; last organization | drawn: "changed elsewhere" (412, S6) on Profile; last organization is device state in the preview |
 | `GET /api/v1/me/sessions` | Settings → Sessions | drawn |
-| `DELETE /api/v1/me/sessions/{session_id}` | Revoke one; 409 `current_session` | partial: step-up prompt (`sign_in_again`) not drawn |
-| `POST /api/v1/me/sessions/revoke-others` | Revoke all others | partial: step-up prompt not drawn |
+| `DELETE /api/v1/me/sessions/{session_id}` | Revoke one; 409 `current_session` | drawn, with the `sign_in_again` step-up (S1) |
+| `POST /api/v1/me/sessions/revoke-others` | Revoke all others | drawn, with the `sign_in_again` step-up (S1) |
 
 ### Tenants
 
@@ -104,7 +104,7 @@ Checked one by one against the schemas, not the prose (private script; summary h
 
 | Operation | Forge Web use | Status |
 |---|---|---|
-| `GET /api/v1/me/organizations` | Select organization, switcher, account Organizations | partial: `suspended`, `pending_deletion` (C4) |
+| `GET /api/v1/me/organizations` | Select organization, switcher, account Organizations | drawn: `governance` and `status` labelled; a suspended or deleting organization opens nothing (S3) |
 | `POST /api/v1/orgs` | Create organization | drawn |
 | `GET /api/v1/orgs/{org_id}` | Organization entry, permissions | drawn |
 | `PATCH /api/v1/orgs/{org_id}` | Rename the organization | not drawn: Settings → General has no organization name control |
@@ -120,7 +120,7 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | `POST .../invitations/{id}/resend`, `DELETE .../invitations/{id}` | Resend, revoke | drawn (no test yet) |
 | `POST /api/v1/invitations/lookup` | Invitation page, token from the fragment | drawn |
 | `GET /api/v1/invitations/pending`, `GET /api/v1/me/invitations` | After sign-in, after a reload | drawn in the preview's terms; the server calls are 3D-4 |
-| `POST /api/v1/invitations/accept`, `/decline` | Accept, decline | partial: `email_unverified` state not drawn (ledger item 9) |
+| `POST /api/v1/invitations/accept`, `/decline` | Accept, decline | drawn: `email_unverified` (S4) from `Me.email_verified` |
 
 ### Projects and environments
 
@@ -128,7 +128,7 @@ Checked one by one against the schemas, not the prose (private script; summary h
 |---|---|---|
 | `GET/POST /orgs/{org_id}/projects`, `GET .../projects/{project_id}` | Projects list, create, detail | drawn |
 | `PATCH .../projects/{project_id}` | Edit name, description, visibility | not drawn |
-| `POST .../archive`, `POST .../restore` | Archive and restore | not drawn: the list filters by "Archived" but offers neither action |
+| `POST .../archive`, `POST .../restore` | Archive and restore | partial: restore drawn on the project page (S5, S10); archive not drawn |
 | `GET .../projects/{project_id}/members`, `PUT/DELETE .../members/{user_id}` | Project access (409 `archived`) | not drawn |
 | `GET .../environments` | Environments page | partial (C5) |
 | `POST/PATCH/DELETE .../environments[/{environment_id}]` | Create, rename, delete an environment (409 `archived`) | not drawn |
@@ -139,7 +139,7 @@ Checked one by one against the schemas, not the prose (private script; summary h
 |---|---|---|
 | `GET/POST /orgs/{org_id}/service-identities`, `GET .../{id}` | API Access list, create, detail | partial (C2) |
 | `PATCH .../{id}` | Rename, change actions | not drawn |
-| `POST .../{id}/rotate` | Rotate: new client ID and secret once; null secret means already shown | not drawn |
+| `POST .../{id}/rotate` | Rotate: new client ID and secret once; null secret means already shown | drawn (S8): `CredentialResult`, with sample values in the preview |
 | `POST .../{id}/disable` | Revoke | drawn as Revoke (ledger item 14) |
 | `GET /orgs/{org_id}/settings`, `PUT .../settings/{key}` | General and Security policy | partial (C3); preview keys without a server side must not appear as working controls in an integrated build |
 | `GET .../settings/{key}/revisions` | Setting history with reasons (`audit.read`) | not drawn |
@@ -152,10 +152,10 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | Operation | Forge Web use | Status |
 |---|---|---|
 | `POST/GET /orgs/{org_id}/cases`, `GET/PATCH .../cases/{case_id}` | Open, list, read, retitle a case | partial: list and detail drawn; open and retitle not drawn |
-| `POST .../close`, `POST .../reopen` | Close, reopen (step-up) | not drawn |
+| `POST .../close`, `POST .../reopen` | Close, reopen (step-up) | partial: reopen drawn with the step-up and the plan refusal (S10); close not drawn |
 | `PUT .../scope`, `GET .../scope/revisions` | Case scope and its history | not drawn |
 | `GET .../members`, `PUT/DELETE .../members/{user_id}` | Case roles | not drawn (preview has "request access", which has no 3B endpoint) |
-| `GET .../evidence`, `.../evidence/{id}`, `.../evidence/{id}/raw` | Evidence list, record, raw (step-up) | partial: 503 `evidence.store_unavailable` replaces the empty state at 3D-4; `completeness: not_reported` never shown as complete |
+| `GET .../evidence`, `.../evidence/{id}`, `.../evidence/{id}/raw` | Evidence list, record, raw (step-up) | partial: 503 `evidence.store_unavailable` and `scope_confirmed: false` drawn (S9); `completeness: not_reported` never shown as complete |
 | `GET .../timeline`, `GET .../custody` | Timeline, custody (provisional) | partial |
 | `POST/GET .../verifications`, `GET .../verifications/{id}` | Request and read verifications | not drawn |
 | `POST/GET .../exports`, `GET .../exports/{id}`, `POST .../approve`, `/reject`, `/cancel` | Export requests and their decisions | not drawn |
@@ -164,12 +164,12 @@ Checked one by one against the schemas, not the prose (private script; summary h
 
 | Operation | Forge Web use | Status |
 |---|---|---|
-| `PUT /api/v1/me/personal-workspace` (`ensurePersonalWorkspace`) | Open or create the caller's personal workspace from Select organization | not drawn (owner decision P1 in the migration plan) |
-| `POST /orgs/{org_id}/convert` (`convertOrganization`) | Make a personal workspace a managed organization, after a confirmation that names both consequences | not drawn |
-| `GET /orgs/{org_id}/historical-cases` (`listHistoricalCases`) | "Old cases" list, shown when `case.handover.read` is in the organization's permissions | not drawn |
-| `POST .../historical-cases/{case_id}/handovers` (`requestCaseHandover`) | Former owner asks to open one, with a lead and a reason | not drawn |
-| `POST .../historical-cases/{case_id}/recovery` (`requestCaseRecovery`) | An owner asks in the former owner's place; 403 `personal_owner_present` while they are still there | not drawn |
-| `POST .../handovers/{handover_id}/approve`, `/reject` (`approveCaseHandover`, `rejectCaseHandover`) | A security administrator who neither asked nor leads decides within 7 days | not drawn |
+| `PUT /api/v1/me/personal-workspace` (`ensurePersonalWorkspace`) | Open or create the caller's personal workspace from Select organization | drawn (owner decision P1), refused while the address is unconfirmed |
+| `POST /orgs/{org_id}/convert` (`convertOrganization`) | Make a personal workspace a managed organization, after a confirmation that names both consequences | drawn in Settings → General → Workspace type, with the step-up |
+| `GET /orgs/{org_id}/historical-cases` (`listHistoricalCases`) | "Old cases" list, shown when `case.handover.read` is in the organization's permissions | drawn as "Cases from the personal workspace" on Investigations; the preview decides visibility by role until `permissions` arrives |
+| `POST .../historical-cases/{case_id}/handovers` (`requestCaseHandover`) | Former owner asks to open one, with a lead and a reason | drawn, with the step-up |
+| `POST .../historical-cases/{case_id}/recovery` (`requestCaseRecovery`) | An owner asks in the former owner's place; 403 `personal_owner_present` while they are still there | drawn |
+| `POST .../handovers/{handover_id}/approve`, `/reject` (`approveCaseHandover`, `rejectCaseHandover`) | A security administrator who neither asked nor leads decides within 7 days | drawn; a rejection needs a reason |
 
 ## 4. Operations the screens need that 3B does not provide
 
@@ -199,6 +199,13 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | S8 | Rotate result: new client ID and the secret once; "already shown" for a null secret; public-key identities never show a secret | rotate, create | API Access |
 | S9 | `evidence.store_unavailable` instead of "No evidence records"; `scope_confirmed: false` notice | 503; case item | Investigations, Evidence |
 | S10 | Restore or reopen refused by the plan: "Your plan has no room for another project" (or case), with no retry | 403 `entitlement.limit_reached` or `entitlement.required` on `restoreProject` and `reopenCase` (on `main`, not in `fe08cb2`) | archived project, closed case |
+
+Drawn on the design branch for owner decision P3 (recorded in coordination records not yet
+published): S1 to S10. `src/lib/problems.ts` (S7) and `ProblemNotice`, `CredentialResult` and
+`src/lib/account-actions.ts` import no preview code and are meant to be kept at 3D-4. Limits: S6 is
+drawn on Profile and settings only (member role, team and project follow at 3D-4 with the same
+notice); S3 shows no deletion date, as the API gives none; the preview decides the step-up's
+freshness on this device, where the product learns it from the identity provider.
 
 ## 6. Since `fe08cb2`: personal workspaces and old cases
 
