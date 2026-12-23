@@ -5,14 +5,21 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <future>
+#include <iomanip>
 #include <memory>
 #include <span>
+#include <sstream>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <openssl/pem.h>
+#include <openssl/sha.h>
+#include <openssl/x509.h>
 
 #include "tls_test_support.hpp"
 
@@ -67,6 +74,78 @@ TEST_F(TlsConnectionTest, EachCollectorCertificateCarriesItsOwnIdentity) {
   ASSERT_TRUE(result.client) << result.client.error().message;
   ASSERT_TRUE(result.server) << result.server.error().message;
   EXPECT_EQ(result.server.value()->peer_identity(), kSecondCollectorId);
+}
+
+/// The digest computed another way: from the public key information as the certificate has it.
+std::string key_digest_of(const std::string& certificate_file) {
+  const std::unique_ptr<std::FILE, int (*)(std::FILE*)> file(
+      std::fopen(certificate_file.c_str(), "r"), &std::fclose);
+  if (file == nullptr) {
+    return "no file";
+  }
+  const std::unique_ptr<X509, void (*)(X509*)> certificate(
+      PEM_read_X509(file.get(), nullptr, nullptr, nullptr), &X509_free);
+  unsigned char* bytes = nullptr;
+  const int length = i2d_X509_PUBKEY(X509_get_X509_PUBKEY(certificate.get()), &bytes);
+  if (length <= 0) {
+    return "no key";
+  }
+  std::array<unsigned char, SHA256_DIGEST_LENGTH> digest{};
+  SHA256(bytes, static_cast<std::size_t>(length), digest.data());
+  OPENSSL_free(bytes);
+  std::ostringstream text;
+  for (const unsigned value : digest) {
+    text << std::hex << std::setw(2) << std::setfill('0') << value;
+  }
+  return text.str();
+}
+
+TEST_F(TlsConnectionTest, TheReceiverLearnsWhichKeyTheCollectorHolds) {
+  connect_pair();
+  ASSERT_FALSE(HasFatalFailure());
+  const auto certificate = TestPki::get().collector().certificate.string();
+  EXPECT_EQ(server().peer_key_sha256(), key_digest_of(certificate));
+  EXPECT_EQ(server().peer_key_sha256().size(), 64U);
+  EXPECT_EQ(client().peer_key_sha256(), "");
+  const auto enrolled = certificate_key_sha256(certificate);
+  ASSERT_TRUE(enrolled) << enrolled.error().message;
+  EXPECT_EQ(server().peer_key_sha256(), enrolled.value());
+}
+
+TEST_F(TlsConnectionTest, TwoCertificatesOfOneCollectorDifferInTheirKey) {
+  // Another authority, because the keys of a development authority are never written.
+  const TemporaryDirectory root;
+  dev_pki::Options options;
+  options.output_directory = root.path() / "pki";
+  options.collector_ids = {std::string(kCollectorId)};
+  options.negative_fixtures = false;
+  const auto generated = dev_pki::generate(options);
+  ASSERT_TRUE(generated) << generated.error().message;
+  auto other_server = server_options(dev_pki::pair(options.output_directory, dev_pki::kReceiver));
+  other_server.ca_file = (options.output_directory / "ca.crt").string();
+  const auto other_listener = make_listener(other_server);
+  ASSERT_TRUE(other_listener) << other_listener.error().message;
+  auto other_client = client_options(
+      other_listener.value()->port(),
+      dev_pki::pair(options.output_directory, dev_pki::collector_name(kCollectorId)));
+  other_client.ca_file = other_server.ca_file;
+  const auto other = attempt(*other_listener.value(), other_client);
+  ASSERT_TRUE(other.server) << other.server.error().message;
+
+  connect_pair();
+  ASSERT_FALSE(HasFatalFailure());
+  EXPECT_EQ(server().peer_identity(), other.server.value()->peer_identity());
+  EXPECT_NE(server().peer_key_sha256(), other.server.value()->peer_key_sha256());
+  EXPECT_EQ(other.server.value()->peer_key_sha256().size(), 64U);
+}
+
+TEST(CertificateKeyTest, AFileWithoutACertificateHasNoKey) {
+  const TestPki& pki = TestPki::get();
+  for (const auto& path : {pki.collector().key.string(), std::string("/no/such/file.crt")}) {
+    const auto digest = certificate_key_sha256(path);
+    ASSERT_FALSE(digest) << path;
+    EXPECT_EQ(digest.error().code, ConnectionErrorCode::configuration);
+  }
 }
 
 TEST_F(TlsConnectionTest, IpLiteralServerNameIsCheckedAgainstTheIpAddressSan) {
