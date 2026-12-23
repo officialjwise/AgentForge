@@ -7,7 +7,7 @@
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Claude Code session that works on Phases 2A and 2B |
 | Finalize in | Adopted for development before any vault code. Production retention durations, legal-hold ownership, production key management and the production vault are decided in Phase 9B |
 | Related | [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md); [ADR-0024](ADR-0024-evidence-canonicalization-hashing-and-merkle.md); [ADR-0025](ADR-0025-evidence-signatures-keys-and-verification-policy.md); [ADR-0026](ADR-0026-evidence-envelope-chains-and-checkpoints.md); [ADR-0023](ADR-0023-sensor-transport-protocol-and-spool.md); [prompt 02b](../../prompts/02b-ingestion-vault-custody.md); [prompt 03b](../../prompts/03b-identity-authorization-evidence-api.md) |
-| Owner decisions used | DEC-1D-158 (5), DEC-1D-162 (4) to (8), DEC-1D-163 (2) and (3), DEC-1D-164 (2) and DEC-1D-165 (3), all of 2026-12-22, and DEC-1D-183 and DEC-1D-184 of 2026-12-23. These seven decisions and the register entries DC-EVD-006 and DC-EVD-007 are recorded in coordination records not yet published; this applies to every place in this document that cites one of them. DEC-1D-35, DC-EVD-002, DC-EVD-004 and OD-08 are published in this repository |
+| Owner decisions used | DEC-1D-158 (5), DEC-1D-162 (4) to (8), DEC-1D-163 (2) and (3), DEC-1D-164 (2) and DEC-1D-165 (3), all of 2026-12-22, and DEC-1D-183, DEC-1D-184 and DEC-1D-212 of 2026-12-23. These eight decisions and the register entries DC-EVD-006 and DC-EVD-007 are recorded in coordination records not yet published; this applies to every place in this document that cites one of them. DEC-1D-35, DC-EVD-002, DC-EVD-004 and OD-08 are published in this repository |
 
 ## Context
 
@@ -311,7 +311,7 @@ Added on 2026-12-22. Slice S10 builds the writer; the reader is Phase 2C's verif
 
 **Layout.** A directory with `export-manifest.json` and the files it lists, each at the one path of its role in the registry. Collections are JSON Lines files instead of the directories that prompt 02b sketches, so a large export has few files. Only acquired objects are single files, `acquired/<hash>`. A role that a reader does not know must not use a path of a known role, or a reader that knows fewer roles would skip the known file. Development bounds: 4,096 files and a manifest of at most 1 MiB. A larger export is refused, not split.
 
-**What the manifest states.** The export, vault, tenant and case; the registered scope with its version and digest; purpose, reason, actor and approval; the mode; whether it covers the whole case or only selected records; the redaction policy with its hash; how many records and batches; the batches whose original is withheld, by reason; the two excerpts; every file with its size and hash. The signature is by a key with the purpose `export_signing`, under a domain of its own.
+**What the manifest states.** The export, vault, tenant and case; the registered scope with its version and digest; purpose, reason, actor and approval; the mode; whether it covers the whole case or only selected records; the redaction policy with its hash; how many records and batches; the batches whose original is withheld, by reason and, since version 1.1 of the contract, by name; the two excerpts; every file with its size and hash. The signature is by a key with the purpose `export_signing`, under a domain of its own.
 
 **Excerpts.** The evidence ledger and the custody ledger, each without a hole, from the checkpoint before the earliest included entry to the latest checkpoint after the last one. Entries outside the case, or outside the selection, are elided to position, predecessor and body hash. A custody entry loses its signature with its body. The reader walks from the stated start to the stated end, counts the elided entries, and compares the end with a checkpoint.
 
@@ -334,10 +334,12 @@ An entry inside the case is elided too when it holds a hash of content that the 
 **As built (2026-12-23).**
 
 - The bundle is made completely in memory, checked and signed before anything is written, so there is no staging directory. Its files are flushed, and `export-manifest.json` is written last: a directory without it is no bundle.
-- A bundle holds at most 256 MiB and 1,024 original batches, besides the bounds above. A larger one is refused with `limit_exceeded`.
+- A bundle holds at most 256 MiB and 1,024 original batches, and names at most 16,384 withheld ones, besides the bounds above. A larger one is refused with `limit_exceeded`.
 - The destination is an absolute path of a directory that does not exist yet, in one that does. It must not lie in a Git working tree, so that evidence cannot be committed by accident, and not in the vault, the keystore or the anchor directory. The example in prompt 02b, a path below the repository's `build/`, is therefore refused.
 - If no checkpoint covers the newest entry of the case yet, the export makes one first. If that checkpoint cannot be anchored, there is no export.
-- **Custody records in a bundle are not redacted.** They name the actors and the reasons as they were given. A bundle of the whole case holds every custody record of the case. This belongs to the owner's open point 6 below.
+- **Custody records in a bundle are not redacted.** They name the actors and the reasons as they were given. A bundle of the whole case holds every custody record of the case. "Redacted" therefore speaks of the evidence records alone, and whoever passes a bundle on passes on these names and reasons. The contract, the command's help and the component's README say so. The independent review is asked to look at it.
+- **The manifest names each withheld batch** with its reason (`batch_ids`, version 1.1 of the contract, optional for a reader). A manifest of version 1.0 only counted them, and a reader could not always tell which ones: for an unsigned batch that is partly in the case, the entries that would show it are elided too.
+- **An export needs a vault for development.** Every program refuses to open a vault whose configuration names another data class than `synthetic_development`, so nothing can be exported from one. The program cannot tell whether someone has put real evidence into a development vault.
 
 **What a bundle does not show.**
 
@@ -549,7 +551,7 @@ Before a wider meaning is used outside evaluation, a published minor version has
 
 | Point | State | Until then |
 |---|---|---|
-| A request must be served without verifying the whole ledger (section 12.2, and section 7 of the access contract) | **Not met.** `forge-evidence access` opens the vault as every program does and verifies every log of the vault. The time grows with the vault; the evidence record has measurements | Development boundary only. To be solved in the joint slice, where a reader process keeps the vault open |
+| A request must be served without verifying the whole ledger (section 12.2, and section 7 of the access contract, where it is a MUST NOT) | **Not met. This is a deviation from a merged contract, not only a question of speed.** `forge-evidence access` opens the vault as every program does. It reads and verifies every log of the tenant, twice: once for recovery and once to serve. The time grows with the vault without a bound; the evidence record has measurements | Development boundary only. The API is not connected to the vault until this is solved. A reader process that keeps the vault open would change the approved command-line boundary and needs the owner's decision |
 | Annotations and stream end state as an operation of the interface (section 12.2) | Not offered. The entries are in the ledger and in export bundles | The answer is `operation_unsupported` |
 | Removing temporary files, and recovered bytes at the root of the vault, by a command (section 6, additions 9 and 10) | Temporary files and the root's recovery area have no command yet. Orphaned objects, quarantine copies and recovered bytes of a tenant have one | They stay, and every start reports them |
 | Disposition of batches without records and of restated ranges (section 10) | Not possible. The command takes batches with evidence | Their originals stay |
@@ -594,7 +596,7 @@ Still open. None of these holds up an earlier slice:
 | 3 | Whether the default quota of the rejection log and the default rate for summaries fit a measured flood | Section 3A; measurement in S12 |
 | 4 | The three open points of the joint slice | Section 12.5 |
 | 5 | The development default of 10 seconds for the lifetime of a signed request | Section 12.5 |
-| 6 | **For the owner, before slice S10:** what the export redaction policy removes; whether an export from a development vault needs an approval reference (the contract allows none); and whether a batch only partly inside the case stays withheld, as proposed. **2026-12-23:** slice S10 was built before the owner answered, with development defaults: the policy `development-default` version 1, no approval reference required, and such a batch withheld. The three questions are still open for the owner, and until they are answered the export is for development only | Section 10A |
+| 6 | What the export redaction policy removes; whether an export from a development vault needs an approval reference; and whether a batch only partly inside the case stays withheld | **Decided for controlled development only** by the owner on 2026-12-23 (DEC-1D-212): the policy `development-default` version 1, which keeps the identifiers that the proofs need; no approval reference; such a batch is withheld. This is not an approval for production, where the three questions are open again (Phase 9B). Section 10A |
 
 ## Follow-ups
 

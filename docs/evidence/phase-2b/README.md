@@ -128,7 +128,7 @@ A collector that cannot state a loss leaves an open gap, and the gap stays visib
 | A copy is removed | `retained_copy_removed` | `RetainedCopyTest` |
 | An enrollment or a key changes | `enrollment_change`, `key_change` | `EnrollmentTest`, `RecoveryTest.AnInterruptedEnrollmentGetsItsCustodyRecords` |
 | A verification | `verification` | `VerificationTest.EverythingThatArrivedIsReadAndCounted` |
-| A derived record | `derivative_creation` | Defined for Phase 2C. Nothing in 2B writes it |
+| A redacted bundle is made | `derivative_creation`, before the `export` record | `ExportTest.ARedactedBundleHoldsNoneOfTheRemovedValues`; no such record when nothing was derived |
 
 Without a custody record nothing is given out and nothing is removed: `AccessTest.WithoutACustodyRecordNothingIsReleased`. A changed, removed or moved entry is found: `EvidenceToolTest.ACustodyEntryThatIsChangedRemovedOrMovedIsFound`. Entries cut off the end are found with a checkpoint that was kept elsewhere: `CheckpointTest.RecordsRemovedFromTheOtherLogsAreFound`.
 
@@ -160,7 +160,8 @@ The tests read every bundle with a reader of their own, which uses the library o
 | Full: the case and nothing else | `ExportTest.AFullBundleIsTheCaseAndNothingElse` |
 | Redacted: none of the removed values in any file | `ExportTest.ARedactedBundleHoldsNoneOfTheRemovedValues`, `EveryKindOfEventCanBeRedacted`, `WhatThePolicyDoesNotNameIsLeftOut` |
 | Chosen records | `ExportTest.ChosenRecordsShowNothingOfTheirNeighbours` |
-| A batch only partly in the case; a disposed original | `ExportTest.ABatchThatIsPartlyInTheScopeIsWithheld`, `ADisposedOriginalIsWithheldAndItsTombstoneShown` |
+| A batch only partly in the case; a disposed original. The manifest names each of them with the reason | `ExportTest.ABatchThatIsPartlyInTheScopeIsWithheld`, `ADisposedOriginalIsWithheldAndItsTombstoneShown`; `ExportManifests.WithheldBatchesAreNamedCompletelyOrNotAtAll` |
+| None at all, when the vault is not marked as one for development | `EvidenceToolTest.AVaultThatIsNotForDevelopmentIsNotOpenedOrExported` |
 
 Two sample bundles of the end-to-end run in section 2, made from 5 batches with 100 synthetic records. The bundles are not in Git:
 
@@ -205,7 +206,8 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | Two certificates from one authority for one collector name | NOT RUN. Tested with two authorities, because the test PKI does not keep the key of its authority |
 | The error path of a certificate whose key cannot be hashed | NOT RUN on the server's side |
 | An independent review of the order of ingestion and of the integrity rules, which the owner asked for | NOT RUN |
-| Opening a vault verifies all of it, also for one access request | Known difference from the contract. How long it takes is not measured yet |
+| Opening a vault verifies all of it, also for one access request | A deviation from the merged access contract, which forbids it (ADR-0040, section 15). The API is not connected to the vault until it is solved. How long it takes: section 10 |
+| The custody records in a bundle, also a redacted one, name actors and reasons as they were given | By design for now, and said in the contract, the command's help and the README. For the independent review |
 
 ## 14. How to repeat it
 

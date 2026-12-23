@@ -22,7 +22,7 @@
 | Collectors send signed batches over the network | Transport 1.0 carries no signature | Signed batches arrive as files with `forge-evidence ingest`. Over TLS only unsigned batches arrive, and only if the vault allows them |
 | A copy of every refused batch in the quarantine | A copy only for the six reasons in which the bytes are evidence of a contradiction or an alteration | [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), section 3A |
 | `derived_from` and `checkpoint_ref` on original records | Null | The released envelope keeps them for derived records: ADR-0040, section 5 |
-| Opening the vault for one request must not verify all of it | It does | ADR-0040, section 15. To be solved where a reader process keeps the vault open |
+| Opening the vault for one request must not verify all of it (ADR-0040 section 12.2; a MUST NOT in the merged access contract) | It does: a deviation from the contract | ADR-0040, section 15. The API is not connected to the vault until it is solved |
 | Benchmarks with 100, 1,000 and 10,000 batches | NOT RUN when this was written | [Evidence](../../evidence/phase-2b/README.md), section 10 |
 
 ## 3. Files changed, decisions, ADRs and requirements
@@ -82,9 +82,8 @@ NOT APPLICABLE. The lab was not used.
 | Durations of retention and who may place and release holds in production | Decide before Phase 9B | The vault keeps everything until then |
 | May unsigned development batches stay enabled after Phase 2C? | No | Nobody can check who made them |
 | Default quota of a vault (now 2 GiB) | Keep it for development | A record takes about 4 KB in the vault, by a trial with 400 records: room for about 500,000 synthetic records |
-| What the redaction of an export removes | The policy `development-default` | It was built as a default before the owner answered. Until the answer the export is for development only |
-| Does an export from a development vault need an approval? | Not in development; always outside it | Nobody can check an approval in development. Built this way before the answer |
-| Does a batch that is only partly in a case stay out of the export? | Yes | Its original would show records outside the case. Built this way before the answer |
+
+Decided since: the defaults of the export, **for controlled development only and not for production** (DEC-1D-212, recorded in coordination records not yet published). The redaction policy is `development-default` version 1, no approval reference is needed, and a batch only partly in the case stays withheld. The manifest names the withheld batches. The custody records in a bundle are not redacted.
 
 ## 10. Model and effort
 

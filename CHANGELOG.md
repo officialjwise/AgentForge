@@ -21,6 +21,10 @@ releasable artifacts exist; until then entries are grouped by phase.
   disposition with a tombstone, and queries and signed access requests that release nothing without a
   custody record.
 - **Export.** Signed bundles of a case, redacted by default, that verify with the Phase 2A library.
+  The defaults are approved for controlled development only. The custody records in a bundle are not
+  redacted.
+- **Contract.** `export-manifest` 1.1: a full export names each batch whose original it withholds
+  (`batch_ids`, optional). Version 1.0 only counted them, and its snapshot is unchanged.
 - **Tools.** `forge-evidence` with 22 commands, a synthetic test client, a benchmark and a fuzz harness.
 - `forge-ingestd` answers only in the published meaning of transport 1.0. Three wider answers exist
   behind an option, for compatibility tests only (ADR-0040, section 14).

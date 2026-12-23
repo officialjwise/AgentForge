@@ -51,6 +51,16 @@ $FE export --root "$V/vault" --tenant <tenant_id> --case <case_id> --output "$V/
 
 `forge-evidence --help` lists every command. Each prints one JSON object. Exit status: 0 done, 1 a release did not finish, 2 usage, 3 refused or not verified, 4 the vault cannot serve now, 5 internal error. `vault status`, `ledger verify` and `custody verify` repair nothing; every other command first finishes what a crash left.
 
+## What an export bundle shows
+
+`forge-evidence export` writes a redacted bundle, or a full one with `--mode full`. Its defaults are approved for controlled development only, not for production.
+
+- **"Redacted" speaks of the evidence records alone.** The custody records in a bundle, redacted or full, are as they were written: they name the people and services that acted, and the reasons in the words that were given. A bundle of a whole case holds every custody record of the case. Read them before you pass a bundle on.
+- **The identifiers that the proofs need stay**, among them those of the source and the collector.
+- **`export-manifest.json` names what is left out.** In a full bundle, `withheld` lists each batch whose original is not there, with the reason: `partly_outside_export` when the batch also holds records outside the case, `original_disposed` when the original was disposed of. A redacted bundle never holds an original, so its list is empty.
+- The bundle shows how many other ledger entries exist, and nothing of what they say.
+- **Do not export a case of a converted personal workspace yet.** The vault cannot recognize one ([ADR-0048](../../docs/adr/ADR-0048-personal-workspaces.md)).
+
 ## What is where
 
 | Part | Contents |
@@ -90,6 +100,7 @@ A vault on disk:
 - **A failed append or flush blocks the tenant** until a new process has recovered it. A failed flush is never repeated and trusted.
 - **Every answer that gives out evidence has a custody record first.** If the record cannot be written, nothing is given out.
 - **An original that was disposed of is not erased evidence.** Its envelopes, ledger entries and custody records stay.
+- **A vault is for development data only.** No command opens a vault whose configuration names another data class, so nothing can be exported from one. The program cannot recognize real evidence that somebody puts into a development vault.
 - `forge-ingestd` answers only in the published meaning of transport 1.0. A batch it refuses for a reason that 1.0 cannot say stays with the collector and holds up its stream (ADR-0040, section 14).
 
 ## Test
