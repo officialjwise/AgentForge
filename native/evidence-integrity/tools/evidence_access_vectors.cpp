@@ -694,9 +694,9 @@ void binding_vectors(Files& files) {
                                                            {"outcome_code", "delivered"},
                                                            {"observed_at_utc", kIssued}})))),
                "request_invalid");
-  const auto recorded_access = [](int count) {
+  const auto recorded_access = [](std::uint8_t count) {
     JsonArray ids;
-    for (int n = 1; n <= count; ++n) {
+    for (std::uint8_t n = 1; n <= count; ++n) {
       ids.emplace_back(id("evd", n));
     }
     return golden_request("custody.record_access",
