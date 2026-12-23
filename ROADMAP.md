@@ -210,7 +210,7 @@ Subphases within a phase run in the order listed unless the phase overview promp
 
 ## 6. Environment needs by phase
 
-Plan compatible browser and CLI checks on the physical Windows laptop before Phase 4. Record Windows results separately from Linux sensor and isolation tests. The Windows machine is not accessed until its separate authorization (DEC-1D-29); this sentence plans the checks only (DEC-1D-196). For 4D plan a disposable Google Cloud Linux VM for remote execution, reconnect and source attribution. Require separate authorization, cost limits and teardown verification before provisioning. Existing gates remain in force.
+Plan compatible browser and CLI checks on the physical Windows laptop before Phase 4. Record Windows results separately from Linux sensor and isolation tests. Access to the Windows machine is authorized by DEC-1D-215 (2026-12-23), which supersedes DEC-1D-29's restriction; this sentence still plans the checks only (DEC-1D-196). For 4D plan a disposable Google Cloud Linux VM for remote execution, reconnect and source attribution. Require separate authorization, cost limits and teardown verification before provisioning. Existing gates remain in force.
 
 | Phase or subphase | Local macOS | Linux compile-only CI | Authorized local Linux lab (`ssh agentforge-lab`) | AWS (approval required) |
 |---|---|---|---|---|
