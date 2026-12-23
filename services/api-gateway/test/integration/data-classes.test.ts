@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import matrix from "@agentforge/contracts/authz/permission-matrix.v1.json";
+import { operations as administrative } from "../../src/admin/app.module";
 import { operations } from "../../src/app.module";
 import { pool } from "../../src/db/transaction";
 import { events } from "../../src/outbox/events";
@@ -14,6 +15,7 @@ interface Column {
   readonly of_column: string | null;
   readonly forced: boolean;
   readonly app: boolean;
+  readonly admin: boolean;
   readonly relay: boolean;
 }
 // Digests of something that is no secret itself.
@@ -26,18 +28,27 @@ const digests = [
   "idempotency_keys.request_hash",
   "mail_messages.recipient_hash",
   "personal_workspaces.address_hash",
+  "platform.approvals.parameters_digest",
+  "platform.audit_anchors.entry_hash",
+  "platform.audit_events.entry_hash",
+  "platform.audit_events.prev_hash",
+  "platform.idempotency_keys.request_hash",
+  "platform.recoveries.request_hash",
 ];
 test("data classes", async (t) => {
   const db = pool(owner);
   t.after(() => db.end());
   const { rows } = await db.query<Column>(
-    `SELECT c.relname AS table,a.attname AS column,format_type(a.atttypid,NULL) AS type,
+    `SELECT CASE c.relnamespace WHEN 'platform'::regnamespace THEN 'platform.' ELSE '' END||c.relname AS table,
+ a.attname AS column,format_type(a.atttypid,NULL) AS type,
  obj_description(c.oid,'pg_class') AS of_table,col_description(c.oid,a.attnum) AS of_column,
  c.relrowsecurity AND c.relforcerowsecurity AS forced,
  has_column_privilege('af_app',c.oid,a.attnum,'SELECT') AS app,
+ has_column_privilege('af_admin',c.oid,a.attnum,'SELECT') AS admin,
  has_column_privilege('af_relay',c.oid,a.attnum,'SELECT') AS relay
  FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
- WHERE c.relnamespace='control'::regnamespace AND c.relkind IN ('r','p') ORDER BY 1,a.attnum`,
+ WHERE c.relnamespace=ANY('{control,platform}'::regnamespace[]) AND c.relkind IN ('r','p')
+ ORDER BY 1,a.attnum`,
   );
   const name = (c: Column) => c.table + "." + c.column;
   const secrets = rows.filter((c) => c.of_column?.startsWith("C4"));
@@ -58,14 +69,26 @@ test("data classes", async (t) => {
     assert.deepEqual(binary.sort(), digests);
   });
   await t.test("each process reads only the secrets it works with", () => {
+    const customers = secrets.filter((c) => !c.table.startsWith("platform."));
     assert.deepEqual(secrets.filter((c) => c.relay).map(name), ["mail_messages.payload"]);
-    assert.deepEqual(secrets.filter((c) => !c.app).map(name), ["mail_messages.payload"]);
+    assert.deepEqual(customers.filter((c) => !c.app).map(name), ["mail_messages.payload"]);
+    assert.deepEqual(secrets.filter((c) => c.app && !customers.includes(c)).map(name), []);
+    // Of customers none, and of the ceremonies and the tickets none either.
+    assert.deepEqual(secrets.filter((c) => c.admin).map(name), [
+      "platform.auth_sessions.sid_hash",
+      "platform.web_sessions.token_hash",
+      "platform.web_sessions.tokens",
+    ]);
   });
   await t.test("reading a case, its evidence or an audit trail is recorded every time", () => {
     const actions = matrix.actions as Readonly<Record<string, { readonly record: string }>>;
     const restricted = operations.filter((o) => /\b(cases|audit)\b/.test(o.path));
     assert.ok(restricted.length > 20);
     for (const o of restricted) assert.equal(actions[o.action!]!.record, "always", o.id);
+    // The administration has no switch for it: every request with a duty leaves an entry. Without one
+    // there is nothing but somebody's own account and session.
+    for (const o of administrative.filter((o) => o.access === "user" && !o.duty))
+      assert.match(o.path, /^\/admin\/v1\/(me|auth\/session|sessions\/current\/revoke)\b/);
   });
   // An event is C2 as long as nobody can write into it what they like.
   await t.test("events carry no free text", () => {

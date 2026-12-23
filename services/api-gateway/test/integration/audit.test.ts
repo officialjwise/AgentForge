@@ -129,6 +129,7 @@ test("audit trail", async (t) => {
       "from=yesterday",
       "from=2026-02-30T00:00:00Z",
       "to=2026-12-31T23:59:60Z",
+      "to=9999-12-31T23:59:59-01:00",
       "outcome=maybe",
     ])
       assert.equal((await owner.as("GET", org.url + "/audit-events?" + bad)).status, 422, bad);

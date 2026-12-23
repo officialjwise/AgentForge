@@ -1,5 +1,7 @@
 // One organization with something behind every path parameter, so that a test can address every
-// operation. A new parameter without an entry here stops the tests that use it.
+// operation. A new parameter without an entry here stops the tests that use it. Two things exclude each
+// other: only an organization that began as somebody's personal workspace has cases from that time, and
+// only one that did not can be asked for a copy of evidence.
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import Ajv from "ajv/dist/2020";
 import formats from "ajv-formats";
@@ -10,26 +12,34 @@ import { scoped } from "../../src/db/transaction";
 import { cfg, type Answer, type Asker, type Person, type Setup } from "./setup";
 import { source } from "./synthetic-evidence";
 export type World = Awaited<ReturnType<typeof world>>;
-// Every world was the personal workspace of its owner for a month, long ago.
+// The month, long ago, in which a converted organization was a personal workspace.
 const began = "2020-01-01T00:00:00Z",
   ended = "2020-02-01T00:00:00Z";
 interface State {
   readonly status?: string;
-  // It was the workspace of somebody who has left since.
+  // It began as the personal workspace of its owner.
+  readonly converted?: boolean | undefined;
+  // It began as the workspace of somebody who has left since.
   readonly gone?: boolean;
+  // Somebody has already agreed to the access that support asked for.
+  readonly agreed?: boolean;
 }
-export async function world(f: Setup, { gone = false, ...state }: State = {}) {
+export async function world(
+  f: Setup,
+  { gone = false, converted = gone, agreed = false, ...state }: State = {},
+) {
   const owner = await f.person("Ama Mensah"),
     member = await f.person("Kofi Boateng"),
     former = gone ? await f.person("Yaa Asante") : owner;
   const place = await f.seeded(owner, state);
   await f.join(place, member, "member");
-  await f.beyond(
-    `INSERT INTO control.personal_workspaces
+  if (converted)
+    await f.beyond(
+      `INSERT INTO control.personal_workspaces
  (organization_id,tenant_id,owner_id,address_hash,provisioned_at,ended_at,ended_by)
  VALUES ($1,$2,$3,$4,$5,$6,$3)`,
-    [place.uuid, place.tenant, former.id, randomBytes(32), began, ended],
-  );
+      [place.uuid, place.tenant, former.id, randomBytes(32), began, ended],
+    );
   const session = uuid(),
     team = uuid(),
     project = uuid(),
@@ -40,7 +50,8 @@ export async function world(f: Setup, { gone = false, ...state }: State = {}) {
     copy = uuid(),
     verification = uuid(),
     waiting = uuid(),
-    handover = uuid();
+    handover = uuid(),
+    support = uuid();
   await scoped(f.db, cfg, { tenant: place.tenant, actor: owner.id }, async (tx) => {
     const add = (table: string, row: Record<string, unknown>) => {
       const all = { tenant_id: place.tenant, ...row };
@@ -116,26 +127,6 @@ export async function world(f: Setup, { gone = false, ...state }: State = {}) {
       changed_by: owner.id,
       ...decided,
     });
-    // A case from the personal time, which the member is to lead if somebody agrees.
-    await add("cases", { id: waiting, organization_id, title: "Old case", created_by: former.id });
-    await add("case_scopes", {
-      case_id: waiting,
-      revision: 1,
-      status: "open",
-      purpose: "exercise",
-      source_ids: [source],
-      ingested_from: began,
-      changed_by: former.id,
-      ...decided,
-    });
-    await add("case_handovers", {
-      id: handover,
-      case_id: waiting,
-      recovery: gone,
-      lead_id: member.id,
-      reason: "synthetic",
-      requested_by: owner.id,
-    });
     for (const [who, role] of [
       [owner, "case_lead"],
       [member, "case_investigator"],
@@ -149,15 +140,38 @@ export async function world(f: Setup, { gone = false, ...state }: State = {}) {
         scope_id: inquiry,
         granted_by: owner.id,
       });
-    await add("evidence_export_requests", {
-      id: copy,
-      case_id: inquiry,
-      scope_revision: 1,
-      redaction_profile: "standard",
-      reason: "synthetic",
-      requested_by: member.id,
-      expires_at: new Date(Date.now() + 86400000),
-    });
+    if (converted) {
+      // A case from the personal time, which the member is to lead if somebody agrees.
+      const title = "Old case";
+      await add("cases", { id: waiting, organization_id, title, created_by: former.id });
+      await add("case_scopes", {
+        case_id: waiting,
+        revision: 1,
+        status: "open",
+        purpose: "exercise",
+        source_ids: [source],
+        ingested_from: began,
+        changed_by: former.id,
+        ...decided,
+      });
+      await add("case_handovers", {
+        id: handover,
+        case_id: waiting,
+        recovery: gone,
+        lead_id: member.id,
+        reason: "synthetic",
+        requested_by: owner.id,
+      });
+    } else
+      await add("evidence_export_requests", {
+        id: copy,
+        case_id: inquiry,
+        scope_revision: 1,
+        redaction_profile: "standard",
+        reason: "synthetic",
+        requested_by: member.id,
+        expires_at: new Date(Date.now() + 86400000),
+      });
     const check = { access_id: verification, attempt: 1 };
     await add("evidence_access_records", {
       ...check,
@@ -176,6 +190,26 @@ export async function world(f: Setup, { gone = false, ...state }: State = {}) {
     await add("evidence_access_outcomes", { ...check, outcome: "failed", code: "synthetic" });
   });
   await f.confirm(external("case", inquiry));
+  // Somebody of the platform's support has asked to see something. Only the administration can ask.
+  const helper = uuid();
+  await f.beyond(
+    `INSERT INTO platform.users (id,issuer,subject,name)
+ VALUES ($1,'https://issuer.test/staff',$2,'Esi Support')`,
+    [helper, randomUUID()],
+  );
+  await f.beyond(
+    `INSERT INTO control.support_grants (id,tenant_id,organization_id,kind,state,scope_type,staff_id,
+ staff_name,purpose,minutes,requested_at,lapses_at)
+ VALUES ($1,$2,$3,'consent','requested','organization',$4,'Esi Support','Synthetic purpose',60,now(),
+ now()+interval '1 day')`,
+    [support, place.tenant, place.uuid, helper],
+  );
+  if (agreed)
+    await f.beyond(
+      `UPDATE control.support_grants SET state='active',decided_by=$2,decided_at=now(),
+ expires_at=now()+interval '1 hour' WHERE id=$1`,
+      [support, owner.id],
+    );
   // The owner's browser, so that others can try to reach it.
   await scoped(f.db, cfg, { actor: owner.id }, (tx) =>
     tx.query(
@@ -199,6 +233,7 @@ export async function world(f: Setup, { gone = false, ...state }: State = {}) {
     handover_id: external("hov", handover),
     export_id: external("exp", copy),
     verification_id: external("vrf", verification),
+    grant_id: external("sup", support),
     ...(f.store ? { evidence_id: f.store.add(place.tenant_id).evidence_id } : {}),
     setting_key: "auth.mfa.requirement",
   };
@@ -245,7 +280,7 @@ const point = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.expor
 // A value that satisfies a schema. Only the shapes this API uses are covered; anything else fails.
 export function sample(schema: Schema, name = ""): unknown {
   const s = schema as {
-    type?: string;
+    type?: string | string[];
     enum?: unknown[];
     anyOf?: Schema[];
     properties?: Record<string, Schema>;
@@ -255,9 +290,11 @@ export function sample(schema: Schema, name = ""): unknown {
     format?: string;
     pattern?: string;
   };
+  const types = [s.type].flat();
   if (s.enum) return s.enum.at(-1);
   if (name === "public_key") return { ...point };
-  if (name === "value") return "everyone";
+  // The value of a setting: a word for an organization's, a number for the platform's.
+  if (name === "value" && types.includes("string")) return "everyone";
   // Everything in the scope of the case. Single records would have to exist.
   if (name === "evidence_ids") return null;
   if (name === "evidence_ranges") {
@@ -269,7 +306,7 @@ export function sample(schema: Schema, name = ""): unknown {
   if (s.properties)
     return Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, sample(v, k)]));
   if (s.type === "array") return s.items && s.minItems !== 0 ? [sample(s.items, name)] : [];
-  if (s.type === "integer") return s.minimum ?? 1;
+  if (types[0] === "integer") return s.minimum ?? 1;
   if (s.type === "boolean") return true;
   if (s.format === "date-time") return new Date().toISOString();
   if (prefixOf(s.pattern)) return unknownId(schema);
