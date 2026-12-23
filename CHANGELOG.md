@@ -6,6 +6,16 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, second slice: the browser's API client (no screen connected yet)
+
+- `apps/web/src/api`: one client for the control-plane API through the `/api` proxy. Every change
+  carries the session's CSRF token, which is kept in memory only; reads carry none. Nothing is
+  cached and no redirect is followed.
+- After 403 `auth.csrf_invalid` the client reads the session again and repeats the request once,
+  with the same `Idempotency-Key`.
+- An answer that is not a problem document, such as the proxy's plain-text 500, or no answer at all,
+  shows the usual error state with no code. A bare 429 shows "wait".
+
 ### Phase 3D-4, first slice: the same-origin API proxy (no screen connected yet)
 
 - `apps/web` can pass every request under `/api` on to the control-plane API named by the

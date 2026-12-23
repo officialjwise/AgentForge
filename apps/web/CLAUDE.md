@@ -30,6 +30,9 @@ record: `docs/adr/ADR-0030-customer-web-workspace-foundation.md`.
   (`config/api-proxy.ts`), which exists only in a build without the preview and only when the
   server-side `AF_WEB_API_ORIGIN` is a valid origin. No other prefix is proxied, and no API address
   appears in browser code or in a `NEXT_PUBLIC_*` variable.
+- Browser requests go through `src/api/client.ts`. The CSRF token stays in memory (`src/api/csrf.ts`):
+  never in storage, a cookie, the URL or a log. Changes carry it; reads do not. Sign-in is a page
+  navigation, never a request. A repeated request keeps its `Idempotency-Key`.
 - No token, secret, role decision or tenant ID in browser code. The `?as=` and `?state=` preview
   parameters select fixture data; they are not authorization.
 - No dead controls and no fabricated success. A fixture action says what it did not do.
