@@ -2,9 +2,10 @@
 
 import { Laptop, Lock, LogOut, Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
+  Alert,
   Avatar,
   Badge,
   Button,
@@ -13,7 +14,11 @@ import {
   Switch,
   TextField,
 } from "@agentforge/ui/react";
+import { ProblemNotice } from "@/components/ProblemNotice";
+import { useStepUp } from "@/components/workspace/StepUpDialog";
+import { ACCOUNT_ACTIONS, accountActionResult, type AccountAction } from "@/lib/account-actions";
 import { ORG_STATUS_LABELS } from "@/lib/org-status";
+import { describeProblem } from "@/lib/problems";
 import { settingRegistry } from "@/data/preview";
 import {
   PAGE_SIZES,
@@ -56,10 +61,69 @@ const TIMEZONES = [
 
 /* Account ------------------------------------------------------------------------------------ */
 
+/**
+ * State S2: back from the identity provider, the return address says how the change went. It stays
+ * until dismissed, so a reload does not lose it.
+ */
+function AccountActionBanner() {
+  const search = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const result = accountActionResult(search.get("action"), search.get("action_status"));
+  if (!result) return null;
+  return (
+    <Alert
+      tone={result.tone}
+      title={result.title}
+      actions={
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            const q = new URLSearchParams(search.toString());
+            q.delete("action");
+            q.delete("action_status");
+            router.replace(`${pathname}?${q.toString()}`);
+          }}
+        >
+          Dismiss
+        </Button>
+      }
+    >
+      {result.message}
+    </Alert>
+  );
+}
+
+/**
+ * Starts an account change at the identity provider (`GET /api/v1/auth/login?action=…`). In the
+ * preview nothing leaves the page: it returns at once as if the change had completed.
+ */
+function AccountActionButton({ action }: { action: AccountAction }) {
+  const search = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={() => {
+        const q = new URLSearchParams(search.toString());
+        q.set("action", action);
+        q.set("action_status", "completed");
+        router.replace(`${pathname}?${q.toString()}`);
+      }}
+    >
+      {ACCOUNT_ACTIONS[action].start} (simulated)
+    </Button>
+  );
+}
+
 export function AccountPanel() {
   return (
     <>
       <ScopeLine scope="personal" />
+      <AccountActionBanner />
       <ProfileForm />
       <SettingsGroup
         id="identity"
@@ -86,6 +150,9 @@ function ProfileForm() {
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<keyof typeof draft, string>>>({});
   const [saved, setSaved] = useState(false);
+  // The revision the form was opened on, sent as If-Match; a newer one means a 412 (S6).
+  const [openedOn, setOpenedOn] = useState(p.revision ?? 1);
+  const [stale, setStale] = useState(false);
   const dirty =
     draft.name !== p.name ||
     draft.displayName !== p.displayName ||
@@ -105,12 +172,21 @@ function ProfileForm() {
       queueMicrotask(() => document.getElementById(`profile-${first}`)?.focus());
       return false;
     }
-    store.updateProfile({
-      name: draft.name.trim(),
-      displayName: draft.displayName.trim(),
-      title: draft.title.trim(),
-      timezone: draft.timezone,
-    });
+    const r = store.updateProfile(
+      {
+        name: draft.name.trim(),
+        displayName: draft.displayName.trim(),
+        title: draft.title.trim(),
+        timezone: draft.timezone,
+      },
+      openedOn,
+    );
+    if (!r.ok) {
+      setStale(true);
+      return false;
+    }
+    setOpenedOn(openedOn + 1);
+    setStale(false);
     setSaved(true);
     return true;
   }
@@ -126,6 +202,37 @@ function ProfileForm() {
       title="Profile"
       description="How you appear to others in every organization."
     >
+      {stale ? (
+        <ProblemNotice
+          view={describeProblem({
+            type: "about:blank",
+            title: "",
+            status: 412,
+            code: "precondition.failed",
+            retryable: false,
+            correlation_id: "corr_sample_0004",
+          })}
+          actions={
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setDraft({
+                  name: p.name,
+                  displayName: p.displayName,
+                  title: p.title,
+                  timezone: p.timezone,
+                });
+                setOpenedOn(p.revision ?? 1);
+                setErrors({});
+                setStale(false);
+              }}
+            >
+              Load the latest and discard mine
+            </Button>
+          }
+        />
+      ) : null}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -213,14 +320,23 @@ function IdentityRows() {
   const p = ctx.data.profile;
   return (
     <>
-      <Row label="Email" hint="Verified by your identity provider. Change it there.">
-        <span className="break-anywhere text-sm">{p.email}</span>
+      <Row
+        label="Email"
+        hint={
+          <>
+            <span className="break-anywhere">{p.email}</span> ·{" "}
+            {p.emailVerified ? "confirmed" : "not confirmed yet"}. Changed at your identity
+            provider.
+          </>
+        }
+      >
+        <AccountActionButton action="update_email" />
       </Row>
       <Row
-        label="Password and passkeys"
+        label="Password"
         hint="Changed at your identity provider. AgentForge never sees your password."
       >
-        <span className="text-sm muted">Not connected in this preview</span>
+        <AccountActionButton action="update_password" />
       </Row>
     </>
   );
@@ -376,6 +492,8 @@ export function LoginPanel() {
   const router = useRouter();
   const [revoke, setRevoke] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  // Ending sessions asks for a fresh sign-in first (S1, reason `sign_in_again`).
+  const stepUp = useStepUp("sign_in_again", "Signing out other sessions");
   const sessions = ctx.data.sessions;
   const others = sessions.filter((s) => !s.current && !s.revoked);
   // `auth.mfa.requirement`: privileged roles always need a second factor; "everyone" extends it.
@@ -385,6 +503,7 @@ export function LoginPanel() {
   return (
     <>
       <ScopeLine scope="personal" />
+      <AccountActionBanner />
       <SettingsGroup
         id="mfa"
         title="Multi-factor authentication"
@@ -401,7 +520,11 @@ export function LoginPanel() {
             </>
           }
         >
-          <span className="text-sm muted">Managed at your identity provider</span>
+          <span className="flex flex-wrap gap-2">
+            <AccountActionButton action="add_passkey" />
+            <AccountActionButton action="add_authenticator" />
+            <AccountActionButton action="replace_recovery_codes" />
+          </span>
         </Row>
       </SettingsGroup>
       <SettingsGroup
@@ -423,8 +546,8 @@ export function LoginPanel() {
             danger
             onCancel={() => setAll(false)}
             onConfirm={() => {
-              store.revokeOtherSessions();
               setAll(false);
+              stepUp.guard(() => store.revokeOtherSessions());
             }}
           >
             {others.length} other {others.length === 1 ? "session is" : "sessions are"} ended. This
@@ -463,8 +586,8 @@ export function LoginPanel() {
                   danger
                   onCancel={() => setRevoke(null)}
                   onConfirm={() => {
-                    store.revokeSession(s.id);
                     setRevoke(null);
+                    stepUp.guard(() => store.revokeSession(s.id));
                   }}
                 >
                   That device is signed out within a minute and must sign in again.
@@ -487,6 +610,7 @@ export function LoginPanel() {
           </button>{" "}
           here or in the account menu.
         </p>
+        {stepUp.dialog}
       </SettingsGroup>
     </>
   );

@@ -260,6 +260,15 @@ export function PreviewPanel({ entry }: { entry: EntryDef | null }) {
                   className="af-btn"
                   data-variant="secondary"
                   data-size="sm"
+                  onClick={() => store.simulateProfileChangedElsewhere()}
+                >
+                  Your profile changes on another device
+                </button>
+                <button
+                  type="button"
+                  className="af-btn"
+                  data-variant="secondary"
+                  data-size="sm"
                   aria-pressed={session.planFull}
                   onClick={() => store.setPlanFull(!session.planFull)}
                 >

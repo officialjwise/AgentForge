@@ -11,7 +11,7 @@ import { useStore } from "@/preview/store";
 import type { Integration, PreviewRole } from "@/preview/types";
 import { FilterSelect, NoResults, SearchBox, Status, Time } from "@/components/workspace/ui";
 import { Pager, usePaged } from "@/components/screens/shared";
-import { StepUpDialog } from "@/components/workspace/StepUpDialog";
+import { StepUpDialog, useStepUp } from "@/components/workspace/StepUpDialog";
 import { formatDate } from "@/lib/format";
 import { InlineConfirm } from "../InlineConfirm";
 import { BackLink, OrgSettingsForm, Row, ScopeLine, SettingsGroup, SettingsLink } from "../common";
@@ -328,6 +328,8 @@ function MemberDetail({ userId }: { userId: string }) {
   const [confirmRole, setConfirmRole] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  // Granting the owner role needs a recent second factor (S1).
+  const stepUp = useStepUp("mfa", "Making someone an owner");
   useUnsavedChanges(role !== null && role !== membership?.role, {
     label: "Member role",
     save: () => {
@@ -428,16 +430,21 @@ function MemberDetail({ userId }: { userId: string }) {
             confirmLabel="Change role (simulated)"
             onCancel={() => setConfirmRole(false)}
             onConfirm={() => {
-              store.changeMemberRole(ctx.org!.id, user.id, next);
-              setRole(null);
+              const apply = () => {
+                store.changeMemberRole(ctx.org!.id, user.id, next);
+                setRole(null);
+                setDone(`Role changed to ${ROLE_LABELS[next]}.`);
+              };
               setConfirmRole(false);
-              setDone(`Role changed to ${ROLE_LABELS[next]}.`);
+              if (next === "owner") stepUp.guard(apply);
+              else apply();
             }}
           >
             {ROLE_SUMMARIES[next]}{" "}
             {self ? "This is your own role: you may lose access to this section." : null}
           </InlineConfirm>
         ) : null}
+        {stepUp.dialog}
       </SettingsGroup>
       {manage && !self && editableByRole && !lastOwner ? (
         <SettingsGroup

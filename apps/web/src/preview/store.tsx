@@ -52,6 +52,8 @@ export interface PreviewSession {
    * Simulated: the product learns it from the identity provider's token, never from the browser.
    */
   secondFactorAt: number | null;
+  /** When the person last signed in again for a step-up with reason `sign_in_again` (simulated). */
+  signedInAgainAt: number | null;
   /** Preview simulation for state S10: the plan has no room for another project or case. */
   planFull: boolean;
 }
@@ -109,6 +111,7 @@ const INITIAL_SESSION: PreviewSession = {
   lastOrgSlug: OWN_ORG_SLUG,
   endReason: null,
   secondFactorAt: null,
+  signedInAgainAt: null,
   planFull: false,
 };
 
@@ -334,6 +337,24 @@ export class PreviewStore {
       },
       counter: this.state.counter + 1,
     });
+  }
+  /** The `sign_in_again` step-up, simulated as the second factor is. */
+  confirmSignInAgain(now = Date.now()): void {
+    this.emit({
+      ...this.state,
+      session: { ...this.state.session, signedInAgainAt: now },
+      notice: {
+        id: this.state.counter + 1,
+        text: "Signed in again in this preview (simulated). Nothing was sent to an identity provider.",
+        tone: "info",
+      },
+      counter: this.state.counter + 1,
+    });
+  }
+  /** The API does not publish the age it accepts for `sign_in_again`; the preview uses 15 minutes. */
+  signInFresh(now = Date.now()): boolean {
+    const at = this.state.session.signedInAgainAt;
+    return at !== null && at <= now && now - at <= STEP_UP_MAX_AGE_MS;
   }
   secondFactorFresh(now = Date.now()): boolean {
     const at = this.state.session.secondFactorAt;
@@ -1578,19 +1599,39 @@ export class PreviewStore {
 
   /* Account -------------------------------------------------------------------------------- */
 
-  updateProfile(patch: {
-    name: string;
-    displayName: string;
-    title: string;
-    timezone: string;
-  }): void {
+  /** `PATCH /api/v1/me` with If-Match: a profile changed since it was read is refused (S6). */
+  updateProfile(
+    patch: {
+      name: string;
+      displayName: string;
+      title: string;
+      timezone: string;
+    },
+    ifMatch = this.state.data.profile.revision ?? 1,
+  ): { ok: true } | { ok: false; code: "precondition.failed" } {
+    if (ifMatch !== (this.state.data.profile.revision ?? 1))
+      return { ok: false, code: "precondition.failed" };
     this.mutate(
       (d) => {
-        d.profile = { ...d.profile, ...patch };
+        d.profile = { ...d.profile, ...patch, revision: (d.profile.revision ?? 1) + 1 };
         const u = d.users.find((x) => x.id === d.currentUserId);
         if (u) u.name = patch.name;
       },
       { text: "Profile saved in this preview only.", tone: "success" },
+    );
+    return { ok: true };
+  }
+  /** Preview simulation for state S6: the profile is changed from another device. */
+  simulateProfileChangedElsewhere(): void {
+    this.mutate(
+      (d) => {
+        d.profile = {
+          ...d.profile,
+          title: d.profile.title ? `${d.profile.title} (changed elsewhere)` : "Changed elsewhere",
+          revision: (d.profile.revision ?? 1) + 1,
+        };
+      },
+      { text: "Your profile was changed on another device (simulated).", tone: "info" },
     );
   }
   revokeSession(id: string): void {

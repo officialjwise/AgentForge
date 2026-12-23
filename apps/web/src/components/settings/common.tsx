@@ -4,6 +4,7 @@ import { ArrowLeft, Building2, Check, Copy, Lock, UserRound } from "lucide-react
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { Alert, Button, Switch } from "@agentforge/ui/react";
+import { useStepUp } from "@/components/workspace/StepUpDialog";
 import { settingRegistry } from "@/data/preview";
 import type { Persistence, SettingDef, SettingSection } from "@/fixtures/settings";
 import type { SettingValue } from "@/lib/settings";
@@ -414,94 +415,111 @@ export function OrgSettingsForm({
     setErrors({});
   }
 
-  useUnsavedChanges(dirty, { label, save, discard });
+  // Security settings need a second factor from the last 15 minutes (`setting.write.security`,
+  // `mfa_fresh_15m`): state S1 comes before the save, and nothing is written until it is done.
+  const stepUp = useStepUp("mfa", "Changing the security policy");
+  function submit(): boolean {
+    const security = Object.keys(draft).some(
+      (k) => defs.find((d) => d.key === k)?.section === "security",
+    );
+    if (security && !store.secondFactorFresh()) {
+      stepUp.guard(() => save());
+      return false;
+    }
+    return save();
+  }
+
+  useUnsavedChanges(dirty, { label, save: submit, discard });
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        save();
-      }}
-      noValidate
-      className="sd-form"
-    >
-      {conflict ? (
-        <Alert
-          tone="warning"
-          title="Someone else saved first"
-          actions={
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setDraft({});
-                setErrors({});
-                setConflict(null);
-                setOpenedAt(liveRevision);
-              }}
-            >
-              Load the latest and discard mine
+    <>
+      {stepUp.dialog}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+        noValidate
+        className="sd-form"
+      >
+        {conflict ? (
+          <Alert
+            tone="warning"
+            title="Someone else saved first"
+            actions={
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setDraft({});
+                  setErrors({});
+                  setConflict(null);
+                  setOpenedAt(liveRevision);
+                }}
+              >
+                Load the latest and discard mine
+              </Button>
+            }
+          >
+            {conflict} Your unsaved values stay on screen so you can compare.
+          </Alert>
+        ) : null}
+        {groups.map((g) => (
+          <SettingsGroup key={g.id} id={g.id} title={g.title} description={g.description}>
+            {defs
+              .filter((d) => d.section === g.section)
+              .map((def) => (
+                <OrgSettingRow
+                  key={def.key}
+                  def={def}
+                  revision={openedAt}
+                  orgValue={values[def.key] ?? null}
+                  draftValue={def.key in draft ? draft[def.key]! : undefined}
+                  error={errors[def.key]}
+                  onChange={(v) => change(def.key, v)}
+                />
+              ))}
+          </SettingsGroup>
+        ))}
+        {children}
+        {anyWritable ? (
+          <div className="sd-savebar" data-dirty={dirty || undefined}>
+            <span className="sd-savebar-status" role="status" aria-live="polite">
+              {saved ? (
+                <span className="tone-success">
+                  <Check size={14} aria-hidden="true" /> {saved}
+                </span>
+              ) : dirty ? (
+                `${Object.keys(draft).length} unsaved ${Object.keys(draft).length === 1 ? "change" : "changes"}`
+              ) : (
+                "No unsaved changes"
+              )}
+            </span>
+            <span className="sim-tag">Simulated save</span>
+            {dirty ? (
+              // Preview only: the Settings dialog is modal, so the conflict case is triggered from here.
+              <button
+                type="button"
+                className="sd-text-button"
+                onClick={() => store.simulateConcurrentEdit(org.id)}
+              >
+                Simulate another admin&apos;s save
+              </button>
+            ) : null}
+            <Button variant="ghost" disabled={!dirty} onClick={discard}>
+              Discard
             </Button>
-          }
-        >
-          {conflict} Your unsaved values stay on screen so you can compare.
-        </Alert>
-      ) : null}
-      {groups.map((g) => (
-        <SettingsGroup key={g.id} id={g.id} title={g.title} description={g.description}>
-          {defs
-            .filter((d) => d.section === g.section)
-            .map((def) => (
-              <OrgSettingRow
-                key={def.key}
-                def={def}
-                revision={openedAt}
-                orgValue={values[def.key] ?? null}
-                draftValue={def.key in draft ? draft[def.key]! : undefined}
-                error={errors[def.key]}
-                onChange={(v) => change(def.key, v)}
-              />
-            ))}
-        </SettingsGroup>
-      ))}
-      {children}
-      {anyWritable ? (
-        <div className="sd-savebar" data-dirty={dirty || undefined}>
-          <span className="sd-savebar-status" role="status" aria-live="polite">
-            {saved ? (
-              <span className="tone-success">
-                <Check size={14} aria-hidden="true" /> {saved}
-              </span>
-            ) : dirty ? (
-              `${Object.keys(draft).length} unsaved ${Object.keys(draft).length === 1 ? "change" : "changes"}`
-            ) : (
-              "No unsaved changes"
-            )}
-          </span>
-          <span className="sim-tag">Simulated save</span>
-          {dirty ? (
-            // Preview only: the Settings dialog is modal, so the conflict case is triggered from here.
-            <button
-              type="button"
-              className="sd-text-button"
-              onClick={() => store.simulateConcurrentEdit(org.id)}
-            >
-              Simulate another admin&apos;s save
-            </button>
-          ) : null}
-          <Button variant="ghost" disabled={!dirty} onClick={discard}>
-            Discard
-          </Button>
-          <Button type="submit" variant="primary" disabled={!dirty}>
-            Save changes
-          </Button>
-        </div>
-      ) : (
-        <p className="sd-readonly">
-          Read-only for {ROLE_LABELS[ctx.role]}. Owners and admins change these settings.
-        </p>
-      )}
-    </form>
+            <Button type="submit" variant="primary" disabled={!dirty}>
+              Save changes
+            </Button>
+          </div>
+        ) : (
+          <p className="sd-readonly">
+            Read-only for {ROLE_LABELS[ctx.role]}. Owners and admins change these settings.
+          </p>
+        )}
+      </form>
+    </>
   );
 }
 

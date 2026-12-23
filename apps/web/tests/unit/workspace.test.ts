@@ -447,3 +447,31 @@ describe("rotating a key (S8)", () => {
     expect(store.rotateApiKey(key.id)).toBeNull();
   });
 });
+
+describe("a profile changed elsewhere (S6)", () => {
+  it("refuses a save on an older revision and accepts one on the current revision", () => {
+    const store = new PreviewStore({ sample: true });
+    const p = store.get().data.profile;
+    const patch = {
+      name: p.name,
+      displayName: p.displayName,
+      title: "New title",
+      timezone: p.timezone,
+    };
+    const opened = p.revision ?? 1;
+    store.simulateProfileChangedElsewhere();
+    expect(store.updateProfile(patch, opened)).toEqual({ ok: false, code: "precondition.failed" });
+    expect(store.get().data.profile.title).not.toBe("New title");
+    expect(store.updateProfile(patch, store.get().data.profile.revision)).toEqual({ ok: true });
+    expect(store.get().data.profile.title).toBe("New title");
+  });
+});
+
+describe("the sign-in-again step-up", () => {
+  it("is fresh after signing in again, separately from the second factor", () => {
+    const store = new PreviewStore();
+    store.confirmSignInAgain(2_000_000);
+    expect(store.signInFresh(2_000_000 + 60_000)).toBe(true);
+    expect(store.secondFactorFresh(2_000_000 + 60_000)).toBe(false);
+  });
+});

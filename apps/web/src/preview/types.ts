@@ -577,6 +577,8 @@ export interface Profile {
   title: string;
   /** Whether the identity provider has confirmed the address. A personal workspace needs it. */
   emailVerified: boolean;
+  /** The API's `revision` (sent as If-Match). A save on an older one is refused with 412 (S6). */
+  revision?: number;
 }
 
 /**
