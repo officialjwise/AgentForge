@@ -350,7 +350,7 @@ TEST_F(EvidenceToolTest, ACustodyEntryThatIsChangedRemovedOrMovedIsFound) {
 
   const auto altered = [](std::vector<std::string>& lines) {
     auto& line = lines[2];
-    const auto at = line.find("\"recorded_at_utc\":\"2");
+    const auto at = line.find(R"("recorded_at_utc":"2)");
     ASSERT_NE(at, std::string::npos);
     line[at + 19] = '1';
   };
@@ -437,7 +437,7 @@ TEST_F(EvidenceToolTest, ACaseShowsWhatItsScopeCovers) {
   const auto evidence_id = text(items.front(), "envelope.evidence_id");
   const auto one =
       expect_ok({"query", "--tenant", tenant, "--case", case_id, "--operation", "evidence.get",
-                 "--query", "{\"evidence_id\":\"" + evidence_id + "\"}"});
+                 "--query", R"({"evidence_id":")" + evidence_id + "\"}"});
   EXPECT_EQ(text(*one.find("result"), "item.envelope.evidence_id"), evidence_id);
 
   // Before anything arrived there is nothing.
@@ -720,7 +720,7 @@ TEST_F(AccessCommandTest, ASignedRequestIsServedOnce) {
 
 TEST_F(AccessCommandTest, WhoIsNotAuthenticatedLearnsNothing) {
   auto forged = registration();
-  const auto at = forged.find("\"value\":\"") + 12;
+  const auto at = forged.find(R"("value":")") + 12;
   forged[at] = forged[at] == 'A' ? 'B' : 'A';
   const auto refused = ask(forged);
   EXPECT_EQ(refused.status, ToolStatus::refused);

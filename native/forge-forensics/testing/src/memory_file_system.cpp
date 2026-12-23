@@ -271,8 +271,11 @@ std::string MemoryFileSystem::fingerprint() const {
 
 void MemoryFileSystem::describe(std::size_t node, const std::string& path, std::string& out) const {
   const auto& described = nodes_[node];
-  out += path + '\n' + std::to_string(described.permissions) + '\n' +
-         std::to_string(described.data.size()) + '\n';
+  for (const auto& line :
+       {path, std::to_string(described.permissions), std::to_string(described.data.size())}) {
+    out += line;
+    out += '\n';
+  }
   out.append(described.data.begin(), described.data.end());
   for (const auto& [name, child] : described.entries) {
     describe(child, path + '/' + name, out);

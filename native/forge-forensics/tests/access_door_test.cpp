@@ -24,7 +24,7 @@ using testing::why;
 /// The vault's own registry says who may ask.
 class AccessDoorTest : public testing::AccessFixture {
  protected:
-  [[nodiscard]] ServiceEnrollment service(std::vector<evidence::Ed25519PublicKey> keys) const {
+  [[nodiscard]] static ServiceEnrollment service(std::vector<evidence::Ed25519PublicKey> keys) {
     return {.service_id = service_id(),
             .signing_keys = std::move(keys),
             .valid_until_utc = std::nullopt,

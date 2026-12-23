@@ -71,7 +71,7 @@ class Run {
   bool start() {
     auto& stream = report_.stream;
     stream.collector_id = options_->collector_id;
-    stream.boot_id = *transport::BootId::parse(kSyntheticBootId);
+    stream.boot_id = synthetic_boot();
     stream.stream_epoch = options_->stream_epoch;
     if (options_->stream_nonce.has_value()) {
       stream.stream_nonce = *options_->stream_nonce;
@@ -104,9 +104,11 @@ class Run {
     for (std::uint32_t sent = 0; sent < options_->batches; ++sent) {
       // Made before the clock starts.
       const auto batch = synthetic_batch(report_.stream, next, options_->records);
-      const auto frame =
-          batch.has_value() ? transport::encode_message(*batch)
-                            : transport::Result<std::string, transport::ProtocolError>::failure({});
+      if (!batch.has_value()) {
+        static_cast<void>(fail("no random numbers"));
+        return;
+      }
+      const auto frame = transport::encode_message(*batch);
       if (!frame) {
         static_cast<void>(fail("a batch could not be made"));
         return;
@@ -192,7 +194,7 @@ class Run {
 /// The nearest rank: the smallest latency that at least `percent` of all do not exceed.
 [[nodiscard]] JsonValue summarize(std::vector<std::chrono::nanoseconds> latencies) {
   if (latencies.empty()) {
-    return JsonValue();
+    return {};
   }
   std::ranges::sort(latencies);
   const auto rank = [&](std::size_t percent) {
@@ -210,6 +212,10 @@ class Run {
 }
 
 }  // namespace
+
+transport::BootId synthetic_boot() noexcept {
+  return transport::BootId::parse(kSyntheticBootId).value_or(transport::BootId());
+}
 
 std::string synthetic_event(const transport::StreamIdentity& stream, std::uint64_t sequence) {
   const auto event = JsonValue::object({
@@ -334,7 +340,7 @@ Usage: forge-ingest-test-client --connect HOST:PORT --tls-dir DIR --collector ID
   --epoch N            stream epoch (default 1)
   --nonce HEX          go on with the stream of an earlier run; its report names the nonce
   --patience-ms N      wait this long for an answer (default 30000)
-    --signed-files DIR   connect to nothing: write signed batches to a new directory, for
+      --signed-files DIR   connect to nothing: write signed batches to a new directory, for
                        "forge-evidence ingest". The report names the public key to enroll; the
                        private key is not kept
   --source ID          the source of the signed batches (default: the collector)

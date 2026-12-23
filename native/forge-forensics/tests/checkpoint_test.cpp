@@ -202,7 +202,7 @@ TEST_F(CheckpointTest, AnAlteredAnchorIsRefused) {
   const auto path = files_->files_under(anchors()).front();
   ASSERT_TRUE(path.ends_with(".checkpoint.json"));
   auto text = files_->content(path);
-  const auto digit = text.find("\"position\":\"") + 12;
+  const auto digit = text.find(R"("position":")") + 12;
   text[digit] = text[digit] == '1' ? '2' : '1';
   files_->overwrite(path, text);
   restart_on(files_->after_process_death());

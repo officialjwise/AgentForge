@@ -113,7 +113,7 @@ bool Outbox::wait_for_room(std::size_t limit, milliseconds timeout) {
 void Outbox::answer(transport::AckV1 ack) {
   {
     const std::lock_guard lock(mutex_);
-    queue_.push_back({.message = std::move(ack), .is_answer = true});
+    queue_.push_back({.message = ack, .is_answer = true});
   }
   changed_.notify_all();
 }
@@ -244,10 +244,12 @@ struct Session::Shared {
     }
     auto read = read_transport_batch(received, batch, *ingestor.vault().sources().random);
     if (!read) {
-      return give_answer(batch.batch_id, answer_unavailable());
+      give_answer(batch.batch_id, answer_unavailable());
+      return;
     }
     if (auto* refused = std::get_if<Refused>(&read.value()); refused != nullptr) {
-      return conclude(batch.batch_id, ingestor.refuse(submitter, std::move(*refused), received));
+      conclude(batch.batch_id, ingestor.refuse(submitter, std::move(*refused), received));
+      return;
     }
     conclude(batch.batch_id,
              ingestor.ingest(submitter, std::get<Submission>(std::move(read).value())));
@@ -263,7 +265,8 @@ struct Session::Shared {
     }
     const auto recorded = ingestor.refuse(submitter, std::move(refused), received);
     if (!recorded) {
-      return give_answer(batch_id, answer_unavailable());
+      give_answer(batch_id, answer_unavailable());
+      return;
     }
     status->count_outcome(recorded.value());
     give_answer(
@@ -271,7 +274,7 @@ struct Session::Shared {
         {.status = AckStatus::rejected, .reason = reason, .error = std::nullopt, .detail = ""});
   }
 
-  void heard(Ingestor& ingestor) {
+  void heard(Ingestor& ingestor) const {
     if (!ingestor.heard(submitter, stream, settings->limits.heartbeat_interval_ms)) {
       status->count("heartbeats_not_noted");
     }
@@ -281,7 +284,8 @@ struct Session::Shared {
   void conclude(const transport::RandomId& batch_id, const VaultResult<IngestOutcome>& outcome) {
     if (!outcome) {
       status->count("batches_failed");
-      return give_answer(batch_id, answer_unavailable());
+      give_answer(batch_id, answer_unavailable());
+      return;
     }
     status->count_outcome(outcome.value());
     if (outcome.value().status != IngestStatus::refused) {
@@ -331,7 +335,7 @@ SessionEnd Session::run() {
                 .certificate_spki_sha256 = connection_->peer_key_sha256()};
   if (!session_id) {
     fail(ProtocolErrorCode::internal_error, "no session identifier");
-  } else if (greet()) {
+  } else if (session_id_ = session_id.value(); greet()) {
     status_->count("sessions_established");
     stream();
   }
@@ -446,13 +450,12 @@ bool Session::greet() {
     fail(ProtocolErrorCode::unsupported_version, "the vault takes signed batches only");
     return false;
   }
-  if (!write_message(
-          *connection_,
-          transport::HelloAckV1{.protocol_version = version.value(),
-                                .session_id = *transport::RandomId::parse(submitter_.session_id),
-                                .limits = settings_->limits,
-                                .highest_contiguous_sequence = admitted.value().held},
-          settings_->write_timeout)) {
+  if (!write_message(*connection_,
+                     transport::HelloAckV1{.protocol_version = version.value(),
+                                           .session_id = session_id_,
+                                           .limits = settings_->limits,
+                                           .highest_contiguous_sequence = admitted.value().held},
+                     settings_->write_timeout)) {
     end_ = SessionEnd::connection_failed;
     return false;
   }
@@ -468,8 +471,8 @@ VaultResult<Ingestor::Admission> Session::admit(const std::string& hello, bool e
   const auto promise = std::make_shared<std::promise<Answer>>();
   auto answer = promise->get_future();
   const bool posted =
-      writer_->post([promise, shared = shared_, nonce = stream_.stream_nonce.to_hex(), hello,
-                     expected](Ingestor& vault) {
+      writer_->post([promise, shared = shared_, nonce = stream_.stream_nonce.to_hex(),
+                     hello = hello, expected](Ingestor& vault) {
         auto admission = vault.admit(shared->submitter, shared->stream, nonce, hello);
         if (expected && admission && !admission.value().refused.has_value()) {
           shared->held = admission.value().held;

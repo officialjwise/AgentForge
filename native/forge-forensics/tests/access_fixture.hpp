@@ -64,6 +64,8 @@ inline constexpr std::string_view kDecision = "pdc_01j0000000e008000000000001";
 class AccessFixture : public VaultFixture {
  protected:
   /// One question. What a test does not name has a value that is right.
+  // NOLINTBEGIN(readability-redundant-member-init): compilers warn about a member without an
+  // initializer that a test does not name.
   struct Ask {
     std::string operation;
     JsonValue query;
@@ -81,6 +83,7 @@ class AccessFixture : public VaultFixture {
     bool other_service = false;
     bool as_service = false;
   };
+  // NOLINTEND(readability-redundant-member-init)
   struct Served {
     AccessContext context;
     AccessAnswer answer;

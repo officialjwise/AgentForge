@@ -46,8 +46,7 @@ struct IngestdOptions {
   ServiceSettings service;
 };
 
-[[nodiscard]] VaultResult<IngestdOptions> parse_ingestd(
-    std::span<const std::string_view> arguments);
+[[nodiscard]] VaultResult<IngestdOptions> parse_ingestd(std::span<const std::string_view> given);
 [[nodiscard]] std::string ingestd_usage();
 
 using ListenerFactory =

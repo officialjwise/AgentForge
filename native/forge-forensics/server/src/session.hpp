@@ -152,6 +152,7 @@ class Session {
   std::size_t consumed_ = 0;
 
   Submitter submitter_;
+  transport::RandomId session_id_;
   transport::StreamIdentity stream_;
   /// Shared with the jobs that wait at the writer.
   struct Shared;

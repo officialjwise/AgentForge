@@ -157,7 +157,8 @@ class ExportCall {
     if (!records) {
       return Outcome::failure(records.error());
     }
-    if (!records.value().has_value() || store_->ledger().log().head().position == 0) {
+    const auto& chosen = records.value();
+    if (!chosen.has_value() || store_->ledger().log().head().position == 0) {
       return refuse(AccessErrorCode::not_found);
     }
     // A reader trusts the ledger as far as a checkpoint reaches.
@@ -166,16 +167,17 @@ class ExportCall {
         return Outcome::failure(written.error());
       }
     }
-    auto contents = build_contents(*records.value(), limits_->bundle_bytes);
+    auto contents = build_contents(*chosen, limits_->bundle_bytes);
     if (!contents) {
       return Outcome::failure(contents.error());
     }
-    if (!contents.value().has_value()) {
+    const auto& bundle = contents.value();
+    if (!bundle.has_value()) {
       return refuse(AccessErrorCode::limit_exceeded);
     }
-    outcome_.evidence_count = records.value()->record_count();
-    outcome_.batch_count = records.value()->batches.size();
-    return release(*contents.value());
+    outcome_.evidence_count = chosen->record_count();
+    outcome_.batch_count = chosen->batches.size();
+    return release(*bundle);
   }
 
  private:

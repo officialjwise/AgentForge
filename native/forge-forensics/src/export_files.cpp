@@ -131,13 +131,13 @@ class BundleBuilder {
       return pass_on(derived.error());
     }
     const auto& batch = derived.value();
-    if (batch.manifest.has_value()) {
-      if (auto added = add_proofs(exported, batch); !added) {
+    if (const auto& manifest = batch.manifest; manifest.has_value()) {
+      if (auto added = add_proofs(exported, batch, *manifest); !added) {
         return added;
       }
     }
-    if (redaction_.has_value()) {
-      return add_redacted(exported, batch);
+    if (const auto& redaction = redaction_; redaction.has_value()) {
+      return add_redacted(exported, batch, *redaction);
     }
     const bool has_original = records_->has_original(exported);
     for (const auto leaf : exported.leaves) {
@@ -166,10 +166,10 @@ class BundleBuilder {
 
   /// The signed manifest of a batch, and for each exported record the proof that it is in it.
   [[nodiscard]] VaultResult<void> add_proofs(const ExportedBatch& exported,
-                                             const DerivedBatch& batch) {
-    signing_keys_.insert(batch.manifest->manifest.key_id);
-    if (auto added = add_line(evidence::signed_manifest_to_json(*batch.manifest), manifests_);
-        !added) {
+                                             const DerivedBatch& batch,
+                                             const evidence::SignedManifest& manifest) {
+    signing_keys_.insert(manifest.manifest.key_id);
+    if (auto added = add_line(evidence::signed_manifest_to_json(manifest), manifests_); !added) {
       return added;
     }
     std::vector<Sha256Digest> hashes;
@@ -199,10 +199,11 @@ class BundleBuilder {
   }
 
   [[nodiscard]] VaultResult<void> add_redacted(const ExportedBatch& exported,
-                                               const DerivedBatch& batch) {
+                                               const DerivedBatch& batch,
+                                               const ExportRedaction& redaction) {
     for (const auto leaf : exported.leaves) {
       const auto derived =
-          redaction_->derive(batch.records[leaf].envelope, derived_ids_[next_derived_++]);
+          redaction.derive(batch.records[leaf].envelope, derived_ids_[next_derived_++]);
       if (!derived) {
         return pass_on(derived.error());
       }

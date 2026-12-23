@@ -1,13 +1,20 @@
 #include "agentforge/forensics/submission.hpp"
 
+#include <cstddef>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include <gtest/gtest.h>
 
+#include "agentforge/evidence/canonical.hpp"
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/evidence/source_record.hpp"
+#include "agentforge/evidence/testing.hpp"
+#include "agentforge/transport/protocol_v1.hpp"
 #include "simulated_source.hpp"
 #include "support.hpp"
 
@@ -102,6 +109,65 @@ TEST_F(SignedBatchFileTest, ARecordCannotNameATenant) {
   const auto start = text_.rfind('\n', text_.size() - 2) + 1;
   expect_refused(text_.substr(0, start) + evidence::canonicalize(record).value() + "\n", "record 2",
                  "tenant_field_in_payload");
+}
+
+/// Transport 1.0 states neither a salt nor a predecessor, and the source is the collector itself.
+class TransportBatchTest : public ::testing::Test {
+ protected:
+  void SetUp() override { source_.produce(4); }
+  [[nodiscard]] Checked<Submission> read(const transport::BatchV1& batch) {
+    received_ = "the payload";
+    return read_transport_batch(received_, batch, random_).value();
+  }
+
+  SimulatedSource source_{SimulatedSource::Options{.collector_id = "col-1", .source_id = "col-1"}};
+  evidence::testing::DeterministicRandom random_{"salts"};
+  std::string received_;
+};
+
+TEST_F(TransportBatchTest, BecomesRecordsWithTheVaultsSaltsAndNoChain) {
+  const auto batch = source_.transport_batch(2, 4, 7, SequenceRange{.first = 1, .last = 9});
+  const auto checked = read(batch);
+  const auto* submission = std::get_if<Submission>(&checked);
+  ASSERT_NE(submission, nullptr);
+  EXPECT_EQ(submission->received, "the payload");
+  EXPECT_EQ(submission->batch_id, SimulatedSource::batch_id(7));
+  EXPECT_EQ(submission->collector_id, "col-1");
+  EXPECT_EQ(submission->stream, source_.stream());
+  EXPECT_EQ(submission->stream_nonce, source_.nonce());
+  EXPECT_EQ(submission->covered, (SequenceRange{.first = 1, .last = 9}));
+  EXPECT_FALSE(submission->manifest.has_value());
+  ASSERT_EQ(submission->records.size(), 3U);
+  std::set<std::string> salts;
+  for (std::size_t index = 0; index < submission->records.size(); ++index) {
+    const auto& record = submission->records[index];
+    EXPECT_EQ(record.ordering.source_id, "col-1");
+    EXPECT_EQ(record.ordering.source_sequence, index + 2);
+    EXPECT_EQ(record.ordering.boot_id, batch.stream.boot_id.to_string());
+    EXPECT_FALSE(record.predecessor_hash.has_value());
+    EXPECT_EQ(evidence::canonicalize(record.event).value(), batch.events[index].json);
+    EXPECT_EQ(record.salt.size(), 2 * evidence::kSaltBytes);
+    salts.insert(record.salt);
+  }
+  EXPECT_EQ(salts.size(), 3U) << "every record has a salt of its own";
+}
+
+TEST_F(TransportBatchTest, WhatIsRefusedStaysWithTheCaller) {
+  const std::vector<std::pair<std::string, std::string>> cases{
+      {"not JSON", "schema_invalid"},
+      {R"({"sequence":"2"})", "schema_invalid"},
+      {R"({"schema":"example.other","sequence":"2"})", "schema_invalid"},
+      {R"({"a":[{"tenant":"x"}],"sequence":"2"})", "tenant_field_in_payload"}};
+  for (const auto& [event, reason] : cases) {
+    auto batch = source_.transport_batch(1, 3, 1);
+    batch.events[1].json = event;
+    const auto checked = read(batch);
+    const auto* refused = std::get_if<Refused>(&checked);
+    ASSERT_NE(refused, nullptr) << event;
+    EXPECT_EQ(refused->reason, reason) << event;
+    EXPECT_TRUE(refused->detail.starts_with("record 1: ")) << refused->detail;
+    EXPECT_EQ(received_, "the payload") << "its hash still has to be recorded";
+  }
 }
 
 TEST(LossStatementTest, OnlyALossMarkerIsOne) {

@@ -125,6 +125,7 @@ constexpr std::uint64_t kLongestCheckpointSeconds = 86'400;
     gaps += stream.open_gaps.size();
     silent += stream.heartbeat_missing.has_value() ? 1U : 0U;
   }
+  const auto& checkpoint = state.checkpoint();
   return JsonValue::object({
       {"batches", to_decimal(state.batches().size())},
       {"records", to_decimal(records)},
@@ -133,9 +134,8 @@ constexpr std::uint64_t kLongestCheckpointSeconds = 86'400;
       {"open_gaps", to_decimal(gaps)},
       {"conflicts", to_decimal(state.conflicts())},
       {"silent_streams", to_decimal(silent)},
-      {"last_checkpoint_at", state.checkpoint().has_value()
-                                 ? JsonValue(to_decimal(state.checkpoint()->position))
-                                 : JsonValue(nullptr)},
+      {"last_checkpoint_at",
+       checkpoint.has_value() ? JsonValue(to_decimal(checkpoint->position)) : JsonValue(nullptr)},
   });
 }
 

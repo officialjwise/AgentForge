@@ -1,12 +1,14 @@
 // The ingestion service as it really runs: a vault on disk, forge-ingestd's own code, TLS 1.3 with
 // client certificates over 127.0.0.1, the test client, and the sensor's encrypted spool and sender.
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <random>
@@ -19,6 +21,7 @@
 
 #include <gtest/gtest.h>
 
+#include "agentforge/evidence/canonical.hpp"
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/forensics/ingestor.hpp"
 #include "agentforge/sensor/clock.hpp"
@@ -64,6 +67,11 @@ constexpr auto kPatience = 30s;
   return made;
 }
 
+[[nodiscard]] std::string content_of(const fs::path& path) {
+  std::ifstream file(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
 template <typename Predicate>
 [[nodiscard]] bool eventually(const Predicate& predicate) {
   const auto deadline = std::chrono::steady_clock::now() + kPatience;
@@ -102,7 +110,7 @@ class IngestLoopbackTest : public ::testing::Test {
     request.config.development_actor_id = "usr_01j0000000e008000000000009";
     request.config.keystore_directory = scratch_.at("keys");
     request.config.anchor_directory = scratch_.at("anchors");
-    request.config.accept_unsigned = true;
+    request.config.accept_unsigned = accept_unsigned_;
     const auto files = make_posix_file_system(SyncMode::full);
     const auto created = init_vault(*files, std::move(request), sources_.get());
     ASSERT_TRUE(created) << why(created);
@@ -184,6 +192,7 @@ class IngestLoopbackTest : public ::testing::Test {
   std::string root_;
   SystemSources sources_;
   IngestdOptions options_;
+  bool accept_unsigned_ = true;
   std::ostringstream out_;
   std::ostringstream err_;
   std::atomic<bool> stop_{false};
@@ -407,9 +416,85 @@ TEST_P(IngestSenderRulesTest, ABatchThatIsNoAcceptableEvidence) {
   expect_what_the_rules_say(transport::AckReason::invalid_batch);
 }
 
+/// With the published rules the session ends first. After the reconnect HELLO_ACK says that the
+/// number is held, which transport 1.0 counts as an acknowledgement. So the collector gives up its
+/// copy with both sets of rules, and the vault has to have kept one.
+TEST_P(IngestSenderRulesTest, AHeldNumberThatComesBackWithAnotherRecord) {
+  source_.produce(6);
+  store(source_.transport_batch(1, 2, 1));
+  // Number 2 again, with the record that was number 4.
+  auto contradiction = source_.transport_batch(4, 4, 2, SequenceRange{.first = 2, .last = 2});
+  auto& event = contradiction.events.front();
+  event.sequence = 2;
+  auto record = evidence::parse_json(event.json).value();
+  record.set("sequence", "2");
+  event.json = evidence::canonicalize(record).value();
+  store(contradiction);
+  store(source_.transport_batch(5, 6, 3));
+  start();
+  start_sender();
+  ASSERT_TRUE(eventually([this] { return pending() == 0; })) << pending();
+  if (GetParam() == AnswerRules::published) {
+    EXPECT_EQ(sender_->status().last_receiver_error, transport::ProtocolErrorCode::internal_error);
+    EXPECT_EQ(sender_->status().quarantined, 0U);
+  } else {
+    EXPECT_EQ(sender_->status().last_rejection_reason, transport::AckReason::sequence_overlap);
+    EXPECT_EQ(sender_->status().quarantined, 1U);
+  }
+  stop_sender();
+  ASSERT_EQ(stop(), ExitStatus::ok);
+  const auto refused = transport::encode_payload(contradiction).value();
+  const auto copies = std::ranges::count_if(
+      fs::recursive_directory_iterator(root_), [&refused](const fs::directory_entry& entry) {
+        return entry.is_regular_file() &&
+               entry.path().string().find("/quarantine/") != std::string::npos &&
+               content_of(entry.path()) == refused;
+      });
+  EXPECT_EQ(copies, 1);
+  inspect(kTenantA, [](const LedgerState& state) { EXPECT_EQ(state.batches().size(), 2U); });
+}
+
+/// The published meaning of `sequence_overlap`, so both sets of rules use it.
+TEST_P(IngestSenderRulesTest, ARangeThatIsPartlyHeld) {
+  source_.produce(6);
+  store(source_.transport_batch(1, 3, 1));
+  store(source_.transport_batch(3, 4, 2));
+  store(source_.transport_batch(5, 6, 3));
+  start();
+  start_sender();
+  ASSERT_TRUE(eventually([this] { return pending() == 0; })) << pending();
+  EXPECT_EQ(sender_->status().quarantined, 1U);
+  EXPECT_EQ(sender_->status().last_rejection_reason, transport::AckReason::sequence_overlap);
+  EXPECT_EQ(sender_->status().last_receiver_error, std::nullopt);
+}
+
 INSTANTIATE_TEST_SUITE_P(Ingest, IngestSenderRulesTest,
                          ::testing::Values(AnswerRules::published, AnswerRules::evaluation),
                          [](const auto& tested) { return std::string(to_string(tested.param)); });
+
+/// A vault that takes signed batches only. No answer of transport 1.0 names that cause.
+class IngestSignedOnlyTest : public IngestSenderTest {
+ protected:
+  void SetUp() override {
+    accept_unsigned_ = false;
+    IngestSenderTest::SetUp();
+  }
+};
+
+TEST_F(IngestSignedOnlyTest, ACollectorOfTheFirstVersionKeepsEverything) {
+  source_.produce(2);
+  store(source_.transport_batch(1, 2, 1));
+  EXPECT_EQ(run_ingestd(options_, listen_with_tls, stop_, out_, err_), ExitStatus::configuration)
+      << "the published rules have no answer for it";
+  options_.service.session.answers = AnswerRules::evaluation;
+  start();
+  start_sender();
+  ASSERT_TRUE(eventually([this] { return sender_->status().reconnects >= 2; }));
+  EXPECT_EQ(sender_->status().last_receiver_error,
+            transport::ProtocolErrorCode::unsupported_version);
+  EXPECT_EQ(sender_->status().quarantined, 0U);
+  EXPECT_EQ(pending(), 1U);
+}
 
 }  // namespace
 }  // namespace agentforge::forensics

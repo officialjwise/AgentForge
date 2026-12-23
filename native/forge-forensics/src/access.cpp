@@ -110,7 +110,8 @@ class ServedCall {
     if (!digest || proposed.tenant_id != store_->tenant_id() ||
         proposed.case_id != context_->case_id ||
         (context_->caller.has_value() &&
-         (scope_->version != proposed.scope_version || scope_->digest != digest.value()))) {
+         (!scope_.has_value() || scope_->version != proposed.scope_version ||
+          scope_->digest != digest.value()))) {
       return refuse(refusal(AccessErrorCode::request_invalid, "not the scope the request names"));
     }
     scope_ = {.version = proposed.scope_version, .digest = digest.value()};
@@ -129,9 +130,12 @@ class ServedCall {
       }
       elsewhere = std::move(found).value();
     }
-    const auto* existing = of_case_ != nullptr     ? &of_case_->registered
-                           : elsewhere.has_value() ? &*elsewhere
-                                                   : nullptr;
+    const access::RegisteredCase* existing = nullptr;
+    if (of_case_ != nullptr) {
+      existing = &of_case_->registered;
+    } else if (elsewhere.has_value()) {
+      existing = &*elsewhere;
+    }
     auto decision =
         access::decide_registration(existing, proposed, digest.value(), query.resolution);
     switch (decision.action) {
@@ -486,11 +490,12 @@ class ServedCall {
       return without_custody(conflict_id.error());
     }
     const auto& last = of_case_->registered.versions.back();
+    const auto offered = scope_.value_or(ScopeReference{});
     auto entry = entry_of("case_scope_conflict", to_string(refused.code));
     entry.details = JsonValue::object({{"conflict_id", std::move(conflict_id).value()},
                                        {"scope_version", evidence::to_decimal(last.version)},
                                        {"registered_digest", last.digest.to_string()},
-                                       {"offered_digest", scope_->digest.to_string()}});
+                                       {"offered_digest", offered.digest.to_string()}});
     if (const auto stored = append(std::move(entry)); !stored) {
       return without_custody(stored.error());
     }

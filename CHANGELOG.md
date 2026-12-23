@@ -6,9 +6,29 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
-### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
+### Phase 2B: the development evidence vault (not accepted, for synthetic data only)
 
-There is no vault yet: nothing here stores, ingests or releases evidence.
+`native/forge-forensics` stores evidence on one development machine. Its limits come first in its
+[README](native/forge-forensics/README.md); results and what was not tested are in
+[the Phase 2B evidence record](docs/evidence/phase-2b/README.md).
+
+- **Storage.** Append-only chained logs, objects named by their hash, signed checkpoints with local
+  anchors, and recovery after a stop at any file operation. Nothing is acknowledged before it is
+  flushed.
+- **Ingestion.** `forge-ingestd` takes batches of transport 1.0 over TLS 1.3 on loopback;
+  `forge-evidence ingest` takes signed batches from files. Every refusal has a reason and a record.
+- **Custody and access.** Cases with scope versions, holds, retention that never deletes by itself,
+  disposition with a tombstone, and queries and signed access requests that release nothing without a
+  custody record.
+- **Export.** Signed bundles of a case, redacted by default, that verify with the Phase 2A library.
+- **Tools.** `forge-evidence` with 22 commands, a synthetic test client, a benchmark and a fuzz harness.
+- `forge-ingestd` answers only in the published meaning of transport 1.0. Three wider answers exist
+  behind an option, for compatibility tests only (ADR-0040, section 14).
+- The sensor's TLS layer can name the key of a peer's certificate, which the vault compares with the
+  enrolled one.
+
+### Phase 2B foundation: contracts and pure rules of the evidence vault
+
 
 - **ADR-0040** is accepted for the development implementation of the evidence vault, under the
   conditions it lists. Acceptance for production is separate.

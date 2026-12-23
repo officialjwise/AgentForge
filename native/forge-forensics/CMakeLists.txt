@@ -109,7 +109,7 @@ target_link_libraries(
   PRIVATE agentforge::warnings agentforge::sanitizers)
 
 add_executable(
-    forge_forensics_tests
+  forge_forensics_tests
   tests/access_door_test.cpp
   tests/access_test.cpp
   tests/checkpoint_test.cpp
@@ -119,6 +119,7 @@ add_executable(
   tests/envelope_builder_test.cpp
   tests/event_validator_test.cpp
   tests/export_test.cpp
+  tests/ids_test.cpp
   tests/ingestor_test.cpp
   tests/ledger_state_test.cpp
   tests/posix_file_system_test.cpp
@@ -128,7 +129,7 @@ add_executable(
   tests/retention_test.cpp
   tests/segmented_log_test.cpp
   tests/submission_test.cpp
-    tests/vault_test.cpp
+  tests/vault_test.cpp
   tests/verification_test.cpp)
 target_include_directories(forge_forensics_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests"
                                                          "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -142,13 +143,30 @@ target_link_libraries(
           agentforge::sanitizers)
 target_compile_definitions(
   forge_forensics_tests PRIVATE AGENTFORGE_CONTRACTS_DIR="${PROJECT_SOURCE_DIR}/packages/contracts")
+# The tests that stop the vault at every file operation take most of the time and use one thread.
+# Their label lets CI run them under AddressSanitizer in a job of their own and leave them out of
+# ThreadSanitizer.
+set(_crash_matrix
+    "*RecoveryPartsTest*:*StopAnywhereTest*:*AStoppedRecovery*:*StoppedExportTest*:*StoppedDispositionTest*")
 gtest_discover_tests(
   forge_forensics_tests
   TEST_PREFIX "Forensics."
+  TEST_FILTER "-${_crash_matrix}"
   DISCOVERY_MODE PRE_TEST
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS portable TIMEOUT 300)
+gtest_discover_tests(
+  forge_forensics_tests
+  TEST_PREFIX "Forensics."
+  TEST_FILTER "${_crash_matrix}"
+  DISCOVERY_MODE PRE_TEST
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES LABELS crash-matrix TIMEOUT 600)
 
 add_subdirectory(tooling)
 add_subdirectory(server)
 add_subdirectory(cli)
+add_subdirectory(fuzz)
+if(AGENTFORGE_BUILD_BENCHMARKS)
+  add_subdirectory(bench)
+endif()

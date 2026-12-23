@@ -50,11 +50,12 @@ struct IngestClientOptions {
 };
 
 [[nodiscard]] VaultResult<IngestClientOptions> parse_ingest_client(
-    std::span<const std::string_view> arguments);
+    std::span<const std::string_view> given);
 [[nodiscard]] std::string ingest_client_usage();
 
 /// The boot every synthetic event names.
 inline constexpr std::string_view kSyntheticBootId = "00000000-0000-4000-8000-000000000001";
+[[nodiscard]] transport::BootId synthetic_boot() noexcept;
 /// A process that never existed: the smallest event the vault takes, as canonical JSON.
 [[nodiscard]] std::string synthetic_event(const transport::StreamIdentity& stream,
                                           std::uint64_t sequence);

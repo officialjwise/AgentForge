@@ -40,7 +40,7 @@ class Signer {
          std::string key_id)
       : options_(&options), sources_(sources), key_(std::move(key)), key_id_(std::move(key_id)) {
     stream_.collector_id = options.collector_id;
-    stream_.boot_id = *transport::BootId::parse(kSyntheticBootId);
+    stream_.boot_id = synthetic_boot();
     stream_.stream_epoch = options.stream_epoch;
   }
 

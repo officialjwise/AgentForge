@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| Status | **Accepted for the development implementation** by the product owner on 2026-12-23, under the conditions listed below (DEC-1D-183). Acceptance for production is separate and has not been given. **No vault is implemented.** What exists: the contracts and pure rules of the access interface (section 12), the contracts and hash chain of the four logs (section 3), and the export manifest and ledger excerpts as contracts and pure rules (section 10A). There is no storage, ingestion or custody process. The Phase 3B session agreed to the design of section 12 |
+| Status | **Accepted for the development implementation** by the product owner on 2026-12-23, under the conditions listed below (DEC-1D-183). Acceptance for production is separate and has not been given. **A development vault is implemented** in [`native/forge-forensics`](../../native/forge-forensics/README.md): storage, ingestion, custody, cases, holds, retention, disposition, queries, export bundles, recovery and the command line. Section 15 lists where it does not follow this ADR yet. What was tested, on which revision, and what was not is in the [evidence record](../evidence/phase-2b/README.md). The joint slice with Phase 3B (section 12.5) is not finished. The Phase 3B session agreed to the design of section 12 |
 | Date | 2026-12-22; adopted for development on 2026-12-23 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Claude Code session that works on Phases 2A and 2B |
 | Finalize in | Adopted for development before any vault code. Production retention durations, legal-hold ownership, production key management and the production vault are decided in Phase 9B |
 | Related | [ADR-0007](ADR-0007-evidence-semantics-and-integrity.md); [ADR-0024](ADR-0024-evidence-canonicalization-hashing-and-merkle.md); [ADR-0025](ADR-0025-evidence-signatures-keys-and-verification-policy.md); [ADR-0026](ADR-0026-evidence-envelope-chains-and-checkpoints.md); [ADR-0023](ADR-0023-sensor-transport-protocol-and-spool.md); [prompt 02b](../../prompts/02b-ingestion-vault-custody.md); [prompt 03b](../../prompts/03b-identity-authorization-evidence-api.md) |
-| Owner decisions used | DEC-1D-158 (5), DEC-1D-162 (4) to (8), DEC-1D-163 (2) and (3), DEC-1D-164 (2) and DEC-1D-165 (3), all of 2026-12-22, and DEC-1D-183 of 2026-12-23. These six decisions and the register entries DC-EVD-006 and DC-EVD-007 are recorded in coordination records not yet published; this applies to every place in this document that cites one of them. DEC-1D-35, DC-EVD-002, DC-EVD-004 and OD-08 are published in this repository |
+| Owner decisions used | DEC-1D-158 (5), DEC-1D-162 (4) to (8), DEC-1D-163 (2) and (3), DEC-1D-164 (2) and DEC-1D-165 (3), all of 2026-12-22, and DEC-1D-183 and DEC-1D-184 of 2026-12-23. These seven decisions and the register entries DC-EVD-006 and DC-EVD-007 are recorded in coordination records not yet published; this applies to every place in this document that cites one of them. DEC-1D-35, DC-EVD-002, DC-EVD-004 and OD-08 are published in this repository |
 
 ## Context
 
@@ -19,7 +19,7 @@ Three owner decisions of 2026-12-22 shape it:
 - **Derived evidence.** Disposing of a signed original while derived envelopes with related metadata remain is a registered gap (DC-EVD-007). Disposal of the original is never described as complete erasure. The design defines the distinction; the broader disposition decision is made before production.
 - **The 3B interface.** For the initial 2B scope the read-only library and command-line direction stays. The typed read contract that Phase 3B expects is defined, with its ownership, authorization boundaries, error semantics and integration tests. 3B's custody-append requirement is not removed; any functionality that requires custody recording stays unavailable until the path exists and is verified.
 
-Nothing here sets a production value, and no vault is implemented.
+Nothing here sets a production value.
 
 ## Conditions of the adoption
 
@@ -111,6 +111,12 @@ FR-FOR-004 asks that every rejection is recorded. Summary records under a flood 
 - Routing every write through the daemon was considered and not chosen: the tool must work with the daemon stopped.
 - Supported on local file systems of macOS and Linux. A vault on a network file system is unsupported and refused where it can be detected.
 
+As built (2026-12-23):
+
+- **`forge-ingestd` has one writer thread for the whole vault**, not one per tenant, and no pool of workers beside it. The sessions read and decode; the writer thread verifies and stores the batches in the order they came. A single thread is easier to check for the order of section 5, and nearly all of its time is the flush of one disk, which more threads would share. The cost is that a slow tenant delays the others. Section 5 has the measured numbers.
+- The queue of 64 batches is divided among the sessions that the configuration allows: with 16 sessions, 4 batches of each may wait. A session at its limit stops reading.
+- The lock of a tenant is held for the whole of an export or a query page, not for one append only. Ingestion for that tenant waits meanwhile.
+
 ### 5. Durable before acknowledgement
 
 The order of prompt 02b requirement 10 is the rule, with no other path to a durable acknowledgement:
@@ -179,6 +185,8 @@ Recovery never deletes silently and never rewrites history.
 10. **Temporary files** are counted and reported at the start. Only an explicit command, recorded in custody, removes them.
 11. **References between the logs are checked at every start.** A custody record that names a commit or a registry event the other log does not have, or a conflict that names a missing rejection, means that entries were removed. The tenant is blocked. The same holds when a committed batch has lost its stored original or its envelopes without a recorded disposition.
 12. **What a start cannot see.** After a failed flush, the system may still serve the unwritten bytes from memory. If only the program is started again, recovery reads them and takes them for durable. After a failed flush the machine is therefore restarted before the vault is opened again. The error names the failed flush.
+13. **Damage inside a group.** A group of entries is one write of several lines. A loss of power can leave a hole in the middle of a group that was never acknowledged, with readable lines after it. Recovery does not guess: it only moves a damaged *end*, so the tenant is blocked and reported. Nothing acknowledged is lost, but a person has to look at it.
+14. **A removed file can come back.** If the program dies right after it removed a file on command, and the power is then lost before the directory was flushed, the file is there again. The next start removes it again, because the tombstone or the custody record says so.
 
 ### 7. Stream state and annotations
 
@@ -305,7 +313,7 @@ Added on 2026-12-22. Slice S10 builds the writer; the reader is Phase 2C's verif
 
 **Excerpts.** The evidence ledger and the custody ledger, each without a hole, from the checkpoint before the earliest included entry to the latest checkpoint after the last one. Entries outside the case, or outside the selection, are elided to position, predecessor and body hash. A custody entry loses its signature with its body. The reader walks from the stated start to the stated end, counts the elided entries, and compares the end with a checkpoint.
 
-An entry inside the case is elided too when it holds a hash of content that the bundle leaves out and no random value protects that hash (2026-12-23). Otherwise a reader could try values, for example every IPv4 address, until the hash fits. In a redacted bundle this concerns every `envelope_ref`, because `envelope_hash` covers the original envelope. For an unsigned batch it also concerns the entries and custody records that name the hash of its bytes, unless the bytes are in the bundle. The bytes of a signed batch and every derived object hold the salts of their records, and `content_hash` is salted, so those hashes stay. What a reader of a redacted bundle loses is the ledger entry of the single record. The signed batch manifest, the inclusion proof and the entries of the batch remain.
+An entry inside the case is elided too when it holds a hash of content that the bundle leaves out and no random value protects that hash (2026-12-23). Otherwise a reader could try values, for example every IPv4 address, until the hash fits. In a redacted bundle this concerns every `envelope_ref`, because `envelope_hash` covers the original envelope. For an unsigned batch it also concerns the entries and custody records that name the hash of its bytes, unless the bundle is a full one and holds the whole batch. The bytes of a signed batch and every derived object hold the salts of their records, and `content_hash` is salted, so those hashes stay. What a reader of a redacted bundle loses is the ledger entry of the single record. The signed batch manifest, the inclusion proof and the entries of the batch remain.
 
 **Two modes.**
 
@@ -319,13 +327,22 @@ An entry inside the case is elided too when it holds a hash of content that the 
 
 **Redaction.** The policies are in `export-redaction.json`. The one there now, `development-default` version 1, removes what names a person, a machine, a workload or a place, such as addresses, ports, process and container names, and it replaces file paths and free text by `<redacted>`. Whatever a policy does not name is left out, so a member that a later contract adds never leaves the vault by accident. Numbers that an event contract requires stay, for example process and user IDs. Every derived envelope gets an `evidence_id` of its own and names the original one in `derived_from`.
 
-**Custody.** `release_attempted` is durable before the bundle leaves its staging directory, then `completed` or `failed` follows. The record names the manifest's hash. After a crash between the two, recovery writes `outcome_indeterminate`: the bundle may have been taken. Redacted envelopes also get a `derivative_creation` record. An export adds no evidence and changes none.
+**Custody.** `release_attempted` is durable before the first file of the bundle exists, then `completed` or `failed` follows. The record names the manifest's hash. After a crash between the two, recovery writes `outcome_indeterminate`: the bundle may have been taken. Redacted envelopes also get a `derivative_creation` record. An export adds no evidence and changes none.
+
+**As built (2026-12-23).**
+
+- The bundle is made completely in memory, checked and signed before anything is written, so there is no staging directory. Its files are flushed, and `export-manifest.json` is written last: a directory without it is no bundle.
+- A bundle holds at most 256 MiB and 1,024 original batches, besides the bounds above. A larger one is refused with `limit_exceeded`.
+- The destination is an absolute path of a directory that does not exist yet, in one that does. It must not lie in a Git working tree, so that evidence cannot be committed by accident, and not in the vault, the keystore or the anchor directory. The example in prompt 02b, a path below the repository's `build/`, is therefore refused.
+- If no checkpoint covers the newest entry of the case yet, the export makes one first. If that checkpoint cannot be anchored, there is no export.
+- **Custody records in a bundle are not redacted.** They name the actors and the reasons as they were given. A bundle of the whole case holds every custody record of the case. This belongs to the owner's open point 6 below.
 
 **What a bundle does not show.**
 
 - An elided entry is outside the case or the selection because the vault says so. A vault that hides an entry of the case this way cannot be told from an honest one by the bundle alone. The signed count and the custody record keep the statement attributable.
 - It discloses that other entries exist and how many, and the sequence range and record count of each batch it includes.
 - The manifest's time is the vault's clock.
+- A gap that was filled later by a batch outside the export still looks open, because the entry that filled it is elided.
 - Trusted keys come from the reader's own trust file. The key records in the bundle are for information.
 
 ### 11. Integrity and key retirement
@@ -370,6 +387,8 @@ Nothing outside `native/forge-forensics` opens a vault file. No operation availa
 #### 12.2 Initial scope: a guarded development boundary
 
 A read-only library interface, and `forge-evidence query` with machine-readable output as a process boundary. Approved by the owner as a guarded development CLI boundary, subject to performance and security validation. The guards: the caller starts the tool from a fixed configured path with an argument vector and never through a shell; the request document is passed on standard input, never in arguments; the caller applies a timeout, a bound on concurrent processes and a cap on output size; output is validated against the schemas with duplicate-key rejection. Process start-up is measured by Phase 3B against its latency target, and the boundary is reconsidered if it misses. Opening the vault for one request therefore never verifies the whole ledger, whose length has no bound; the full verification is a command of its own.
+
+Names as built (2026-12-23): a service uses `forge-evidence access`, which reads one signed request from standard input. `forge-evidence query` asks the same questions for a person at the command line, as the unauthenticated development actor. The vault still verifies its whole ledger for each of them, against the paragraph above: see section 15.
 
 First operations, in the order Phase 3B needs them:
 
@@ -497,7 +516,41 @@ Reads for an unregistered case are unavailable. Holds stay the vault's; who may 
 
 ### 13. Bounds
 
-Writer queue 64 batches per tenant, 16 concurrent sessions, 1 MiB frames, the quotas of section 9.2. A full writer queue stops the session's reads, so backpressure reaches the sensor's spool. A read call of section 12 has a bounded page size and a time limit per call inside the vault, both set as typed settings in slice S9; a call that exceeds the limit ends as `release_failed`. These are development bounds for controlled workloads. No production capacity, throughput default or sizing follows from them or from the portable benchmarks.
+Writer queue 64 batches (section 4), 16 concurrent sessions, 1 MiB frames, the quotas of section 9.2. A full writer queue stops the session's reads, so backpressure reaches the sensor's spool. A read call of section 12 has a bounded page size and a time limit per call inside the vault, both set as typed settings in slice S9; a call that exceeds the limit ends as `release_failed`. These are development bounds for controlled workloads. No production capacity, throughput default or sizing follows from them or from the portable benchmarks.
+
+### 14. Three wider answers, for evaluation in development only
+
+Transport 1.0 has fewer reasons than the vault. For most refusals of the vault it has no answer that means the same, and a collector acts on an answer: after a refusal that is not retryable it gives up its copy of the batch. The owner approved wider meanings for three existing values, for development and for compatibility tests only (DEC-1D-184). They add no value and no field. **No published meaning changes**: the specification of transport 1.0 stays as it is, and the next minor version, which would define them, is not published.
+
+| Value | Meaning in transport 1.0 | Wider meaning, under evaluation |
+|---|---|---|
+| `invalid_batch` (ACK) | The payload does not decode, but its `batch_id` can be read, or its range is impossible | Also: the batch is no acceptable evidence. The vault's rejection log has the exact reason |
+| `sequence_overlap` (ACK) | Some numbers of the range are held and some are not | Also: a held number came again with a different record |
+| `unsupported_version` (ERROR) | HELLO names a major version that the receiver does not speak | Also: HELLO names a minor version below the one that the receiver needs |
+
+`forge-ingestd` has two sets of rules:
+
+- **`published`**, the default. It uses only the answers of transport 1.0, in their published meaning. When a batch is refused for a reason that 1.0 cannot say, the session ends with the ERROR `internal_error`, and the collector keeps the batch. It sends the batch again after every reconnect, so one bad batch holds up its stream until a person looks at it. That is deliberate: a collector never gives up evidence because of an answer it could misunderstand. One case ends differently: a batch that contradicts numbers the stream already holds without a gap. After the reconnect HELLO_ACK says that these numbers are held, transport 1.0 counts that as an acknowledgement, and the collector gives up its copy. By then the vault has the contradiction in its ledger, and a copy of the batch in the quarantine while the quota of the quarantine lasts. A vault that takes signed batches only refuses to start with these rules, since no answer of 1.0 would tell a collector the cause.
+- **`evaluation`**, only with the option `--evaluate-wider-answers`. It also uses the three wider meanings. It is for compatibility tests with synthetic evidence and never for a collector whose evidence counts.
+
+| Participants | Effect |
+|---|---|
+| Collector of 1.0, vault with `published` | Nothing new. The collector never meets a wider meaning |
+| Collector of 1.0, vault with `evaluation` | The bytes of the answers are valid 1.0. The collector reacts as to the old meaning: it gives up the batch after either ACK, and keeps everything and waits longer after the ERROR. For a batch that is not at fault itself, for example under a wrong enrollment, this loses the collector's copy. The vault keeps the hash and the size of what it refused, and the bytes only for the reasons in section 3A |
+| A later collector, a receiver of 1.0 | The receiver never uses the wider meanings, so the collector reads the old ones |
+
+Before a wider meaning is used outside evaluation, a published minor version has to define it, and the two sides have to agree on that version in HELLO.
+
+### 15. Where the implementation does not follow this ADR yet
+
+| Point | State | Until then |
+|---|---|---|
+| A request must be served without verifying the whole ledger (section 12.2, and section 7 of the access contract) | **Not met.** `forge-evidence access` opens the vault as every program does and verifies every log of the vault. The time grows with the vault; the evidence record has measurements | Development boundary only. To be solved in the joint slice, where a reader process keeps the vault open |
+| Annotations and stream end state as an operation of the interface (section 12.2) | Not offered. The entries are in the ledger and in export bundles | The answer is `operation_unsupported` |
+| Removing temporary files, and recovered bytes at the root of the vault, by a command (section 6, additions 9 and 10) | Temporary files and the root's recovery area have no command yet. Orphaned objects, quarantine copies and recovered bytes of a tenant have one | They stay, and every start reports them |
+| Disposition of batches without records and of restated ranges (section 10) | Not possible. The command takes batches with evidence | Their originals stay |
+| A batch that more than 1,024 exports hold (section 10) | Can no longer be disposed of, because the tombstone names each export | The original stays |
+| Limits on refusals across processes (section 3A) | At the command-line boundary each request is a process of its own, so the rate that starts summaries is counted per process | The quota of the rejection log bounds the total |
 
 ## Alternatives considered
 
@@ -532,7 +585,7 @@ Still open. None of these holds up an earlier slice:
 
 | # | Point | Where |
 |---|---|---|
-| 1 | How a signed batch travels from a collector to the vault. Transport 1.0 is unchanged and carries no signed batch manifest, so the vault's ingestion core takes a submission that does not depend on the transport | Before the ingestion service (S7) |
+| 1 | How a signed batch travels from a collector to the vault. Transport 1.0 is unchanged and carries no signed batch manifest, so the vault's ingestion core takes a submission that does not depend on the transport | **Open for collectors.** For development, `forge-evidence ingest` takes signed batches as files, and `forge-ingestd` takes unsigned batches of transport 1.0 where the vault's configuration allows them |
 | 2 | The measured cost of the full flush in the real ledger code | Section 5; slices S5 and S12 |
 | 3 | Whether the default quota of the rejection log and the default rate for summaries fit a measured flood | Section 3A; measurement in S12 |
 | 4 | The three open points of the joint slice | Section 12.5 |

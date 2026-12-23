@@ -71,7 +71,7 @@ struct Attempt {
 
 class CustodyStateTest : public ::testing::Test {
  protected:
-  [[nodiscard]] CustodyEntry entry(std::string action, std::string_view case_id = {}) const {
+  [[nodiscard]] static CustodyEntry entry(std::string action, std::string_view case_id = {}) {
     CustodyEntry made;
     made.action = std::move(action);
     made.actor = vault_actor("test-vault");

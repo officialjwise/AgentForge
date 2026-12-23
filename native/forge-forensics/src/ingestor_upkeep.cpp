@@ -74,6 +74,7 @@ VaultResult<void> Ingestor::checkpoint(bool all) {
 VaultResult<void> Ingestor::close_releases() {
   auto result = VaultResult<void>::success();
   std::vector<std::string> tenants;
+  tenants.reserve(stores_.size());
   for (const auto& [tenant_id, store] : stores_) {
     tenants.push_back(tenant_id);
   }
