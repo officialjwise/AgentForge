@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Favicon / app icon variant: mark on a graphite tile so it stays visible on light and dark browser chrome. -->
+  <rect width="32" height="32" rx="7" fill="#111216"/>
+  <rect x="0.5" y="0.5" width="31" height="31" rx="6.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/>
+  <path fill="#ededf0" d="M14.15 7h3.7l6.65 17.5h-3.85L16 12.05 11.35 24.5H7.5z"/>
+  <rect x="14.4" y="17.2" width="3.2" height="3.2" rx="0.8" fill="#8f80ff"/>
+</svg>

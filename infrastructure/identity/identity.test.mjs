@@ -1,0 +1,259 @@
+// Fast checks of the identity configuration. They need neither Docker nor a running Keycloak.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { differences } from "./themes/sync.mjs";
+import { base32, totp } from "./totp.mjs";
+const dir = mkdtempSync(join(tmpdir(), "af-identity-"));
+process.env.AGENTFORGE_DEV_HOME = dir;
+const { home, parse, publicJwk, secrets, users } = await import("./store.mjs");
+const { configDigest, providerState, realms, substitute } = await import("./provision.mjs");
+const { recipients, variables } = await import("./cli.mjs");
+test.after(() => rmSync(dir, { recursive: true, force: true }));
+
+test("generated credentials are private, complete and never replaced", () => {
+  const first = secrets();
+  assert.equal(statSync(home).mode & 0o777, 0o700);
+  assert.equal(statSync(join(home, "identity.env")).mode & 0o777, 0o600);
+  assert.deepEqual(secrets(), first);
+  // A file from an earlier version keeps its values and gains only what is new.
+  const text = readFileSync(join(home, "identity.env"), "utf8");
+  writeFileSync(join(home, "identity.env"), text.replace(/^OIDC_REGISTRAR_KEY=.*\n/m, ""));
+  const again = secrets();
+  assert.notEqual(again.OIDC_REGISTRAR_KEY, undefined);
+  assert.notEqual(again.OIDC_REGISTRAR_KEY, first.OIDC_REGISTRAR_KEY);
+  assert.equal(again.KC_ADMIN_PASSWORD, first.KC_ADMIN_PASSWORD);
+  assert.deepEqual(parse("A=1\n# B=2\n C=3=4 "), { A: "1", C: "3=4" });
+});
+test("realm files hold no credential and no external address", () => {
+  for (const name of ["customer-realm.json", "staff-realm.json"]) {
+    const text = readFileSync(new URL(name, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /"(secret|value|privateKey|clientSecret|password)"\s*:/i);
+    for (const [address] of text.matchAll(/[\w.-]+@[\w.-]+/g)) assert.match(address, /\.test$/);
+  }
+});
+test("every client keeps the security settings that must never vary", () => {
+  for (const realm of realms())
+    for (const c of realm.clients) {
+      const at = realm.realm + " " + c.clientId;
+      assert.equal(c.implicitFlowEnabled, false, at);
+      assert.equal(c.directAccessGrantsEnabled, false, at + " must not take passwords");
+      assert.equal(c.fullScopeAllowed, false, at);
+      assert.ok(c.publicClient || c.key, at + " needs a key");
+      if (c.standardFlowEnabled)
+        assert.equal(c.attributes["pkce.code.challenge.method"], "S256", at);
+      for (const uri of c.redirectUris) assert.doesNotMatch(uri, /\*/, at + " redirect wildcard");
+      if (c.attributes["post.logout.redirect.uris"])
+        assert.doesNotMatch(c.attributes["post.logout.redirect.uris"], /\*|\+/, at);
+      assert.deepEqual(c.optionalScopes, [], at);
+    }
+});
+test("the two realms share no client, audience or account", () => {
+  const [customer, staff] = realms();
+  const audiences = (r) =>
+    r.scopes.flatMap((s) => s.mappers.map((m) => m.config["included.custom.audience"]));
+  const shared = (a, b) => a.filter((x) => x && b.includes(x));
+  assert.deepEqual(shared(audiences(customer), audiences(staff)), []);
+  assert.deepEqual(
+    shared(
+      customer.clients.map((c) => c.clientId),
+      staff.clients.map((c) => c.clientId),
+    ),
+    [],
+  );
+  assert.deepEqual(
+    shared(
+      customer.users.map((u) => u.email),
+      staff.users.map((u) => u.email),
+    ),
+    [],
+  );
+  assert.deepEqual(staff.identityProviders, [], "staff never sign in through Google or GitHub");
+  assert.equal(staff.settings.registrationAllowed, false);
+  assert.equal(staff.clients[0].attributes["minimum.acr.value"], "mfa");
+  assert.ok(staff.users.every((u) => u.mfa));
+});
+test("refresh tokens rotate and cannot be replayed in either realm", () => {
+  for (const { settings, realm } of realms()) {
+    assert.equal(settings.revokeRefreshToken, true, realm);
+    assert.equal(settings.refreshTokenMaxReuse, 0, realm);
+    assert.ok(settings.accessTokenLifespan <= 300, realm);
+    assert.equal(settings.bruteForceProtected, true, realm);
+  }
+});
+test("external sign-in is off without credentials and never links by address alone", () => {
+  const [customer] = realms();
+  for (const p of customer.identityProviders) {
+    assert.equal(p.trustEmail, false);
+    assert.equal(p.firstBrokerLoginFlowAlias, "first broker login");
+    assert.equal(p.storeToken, false);
+  }
+  assert.deepEqual(providerState("google", {}), { state: "not_configured" });
+  assert.deepEqual(providerState("google", { KC_GOOGLE_CLIENT_ID: "x" }), {
+    state: "incomplete",
+    missing: "KC_GOOGLE_CLIENT_SECRET",
+  });
+  assert.deepEqual(providerState("github", { KC_GITHUB_CLIENT_SECRET: "x" }), {
+    state: "incomplete",
+    missing: "KC_GITHUB_CLIENT_ID",
+  });
+  assert.equal(
+    providerState("github", { KC_GITHUB_CLIENT_ID: "a", KC_GITHUB_CLIENT_SECRET: "b" }).state,
+    "configured",
+  );
+});
+test("the mail catcher takes .test addresses and exactly those the owner names", () => {
+  const takes = (list, address) => new RegExp(recipients(list)).test(address);
+  const own = " Ama.K+try@example.com, esi@example.org";
+  for (const address of ["max.member@northwind.test", "x@staff.agentforge.test"])
+    for (const list of ["", own]) assert.ok(takes(list, address), address);
+  for (const address of ["ama.k+try@example.com", "esi@example.org"]) {
+    assert.ok(takes(own, address), address);
+    assert.ok(!takes("", address), address);
+  }
+  for (const address of ["amaxk+try@example.com", "wesi@example.org", "esi@example.org.net"])
+    assert.ok(!takes(own, address), address);
+  for (const list of ["example.com", "a@b", "a@example.com|.*", "a@example.com b@example.com"])
+    assert.throws(() => recipients(list), /DEV_MAIL_ADDRESSES/, list);
+});
+test("the digest follows the file, the keys and the provider credentials", () => {
+  const s = secrets();
+  const [customer] = realms();
+  const digest = configDigest(customer, variables, s);
+  assert.equal(configDigest(customer, variables, s), digest);
+  assert.notEqual(configDigest(customer, { ...variables, WEB_ORIGIN: "http://x" }, s), digest);
+  const other = { ...s, KC_GOOGLE_CLIENT_ID: "a", KC_GOOGLE_CLIENT_SECRET: "b" };
+  assert.notEqual(configDigest(customer, variables, other), digest);
+  assert.throws(() => substitute("${NOPE}", {}), /NOPE/);
+});
+test("public keys carry no private part, and codes match RFC 6238", () => {
+  const jwk = publicJwk(secrets().OIDC_CLIENT_KEY);
+  assert.deepEqual(Object.keys(jwk).sort(), ["alg", "crv", "kid", "kty", "use", "x", "y"]);
+  assert.equal(totp("12345678901234567890", 59000), "287082");
+  assert.equal(totp("12345678901234567890", 1111111109000), "081804");
+  assert.equal(base32("foobar"), "MZXW6YTBOI");
+});
+test("every synthetic account has a credential; only enrolled ones have a second factor", () => {
+  const files = realms();
+  const stored = users(files);
+  assert.equal(statSync(join(home, "users.json")).mode & 0o777, 0o600);
+  for (const { realm, users: list } of files)
+    for (const u of list) {
+      assert.match(stored[realm][u.email].password, /^.{24}$/);
+      assert.equal(!!stored[realm][u.email].totp, !!u.mfa);
+    }
+});
+test("a passkey used at the second step is enough where a passkey is required", () => {
+  // Keycloak counts a sub-flow whose only step was skipped as failed. The last step makes it succeed.
+  const find = (steps, flow) =>
+    steps.flatMap((s) => (s.flow === flow ? [s] : s.steps ? find(s.steps, flow) : []));
+  const staff = realms().find((r) => r.realm === "agentforge-staff");
+  const [flow] = find(staff.flows[0].steps, "phishing-resistant");
+  assert.deepEqual(
+    flow.steps.map((s) => [s.authenticator ?? s.flow, s.requirement]),
+    [
+      ["conditional-level-of-authentication", "REQUIRED"],
+      ["passkey", "CONDITIONAL"],
+      ["allow-access-authenticator", "REQUIRED"],
+    ],
+  );
+  assert.equal(flow.steps[1].steps[0].config.included, "false");
+});
+
+test("every flow a realm file names exists, and staff have no recovery codes", () => {
+  for (const { realm, flows, identityProviders } of realms()) {
+    const names = new Set(["first broker login"]);
+    const collect = (top, steps) => {
+      for (const s of steps)
+        if (s.flow) {
+          names.add(top + " " + s.flow);
+          collect(top, s.steps);
+        }
+    };
+    for (const f of flows) {
+      names.add(f.alias);
+      collect(f.alias, f.steps);
+    }
+    for (const p of identityProviders)
+      for (const alias of [p.firstBrokerLoginFlowAlias, p.postBrokerLoginFlowAlias])
+        assert.ok(names.has(alias), `${realm}: ${p.alias} names the missing flow ${alias}`);
+    for (const [, alias] of JSON.stringify(flows).matchAll(/"flow_to_check":"([^"]+)"/g))
+      assert.ok(names.has(alias), `${realm}: a condition names the missing flow ${alias}`);
+  }
+  const [customer, staff] = realms();
+  assert.match(JSON.stringify(customer.flows), /auth-recovery-authn-code-form/);
+  assert.doesNotMatch(JSON.stringify([staff.flows, staff.requiredActions]), /recovery/i);
+});
+
+const themes = fileURLToPath(new URL("themes/", import.meta.url));
+const read = (path) => readFileSync(themes + path, "utf8");
+const properties = (path) =>
+  Object.fromEntries(
+    read(path)
+      .split("\n")
+      .filter((line) => /^[^#\s][^=]*=/.test(line))
+      .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+  );
+const files = readdirSync(themes, { recursive: true }).filter((f) =>
+  [".ftl", ".css", ".properties"].includes(extname(f)),
+);
+test("each realm selects its own theme, built on the shared one", () => {
+  assert.deepEqual(differences(), []);
+  const chosen = realms().map(({ settings }) => settings.loginTheme);
+  assert.deepEqual(chosen, ["agentforge-customer", "agentforge-staff"]);
+  for (const name of chosen)
+    assert.equal(properties(name + "/login/theme.properties").parent, "agentforge");
+  assert.equal(properties("agentforge/login/theme.properties").parent, "keycloak.v2");
+});
+test("theme files load nothing from elsewhere and print no unchecked markup", () => {
+  assert.ok(files.length > 25);
+  for (const file of files) {
+    // The names of the two markup languages look like addresses, but nothing is loaded from them.
+    const text = read(file)
+      .replaceAll("http://www.w3.org/2000/svg", "")
+      .replaceAll("http://www.w3.org/1999/xhtml", "");
+    assert.doesNotMatch(
+      text,
+      /(?:https?:)?\/\/[\w-]+\.[\w.-]+\//,
+      file + " names an outside address",
+    );
+    for (const line of text.split("\n").filter((l) => l.includes("?no_esc")))
+      assert.match(line, /kcSanitize\(|\$\{heading\b/, file + ": " + line.trim());
+  }
+});
+test("messages never tell whether an account exists or is locked", () => {
+  const all = { ...properties("agentforge/login/messages/messages_en.properties") };
+  const same = (...keys) =>
+    assert.equal(new Set(keys.map((k) => all[k] ?? k)).size, 1, keys.join());
+  same(
+    "invalidUserMessage",
+    "invalidUsernameMessage",
+    "invalidUsernameOrEmailMessage",
+    "invalidPasswordMessage",
+    "accountTemporarilyDisabledMessage",
+    "accountPermanentlyDisabledMessage",
+  );
+  same(
+    "invalidTotpMessage",
+    "accountTemporarilyDisabledMessageTotp",
+    "accountPermanentlyDisabledMessageTotp",
+  );
+  same(
+    "expiredActionMessage",
+    "expiredActionTokenNoSessionMessage",
+    "expiredActionTokenSessionExistsMessage",
+  );
+  // MessageFormat drops a single straight apostrophe and everything it quotes.
+  for (const file of files.filter((f) => f.includes("messages_")))
+    for (const [key, value] of Object.entries(properties(file)))
+      assert.doesNotMatch(value.replaceAll("''", ""), /'/, `${file}: ${key}`);
+});
+test("every adapted template says where it comes from", () => {
+  const recorded = Object.keys(JSON.parse(read("upstream.json")).templates);
+  const own = files.filter((f) => /^agentforge\/login\/.*\.ftl$/.test(f)).map((f) => f.slice(11));
+  assert.deepEqual(own.filter((f) => !recorded.includes(f)).sort(), ["login/icons.ftl"]);
+  for (const f of recorded) assert.match(read("agentforge/" + f), /Keycloak 26\.8\.4/, f);
+});

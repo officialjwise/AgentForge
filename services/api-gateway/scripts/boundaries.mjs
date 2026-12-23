@@ -21,3 +21,32 @@ for (const file of readdirSync("src", { recursive: true }).filter((f) => f.endsW
   if (/\.query(?:<[^>]*>)?\(\s*`[^`]*\$\{/.test(source))
     throw Error("SQL interpolation in " + file);
 }
+// A forgotten "await" can lose an audit entry or hide an error, and nothing else would say so.
+const { config } = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
+const { fileNames, options } = ts.parseJsonConfigFileContent(config, ts.sys, ".");
+const program = ts.createProgram(fileNames, { ...options, noEmit: true });
+const checker = program.getTypeChecker();
+const promise = (type) =>
+  (type.isUnion() ? type.types : [type]).some((t) => t.symbol?.name === "Promise");
+const settled = (e, file) =>
+  ts.isAwaitExpression(e) ||
+  ts.isVoidExpression(e) ||
+  ts.isBinaryExpression(e) || // kept in a variable
+  (ts.isCallExpression(e) &&
+    (e.expression.name?.text === "catch" ||
+      (e.parent.parent === file && e.expression.getText() === "test")));
+for (const name of fileNames) {
+  const file = program.getSourceFile(name);
+  const visit = (node) => {
+    if (
+      ts.isExpressionStatement(node) &&
+      !settled(node.expression, file) &&
+      promise(checker.getTypeAtLocation(node.expression))
+    )
+      throw Error(
+        `${relative(".", name)}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1} does not wait for a promise`,
+      );
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+}

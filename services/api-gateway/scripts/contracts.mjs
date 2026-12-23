@@ -3,128 +3,23 @@ import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { format, resolveConfig } from "prettier";
 import openapiTS, { astToString } from "openapi-typescript";
-import {
-  createSchema,
-  tenantSchema,
-  pageSchema,
-  idSchema,
-} from "../dist/modules/tenancy/schema.js";
-import { limits, defaults } from "../dist/config/config.js";
+import { operations } from "../dist/app.module.js";
+import { variables } from "../dist/config/variables.js";
+import { createTenantBody, tenant, tenantPage } from "../dist/modules/tenancy/operations.js";
+import { comparePaths, compatible } from "./compatible.mjs";
+import { document, registry } from "./openapi.mjs";
 const base = "../../packages/contracts/";
 const errors = "errors/error-codes.v1.json",
   snapshot = "openapi/control-plane.v1.json";
-const registry = JSON.parse(readFileSync(base + errors));
-const problem = {
-  type: "object",
-  required: ["type", "title", "status", "code", "retryable", "correlation_id"],
-  properties: {
-    type: { type: "string" },
-    title: { type: "string" },
-    status: { type: "integer" },
-    code: { type: "string", enum: Object.keys(registry) },
-    retryable: { type: "boolean" },
-    correlation_id: { type: "string" },
-    failed: { type: "array", items: { type: "string" } },
-    errors: {
-      type: "array",
-      items: {
-        type: "object",
-        required: ["pointer", "code"],
-        properties: { pointer: { type: "string" }, code: { type: "string" } },
-      },
-    },
-  },
-};
-const live = {
-  type: "object",
-  required: ["status"],
-  properties: { status: { const: "ok", type: "string" } },
-};
-const json = (schema) => ({ "application/json": { schema } });
-const header = { schema: { type: "string" } };
-const headers = { "X-Request-Id": header, traceparent: header };
-function operation(operationId, schema, parameters = [], post = false, publicRoute = false) {
-  return {
-    operationId,
-    description:
-      "Loopback budget " +
-      defaults.RATE_PER_MINUTE +
-      " requests/minute shared per process by default. Retry retryable failures only, with bounded jitter and the original key. " +
-      (publicRoute ? "Public probe." : "Principal required. OAuth scopes pending 3B. ") +
-      (post ? "Maximum " + defaults.BODY_BYTES + " bytes by default. Provisioning only." : ""),
-    security: publicRoute ? [] : [{ bearer: [] }],
-    parameters,
-    ...(post ? { requestBody: { required: true, content: json(createSchema) } } : {}),
-    responses: {
-      [post ? 201 : 200]: {
-        description: "Success",
-        headers: post ? { ...headers, Location: header, "Idempotent-Replayed": header } : headers,
-        content: json(schema),
-      },
-      default: {
-        description: "Typed failure",
-        headers: { ...headers, "Retry-After": header },
-        content: {
-          "application/problem+json": { schema: { $ref: "#/components/schemas/Problem" } },
-        },
-      },
-    },
-  };
-}
-const paths = {
-  "/livez": { get: operation("live", live, [], false, true) },
-  "/healthz": { get: operation("health", live, [], false, true) },
-  "/readyz": { get: operation("ready", live, [], false, true) },
-};
-for (const [path, prefix] of [["/api/v1/tenants", ""]]) {
-  paths[path] = {
-    get: operation(prefix + "listTenants", pageSchema, [
-      {
-        in: "query",
-        name: "limit",
-        schema: { type: "integer", minimum: 1, maximum: limits.maxPage, default: limits.page },
-      },
-      { in: "query", name: "cursor", schema: { type: "string", maxLength: 512 } },
-    ]),
-    post: operation(
-      prefix + "createTenant",
-      tenantSchema,
-      [
-        {
-          in: "header",
-          name: "Idempotency-Key",
-          required: true,
-          schema: {
-            type: "string",
-            pattern: "^[!-~]+$",
-            minLength: limits.keyMin,
-            maxLength: limits.keyMax,
-          },
-        },
-      ],
-      true,
-    ),
-  };
-  paths[path + "/{tenant_id}"] = {
-    get: operation(prefix + "getTenant", tenantSchema, [
-      { in: "path", name: "tenant_id", required: true, schema: idSchema },
-    ]),
-  };
-}
-const doc = {
-  openapi: "3.1.0",
-  info: { title: "AgentForge control plane", version: "1.0.0" },
-  paths,
-  components: {
-    securitySchemes: { bearer: { type: "http", scheme: "bearer" } },
-    schemas: {
-      Problem: problem,
-      CreateTenant: createSchema,
-      Tenant: tenantSchema,
-      TenantPage: pageSchema,
-    },
-  },
-};
+const doc = document(operations, {
+  title: "AgentForge control plane",
+  description:
+    "The customer API. Every failure is a Problem with a stable code; branch on the code and never on the title. Retry only retryable failures, after Retry-After, with the original Idempotency-Key. A resource of another organization answers exactly like one that does not exist. Operations that name an x-agentforge-action are decided by the permission matrix. " +
+    `Requests are counted by the minute: ${variables.CALLER_RATE_PER_MINUTE.default} for one signed-in caller over all operations, and ${variables.VISITOR_RATE_PER_MINUTE.default} from one address for each operation that needs no credentials, health checks excepted. An installation can set other limits.`,
+  // Published in Phase 3A under these names, next to the inline copies of its three operations.
+  components: { CreateTenant: createTenantBody, Tenant: tenant, TenantPage: tenantPage },
+  tags: [...new Set(operations.map((o) => o.tag))].map((name) => ({ name })),
+});
 const check = process.argv.includes("--check");
 async function emit(path, text) {
   const out = await format(text, { ...(await resolveConfig(path)), filepath: path });
@@ -137,9 +32,12 @@ await emit(
   "// Generated by pnpm contracts:export.\n" + astToString(await openapiTS(doc)),
 );
 if (check) {
-  const ref = process.env.CONTRACT_BASE ?? "main";
+  const ref = process.env.CONTRACT_BASE || "origin/main";
   const git = (...args) => execFileSync("git", args, { cwd: "../..", encoding: "utf8" }).trim();
   const existing = git("ls-tree", "-r", "--name-only", ref, "packages/contracts").split("\n");
+  // Without a published contract there is nothing to compare, and silence would look like success.
+  for (const file of [snapshot, errors])
+    if (!existing.includes("packages/contracts/" + file)) throw Error(ref + " has no " + file);
   const previous = (path) => JSON.parse(git("show", ref + ":packages/contracts/" + path));
   for (const file of existing.filter(
     (f) => f.startsWith("packages/contracts/events/") && f.endsWith(".schema.json"),
@@ -148,30 +46,14 @@ if (check) {
     if (!isDeepStrictEqual(previous(name), JSON.parse(readFileSync(base + name))))
       throw Error("Immutable schema changed: " + name);
   }
-  function compatible(a, b, path) {
-    if (isDeepStrictEqual(a, b)) return;
-    if (path.endsWith("/enum") && Array.isArray(b) && a.every((item) => b.includes(item))) return;
-    if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a))
-      throw Error("Breaking change at " + path);
-    for (const k of Object.keys(a))
-      if (!["description", "summary"].includes(k)) compatible(a[k], b[k], path + "/" + k);
-    for (const k of [
-      "required",
-      "pattern",
-      "minimum",
-      "maximum",
-      "maxLength",
-      "minLength",
-      "enum",
-      "additionalProperties",
-    ])
-      if (k in b && !(k in a)) throw Error("New constraint at " + path);
+  // Databases record the digest of every migration they have applied.
+  for (const line of git("ls-tree", "-r", ref, "services/api-gateway/migrations").split("\n")) {
+    const [, blob, file] = /^\S+ blob (\w+)\t(.+\.sql)$/.exec(line) ?? [];
+    if (file && git("hash-object", file) !== blob)
+      throw Error("Immutable migration changed: " + file);
   }
-  if (existing.includes("packages/contracts/" + snapshot))
-    compatible(previous(snapshot).paths, doc.paths, "paths");
-  if (existing.includes("packages/contracts/" + snapshot))
-    compatible(previous(snapshot).components, doc.components, "components");
-  if (existing.includes("packages/contracts/" + errors))
-    compatible(previous(errors), registry, "errors");
+  comparePaths(previous(snapshot).paths, doc.paths);
+  compatible(previous(snapshot).components, doc.components, "components");
+  compatible(previous(errors), registry, "errors");
   console.log("Snapshot and client match. Compared with " + ref);
 }

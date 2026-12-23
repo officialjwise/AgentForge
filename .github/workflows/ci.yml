@@ -674,23 +674,32 @@ jobs:
           pnpm --filter @agentforge/api-gateway lint
           pnpm --filter @agentforge/api-gateway typecheck
           pnpm --filter @agentforge/sdk-typescript typecheck
-          pnpm --filter @agentforge/api-gateway test
-      - name: Disposable PostgreSQL and JetStream
+      # Migrates from empty. The command creates the database and the broker and removes them again.
+      - name: Backend suites on a disposable stack
+        run: pnpm backend:test environment unit integration isolation crash outages restore
+
+  identity:
+    name: Identity provider journeys
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Synthetic accounts and generated credentials only. No Google or GitHub application is used.
+      - name: Keycloak and the mail catcher, provisioned from the realm files
         run: |
-          node --test infrastructure/docker/nats-config.test.mjs
-          node infrastructure/docker/env.mjs
-          docker compose --env-file .env -f infrastructure/docker/compose.dev.yaml up -d --wait --wait-timeout 90
-      - name: Migrate from empty and test delivery
-        working-directory: services/api-gateway
-        run: |
-          pnpm db:migrate
-          pnpm db:status
-          pnpm stream:setup
-          pnpm test:integration
-          pnpm test:relay-crash
-      - name: Stop isolated services
-        if: always()
-        run: |
-          if test -f .env; then
-            docker compose --env-file .env -f infrastructure/docker/compose.dev.yaml stop
-          fi
+          pnpm identity:start
+          pnpm identity:check
+      - name: Sign-in, recovery, service identities and email against them
+        run: pnpm backend:test identity journeys live seed
+      - name: The same settings, themes and sign-ins after a restart and in a new container
+        run: pnpm identity:verify-restart

@@ -1,9 +1,10 @@
-import { configuration, invalid } from "./config/config";
+import { configuration, identity, invalid, reason, verify } from "./config/config";
 import { createApp } from "./app.module";
 async function main() {
   if (process.env.TEST_AUTH !== undefined) invalid("TEST_AUTH");
+  verify(process.env, "api");
   const cfg = configuration(process.env);
-  const app = await createApp(cfg);
+  const app = await createApp(cfg, identity(process.env));
   let closing = false;
   async function stop() {
     if (closing) return;
@@ -13,7 +14,8 @@ async function main() {
     await app.close();
     clearTimeout(timer);
   }
-  for (const s of ["SIGTERM", "SIGINT"]) process.once(s, () => void stop());
+  // Not once: a repeated signal must not end a process that is already closing.
+  for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => void stop());
   try {
     await app.listen(cfg.port, "127.0.0.1");
   } catch (e) {
@@ -22,10 +24,6 @@ async function main() {
   }
 }
 void main().catch((e) => {
-  console.error(
-    e instanceof Error && /^Invalid configuration for [A-Z_]+$/.test(e.message)
-      ? e.message
-      : "Gateway startup failed",
-  );
+  console.error(reason(e, "Gateway startup failed"));
   process.exitCode = 1;
 });

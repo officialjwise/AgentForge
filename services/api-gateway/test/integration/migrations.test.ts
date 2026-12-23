@@ -1,0 +1,248 @@
+// A database that already holds data moves to the newest version and keeps everything, and a
+// migration that fails leaves it as it was. Each test has a database of its own on the same server.
+import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import test, { type TestContext } from "node:test";
+import type { Pool } from "pg";
+import { sha256 } from "../../src/common/crypto";
+import { context } from "../../src/common/correlation/context";
+import { external, internal, uuid } from "../../src/common/ids";
+import type { Config } from "../../src/config/config";
+import { append, digest, verify, type Entry } from "../../src/db/audit";
+import { current, migrate } from "../../src/db/migrate";
+import { pool, scoped } from "../../src/db/transaction";
+import { Relay } from "../../src/outbox/relay";
+import { eventFor, type Published } from "../../src/outbox/writer";
+import { cfg, fact, owner, quiet, superuser, worker } from "./setup";
+// The files of Phase 3A. Databases exist that stop there.
+const former = 3;
+const files = readdirSync("migrations")
+  .filter((f) => f.endsWith(".sql"))
+  .sort();
+
+async function scratch(t: TestContext) {
+  const name = "upgrade_" + randomUUID().replaceAll("-", "");
+  const at = (config: Config, database: string, extra = {}) =>
+    pool({ ...config, db: { ...config.db, ...extra, database } });
+  // Copying a database can take longer than one statement of the gateway may.
+  const server = at(owner, owner.db.database, { ...superuser, statement_timeout: 30000 });
+  await server.query("CREATE DATABASE " + name);
+  await server.query("GRANT CREATE ON DATABASE " + name + " TO af_owner");
+  const pools = {
+    admin: at(owner, name),
+    app: at(cfg, name),
+    relay: at(worker, name),
+    root: at(owner, name, superuser),
+  };
+  t.after(async () => {
+    await Promise.all(Object.values(pools).map((p) => p.end()));
+    await server.query("DROP DATABASE " + name);
+    await server.end();
+  });
+  return pools;
+}
+// Every table, column, right, rule and function, as the server lists them.
+async function shape(db: Pool) {
+  const { rows } = await db.query<{ line: string }>(
+    `SELECT concat_ws(' ',relkind,relname,relacl,relrowsecurity,relforcerowsecurity) AS line
+ FROM pg_class WHERE relnamespace='control'::regnamespace
+ UNION ALL SELECT concat_ws(' ',attrelid::regclass,attname,atttypid::regtype,attnotnull,attacl)
+ FROM pg_attribute JOIN pg_class c ON c.oid=attrelid
+ WHERE relnamespace='control'::regnamespace AND relkind='r' AND attnum>0 AND NOT attisdropped
+ UNION ALL SELECT concat_ws(' ',conrelid::regclass,conname,pg_get_constraintdef(oid))
+ FROM pg_constraint WHERE connamespace='control'::regnamespace
+ UNION ALL SELECT concat_ws(' ',tablename,policyname,roles,cmd,qual,with_check)
+ FROM pg_policies WHERE schemaname='control'
+ UNION ALL SELECT concat_ws(' ',proname,proacl,prosrc)
+ FROM pg_proc WHERE pronamespace='control'::regnamespace
+ ORDER BY 1`,
+  );
+  return rows.map((r) => r.line);
+}
+const tables = ["tenants", "audit_events", "outbox_events", "inbox_processed", "idempotency_keys"];
+async function content(db: Pool) {
+  const all = new Map<string, Record<string, unknown>[]>();
+  for (const name of tables)
+    all.set(name, (await db.query("SELECT * FROM control." + name + " ORDER BY 1,2")).rows);
+  return all;
+}
+// A tenant as Phase 3A stored one: audit entries in the first format, an event that went out, one
+// that still waits, and an answer kept for a repeated request.
+async function stored(root: Pool, slug: string) {
+  const id = uuid(),
+    tenant = external("tnt", id);
+  await root.query(
+    "INSERT INTO control.tenants (id,slug,display_name) VALUES ($1,$2,'Synthetic')",
+    [id, slug],
+  );
+  let last: Buffer | null = null;
+  for (const seq of ["1", "2", "3"]) {
+    const entry: Entry = {
+      tenant_id: id,
+      seq,
+      actor_id: "svc-provisioner",
+      action: "tenant.created",
+      target_id: id,
+      correlation_id: external("req"),
+      occurred_at: new Date(),
+      prev_hash: last,
+    };
+    last = digest(entry);
+    await root.query(
+      `INSERT INTO control.audit_events
+ (tenant_id,seq,actor_id,action,target_id,correlation_id,occurred_at,prev_hash,entry_hash)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [...Object.values(entry), last],
+    );
+  }
+  const [sent, waiting] = [eventFor(id, context({})), eventFor(id, context({}))];
+  for (const [event, published] of [
+    [sent, new Date()],
+    [waiting, null],
+  ] as const)
+    await root.query(
+      "INSERT INTO control.outbox_events (id,tenant_id,event,published_at) VALUES ($1,$2,$3,$4)",
+      [internal("evt", event.event_id), id, event, published],
+    );
+  await root.query(
+    "INSERT INTO control.inbox_processed (tenant_id,consumer,event_id) VALUES ($1,'fixture',$2)",
+    [id, internal("evt", sent.event_id)],
+  );
+  await root.query(
+    `INSERT INTO control.idempotency_keys
+ (scope_key,idem_key,request_hash,response_status,response_body,expires_at)
+ VALUES ($1,$2,$3,201,$4,now()+interval '1 day')`,
+    ["synthetic", randomUUID(), sha256(slug), { id: tenant }],
+  );
+  return { id, waiting: waiting.event_id };
+}
+
+test("a database from Phase 3A keeps everything it holds and goes on", async (t) => {
+  const { admin, app, relay, root } = await scratch(t);
+  await migrate(admin, former);
+  assert.equal(await current(admin), false);
+  const tenants = [await stored(root, "alpha"), await stored(root, "beta")];
+  const before = await content(root);
+  await migrate(admin);
+  assert.equal(await current(admin), true);
+  const after = await content(root);
+  for (const [name, rows] of before) {
+    assert.equal(after.get(name)!.length, rows.length, name);
+    for (const [i, row] of rows.entries())
+      for (const [column, value] of Object.entries(row))
+        assert.deepEqual(after.get(name)![i]![column], value, name + "." + column);
+  }
+  // Each tenant still sees its own entries only, and its chain continues in the second format.
+  for (const { id } of tenants) {
+    const chain = await scoped(app, cfg, { tenant: id }, async (tx) => {
+      await append(tx, id, fact("tenant.upgraded"));
+      return (await tx.query("SELECT * FROM control.audit_events ORDER BY seq")).rows;
+    });
+    assert.deepEqual(
+      chain.map((e) => e.format),
+      [1, 1, 1, 2],
+    );
+    assert.ok(verify(chain));
+  }
+  // What still waited goes out as it was written.
+  const published: Published[] = [];
+  const publish = async (e: Published) => void published.push(e);
+  const delivery = new Relay(relay, worker, { publish }, quiet);
+  while (await delivery.step());
+  assert.deepEqual(
+    published.map((e) => e.event_id).sort(),
+    tenants.map((one) => one.waiting).sort(),
+  );
+});
+
+test("organizations from before personal workspaces stay managed", async (t) => {
+  const { admin, app, root } = await scratch(t);
+  await migrate(admin, files.indexOf("0015_personal_workspaces.sql"));
+  // Somebody who was alone all along, and a case of theirs that looks back without a limit.
+  const [tenant, organization, person, inquiry] = [uuid(), uuid(), uuid(), uuid()] as const;
+  const at = { tenant, actor: person };
+  await scoped(app, cfg, at, async (tx) => {
+    const user = "INSERT INTO control.users (id,issuer,subject,email,email_verified,name) VALUES";
+    await tx.query(user + " ($1,'https://issuer.test','alone','ama@example.test',true,'Ama')", [
+      person,
+    ]);
+    await tx.query("INSERT INTO control.tenants (id,slug,display_name) VALUES ($1,'alone','A')", [
+      tenant,
+    ]);
+    await tx.query(
+      "INSERT INTO control.organizations (id,tenant_id,slug,name) VALUES ($1,$2,'alone','A')",
+      [organization, tenant],
+    );
+    const grant = `INSERT INTO control.role_grants
+ (id,tenant_id,organization_id,principal_id,role,scope_type,scope_id,granted_by) VALUES`;
+    await tx.query(grant + " ($1,$2,$3,$4,'org_owner','organization',$3,$4)", [
+      ...[uuid(), tenant, organization, person],
+    ]);
+    await tx.query(
+      `INSERT INTO control.cases (id,tenant_id,organization_id,title,created_by)
+ VALUES ($1,$2,$3,'Old',$4)`,
+      [inquiry, tenant, organization, person],
+    );
+    await tx.query(
+      `INSERT INTO control.case_scopes (tenant_id,case_id,revision,status,purpose,source_ids,
+ changed_by,decision_id,policy_version) VALUES ($1,$2,1,'open','exercise','{a}',$3,'pdc_x','x')`,
+      [tenant, inquiry, person],
+    );
+    await tx.query(grant + " ($1,$2,$3,$4,'case_lead','case',$5,$4)", [
+      ...[uuid(), tenant, organization, person, inquiry],
+    ]);
+  });
+  await migrate(admin);
+  assert.equal((await root.query("SELECT 1 FROM control.personal_workspaces")).rowCount, 0);
+  await scoped(app, cfg, at, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT control.sealed($1) AS sealed,array_agg(role ORDER BY role) AS roles
+ FROM control.role_grants WHERE revoked_at IS NULL`,
+      [inquiry],
+    );
+    assert.deepEqual(rows, [{ sealed: false, roles: ["case_lead", "org_owner"] }]);
+  });
+  // Nothing can make it one afterwards.
+  const personal = `INSERT INTO control.personal_workspaces
+ (organization_id,tenant_id,owner_id,address_hash) VALUES ($1,$2,$3,$4)`;
+  await assert.rejects(
+    scoped(app, cfg, at, (tx) =>
+      tx.query(personal, [organization, tenant, person, sha256("ama@example.test")]),
+    ),
+    /row-level security policy/,
+  );
+});
+
+test("a migration that fails halfway changes nothing, and the next run completes it", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin, former);
+  await stored(root, "alpha");
+  const before = [await shape(root), await content(root)];
+  // In the way of a late file, so that the ones before it have already run.
+  await root.query("CREATE TABLE control.cases ()");
+  await assert.rejects(migrate(admin), /relation "cases" already exists/);
+  await root.query("DROP TABLE control.cases");
+  assert.deepEqual([await shape(root), await content(root)], before);
+  assert.equal(await current(admin), false);
+  await migrate(admin);
+  assert.equal(await current(admin), true);
+});
+
+test("runners that start together apply every file once", async (t) => {
+  const { admin, root } = await scratch(t);
+  await Promise.all([migrate(admin), migrate(admin), migrate(admin)]);
+  const { rows } = await root.query("SELECT name FROM control.migrations ORDER BY name");
+  assert.deepEqual(
+    rows.map((r) => r.name),
+    files,
+  );
+});
+
+test("a program refuses a database that is newer than itself", async (t) => {
+  const { admin } = await scratch(t);
+  await migrate(admin);
+  await admin.query("INSERT INTO control.migrations (name,digest) VALUES ('9999_later.sql','x')");
+  await assert.rejects(current(admin), /Incompatible/);
+  await assert.rejects(migrate(admin), /Incompatible/);
+});

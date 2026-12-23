@@ -1,10 +1,17 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { invalidField } from "./errors/problem";
 import type { Config } from "../config/config";
-export function cursor(config: Config, scope: string, limit: number) {
+// An opaque position in one list. The signature binds it to the caller, the filters, the order and
+// the page size, so a cursor from another list, tenant or caller is refused.
+export function cursor(
+  config: Pick<Config, "cursor" | "cursorTtl">,
+  scope: string,
+  limit: number,
+  order = "id.asc",
+) {
   function sign(data: string) {
     return createHmac("sha256", config.cursor)
-      .update(JSON.stringify(["tenants.id.asc", scope, limit, data]))
+      .update(JSON.stringify([order, scope, limit, data]))
       .digest("base64url");
   }
   return {
