@@ -106,8 +106,11 @@ struct Acquisition {
   std::uint64_t last_sequence = 0;
   std::uint64_t commit_position = 0;
   std::string basis;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
   // Of the record itself, beside its details.
-  evidence::Sha256Digest object;
+  evidence::Sha256Digest object{};
+  // NOLINTEND(readability-redundant-member-init)
   std::uint64_t evidence_count = 0;
 };
 [[nodiscard]] evidence::JsonValue acquisition_details(const Acquisition& acquisition);

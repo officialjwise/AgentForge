@@ -65,7 +65,10 @@ struct Batch {
   char nonce = 'a';
   char record_hash = '4';
   bool is_signed = true;
-  std::optional<SequenceRange> covered;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
+  std::optional<SequenceRange> covered{};
+  // NOLINTEND(readability-redundant-member-init)
   std::string collector = "col-1";
 };
 

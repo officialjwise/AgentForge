@@ -51,10 +51,13 @@ struct AccessContext {
   std::string purpose;
   std::string reason;  // Empty: none stated.
   evidence::Sha256Digest query_hash;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
   /// Unset: the development tool. Its actor is not authenticated, and every record says so.
-  std::optional<AttestedCaller> caller;
+  std::optional<AttestedCaller> caller{};
   /// The document that asked, for the rejection log.
-  std::optional<evidence::Sha256Digest> received_hash;
+  std::optional<evidence::Sha256Digest> received_hash{};
+  // NOLINTEND(readability-redundant-member-init)
   std::uint64_t received_bytes = 0;
 };
 
@@ -89,14 +92,17 @@ struct AccessOptions {
 };
 
 struct AccessAnswer {
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
   /// Set: nothing is released, and the caller learns the code and the registered version alone.
-  std::optional<evidence::access::AccessRefusal> refusal;
+  std::optional<evidence::access::AccessRefusal> refusal{};
   /// The custody record of this attempt. Empty: none was written.
-  std::string custody_id;
+  std::string custody_id{};
   /// As operations.json names it. Null when refused.
-  evidence::JsonValue result;
+  evidence::JsonValue result{};
   /// Set: this is a release. Whoever writes the result to the caller calls finish(), by this time.
-  std::optional<evidence::UtcTime> release_until;
+  std::optional<evidence::UtcTime> release_until{};
+  // NOLINTEND(readability-redundant-member-init)
   std::uint64_t release_position = 0;
   /// Someone used a case identifier that another tenant holds. The operator is told, the caller
   /// is not.

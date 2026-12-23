@@ -4,11 +4,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
-#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -32,22 +33,28 @@ constexpr std::uint64_t kAvailableBytes = 1ULL << 40U;
   return path.substr(path.rfind('/') + 1);
 }
 
+}  // namespace
+
 class MemoryLock final : public FileLock {
  public:
-  MemoryLock(std::shared_ptr<std::set<std::string>> locks, std::string path)
-      : locks_(std::move(locks)), path_(std::move(path)) {}
+  MemoryLock(std::shared_ptr<MemoryFileSystem::Shared> shared, std::string path)
+      : shared_(std::move(shared)), path_(std::move(path)) {}
   MemoryLock(const MemoryLock&) = delete;
   MemoryLock& operator=(const MemoryLock&) = delete;
   MemoryLock(MemoryLock&&) = delete;
   MemoryLock& operator=(MemoryLock&&) = delete;
-  ~MemoryLock() override { locks_->erase(path_); }
+  ~MemoryLock() override {
+    {
+      const std::scoped_lock guard(shared_->mutex);
+      shared_->holders.erase(path_);
+    }
+    shared_->released.notify_all();
+  }
 
  private:
-  std::shared_ptr<std::set<std::string>> locks_;
+  std::shared_ptr<MemoryFileSystem::Shared> shared_;
   std::string path_;
 };
-
-}  // namespace
 
 class MemoryAppendFile final : public AppendFile {
  public:
@@ -59,6 +66,7 @@ class MemoryAppendFile final : public AppendFile {
       return vault_fail<void>(VaultErrorCode::writer_stopped, path_);
     }
     const auto write = [&](std::size_t bytes) {
+      const std::scoped_lock guard(files_->shared_->mutex);
       auto& target = files_->nodes_[node_].data;
       target.insert(target.end(), data.begin(),
                     data.begin() + static_cast<std::ptrdiff_t>(std::min(bytes, data.size())));
@@ -86,6 +94,7 @@ class MemoryAppendFile final : public AppendFile {
       stopped_ = true;
       return MemoryFileSystem::failure(fault, "sync");
     }
+    const std::scoped_lock guard(files_->shared_->mutex);
     auto& node = files_->nodes_[node_];
     node.durable_bytes = node.data.size();
     node.durable_permissions = node.permissions;
@@ -93,6 +102,7 @@ class MemoryAppendFile final : public AppendFile {
   }
 
   [[nodiscard]] VaultResult<FileStatus> status() override {
+    const std::scoped_lock guard(files_->shared_->mutex);
     const auto& node = files_->nodes_[node_];
     return VaultResult<FileStatus>::success(FileStatus{.exists = true,
                                                        .is_regular = true,
@@ -139,7 +149,7 @@ std::string_view to_string(OperationKind kind) noexcept {
 
 MemoryFileSystem::MemoryFileSystem(SyncMode mode)
     : mode_(mode),
-      locks_(std::make_shared<std::set<std::string>>()),
+      shared_(std::make_shared<Shared>()),
       volume_{.supported = true, .type = "memory", .available_bytes = kAvailableBytes} {
   Node root;
   root.is_directory = true;
@@ -147,8 +157,24 @@ MemoryFileSystem::MemoryFileSystem(SyncMode mode)
   nodes_.push_back(std::move(root));
 }
 
+void MemoryFileSystem::set_fault_plan(FaultPlan plan) {
+  const std::scoped_lock guard(shared_->mutex);
+  plan_ = std::move(plan);
+}
+
+void MemoryFileSystem::clear_operations() {
+  const std::scoped_lock guard(shared_->mutex);
+  operations_.clear();
+}
+
+void MemoryFileSystem::set_volume(VolumeInfo volume) {
+  const std::scoped_lock guard(shared_->mutex);
+  volume_ = std::move(volume);
+}
+
 std::unique_ptr<MemoryFileSystem> MemoryFileSystem::after_process_death() const {
   auto next = std::make_unique<MemoryFileSystem>(mode_);
+  const std::scoped_lock guard(shared_->mutex);
   next->nodes_ = nodes_;
   next->volume_ = volume_;
   return next;
@@ -192,9 +218,16 @@ std::optional<std::size_t> MemoryFileSystem::find_parent(const std::string& path
 
 Fault MemoryFileSystem::start(OperationKind kind, const std::string& path, std::size_t bytes) {
   Operation operation{.kind = kind, .path = path, .bytes = bytes};
-  const Fault fault = plan_ ? plan_(next_operation_, operation) : Fault{};
-  ++next_operation_;
+  FaultPlan plan;
+  std::size_t number = 0;
+  {
+    const std::scoped_lock guard(shared_->mutex);
+    plan = plan_;
+    number = next_operation_++;
+  }
+  const Fault fault = plan ? plan(number, operation) : Fault{};
   if (fault.kind != Fault::Kind::crash) {
+    const std::scoped_lock guard(shared_->mutex);
     operations_.push_back(std::move(operation));
   }
   return fault;
@@ -213,6 +246,7 @@ VaultResult<void> MemoryFileSystem::failure(const Fault& fault, std::string_view
 }
 
 std::string MemoryFileSystem::content(const std::string& path) const {
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value()) {
     throw std::runtime_error("no such file: " + path);
@@ -222,6 +256,7 @@ std::string MemoryFileSystem::content(const std::string& path) const {
 }
 
 void MemoryFileSystem::overwrite(const std::string& path, std::string_view content) {
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value()) {
     throw std::runtime_error("no such file: " + path);
@@ -231,6 +266,7 @@ void MemoryFileSystem::overwrite(const std::string& path, std::string_view conte
 }
 
 void MemoryFileSystem::set_permissions(const std::string& path, std::uint32_t permissions) {
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value()) {
     throw std::runtime_error("no such file: " + path);
@@ -238,30 +274,39 @@ void MemoryFileSystem::set_permissions(const std::string& path, std::uint32_t pe
   nodes_[*node].permissions = nodes_[*node].durable_permissions = permissions;
 }
 
-bool MemoryFileSystem::exists(const std::string& path) const { return find(path).has_value(); }
+bool MemoryFileSystem::exists(const std::string& path) const {
+  const std::scoped_lock guard(shared_->mutex);
+  return find(path).has_value();
+}
 
 std::vector<std::string> MemoryFileSystem::files_under(const std::string& directory) const {
+  const std::scoped_lock guard(shared_->mutex);
   std::vector<std::string> result;
-  const auto node = find(directory);
-  if (!node.has_value()) {
-    return result;
-  }
-  for (const auto& [name, child] : nodes_[*node].entries) {
-    std::string path = directory;
-    path.append("/").append(name);
-    if (nodes_[child].is_directory) {
-      const auto below = files_under(path);
-      result.insert(result.end(), below.begin(), below.end());
-    } else {
-      result.push_back(std::move(path));
-    }
+  if (const auto node = find(directory); node.has_value()) {
+    collect(*node, directory, result);
   }
   return result;
 }
 
+void MemoryFileSystem::collect(std::size_t node, const std::string& path,
+                               std::vector<std::string>& out) const {
+  for (const auto& [name, child] : nodes_[node].entries) {
+    auto inner = path;
+    inner.append("/").append(name);
+    if (nodes_[child].is_directory) {
+      collect(child, inner, out);
+    } else {
+      out.push_back(std::move(inner));
+    }
+  }
+}
+
 std::string MemoryFileSystem::fingerprint() const {
   std::string all;
-  describe(0, "", all);
+  {
+    const std::scoped_lock guard(shared_->mutex);
+    describe(0, "", all);
+  }
   const auto hash = object_hash(evidence::as_bytes(all));
   if (!hash) {
     throw std::runtime_error("no hash of the files");
@@ -286,6 +331,7 @@ void MemoryFileSystem::describe(std::size_t node, const std::string& path, std::
 }
 
 VaultResult<FileStatus> MemoryFileSystem::status(const std::string& path) {
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value()) {
     return VaultResult<FileStatus>::success(FileStatus{});
@@ -304,6 +350,7 @@ VaultResult<void> MemoryFileSystem::create_directory(const std::string& path) {
       fault.kind == Fault::Kind::fail) {
     return failure(fault, "create_directory");
   }
+  const std::scoped_lock guard(shared_->mutex);
   const auto parent = find_parent(path);
   if (!parent.has_value()) {
     return vault_fail<void>(VaultErrorCode::not_found, path);
@@ -321,6 +368,7 @@ VaultResult<void> MemoryFileSystem::create_directory(const std::string& path) {
 
 VaultResult<std::vector<std::string>> MemoryFileSystem::list(const std::string& path) {
   using Names = std::vector<std::string>;
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value() || !nodes_[*node].is_directory) {
     return vault_fail<Names>(VaultErrorCode::not_found, path);
@@ -337,6 +385,7 @@ VaultResult<std::unique_ptr<AppendFile>> MemoryFileSystem::create_file(const std
   if (const auto fault = begin(OperationKind::create_file, path); fault.kind == Fault::Kind::fail) {
     return VaultResult<Created>::failure(failure(fault, "create_file").error());
   }
+  const std::scoped_lock guard(shared_->mutex);
   const auto parent = find_parent(path);
   if (!parent.has_value()) {
     return vault_fail<Created>(VaultErrorCode::not_found, path);
@@ -357,6 +406,7 @@ VaultResult<std::unique_ptr<AppendFile>> MemoryFileSystem::open_append(const std
   if (const auto fault = begin(OperationKind::open_append, path); fault.kind == Fault::Kind::fail) {
     return VaultResult<Opened>::failure(failure(fault, "open_append").error());
   }
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value()) {
     return vault_fail<Opened>(VaultErrorCode::not_found, path);
@@ -369,6 +419,7 @@ VaultResult<std::unique_ptr<AppendFile>> MemoryFileSystem::open_append(const std
 
 VaultResult<Bytes> MemoryFileSystem::read_range(const std::string& path, std::uint64_t offset,
                                                 std::size_t max_bytes) {
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value() || nodes_[*node].is_directory) {
     return vault_fail<Bytes>(VaultErrorCode::not_found, path);
@@ -384,6 +435,7 @@ VaultResult<void> MemoryFileSystem::publish(const std::string& from, const std::
   if (const auto fault = begin(OperationKind::publish, to); fault.kind == Fault::Kind::fail) {
     return failure(fault, "publish");
   }
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(from);
   const auto old_parent = find_parent(from);
   const auto new_parent = find_parent(to);
@@ -402,6 +454,7 @@ VaultResult<void> MemoryFileSystem::seal(const std::string& path) {
   if (const auto fault = begin(OperationKind::seal, path); fault.kind == Fault::Kind::fail) {
     return failure(fault, "seal");
   }
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value()) {
     return vault_fail<void>(VaultErrorCode::not_found, path);
@@ -415,6 +468,7 @@ VaultResult<void> MemoryFileSystem::truncate_tail(const std::string& path, std::
       fault.kind == Fault::Kind::fail) {
     return failure(fault, "truncate_tail");
   }
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value()) {
     return vault_fail<void>(VaultErrorCode::not_found, path);
@@ -432,6 +486,7 @@ VaultResult<void> MemoryFileSystem::remove(const std::string& path) {
   if (const auto fault = begin(OperationKind::remove, path); fault.kind == Fault::Kind::fail) {
     return failure(fault, "remove");
   }
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   const auto parent = find_parent(path);
   if (!node.has_value() || !parent.has_value() || nodes_[*node].is_directory) {
@@ -446,6 +501,7 @@ VaultResult<void> MemoryFileSystem::sync_directory(const std::string& path) {
       fault.kind == Fault::Kind::fail) {
     return failure(fault, "sync_directory");
   }
+  const std::scoped_lock guard(shared_->mutex);
   const auto node = find(path);
   if (!node.has_value() || !nodes_[*node].is_directory) {
     return vault_fail<void>(VaultErrorCode::not_found, path);
@@ -455,29 +511,38 @@ VaultResult<void> MemoryFileSystem::sync_directory(const std::string& path) {
 }
 
 VaultResult<std::unique_ptr<FileLock>> MemoryFileSystem::lock(const std::string& path,
-                                                              std::chrono::milliseconds /*timeout*/,
+                                                              std::chrono::milliseconds timeout,
                                                               std::string_view /*holder*/) {
   using Locked = std::unique_ptr<FileLock>;
   if (const auto fault = begin(OperationKind::lock, path); fault.kind == Fault::Kind::fail) {
     return VaultResult<Locked>::failure(failure(fault, "lock").error());
   }
+  std::unique_lock guard(shared_->mutex);
   const auto parent = find_parent(path);
   if (!parent.has_value()) {
     return vault_fail<Locked>(VaultErrorCode::not_found, path);
   }
-  if (!locks_->insert(path).second) {
+  auto& holders = shared_->holders;
+  const auto self = std::this_thread::get_id();
+  const auto held = holders.find(path);
+  const bool in_vain = held != holders.end() && held->second == self;
+  if (in_vain ||
+      !shared_->released.wait_for(guard, timeout, [&] { return !holders.contains(path); })) {
     return vault_fail<Locked>(VaultErrorCode::lock_timeout, path);
   }
+  holders.emplace(path, self);
   if (!find(path).has_value()) {
     Node node;
     node.permissions = node.durable_permissions = kFileMode;
     nodes_.push_back(std::move(node));
     nodes_[*parent].entries.emplace(name_of(path), nodes_.size() - 1);
   }
-  return VaultResult<Locked>::success(std::make_unique<MemoryLock>(locks_, path));
+  guard.unlock();
+  return VaultResult<Locked>::success(std::make_unique<MemoryLock>(shared_, path));
 }
 
 VaultResult<VolumeInfo> MemoryFileSystem::volume(const std::string& path) {
+  const std::scoped_lock guard(shared_->mutex);
   if (!find(path).has_value()) {
     return vault_fail<VolumeInfo>(VaultErrorCode::not_found, path);
   }
@@ -485,6 +550,7 @@ VaultResult<VolumeInfo> MemoryFileSystem::volume(const std::string& path) {
 }
 
 VaultResult<std::string> MemoryFileSystem::resolve(const std::string& path) {
+  const std::scoped_lock guard(shared_->mutex);
   if (!find(path).has_value()) {
     return vault_fail<std::string>(VaultErrorCode::not_found, path);
   }

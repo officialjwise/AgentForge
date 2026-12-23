@@ -1,16 +1,18 @@
 #pragma once
 
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -19,7 +21,7 @@
 /// A file system in memory that knows what a flush has made durable and what it has not. Tests use
 /// it to stop the vault at any single operation and to look at what a loss of power would leave.
 /// It is a model: it shows that the vault asks for the right flushes in the right order. It shows
-/// nothing about a real disk.
+/// nothing about a real disk. Several threads may use it, as several programs use one disk.
 namespace agentforge::forensics::testing {
 
 enum class OperationKind : std::uint8_t {
@@ -70,12 +72,13 @@ class MemoryFileSystem final : public VaultFileSystem {
  public:
   explicit MemoryFileSystem(SyncMode mode = SyncMode::full);
 
-  /// Asked before every recorded operation, with its number from 0.
+  /// Asked before every recorded operation, with its number from 0. It may wait for another thread.
   using FaultPlan = std::function<Fault(std::size_t number, const Operation& operation)>;
-  void set_fault_plan(FaultPlan plan) { plan_ = std::move(plan); }
+  void set_fault_plan(FaultPlan plan);
 
+  /// Only while no other thread uses this file system.
   [[nodiscard]] const std::vector<Operation>& operations() const noexcept { return operations_; }
-  void clear_operations() { operations_.clear(); }
+  void clear_operations();
 
   /// What the next process finds after the death of this one: everything written is there, whether
   /// flushed or not. Locks are gone.
@@ -95,7 +98,7 @@ class MemoryFileSystem final : public VaultFileSystem {
   /// A hash over every path, permission and byte. Two file systems with the same one look the same
   /// to a new process.
   [[nodiscard]] std::string fingerprint() const;
-  void set_volume(VolumeInfo volume) { volume_ = std::move(volume); }
+  void set_volume(VolumeInfo volume);
 
   [[nodiscard]] SyncMode sync_mode() const noexcept override { return mode_; }
   [[nodiscard]] VaultResult<FileStatus> status(const std::string& path) override;
@@ -113,6 +116,8 @@ class MemoryFileSystem final : public VaultFileSystem {
                                                 std::uint64_t size) override;
   [[nodiscard]] VaultResult<void> remove(const std::string& path) override;
   [[nodiscard]] VaultResult<void> sync_directory(const std::string& path) override;
+  /// Waits while another thread holds the lock, as a file lock does. A thread that holds it itself
+  /// would wait in vain and is told so at once.
   [[nodiscard]] VaultResult<std::unique_ptr<FileLock>> lock(const std::string& path,
                                                             std::chrono::milliseconds timeout,
                                                             std::string_view holder) override;
@@ -121,6 +126,14 @@ class MemoryFileSystem final : public VaultFileSystem {
 
  private:
   friend class MemoryAppendFile;
+  friend class MemoryLock;
+
+  /// Outlives the file system for as long as a lock does.
+  struct Shared {
+    std::mutex mutex;
+    std::condition_variable released;
+    std::map<std::string, std::thread::id, std::less<>> holders;
+  };
 
   struct Node {
     bool is_directory = false;
@@ -134,10 +147,13 @@ class MemoryFileSystem final : public VaultFileSystem {
     std::map<std::string, std::size_t> durable_entries;
   };
 
+  // These are called with the mutex held.
   void describe(std::size_t node, const std::string& path, std::string& out) const;
+  void collect(std::size_t node, const std::string& path, std::vector<std::string>& out) const;
   [[nodiscard]] std::optional<std::size_t> find(const std::string& path) const;
   [[nodiscard]] std::optional<std::size_t> find_parent(const std::string& path) const;
-  /// Records the operation and returns what the plan says. begin() also carries out a crash.
+  /// Records the operation and returns what the plan says. begin() also carries out a crash. Both
+  /// are called without the mutex, because the plan may wait.
   [[nodiscard]] Fault start(OperationKind kind, const std::string& path, std::size_t bytes = 0);
   [[nodiscard]] Fault begin(OperationKind kind, const std::string& path);
   [[nodiscard]] static VaultResult<void> failure(const Fault& fault, std::string_view step);
@@ -147,7 +163,7 @@ class MemoryFileSystem final : public VaultFileSystem {
   std::vector<Operation> operations_;
   std::size_t next_operation_ = 0;
   FaultPlan plan_;
-  std::shared_ptr<std::set<std::string>> locks_;
+  std::shared_ptr<Shared> shared_;
   VolumeInfo volume_;
 };
 

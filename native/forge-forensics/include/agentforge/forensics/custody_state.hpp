@@ -61,8 +61,11 @@ struct Hold {
   /// covers is held: a narrower scope never takes evidence out of a hold.
   std::size_t first_version = 0;
   bool released = false;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
   /// Positions of the records that placed and released it.
-  std::vector<std::uint64_t> records;
+  std::vector<std::uint64_t> records{};
+  // NOLINTEND(readability-redundant-member-init)
 };
 
 /// The access and the number of its attempt.
@@ -74,9 +77,12 @@ struct ReleaseMark {
   /// The first record about it.
   std::uint64_t position = 0;
   std::string custody_id;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
   /// The record of its outcome. Empty: data left the vault, or was about to, and no record says yet
   /// how that ended.
-  std::string outcome_custody_id;
+  std::string outcome_custody_id{};
+  // NOLINTEND(readability-redundant-member-init)
 };
 
 /// Everything the vault remembers of an access: what each of its attempts must have in common.

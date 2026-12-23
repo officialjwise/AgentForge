@@ -56,11 +56,14 @@ struct ScopeReference {
 
 /// What an access record says beyond its phase. All unset: a release, or its refusal.
 struct AccessDetails {
-  std::optional<AttemptKey> target;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
+  std::optional<AttemptKey> target{};
   /// Set: the control plane states it.
-  std::optional<evidence::UtcTime> occurred_at;
-  std::optional<std::string> access_kind;
-  std::optional<std::vector<std::string>> evidence_ids;
+  std::optional<evidence::UtcTime> occurred_at{};
+  std::optional<std::string> access_kind{};
+  std::optional<std::vector<std::string>> evidence_ids{};
+  // NOLINTEND(readability-redundant-member-init)
 
   [[nodiscard]] JsonValue to_json() const {
     JsonValue ids(nullptr);

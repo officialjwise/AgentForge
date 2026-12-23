@@ -171,12 +171,15 @@ struct ServiceEnrollment {
 /// tenant. The change is what keys.hpp defines; nothing here removes a record.
 struct KeyChange {
   std::string key_id;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
   /// Retirement: how long batches signed earlier are still accepted.
-  std::optional<std::int64_t> retire_with_grace_seconds;
+  std::optional<std::int64_t> retire_with_grace_seconds{};
   /// Revocation: a reason code. Exactly one of the two is set.
-  std::string revoke_reason;
+  std::string revoke_reason{};
   /// Revocation only: from when the key counts as compromised. Unset: now.
-  std::optional<evidence::UtcTime> revoke_effective_from;
+  std::optional<evidence::UtcTime> revoke_effective_from{};
+  // NOLINTEND(readability-redundant-member-init)
 };
 [[nodiscard]] VaultResult<evidence::KeyRecord> change_key(Vault& vault, const KeyChange& change,
                                                           const Actor& actor,

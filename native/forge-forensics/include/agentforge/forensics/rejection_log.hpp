@@ -129,10 +129,13 @@ class RejectionLog {
   /// One submitter's current interval.
   struct Interval {
     evidence::UtcTime started_at;
-    std::map<std::string, std::uint32_t, std::less<>> listed;
-    std::map<std::string, std::uint64_t, std::less<>> counted;
-    evidence::UtcTime first_counted_at;
-    evidence::UtcTime last_counted_at;
+    // A member that may be left out has an initializer, or compilers on Linux warn about it.
+    // NOLINTBEGIN(readability-redundant-member-init)
+    std::map<std::string, std::uint32_t, std::less<>> listed{};
+    std::map<std::string, std::uint64_t, std::less<>> counted{};
+    evidence::UtcTime first_counted_at{};
+    evidence::UtcTime last_counted_at{};
+    // NOLINTEND(readability-redundant-member-init)
   };
   using Submitter = std::pair<std::string, std::string>;  // Channel and submitter_id.
 

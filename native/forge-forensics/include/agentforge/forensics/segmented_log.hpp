@@ -39,9 +39,12 @@ struct LogOptions {
   /// The key of a signed log (custody and registry): it signs new entries, and every entry read
   /// must carry its signature. Null for the other logs. Outlives the log.
   const VaultKey* key = nullptr;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
   /// Ends of this log that something durable outside it names: an anchored checkpoint, or another
   /// log. open() refuses a log that does not contain them.
-  std::vector<LogHead> known_heads;
+  std::vector<LogHead> known_heads{};
+  // NOLINTEND(readability-redundant-member-init)
 };
 
 /// Where an entry's line is.

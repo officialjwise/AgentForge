@@ -23,12 +23,15 @@ inline constexpr std::size_t kMaxRequestBytes = std::size_t{256} << 10U;
     const RegistryState& registry);
 
 struct ReceivedRequest {
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
   /// Set: nobody was authenticated, or the document is no request. It is in the log of refusals
   /// without a tenant, unless that log could not take it.
-  std::optional<evidence::access::AccessRefusal> refusal;
+  std::optional<evidence::access::AccessRefusal> refusal{};
   /// Without a refusal: what EvidenceAccess serves, for this tenant.
-  std::optional<AccessCall> call;
-  std::string tenant_id;
+  std::optional<AccessCall> call{};
+  std::string tenant_id{};
+  // NOLINTEND(readability-redundant-member-init)
 };
 /// Checks a document as received, once, with the vault's clock at that moment.
 [[nodiscard]] ReceivedRequest receive_request(Vault& vault, std::string_view document);
