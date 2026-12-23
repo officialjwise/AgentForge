@@ -176,7 +176,7 @@ The caller MUST NOT state an outcome while its call may still be running: it wai
 
 ## 7. The development command boundary
 
-The contract of the command that the vault of Phase 2B provides ([README](../../../native/forge-forensics/README.md)). It does not meet one rule yet: opening the vault for a request still verifies every log ([ADR-0040](../../../docs/adr/ADR-0040-development-evidence-vault.md), section 15).
+The contract of the command that the vault of Phase 2B provides ([README](../../../native/forge-forensics/README.md)). It does not meet one rule yet: opening the vault for a request still verifies every log of the request's tenant ([ADR-0040](../../../docs/adr/ADR-0040-development-evidence-vault.md), section 15).
 
 ```text
 forge-evidence access --root <vault> --keystore <directory>

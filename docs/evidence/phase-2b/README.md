@@ -206,7 +206,7 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | Two certificates from one authority for one collector name | NOT RUN. Tested with two authorities, because the test PKI does not keep the key of its authority |
 | The error path of a certificate whose key cannot be hashed | NOT RUN on the server's side |
 | An independent review of the order of ingestion and of the integrity rules, which the owner asked for | NOT RUN |
-| Opening a vault verifies all of it, also for one access request | A deviation from the merged access contract, which forbids it (ADR-0040, section 15). The API is not connected to the vault until it is solved. How long it takes: section 10 |
+| One access request reads and verifies every log of its tenant, twice, and the two logs of the vault as a whole. It reads no other tenant's logs | A deviation from the merged access contract, which forbids it (ADR-0040, section 15). The API is not connected to the vault until it is solved. How long it takes: section 10 |
 | The custody records in a bundle, also a redacted one, name actors and reasons as they were given | By design for now, and said in the contract, the command's help and the README. For the independent review |
 
 ## 14. How to repeat it

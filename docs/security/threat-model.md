@@ -816,7 +816,7 @@ This section covers `native/forge-forensics`: the vault, the ingestion service `
 
 - **R-07 applies in full.** The account that runs the vault can change everything at once, and nothing inside the vault would show it.
 - **The source is believed.** The vault proves what a source signed and when it arrived, never that it is true (R-02).
-- **Every start verifies the whole vault**, also for one access request. The time grows with the vault, so a large vault answers late or not at all within the caller's limit. This deviates from the access contract, and the API is not connected to the vault until it is solved (ADR-0040, section 15).
+- **Every access request verifies every log of its tenant**, and a start of the service those of every tenant. The time grows with the tenant's evidence, so a large tenant is answered late or not at all within the caller's limit. This deviates from the access contract, and the API is not connected to the vault until it is solved (ADR-0040, section 15).
 - **A failed flush needs a restart of the machine** before the vault is opened again. The program says so and cannot enforce it.
 - **A redacted bundle still names people.** Its custody records are as they were written, with actors and reasons. The contract, the command's help and the README say so; whoever passes a bundle on has to know it (ADR-0040, section 10A).
 - **A case of a converted personal workspace must not be exported yet** (ADR-0040, follow-ups). The vault cannot recognize such a case; the caller has to refuse it.

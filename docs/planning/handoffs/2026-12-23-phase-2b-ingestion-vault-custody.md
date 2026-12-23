@@ -22,7 +22,7 @@
 | Collectors send signed batches over the network | Transport 1.0 carries no signature | Signed batches arrive as files with `forge-evidence ingest`. Over TLS only unsigned batches arrive, and only if the vault allows them |
 | A copy of every refused batch in the quarantine | A copy only for the six reasons in which the bytes are evidence of a contradiction or an alteration | [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), section 3A |
 | `derived_from` and `checkpoint_ref` on original records | Null | The released envelope keeps them for derived records: ADR-0040, section 5 |
-| Opening the vault for one request must not verify all of it (ADR-0040 section 12.2; a MUST NOT in the merged access contract) | It does: a deviation from the contract | ADR-0040, section 15. The API is not connected to the vault until it is solved |
+| Opening the vault for one request must not verify all of it (ADR-0040 section 12.2; a MUST NOT in the merged access contract) | It verifies every log of the request's tenant, twice: a deviation from the contract | ADR-0040, section 15. The API is not connected to the vault until it is solved |
 | Benchmarks with 100, 1,000 and 10,000 batches | NOT RUN when this was written | [Evidence](../../evidence/phase-2b/README.md), section 10 |
 
 ## 3. Files changed, decisions, ADRs and requirements
