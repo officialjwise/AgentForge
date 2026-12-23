@@ -49,6 +49,7 @@ export const BRAND_PANEL: Record<AuthStep, BrandPanel> = {
   "access-denied": "quiet",
   "session-expired": "quiet",
   "signed-out": "quiet",
+  "connect-provider": "security",
 };
 
 const PANEL_COPY: Record<BrandPanel, { tagline: string; lede: string }> = {

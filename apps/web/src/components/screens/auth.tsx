@@ -38,6 +38,7 @@ import {
 import { RESERVED_SLUGS } from "@/preview/routes";
 import { usePreviewState, useStore } from "@/preview/store";
 import { BRAND_PANEL, Standalone } from "@/components/workspace/gates";
+import { Mark } from "@/components/shell/Logo";
 import type { AuthStep } from "@/preview/auth-steps";
 
 /**
@@ -445,6 +446,8 @@ function Screen({ step, token }: { step: AuthStep; token?: string }) {
       return <SessionExpired />;
     case "signed-out":
       return <SignedOut />;
+    case "connect-provider":
+      return <ConnectProvider />;
   }
 }
 
@@ -1226,6 +1229,158 @@ function SignedOut() {
           Sign in again
         </Link>
       </div>
+    </>
+  );
+}
+
+/* Connect a sign-in method -------------------------------------------------------------------- */
+
+/**
+ * What the realm asks each provider for (customer-realm.json defaultScope): GitHub `read:user
+ * user:email`, Google `openid email profile`. Neither gives access to the provider's other data.
+ */
+const CONNECT_COPY: Record<IdentityProviderDef["id"], { shared: string; notShared: string }> = {
+  github: {
+    shared: "Your GitHub profile and email addresses",
+    notShared:
+      "AgentForge gets no access to your repositories this way. Repository access is a separate connection, made under Plugins.",
+  },
+  google: {
+    shared: "Your name, email address and profile picture",
+    notShared:
+      "AgentForge gets no access to your Gmail, Drive or Calendar this way. Those are separate connections, made under Plugins.",
+  },
+};
+
+/**
+ * Adding GitHub or Google as another way to sign in, for someone already signed in. The identity
+ * provider shows this page in the product (Keycloak's link-idp-action); the preview's hand-off is a
+ * labelled sample that contacts no provider.
+ */
+function ConnectProvider() {
+  const router = useRouter();
+  const { ret } = useReturn();
+  const asked = useSearchParams().get("provider");
+  const provider = IDENTITY_PROVIDERS.find((p) => p.id === asked) ?? IDENTITY_PROVIDERS[0]!;
+  const name = provider.label;
+  const copy = CONNECT_COPY[provider.id];
+  const [outcome, setOutcome] = useState<"idle" | "connected" | "cancelled" | "failed">("idle");
+  const handoff = useHandoff(() => setOutcome("connected"));
+  const back = ret ?? "/auth/select-organization";
+  const atProvider = handoff.phase === "redirecting" || handoff.phase === "at-provider";
+
+  if (handoff.phase === "returning" && outcome === "idle") {
+    return (
+      <div className="handoff" role="status" aria-live="polite">
+        <span className="spinner" aria-hidden="true" />
+        <p>Back from {name}. Checking the response…</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="auth-heading">
+        <div className="link-marks" aria-hidden="true">
+          <span className="link-mark is-brand">
+            <Mark size={26} />
+          </span>
+          <span className="link-arrow" />
+          <span className="link-mark">
+            <ProviderMark provider={provider} size={26} />
+          </span>
+        </div>
+        <h1 className="auth-title">Connect {name}</h1>
+        <p className="auth-lede">
+          Sign in to AgentForge with {name}, as well as the way you sign in now.
+        </p>
+      </div>
+
+      {outcome === "connected" ? (
+        <Alert
+          tone="success"
+          title={`${name} connected (sample)`}
+          actions={
+            <Button variant="primary" size="sm" autoFocus onClick={() => router.push(back)}>
+              Continue
+            </Button>
+          }
+        >
+          Next time you can sign in with {name} or with your current method.
+        </Alert>
+      ) : outcome === "cancelled" || outcome === "failed" ? (
+        <Alert
+          tone={outcome === "failed" ? "danger" : "warning"}
+          title={outcome === "failed" ? `${name} didn’t finish` : "Not connected"}
+          actions={
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                autoFocus
+                onClick={() => {
+                  setOutcome("idle");
+                  handoff.start(name);
+                }}
+              >
+                Try again
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => router.push(back)}>
+                Back
+              </Button>
+            </>
+          }
+        >
+          {outcome === "failed"
+            ? "The provider returned an error (simulated). Nothing was connected."
+            : "Nothing was connected. You still sign in the way you did before."}
+        </Alert>
+      ) : atProvider ? (
+        <HandoffPanel
+          handoff={{
+            ...handoff,
+            cancel() {
+              handoff.reset();
+              setOutcome("cancelled");
+            },
+            fail() {
+              handoff.reset();
+              setOutcome("failed");
+            },
+          }}
+          action="connect it to AgentForge"
+          providerText={`${name} would ask you to sign in, then to let AgentForge see ${copy.shared.replace(/^Your/, "your")}.`}
+          approveLabel="Allow (sample)"
+        />
+      ) : (
+        <>
+          <dl className="link-summary">
+            <div>
+              <dt>AgentForge account</dt>
+              <dd>ada@example.test</dd>
+            </div>
+            <div>
+              <dt>{name} account</dt>
+              <dd>You choose it on {name}’s own page</dd>
+            </div>
+            <div>
+              <dt>Shared with AgentForge</dt>
+              <dd>{copy.shared}</dd>
+            </div>
+          </dl>
+          <p className="link-note">
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span>{copy.notShared}</span>
+          </p>
+          <div className="auth-actions">
+            <Button variant="primary" onClick={() => handoff.start(name)}>
+              Continue to {name}
+            </Button>
+            <Button variant="ghost" onClick={() => router.push(back)}>
+              Cancel
+            </Button>
+          </div>
+        </>
+      )}
     </>
   );
 }

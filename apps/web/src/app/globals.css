@@ -4468,6 +4468,101 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   line-height: 1.5;
   color: var(--af-color-text-muted);
 }
+/* Connect a sign-in method: AgentForge's mark and the provider's, joined by a dashed arrow. */
+.link-marks {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--af-space-3);
+  margin-bottom: var(--af-space-3);
+}
+.link-marks::before {
+  content: "";
+  position: absolute;
+  inset: -1.5rem -2.5rem;
+  z-index: 0;
+  background: radial-gradient(closest-side, var(--af-color-accent-soft), transparent);
+  pointer-events: none;
+}
+.link-mark {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--af-color-border-strong);
+  border-radius: var(--af-radius-lg);
+  background: linear-gradient(180deg, var(--af-color-surface-2), var(--af-color-surface-1));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+.link-mark.is-brand {
+  border-color: var(--af-color-accent-line);
+  color: var(--af-color-text);
+}
+.link-arrow {
+  position: relative;
+  z-index: 1;
+  width: 2.5rem;
+  border-top: 1.5px dashed var(--af-color-border-strong);
+}
+.link-arrow::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -4.5px;
+  width: 7px;
+  height: 7px;
+  border-top: 1.5px solid var(--af-color-border-strong);
+  border-right: 1.5px solid var(--af-color-border-strong);
+  transform: rotate(45deg);
+}
+.link-summary {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--af-color-border);
+  border-radius: var(--af-radius-lg);
+  background: var(--af-color-surface-1);
+}
+.link-summary > div {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: var(--af-space-3);
+  padding: 0.625rem var(--af-space-4);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.link-summary > div + div {
+  border-top: 1px solid var(--af-color-border);
+}
+.link-summary dt {
+  color: var(--af-color-text-muted);
+}
+.link-summary dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--af-color-text);
+}
+@media (max-width: 479.98px) {
+  .link-summary > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+}
+.link-note {
+  display: flex;
+  gap: var(--af-space-2);
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--af-color-text-muted);
+}
+.link-note svg {
+  flex: none;
+  margin-top: 0.15rem;
+  color: var(--af-color-success);
+}
 .auth-back {
   display: inline-flex;
   align-items: center;
