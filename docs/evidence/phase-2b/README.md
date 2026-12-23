@@ -33,7 +33,26 @@ Tested commit: `a4ed27a5bdd52c5b82e62525cd73482294bccfcc`, on 2026-12-23. The ch
 
 **Third hosted run**, [51281409347](https://github.com/officialjwise/AgentForge/actions/runs/51281409347), on `31c30f4`: PASS, 17 of 17 jobs.
 
-**After that run**, not covered by it: the golden custody log became a history that could have happened, with the scope version, outcomes and refusal codes that fit each other; the golden checkpoint now signs the end of its own ledger; and `custody-actions.json` says that a disposition refused for a missing approval is recorded without one. The logs, excerpts and fuzz seeds were made again from the corrected bodies. On the Mac, the 97 tests of the log and export contracts passed. No schema changed.
+**After that run**, three corrections, not covered by it. Each was found when the code that uses these contracts was written; that code is not part of this branch.
+
+| Correction | Found by |
+|---|---|
+| The golden custody log is a history that could have happened: scope version, outcomes and refusal codes fit each other, and the golden checkpoint signs the end of its own ledger. `custody-actions.json` says that a disposition refused for a missing approval is recorded without one | Reading the golden log with the rules of a custody ledger |
+| The redaction policy of an export is a published registry. Ledger entries that carry a hash without a random part are left out of a redacted bundle, because such a hash lets a reader confirm a guess | Writing the export |
+| A redacted event still satisfies the contract of its own type | Checking a bundle against the event schemas |
+
+The logs, excerpts, signatures and fuzz seeds were made again. In two export schemas only descriptions changed. The wire protocol is unchanged.
+
+**Local run of the corrected branch**, on `a9a0fb9b`, with `main` at `100f03d` merged in, on 2026-12-23:
+
+| Check | Result |
+|---|---|
+| Native build and tests (`dev` preset) | PASS: 1,021 passed, 2 skipped by design, 0 failed (1,023) |
+| Golden vectors and fuzz seeds of the access interface, the logs and the export bundle | PASS: the generators reproduce the committed files |
+| Contract tests (Vitest) | PASS: 636 passed, 0 failed (14 files) |
+| Contract type check; `prettier`; published contracts against `main`; native portability script; `clang-format` 18; `gitleaks` on the branch | PASS |
+| `clang-tidy` | NOT RUN again: no C++ file of the foundation changed |
+| Linux, x86-64, AddressSanitizer, ThreadSanitizer | NOT RUN locally. Hosted CI |
 
 Earlier, on `e46ab4e14bb6a4bb585e7596a10f5026ae474b38`, the same native and contract tests passed with the same counts.
 
