@@ -673,6 +673,7 @@ VaultResult<IngestOutcome> Ingestor::record_refusal(Session& session, const Subm
   IngestOutcome outcome;
   outcome.reason = refused.reason;
   outcome.detail = refused.detail;
+  outcome.partly_held = refused.partly_held;
   outcome.tenant_id = store.tenant_id();
   outcome.batch_id = batch == nullptr ? "" : batch->submission.batch_id;
 
@@ -764,16 +765,50 @@ VaultResult<IngestOutcome> Ingestor::refuse(const Submitter& submitter, Refused 
   if (auto current = vault_->registry().refresh(); !current) {
     return pass_on<IngestOutcome>(current.error());
   }
-  const auto* enrolled =
-      vault_->registry().state().enrollment(SubmitterType::collector, submitter.collector_id);
-  if (enrolled == nullptr) {
+  // The tenant of a suspended or revoked collector is known. That of a peer whose certificate is
+  // not the enrolled one is not.
+  const auto enrolled = check_submitter(vault_->registry().state(), submitter);
+  const auto* record = std::get_if<EnrollmentRecord>(&enrolled);
+  refused.tenant_id = record != nullptr ? record->tenant_id : std::get<Refused>(enrolled).tenant_id;
+  if (refused.tenant_id.empty()) {
     return refuse_unattributed(submitter, refused, received);
   }
-  refused.tenant_id = enrolled->tenant_id;
   auto session = begin(refused.tenant_id);
   return session
              ? record_refusal(session.value(), submitter, refused, received, nullptr, std::nullopt)
              : pass_on<IngestOutcome>(session.error());
+}
+
+VaultResult<Ingestor::Admission> Ingestor::admit(const Submitter& submitter,
+                                                 const evidence::StreamKey& stream,
+                                                 const std::string& nonce,
+                                                 std::string_view received) {
+  if (auto current = vault_->registry().refresh(); !current) {
+    return pass_on<Admission>(current.error());
+  }
+  auto enrolled = check_submitter(vault_->registry().state(), submitter);
+  auto* refused = std::get_if<Refused>(&enrolled);
+  Refused not_owned{.reason = "source_not_owned", .detail = "", .tenant_id = ""};
+  if (refused == nullptr &&
+      !std::ranges::binary_search(std::get<EnrollmentRecord>(enrolled).source_ids,
+                                  stream.source_id)) {
+    refused = &not_owned;
+  }
+  Admission admission;
+  if (refused != nullptr) {
+    auto recorded = refuse(submitter, *refused, received);
+    if (!recorded) {
+      return pass_on<Admission>(recorded.error());
+    }
+    admission.refused = std::move(recorded).value();
+    return VaultResult<Admission>::success(std::move(admission));
+  }
+  auto held = coverage(submitter, stream, nonce);
+  if (!held) {
+    return pass_on<Admission>(held.error());
+  }
+  admission.held = held.value();
+  return VaultResult<Admission>::success(std::move(admission));
 }
 
 VaultResult<std::optional<std::uint64_t>> Ingestor::coverage(const Submitter& submitter,

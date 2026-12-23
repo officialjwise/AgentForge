@@ -13,7 +13,7 @@ set(AGENTFORGE_EVENT_SCHEMA_COUNT 0)
 foreach(event file lifecycle network process)
   file(GLOB released CONFIGURE_DEPENDS
        "${contract_schemas}/sensor/released/${event}-event.v1.*.schema.json")
-    list(SORT released COMPARE NATURAL)
+  list(SORT released COMPARE NATURAL)
   foreach(schema IN LISTS released)
     string(REGEX MATCH "v1\\.([0-9]+)\\.schema" version "${schema}")
     set(minor "${CMAKE_MATCH_1}")
@@ -35,46 +35,46 @@ configure_file(cmake/embedded_schemas.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/embedd
 
 add_library(
   agentforge_forge_forensics STATIC
-    "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
+  "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
   src/access.cpp
   src/access_reads.cpp
   src/actor.cpp
   src/config.cpp
   src/custody.cpp
-      src/custody_state.cpp
+  src/custody_state.cpp
   src/directories.cpp
   src/disposition.cpp
   src/enrolling.cpp
   src/enrollment.cpp
   src/envelope_builder.cpp
   src/event_validator.cpp
-    src/evidence_ledger.cpp
+  src/evidence_ledger.cpp
   src/export.cpp
   src/export_files.cpp
   src/export_plan.cpp
   src/export_redaction.cpp
   src/file_system.cpp
   src/ids.cpp
-    src/ingestor.cpp
+  src/ingestor.cpp
   src/ingestor_upkeep.cpp
   src/json_schema.cpp
   src/keystore.cpp
-    src/layout.cpp
+  src/layout.cpp
   src/ledger_anchor.cpp
-    src/ledger_state.cpp
+  src/ledger_state.cpp
   src/merkle_paths.cpp
   src/object_store.cpp
   src/placement.cpp
-    src/recovery.cpp
+  src/recovery.cpp
   src/recovery_area.cpp
   src/registry.cpp
-    src/rejection_log.cpp
+  src/rejection_log.cpp
   src/release.cpp
   src/retention.cpp
   src/retention_policy.cpp
   src/segmented_log.cpp
   src/service_key.cpp
-    src/submission.cpp
+  src/submission.cpp
   src/tenant_checkpoint.cpp
   src/tenant_store.cpp
   src/vault.cpp)
@@ -113,12 +113,12 @@ add_executable(
   tests/custody_test.cpp
   tests/disposition_test.cpp
   tests/envelope_builder_test.cpp
-    tests/event_validator_test.cpp
+  tests/event_validator_test.cpp
   tests/export_test.cpp
   tests/ingestor_test.cpp
   tests/ledger_state_test.cpp
   tests/posix_file_system_test.cpp
-    tests/recovery_test.cpp
+  tests/recovery_test.cpp
   tests/registry_test.cpp
   tests/rejection_log_test.cpp
   tests/retention_test.cpp
@@ -143,3 +143,4 @@ gtest_discover_tests(
   DISCOVERY_MODE PRE_TEST
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS portable TIMEOUT 300)
+

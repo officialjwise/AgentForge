@@ -47,7 +47,7 @@ struct ExportedRecords {
     return mode == evidence::exports::ExportMode::full && exported.whole() &&
            !exported.batch->disposed();
   }
-    /// May the bundle show the hash of the batch's bytes? The bytes of a signed batch hold random
+  /// May the bundle show the hash of the batch's bytes? The bytes of a signed batch hold random
   /// values. Those of an unsigned one do not: whoever has their hash could try what they said,
   /// unless the bundle says all of it anyway.
   [[nodiscard]] bool may_show_hash(const ExportedBatch& exported) const {

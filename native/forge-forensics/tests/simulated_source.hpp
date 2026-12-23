@@ -20,6 +20,7 @@
 #include "agentforge/forensics/envelope_builder.hpp"
 #include "agentforge/forensics/submission.hpp"
 #include "agentforge/transport/protocol_v1.hpp"
+#include "support.hpp"
 
 namespace agentforge::forensics::testing {
 
@@ -46,7 +47,8 @@ class SimulatedSource {
   [[nodiscard]] Submitter submitter() const {
     return {.collector_id = options_.collector_id,
             .session_id = std::string(32, '5'),
-            .authentication = std::string(kAuthenticatedByMtls)};
+            .authentication = std::string(kAuthenticatedByMtls),
+            .certificate_spki_sha256 = std::string(kSpki)};
   }
   [[nodiscard]] evidence::StreamKey stream() const {
     return {.source_id = options_.source_id, .stream_epoch = options_.epoch};
@@ -149,21 +151,30 @@ class SimulatedSource {
   [[nodiscard]] Submission unsigned_batch(std::uint64_t first, std::uint64_t last,
                                           std::uint32_t number,
                                           std::optional<SequenceRange> covered = std::nullopt) {
+    const auto batch = transport_batch(first, last, number, covered);
+    std::string received = "unsigned batch " + std::to_string(number) + " of " + batch_id(number) +
+                           " " + std::to_string(first) + "-" + std::to_string(last);
+    return expect_read(read_transport_batch(received, batch, random_).value());
+  }
+  [[nodiscard]] transport::BatchV1 transport_batch(
+      std::uint64_t first, std::uint64_t last, std::uint32_t number,
+      std::optional<SequenceRange> covered = std::nullopt) const {
     transport::BatchV1 batch;
     batch.batch_id.bytes = evidence::parse_id(evidence::kBatchIdPrefix, batch_id(number)).value();
-    batch.stream.collector_id = options_.collector_id;
-    batch.stream.boot_id = transport::BootId::parse(kBootId).value();
-    batch.stream.stream_epoch = options_.epoch;
-    batch.stream.stream_nonce.bytes.fill(0xaa);
+    batch.stream = transport_stream();
     batch.first_sequence = covered.has_value() ? covered->first : first;
     batch.last_sequence = covered.has_value() ? covered->last : last;
     for (const auto& record : part(first, last)) {
       batch.events.push_back({.sequence = record.ordering.source_sequence,
                               .json = evidence::canonicalize(record.event).value()});
     }
-    std::string received = "unsigned batch " + std::to_string(number) + " of " + batch_id(number) +
-                           " " + std::to_string(first) + "-" + std::to_string(last);
-    return expect_read(read_transport_batch(received, batch, random_).value());
+    return batch;
+  }
+  [[nodiscard]] transport::StreamIdentity transport_stream() const {
+    return {.collector_id = options_.collector_id,
+            .boot_id = transport::BootId::parse(kBootId).value(),
+            .stream_epoch = options_.epoch,
+            .stream_nonce = transport::RandomId::parse(nonce_).value()};
   }
 
   [[nodiscard]] static std::string batch_id(std::uint32_t number) {

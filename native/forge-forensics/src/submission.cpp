@@ -296,6 +296,12 @@ Checked<EnrollmentRecord> check_submitter(const RegistryState& registry,
   if (enrolled == nullptr) {
     return refuse("unknown_collector");
   }
+  // An identity is worth what its certificate is: a second one for the same name is another peer.
+  if (submitter.authentication == kAuthenticatedByMtls &&
+      (submitter.certificate_spki_sha256.empty() ||
+       enrolled->certificate_spki_sha256 != submitter.certificate_spki_sha256)) {
+    return refuse("unknown_collector", "another certificate");
+  }
   if (enrolled->status != EnrollmentStatus::active) {
     auto refused = refuse(enrolled->status == EnrollmentStatus::suspended ? "collector_suspended"
                                                                           : "collector_revoked");

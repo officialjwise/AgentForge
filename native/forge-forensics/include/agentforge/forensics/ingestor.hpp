@@ -40,6 +40,8 @@ struct IngestOutcome {
   /// refused: a reason of rejection-reasons.json, and a detail without content of the submission.
   std::string reason;
   std::string detail;
+  /// refused: a part of the range is held already.
+  bool partly_held = false;
 
   std::string tenant_id;
   std::string batch_id;
@@ -72,6 +74,18 @@ class Ingestor {
   /// payload that is no batch. `received` is empty when the bytes were not read to the end.
   [[nodiscard]] VaultResult<IngestOutcome> refuse(const Submitter& submitter, Refused refused,
                                                   std::optional<std::string_view> received);
+
+  /// A collector connects. `received` is the frame that asked, for the record of a refusal: of a
+  /// peer without an active enrollment, or of a source it may not use.
+  struct Admission {
+    /// Set: nothing of this peer is taken.
+    std::optional<IngestOutcome> refused;
+    /// See coverage().
+    std::optional<std::uint64_t> held;
+  };
+  [[nodiscard]] VaultResult<Admission> admit(const Submitter& submitter,
+                                             const evidence::StreamKey& stream,
+                                             const std::string& nonce, std::string_view received);
 
   /// How far a run is held, for a collector that connects. It may delete its copies up to this
   /// number, so everything the answer rests on is made durable first.

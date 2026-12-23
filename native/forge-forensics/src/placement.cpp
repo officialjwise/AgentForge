@@ -194,8 +194,9 @@ class Placer {
       restated.held_positions.push_back(batch->commit_position);
     }
     if (!covers(std::move(ranges), range_)) {
-      return Outcome::success(
-          refusal("sequence_range_mismatch", "part of the range is already held"));
+      auto partly = refusal("sequence_range_mismatch", "part of the range is already held");
+      partly.refused.partly_held = true;
+      return Outcome::success(std::move(partly));
     }
     return Outcome::success(std::move(restated));
   }

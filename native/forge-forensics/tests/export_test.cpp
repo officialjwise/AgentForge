@@ -17,6 +17,7 @@
 #include "agentforge/evidence/merkle.hpp"
 #include "agentforge/forensics/disposition.hpp"
 #include "bundle_reader.hpp"
+#include "export_redaction.hpp"
 #include "merkle_paths.hpp"
 
 namespace agentforge::forensics {
@@ -407,6 +408,22 @@ TEST_F(ExportTest, ADisposedOriginalIsWithheldAndItsTombstoneShown) {
   EXPECT_EQ(bundle.shown_as("custody-ledger.jsonl", "disposition").size(), 1U);
 }
 
+/// The reason of a disposition can speak of the whole batch, and a part of it is not in the case.
+TEST_F(ExportTest, TheDispositionOfABatchThatIsPartlyOutsideIsNotShown) {
+  auto narrower = scope_of(kCaseA, 2);
+  narrower.evidence_ranges = {
+      {.first_evidence_id = ids_of(1)[2], .last_evidence_id = ids_of(3).back()}};
+  register_scope(narrower);
+  set_period(1);
+  dispose(1);
+  dispose(3);
+  const auto bundle = read(expect_exported(request()));
+  const auto shown = bundle.shown_as("custody-ledger.jsonl", "disposition");
+  ASSERT_EQ(shown.size(), 1U);
+  EXPECT_EQ(*shown.front().find("object_hashes")->if_array()->front().if_string(),
+            ledger().batch(SimulatedSource::batch_id(3))->acquired.hash.to_string());
+}
+
 TEST_F(ExportTest, ADispositionNamesTheBundlesThatHaveTheOriginal) {
   const auto full = expect_exported(request());
   static_cast<void>(expect_exported(request(ExportMode::redacted)));
@@ -501,6 +518,50 @@ TEST_F(ExportTest, WhatNoCheckpointCoversGetsOneFirst) {
   EXPECT_GT(third.manifest().custody_excerpt.after.position, 0U);
   EXPECT_EQ(third.lines("checkpoints.jsonl").size(), 2U);
   expect_no_trace(third, {1, 2, 3, 4, 5});
+}
+
+/// Checkpoints that came after the first record of the case do not shorten its excerpts.
+TEST_F(ExportTest, TheExcerptsBeginBeforeTheFirstRecordOfTheCase) {
+  for (std::uint32_t round = 0; round < 3; ++round) {
+    ASSERT_TRUE(ingestor_->checkpoint(true));
+    sources_->advance(10);
+    const auto first = std::uint64_t{9} + round * 2;
+    expect_accepted(first_, first_.batch(first, first + 1, 7 + round));
+  }
+  const auto bundle = read(expect_exported(request()));
+  ASSERT_EQ(bundle.lines("checkpoints.jsonl").size(), 4U);
+  EXPECT_EQ(bundle.manifest().evidence_excerpt.after.position, 0U);
+  EXPECT_EQ(bundle.manifest().custody_excerpt.after.position, 0U);
+  EXPECT_EQ(bundle.shown_as("evidence-ledger.jsonl", "batch_commit").size(), 6U);
+  EXPECT_EQ(bundle.shown_as("custody-ledger.jsonl", "acquisition").size(), 6U);
+}
+
+/// For information: whoever checks the bundle takes the keys they trust from somewhere else.
+TEST_F(ExportTest, TheKeysOfTheCollectorsAreNamed) {
+  std::set<std::string> named;
+  for (const auto& key : read(expect_exported(request())).lines("key-records.jsonl")) {
+    named.insert(text(key, "key_id"));
+  }
+  const auto id_of = [](std::string_view label) {
+    const auto key = evidence::testing::test_key(label).public_key().value();
+    return evidence::derive_key_id("ed25519", key).value();
+  };
+  EXPECT_TRUE(named.contains(id_of("key-1")));
+  EXPECT_FALSE(named.contains(id_of("key-2"))) << "it signed nothing in this case";
+}
+
+/// A member that a later contract adds never leaves the vault by accident.
+TEST_F(ExportTest, WhatThePolicyDoesNotNameIsLeftOut) {
+  const auto redaction = ExportRedaction::create();
+  ASSERT_TRUE(redaction) << why(redaction);
+  auto envelope = stored_envelopes({1}).front();
+  auto metadata = *envelope.find("metadata");
+  metadata.set("later_member", "192.0.2.7");
+  metadata.set("later_object", JsonValue::object({{"address", "192.0.2.8"}}));
+  envelope.set("metadata", std::move(metadata));
+  const auto derived = redaction.value().derive(envelope, ids_of(1).front());
+  ASSERT_TRUE(derived) << why(derived);
+  EXPECT_EQ(evidence::canonicalize(derived.value()).value().find("192.0.2."), std::string::npos);
 }
 
 TEST_F(ExportTest, WithoutAnAnchorNothingLeaves) {
@@ -664,6 +725,7 @@ TEST_F(ExportTest, TheRecordComesBeforeTheBundle) {
   std::optional<std::size_t> first_write;
   std::optional<std::size_t> manifest_published;
   std::size_t last_other_write = 0;
+  std::vector<std::string> durable_names;
   const auto& operations = files_->operations();
   for (std::size_t index = 0; index < operations.size(); ++index) {
     const auto& [kind, path, bytes] = operations[index];
@@ -673,6 +735,9 @@ TEST_F(ExportTest, TheRecordComesBeforeTheBundle) {
         manifest_published = index;
       } else if (kind == OperationKind::append && !manifest_published.has_value()) {
         last_other_write = index;
+      } else if (kind == OperationKind::sync_directory && !manifest_published.has_value() &&
+                 last_other_write > 0) {
+        durable_names.push_back(path);
       }
     } else if (!first_write.has_value() && kind == OperationKind::sync_file &&
                path.starts_with(layout().custody)) {
@@ -684,6 +749,8 @@ TEST_F(ExportTest, TheRecordComesBeforeTheBundle) {
   ASSERT_TRUE(manifest_published.has_value());
   EXPECT_LT(*custody_synced, *first_write);
   EXPECT_LT(last_other_write, *manifest_published);
+  EXPECT_TRUE(std::ranges::find(durable_names, wanted.directory) != durable_names.end())
+      << "whoever sees a manifest sees every file it names";
 
   const auto records = outcomes_of(outcome.export_id);
   ASSERT_EQ(records.size(), 2U);

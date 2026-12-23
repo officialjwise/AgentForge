@@ -287,7 +287,10 @@ TEST_F(IngestorTest, ARangeHeldOnlyInPartIsRefused) {
   SimulatedSource source;
   source.produce(6);
   expect_accepted(source, source.batch(1, 3, 1));
-  expect_refused(source, source.batch(3, 6, 2), "sequence_range_mismatch");
+  const auto outcome = ingest(source, source.batch(3, 6, 2));
+  EXPECT_EQ(outcome.status, IngestStatus::refused);
+  EXPECT_EQ(outcome.reason, "sequence_range_mismatch");
+  EXPECT_TRUE(outcome.partly_held);
 }
 
 // ---- Gaps -----------------------------------------------------------------------------------
@@ -490,6 +493,63 @@ TEST_F(IngestorTest, AnUnknownCollectorIsRecordedWithoutItsClaim) {
   ASSERT_EQ(records.size(), 1U);
   EXPECT_EQ(*records.front().find("submitter_id"), JsonValue());
   EXPECT_TRUE(bodies(layout().rejections).empty());
+}
+
+/// The tenant comes from the certificate that was enrolled, not from the name in it.
+TEST_F(IngestorTest, AnotherCertificateForAnEnrolledNameIsAStranger) {
+  SimulatedSource source;
+  source.produce(3);
+  const auto stream = source.stream();
+  for (const std::string& key : {std::string(64, 'b'), std::string()}) {
+    auto submitter = source.submitter();
+    submitter.certificate_spki_sha256 = key;
+    const auto outcome = ingestor_->ingest(submitter, source.batch(1, 3, 1));
+    ASSERT_TRUE(outcome) << why(outcome);
+    EXPECT_EQ(outcome.value().status, IngestStatus::refused);
+    EXPECT_EQ(outcome.value().reason, "unknown_collector");
+    EXPECT_EQ(outcome.value().tenant_id, "");
+
+    const auto admission = ingestor_->admit(submitter, stream, source.nonce(), "hello");
+    ASSERT_TRUE(admission) << why(admission);
+    ASSERT_TRUE(admission.value().refused.has_value());
+    EXPECT_EQ(admission.value().refused->reason, "unknown_collector");
+
+    const auto refused = ingestor_->refuse(
+        submitter, {.reason = "schema_invalid", .detail = "", .tenant_id = ""}, "bytes");
+    ASSERT_TRUE(refused) << why(refused);
+    EXPECT_EQ(refused.value().tenant_id, "");
+  }
+  EXPECT_TRUE(ledger().batches().empty());
+  EXPECT_TRUE(bodies(layout().rejections).empty()) << "nothing says that this tenant's peer did it";
+  EXPECT_EQ(bodies(vault_->layout().unattributed_rejections()).size(), 6U);
+}
+
+TEST_F(IngestorTest, ACollectorIsAdmittedWithWhatIsHeldOfItsRun) {
+  SimulatedSource source;
+  source.produce(4);
+  const auto admit = [&](const evidence::StreamKey& stream) {
+    const auto admission = ingestor_->admit(source.submitter(), stream, source.nonce(), "hello");
+    EXPECT_TRUE(admission) << why(admission);
+    return admission ? admission.value() : Ingestor::Admission{};
+  };
+  EXPECT_EQ(admit(source.stream()).held, std::nullopt);
+  EXPECT_FALSE(admit(source.stream()).refused.has_value());
+  expect_accepted(source, source.batch(1, 3, 1));
+  EXPECT_EQ(admit(source.stream()).held, 3U);
+
+  const auto foreign = admit({.source_id = "src-of-another", .stream_epoch = 1});
+  ASSERT_TRUE(foreign.refused.has_value());
+  EXPECT_EQ(foreign.refused->reason, "source_not_owned");
+  EXPECT_EQ(foreign.refused->tenant_id, kTenantA);
+  const auto log = bodies(layout().rejections);
+  ASSERT_EQ(log.size(), 1U);
+  EXPECT_EQ(text(log.front(), "reason"), "source_not_owned");
+
+  ASSERT_TRUE(set_enrollment_status(*vault_, SubmitterType::collector, "col-1",
+                                    EnrollmentStatus::suspended, actor(), because("a test")));
+  const auto suspended = admit(source.stream());
+  ASSERT_TRUE(suspended.refused.has_value());
+  EXPECT_EQ(suspended.refused->reason, "collector_suspended");
 }
 
 TEST_F(IngestorTest, ASuspendedCollectorIsRefusedAtOnceByARunningVault) {

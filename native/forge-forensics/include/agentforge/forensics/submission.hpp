@@ -30,6 +30,9 @@ struct Submitter {
   std::string session_id;
   /// kAuthenticatedByMtls or kNotAuthenticated.
   std::string authentication;
+  /// With kAuthenticatedByMtls: the key of the certificate the peer presented, as 64 hexadecimal
+  /// digits. It has to be the enrolled one. Empty never matches.
+  std::string certificate_spki_sha256;
 };
 
 /// A decoded batch. Nothing in it has been checked against the registry.
@@ -62,6 +65,8 @@ struct Refused {
   std::string detail;
   /// Whose rejection log it goes to. Empty: no tenant could be assigned.
   std::string tenant_id;
+  /// The vault holds a part of the range already. A batch is immutable, so this is no resend.
+  bool partly_held = false;
 };
 
 template <typename T>
