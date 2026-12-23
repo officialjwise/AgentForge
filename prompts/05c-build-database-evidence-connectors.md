@@ -83,7 +83,7 @@ Verify before starting:
 
 In scope: the four servers, their tool schemas, risk classes and registry pins; project manifest format for build targets; read-only role verification; masking; delegated evidence access; tests and fixtures.
 
-Excluded: write tools for databases (needs explicit schema, scope, transaction and authorization design plus ADR; not in this phase); evidence mutation, deletion or direct export (never for agents); AWS, Kubernetes, Slack, Linear and Notion servers (Phases 9 and 10); parsing of test reports into structured results (6D ForgeTest consumes the artifacts produced here); semantic code search (6C ForgeIndex).
+Excluded: write tools for databases (needs explicit schema, scope, transaction and authorization design plus ADR; not in this phase); evidence mutation, deletion or direct export (never for agents); AWS, Kubernetes and the integration catalogue ([5D](05d-connectors-and-plugins.md)); parsing of test reports into structured results (6D ForgeTest consumes the artifacts produced here); semantic code search (6C ForgeIndex).
 
 ## 7. Architecture and module boundaries
 
@@ -291,7 +291,7 @@ Branches `feat/mcp-filesystem-server` (group 1, if separate) and `feat/mcp-conne
 
 ## 21. Completion and handoff report
 
-`docs/planning/handoffs/<YYYY-MM-DD>-phase-5c-connectors.md` (or `-phase-5c-group1-filesystem.md`) from [TEMPLATE.md](../docs/planning/handoffs/TEMPLATE.md); update [current.md](../docs/planning/current.md) and [implementation-status.md](../docs/planning/implementation-status.md). Include groups completed, server order used, corpus sizes and results, database checksums, fixture versus live evidence labels, owner decisions, PR URLs and merge SHAs, and the next step ([5B](05b-git-github-app.md) if group 1 ran first, otherwise the [Phase 5 gate session](05-forgemcp-git-infrastructure.md)).
+`docs/planning/handoffs/<YYYY-MM-DD>-phase-5c-connectors.md` (or `-phase-5c-group1-filesystem.md`) from [TEMPLATE.md](../docs/planning/handoffs/TEMPLATE.md); update [current.md](../docs/planning/current.md) and [implementation-status.md](../docs/planning/implementation-status.md). Include groups completed, server order used, corpus sizes and results, database checksums, fixture versus live evidence labels, owner decisions, PR URLs and merge SHAs, and the next step ([5B](05b-git-github-app.md) if group 1 ran first, otherwise the [5D](05d-connectors-and-plugins.md)).
 
 ## 22. Session start instruction
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Document | Requirements traceability matrix for [SRS-AF-001](../srs/SRS-AF-001.md) version 0.10 |
+| Document | Requirements traceability matrix for [SRS-AF-001](../srs/SRS-AF-001.md) version 0.11 |
 | Status | Draft; maintained by every implementing session |
 | Date | 2026-12-23 (first version 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -85,8 +85,9 @@ Counts include both FR and NFR rows. Phases without rows (for example 2, 5, 9 ov
 | 4C | [04c-container-isolation-egress.md](../../prompts/04c-container-isolation-egress.md) | 3 | Planned |
 | 4D | [04d-remote-backends-switching-sensor-mapping.md](../../prompts/04d-remote-backends-switching-sensor-mapping.md) | 4 | Planned |
 | 5A | [05a-policy-approval-mcp-gateway.md](../../prompts/05a-policy-approval-mcp-gateway.md) | 10 | Planned |
-| 5B | [05b-git-github-app.md](../../prompts/05b-git-github-app.md) | 5 | Planned |
+| 5B | [05b-git-github-app.md](../../prompts/05b-git-github-app.md) | 7 | Planned |
 | 5C | [05c-build-database-evidence-connectors.md](../../prompts/05c-build-database-evidence-connectors.md) | 2 | Planned |
+| 5D | [05d-connectors-and-plugins.md](../../prompts/05d-connectors-and-plugins.md) | 5 | Planned |
 | 6 | [06-forgecore-ai-agents.md](../../prompts/06-forgecore-ai-agents.md) | 1 | Planned (optional milestone DF-1, DEC-PAM-32, DEC-1D-03) |
 | 6A | [06a-model-gateway.md](../../prompts/06a-model-gateway.md) | 6 | Planned |
 | 6B | [06b-forgeharness-state-machine.md](../../prompts/06b-forgeharness-state-machine.md) | 9 | Planned |
@@ -119,7 +120,7 @@ Counts include both FR and NFR rows. Phases without rows (for example 2, 5, 9 ov
 | 14C | [14c-commerce-account-entitlements.md](../../prompts/14c-commerce-account-entitlements.md) | 14 | Planned |
 | 14D | [14d-download-release-distribution.md](../../prompts/14d-download-release-distribution.md) | 8 | Planned |
 | 14E | [14e-commercial-launch-readiness.md](../../prompts/14e-commercial-launch-readiness.md) | 1 | Planned |
-| **Total** | | **384** | |
+| **Total** | | **391** | |
 
 ## 5. Matrix by area
 
@@ -341,6 +342,11 @@ SRS: [section 10.9](../srs/SRS-AF-001.md#109-forgemcp-mcp)
 | FR-MCP-003 | Authorize remote MCP servers according to the selected MCP specification with OAuth... | 5A | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `services/mcp-gateway`, `mcp-servers/*` | Test: Gateway integration tests with first-party test servers; injection fixtures | Planned | [05a-policy-approval-mcp-gateway.md](../../prompts/05a-policy-approval-mcp-gateway.md) |
 | FR-MCP-004 | Provide first-party MCP servers in this order: filesystem/workspace (restricted roots,... | 5C | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `services/mcp-gateway`, `mcp-servers/*` | Test: Gateway integration tests with first-party test servers; injection fixtures | Planned | [05c-build-database-evidence-connectors.md](../../prompts/05c-build-database-evidence-connectors.md) |
 | FR-MCP-005 | Expose evidence only through read-only scoped queries and redacted exports | 5C | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `services/mcp-gateway`, `mcp-servers/*` | Test: Gateway integration tests with first-party test servers; injection fixtures | Planned | [05c-build-database-evidence-connectors.md](../../prompts/05c-build-database-evidence-connectors.md) |
+| FR-MCP-006 | Deliver every provider and local tool in the [5D catalogue](../../prompts/05d-connectors-and-plugins.md) through policy enforcement | 5D | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `services/mcp-gateway`, `mcp-servers/*`, `apps/web` | Test: Check each capability against an isolated target and record blocked coverage | Planned | [05d-connectors-and-plugins.md](../../prompts/05d-connectors-and-plugins.md) |
+| FR-MCP-007 | Support personal and organization Plugins discovery, scoped multi-account grants and revocation | 5D | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `services/mcp-gateway`, `mcp-servers/*`, `apps/web` | Test: Verify tenant isolation, disconnected accounts and denied membership | Planned | [05d-connectors-and-plugins.md](../../prompts/05d-connectors-and-plugins.md) |
+| FR-MCP-008 | Manage projects, tasks and persistent reminders across restarts | 5D | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `services/mcp-gateway`, `mcp-servers/*`, `apps/web` | Test: Verify ClickUp synchronization, recurrence, cancellation and missed triggers | Planned | [05d-connectors-and-plugins.md](../../prompts/05d-connectors-and-plugins.md) |
+| FR-MCP-009 | Send reviewed drafts from connected accounts and bind each external change to explicit approval | 5D | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `services/mcp-gateway`, `mcp-servers/*`, `apps/web` | Test: Verify Gmail and Outlook Send, cancellation, edits and stale approvals | Planned | [05d-connectors-and-plugins.md](../../prompts/05d-connectors-and-plugins.md) |
+| FR-MCP-010 | Record redacted outcomes and reconcile uncertain connector writes | 5D | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `services/mcp-gateway`, `mcp-servers/*`, `apps/web` | Test: Verify timeout recovery and no duplicate side effects | Planned | [05d-connectors-and-plugins.md](../../prompts/05d-connectors-and-plugins.md) |
 
 ### GIT: Git and GitHub
 
@@ -353,6 +359,8 @@ SRS: [section 10.10](../srs/SRS-AF-001.md#1010-git-and-github-git)
 | FR-GIT-003 | Enforce branch protection and required human reviews, prevent an agent from approving its... | 5B | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `mcp-servers/github` | Test: Sandbox repository integration tests; webhook replay tests | Planned | [05b-git-github-app.md](../../prompts/05b-git-github-app.md) |
 | FR-GIT-004 | Bind merges to the expected head SHA and required checks, use only merge, rebase or... | 5B | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `mcp-servers/github` | Test: Sandbox repository integration tests; webhook replay tests | Planned | [05b-git-github-app.md](../../prompts/05b-git-github-app.md) |
 | FR-GIT-005 | Verify GitHub webhook signatures, record provider delivery and event IDs | 5B | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `mcp-servers/github` | Test: Sandbox repository integration tests; webhook replay tests | Planned | [05b-git-github-app.md](../../prompts/05b-git-github-app.md) |
+| FR-GIT-006 | Offer create, connect existing and repository-free project starts with later linking and explicit private or public GitHub creation | 5B | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `mcp-servers/github`, `apps/web` | Test: Check private default, public confirmation, owner scope, collisions and retries | Planned | [05b-git-github-app.md](../../prompts/05b-git-github-app.md) |
+| FR-GIT-007 | Create GitHub issues after review in authorized repositories | 5B | [module-map](../architecture/module-map.md), [threat-model](../security/threat-model.md) | `mcp-servers/github`, `apps/web` | Test: Check target, content, refusal, duplicate submission and returned issue link | Planned | [05b-git-github-app.md](../../prompts/05b-git-github-app.md) |
 
 ### POL: Policy and approval
 
@@ -808,3 +816,4 @@ When an assumption proves false, record it in [`docs/planning/decisions.md`](../
 | 2026-12-22 | Phases 3A and 3B: FR-IDN-001 to FR-IDN-006, FR-IDN-008, NFR-IDN-001, NFR-IDN-002 and FR-PRV-003 set to Implemented, FR-IDN-007 and FR-SEC-007 to In progress, each with its code, tests and what was not checked. FR-IDN-009 stays Planned (3C). No requirement added or changed | Claude Code (Phase 3B session) |
 | 2026-12-23 | SRS-AF-001 version 0.10 (personal workspaces, asked for by the owner on 2026-12-22): FR-IDN-010 added and set to Implemented; 384 requirements (317 FR, 67 NFR). No other status changed | Claude Code (Phase 3B session) |
 | 2026-12-23 | Phase 2A corrective change (DEC-1D-180, recorded in coordination records not yet published): the rows of FR-EVD-001, FR-EVD-005, FR-EVD-006 and FR-EVD-007 say what was added and what is still missing. All stay In progress; no status changed. FR-FOR-002 and FR-EVD-002 wait for ingestion (2B) | Claude Code (Phase 2A and 2B session) |
+| 2026-12-23 | SRS-AF-001 version 0.11 (owner-approved Phase 5 connector amendment, DEC-1D-196) adds seven planned 5B and 5D requirements. 391 total. FR-AUT-005 and FR-AUT-006 rows unchanged in status | Codex; applied and reconciled by Claude Code (Session 1) |
