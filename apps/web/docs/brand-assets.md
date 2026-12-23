@@ -42,3 +42,30 @@ correct colours in every browser is checked only by eye in the private gallery, 
   live integration (3D-4 and identity, Phase 3B) needs registered OAuth clients and a fresh check of
   both guidelines.
 - No Microsoft or Apple mark is included. Those providers were removed on 2026-12-21.
+
+## Plugin directory logos
+
+Daniel asked on 2026-12-23 for the providers' own logos in the plugins preview, drawn as the
+providers publish them. They are in `src/components/plugins/brand-marks.ts`, generated from two
+CC0-1.0 sets and embedded as SVG data URIs in preview code only (no file in `public/`). Each logo
+belongs to its owner and identifies that provider's connector only.
+
+| Set | Version | npm tarball SHA-256 | Used for |
+|---|---|---|---|
+| Iconify `@iconify-json/logos` (SVG Logos by Gil Barbara) | 1.2.21 | `d4ba118bf759f999e7c83daeddeef6feb8d25d9fcbe915151ad9491e637a0300` | 40 full-colour logos |
+| Simple Icons | 16.41.0 | `1c3449241d3069e6cdb778f64477ac7e4ebc5fff3e315a46b06d5386eceb42c1` | Google Docs, Sheets and Slides, Render, Coolify, draw.io, Excalidraw, Lucidchart: the single-colour mark in its recorded brand colour |
+
+- Unmodified except for one change: for a logo drawn in black only, a dark-theme copy draws the
+  black parts white. Logos with colour or white parts of their own are never changed.
+- The generator accepts only SVG drawing elements; any script, event handler, embedded image or
+  external reference fails it. A unit test checks the generated file again.
+- Decorative images (`alt=""`); the plugin's name is always written beside its logo. Never
+  recoloured otherwise, stretched or combined with AgentForge's mark.
+- Outlook Mail, Outlook Calendar, Canva, Graphviz and Paystack have no logo in either set (Simple
+  Icons removed several at their owners' request) and keep a neutral monogram. Their own brand
+  kits would be needed, as for GitHub and Google above.
+
+Open points (owner and legal review): CC0 covers the drawings, not the trademarks. Each brand's
+guidelines for showing its logo in a third-party integration directory have not been reviewed;
+some (Atlassian, Google, Figma, Discord, Redis, Neon, Datadog, Lucid and others) publish them. A
+public release needs that review, and the published logo of each provider, before it ships.

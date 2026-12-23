@@ -5,6 +5,7 @@ import {
   ArrowUp,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Pause,
   Play,
   ShieldX,
@@ -166,8 +167,9 @@ function Connect({ listing }: { listing: PluginListing }) {
         <Marks listing={listing} />
         <h1 className="handoff-title">Waiting for {listing.name}</h1>
         <p className="handoff-lede">
-          In the product, {listing.name}&apos;s own sign-in page opens now, at its own address. You
-          sign in there and choose what to allow; AgentForge never sees your password.
+          In the product, {listing.name}&apos;s own sign-in page opens in a new tab, at its own
+          address and in its own design. You sign in there and choose what to allow; AgentForge
+          never sees your password. This tab waits, then carries on when {listing.name} answers.
         </p>
         <div className="sim-box" role="group" aria-labelledby="sim-title">
           <p id="sim-title" className="sim-box-title">
@@ -199,7 +201,7 @@ function Connect({ listing }: { listing: PluginListing }) {
         <Marks listing={listing} />
         <h1 className="handoff-title">From AgentForge to {listing.name} and back</h1>
         <p className="handoff-lede">
-          {listing.summary}. You sign in on {listing.name}&apos;s own page.
+          {listing.summary}. {listing.name}&apos;s own sign-in page opens in a new tab.
         </p>
         {blocked ? (
           <Alert tone="warning" title="Can't connect">
@@ -280,6 +282,8 @@ function Connect({ listing }: { listing: PluginListing }) {
         <div className="handoff-actions">
           <Button variant="primary" disabled={Boolean(blocked) || offline} onClick={begin}>
             Continue to {listing.name}
+            <ExternalLink size={15} aria-hidden="true" />
+            <span className="af-sr-only"> (opens in a new tab)</span>
           </Button>
           <Link
             href={returnTo ?? ctx.href(`plugins/${listing.id}`)}
@@ -313,7 +317,9 @@ function Marks({ listing }: { listing: PluginListing }) {
         <Mark size={34} />
       </span>
       <span className="handoff-arrow" />
-      <PluginMark listing={listing} size={56} />
+      <span className="handoff-mark">
+        <PluginMark listing={listing} size={40} />
+      </span>
     </div>
   );
 }

@@ -1,16 +1,31 @@
 import type { PluginListing } from "@/preview/plugin-types";
+import { BRAND_LOGOS } from "./brand-marks";
 
 /**
- * The mark of a plugin. No provider mark is licensed for the preview, so each listing shows a
- * neutral monogram tile. A permitted brand mark would replace it here and nowhere else.
+ * The mark of a plugin: the provider's own logo where one is recorded (brand-marks.ts), drawn bare
+ * as the provider publishes it, otherwise a neutral monogram tile. Skills, which are AgentForge's
+ * own, keep the monogram. Decorative: the name is always written beside it.
  */
 export function PluginMark({
   listing,
-  size = 36,
+  size = 32,
 }: {
-  listing: Pick<PluginListing, "monogram" | "hue" | "kind">;
+  listing: Pick<PluginListing, "id" | "monogram" | "hue" | "kind">;
   size?: number;
 }) {
+  const logo = listing.kind === "connector" ? BRAND_LOGOS[listing.id] : undefined;
+  if (logo) {
+    return (
+      <span className="plugin-logo" aria-hidden="true" style={{ width: size, height: size }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- an inline data URI, nothing to optimize */}
+        <img src={logo.light} alt="" data-variant={logo.dark ? "light" : undefined} />
+        {logo.dark ? (
+          // eslint-disable-next-line @next/next/no-img-element -- as above
+          <img src={logo.dark} alt="" data-variant="dark" />
+        ) : null}
+      </span>
+    );
+  }
   return (
     <span
       className="plugin-mark"

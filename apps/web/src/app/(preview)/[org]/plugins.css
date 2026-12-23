@@ -31,7 +31,7 @@ html[data-theme="light"] .plugin-mark {
 /* Explore --------------------------------------------------------------------------------- */
 .explore {
   width: 100%;
-  max-width: 74rem;
+  max-width: 61rem;
   margin: 0 auto;
   padding-bottom: var(--af-space-16);
 }
@@ -79,7 +79,7 @@ html[data-theme="light"] .plugin-mark {
 }
 @media (min-width: 900px) {
   .explore-features {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 .explore-label {
@@ -90,7 +90,7 @@ html[data-theme="light"] .plugin-mark {
 }
 .feature-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
   gap: var(--af-space-3);
   margin: 0;
   padding: 0;
@@ -99,8 +99,8 @@ html[data-theme="light"] .plugin-mark {
 .feature-card {
   display: grid;
   gap: 2px;
-  min-height: 6.5rem;
-  padding: var(--af-space-4);
+  min-height: 5.25rem;
+  padding: var(--af-space-3) var(--af-space-4);
   border: 1px solid var(--af-color-border);
   border-radius: var(--af-radius-lg);
   background: var(--af-color-surface-1);
@@ -112,7 +112,7 @@ html[data-theme="light"] .plugin-mark {
   background: var(--af-color-surface-2);
 }
 .feature-card-icon {
-  margin-bottom: var(--af-space-3);
+  margin-bottom: var(--af-space-2);
   color: var(--af-color-text-muted);
 }
 .feature-card-detail {
@@ -130,12 +130,21 @@ html[data-theme="light"] .plugin-mark {
 }
 
 /* Toolbar --------------------------------------------------------------------------------- */
+/* Sticky above the lists, with a divider that runs the full width of the page. */
 .plugin-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--af-space-3);
-  margin-bottom: var(--af-space-4);
+  margin-bottom: var(--af-space-2);
+  padding: var(--af-space-3) 0;
+  background: var(--af-color-bg);
+  border-bottom: 1px solid transparent;
+  border-image: linear-gradient(var(--af-color-border), var(--af-color-border)) 0 0 1 0 / 0 0 1px
+    0 / 0 100vmax;
 }
 .plugin-search {
   flex: 1 1 16rem;
@@ -145,9 +154,9 @@ html[data-theme="light"] .plugin-mark {
   width: 100%;
   min-height: 2.5rem;
   padding: 0 var(--af-space-3) 0 2.25rem;
-  border: 1px solid var(--af-color-border);
+  border: 1px solid transparent;
   border-radius: var(--af-radius-md);
-  background: var(--af-color-surface-1)
+  background: var(--af-color-surface-2)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='2' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E")
     no-repeat 0.75rem center;
   color: var(--af-color-text);
@@ -160,10 +169,10 @@ html[data-theme="light"] .plugin-mark {
 .plugin-segments {
   display: inline-flex;
   margin: 0;
-  padding: 2px;
-  border: 1px solid var(--af-color-border);
+  padding: 3px;
+  border: 0;
   border-radius: var(--af-radius-md);
-  background: var(--af-color-surface-1);
+  background: var(--af-color-surface-2);
 }
 .plugin-segments label {
   position: relative;
@@ -184,7 +193,7 @@ html[data-theme="light"] .plugin-mark {
   color: var(--af-color-text-muted);
 }
 .plugin-segments input:checked + span {
-  background: var(--af-color-surface-3);
+  background: color-mix(in oklab, var(--af-color-text) 14%, var(--af-color-surface-2));
   color: var(--af-color-text);
 }
 .plugin-segments input:focus-visible + span {
@@ -329,7 +338,7 @@ html[data-theme="light"] .plugin-mark {
 .plugin-section-title {
   margin: 0;
   font-size: var(--af-text-lg);
-  font-weight: var(--af-weight-medium);
+  font-weight: var(--af-weight-regular);
   letter-spacing: var(--af-tracking-heading);
 }
 .plugin-section-sub {
@@ -357,31 +366,54 @@ html[data-theme="light"] .plugin-mark {
 .plugin-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  column-gap: var(--af-space-10);
+  column-gap: var(--af-space-12);
+}
+/* Three lines in the grid: the mark sits with the name, not in the middle. */
+.plugin-grid .plugin-row-link {
+  align-items: flex-start;
+}
+.plugin-grid .plugin-row-link > .plugin-logo,
+.plugin-grid .plugin-row-link > .plugin-mark {
+  margin-top: 2px;
 }
 @media (min-width: 900px) {
   .plugin-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+/* A row's highlight runs a little past the column; its divider starts where the text does. */
 .plugin-row {
+  --row-pad: var(--af-space-3);
+  --row-mark: 32px;
   position: relative;
   display: flex;
   align-items: center;
   gap: var(--af-space-3);
   min-height: 4.25rem;
-  padding: var(--af-space-3) var(--af-space-2);
-  border-bottom: 1px solid var(--af-color-border);
-  border-radius: var(--af-radius-md);
+  margin: 0 calc(-1 * var(--row-pad));
+  padding: var(--af-space-3) var(--row-pad);
+  border-radius: var(--af-radius-lg);
+}
+.plugin-row::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--row-pad) + var(--row-mark) + var(--af-space-4));
+  right: var(--row-pad);
+  bottom: 0;
+  height: 1px;
+  background: var(--af-color-border);
 }
 .plugin-row:hover {
-  background: color-mix(in oklab, var(--af-color-surface-2) 70%, transparent);
+  background: color-mix(in oklab, var(--af-color-surface-2) 80%, transparent);
+}
+.plugin-row:hover::after {
+  opacity: 0;
 }
 .plugin-row-link {
   display: flex;
   flex: 1;
-  align-items: flex-start;
-  gap: var(--af-space-3);
+  align-items: center;
+  gap: var(--af-space-4);
   min-width: 0;
   color: var(--af-color-text);
   text-decoration: none;
@@ -1474,4 +1506,26 @@ html[data-theme="light"] .plugin-sheet::backdrop {
   .feature-card {
     transition: none;
   }
+}
+
+/* A provider's own logo, bare, as published. A black logo has a white variant for the dark theme. */
+.plugin-logo {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+.plugin-logo img {
+  display: block;
+  width: 86%;
+  height: 86%;
+  object-fit: contain;
+}
+.plugin-logo img[data-variant="light"] {
+  display: none;
+}
+html[data-theme="light"] .plugin-logo img[data-variant="light"] {
+  display: block;
+}
+html[data-theme="light"] .plugin-logo img[data-variant="dark"] {
+  display: none;
 }
