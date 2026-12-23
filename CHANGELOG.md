@@ -20,7 +20,8 @@ database role and contract, with no graphical interface.
   trail with anchors.
 - Results and limits: [the Phase 3C evidence record](docs/evidence/phase-3c/README.md).
 - **Phase 3 exit gate** run on `8bb78c7`: hosted CI 17 of 17, local complete run 26 of 26 steps
-  exit 0. Not passed: the evidence part is Blocked until the evidence vault (2B) is merged.
+  exit 0. Not passed: the five operations of the support contract have no per-operation
+  cross-tenant test yet, and the evidence part is Blocked until the evidence vault (2B) is merged.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
 

@@ -46,7 +46,7 @@ Decisions above DEC-1D-95, and register entries that the published register does
 | 3C platform administration | Fixes of four non-critical review findings | | PR #45 (`8bb78c7`) | No |
 | 3D customer web | Design follow-ups | Backup branch `publish/3d-notification-design` (no pull request) | PR #25, PR #28 | No |
 | 3E staff console | | | PR #26 | No |
-| **Phase 3 gate** | | | | Run on `8bb78c7` (hosted CI 17 of 17; local complete run 26 of 26 steps exit 0): cross-tenant isolation, permission matrix, identity and session flows, contracts, secure logs and the 3C foundation Passed; evidence API Blocked, so the gate is **not passed**; the owner's review is open. See below |
+| **Phase 3 gate** | | | | Run on `8bb78c7` (hosted CI 17 of 17; local complete run 26 of 26 steps exit 0) and reviewed by the owner: **not passed**. Permission matrix, identity and session flows, contracts, secure logs and the 3C foundation Passed. Cross-tenant isolation Failed on coverage: the five operations of the support contract (`support.v1.json`) are not in the per-operation cross-tenant check, and four of them have no second-tenant test; all 105 operations of the customer contract pass. Evidence API Blocked until 2B. See below |
 | 4A backend contract and lifecycle | | | Entry exception documented, PR #37 | Planned; may start under the exception in [prompt 04 section 2.1](../../prompts/04-forgeruntime.md) |
 | 4B to 4D, 5A to 5D | | | Phase 5 amendment, PR #36 | Planned |
 
@@ -55,6 +55,7 @@ Decisions above DEC-1D-95, and register entries that the published register does
 | Item | State |
 |---|---|
 | 3C | Merged as `8bb78c7` (PR #45), not formally accepted |
+| Cross-tenant tests for the support contract | Open: `scripts/isolation.mjs` reads only the customer contract; cases for the five support operations and the check of their contract to be added |
 | Readiness of the identity provider, automated refresh-token reuse tests | Merged with 3B and 3C, and passing in the gate run (refresh-token reuse per realm in `infrastructure/identity/test/journeys.test.mjs`) |
 | Real-broker dead letter (G-5) | Passing in the gate run: with NATS stopped, an event is set aside, released by a person and delivered once (`services/api-gateway/test/integration/failure.ts`) |
 | G-1 (CI action pins) | Open; CI hygiene, which does not hold up the gate |
