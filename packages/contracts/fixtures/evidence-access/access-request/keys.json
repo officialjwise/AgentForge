@@ -1,0 +1,66 @@
+{
+  "vector_version": "1",
+  "description": "Service keys every verification vector trusts. Public test keys: the seed is SHA-256(\"agentforge/evidence/test-key/v1/\" + label). Never valid outside tests.",
+  "keys": [
+    {
+      "label": "control-plane-a",
+      "service_id": "svc_01j0000000e008000000000001",
+      "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+      "public_key": "XoH_Fb-_jAwxkV_vjwxNzcDqILrxwN3t1mmQvBiCMRw",
+      "valid_from_utc": "2026-01-01T00:00:00Z",
+      "valid_until_utc": null,
+      "revoked_at_utc": null,
+      "test_only": true
+    },
+    {
+      "label": "control-plane-other-service",
+      "service_id": "svc_01j0000000e008000000000002",
+      "key_id": "kid_aad7ee61aea5fdfd667f03d79e9a80ff70ab96701bcfef1c32e5a7d01f9ca437",
+      "public_key": "NrpXeDsCYGsFilG5F9ocGXS5df_jfku6fgW7MLG-xek",
+      "valid_from_utc": "2026-01-01T00:00:00Z",
+      "valid_until_utc": null,
+      "revoked_at_utc": null,
+      "test_only": true
+    },
+    {
+      "label": "control-plane-revoked",
+      "service_id": "svc_01j0000000e008000000000001",
+      "key_id": "kid_6b324b498b54369772511b292386980218eb57e8c032fd83058f36d64a22f0b9",
+      "public_key": "KvR_Enyt_tAMhJqVUBNaSer_JILUTP47IfxMreJ-DlY",
+      "valid_from_utc": "2026-01-01T00:00:00Z",
+      "valid_until_utc": null,
+      "revoked_at_utc": "2026-02-01T00:00:00Z",
+      "test_only": true
+    },
+    {
+      "label": "control-plane-expired",
+      "service_id": "svc_01j0000000e008000000000001",
+      "key_id": "kid_fc9147883b0e36c89cbe3286fc25d5f0c7d6cc47e7a290b486c372fd73e95a31",
+      "public_key": "A6kfcgCWieANibbJmHv0z8IP1wjcjFY_28niDizg8O8",
+      "valid_from_utc": "2026-01-01T00:00:00Z",
+      "valid_until_utc": "2026-03-01T12:00:01Z",
+      "revoked_at_utc": null,
+      "test_only": true
+    },
+    {
+      "label": "control-plane-future",
+      "service_id": "svc_01j0000000e008000000000001",
+      "key_id": "kid_098930e36dbd88440ff3783f9a2aa2f0e324d051156f17a054529297f5bd05d0",
+      "public_key": "nz9syznQxjjcbEEOpiIqV9wvEmqkDwBaAVN14rFSIK0",
+      "valid_from_utc": "2026-04-01T00:00:00Z",
+      "valid_until_utc": null,
+      "revoked_at_utc": null,
+      "test_only": true
+    },
+    {
+      "label": "control-plane-new",
+      "service_id": "svc_01j0000000e008000000000001",
+      "key_id": "kid_34e5d3466a290b66cd07921c884f08c9347f8ae192727018a8ca9c0351b02a0c",
+      "public_key": "MI3xcZ1GAN9ixCjwoPDbImo-qMhTPooOhVN0y9O8nqg",
+      "valid_from_utc": "2026-03-01T12:00:01Z",
+      "valid_until_utc": null,
+      "revoked_at_utc": null,
+      "test_only": true
+    }
+  ]
+}

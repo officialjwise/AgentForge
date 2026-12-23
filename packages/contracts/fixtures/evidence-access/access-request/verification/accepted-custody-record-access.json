@@ -1,0 +1,13 @@
+{
+  "vector_version": "1",
+  "description": "The valid document custody-record-access, received in time.",
+  "policy": {
+    "vault_id": "vault-dev-golden",
+    "request_max_lifetime_seconds": 10,
+    "clock_skew_allowance_seconds": 0,
+    "allow_test_keys": true
+  },
+  "received_at_utc": "2026-03-01T12:00:01Z",
+  "document_text": "{\"request\":{\"access_id\":\"acc_01j0000000e008000000000001\",\"access_request_version\":\"1\",\"alg\":\"ed25519\",\"attempt\":1,\"audience\":\"vault-dev-golden\",\"case_id\":\"case_01j0000000e008000000000001\",\"correlation_id\":\"req_01j0000000e008000000000001\",\"decision\":{\"approval_id\":null,\"decision_id\":\"pdc_01j0000000e008000000000001\",\"policy_version\":\"policy-7\"},\"expires_at_utc\":\"2026-03-01T12:00:10Z\",\"idempotency_key\":\"access-golden-1\",\"issued_at_utc\":\"2026-03-01T12:00:00Z\",\"key_id\":\"kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23\",\"nonce\":\"FxcXFxcXFxcXFxcXFxcXFw\",\"operation\":\"custody.record_access\",\"principal\":{\"auth_time_utc\":\"2026-03-01T11:30:00Z\",\"client_id\":\"forge-web\",\"id\":\"usr_01j0000000e008000000000001\",\"mfa\":{\"fresh\":true,\"method_class\":\"phishing_resistant\"},\"session_ref\":\"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo\",\"type\":\"user\"},\"purpose\":\"incident_investigation\",\"query\":{\"access_kind\":\"cached_metadata\",\"evidence_ids\":[\"evd_01j0000000e008000000000003\",\"evd_01j0000000e008000000000004\"],\"occurred_at_utc\":\"2026-03-01T11:59:59.25Z\"},\"query_hash\":\"sha256:be6b975cbf571dee11850e40417d6a20479be364345e2a0796f289f0b2fd4f28\",\"reason\":null,\"scope_digest\":\"sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c\",\"scope_version\":\"1\",\"service_id\":\"svc_01j0000000e008000000000001\",\"tenant_id\":\"tnt_01j0000000e008000000000001\"},\"signature\":{\"alg\":\"ed25519\",\"key_id\":\"kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23\",\"value\":\"gTe4vk9jgNPVAFsQlLwYdtlIDpIaj9NB0NmfXHf83JXK180-mgZsT0G-ziYk68KjW4jXClL33RBDOq0T3FWJCQ\"}}",
+  "expected": "accepted"
+}

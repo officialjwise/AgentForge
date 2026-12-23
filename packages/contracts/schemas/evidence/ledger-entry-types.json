@@ -1,0 +1,86 @@
+{
+  "registry_version": "1",
+  "description": "Entry types of the evidence ledger, in registry order. Append-only: a name is never renamed, removed or given another meaning. body names the definition in ledger-entry.v1.schema.json that validates body. evidence_effect: adds (envelopes become evidence with it), withholds (entries named by it are not evidence), none (an annotation; what is stored does not change). A name listed here states the contract, not that a vault writes it.",
+  "entry_types": {
+    "batch_accepted": {
+      "body": "batch_accepted_body",
+      "evidence_effect": "none"
+    },
+    "envelope_ref": {
+      "body": "envelope_ref_body",
+      "evidence_effect": "none"
+    },
+    "batch_commit": {
+      "body": "batch_commit_body",
+      "evidence_effect": "adds"
+    },
+    "batch_aborted": {
+      "body": "batch_aborted_body",
+      "evidence_effect": "withholds"
+    },
+    "batch_without_records": {
+      "body": "batch_without_records_body",
+      "evidence_effect": "none"
+    },
+    "duplicate_received": {
+      "body": "duplicate_received_body",
+      "evidence_effect": "none"
+    },
+    "range_restated": {
+      "body": "range_restated_body",
+      "evidence_effect": "none"
+    },
+    "conflict_detected": {
+      "body": "conflict_detected_body",
+      "evidence_effect": "none"
+    },
+    "gap_detected": {
+      "body": "gap_detected_body",
+      "evidence_effect": "none"
+    },
+    "gap_filled": {
+      "body": "gap_filled_body",
+      "evidence_effect": "none"
+    },
+    "epoch_linked": {
+      "body": "epoch_linked_body",
+      "evidence_effect": "none"
+    },
+    "epoch_link_missing": {
+      "body": "epoch_link_missing_body",
+      "evidence_effect": "none"
+    },
+    "epoch_reused": {
+      "body": "epoch_reused_body",
+      "evidence_effect": "none"
+    },
+    "heartbeat_missing": {
+      "body": "heartbeat_missing_body",
+      "evidence_effect": "none"
+    },
+    "heartbeat_resumed": {
+      "body": "heartbeat_resumed_body",
+      "evidence_effect": "none"
+    },
+    "loss_declared": {
+      "body": "loss_declared_body",
+      "evidence_effect": "none"
+    },
+    "capacity_crossed": {
+      "body": "capacity_crossed_body",
+      "evidence_effect": "none"
+    },
+    "checkpoint_written": {
+      "body": "checkpoint_written_body",
+      "evidence_effect": "none"
+    },
+    "recovery": {
+      "body": "recovery_body",
+      "evidence_effect": "none"
+    },
+    "disposition_tombstone": {
+      "body": "disposition_tombstone_body",
+      "evidence_effect": "none"
+    }
+  }
+}

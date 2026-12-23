@@ -1,6 +1,7 @@
-# ForgeSensor transport (Phase 1D, ADR-0023): framing, protocol v1 messages, batching, reconnect
-# backoff, receiver-side stream tracking and the connection interfaces. Portable: no sockets, TLS
-# sessions or OS headers here; OpenSSL is used only for random identifiers in this library.
+# ForgeSensor transport (Phase 1D, ADR-0023): batching, reconnect backoff, receiver-side stream
+# tracking and the connection interfaces. Framing and the protocol v1 messages are in
+# native/event-processing; headers here forward to them. Portable: no sockets, TLS sessions or OS
+# headers here; OpenSSL is used only for random identifiers in this library.
 
 find_package(OpenSSL REQUIRED)
 
@@ -9,14 +10,12 @@ add_library(
   src/backoff.cpp
   src/batcher.cpp
   src/connection.cpp
-  src/frame.cpp
-  src/protocol_v1.cpp
   src/stream_tracker.cpp)
 add_library(agentforge::sensor_transport ALIAS agentforge_sensor_transport)
 target_include_directories(
   agentforge_sensor_transport
   PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-  # json_text.hpp (deterministic JSON writer) is internal to the sensor library.
+  # json_text.hpp (deterministic JSON writer) is internal: a forwarding header of the sensor.
   PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../src")
 target_compile_features(agentforge_sensor_transport PUBLIC cxx_std_20)
 target_link_libraries(
@@ -38,20 +37,15 @@ add_executable(
   forge_sensor_transport_tests
   tests/backoff_test.cpp
   tests/batcher_test.cpp
-  tests/contract_fixtures_test.cpp
-  tests/frame_test.cpp
+  tests/forwarding_headers_check.cpp
   tests/memory_connection_test.cpp
-  tests/protocol_v1_test.cpp
   tests/stream_tracker_test.cpp)
 target_link_libraries(
   forge_sensor_transport_tests
   PRIVATE agentforge::sensor_transport_testing
-          nlohmann_json::nlohmann_json
           GTest::gtest_main
           agentforge::warnings
           agentforge::sanitizers)
-target_compile_definitions(forge_sensor_transport_tests
-                           PRIVATE AGENTFORGE_CONTRACTS_DIR="${PROJECT_SOURCE_DIR}/packages/contracts")
 
 # Discovery runs at test time (not after linking), so a build never executes test binaries.
 gtest_discover_tests(

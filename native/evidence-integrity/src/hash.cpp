@@ -92,6 +92,24 @@ std::string_view tag_string(HashTag tag) noexcept {
       return "agentforge/evidence/v1/export-manifest";
     case HashTag::key_id:
       return "agentforge/evidence/v1/key-id";
+    case HashTag::case_scope:
+      return "agentforge/evidence/v1/case-scope";
+    case HashTag::access_query:
+      return "agentforge/evidence/v1/access-query";
+    case HashTag::log_genesis:
+      return "agentforge/evidence/v1/log-genesis";
+    case HashTag::ledger_entry_body:
+      return "agentforge/evidence/v1/ledger-entry-body";
+    case HashTag::custody_entry:
+      return "agentforge/evidence/v1/custody-entry";
+    case HashTag::rejection_record:
+      return "agentforge/evidence/v1/rejection-record";
+    case HashTag::rejection_entry:
+      return "agentforge/evidence/v1/rejection-entry";
+    case HashTag::registry_event:
+      return "agentforge/evidence/v1/registry-event";
+    case HashTag::registry_entry:
+      return "agentforge/evidence/v1/registry-entry";
   }
   return "agentforge/evidence/v1/unknown";
 }
@@ -106,6 +124,10 @@ std::string_view tag_string(SignatureTag tag) noexcept {
       return "agentforge/evidence/v1/sig/custody-record";
     case SignatureTag::export_manifest:
       return "agentforge/evidence/v1/sig/export-manifest";
+    case SignatureTag::access_request:
+      return "agentforge/evidence/v1/sig/access-request";
+    case SignatureTag::registry_event:
+      return "agentforge/evidence/v1/sig/registry-event";
   }
   return "agentforge/evidence/v1/sig/unknown";
 }

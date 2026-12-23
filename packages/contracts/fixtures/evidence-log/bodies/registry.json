@@ -1,0 +1,245 @@
+{
+  "description": "Written by hand: the bodies of one synthetic log, in order. The generator chains and signs them; it does not change them.",
+  "ledger_id": "registry:vault-dev-golden",
+  "bodies": [
+    {
+      "event_type": "vault_created",
+      "recorded_at_utc": "2026-03-01T12:00:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "reason": null,
+      "change_ref": null,
+      "details": {
+        "vault_format": "agentforge-dev-vault/1",
+        "data_class": "synthetic_development",
+        "configuration_hash": "sha256:3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+      }
+    },
+    {
+      "event_type": "key_registered",
+      "recorded_at_utc": "2026-03-01T12:01:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "reason": null,
+      "change_ref": null,
+      "details": {
+        "key_record": {
+          "alg": "ed25519",
+          "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+          "key_record_version": "1",
+          "owner": {
+            "id": "golden-vault",
+            "type": "vault"
+          },
+          "public_key": "YZClqGiRdfBtZ1t1pbYWbVn9E35MtfwhQaNGWOzIl58",
+          "purpose": "checkpoint_signing",
+          "retirement": null,
+          "revocation": null,
+          "status": "active",
+          "test_only": true,
+          "valid_from_utc": "2026-01-01T00:00:00Z",
+          "valid_until_utc": null
+        }
+      }
+    },
+    {
+      "event_type": "enrollment_changed",
+      "recorded_at_utc": "2026-03-01T12:01:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "reason": null,
+      "change_ref": null,
+      "details": {
+        "enrollment_hash": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "enrollment": {
+          "enrollment_record_version": "1",
+          "submitter_type": "collector",
+          "submitter_id": "collector-golden-1",
+          "enrollment_version": "1",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "status": "active",
+          "certificate_spki_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+          "signing_key_ids": [
+            "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578"
+          ],
+          "source_ids": ["sensor-golden-1", "sensor-golden-2"],
+          "enrolled_at_utc": "2026-03-01T12:01:00Z"
+        }
+      }
+    },
+    {
+      "event_type": "enrollment_changed",
+      "recorded_at_utc": "2026-03-01T12:11:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "reason": "Synthetic suspension",
+      "change_ref": null,
+      "details": {
+        "enrollment_hash": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "enrollment": {
+          "enrollment_record_version": "1",
+          "submitter_type": "collector",
+          "submitter_id": "collector-golden-1",
+          "enrollment_version": "2",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "status": "suspended",
+          "certificate_spki_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+          "signing_key_ids": [
+            "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578"
+          ],
+          "source_ids": ["sensor-golden-1", "sensor-golden-2"],
+          "enrolled_at_utc": "2026-03-01T12:01:00Z"
+        }
+      }
+    },
+    {
+      "event_type": "key_status_changed",
+      "recorded_at_utc": "2026-03-01T12:12:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "reason": "Synthetic retirement",
+      "change_ref": null,
+      "details": {
+        "key_record": {
+          "alg": "ed25519",
+          "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+          "key_record_version": "1",
+          "owner": {
+            "id": "golden-vault",
+            "type": "vault"
+          },
+          "public_key": "YZClqGiRdfBtZ1t1pbYWbVn9E35MtfwhQaNGWOzIl58",
+          "purpose": "checkpoint_signing",
+          "retirement": {
+            "retired_at_utc": "2026-03-01T12:12:00Z",
+            "accept_until_utc": "2026-03-08T12:12:00Z"
+          },
+          "revocation": null,
+          "status": "retired",
+          "test_only": true,
+          "valid_from_utc": "2026-01-01T00:00:00Z",
+          "valid_until_utc": null
+        }
+      }
+    },
+    {
+      "event_type": "policy_changed",
+      "recorded_at_utc": "2026-03-01T12:13:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "reason": "Synthetic first policy",
+      "change_ref": "change-golden-1",
+      "details": {
+        "policy_kind": "retention",
+        "scope": "tnt_01j0000000e008000000000001",
+        "policy_version": "1",
+        "policy_hash": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+        "previous_policy_hash": null,
+        "effective_from_utc": "2026-03-01T12:13:00Z"
+      }
+    },
+    {
+      "event_type": "unattributed_rejections_head",
+      "recorded_at_utc": "2026-03-01T12:14:00Z",
+      "actor": {
+        "type": "vault",
+        "id": "vault-dev-golden",
+        "authentication": "vault_internal"
+      },
+      "reason": null,
+      "change_ref": null,
+      "details": {
+        "position": "0",
+        "entry_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "event_type": "service_key_registered",
+      "recorded_at_utc": "2026-03-01T12:15:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "reason": null,
+      "change_ref": null,
+      "details": {
+        "service_key_record": {
+          "service_key_record_version": "1",
+          "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+          "alg": "ed25519",
+          "public_key": "XoH_Fb-_jAwxkV_vjwxNzcDqILrxwN3t1mmQvBiCMRw",
+          "purpose": "access_request_signing",
+          "service_id": "svc_01j0000000e008000000000001",
+          "valid_from_utc": "2026-01-01T00:00:00Z",
+          "valid_until_utc": null,
+          "revocation": null,
+          "test_only": true
+        }
+      }
+    },
+    {
+      "event_type": "service_key_changed",
+      "recorded_at_utc": "2026-03-01T12:16:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "reason": "Synthetic revocation",
+      "change_ref": null,
+      "details": {
+        "service_key_record": {
+          "service_key_record_version": "1",
+          "key_id": "kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23",
+          "alg": "ed25519",
+          "public_key": "XoH_Fb-_jAwxkV_vjwxNzcDqILrxwN3t1mmQvBiCMRw",
+          "purpose": "access_request_signing",
+          "service_id": "svc_01j0000000e008000000000001",
+          "valid_from_utc": "2026-01-01T00:00:00Z",
+          "valid_until_utc": null,
+          "revocation": {
+            "revoked_at_utc": "2026-03-01T12:16:00Z",
+            "reason": "synthetic_revocation"
+          },
+          "test_only": true
+        }
+      }
+    },
+    {
+      "event_type": "recovery",
+      "recorded_at_utc": "2026-03-01T12:17:00Z",
+      "actor": {
+        "type": "vault",
+        "id": "vault-dev-golden",
+        "authentication": "vault_internal"
+      },
+      "reason": null,
+      "change_ref": null,
+      "details": {
+        "kind": "partial_line_moved",
+        "log_id": "registry:vault-dev-golden",
+        "moved_bytes_hash": "sha256:8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+        "moved_bytes": "57"
+      }
+    }
+  ]
+}
