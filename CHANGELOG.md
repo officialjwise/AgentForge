@@ -6,7 +6,6 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
-<<<<<<< HEAD
 ### Phase 2B: the development evidence vault (not accepted, for synthetic data only)
 
 `native/forge-forensics` stores evidence on one development machine. Its limits come first in its
@@ -38,8 +37,6 @@ releasable artifacts exist; until then entries are grouped by phase.
 - The sensor's TLS layer can name the key of a peer's certificate, which the vault compares with the
   enrolled one.
 
-### Phase 2B foundation: contracts and pure rules of the evidence vault
-=======
 ### Phase 3D design work on preview data (2026-12-23; PR #42, merge `d2fb32c`)
 
 Merged, not formally accepted. The owner gave visual acceptance of the design that the review gallery
@@ -70,7 +67,6 @@ database role and contract, with no graphical interface.
   cross-tenant test yet, and the evidence part is Blocked until the evidence vault (2B) is merged.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
->>>>>>> origin/main
 
 
 - **ADR-0040** is accepted for the development implementation of the evidence vault, under the
