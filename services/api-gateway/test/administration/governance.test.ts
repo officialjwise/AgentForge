@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
+import matrix from "@agentforge/contracts/authz/platform-matrix.v1.json";
 import type { Role } from "../../src/admin/authz/engine";
 import { external, internal } from "../../src/common/ids";
 import { bureau, type Bureau, type Colleague, type Options } from "./staff";
@@ -284,6 +285,81 @@ test("the same is not asked for twice, also when the server names what it is abo
     const again = await second.as("POST", url, { body: { ...body, reason } });
     assert.equal(again.json.outcome, "proposed", url);
   }
+});
+
+test("the tables ask for the approval of a role as well, whatever the code thinks", async (t) => {
+  const f = await office(t);
+  const [asker, decider, person, other] = await Promise.all([1, 2, 3, 4].map(() => f.colleague()));
+  const db = await f.db.connect();
+  t.after(() => db.release());
+  // A decision and the role that rests on it, written as the administration writes them.
+  const tried = async (
+    decision: { kind?: string; of?: string; state?: string; role?: string; about?: string } = {},
+    grant: { role?: Role; by?: string; agreed?: string; times?: number } = {},
+  ) => {
+    const { role = "release_manager", by = asker!.id, agreed = decider!.id, times = 1 } = grant;
+    const approval = randomUUID(),
+      state = decision.state ?? "approved",
+      decided = state === "approved" || state === "executed";
+    await db.query("BEGIN");
+    try {
+      await db.query(
+        `INSERT INTO platform.approvals (id,kind,action,class,state,parameters,parameters_digest,target_type,
+ target,target_state,subject_id,reason,requested_by,requested_role,requested_at,expires_at,decided_by,
+ decided_role,decided_at,closed_at,executed_at,correlation_id)
+ VALUES ($1,$2,'staff.appoint',$3,$4,$5,sha256(''),'staff','stf_x','{}',$6,$7,$8,'super_administrator',now(),
+ now()+interval '1 day',$9,'platform_owner',$10,$11,$11,'req_x')`,
+        [
+          approval,
+          decision.kind ?? "staff.grant",
+          decision.of ?? "C",
+          state,
+          { role: decision.role ?? role },
+          decision.about ?? person!.id,
+          reason,
+          asker!.id,
+          decided ? decider!.id : null,
+          decided ? new Date() : null,
+          state === "executed" ? new Date() : null,
+        ],
+      );
+      for (let i = 0; i < times; i++)
+        await db.query(
+          `INSERT INTO platform.role_grants (id,user_id,role,origin,granted_by,approved_by,approval_id,reason,
+ granted_at,revoked_at,revoke_reason) VALUES ($1,$2,$3,'api',$4,$5,$6,$7,now(),$8,$9)`,
+          [randomUUID(), person!.id, role, by, agreed, approval, reason].concat(
+            // The former one has ended, so only the approval is used twice.
+            (i < times - 1 ? [new Date(), "replaced"] : [null, null]) as string[],
+          ),
+        );
+      return "allowed";
+    } catch (e) {
+      return (e as { code?: string }).code;
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  };
+  for (const kind of ["staff.grant", "staff.invite"])
+    assert.equal(await tried({ kind }), "allowed");
+  for (const decision of [
+    { kind: "staff.reinstate" },
+    { state: "proposed" },
+    { state: "executed" },
+    { role: "customer_support_agent" },
+    { about: other!.id },
+  ])
+    assert.equal(await tried(decision), "AF005", JSON.stringify(decision));
+  assert.equal(await tried({}, { by: other!.id }), "AF005");
+  assert.equal(await tried({}, { agreed: other!.id }), "AF005");
+  assert.equal(await tried({}, { times: 2 }), "23505", "One decision, one role");
+  // What somebody may decide alone in single-operator mode is of class B, and that never makes anybody
+  // powerful. The approved matrix says which roles those are.
+  for (const role of Object.keys(matrix.roles) as Role[])
+    assert.equal(
+      await tried({ of: "B" }, { role }),
+      matrix.elevated_roles.includes(role) ? "AF005" : "allowed",
+      role,
+    );
 });
 
 test("a repeated key repeats the answer and does nothing twice", async (t) => {

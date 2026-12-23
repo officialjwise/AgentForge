@@ -731,6 +731,91 @@ test("an emergency is asked for once, and by everybody for themselves", async (t
   assert.equal((await ask(second)).json.outcome, "proposed");
 });
 
+test("the tables ask for the approval of an emergency as well, whatever the code thinks", async (t) => {
+  const { f, c } = await office(t, { decided: { emergency_access: longest } });
+  const guard = await f.colleague(["security_administrator"], "Selma Security"),
+    owner = await f.colleague(["platform_owner"], "Petra Owner");
+  const k = await customer(c),
+    { org: elsewhere } = await customer(c);
+  const db = await f.db.connect();
+  t.after(() => db.release());
+  // A decision and the access that rests on it, written as the administration writes them.
+  const tried = async (decision: object = {}) => {
+    const a = {
+      kind: "support.emergency",
+      of: "C",
+      state: "approved",
+      by: guard.id,
+      tenant: k.org.tenant,
+      resource: "projects",
+      minutes: 60,
+      project: undefined as string | undefined,
+      ...decision,
+    };
+    const approval = uuid(),
+      decided = a.state === "approved";
+    await db.query("BEGIN");
+    try {
+      await db.query(
+        `INSERT INTO platform.approvals (id,kind,action,class,state,parameters,parameters_digest,target_type,
+ target,target_state,tenant_id,reason,requested_by,requested_role,requested_at,expires_at,decided_by,
+ decided_role,decided_at,correlation_id)
+ VALUES ($1,$2,'support.access.emergency',$3,$4,$5,sha256(''),'organization','org_x','{}',$6,$7,$8,
+ 'security_administrator',now(),now()+interval '1 day',$9,'platform_owner',$10,'req_x')`,
+        [
+          approval,
+          a.kind,
+          a.of,
+          a.state,
+          { resource: a.resource, minutes: a.minutes, project_id: a.project },
+          a.tenant,
+          reason,
+          a.by,
+          decided ? owner.id : null,
+          decided ? new Date() : null,
+        ],
+      );
+      await db.query(
+        `INSERT INTO control.support_grants (id,tenant_id,organization_id,kind,state,scope_type,resource,
+ staff_id,staff_name,purpose,minutes,requested_at,lapses_at,expires_at,approval_id,tell_at)
+ VALUES ($1,$2,$3,'emergency','active','organization','projects',$4,'Selma Security',$5,60,now(),
+ now()+interval '1 hour',now()+interval '1 hour',$6,now())`,
+        [uuid(), k.org.tenant, k.org.uuid, guard.id, danger, approval],
+      );
+      return "allowed";
+    } catch (e) {
+      return (e as { code?: string }).code;
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  };
+  assert.equal(await tried(), "allowed");
+  const other = await f.colleague(["security_administrator"], "Simon Security");
+  for (const decision of [
+    { kind: "support.end" },
+    { of: "B" },
+    { state: "proposed" },
+    { by: other.id },
+    { tenant: elsewhere.tenant },
+    { resource: "teams" },
+    { minutes: 30 },
+    { project: external("prj") },
+  ])
+    assert.equal(await tried(decision), "AF005", JSON.stringify(decision));
+  // One that was opened for real can only end.
+  const asked = await guard.as("POST", emergency, {
+    body: { organization_id: k.org.id, resource: "projects", minutes: 60, reason: danger },
+  });
+  assert.equal((await approve(owner, asked.json.approval_id)).json.state, "executed");
+  const opened = internal("apr", asked.json.approval_id);
+  for (const state of ["requested", "declined", "withdrawn"])
+    await assert.rejects(
+      db.query("UPDATE control.support_grants SET state=$2 WHERE approval_id=$1", [opened, state]),
+      { code: "23514" },
+      state,
+    );
+});
+
 test("an emergency opens one kind of content, for as long as was agreed and no longer", async (t) => {
   const { f, c } = await office(t, { decided: { emergency_access: longest } });
   const guard = await f.colleague(["security_administrator"], "Selma Security"),
