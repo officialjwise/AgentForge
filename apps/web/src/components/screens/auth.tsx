@@ -27,6 +27,8 @@ import { Alert, Badge, Button, TextField } from "@agentforge/ui/react";
 import { offersSignUp, signInOptions, signUpOptions } from "@/lib/auth-providers";
 import { takeInvitationToken } from "@/lib/invitation-link";
 import { orgStatusNote } from "@/lib/org-status";
+import { safeReturn, withReturn } from "@/lib/return-path";
+import { ProviderMark } from "@/components/auth/ProviderMark";
 import { describeProblem } from "@/lib/problems";
 import { slugify } from "@/lib/project-form";
 import { ROLE_LABELS } from "@/preview/capabilities";
@@ -38,24 +40,9 @@ import {
 import { RESERVED_SLUGS } from "@/preview/routes";
 import { usePreviewState, useStore } from "@/preview/store";
 import { BRAND_PANEL, Standalone } from "@/components/workspace/gates";
+
+export { safeReturn, withReturn, ProviderMark };
 import type { AuthStep } from "@/preview/auth-steps";
-
-/**
- * Only same-site paths into the workspace are accepted as a return address after sign-in, so a
- * crafted link cannot send someone elsewhere (open redirect).
- */
-export function safeReturn(value: string | null): string | null {
-  if (!value) return null;
-  if (!/^\/(?!\/)[A-Za-z0-9\-._~/?=&%]*$/.test(value)) return null;
-  if (value.startsWith("/auth")) return null;
-  return value;
-}
-
-/** Appends a validated return address to an auth path, so the destination survives every step. */
-export function withReturn(path: string, ret: string | null): string {
-  if (!ret) return path;
-  return `${path}${path.includes("?") ? "&" : "?"}return=${encodeURIComponent(ret)}`;
-}
 
 /** Where to go after choosing an organization: the saved destination when it belongs to that organization. */
 export function destinationFor(slug: string, ret: string | null): string {
@@ -359,32 +346,6 @@ function ProviderChoices({
  * The provider's own mark, in the variant its guidelines give for the current theme, or a neutral
  * placeholder where the provider's rules do not allow the mark here. Decorative: the text names it.
  */
-export function ProviderMark({
-  provider,
-  size = 18,
-}: {
-  provider: IdentityProviderDef;
-  size?: number;
-}) {
-  if (!provider.mark)
-    return (
-      <span
-        className="provider-mark provider-placeholder"
-        aria-hidden="true"
-        data-placeholder=""
-        style={{ width: size, height: size }}
-      />
-    );
-  return (
-    <span className="provider-mark" aria-hidden="true" style={{ width: size, height: size }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a fixed-size local SVG; next/image adds nothing here */}
-      <img src={provider.mark.dark} alt="" width={size} height={size} className="mark-on-dark" />
-      {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-      <img src={provider.mark.light} alt="" width={size} height={size} className="mark-on-light" />
-    </span>
-  );
-}
-
 /**
  * A visible "Sample" badge at the top of every signed-out screen: the footer's preview note can be
  * out of view, and these screens must never pass for the real sign-in pages.
