@@ -1,5 +1,7 @@
 # 10B: Automations: scheduler, webhooks, templates, integrations
 
+> Phase 5 dependency. Read [5D](05d-connectors-and-plugins.md). Reuse Phase 5 connectors and reminder records. Extend scheduling, webhook triggers and workflows without duplicating sends or grants.
+
 > **Boundaries for this session:** no access of any kind to the existing Hostinger KVM 4 / Coolify production VPS (no webhook receivers, schedulers or integrations there); no paid resources or paid plans for GitHub, Slack, Linear or Notion; no public endpoints or public tunnels for webhook receipt (signed fixtures by default, owner-approved forwarding only as described in section 6); no external messages, merges, deployments or incident containment without the applicable approvals; no real secrets in chat, code, fixtures, logs or Git (webhook secrets and OAuth tokens only in the secret broker or local ignored configuration); no fabricated deliveries, test results, CI results, merges or completion claims.
 
 ## 1. Header

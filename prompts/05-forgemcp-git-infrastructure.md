@@ -8,9 +8,9 @@
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
 | Parent | Build order, CLAUDE.md section 11 |
-| Subphases | [5A](05a-policy-approval-mcp-gateway.md) policy and approval service, MCP gateway; [5B](05b-git-github-app.md) Git/GitHub MCP and GitHub App; [5C](05c-build-database-evidence-connectors.md) filesystem/workspace, build/test, read-only PostgreSQL and evidence connectors |
+| Subphases | [5A](05a-policy-approval-mcp-gateway.md) policy and approval service, MCP gateway; [5B](05b-git-github-app.md) Git/GitHub MCP and GitHub App; [5C](05c-build-database-evidence-connectors.md) filesystem/workspace, build/test, read-only PostgreSQL and evidence connectors, [5D](05d-connectors-and-plugins.md) Plugins and reviewed actions |
 | Prerequisites | Phase 3 gate passed (identity, authorization, evidence API) and 4A merged (workspace file API, run contract). 4B and 4C are needed for real workspace Git and build execution in 5B and 5C. |
-| Estimated sessions | 5A: 3; 5B: 2 to 3; 5C: 3; phase gate: 1 |
+| Estimated sessions | Re-estimate by provider before execution under expanded scope |
 | Environment class | Local macOS (TypeScript gateway and servers, Docker Compose services, mocked GitHub); GitHub sandbox integration only with an owner-created test GitHub App and synthetic repository; hosted CI. No Linux lab required (runtime isolation evidence comes from Phase 4). Never the Coolify VPS. |
 
 ## Binding boundaries
@@ -44,14 +44,15 @@ flowchart LR
   B --> C["5C Filesystem, build/test, read-only DB, evidence connectors"]
   A --> C
   F2C["2C Verifier and redacted export"] -.-> C
-  C --> G5{"Phase 5 exit gate"}
+  C --> D["5D Plugins and reviewed actions"]
+  D --> G5{"Phase 5 exit gate"}
   G5 --> P6["6 ForgeCore (needs 4B and 5A)"]
   G5 --> P8["8 ForgeShield (needs 2 and 5)"]
   G5 --> P9["9 ForgeDeploy (needs 3, 5, 2B)"]
   G5 --> P10["10 ForgeObserve and automations"]
 ```
 
-**Refinement and ordering note.** CLAUDE.md section 7 lists MCP servers in this order: filesystem/workspace (scoped), Git/GitHub, test/build, read-only PostgreSQL, evidence/forensics, AWS (read-only discovery first), Kubernetes, integrations (Slack, Linear, Notion). This phase keeps the assigned subphase IDs (5B Git/GitHub, 5C the other connectors). Inside 5C the servers are built in constitution order (filesystem first). Because 5B would otherwise place Git/GitHub before the filesystem server, **5C step group 1 (filesystem/workspace server) is designed to run as its own session before 5B** when Daniel prefers strict constitutional order; 5B depends only on 4A/4B workspace APIs, not on the filesystem server, so either order is safe. Record the order actually used in `docs/planning/decisions.md`. AWS, Kubernetes and integration servers remain later (Phases 9 and 10) and keep their order.
+**Refinement and ordering note.** CLAUDE.md section 7 lists MCP servers in this order: filesystem/workspace (scoped), Git/GitHub, test/build, read-only PostgreSQL, evidence/forensics, AWS (read-only discovery first), Kubernetes, integrations (Slack, Linear, Notion). This phase keeps the assigned subphase IDs (5B Git/GitHub, 5C the other connectors). Inside 5C the servers are built in constitution order (filesystem first). Because 5B would otherwise place Git/GitHub before the filesystem server, **5C step group 1 (filesystem/workspace server) is designed to run as its own session before 5B** when Daniel prefers strict constitutional order; 5B depends only on 4A/4B workspace APIs, not on the filesystem server, so either order is safe. Record the order actually used in `docs/planning/decisions.md`. Build AWS, Kubernetes and integrations in 5D in that order.
 
 Verify before starting any Phase 5 session:
 
@@ -91,7 +92,7 @@ Verify before starting any Phase 5 session:
 
 ## 6. Scope and explicit exclusions
 
-In scope: sections 1 and 2. Excluded: AWS, Kubernetes and Slack/Linear/Notion MCP servers (Phases 9 and 10); database write tools (not a default capability; would need explicit schema, scope, transaction and authorization design plus ADR); evidence mutation or deletion tools for any AI agent (never); raw arbitrary shell through any privileged connector (never); automations and scheduled triggers (Phase 10); approval UI beyond API (Phase 11); deployment (Phase 9).
+In scope: sections 1 and 2 plus the full [5D](05d-connectors-and-plugins.md) catalogue. Excluded: database write tools (not a default capability; would need explicit schema, scope, transaction and authorization design plus ADR); evidence mutation or deletion tools for any AI agent (never); raw arbitrary shell through any privileged connector (never); automations and scheduled triggers (Phase 10); approval UI beyond API (Phase 11); deployment (Phase 9).
 
 ## 7. Phase-wide architecture and module boundaries
 
@@ -151,7 +152,7 @@ Every invocation produces linked records: request, decision, approval, execution
 
 ## 11. Subphase order and gate procedure
 
-1. [5A](05a-policy-approval-mcp-gateway.md). 2. [5C step group 1](05c-build-database-evidence-connectors.md) (filesystem server) if strict section 7 order is chosen. 3. [5B](05b-git-github-app.md). 4. [5C](05c-build-database-evidence-connectors.md) remaining groups (or all of 5C). 5. Gate session: re-run all suites on `main` at a recorded commit, record evidence in `docs/evidence/phase-5/README.md`, update status, stop.
+1. [5A](05a-policy-approval-mcp-gateway.md). 2. [5C step group 1](05c-build-database-evidence-connectors.md) (filesystem server) if strict section 7 order is chosen. 3. [5B](05b-git-github-app.md). 4. [5C](05c-build-database-evidence-connectors.md) remaining groups (or all of 5C). 5. Complete [5D](05d-connectors-and-plugins.md) and its provider matrix. 6. Gate session: re-run all suites on `main` at a recorded commit, record evidence in `docs/evidence/phase-5/README.md`, update status, stop.
 
 ## 12. Error handling and recovery (phase rules)
 
@@ -206,7 +207,7 @@ Phase 5 builds the policy/approval service, filesystem and Git MCP, GitHub App, 
 
 ## 17. Acceptance and definition of done (phase)
 
-All gate items checked with evidence at a recorded commit on `main`; 5A, 5B and 5C acceptance met; ADRs for policy language, MCP SDK and spec revision, GitHub App permissions and webhook ingestion recorded; no unresolved critical finding.
+All gate items checked with evidence at a recorded commit on `main`; 5A, 5B, 5C and 5D acceptance met, including every provider and the three project starts; ADRs for policy language, MCP SDK and spec revision, GitHub App permissions and webhook ingestion recorded; no unresolved critical finding.
 
 ## 18. Review, rollback and known limitations
 
@@ -222,8 +223,8 @@ Branches `feat/policy-approval-mcp-gateway`, `feat/git-github-app`, `feat/mcp-co
 
 ## 21. Known cross-phase hand-offs
 
-Phase 6 consumes the gateway's invocation API and the policy decisions for its tool registry and modes. Phase 8 adds security scanners as connectors under the same policy. Phase 9 adds the AWS read-only discovery server; Phase 10 adds Slack, Linear and Notion integrations and webhook-driven automations reusing 5B's webhook ingestion.
+Phase 6 consumes the gateway's invocation API and the policy decisions for its tool registry and modes. Phase 8 adds security scanners as connectors under the same policy. Phase 7 uses versioned design outputs. Phase 9 extends discovery under deployment policy. Phase 10 reuses 5D adapters and 5B webhook ingestion for automation.
 
 ## 22. Session start instruction (phase gate)
 
-> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, the latest handoff and prompts/05-forgemcp-git-infrastructure.md completely. Execute only the Phase 5 exit-gate verification: confirm 5A, 5B and 5C are merged, re-run denied-call, replay, schema-change, path-escape, webhook and merge-binding suites on main at a recorded commit (mocked GitHub, and the GitHub sandbox only if I have provided test App credentials), record evidence and status, merge eligible in-scope documentation PRs under the delivery policy, report results and stop at the phase boundary. No Coolify VPS access, paid resources, public deployment or real secrets.
+> Read CLAUDE.md, prompts/SESSION-PROTOCOL.md, docs/planning/current.md, the latest handoff and prompts/05-forgemcp-git-infrastructure.md completely. Execute only the Phase 5 exit-gate verification: confirm 5A through 5D are merged, check every provider against prompts/05d-connectors-and-plugins.md and run the project, reminder and send suites, re-run denied-call, replay, schema-change, path-escape, webhook and merge-binding suites on main at a recorded commit (mocked GitHub, and the GitHub sandbox only if I have provided test App credentials), record evidence and status, merge eligible in-scope documentation PRs under the delivery policy, report results and stop at the phase boundary. No Coolify VPS access, paid resources, public deployment or real secrets.
