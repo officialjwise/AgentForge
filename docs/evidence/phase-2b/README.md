@@ -31,6 +31,10 @@ Tested commit: `a4ed27a5bdd52c5b82e62525cd73482294bccfcc`, on 2026-12-23. The ch
 
 **Second hosted run**, [51275838683](https://github.com/officialjwise/AgentForge/actions/runs/51275838683), on `dcf7ddf`: FAIL, 16 of 17 jobs passed. Only the GCC 13 job stopped, in a compile-time test: GCC rejects a direct comparison of the addresses of one object under two names. The comparison now goes through references; no warning was switched off.
 
+**Third hosted run**, [51281409347](https://github.com/officialjwise/AgentForge/actions/runs/51281409347), on `31c30f4`: PASS, 17 of 17 jobs.
+
+**After that run**, not covered by it: the golden custody log became a history that could have happened, with the scope version, outcomes and refusal codes that fit each other; the golden checkpoint now signs the end of its own ledger; and `custody-actions.json` says that a disposition refused for a missing approval is recorded without one. The logs, excerpts and fuzz seeds were made again from the corrected bodies. On the Mac, the 97 tests of the log and export contracts passed. No schema changed.
+
 Earlier, on `e46ab4e14bb6a4bb585e7596a10f5026ae474b38`, the same native and contract tests passed with the same counts.
 
 Before the merge of `main`, on `8d6ff21820abbfc1c80571082475c4ef33e4ea0c`: `clang-tidy` 18 on the 29 source files the foundation changes, no finding; the API gateway's type check, lint and 79 unit tests, and the SDK's type check, all passed. The merge changes none of those files.

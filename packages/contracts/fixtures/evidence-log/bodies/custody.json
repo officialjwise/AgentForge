@@ -34,7 +34,8 @@
         "stream_epoch": "1",
         "first_sequence": "1",
         "last_sequence": "2",
-        "commit_position": "4", "basis": "ingestion"
+        "commit_position": "4",
+        "basis": "ingestion"
       }
     },
     {
@@ -80,13 +81,13 @@
         "version": "0.0.0-golden"
       },
       "details": {
-        "scope_digest": "sha256:fd2b9dc26ec4e40cbfbed1bacf0024811aa3a3cb6bd3b03e41f9536ff564a593",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
         "case_scope": {
           "case_scope_version": "1",
           "tenant_id": "tnt_01j0000000e008000000000001",
           "case_id": "case_01j0000000e008000000000001",
-          "scope_version": "18446744073709551615",
-          "status": "closed",
+          "scope_version": "1",
+          "status": "open",
           "purpose": "incident_investigation",
           "scope": {
             "source_ids": [
@@ -94,17 +95,8 @@
               "sensor-golden-2"
             ],
             "ingest_from_utc": "2026-02-01T00:00:00Z",
-            "ingest_until_utc": "2026-02-28T23:59:59.5Z",
-            "evidence_ranges": [
-              {
-                "first_evidence_id": "evd_01j0000000e008000000000001",
-                "last_evidence_id": "evd_01j0000000e008000000000005"
-              },
-              {
-                "first_evidence_id": "evd_01j0000000e008000000000007",
-                "last_evidence_id": "evd_01j0000000e008000000000007"
-              }
-            ]
+            "ingest_until_utc": null,
+            "evidence_ranges": null
           }
         },
         "resolution": null
@@ -228,7 +220,7 @@
       "purpose": "incident_investigation",
       "reason": null,
       "approval_id": null,
-      "outcome_code": "scope_stale",
+      "outcome_code": "limit_exceeded",
       "evidence_count": null,
       "object_hashes": [],
       "retention_policy": null,
@@ -267,106 +259,6 @@
     },
     {
       "custody_id": "cus_01j0000000e008000000000006",
-      "action": "access",
-      "phase": "outcome_indeterminate",
-      "recorded_at_utc": "2026-03-01T12:04:00Z",
-      "actor": {
-        "type": "user",
-        "id": "usr_01j0000000e008000000000001",
-        "authentication": "control_plane_attested"
-      },
-      "case_id": "case_01j0000000e008000000000001",
-      "purpose": "incident_investigation",
-      "reason": null,
-      "approval_id": null,
-      "outcome_code": "caller_timeout",
-      "evidence_count": null,
-      "object_hashes": [],
-      "retention_policy": null,
-      "access": {
-        "access_id": "acc_01j0000000e008000000000002",
-        "idempotency_key": "access-golden-2",
-        "attempt": 1,
-        "operation": "custody.record_outcome",
-        "service_id": "svc_01j0000000e008000000000001",
-        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
-        "client_id": "forge-web",
-        "auth_time_utc": "2026-03-01T11:30:00Z",
-        "mfa": {
-          "fresh": true,
-          "method_class": "phishing_resistant"
-        },
-        "decision_id": "pdc_01j0000000e008000000000001",
-        "decision_policy_version": "policy-7",
-        "correlation_id": "req_01j0000000e008000000000001",
-        "scope_version": "1",
-        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
-        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
-      },
-      "tool": {
-        "name": "forge-ingestd",
-        "version": "0.0.0-golden"
-      },
-      "details": {
-        "target_access_id": "acc_01j0000000e008000000000001",
-        "target_attempt": 3,
-        "stated_by": "control_plane",
-        "access_kind": null,
-        "occurred_at_utc": "2026-03-01T12:03:30Z",
-        "evidence_ids": null
-      }
-    },
-    {
-      "custody_id": "cus_01j0000000e008000000000007",
-      "action": "case_scope_conflict",
-      "phase": null,
-      "recorded_at_utc": "2026-03-01T12:05:00Z",
-      "actor": {
-        "type": "user",
-        "id": "usr_01j0000000e008000000000001",
-        "authentication": "control_plane_attested"
-      },
-      "case_id": "case_01j0000000e008000000000001",
-      "purpose": "incident_investigation",
-      "reason": null,
-      "approval_id": null,
-      "outcome_code": "scope_conflict",
-      "evidence_count": null,
-      "object_hashes": [],
-      "retention_policy": null,
-      "access": {
-        "access_id": "acc_01j0000000e008000000000004",
-        "idempotency_key": "register-golden-2",
-        "attempt": 1,
-        "operation": "case_scope.register",
-        "service_id": "svc_01j0000000e008000000000001",
-        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
-        "client_id": "forge-web",
-        "auth_time_utc": "2026-03-01T11:30:00Z",
-        "mfa": {
-          "fresh": true,
-          "method_class": "phishing_resistant"
-        },
-        "decision_id": "pdc_01j0000000e008000000000001",
-        "decision_policy_version": "policy-7",
-        "correlation_id": "req_01j0000000e008000000000001",
-        "scope_version": "1",
-        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
-        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
-      },
-      "tool": {
-        "name": "forge-ingestd",
-        "version": "0.0.0-golden"
-      },
-      "details": {
-        "conflict_id": "cfl_01j0000000e008000000000001",
-        "scope_version": "1",
-        "registered_digest": "sha256:fd2b9dc26ec4e40cbfbed1bacf0024811aa3a3cb6bd3b03e41f9536ff564a593",
-        "offered_digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
-      }
-    },
-    {
-      "custody_id": "cus_01j0000000e008000000000008",
       "action": "hold_placed",
       "phase": null,
       "recorded_at_utc": "2026-03-01T12:06:00Z",
@@ -391,7 +283,7 @@
       "details": {}
     },
     {
-      "custody_id": "cus_01j0000000e008000000000009",
+      "custody_id": "cus_01j0000000e008000000000007",
       "action": "disposition",
       "phase": null,
       "recorded_at_utc": "2026-03-01T12:07:00Z",
@@ -424,7 +316,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e00800000000000a",
+      "custody_id": "cus_01j0000000e008000000000008",
       "action": "hold_released",
       "phase": null,
       "recorded_at_utc": "2026-03-01T12:08:00Z",
@@ -447,11 +339,11 @@
         "version": "0.0.0-golden"
       },
       "details": {
-        "hold_custody_id": "cus_01j0000000e008000000000008"
+        "hold_custody_id": "cus_01j0000000e008000000000006"
       }
     },
     {
-      "custody_id": "cus_01j0000000e00800000000000b",
+      "custody_id": "cus_01j0000000e008000000000009",
       "action": "disposition",
       "phase": null,
       "recorded_at_utc": "2026-03-01T12:09:00Z",
@@ -484,7 +376,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e00800000000000c",
+      "custody_id": "cus_01j0000000e00800000000000a",
       "action": "retained_copy_removed",
       "phase": null,
       "recorded_at_utc": "2026-03-01T12:10:00Z",
@@ -513,7 +405,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e00800000000000d",
+      "custody_id": "cus_01j0000000e00800000000000b",
       "action": "enrollment_change",
       "phase": null,
       "recorded_at_utc": "2026-03-01T12:11:00Z",
@@ -540,7 +432,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e00800000000000e",
+      "custody_id": "cus_01j0000000e00800000000000c",
       "action": "key_change",
       "phase": null,
       "recorded_at_utc": "2026-03-01T12:12:00Z",
@@ -568,7 +460,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e00800000000000f",
+      "custody_id": "cus_01j0000000e00800000000000d",
       "action": "verification",
       "phase": null,
       "recorded_at_utc": "2026-03-01T12:13:00Z",
@@ -596,7 +488,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e008000000000010",
+      "custody_id": "cus_01j0000000e00800000000000e",
       "action": "access",
       "phase": "access_recorded",
       "recorded_at_utc": "2026-03-01T12:14:00Z",
@@ -650,7 +542,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e008000000000011",
+      "custody_id": "cus_01j0000000e00800000000000f",
       "action": "access",
       "phase": "release_attempted",
       "recorded_at_utc": "2026-03-01T12:15:00Z",
@@ -701,7 +593,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e008000000000012",
+      "custody_id": "cus_01j0000000e00800000000000g",
       "action": "access",
       "phase": "release_attempted",
       "recorded_at_utc": "2026-03-01T12:16:00Z",
@@ -752,7 +644,58 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e008000000000013",
+      "custody_id": "cus_01j0000000e00800000000000h",
+      "action": "access",
+      "phase": "outcome_indeterminate",
+      "recorded_at_utc": "2026-03-01T12:16:45Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "caller_timeout",
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000002",
+        "idempotency_key": "access-golden-2",
+        "attempt": 1,
+        "operation": "custody.record_outcome",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "target_access_id": "acc_01j0000000e008000000000007",
+        "target_attempt": 1,
+        "stated_by": "control_plane",
+        "access_kind": null,
+        "occurred_at_utc": "2026-03-01T12:16:30Z",
+        "evidence_ids": null
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e00800000000000j",
       "action": "derivative_creation",
       "phase": null,
       "recorded_at_utc": "2026-03-01T12:17:00Z",
@@ -785,7 +728,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e008000000000014",
+      "custody_id": "cus_01j0000000e00800000000000k",
       "action": "export",
       "phase": "release_attempted",
       "recorded_at_utc": "2026-03-01T12:17:01Z",
@@ -800,7 +743,9 @@
       "approval_id": null,
       "outcome_code": null,
       "evidence_count": 2,
-      "object_hashes": [],
+      "object_hashes": [
+        "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      ],
       "retention_policy": null,
       "access": null,
       "tool": {
@@ -814,7 +759,7 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e008000000000015",
+      "custody_id": "cus_01j0000000e00800000000000m",
       "action": "export",
       "phase": "release_completed",
       "recorded_at_utc": "2026-03-01T12:17:02Z",
@@ -829,7 +774,9 @@
       "approval_id": null,
       "outcome_code": "ok",
       "evidence_count": 2,
-      "object_hashes": [],
+      "object_hashes": [
+        "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      ],
       "retention_policy": null,
       "access": null,
       "tool": {
@@ -843,7 +790,56 @@
       }
     },
     {
-      "custody_id": "cus_01j0000000e008000000000016",
+      "custody_id": "cus_01j0000000e00800000000000n",
+      "action": "case_scope_conflict",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:17:30Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "scope_conflict",
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000004",
+        "idempotency_key": "register-golden-2",
+        "attempt": 1,
+        "operation": "case_scope.register",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "conflict_id": "cfl_01j0000000e008000000000001",
+        "scope_version": "1",
+        "registered_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "offered_digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e00800000000000p",
       "action": "export",
       "phase": "release_refused",
       "recorded_at_utc": "2026-03-01T12:18:00Z",
@@ -856,7 +852,7 @@
       "purpose": "incident_investigation",
       "reason": "Synthetic export",
       "approval_id": null,
-      "outcome_code": "scope_revoked",
+      "outcome_code": "scope_conflict",
       "evidence_count": null,
       "object_hashes": [],
       "retention_policy": null,
@@ -869,6 +865,39 @@
         "export_id": "exp_01j0000000e008000000000002",
         "mode": "full",
         "manifest_hash": null
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e00800000000000q",
+      "action": "disposition",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:19:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": null,
+      "purpose": null,
+      "reason": "Synthetic disposal without an approval",
+      "approval_id": null,
+      "outcome_code": "approval_missing",
+      "evidence_count": 1,
+      "object_hashes": [
+        "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "retention_policy": {
+        "policy_version": "2",
+        "policy_hash": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+      },
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "batch_id": "bat_01j0000000e008000000000002",
+        "tombstone_position": null
       }
     }
   ]

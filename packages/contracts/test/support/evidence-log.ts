@@ -1,4 +1,4 @@
-import { createPublicKey, verify } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, verify } from "node:crypto";
 import {
   asObject,
   asString,
@@ -79,5 +79,21 @@ export function entrySignatureValid(
   if (signature.key_id !== keyId || signature.alg !== "ed25519") return false;
   const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: publicKey }, format: "jwk" });
   const message = framed(tag(signatureTag), digestBytes(asString(entry.entry_hash)));
+  return verify(null, message, key, Buffer.from(asString(signature.value), "base64url"));
+}
+
+export const checkpointHash = (checkpoint: JsonObject): string =>
+  taggedHash(tag("checkpoint"), canonicalize(checkpoint));
+
+/** Whether the signature is one by the public test key that the golden checkpoint is made with. */
+export function checkpointSignatureValid(checkpoint: JsonObject, signature: JsonObject): boolean {
+  const label = "agentforge/evidence/test-key/v1/vault-checkpoint-a";
+  const seed = createHash("sha256").update(label).digest();
+  const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]);
+  const key = createPublicKey(createPrivateKey({ key: der, format: "der", type: "pkcs8" }));
+  const raw = Buffer.from(asString(key.export({ format: "jwk" }).x), "base64url");
+  const keyId = taggedHash(tag("key-id"), Buffer.concat([Buffer.from("ed25519\0"), raw]));
+  if (signature.key_id !== `kid_${keyId.slice("sha256:".length)}`) return false;
+  const message = framed(tag("sig/checkpoint"), canonicalize(checkpoint));
   return verify(null, message, key, Buffer.from(asString(signature.value), "base64url"));
 }

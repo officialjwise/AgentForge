@@ -352,28 +352,28 @@
       "entry_type": "checkpoint_written",
       "recorded_at_utc": "2026-03-01T12:14:00Z",
       "salt": "5e176fac971223b204720ab544bae546",
-      "checkpoint_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "checkpoint_hash": "sha256:91081e1320399c3067205fc7630821f14c3d22c3701b0b4345459682c1525a10",
       "signed_checkpoint": {
         "checkpoint": {
-          "alg": "ed25519",
           "checkpoint_version": "1",
-          "created_utc_claimed": "2026-01-01T00:10:00Z",
-          "head_hash": "sha256:b07a5ca8f53cfa6dcf7086a47bbc54fe9e070e75b0ca96520830cfd8a6b490d5",
-          "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
-          "ledger_id": "ledger-golden",
-          "position": "10",
-          "prev_checkpoint_hash": null
+          "ledger_id": "evidence:vault-dev-golden:tnt_01j0000000e008000000000001",
+          "position": "26",
+          "head_hash": "sha256:e3b89760cc994fcc98ab095ab5f9a312a6d4779c8c85711c8b2bfbe81af251ab",
+          "created_utc_claimed": "2026-03-01T12:14:00Z",
+          "prev_checkpoint_hash": null,
+          "key_id": "kid_064df32206b9c7db452505a32148c9deaac0c15cd6822d788b32892eeb98a75f",
+          "alg": "ed25519"
         },
         "signature": {
+          "key_id": "kid_064df32206b9c7db452505a32148c9deaac0c15cd6822d788b32892eeb98a75f",
           "alg": "ed25519",
-          "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
-          "value": "RsBnC5FLu5zMIDObe6AVKPEb33sBD_u1D_2uh601A1SM9njcfBqmSiLKSTqPyfLXxPeJJCghfwATdXNwbDK2Aw"
+          "value": "UBvr0jwi35tyLdeDHRfDsIFzmF1cgNoyOpvjutwt09VjO0J9WO_5JtsXhYQ7818WmtcRS-xNU74xfxY6ancGDg"
         }
       },
       "anchor_receipts": [
         {
           "receipt_version": "1",
-          "checkpoint_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "checkpoint_hash": "sha256:91081e1320399c3067205fc7630821f14c3d22c3701b0b4345459682c1525a10",
           "anchor_type": "local_file",
           "location": "anchors/golden-1.json",
           "anchored_utc": "2026-03-01T12:14:00Z",
@@ -383,12 +383,12 @@
       "custody_head": {
         "log_id": "custody:vault-dev-golden:tnt_01j0000000e008000000000001",
         "position": "3",
-        "entry_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        "entry_hash": "sha256:967dd93d4b9b3ab86587a3b2a5c1a184467a399a25e6669b9742955118eaecf7"
       },
       "rejections_head": {
         "log_id": "rejections:vault-dev-golden:tnt_01j0000000e008000000000001",
         "position": "1",
-        "entry_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+        "entry_hash": "sha256:76621fae42f04f55f4d84a6ee3c1e38986d64c96ce36c5c1c8fe3048cf044182"
       }
     },
     {

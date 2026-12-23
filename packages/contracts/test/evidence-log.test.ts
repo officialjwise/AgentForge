@@ -8,10 +8,18 @@ import {
   asObject,
   asString,
   canonicalize,
+  scopeDigest,
   type Json,
   type JsonObject,
 } from "./support/evidence-access";
-import { entrySignatureValid, genesisHash, walkLog, type LogKind } from "./support/evidence-log";
+import {
+  checkpointHash,
+  checkpointSignatureValid,
+  entrySignatureValid,
+  genesisHash,
+  walkLog,
+  type LogKind,
+} from "./support/evidence-log";
 
 // The vault's chained logs (Phase 2B): the hand-written bodies in fixtures/evidence-log/bodies/
 // against the schemas, and the logs, tampering cases and signatures that
@@ -133,7 +141,8 @@ describe("log entries against their contracts", () => {
       if (body.phase !== null) expect(phases).toContain(body.phase);
       if (rule.access !== "optional") expect(body.access !== null).toBe(rule.access === "required");
       if (rule.reason === "required") expect(body.reason).not.toBeNull();
-      if (rule.approval === "required") expect(body.approval_id).not.toBeNull();
+      const performed = body.outcome_code === "ok";
+      if (rule.approval === "required" && performed) expect(body.approval_id).not.toBeNull();
     }
   });
 
@@ -245,6 +254,56 @@ describe("log vectors", () => {
         index: walk.expected_index,
       },
     );
+  });
+
+  it("the golden checkpoint is of its own ledger and names the ends of the other logs", () => {
+    const log = logOf("evidence");
+    const entries = linesOf(log).map((line) => asObject(JSON.parse(line) as Json));
+    const index = entries.findIndex((e) => asObject(e.body).entry_type === "checkpoint_written");
+    const body = asObject(entries[index]?.body);
+    const { checkpoint, signature } = asObject(body.signed_checkpoint);
+    const before = entries[index - 1];
+    expect(asObject(checkpoint)).toMatchObject({
+      ledger_id: log.ledger_id,
+      position: before?.position,
+      head_hash: before?.entry_hash,
+    });
+    expect(body.checkpoint_hash).toBe(checkpointHash(asObject(checkpoint)));
+    expect(checkpointSignatureValid(asObject(checkpoint), asObject(signature))).toBe(true);
+    for (const kind of ["custody", "rejections"] as const) {
+      const head = asObject(body[`${kind}_head`]);
+      const named = linesOf(logOf(kind))[Number(head.position) - 1];
+      expect(asObject(JSON.parse(named ?? "null") as Json).entry_hash).toBe(head.entry_hash);
+    }
+  });
+
+  it("the golden custody records could have happened in this order", () => {
+    const outcomes = ["release_completed", "release_failed", "outcome_indeterminate"];
+    const waiting = new Set<string>();
+    const used = new Set<string>();
+    let registered: Json = null;
+    for (const body of bodiesOf("custody")) {
+      const details = asObject(body.details);
+      if (body.action === "case_scope_registered") {
+        registered = details.scope_digest ?? null;
+        expect(scopeDigest(details.case_scope ?? null)).toBe(registered);
+      }
+      if (body.action === "case_scope_conflict") {
+        expect(details.registered_digest).toBe(registered);
+      }
+      if (body.access === null || body.action === "case_scope_conflict") continue;
+      const access = asObject(body.access);
+      const own = `${asString(access.access_id)} ${String(access.attempt)}`;
+      const reported = typeof details.target_access_id === "string";
+      if (outcomes.includes(String(body.phase))) {
+        const target = `${String(details.target_access_id)} ${String(details.target_attempt)}`;
+        expect(waiting.delete(reported ? target : own), own).toBe(true);
+        if (!reported) continue;
+      }
+      expect(used.has(own), own).toBe(false);
+      used.add(own);
+      if (body.phase === "release_attempted") waiting.add(own);
+    }
   });
 
   it("signatures bind the entry, the key and the log", () => {
