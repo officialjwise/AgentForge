@@ -828,13 +828,20 @@ Result<LabManifest> parse_manifest(std::string_view text) {
       return fail<LabManifest>(ErrorCode::invalid_record, "manifest line without '='");
     }
     const std::string_view key = line.substr(0, equals);
-    const auto* entry = std::find_if(kManifestKeys.begin(), kManifestKeys.end(),
-                                     [&](const auto& candidate) { return candidate.first == key; });
-    if (entry == kManifestKeys.end()) {
+    // A loop rather than std::find_if: std::array iterators are pointers in libstdc++ and libc++
+    // but not in MSVC's library, so the iterator type is not portable (W-1, ADR-0033).
+    const ManifestSetter* setter = nullptr;
+    for (const auto& candidate : kManifestKeys) {
+      if (candidate.first == key) {
+        setter = &candidate.second;
+        break;
+      }
+    }
+    if (setter == nullptr) {
       return fail<LabManifest>(ErrorCode::invalid_record,
                                "unknown manifest key " + std::string{key});
     }
-    if (!entry->second(manifest, line.substr(equals + 1))) {
+    if (!(*setter)(manifest, line.substr(equals + 1))) {
       return fail<LabManifest>(ErrorCode::invalid_record,
                                "malformed manifest value for " + std::string{key});
     }

@@ -66,6 +66,7 @@ jobs:
         with:
           cache-key: msvc-x64-windows-static-md
 
+      # The build keeps going after an error (ninja -k 0), so one run shows every MSVC diagnostic.
       # The JUnit report shows every test that ran; any skipped, disabled or not-run test fails the
       # job, because the Windows build has no private-evidence tests to skip (DEC-1D-78).
       - name: ci-windows preset
@@ -74,7 +75,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cmake --preset ci-windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build --preset ci-windows --parallel 2
+          cmake --build --preset ci-windows --parallel 2 -- -k 0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --preset ci-windows --output-junit "$PWD\ctest-junit-windows.xml"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
