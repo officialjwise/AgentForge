@@ -306,3 +306,56 @@ test("email and Google hand-offs can be cancelled and can fail, without a sessio
     await expect(page.getByRole("button", { name: button })).toBeFocused();
   }
 });
+
+test("connecting GitHub or Google: both logos, only the realm's scopes named, a sample hand-off", async ({
+  page,
+  baseURL,
+}) => {
+  const watch = watchPage(page, baseURL!);
+  for (const [query, name, shared, notShared] of [
+    ["", "GitHub", "Your GitHub profile and email addresses", "your repositories"],
+    [
+      "?provider=google",
+      "Google",
+      "Your name, email address and profile picture",
+      "your Gmail, Drive or Calendar",
+    ],
+  ] as const) {
+    await page.goto(`/auth/connect-provider${query}`);
+    await expect(mainHeading(page)).toHaveText(`Connect ${name}`);
+    // AgentForge's mark and the provider's logo; decorative, the heading names the provider.
+    const marks = page.locator(".link-marks");
+    await expect(marks).toHaveAttribute("aria-hidden", "true");
+    const logos = marks.locator(".provider-mark img");
+    await expect(logos).toHaveCount(2);
+    for (const img of await logos.all())
+      if (await img.isVisible())
+        expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    const summary = page.locator(".link-summary");
+    await expect(summary).toContainText(`${name} account`);
+    await expect(summary).toContainText(shared);
+    await expect(
+      page.getByText(`AgentForge gets no access to ${notShared} this way.`),
+    ).toBeVisible();
+    await expect(page.locator("main input")).toHaveCount(0);
+
+    // Cancelled at the provider: nothing connected, and it can be tried again.
+    await page.getByRole("button", { name: `Continue to ${name}` }).click();
+    const sample = page.getByRole("group", { name });
+    await expect(sample.getByText(`Not a real ${name} page`)).toBeVisible();
+    await sample.getByRole("button", { name: "Cancel at the provider" }).click();
+    await expect(page.getByText("Nothing was connected.", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Try again" }).click();
+
+    // A provider error says so; a retry can then succeed.
+    await page.getByRole("button", { name: "Simulate a provider error" }).click();
+    await expect(page.getByText(new RegExp(`${name} didn.t finish`))).toBeVisible();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("button", { name: "Allow (sample)" }).click();
+    await expect(page.getByText(`${name} connected (sample)`)).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page).toHaveURL(/\/auth\/select-organization$/);
+  expect(watch.external).toEqual([]);
+  expect(watch.problems).toEqual([]);
+});
