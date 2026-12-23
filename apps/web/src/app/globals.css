@@ -1536,6 +1536,29 @@ html[data-theme="light"] .palette::backdrop {
 .dialog-content p {
   margin: 0;
 }
+.credential-list {
+  display: grid;
+  gap: var(--af-space-1);
+  margin: var(--af-space-2) 0 0;
+}
+.credential-list > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr;
+  gap: var(--af-space-2);
+}
+.credential-list dt {
+  color: var(--af-color-text-muted);
+}
+.credential-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 479.98px) {
+  .credential-list > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
 .dialog-list {
   display: flex;
   flex-direction: column;

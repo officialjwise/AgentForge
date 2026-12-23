@@ -11,6 +11,7 @@ import {
   ListChecks,
   LogIn,
   LogOut,
+  PauseCircle,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -305,6 +306,38 @@ export function OrgGate({ children }: { children: ReactNode }) {
             {pending
               ? "You have a pending invitation to this organization. Accept it to see its projects."
               : "Ask an owner of this organization to invite you. Nothing from it is shown here."}
+          </EmptyState>
+        </Standalone>
+      ) : ctx.org.status && ctx.org.status !== "active" ? (
+        // State S3: the API refuses everything here with `tenant.suspended`, so nothing is shown.
+        <Standalone panel="quiet">
+          <EmptyState
+            headingLevel={1}
+            icon={<PauseCircle size={22} />}
+            title={
+              ctx.org.status === "suspended"
+                ? `${ctx.org.name} is suspended`
+                : `${ctx.org.name} is scheduled for deletion`
+            }
+            actions={
+              <>
+                <Link href="/auth/select-organization" className="af-btn" data-variant="primary">
+                  Your organizations
+                </Link>
+                <button
+                  type="button"
+                  className="af-btn"
+                  data-variant="ghost"
+                  onClick={() => store.setOrganizationStatus(ctx.org!.id, "active")}
+                >
+                  Make it active again (preview only)
+                </button>
+              </>
+            }
+          >
+            {ctx.org.status === "suspended"
+              ? "Nothing in it can be opened or changed while it is suspended. Your other organizations are not affected."
+              : "Nothing in it can be opened or changed any more. Your other organizations are not affected."}
           </EmptyState>
         </Standalone>
       ) : (

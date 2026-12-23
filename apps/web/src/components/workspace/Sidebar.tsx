@@ -21,6 +21,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type Ref } from "react";
 import { Avatar } from "@agentforge/ui/react";
+import { orgStatusNote } from "@/lib/org-status";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext, type OrgContext } from "@/preview/context";
@@ -311,7 +312,7 @@ function AccountArea() {
       type: "link",
       href: orgHref(o.slug, ""),
       label: o.name,
-      detail: `${o.governance === "personal" ? "Personal · only you" : ROLE_LABELS[data.memberships.find((m) => m.orgId === o.id && m.userId === data.currentUserId)!.role]}${o.isNew ? " · new" : ""}`,
+      detail: `${o.governance === "personal" ? "Personal · only you" : ROLE_LABELS[data.memberships.find((m) => m.orgId === o.id && m.userId === data.currentUserId)!.role]}${o.isNew ? " · new" : ""}${orgStatusNote(o.status)}`,
       current: o.slug === ctx.slug,
     })),
     {

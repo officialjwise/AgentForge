@@ -22,6 +22,11 @@ export interface Organization {
    * `managed`: an organization with members and roles.
    */
   governance: "personal" | "managed";
+  /**
+   * The API's `status`. While it is not `active` the API refuses everything in the organization
+   * with `tenant.suspended` (state S3). Absent means active. The API gives no deletion date.
+   */
+  status?: "active" | "suspended" | "pending_deletion";
   /** When a personal workspace was turned into this managed organization. It cannot be undone. */
   convertedAt?: IsoTime;
   /** Who governed it alone before the conversion. */
@@ -339,6 +344,11 @@ export interface Investigation {
   status: "open" | "closed";
   /** Case-scoped: only case members see detail, whatever their organization role. */
   restricted: boolean;
+  /**
+   * The API's `scope_confirmed`: false until the evidence store has confirmed the case's latest
+   * scope. Evidence stays unavailable until then (state S9). Absent means confirmed.
+   */
+  scopeConfirmed?: boolean;
   caseMemberIds: string[];
   openedAt: IsoTime;
   openedBy: string;

@@ -271,6 +271,16 @@ describe("preview store", () => {
     expect(store.get().data.tasks.find((x) => x.id === pending.id)!.status).toBe("cancelled");
   });
 
+  it("refuses an invitation while the email address is unconfirmed, as the API does", () => {
+    store.setEmailVerified(false);
+    expect(store.acceptInvitation("inv-orbit")).toBeNull();
+    expect(
+      store.get().data.memberships.some((m) => m.orgId === "org-orbit" && m.userId === "u-ada"),
+    ).toBe(false);
+    store.setEmailVerified(true);
+    expect(store.acceptInvitation("inv-orbit")).toBe("orbit");
+  });
+
   it("adds a membership when an invitation is accepted, once only", () => {
     expect(store.acceptInvitation("inv-orbit")).toBe("orbit");
     const memberships = () =>

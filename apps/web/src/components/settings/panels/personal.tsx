@@ -13,6 +13,7 @@ import {
   Switch,
   TextField,
 } from "@agentforge/ui/react";
+import { ORG_STATUS_LABELS } from "@/lib/org-status";
 import { settingRegistry } from "@/data/preview";
 import {
   PAGE_SIZES,
@@ -269,6 +270,9 @@ function OrganizationsGroup() {
                   <span className="sd-row-label">
                     {org.name}{" "}
                     {org.governance === "personal" ? <Badge tone="info">Personal</Badge> : null}{" "}
+                    {org.status && org.status !== "active" ? (
+                      <Badge tone="danger">{ORG_STATUS_LABELS[org.status]}</Badge>
+                    ) : null}
                     {current ? <Badge tone="accent">Current</Badge> : null}
                   </span>
                   <p className="sd-row-hint">

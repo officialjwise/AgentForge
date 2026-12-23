@@ -506,6 +506,11 @@ test.describe("forms and states", () => {
     await expect(page.locator("[aria-busy='true']").first()).toBeVisible();
     await page.goto(`/${ORG}/projects?state=error`);
     await expect(page.getByRole("link", { name: "Try again" }).first()).toBeVisible();
+    // Evidence that can't be reached is never shown as no evidence (S9).
+    await page.goto(`/${ORG}/evidence?state=error`);
+    await expect(page.getByText(/The evidence store isn.t available/)).toBeVisible();
+    await expect(page.getByText(/doesn.t mean there is none/)).toBeVisible();
+    await expect(page.getByText("No evidence records")).toHaveCount(0);
     await page.goto(`/${ORG}/projects?state=stress`);
     const first = page.locator(".list-title").first();
     await expect(first).toBeVisible();

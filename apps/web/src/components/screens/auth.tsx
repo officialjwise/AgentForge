@@ -26,6 +26,8 @@ import {
 import { Alert, Badge, Button, TextField } from "@agentforge/ui/react";
 import { offersSignUp, signInOptions, signUpOptions } from "@/lib/auth-providers";
 import { takeInvitationToken } from "@/lib/invitation-link";
+import { orgStatusNote } from "@/lib/org-status";
+import { describeProblem } from "@/lib/problems";
 import { slugify } from "@/lib/project-form";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import {
@@ -844,30 +846,64 @@ function InvitationScreen({ token, returnPath }: { token: string; returnPath: st
           No need to accept again.
         </Alert>
       ) : (
-        <div className="auth-actions">
-          <Button
-            variant="primary"
-            onClick={() => {
-              const slug = store.acceptInvitation(inv.id);
-              store.holdInvitationToken(null);
-              if (slug) {
-                store.setLastOrg(slug);
-                router.push(`/${slug}`);
+        <>
+          {!data.profile.emailVerified ? (
+            // State S4: the API refuses to accept with `auth.forbidden`, reason `email_unverified`;
+            // `Me.email_verified` says so before the person tries.
+            <Alert
+              tone="warning"
+              title="Confirm your email address first"
+              actions={
+                <Link
+                  className="af-btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  href="/auth/verify-email"
+                >
+                  How to confirm it
+                </Link>
               }
-            }}
-          >
-            Accept and join (simulated)
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              store.declineInvitation(inv.id);
-              store.holdInvitationToken(null);
-            }}
-          >
-            Decline
-          </Button>
-        </div>
+            >
+              {
+                describeProblem({
+                  type: "about:blank",
+                  title: "",
+                  status: 403,
+                  code: "auth.forbidden",
+                  retryable: false,
+                  correlation_id: "",
+                  reason: "email_unverified",
+                }).message
+              }{" "}
+              The invitation stays valid until it expires.
+            </Alert>
+          ) : null}
+          <div className="auth-actions">
+            <Button
+              variant="primary"
+              disabled={!data.profile.emailVerified}
+              onClick={() => {
+                const slug = store.acceptInvitation(inv.id);
+                store.holdInvitationToken(null);
+                if (slug) {
+                  store.setLastOrg(slug);
+                  router.push(`/${slug}`);
+                }
+              }}
+            >
+              Accept and join (simulated)
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                store.declineInvitation(inv.id);
+                store.holdInvitationToken(null);
+              }}
+            >
+              Decline
+            </Button>
+          </div>
+        </>
       )}
     </>
   );
@@ -947,6 +983,7 @@ function SelectOrganization() {
                   <span className="org-row-meta">
                     {org.governance === "personal" ? "Personal · only you" : ROLE_LABELS[m.role]} ·{" "}
                     {data.plans.find((p) => p.id === org.planId)?.name ?? "Unknown"} plan
+                    {orgStatusNote(org.status)}
                   </span>
                 </span>
                 <ChevronRight size={16} aria-hidden="true" className="org-row-chevron" />

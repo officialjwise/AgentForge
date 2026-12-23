@@ -52,6 +52,8 @@ export interface PreviewSession {
    * Simulated: the product learns it from the identity provider's token, never from the browser.
    */
   secondFactorAt: number | null;
+  /** Preview simulation for state S10: the plan has no room for another project or case. */
+  planFull: boolean;
 }
 
 export interface Notice {
@@ -107,6 +109,7 @@ const INITIAL_SESSION: PreviewSession = {
   lastOrgSlug: OWN_ORG_SLUG,
   endReason: null,
   secondFactorAt: null,
+  planFull: false,
 };
 
 /** How recent a second factor must be for the actions whose rule says `mfa_fresh_15m`. */
@@ -997,6 +1000,8 @@ export class PreviewStore {
   acceptInvitation(id: string): string | null {
     const inv = this.state.data.invitations.find((x) => x.id === id);
     if (!inv || inv.status !== "pending") return null;
+    // As the API: an unconfirmed address can't accept (`auth.forbidden`, `email_unverified`).
+    if (!this.state.data.profile.emailVerified) return null;
     const org = this.state.data.organizations.find((o) => o.id === inv.orgId);
     this.mutate(
       (d) => {
@@ -1257,6 +1262,95 @@ export class PreviewStore {
     return { ok: true };
   }
 
+  /** Preview control for state S3: what the API would report as the organization's status. */
+  setOrganizationStatus(orgId: string, status: "active" | "suspended" | "pending_deletion"): void {
+    this.mutate(
+      (d) => {
+        const o = d.organizations.find((x) => x.id === orgId);
+        if (o) o.status = status;
+      },
+      {
+        text:
+          status === "active"
+            ? "The organization is active again in this preview."
+            : "Organization status changed in this preview (simulated). Only the API sets it.",
+        tone: "info",
+      },
+    );
+  }
+
+  /** Preview simulation for state S10. */
+  setPlanFull(full: boolean): void {
+    this.emit({ ...this.state, session: { ...this.state.session, planFull: full } });
+  }
+
+  /**
+   * `restoreProject` (action `project.archive`): an archived project counts again from then on, so
+   * the plan needs room for it. Refusals as the API gives them.
+   */
+  restoreProject(
+    projectId: string,
+    role: PreviewRole,
+  ): { ok: true } | { ok: false; code: "auth.forbidden" | "entitlement.limit_reached" } {
+    const p = this.state.data.projects.find((x) => x.id === projectId);
+    if (!p || p.status !== "archived") return { ok: true };
+    if (role !== "owner" && role !== "admin") return { ok: false, code: "auth.forbidden" };
+    if (this.state.session.planFull) return { ok: false, code: "entitlement.limit_reached" };
+    this.mutate(
+      (d) => {
+        const x = d.projects.find((y) => y.id === projectId)!;
+        x.status = "active";
+        x.updatedAt = d.now;
+      },
+      { text: `${p.name} restored in this preview (simulated).`, tone: "success" },
+    );
+    return { ok: true };
+  }
+
+  /**
+   * `reopenCase` (action `case.scope.update`, a recent second factor): evidence becomes readable
+   * again under the case's scope, and the case counts again, so the plan needs room for it.
+   */
+  reopenCase(
+    caseId: string,
+    role: PreviewRole,
+  ): { ok: true } | { ok: false; code: "auth.forbidden" | "entitlement.limit_reached" } {
+    const c = this.state.data.investigations.find((x) => x.id === caseId);
+    if (!c || c.status !== "closed") return { ok: true };
+    if (role !== "security") return { ok: false, code: "auth.forbidden" };
+    if (this.state.session.planFull) return { ok: false, code: "entitlement.limit_reached" };
+    this.mutate(
+      (d) => {
+        d.investigations.find((y) => y.id === caseId)!.status = "open";
+      },
+      { text: `${caseId.toUpperCase()} reopened in this preview (simulated).`, tone: "success" },
+    );
+    return { ok: true };
+  }
+
+  /** Preview simulation for state S9: a scope change the evidence store has not confirmed yet. */
+  setCaseScopeConfirmed(caseId: string, confirmed: boolean): void {
+    this.mutate((d) => {
+      const c = d.investigations.find((y) => y.id === caseId);
+      if (c) c.scopeConfirmed = confirmed;
+    });
+  }
+
+  /** Preview control for states S4 and P1: whether the account's address is confirmed. */
+  setEmailVerified(verified: boolean): void {
+    this.mutate(
+      (d) => {
+        d.profile.emailVerified = verified;
+      },
+      {
+        text: verified
+          ? "Email address marked as confirmed in this preview (simulated)."
+          : "Email address marked as unconfirmed in this preview (simulated).",
+        tone: "info",
+      },
+    );
+  }
+
   /** Leaving an organization you are not the only owner of. */
   leaveOrganization(orgId: string): void {
     this.mutate(
@@ -1450,6 +1544,27 @@ export class PreviewStore {
       { text: `Key “${name}” recorded (simulated). No secret was generated.`, tone: "success" },
     );
     return key;
+  }
+  /**
+   * `rotateServiceIdentity`, simulated: a new identifier, and the former credential stops at once.
+   * The preview generates no secret; the screen shows a labelled sample value instead.
+   */
+  rotateApiKey(id: string): ApiKey | null {
+    const k = this.state.data.apiKeys.find((x) => x.id === id);
+    if (!k || k.status !== "active") return null;
+    const prefix = `afk_sample_${(this.state.counter + 8192).toString(16)}`;
+    this.mutate(
+      (d) => {
+        const x = d.apiKeys.find((y) => y.id === id)!;
+        x.prefix = prefix;
+        x.lastUsedAt = null;
+      },
+      {
+        text: `Key “${k.name}” rotated (simulated). No secret was generated.`,
+        tone: "success",
+      },
+    );
+    return { ...k, prefix, lastUsedAt: null };
   }
   revokeApiKey(id: string): void {
     this.mutate(

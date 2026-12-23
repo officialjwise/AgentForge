@@ -16,7 +16,9 @@ import {
   TextAreaField,
   type BadgeTone,
 } from "@agentforge/ui/react";
+import { ProblemNotice } from "@/components/ProblemNotice";
 import { StepUpDialog } from "@/components/workspace/StepUpDialog";
+import { describeProblem, type ProblemCode } from "@/lib/problems";
 import { formatDate } from "@/lib/format";
 import { useOrgContext, type OrgContext } from "@/preview/context";
 import { entryById } from "@/preview/routes";
@@ -791,6 +793,7 @@ export function InvestigationDetail({ params }: ScreenProps) {
   const findings = ctx.scoped.findings.filter((f) => inv.findingIds.includes(f.id));
   const evidence = ctx.scoped.evidence.filter((e) => inv.evidenceIds.includes(e.id));
   const missing = evidence.filter((e) => !e.available);
+  const evidenceLocked = inv.status === "closed" || inv.scopeConfirmed === false;
 
   function onAdd(e: FormEvent) {
     e.preventDefault();
@@ -831,7 +834,16 @@ export function InvestigationDetail({ params }: ScreenProps) {
         </span>
         <span>members {inv.caseMemberIds.map((id) => ctx.userName(id)).join(", ")}</span>
       </div>
-      {missing.length ? (
+      {inv.status === "closed" ? <ClosedCase caseId={inv.id} /> : null}
+      {inv.status !== "closed" && inv.scopeConfirmed === false ? (
+        // State S9: until the evidence store confirms the new scope, nothing of the evidence is
+        // shown, neither the old scope's records nor "none".
+        <Alert tone="info" title="The new scope isn’t confirmed yet">
+          The evidence store hasn’t confirmed this case’s latest scope, so its evidence stays
+          unavailable until it does. Open export requests have lapsed.
+        </Alert>
+      ) : null}
+      {missing.length && !evidenceLocked ? (
         <Alert
           tone="warning"
           title={`${missing.length} evidence ${missing.length === 1 ? "record is" : "records are"} missing`}
@@ -958,7 +970,15 @@ export function InvestigationDetail({ params }: ScreenProps) {
                 </Link>
               }
             />
-            {evidence.length ? (
+            {evidenceLocked ? (
+              <PanelBody>
+                <p className="muted" style={{ margin: 0 }}>
+                  {inv.status === "closed"
+                    ? "No evidence can be read, verified or exported while the case is closed."
+                    : "Unavailable until the evidence store confirms the scope. This doesn’t mean there is none."}
+                </p>
+              </PanelBody>
+            ) : evidence.length ? (
               <ul className="row-list">
                 {evidence.map((e) => (
                   <EvidenceRow key={e.id} ev={e} />
@@ -973,6 +993,84 @@ export function InvestigationDetail({ params }: ScreenProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A closed case: its members and the record of custody stay readable; its evidence doesn't. A
+ * security analyst can reopen it with a recent second factor (`reopenCase`), and the plan needs room
+ * for it, since it counts again (state S10).
+ */
+function ClosedCase({ caseId }: { caseId: string }) {
+  const ctx = useOrgContext();
+  const store = useStore();
+  const [open, setOpen] = useState(false);
+  const [refused, setRefused] = useState<ProblemCode | null>(null);
+  const reopener = ctx.role === "security";
+  const view = refused
+    ? describeProblem({
+        type: "about:blank",
+        title: "",
+        status: 403,
+        code: refused,
+        retryable: false,
+        correlation_id: "corr_sample_0003",
+      })
+    : null;
+  return (
+    <>
+      <Alert
+        tone="info"
+        title="This case is closed"
+        actions={
+          reopener ? (
+            <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+              Reopen case…
+            </Button>
+          ) : undefined
+        }
+      >
+        Its members and the record of custody stay readable. Its evidence can’t be read, verified or
+        exported until it is reopened{reopener ? "" : " by a security analyst"}.
+      </Alert>
+      {view ? (
+        <ProblemNotice
+          view={
+            refused === "entitlement.limit_reached"
+              ? { ...view, title: "Your plan has no room for another case" }
+              : view
+          }
+          actions={
+            refused === "entitlement.limit_reached" ? (
+              <Link
+                href={`${ctx.href("")}?settings=usage`}
+                className="af-btn"
+                data-variant="secondary"
+                data-size="sm"
+              >
+                See plan limits
+              </Link>
+            ) : undefined
+          }
+        />
+      ) : null}
+      <StepUpDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Reopen ${caseId.toUpperCase()}?`}
+        confirmLabel="Reopen case"
+        action="Reopening a case"
+        onConfirm={() => {
+          const r = store.reopenCase(caseId, ctx.role);
+          setRefused(r.ok ? null : r.code);
+        }}
+      >
+        <p>
+          Its evidence becomes readable again under the scope the case had, and the case counts
+          toward the plan again.
+        </p>
+      </StepUpDialog>
+    </>
   );
 }
 

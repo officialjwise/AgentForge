@@ -32,6 +32,8 @@ import {
   type ProjectDraft,
   type ProjectErrors,
 } from "@/lib/project-form";
+import { ProblemNotice } from "@/components/ProblemNotice";
+import { describeProblem, type ProblemCode } from "@/lib/problems";
 import { useOrgContext } from "@/preview/context";
 import { entryById } from "@/preview/routes";
 import { useStore } from "@/preview/store";
@@ -588,6 +590,75 @@ const PROJECT_TABS = [
   { id: "deployments", label: "Deployments" },
 ] as const;
 
+/**
+ * State S5: an archived project can be read and restored, not changed (the API answers a change
+ * with 409, reason `archived`, and no retry). Restoring needs room in the plan (state S10).
+ */
+function ArchivedProject({ projectId }: { projectId: string }) {
+  const ctx = useOrgContext();
+  const store = useStore();
+  const [refused, setRefused] = useState<ProblemCode | null>(null);
+  const restorer = ctx.role === "owner" || ctx.role === "admin";
+  const view = refused
+    ? describeProblem({
+        type: "about:blank",
+        title: "",
+        status: 403,
+        code: refused,
+        retryable: false,
+        correlation_id: "corr_sample_0002",
+      })
+    : null;
+  return (
+    <>
+      <Alert
+        tone="info"
+        title="This project is archived"
+        actions={
+          restorer ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                const r = store.restoreProject(projectId, ctx.role);
+                setRefused(r.ok ? null : r.code);
+              }}
+            >
+              Restore project
+            </Button>
+          ) : undefined
+        }
+      >
+        It can be read, not changed: no new tasks, repositories or settings.{" "}
+        {restorer
+          ? "Restoring it makes it count toward the plan again."
+          : "An owner or admin can restore it."}
+      </Alert>
+      {view ? (
+        <ProblemNotice
+          view={
+            refused === "entitlement.limit_reached"
+              ? { ...view, title: "Your plan has no room for another project" }
+              : view
+          }
+          actions={
+            refused === "entitlement.limit_reached" ? (
+              <Link
+                href={`${ctx.href("")}?settings=usage`}
+                className="af-btn"
+                data-variant="secondary"
+                data-size="sm"
+              >
+                See plan limits
+              </Link>
+            ) : undefined
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
 export function ProjectDetail({ params }: ScreenProps) {
   const ctx = useOrgContext();
   const search = useSearchParams();
@@ -623,7 +694,7 @@ export function ProjectDetail({ params }: ScreenProps) {
             >
               Switch project
             </MenuButton>
-            {ctx.can("tasks.create") ? (
+            {ctx.can("tasks.create") && project.status !== "archived" ? (
               <Link
                 href={ctx.href(`tasks/new?project=${project.slug}`)}
                 className="af-btn"
@@ -641,6 +712,7 @@ export function ProjectDetail({ params }: ScreenProps) {
         <span>{project.visibility === "private" ? "Private" : "Visible to the organization"}</span>
         <span>owner {ctx.userName(project.ownerId)}</span>
       </div>
+      {project.status === "archived" ? <ArchivedProject projectId={project.id} /> : null}
       <QueryTabs
         label="Project sections"
         current={tab}

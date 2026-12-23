@@ -397,3 +397,53 @@ describe("voice", () => {
     expect(formatSeconds(75)).toBe("1:15");
   });
 });
+
+describe("archived projects and closed cases (S5, S10)", () => {
+  it("restores an archived project for an owner or admin, unless the plan has no room", () => {
+    const store = new PreviewStore({ sample: true });
+    expect(store.restoreProject("p-legacy", "member")).toEqual({
+      ok: false,
+      code: "auth.forbidden",
+    });
+    store.setPlanFull(true);
+    expect(store.restoreProject("p-legacy", "owner")).toEqual({
+      ok: false,
+      code: "entitlement.limit_reached",
+    });
+    expect(store.get().data.projects.find((p) => p.id === "p-legacy")!.status).toBe("archived");
+    store.setPlanFull(false);
+    expect(store.restoreProject("p-legacy", "admin")).toEqual({ ok: true });
+    expect(store.get().data.projects.find((p) => p.id === "p-legacy")!.status).toBe("active");
+  });
+
+  it("reopens a closed case for a security analyst, unless the plan has no room", () => {
+    const store = new PreviewStore({ sample: true });
+    expect(store.reopenCase("inv-3", "owner")).toEqual({ ok: false, code: "auth.forbidden" });
+    store.setPlanFull(true);
+    expect(store.reopenCase("inv-3", "security")).toEqual({
+      ok: false,
+      code: "entitlement.limit_reached",
+    });
+    store.setPlanFull(false);
+    expect(store.reopenCase("inv-3", "security")).toEqual({ ok: true });
+    expect(store.get().data.investigations.find((i) => i.id === "inv-3")!.status).toBe("open");
+  });
+});
+
+describe("rotating a key (S8)", () => {
+  it("gives a new identifier and generates no secret", () => {
+    const store = new PreviewStore({ sample: true });
+    const key = store.get().data.apiKeys.find((k) => k.status === "active")!;
+    const rotated = store.rotateApiKey(key.id)!;
+    expect(rotated.prefix).not.toBe(key.prefix);
+    expect(store.get().data.apiKeys.find((k) => k.id === key.id)!.prefix).toBe(rotated.prefix);
+    expect(store.get().notice?.text).toMatch(/No secret was generated/);
+  });
+
+  it("refuses a key that isn't active", () => {
+    const store = new PreviewStore({ sample: true });
+    const key = store.get().data.apiKeys.find((k) => k.status === "active")!;
+    store.revokeApiKey(key.id);
+    expect(store.rotateApiKey(key.id)).toBeNull();
+  });
+});
