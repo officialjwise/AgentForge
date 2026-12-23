@@ -29,38 +29,34 @@ test("providers come from configuration, GitHub and Google first, two columns on
   expect(form!.x).toBeGreaterThan(1440 / 3);
 });
 
-test("GitHub and Google only, each with its official mark, which loads and follows the theme", async ({
+test("GitHub and Google only: GitHub's own mark follows the theme, Google's is a neutral placeholder", async ({
   page,
 }) => {
   await page.goto("/auth/sign-in");
   const group = page.getByRole("group", { name: "Continue with a provider" });
   await expect(group.getByRole("button")).toHaveCount(2);
   await expect(page.getByRole("button", { name: /Apple|Microsoft/ })).toHaveCount(0);
-  for (const id of ["github", "google"]) {
-    const button = group.locator(`button[data-provider="${id}"]`);
-    const shown = button.locator("img:visible");
-    await expect(shown).toHaveCount(1);
-    // Decorative: the button's text names the provider.
-    await expect(shown).toHaveAttribute("alt", "");
-    const loaded = await shown.evaluate(
-      (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
-    );
-    expect(loaded, `${id} mark loaded`).toBe(true);
-  }
-  // Dark theme: the white Invertocat; light theme: the black one. Google's G is the same in both.
-  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute(
-    "src",
-    /github-invertocat-white\.svg$/,
-  );
+  const github = group.locator('button[data-provider="github"]');
+  const shown = github.locator("img:visible");
+  await expect(shown).toHaveCount(1);
+  // Decorative: the button's text names the provider.
+  await expect(shown).toHaveAttribute("alt", "");
+  expect(
+    await shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0),
+    "GitHub mark loaded",
+  ).toBe(true);
+  // Dark theme: the white Invertocat; light theme: the black one (GitHub's own files).
+  await expect(shown).toHaveAttribute("src", /github-invertocat-white\.svg$/);
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
-  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute(
+  await expect(github.locator("img:visible")).toHaveAttribute(
     "src",
     /github-invertocat-black\.svg$/,
   );
-  await expect(group.locator('button[data-provider="google"] img:visible')).toHaveAttribute(
-    "src",
-    /google-g\.svg$/,
-  );
+  // Google's rules allow its G only in a button built to Google's specification: no image here.
+  const google = group.locator('button[data-provider="google"]');
+  await expect(google).toHaveAccessibleName(/Continue with Google/);
+  await expect(google.locator("img")).toHaveCount(0);
+  await expect(google.locator(".provider-placeholder")).toBeVisible();
 });
 
 test("phone: compact header, form first, brand panel hidden", async ({ page }) => {
@@ -308,7 +304,7 @@ test("email and Google hand-offs can be cancelled and can fail, without a sessio
   }
 });
 
-test("connecting GitHub or Google: both logos, only the realm's scopes named, a sample hand-off", async ({
+test("connecting GitHub or Google: the provider's mark alone, only the realm's scopes named, a sample hand-off", async ({
   page,
   baseURL,
 }) => {
@@ -324,14 +320,23 @@ test("connecting GitHub or Google: both logos, only the realm's scopes named, a 
   ] as const) {
     await page.goto(`/auth/connect-provider${query}`);
     await expect(mainHeading(page)).toHaveText(`Connect ${name}`);
-    // AgentForge's mark and the provider's logo; decorative, the heading names the provider.
+    // The provider's mark alone, never paired with AgentForge's; decorative, the heading names it.
     const marks = page.locator(".link-marks");
     await expect(marks).toHaveAttribute("aria-hidden", "true");
+    await expect(marks.locator(".link-mark")).toHaveCount(1);
+    // AgentForge's mark is an inline SVG; the provider's mark is an image or a placeholder.
+    await expect(marks.locator("svg")).toHaveCount(0);
     const logos = marks.locator(".provider-mark img");
-    await expect(logos).toHaveCount(2);
-    for (const img of await logos.all())
-      if (await img.isVisible())
-        expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    if (name === "GitHub") {
+      // GitHub's own white and black files, one shown per theme.
+      await expect(logos).toHaveCount(2);
+      const shown = marks.locator(".provider-mark img:visible");
+      await expect(shown).toHaveCount(1);
+      expect(await shown.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    } else {
+      await expect(logos).toHaveCount(0);
+      await expect(marks.locator(".provider-placeholder")).toBeVisible();
+    }
     const summary = page.locator(".link-summary");
     await expect(summary).toContainText(`${name} account`);
     await expect(summary).toContainText(shared);

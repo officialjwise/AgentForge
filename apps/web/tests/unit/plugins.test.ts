@@ -66,6 +66,14 @@ describe("the preview catalogue", () => {
     }
   });
 
+  it("shows a provider's own logo only for GitHub and Figma; every other connector is neutral", () => {
+    expect(Object.keys(BRAND_LOGOS).sort()).toEqual(["figma", "github"]);
+    // GitHub's own white file for the dark theme; Figma publishes one full-colour icon.
+    expect(BRAND_LOGOS.github!.dark).not.toBeNull();
+    expect(BRAND_LOGOS.figma!.dark).toBeNull();
+    for (const l of catalogue.filter((x) => x.kind === "connector")) expect(l.hue, l.id).toBe(0);
+  });
+
   it("marks a verified listing only with a named source", () => {
     for (const l of catalogue.filter((x) => x.verification))
       expect(l.verification!.source.length, l.id).toBeGreaterThan(0);

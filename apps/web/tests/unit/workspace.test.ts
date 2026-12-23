@@ -246,13 +246,16 @@ describe("the sample data switch", () => {
 });
 
 describe("identity providers", () => {
-  it("offers GitHub and Google only, none configured, each with an official mark", () => {
+  it("offers GitHub and Google only, none configured; only GitHub shows its own mark", () => {
     expect(IDENTITY_PROVIDERS.map((p) => p.id)).toEqual(["github", "google"]);
-    for (const p of IDENTITY_PROVIDERS) {
-      expect(p.configured).toBe(false);
-      expect(p.mark.dark).toMatch(/^\/brand\/.+\.svg$/);
-      expect(p.mark.light).toMatch(/^\/brand\/.+\.svg$/);
-    }
+    for (const p of IDENTITY_PROVIDERS) expect(p.configured).toBe(false);
+    const [github, google] = IDENTITY_PROVIDERS;
+    expect(github!.mark).toEqual({
+      dark: "/brand/github-invertocat-white.svg",
+      light: "/brand/github-invertocat-black.svg",
+    });
+    // Google's G only in a button built to Google's specification: a placeholder here.
+    expect(google!.mark).toBeNull();
   });
 });
 
