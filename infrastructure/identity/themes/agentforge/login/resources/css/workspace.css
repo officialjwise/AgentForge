@@ -1,0 +1,76 @@
+/*
+ * AgentForge workspace surface, revision 0.1 (provisional, pending owner visual review).
+ *
+ * The semi-dark application surface for authenticated products (Forge Web, the staff console).
+ * It is opt-in: an app sets data-surface="workspace" on the root element. The public website does
+ * not, so its near-black marketing theme in tokens.css is unchanged. In the dark theme this file
+ * replaces the surface, line, text and accent roles with a lighter graphite canvas and charcoal
+ * panels (docs/design/phase-3-dashboards.md section 1). The light theme keeps the warm neutral
+ * values from tokens.css. Status, ember and source colors stay as defined there, and each was
+ * checked at 4.5:1 or more on every workspace surface (test/workspace.test.ts).
+ *
+ * Density is part of the surface: data-density="comfortable" (default) or "compact".
+ */
+
+html[data-surface="workspace"][data-theme="dark"] {
+  --af-color-bg: #16181d;
+  --af-color-bg-raised: #121418; /* sidebar and top bar: one step below the canvas */
+  --af-color-surface-1: #1c1f26;
+  --af-color-surface-2: #23272f;
+  --af-color-surface-3: #2b303a;
+  --af-color-surface-inverse: #e9eaee;
+
+  --af-color-border: rgb(255 255 255 / 0.09);
+  --af-color-border-strong: rgb(255 255 255 / 0.16);
+  --af-color-border-focus: #b0a4ff;
+
+  --af-color-text: #e9eaee;
+  --af-color-text-muted: #b4b7c2;
+  --af-color-text-subtle: #9a9eab;
+  --af-color-text-inverse: #0f1014;
+
+  --af-color-accent: #a597ff;
+  --af-color-accent-strong: #b9aeff;
+  --af-color-accent-soft: rgb(165 151 255 / 0.15);
+  --af-color-accent-line: rgb(165 151 255 / 0.42);
+  --af-color-on-accent: #0b0b0d;
+  /* The primary-action fill. Text on it is on-accent at 6:1 or more. */
+  --af-color-accent-fill: #9a8dff;
+
+  --af-color-success: #6fd9a5;
+  --af-color-warning: #f2c46d;
+  --af-color-danger: #f58a8a;
+  --af-color-info: #86b6ff;
+  --af-color-ember: #f0a96a;
+
+  --af-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.28);
+  --af-shadow-md: 0 8px 22px -10px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.22);
+  --af-shadow-lg: 0 24px 60px -24px rgb(0 0 0 / 0.6), 0 8px 20px -8px rgb(0 0 0 / 0.35);
+}
+
+html[data-surface="workspace"][data-theme="light"] {
+  --af-color-accent-fill: #5a46db;
+}
+
+html[data-surface="workspace"] {
+  /* Shell geometry, shared by both products. */
+  --af-sidebar-width: 15.5rem;
+  --af-sidebar-rail: 4.25rem;
+  --af-topbar-height: 3.5rem;
+  --af-content-max: 78rem;
+
+  /* Comfortable density (default). */
+  --af-control-height: 2.5rem;
+  --af-control-height-sm: 2rem;
+  --af-row-height: 3.25rem;
+  --af-panel-padding: 1.25rem;
+  --af-stack-gap: 1.5rem;
+}
+
+html[data-surface="workspace"][data-density="compact"] {
+  --af-control-height: 2.125rem;
+  --af-control-height-sm: 1.75rem;
+  --af-row-height: 2.5rem;
+  --af-panel-padding: 0.875rem;
+  --af-stack-gap: 1rem;
+}

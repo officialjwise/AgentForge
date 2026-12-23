@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["user_id", "session_id", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "session_id": {
+      "type": "string",
+      "pattern": "^ses_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "signed_out",
+        "user_revoked",
+        "provider_logout",
+        "refresh_refused",
+        "account_disabled",
+        "administrator"
+      ]
+    }
+  }
+}

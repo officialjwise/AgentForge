@@ -1,30 +1,15 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { setup, waitFor, worker, quiet } from "./setup";
 import { Relay } from "../../src/outbox/relay";
-function service(name: "postgres" | "nats", up: boolean) {
-  execFileSync(
-    "docker",
-    [
-      "compose",
-      "--env-file",
-      ".env",
-      "-f",
-      "infrastructure/docker/compose.dev.yaml",
-      ...(up ? ["up", "-d", "--pull", "never", "--wait", "--wait-timeout", "60"] : ["stop"]),
-      name,
-    ],
-    { cwd: "../.." },
-  );
-}
+import { start, stop } from "./stack";
 async function main() {
   const f = await setup();
   const ready = async () => (await f.app.inject({ url: "/readyz" })).statusCode === 200;
   try {
     for (const name of ["nats", "postgres"] as const) {
       try {
-        service(name, false);
+        stop(name);
         assert.equal(await ready(), false);
         assert.equal((await f.app.inject({ url: "/healthz" })).statusCode, 200);
         if (name === "nats") {
@@ -37,7 +22,7 @@ async function main() {
           assert.equal(r.json().code, "dependency.unavailable");
         }
       } finally {
-        service(name, true);
+        start(name);
       }
       await waitFor(ready);
       if (name === "nats") {

@@ -1,6 +1,6 @@
 # AgentForge documentation index
 
-**Last updated:** 2026-12-06 (Phase 0A, initialization session)
+**Last updated:** 2026-12-22 (customer API, identity, setup and restore guides)
 
 This is the index of the private engineering documentation. It is not customer-facing. Reviewed customer-facing content lives only in [public/](public/README.md), and public documentation is an approved projection of that folder ([ADR-0012](adr/ADR-0012-public-documentation-boundary.md)).
 
@@ -48,8 +48,11 @@ The engineering constitution, [CLAUDE.md](../CLAUDE.md), is the authoritative so
 | [architecture/overview.md](architecture/overview.md) | C4-style context and container views, planes, lifecycle flow, execution contract and evidence flow | Initial |
 | [architecture/trust-domains.md](architecture/trust-domains.md) | Production, execution, development and evidence trust domains; identities; boundary crossings; residual risks | Initial |
 | [architecture/module-map.md](architecture/module-map.md) | Every module and logical sub-module with language, planned path, phase, status and owning prompt | Living |
+| [architecture/identity-federation.md](architecture/identity-federation.md) | Signing in through Google, GitHub and, later, a company's own provider | Living |
 
 ## Architecture decision records
+
+The [index](adr/README.md) lists every record with its status. The table below stops at the first twelve.
 
 | Document | Description | Status |
 |---|---|---|
@@ -72,12 +75,27 @@ The engineering constitution, [CLAUDE.md](../CLAUDE.md), is the authoritative so
 | Document | Description | Status |
 |---|---|---|
 | [api/conventions.md](api/conventions.md) | REST, error, event schema and versioning conventions | Initial |
+| [api/customer-api.md](api/customer-api.md) | Guide to the customer API for whoever builds a client | Living |
+| [services/api-gateway/README.md](../services/api-gateway/README.md) | How the backend is built, and how to add an operation | Living |
 | [security/threat-model.md](security/threat-model.md) | Threat model: assets, actors, trust boundaries, threats and mitigations | Initial (extended each phase) |
+
+## Setup
+
+| Document | Description | Status |
+|---|---|---|
+| [setup/local-development.md](setup/local-development.md) | Run and test the backend on your own machine, with example accounts, Keycloak and a local inbox | Living |
+| [setup/environment-variables.md](setup/environment-variables.md) | Every setting, where its value comes from and which process needs it. Partly generated from the code | Living |
+| [setup/external-integrations.md](setup/external-integrations.md) | What AgentForge uses outside your machine, how far each part is and what switches it on | Living |
+| [setup/oauth-google.md](setup/oauth-google.md) | Google sign-in: create the credentials, switch it on, try it | Living |
+| [setup/oauth-github.md](setup/oauth-github.md) | GitHub sign-in: create the credentials, switch it on, try it | Living |
+| [setup/email-configuration.md](setup/email-configuration.md) | Who sends which message, the local inbox, and what a real mail provider needs | Living |
+| [setup/owner-credentials-checklist.md](setup/owner-credentials-checklist.md) | Everything around credentials and accounts that only the owner can do | Living |
 
 ## Operations
 
 | Document | Description | Status |
 |---|---|---|
+| [operations/control-plane-restore.md](operations/control-plane-restore.md) | Saving and restoring the database of the customer API, what a restore brings back, and what is tested | Living |
 | [operations/linux-validation.md](operations/linux-validation.md) | Local Linux lab baseline, binding SSH workflow, planned verification script, BTF rules, privilege minimization, evidence reporting, reference smoke tests, cleanup and production-host protection | Living |
 | [operations/environment-matrix.md](operations/environment-matrix.md) | Environments against capabilities (build, compile, eBPF attach, privileged tests, deployments, secrets) with evidence labels | Living |
 
@@ -120,6 +138,7 @@ The engineering constitution, [CLAUDE.md](../CLAUDE.md), is the authoritative so
 | Document | Description | Status |
 |---|---|---|
 | [evidence/phase-0a/README.md](evidence/phase-0a/README.md) | Phase 0A validation evidence: commands, results and screenshots | In progress |
+| [evidence/phase-3b/README.md](evidence/phase-3b/README.md) | Phase 3B: identity, organizations, authorization, cases, evidence access and email | In progress |
 | [public/README.md](public/README.md) | Reviewed customer-facing content only; empty projection for now | Placeholder |
 
 ## Implementation prompts

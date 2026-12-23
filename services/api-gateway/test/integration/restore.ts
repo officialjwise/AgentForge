@@ -1,0 +1,174 @@
+// A backup counts once it has been restored. The database of the disposable stack is saved, its
+// server is deleted together with the volume, and a new server gets the backup. Everything has to be
+// there again, and the API process that was running all along goes on with it.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { Letter } from "@agentforge/email";
+import { createApp } from "../../src/app.module";
+import { Vault } from "../../src/common/crypto";
+import { internal } from "../../src/common/ids";
+import { delivery } from "../../src/config/config";
+import { migrate } from "../../src/db/migrate";
+import { Courier } from "../../src/mail/courier";
+import { Relay } from "../../src/outbox/relay";
+import type { Published } from "../../src/outbox/writer";
+import { account, issuer } from "../issuer";
+import { Browser } from "./browser";
+import { cfg, id, parties, quiet, setup, waitFor, worker, type Setup } from "./setup";
+import { compose, docker, start } from "./stack";
+import { world } from "./world";
+const project = process.env.COMPOSE_PROJECT_NAME ?? "";
+const { sender } = delivery({ ...process.env, MAIL_DELIVERY: "smtp" })!;
+// Row policies hold back everybody but the administrator of the server, so only they can save it.
+const inside = (program: string, args: readonly string[], input?: Buffer) =>
+  compose(["exec", "-T", "postgres", program, "-U", "postgres", ...args], input);
+const backup = () => inside("pg_dump", ["--format=custom", "agentforge"]);
+// The same as text. The server leaves out needless parentheses once it has read a rule back.
+const text = () =>
+  inside("pg_dump", ["--restrict-key=drill", "agentforge"])
+    .toString()
+    .replace(/^ +CONSTRAINT \w+ CHECK .*$/gm, (rule) => rule.replace(/[()]/g, ""));
+const restore = (saved: Buffer) =>
+  inside("pg_restore", ["--dbname=agentforge", "--exit-on-error", "--single-transaction"], saved);
+
+// Every table gets a row in this run, also those that nothing else in the drill writes to.
+async function complete(f: Setup, tenant: string) {
+  const record = "SELECT tenant_id,access_id,attempt",
+    records = "FROM control.evidence_access_records WHERE tenant_id=$1";
+  for (const statement of [
+    `INSERT INTO control.setting_revisions (tenant_id,organization_id,key,revision,value,changed_by)
+ SELECT tenant_id,organization_id,'invitation.expiry',1,'3',created_by
+ FROM control.projects WHERE tenant_id=$1 RETURNING 1`,
+    `INSERT INTO control.organization_identity_providers
+ (id,tenant_id,organization_id,type,issuer,domain)
+ SELECT id,tenant_id,id,'oidc','https://idp.test','northwind.test'
+ FROM control.organizations WHERE tenant_id=$1 RETURNING 1`,
+    `INSERT INTO control.inbox_processed (tenant_id,consumer,event_id)
+ VALUES ($1,'drill',gen_random_uuid()) RETURNING 1`,
+    `INSERT INTO control.evidence_access_open (tenant_id,access_id,attempt)
+ ${record} ${records} RETURNING 1`,
+    `INSERT INTO control.evidence_verifications
+ (tenant_id,access_id,attempt,verdict,summary,report_digest)
+ ${record},'pass','{}','sha256:'||repeat('0',64) ${records} RETURNING 1`,
+  ])
+    await f.beyond(statement, [tenant]);
+  const tables = await f.beyond("SELECT tablename FROM pg_tables WHERE schemaname='control'");
+  let rows = 0;
+  for (const { tablename } of tables) {
+    const [counted] = await f.beyond("SELECT count(*)::int AS n FROM control." + tablename);
+    assert.ok(counted!.n, tablename + " is empty, so restoring it would prove nothing");
+    rows += counted!.n;
+  }
+  return { tables: tables.length, rows };
+}
+function same(before: string, after: string) {
+  if (before === after) return;
+  const [a, b] = [before.split("\n"), after.split("\n")];
+  const at = a.findIndex((line, i) => line !== b[i]);
+  // The line itself may hold a secret of the synthetic accounts.
+  throw Error(`The restored database differs from line ${at + 1} on (${a.length}, ${b.length})`);
+}
+
+async function main() {
+  assert.match(project, /-test$/, "Only a disposable stack may lose its database");
+  const idp = await issuer(parties);
+  const f = await setup({ issuer: idp });
+  const readiness = () => f.app.inject({ url: "/readyz" });
+  try {
+    const other = await world(f);
+    const browser = new Browser(f, idp),
+      ama = account({ name: "Ama Mensah" });
+    await browser.signIn(ama, {}, { second: true });
+    const order = {
+      key: randomUUID(),
+      body: { name: "Northwind Labs", slug: "drill-" + randomUUID() },
+    };
+    const made = await browser.ask("POST", "/api/v1/orgs", order);
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const url = "/api/v1/orgs/" + made.json.id,
+      org = { tenant: internal("tnt", made.json.tenant_id)! };
+    const chain = (await f.trail(org)).length,
+      waiting = (await f.events(org)).map((e) => e.event_id);
+    const [welcome] = await f.mails(ama.email, "account.welcome");
+    assert.ok(chain && waiting.length && welcome);
+    // Somebody else, who signs out once the backup has been made.
+    const kofi = new Browser(f, idp);
+    await kofi.signIn(account({ name: "Kofi Boateng" }));
+    const size = await complete(f, other.tenant);
+
+    const saved = backup(),
+      before = text(),
+      former = kofi.copy();
+    const out = await kofi.ask("POST", "/api/v1/sessions/current/revoke");
+    assert.deepEqual([out.status, out.json.end_session_url], [200, null]);
+    compose(["rm", "--stop", "--force", "postgres"]);
+    docker(["volume", "rm", project + "_postgres_data"]);
+    start("postgres");
+    // A new server knows the roles and nothing else, and nobody takes it for the old one.
+    await waitFor(async () => (await readiness()).json().failed?.join() === "migrations");
+    const from = performance.now();
+    restore(saved);
+    const ms = Math.round(performance.now() - from);
+    same(before, text());
+
+    await waitFor(async () => (await readiness()).statusCode === 200);
+    // The owner of the tables may still change them.
+    await migrate(f.admin);
+    // The browser is still signed in: its cookie and the sealed tokens belong to the same keys.
+    assert.equal((await browser.ask("GET", url)).json.name, "Northwind Labs");
+    assert.equal((await browser.ask("GET", other.url)).status, 404);
+    // The backup knows nothing of the sign-out, but the identity provider does. A process that starts
+    // now has to ask it.
+    const next = await createApp(
+      cfg,
+      { ...id, issuer: idp.url, provisioner: "svc-provisioner" },
+      { now: idp.clock.now, log: quiet },
+    );
+    const seen = async ({ session }: Browser) => {
+      const cookie = "__Host-af_session=" + session;
+      return (await next.inject({ url: "/api/v1/auth/session", headers: { cookie } })).statusCode;
+    };
+    assert.deepEqual([await seen(browser), await seen(former)], [200, 401]);
+    await next.close();
+    // A request that is sent again gets its first answer, and nothing happens twice.
+    const again = await browser.ask("POST", "/api/v1/orgs", order);
+    assert.equal(again.headers["idempotent-replayed"], "true");
+    assert.deepEqual(again.json, made.json);
+    // New entries continue the audit chain. Reading it verifies it from the start.
+    const created = await browser.ask("POST", url + "/projects", {
+      body: { name: "Storefront", slug: "storefront" },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.json));
+    assert.ok((await f.trail(org)).length > chain);
+    // What was waiting goes out.
+    const events: Published[] = [],
+      letters: Letter[] = [];
+    await f.first([org.tenant]);
+    await f.beyond("UPDATE control.mail_messages SET available_at=$2 WHERE id=$1", [
+      welcome.id,
+      new Date(0),
+    ]);
+    const relay = new Relay(
+      f.relayDb,
+      worker,
+      { publish: async (e) => void events.push(e) },
+      quiet,
+    );
+    const transport = { send: async (letter: Letter) => void letters.push(letter) };
+    for (const _ of await f.events(org)) await relay.step();
+    await new Courier(f.relayDb, new Vault(cfg.mailSecrets), transport, sender, quiet).step();
+    for (const event of waiting) assert.equal(events.filter((e) => e.event_id === event).length, 1);
+    assert.deepEqual(
+      letters.map((letter) => [letter.id, letter.to.address]),
+      [[welcome.id, ama.email]],
+    );
+    console.log("restored", { ...size, backup_kib: Math.ceil(saved.length / 1024), ms });
+  } catch (e) {
+    // Closing needs the database too, and its failure would hide this one.
+    console.error(e);
+    process.exitCode = 1;
+  } finally {
+    await f.close();
+  }
+}
+void main();

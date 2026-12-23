@@ -7,7 +7,7 @@ import { internal } from "../common/ids";
 import { validate, type DomainEvent } from "./writer";
 interface Row {
   id: string;
-  tenant_id: string;
+  tenant_id: string | null;
   event: DomainEvent;
   attempts: number;
   occurred_at: Date;
@@ -37,7 +37,7 @@ export class Relay {
         validate(event);
         if (
           internal("evt", event.event_id) !== row.id ||
-          internal("tnt", event.tenant_id) !== row.tenant_id
+          (event.tenant_id && internal("tnt", event.tenant_id)) !== row.tenant_id
         )
           throw Error("Scope mismatch");
         code = "PUBLISH_FAILED";

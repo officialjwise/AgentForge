@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import type { Pool } from "pg";
-import { audit } from "../../src/db/audit";
+import { append } from "../../src/db/audit";
 import { withTenantTransaction } from "../../src/db/transaction";
 import { stream, type Broker } from "../../src/messaging/nats";
 import { consume } from "../../src/outbox/inbox";
 import type { Published } from "../../src/outbox/writer";
-import { cfg, quiet } from "./setup";
+import { cfg, fact, quiet } from "./setup";
 
 // Read stored messages, then deliver each to the inbox helper. This measures the
 // application boundary separately from broker storage or a durable subscription.
@@ -36,7 +36,9 @@ export async function verifyRecovery(
       tenant,
       msg.subject,
       event,
-      (tx) => audit(tx, tenant, "synthetic", event.correlation_id, "fixture.crash_effect"),
+      async (tx) => {
+        await append(tx, tenant, fact("fixture.crash_effect"));
+      },
     );
     deliveries++;
     assert.equal(result, seen.has(event.event_id) ? "duplicate" : "processed");

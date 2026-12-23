@@ -1,5 +1,7 @@
 # Control plane v1
 
+> **A record of Phase 3A, as merged on 2026-12-22.** Phase 3B changed parts of it: the API signs people in and answers inside organizations, and the setup commands are other ones. Current pages: [Customer API](customer-api.md), [gateway guide](../../services/api-gateway/README.md) and [Local development](../setup/local-development.md).
+
 ## Local runbook
 
 Use Node 22 and pnpm 10.28.0. Work from the repository root. Keep Docker local, serialize builds and stop the lab VM first. Generate local credentials once. The generator refuses to replace an existing file. Never paste credentials, rendered Compose configuration or request bodies into reports.

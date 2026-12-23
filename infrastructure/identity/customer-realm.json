@@ -1,0 +1,597 @@
+{
+  "realm": "agentforge-customer",
+  "settings": {
+    "displayName": "AgentForge",
+    "loginTheme": "agentforge-customer",
+    "emailTheme": "agentforge-customer",
+    "enabled": true,
+    "sslRequired": "external",
+    "registrationAllowed": true,
+    "registrationEmailAsUsername": true,
+    "loginWithEmailAllowed": true,
+    "duplicateEmailsAllowed": false,
+    "editUsernameAllowed": false,
+    "rememberMe": false,
+    "verifyEmail": true,
+    "resetPasswordAllowed": true,
+    "passwordPolicy": "length(12) and maxLength(128) and notUsername(undefined) and notEmail(undefined) and passwordHistory(5)",
+    "bruteForceProtected": true,
+    "permanentLockout": false,
+    "failureFactor": 5,
+    "waitIncrementSeconds": 60,
+    "maxFailureWaitSeconds": 900,
+    "minimumQuickLoginWaitSeconds": 60,
+    "quickLoginCheckMilliSeconds": 1000,
+    "maxDeltaTimeSeconds": 43200,
+    "accessTokenLifespan": 300,
+    "accessCodeLifespan": 60,
+    "accessCodeLifespanLogin": 900,
+    "accessCodeLifespanUserAction": 300,
+    "actionTokenGeneratedByUserLifespan": 1800,
+    "actionTokenGeneratedByAdminLifespan": 14400,
+    "ssoSessionIdleTimeout": 1800,
+    "ssoSessionMaxLifespan": 43200,
+    "revokeRefreshToken": true,
+    "refreshTokenMaxReuse": 0,
+    "oauth2DeviceCodeLifespan": 600,
+    "oauth2DevicePollingInterval": 5,
+    "defaultSignatureAlgorithm": "RS256",
+    "otpPolicyType": "totp",
+    "otpPolicyAlgorithm": "HmacSHA1",
+    "otpPolicyDigits": 6,
+    "otpPolicyPeriod": 30,
+    "otpPolicyLookAheadWindow": 1,
+    "otpPolicyCodeReusable": false,
+    "eventsEnabled": true,
+    "eventsListeners": ["jboss-logging", "email"],
+    "eventsExpiration": 604800,
+    "adminEventsEnabled": true,
+    "adminEventsDetailsEnabled": false,
+    "smtpServer": {
+      "host": "${SMTP_RELAY_HOST}",
+      "port": "${SMTP_RELAY_PORT}",
+      "from": "no-reply@agentforge.test",
+      "fromDisplayName": "AgentForge (local development)",
+      "auth": "false",
+      "ssl": "false",
+      "starttls": "false"
+    },
+    "attributes": {
+      "acr.loa.map": "{\"pwd\":\"1\",\"mfa\":\"2\"}",
+      "actionTokenGeneratedByUserLifespan.verify-email": "3600"
+    }
+  },
+  "roles": [
+    {
+      "name": "synthetic-account",
+      "description": "Identity label for generated development accounts. Grants no AgentForge permission."
+    }
+  ],
+  "groups": [
+    {
+      "name": "Synthetic accounts",
+      "description": "Generated development accounts. AgentForge roles are assigned in its own database, never here.",
+      "roles": ["synthetic-account"],
+      "children": ["Northwind Labs", "Harbor Systems", "Without an organization"]
+    }
+  ],
+  "scopes": [
+    {
+      "name": "forge-api",
+      "description": "Adds the AgentForge customer API audience and the authentication-method claim",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "true",
+        "consent.screen.text": "${forgeApiScopeConsentText}"
+      },
+      "mappers": [
+        {
+          "name": "customer API audience",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "forge-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "authentication methods",
+          "protocolMapper": "oidc-amr-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "consentOrder": ["profile", "email", "forge-api"],
+  "defaultScopes": ["basic", "acr", "forge-api"],
+  "clients": [
+    {
+      "clientId": "forge-web",
+      "name": "AgentForge customer web",
+      "description": "Confidential client held by the API gateway. The browser receives only a session cookie.",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["${WEB_ORIGIN}/api/v1/auth/callback", "${API_ORIGIN}/api/v1/auth/callback"],
+      "webOrigins": [],
+      "key": "OIDC_CLIENT_KEY",
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${WEB_ORIGIN}/auth/signed-out##${API_ORIGIN}/livez",
+        "backchannel.logout.url": "${API_CONTAINER_ORIGIN}/api/v1/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": ["basic", "acr", "forge-api", "profile", "email"],
+      "optionalScopes": [],
+      "scopeMappings": {
+        "account": ["manage-account-links"]
+      }
+    },
+    {
+      "clientId": "forge-api",
+      "name": "AgentForge customer API",
+      "description": "The API's own client. It only asks whether a token is still active; it cannot sign anyone in or obtain a token.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "key": "OIDC_API_KEY",
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": [],
+      "optionalScopes": []
+    },
+    {
+      "clientId": "forge-cli",
+      "name": "AgentForge CLI",
+      "description": "Public client for the command line. Browser or device authorization; it never sees a password.",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["http://127.0.0.1/callback"],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "oauth2.device.authorization.grant.enabled": "true"
+      },
+      "defaultScopes": ["basic", "acr", "forge-api", "profile", "email"],
+      "optionalScopes": []
+    },
+    {
+      "clientId": "forge-client-registrar",
+      "name": "AgentForge service-client registrar",
+      "description": "Lets the gateway register one identity-provider client per service identity. It can create clients and nothing else.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "key": "OIDC_REGISTRAR_KEY",
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": ["basic", "roles"],
+      "optionalScopes": [],
+      "serviceAccountClientRoles": {
+        "realm-management": ["create-client"]
+      },
+      "scopeMappings": {
+        "realm-management": ["create-client"]
+      }
+    },
+    {
+      "clientId": "svc-dev-provisioner",
+      "name": "Synthetic tenant provisioner",
+      "description": "Development service account for creating tenants (POST /api/v1/tenants), as the platform's own provisioning will.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "key": "DEV_PROVISIONER_KEY",
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": ["basic", "forge-api"],
+      "optionalScopes": []
+    },
+    {
+      "clientId": "svc-dev-runtime",
+      "name": "Synthetic runtime worker",
+      "description": "Development service account for client-credentials tests.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "key": "DEV_SERVICE_KEY",
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": ["basic", "forge-api"],
+      "optionalScopes": []
+    }
+  ],
+  "flows": [
+    {
+      "alias": "agentforge-browser-v3",
+      "description": "Password first; a second factor when the account has one or the application asks for it",
+      "bind": "browserFlow",
+      "steps": [
+        {
+          "authenticator": "auth-cookie",
+          "requirement": "ALTERNATIVE"
+        },
+        {
+          "authenticator": "identity-provider-redirector",
+          "requirement": "ALTERNATIVE"
+        },
+        {
+          "flow": "sign-in",
+          "requirement": "ALTERNATIVE",
+          "steps": [
+            {
+              "flow": "password",
+              "requirement": "CONDITIONAL",
+              "steps": [
+                {
+                  "authenticator": "conditional-level-of-authentication",
+                  "requirement": "REQUIRED",
+                  "config": {
+                    "loa-condition-level": "1",
+                    "loa-max-age": "43200"
+                  }
+                },
+                {
+                  "authenticator": "auth-username-password-form",
+                  "requirement": "REQUIRED",
+                  "config": {
+                    "default.reference.value": "pwd",
+                    "default.reference.maxAge": "43200"
+                  }
+                }
+              ]
+            },
+            {
+              "flow": "second-factor",
+              "requirement": "CONDITIONAL",
+              "steps": [
+                {
+                  "authenticator": "conditional-level-of-authentication",
+                  "requirement": "REQUIRED",
+                  "config": {
+                    "loa-condition-level": "2",
+                    "loa-max-age": "60"
+                  }
+                },
+                {
+                  "flow": "chosen-factor",
+                  "requirement": "CONDITIONAL",
+                  "steps": [
+                    {
+                      "authenticator": "conditional-user-configured",
+                      "requirement": "REQUIRED"
+                    },
+                    {
+                      "authenticator": "auth-otp-form",
+                      "requirement": "ALTERNATIVE",
+                      "config": {
+                        "default.reference.value": "otp",
+                        "default.reference.maxAge": "43200"
+                      }
+                    },
+                    {
+                      "authenticator": "webauthn-authenticator",
+                      "requirement": "ALTERNATIVE",
+                      "config": {
+                        "default.reference.value": "hwk",
+                        "default.reference.maxAge": "43200"
+                      }
+                    },
+                    {
+                      "authenticator": "auth-recovery-authn-code-form",
+                      "requirement": "ALTERNATIVE",
+                      "config": {
+                        "default.reference.value": "otp",
+                        "default.reference.maxAge": "43200"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": "first-factor-setup",
+                  "requirement": "CONDITIONAL",
+                  "steps": [
+                    {
+                      "authenticator": "conditional-sub-flow-executed",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "flow_to_check": "agentforge-browser-v3 chosen-factor",
+                        "check_result": "not-executed"
+                      }
+                    },
+                    {
+                      "authenticator": "auth-otp-form",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "default.reference.value": "otp",
+                        "default.reference.maxAge": "43200"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "flow": "enrolled-factor",
+              "requirement": "CONDITIONAL",
+              "steps": [
+                {
+                  "authenticator": "conditional-sub-flow-executed",
+                  "requirement": "REQUIRED",
+                  "config": {
+                    "flow_to_check": "agentforge-browser-v3 second-factor",
+                    "check_result": "not-executed"
+                  }
+                },
+                {
+                  "authenticator": "conditional-user-configured",
+                  "requirement": "REQUIRED"
+                },
+                {
+                  "authenticator": "auth-otp-form",
+                  "requirement": "ALTERNATIVE",
+                  "config": {
+                    "default.reference.value": "otp",
+                    "default.reference.maxAge": "43200"
+                  }
+                },
+                {
+                  "authenticator": "webauthn-authenticator",
+                  "requirement": "ALTERNATIVE",
+                  "config": {
+                    "default.reference.value": "hwk",
+                    "default.reference.maxAge": "43200"
+                  }
+                },
+                {
+                  "authenticator": "auth-recovery-authn-code-form",
+                  "requirement": "ALTERNATIVE",
+                  "config": {
+                    "default.reference.value": "otp",
+                    "default.reference.maxAge": "43200"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "alias": "agentforge-reset-credentials-v2",
+      "description": "A password reset keeps the second factor: an enrolled account must also present it",
+      "bind": "resetCredentialsFlow",
+      "steps": [
+        {
+          "authenticator": "reset-credentials-choose-user",
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticator": "reset-credential-email",
+          "requirement": "REQUIRED"
+        },
+        {
+          "flow": "enrolled-factor",
+          "requirement": "CONDITIONAL",
+          "steps": [
+            {
+              "authenticator": "conditional-user-configured",
+              "requirement": "REQUIRED"
+            },
+            {
+              "authenticator": "auth-otp-form",
+              "requirement": "ALTERNATIVE"
+            },
+            {
+              "authenticator": "webauthn-authenticator",
+              "requirement": "ALTERNATIVE"
+            },
+            {
+              "authenticator": "auth-recovery-authn-code-form",
+              "requirement": "ALTERNATIVE"
+            }
+          ]
+        },
+        {
+          "authenticator": "reset-password",
+          "requirement": "REQUIRED"
+        }
+      ]
+    },
+    {
+      "alias": "agentforge-broker-second-factor-v4",
+      "description": "After Google or GitHub sign-in: an enrolled account still presents its second factor",
+      "steps": [
+        {
+          "flow": "enrolled-factor",
+          "requirement": "CONDITIONAL",
+          "steps": [
+            {
+              "authenticator": "conditional-user-configured",
+              "requirement": "REQUIRED"
+            },
+            {
+              "authenticator": "auth-otp-form",
+              "requirement": "ALTERNATIVE",
+              "config": {
+                "default.reference.value": "otp",
+                "default.reference.maxAge": "43200"
+              }
+            },
+            {
+              "authenticator": "webauthn-authenticator",
+              "requirement": "ALTERNATIVE",
+              "config": {
+                "default.reference.value": "hwk",
+                "default.reference.maxAge": "43200"
+              }
+            },
+            {
+              "authenticator": "auth-recovery-authn-code-form",
+              "requirement": "ALTERNATIVE",
+              "config": {
+                "default.reference.value": "otp",
+                "default.reference.maxAge": "43200"
+              }
+            }
+          ]
+        },
+        {
+          "authenticator": "allow-access-authenticator",
+          "requirement": "REQUIRED"
+        }
+      ]
+    }
+  ],
+  "requiredActions": [
+    "CONFIGURE_TOTP",
+    "webauthn-register",
+    "CONFIGURE_RECOVERY_AUTHN_CODES",
+    "delete_credential",
+    {
+      "alias": "UPDATE_EMAIL",
+      "config": {
+        "verifyEmail": "true"
+      }
+    }
+  ],
+  "identityProviders": [
+    {
+      "alias": "google",
+      "providerId": "google",
+      "displayName": "Google",
+      "credentials": "KC_GOOGLE",
+      "trustEmail": false,
+      "storeToken": false,
+      "linkOnly": false,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v4",
+      "config": {
+        "defaultScope": "openid email profile",
+        "syncMode": "IMPORT",
+        "useJwksUrl": "true",
+        "pkceEnabled": "true",
+        "pkceMethod": "S256"
+      }
+    },
+    {
+      "alias": "github",
+      "providerId": "github",
+      "displayName": "GitHub",
+      "credentials": "KC_GITHUB",
+      "trustEmail": false,
+      "storeToken": false,
+      "linkOnly": false,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "postBrokerLoginFlowAlias": "agentforge-broker-second-factor-v4",
+      "config": {
+        "defaultScope": "read:user user:email",
+        "syncMode": "IMPORT"
+      }
+    }
+  ],
+  "users": [
+    {
+      "email": "olivia.owner@northwind.test",
+      "name": ["Olivia", "Owner"],
+      "group": "Northwind Labs",
+      "mfa": true,
+      "application_role": "org_owner of Northwind Labs"
+    },
+    {
+      "email": "adam.admin@northwind.test",
+      "name": ["Adam", "Admin"],
+      "group": "Northwind Labs",
+      "mfa": true,
+      "application_role": "org_admin of Northwind Labs"
+    },
+    {
+      "email": "sara.security@northwind.test",
+      "name": ["Sara", "Security"],
+      "group": "Northwind Labs",
+      "mfa": true,
+      "application_role": "security_admin of Northwind Labs"
+    },
+    {
+      "email": "ben.billing@northwind.test",
+      "name": ["Ben", "Billing"],
+      "group": "Northwind Labs",
+      "application_role": "billing_admin of Northwind Labs"
+    },
+    {
+      "email": "audrey.auditor@northwind.test",
+      "name": ["Audrey", "Auditor"],
+      "group": "Northwind Labs",
+      "application_role": "auditor of Northwind Labs"
+    },
+    {
+      "email": "max.member@northwind.test",
+      "name": ["Max", "Member"],
+      "group": "Northwind Labs",
+      "application_role": "member of Northwind Labs"
+    },
+    {
+      "email": "hana.owner@harbor.test",
+      "name": ["Hana", "Owner"],
+      "group": "Harbor Systems",
+      "mfa": true,
+      "application_role": "org_owner of Harbor Systems"
+    },
+    {
+      "email": "noor.member@harbor.test",
+      "name": ["Noor", "Member"],
+      "group": "Harbor Systems",
+      "application_role": "member of Harbor Systems"
+    },
+    {
+      "email": "ivy.invitee@northwind.test",
+      "name": ["Ivy", "Invitee"],
+      "group": "Without an organization",
+      "application_role": "none until an invitation is accepted"
+    },
+    {
+      "email": "una.unverified@northwind.test",
+      "name": ["Una", "Unverified"],
+      "group": "Without an organization",
+      "emailVerified": false,
+      "application_role": "none; the e-mail address is not verified yet"
+    }
+  ]
+}

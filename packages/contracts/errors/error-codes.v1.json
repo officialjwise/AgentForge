@@ -23,6 +23,22 @@
     "status": 403,
     "retryable": false
   },
+  "auth.session_revoked": {
+    "status": 401,
+    "retryable": false
+  },
+  "auth.step_up_required": {
+    "status": 401,
+    "retryable": false
+  },
+  "auth.csrf_invalid": {
+    "status": 403,
+    "retryable": false
+  },
+  "tenant.suspended": {
+    "status": 403,
+    "retryable": false
+  },
   "resource.not_found": {
     "status": 404,
     "retryable": false
@@ -63,7 +79,19 @@
     "status": 403,
     "retryable": false
   },
+  "entitlement.limit_reached": {
+    "status": 403,
+    "retryable": false
+  },
   "policy.denied": {
+    "status": 403,
+    "retryable": false
+  },
+  "policy.separation_of_duties": {
+    "status": 403,
+    "retryable": false
+  },
+  "policy.self_elevation": {
     "status": 403,
     "retryable": false
   },
@@ -76,6 +104,10 @@
     "retryable": false
   },
   "backend.unavailable": {
+    "status": 503,
+    "retryable": true
+  },
+  "evidence.store_unavailable": {
     "status": 503,
     "retryable": true
   },

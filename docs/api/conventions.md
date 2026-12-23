@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.2 (owner approval pending). REST sections are finalized in Phase 3A; event and evidence sections in Phases 0B and 2A. |
-| Date | 2026-12-07 (Phase 0B: sensor contract, drift check, section 9 schedule) |
+| Status | Draft v0.3 (owner approval pending). The REST sections describe what the customer API does since Phase 3B; evidence is finalized in Phase 2A. |
+| Date | 2026-12-22 (Phase 3B: sessions, second factors, errors, limits, provisional operations) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
 | Applies to | Every AgentForge HTTP API, event stream, webhook and shared contract in `packages/contracts` and `packages/protobuf` |
 | Requirements | [SRS-AF-001](../srs/SRS-AF-001.md): FR-IDN-001, FR-IDN-003, FR-IDN-006, FR-EVD-*, FR-AUT-003, FR-COM-003, NFR-EVD-001, NFR-IDN-001 |
 
-> No API or service is implemented yet; the Phase 0A website has none. Phase 0B implemented the first shared contract that follows these conventions, the sensor process event contract v1 (draft) in `packages/contracts/schemas/sensor/`, with its contract drift check (section 4.4). These conventions exist so that later contracts and the Phase 3A services start from one agreed shape. Where a choice is marked **Proposed**, the owning phase confirms or replaces it through an ADR.
+> The customer API ([OpenAPI document](../../packages/contracts/openapi/control-plane.v1.json), [guide](customer-api.md)) follows sections 2 to 8. It runs locally only. Webhooks, live streams and long-running operations are not built yet, so sections 3.13 and 3.15 are still a plan. Where a choice is marked **Proposed**, the owning phase confirms or replaces it through an ADR.
 
 ## 1. Scope and precedence
 
@@ -40,7 +40,7 @@
 
 ### 3.2 Representation
 
-| Rule | Convention (Proposed for 3A) |
+| Rule | Convention |
 |---|---|
 | Media type | `application/json; charset=utf-8` for requests and responses; `application/problem+json` for errors |
 | Field casing | `snake_case` on the wire for REST, events and evidence, matching the evidence contract field names. Generated TypeScript and Python types use the same names; no mapping layer. |
@@ -61,7 +61,7 @@
 | POST | Create or trigger an action; requires `Idempotency-Key` when it has side effects (section 3.9) | 201 with `Location` for creation, 202 for accepted long-running work, 200 for synchronous actions |
 | PATCH | Partial update with JSON Merge Patch (RFC 7396); requires `If-Match` (section 3.10) | 200 |
 | PUT | Full replacement only where the resource is client-owned configuration; requires `If-Match` | 200 |
-| DELETE | Delete or schedule deletion; idempotent | 204, or 202 when deletion is asynchronous |
+| DELETE | Delete or end something; idempotent, without `Idempotency-Key` | 204, or 202 when deletion is asynchronous |
 
 | Status | Meaning | Typical `code` |
 |---|---|---|
@@ -93,51 +93,60 @@ Errors use Problem Details (RFC 9457) with AgentForge extension members. `code` 
 
 ```json
 {
-  "type": "https://docs.agentforge.invalid/errors/request.validation_failed",
-  "title": "Request validation failed",
+  "type": "about:blank",
+  "title": "Unprocessable Entity",
   "status": 422,
   "code": "request.validation_failed",
-  "detail": "2 fields failed validation.",
-  "correlation_id": "req_01JF7Q4M0Z8W2N6C5Y3T1R0K9P",
   "retryable": false,
+  "correlation_id": "req_01jf7q4m0z8w2n6c5y3t1r0k9p",
   "errors": [
-    { "pointer": "/name", "code": "string.too_long", "detail": "Maximum length is 200." },
-    { "pointer": "/visibility", "code": "enum.unknown_value", "detail": "Unknown value." }
+    { "pointer": "/name", "code": "maxLength" },
+    { "pointer": "/visibility", "code": "enum" }
   ]
 }
 ```
 
-- The `type` URI shown uses the reserved `.invalid` top-level domain as a placeholder; the real documentation origin is an owner decision (no domain is assumed).
-- `title` and `detail` are human-readable, may change, and never include secrets, stack traces, SQL, internal hostnames or other tenants' data.
+- `type` stays `about:blank` until the documentation has a public origin, which is an owner decision (OD-03).
+- `title` is the name of the status. There is no free text: nothing in an error repeats input, SQL, a stack trace, an internal host name or another tenant's data.
+- `errors[].code` is the JSON Schema keyword that failed, or `invalid` for a rule that a schema cannot express.
+- `reason` is present when one code covers several situations that a person has to handle differently, for example `resource.conflict` with `case_closed` or `already_member`. The OpenAPI document lists the values. Clients branch on `code` and use `reason` for the wording; an unknown reason is treated like none.
 - `retryable` states whether the same request may be retried (with the same idempotency key where one applies).
 - `correlation_id` equals the request ID of section 3.7.
 
-### 3.6 Initial error code registry
+### 3.6 Error code registry
 
-Codes are `<domain>.<reason>` in lowercase `snake_case`. Codes are added, never renamed or reused. The registry lives in `packages/contracts` from Phase 3A.
+Codes are `<domain>.<reason>` in lowercase `snake_case`. Codes are added, never renamed or reused. The registry is [`error-codes.v1.json`](../../packages/contracts/errors/error-codes.v1.json), and each operation in the OpenAPI document lists the codes it can answer with.
 
 | Code | HTTP | Retryable | Meaning |
 |---|---|---|---|
-| `request.malformed` | 400 | No | Syntax or framing error |
+| `request.malformed` | 400 | No | Syntax or framing error, or an unknown query parameter |
 | `request.validation_failed` | 422 | No | Schema or business validation failure |
 | `request.too_large` | 413 | No | Body exceeds documented limit |
 | `request.unsupported_media_type` | 415 | No | Content type not accepted |
-| `auth.unauthenticated` | 401 | No (re-authenticate) | No valid credentials |
-| `auth.forbidden` | 403 | No | Authenticated principal lacks permission |
-| `resource.not_found` | 404 | No | Not found in the caller's tenant |
-| `resource.conflict` | 409 | Depends | State conflict, for example cancelling a completed run |
+| `auth.unauthenticated` | 401 | No (sign in) | No valid credentials |
+| `auth.forbidden` | 403 | No | Authenticated, but not permitted |
+| `auth.session_revoked` | 401 | No (sign in) | The session existed and was ended. `reason` can be `account_disabled` |
+| `auth.step_up_required` | 401 | No (sign in again) | A second factor or a recent sign-in is missing. `WWW-Authenticate` says which (section 3.12) |
+| `auth.csrf_invalid` | 403 | No (read the session again) | The browser's request has no valid CSRF token or comes from another origin |
+| `tenant.suspended` | 403 | No | The organization is suspended; nothing in it can be read or changed |
+| `resource.not_found` | 404 | No | Not found, or in another organization, or hidden from the caller |
+| `resource.conflict` | 409 | No (read again) | The current state does not allow it, for example a name that is taken |
 | `precondition.required` | 428 | No | `If-Match` or `Idempotency-Key` missing |
-| `precondition.failed` | 412 | No (refetch) | ETag mismatch |
+| `precondition.failed` | 412 | No (read again) | ETag mismatch |
 | `idempotency.key_reused` | 422 | No | Same key, different request fingerprint |
 | `idempotency.in_progress` | 409 | Yes (after delay) | Original request still executing |
-| `rate_limit.exceeded` | 429 | Yes (after `Retry-After`) | Rate limit hit |
-| `quota.exceeded` | 429 | No (until reset or upgrade) | Plan or tenant quota reached |
+| `rate_limit.exceeded` | 429 | Yes (after `Retry-After`) | Too many requests, or too many messages to one address |
+| `quota.exceeded` | 429 | No | A technical upper bound is reached, such as 20 pending exports in a case |
 | `spend_limit.reached` | 403 | No | Hard spending limit would be exceeded (FR-COM-007) |
-| `entitlement.required` | 403 | No | Feature not included in the tenant's entitlements |
-| `policy.denied` | 403 | No | Deterministic policy denied the action (FR-POL-001) |
+| `entitlement.required` | 403 | No | The plan does not include the feature |
+| `entitlement.limit_reached` | 403 | No | The plan includes it, and its number is used up, for example seats |
+| `policy.denied` | 403 | No | Deterministic policy denied the action (FR-POL-001). `reason` can be `last_owner`, `exceeds_restriction`, `personal_workspace` or `personal_owner_present` |
+| `policy.separation_of_duties` | 403 | No | Somebody else has to do this, for example approve one's own request |
+| `policy.self_elevation` | 403 | No | Nobody changes their own role or gives more than they may |
 | `approval.required` | 409 | No (obtain approval) | Action is suspended pending approval |
 | `approval.invalid` | 403 | No | Approval expired, replayed or bound to different arguments (FR-POL-002) |
 | `backend.unavailable` | 503 | Yes | Selected execution backend not reachable or not healthy |
+| `evidence.store_unavailable` | 503 | Yes | Nothing can be said about the evidence now. Never shown as an empty list ([ADR-0045](../adr/ADR-0045-cases-and-access-to-evidence.md)) |
 | `dependency.unavailable` | 502 | Yes | Upstream dependency error |
 | `dependency.timeout` | 504 | Yes | Upstream timeout |
 | `service.unavailable` | 503 | Yes | Service not ready or shedding load |
@@ -157,7 +166,7 @@ Internal calls propagate the request ID and trace context. Event envelopes carry
 
 Every endpoint that returns an unbounded collection uses cursor pagination. Offset pagination is not used for unbounded collections.
 
-- Request: `?limit=<n>&cursor=<opaque>`. `limit` has a documented default and maximum per endpoint; values above the maximum return 422.
+- Request: `?limit=<n>&cursor=<opaque>`. `limit` is 25 by default and at most 100; values above the maximum return 422.
 - Response: `{ "data": [...], "page": { "next_cursor": "<opaque or null>", "has_more": true } }`.
 - Cursors are opaque, integrity-protected (signed or encrypted server-side), bound to the tenant, the endpoint and the filter and sort parameters, and expire. A cursor used with different parameters or by a different tenant returns 422 `request.validation_failed`.
 - Sorting is stable: the documented sort key plus the resource ID as a tiebreaker (for example `created_at`, then `id`).
@@ -165,34 +174,51 @@ Every endpoint that returns an unbounded collection uses cursor pagination. Offs
 
 ### 3.9 Idempotency
 
-- Every POST with side effects, and any other non-idempotent operation, requires an `Idempotency-Key` header (missing key: 428 `precondition.required`). The header follows the IETF HTTPAPI working group draft "The Idempotency-Key HTTP Header Field"; the draft revision in use is pinned in Phase 3A.
+- Every POST that must not happen twice requires an `Idempotency-Key` header (missing key: 428 `precondition.required`). The header follows revision 09 of the IETF HTTPAPI working group draft "The Idempotency-Key HTTP Header Field".
+- A POST that has the same result when repeated, such as signing out or leaving an organization, takes no key. Neither does a question to the evidence store: every access has to be on record, a repeated one too.
 - Key: 16 to 128 printable ASCII characters; clients generate a random value per logical operation (UUID recommended).
 - Scope: the key is stored per tenant, principal and route. It is never shared across tenants.
 - Fingerprint: the server stores a SHA-256 hash of the normalized request (method, route, relevant headers, canonical body).
   - Same key and same fingerprint after completion: return the stored status and body, with header `Idempotent-Replayed: true`.
   - Same key while the original is executing: 409 `idempotency.in_progress`.
   - Same key and different fingerprint: 422 `idempotency.key_reused`.
-- Retention window: at least as long as the documented client retry window; the value is set in Phase 3A (to be decided).
+- Retention window: 24 hours. Afterwards the key counts as new.
+- Something that is shown once, such as a client secret, is not stored with the answer. A repeated request gets null in its place.
 - The idempotency record is written in the same transaction as the state change and the outbox row (section 4.5). For operations with external side effects (model calls, cloud calls, Git pushes, payment provider calls) the harness rules apply: persist intent first, reconcile unknown outcomes before any retry, and never blindly replay a consequential operation (FR-HAR-003).
 
 ### 3.10 Optimistic concurrency
 
-- Mutable resources return an `ETag` (strong, derived from a revision counter). PATCH and PUT require `If-Match`; a mismatch returns 412 `precondition.failed`.
+- Mutable resources have a `revision` in the body and the same number as a strong `ETag`. PATCH and PUT require `If-Match` (missing: 428); a mismatch returns 412 `precondition.failed`. A PATCH names at least one member to change.
 - Approval-bound actions additionally bind the approval to the exact resource revision (FR-POL-002, FR-ART-003).
 
 ### 3.11 Rate limits, quotas and retries
 
 - Each endpoint class documents in OpenAPI its rate limit, the scope it applies to (principal, tenant, IP for unauthenticated endpoints), required OAuth scopes, and retry semantics (NFR-IDN-001).
-- 429 responses include `Retry-After`. Servers may also emit the `RateLimit-Policy` and `RateLimit` fields from the IETF HTTPAPI rate-limit headers draft once its revision is pinned in Phase 3A.
+- 429 responses include `Retry-After`. The customer API allows 600 requests per minute for one caller, 60 per minute from one address to each route that works without a session, and 6,000 per minute for the whole process. All three can be set ([environment variables](../setup/environment-variables.md)). They are counted in each process, so several processes allow a multiple. The `RateLimit` headers of the IETF draft are not sent.
 - Quota exhaustion (plan or tenant limits) is distinguished from short-term rate limiting by `code`.
 - Clients retry only when `retryable` is true, with exponential backoff and full jitter, a bounded number of attempts, and the same idempotency key. Non-idempotent requests without an idempotency key are never retried automatically.
 
 ### 3.12 Authentication and authorization
 
-- Clients authenticate with OIDC access tokens (`Authorization: Bearer`), validated for issuer, audience, expiry, signature and required scopes. Public clients (CLI, IDE, extension, single-page apps) use authorization code with PKCE; the CLI and IDE use a browser-based authorization flow and never collect passwords (FR-IDN-008).
-- Service-to-service calls use workload identities (short-lived tokens or mTLS), never shared static keys.
-- OpenAPI `security` declares the scopes per operation. Authorization is evaluated server-side for every request (FR-IDN-006); the tenant is derived as described in section 7.
-- Cookies, where a browser surface uses them, are `Secure`, `HttpOnly`, `SameSite=Lax` or stricter, and paired with CSRF protection for state-changing requests.
+Decided in [ADR-0035](../adr/ADR-0035-sessions-sign-in-and-online-checks.md) (sessions), [ADR-0042](../adr/ADR-0042-organizations-roles-and-permission-matrix.md) (permissions) and [ADR-0044](../adr/ADR-0044-service-identities.md) (service identities).
+
+| Caller | Credential |
+|---|---|
+| Browser | The cookie `__Host-af_session` (`Secure`, `HttpOnly`, `SameSite=Lax`). It is set by the API's own sign-in endpoints. A page never sees a token |
+| CLI, extension, IDE | An OIDC access token (`Authorization: Bearer`), obtained with PKCE or the device flow. They never collect passwords (FR-IDN-008) |
+| Program | An OIDC access token from the client credentials grant, for a service identity of one organization |
+
+- Each token is checked for issuer, audience, expiry and signature, and the session behind it for being alive.
+- **CSRF.** A browser's request that changes something carries the `csrf_token` of `GET /api/v1/auth/session` in `X-CSRF-Token`. A token in `Authorization` needs none.
+- **Second factor.** An action that needs a second factor, or a recent one, answers 401 `auth.step_up_required` with the challenge of RFC 9470:
+
+  ```http
+  WWW-Authenticate: Bearer error="insufficient_user_authentication", acr_values="mfa", max_age="900"
+  ```
+
+  A browser is sent to `/api/v1/auth/login?acr=mfa&return=<path>` and repeats its request afterwards. A CLI signs in again with the same `acr_values`. Without `acr_values`, signing in again is enough; `reason` is then `sign_in_again`.
+- **Permissions.** Every operation inside an organization names an action of the [permission matrix](../../packages/contracts/authz/permission-matrix.v1.json) in `x-agentforge-action`. It is decided on the server for every request (FR-IDN-006). Answers that describe an organization or project carry the caller's `permissions`, so that a screen can hide what would be refused. They are a hint for display, never a proof.
+- Internal services use workload identities (short-lived tokens or mTLS), never shared static keys.
 
 ### 3.13 Long-running operations and live activity
 
@@ -206,7 +232,7 @@ Every endpoint that returns an unbounded collection uses cursor pagination. Offs
 | Endpoint | Purpose | Rules |
 |---|---|---|
 | `GET /livez` | Process liveness; no dependency checks | 200 with `{"status":"ok"}` or non-200. No version, hostnames or dependency details. |
-| `GET /readyz` | Ready to serve traffic: required dependencies reachable, migrations applied | 200 or 503 with a list of failing check names only (no connection strings or error text). |
+| `GET /readyz` | Ready to serve traffic: required dependencies reachable, migrations applied | 200 or 503 with a list of failing check names only (no connection strings or error text). A dependency that people can work without for a while, such as the identity provider, is named in `degraded` and leaves the status at 200. |
 
 Health endpoints are unauthenticated, rate limited, and should be exposed only on an internal port or path where the deployment model allows. Detailed diagnostics are available through authenticated, audited admin endpoints or telemetry, not through public health endpoints. Collectors report readiness through the same pattern plus heartbeats (FR-OBS-002, FR-SEN-012).
 
@@ -229,6 +255,10 @@ Health endpoints are unauthenticated, rate limited, and should be exposed only o
 - Responses from deprecated endpoints carry a `Deprecation` header and, once a removal date is set, a `Sunset` header (RFC 8594) and a `Link` to migration guidance.
 - The minimum deprecation period is an owner decision; it is not shorter than one minor release cycle.
 
+### 3.17 Provisional operations
+
+An operation whose answer nothing can fill yet, such as the evidence timeline, is published with `x-agentforge-provisional`. Its shape may still change in ways that section 3.1 forbids. It loses the mark once it works, and never gets it back. Every other published operation is held to section 3.1 by `contracts:check`.
+
 ## 4. Event schema conventions
 
 ### 4.1 Transport and formats
@@ -243,7 +273,7 @@ Health endpoints are unauthenticated, rate limited, and should be exposed only o
 
 ### 4.2 Envelope
 
-Every domain event uses this envelope (**Proposed**, finalized in Phase 3A; the field set is fixed in Phase 0B fixtures):
+Every domain event uses this envelope:
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
@@ -266,7 +296,7 @@ Events carry references (IDs, digests, object URIs) instead of large or sensitiv
 
 ### 4.3 Subject naming
 
-- JetStream subjects: `af.<env>.<domain>.<event_type>.v<major>`, for example `af.dev.run.run.state.changed.v1`. Whether tenant IDs appear in subjects (for per-tenant consumer filtering and quotas) is decided in Phase 3A after measuring subject cardinality; either way, consumers re-check `tenant_id` against their own authorization scope.
+- JetStream subjects: `af.<env>.<domain>.<event_type>.v<major>`, for example `af.dev.run.run.state.changed.v1`. Events of the control plane carry the tenant ID as well: `af.<env>.control.<tenant_id>.<event_type>.v<major>` ([ADR-0027](../adr/ADR-0027-control-plane-http.md)). Consumers re-check `tenant_id` against their own authorization scope either way.
 - Environments (`dev`, `test`, `staging`, `prod`) never share streams or credentials.
 
 ### 4.4 Schema evolution rules
@@ -323,7 +353,7 @@ A reader of minor version N ignores fields added in a later minor version, and r
 
 ## 5. Identifier formats
 
-**Proposed** (finalized in Phase 3A; evidence IDs in Phase 2A):
+Implemented in the control plane without a library; evidence IDs follow in Phase 2A:
 
 - Internal identifiers are UUIDv7 (RFC 9562), which are time-ordered for index locality.
 - The external representation is type-prefixed: `<prefix>_<suffix>`, where the suffix is the UUID encoded as 26 characters of Crockford base32 (lowercase on output, case-insensitive on input). This matches the TypeID format; adoption of a library for it is subject to the normal license and version review.
@@ -336,6 +366,10 @@ A reader of minor version N ignores fields added in a later minor version, and r
 | `org` | Organization | `pdc` | Policy decision |
 | `prj` | Project | `art` | Artifact |
 | `usr` | User | `evd` | Evidence record |
+| `ses` | Session | `exp` | Evidence export request (Phase 3B) |
+| `team` | Team | `vrf` | Evidence verification request (Phase 3B) |
+| `env` | Project environment | `inv` | Invitation |
+| `hov` | Handover of a case from a personal workspace (Phase 3B) | | |
 | `svc` | Service or workload identity | `bat` | Evidence batch or manifest |
 | `wsp` | Workspace | `case` | Investigation case |
 | `bke` | Backend | `col` | Collector |
@@ -366,11 +400,11 @@ External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, im
 
 ## 7. Tenant derivation
 
-1. **API requests.** The tenant comes from the authenticated principal: token claims identify the user or service identity, and server-side membership lookup yields the permitted tenants, organizations and roles. A tenant or organization ID in the path, query or body only selects among permitted tenants; a mismatch returns 404 `resource.not_found` and an audit event.
+1. **API requests.** The tenant comes from the authenticated principal: the token or session identifies the person or service identity, and nothing else: organizations, roles and tenants come from our database, never from claims. A tenant or organization ID in the path, query or body only selects among permitted tenants; a mismatch returns 404 `resource.not_found` and an audit event.
 2. **Service and workload identities.** Each service identity is bound to a tenant (or explicitly marked platform-scoped and limited to platform operations). Tokens are short-lived.
 3. **Collectors and evidence sources.** A collector's tenant comes from its enrollment record, bound to its mTLS identity or signing key. A `tenant_id` value inside an event payload is never trusted; if it conflicts with the enrolled tenant, the record is rejected and audited (FR-EVD-002).
 4. **Events.** Producers set `tenant_id` from the authenticated context of the originating operation. Broker permissions restrict which subjects each producer and consumer may use. Consumers verify `tenant_id` against their own scope before acting.
-5. **Storage.** Every tenant-owned table includes `tenant_id` in its primary access paths, and every query filters by it. PostgreSQL row-level security as a second layer is evaluated in Phase 3A. Object storage keys are prefixed by tenant and access is mediated by the service, not by client-provided keys.
+5. **Storage.** Every tenant-owned table includes `tenant_id` in its primary access paths, and every query filters by it. PostgreSQL row-level security is forced on every such table as a second layer ([ADR-0028](../adr/ADR-0028-control-plane-postgres.md)). Object storage keys are prefixed by tenant and access is mediated by the service, not by client-provided keys.
 6. **Caches and queues.** Cache keys include the tenant ID; queue consumers and work items carry and re-check it.
 7. **Webhooks from providers.** The tenant is resolved from AgentForge's own mapping of provider installation or customer IDs (for example a GitHub App installation ID or a payment provider customer ID), never from free-form payload fields.
 
@@ -438,14 +472,10 @@ Separate fields keep three properties apart, as `CLAUDE.md` requires: transport 
 
 | Decision | Owner phase |
 |---|---|
-| JSON field casing confirmation (`snake_case` proposed) | 3A |
-| ID library and exact external ID encoding | 3A (evidence IDs 2A) |
-| Idempotency retention window and maximum body sizes | 3A |
-| Tenant ID in event subjects | 3A |
-| Pinned revisions of the IETF idempotency and rate-limit header drafts | 3A |
-| Canonical serialization, hash domain separation tags, signature algorithm | 2A |
 | Documentation origin for error `type` URIs | Owner (OD-03) |
 | Minimum deprecation period | Owner |
+
+Decided since the first draft: `snake_case` on the wire, the ID encoding, 24 hours for idempotency keys, a body limit of 1 MiB and the tenant ID in event subjects (Phases 3A and 3B); canonical serialization, hash domains and signatures ([ADR-0024](../adr/ADR-0024-evidence-canonicalization-hashing-and-merkle.md), [ADR-0025](../adr/ADR-0025-evidence-signatures-keys-and-verification-policy.md)).
 
 ## 11. References
 
@@ -456,6 +486,7 @@ Separate fields keep three properties apart, as `CLAUDE.md` requires: transport 
 - RFC 6901 JSON Pointer: https://www.rfc-editor.org/rfc/rfc6901
 - RFC 8594 Sunset header: https://www.rfc-editor.org/rfc/rfc8594
 - RFC 8785 JSON Canonicalization Scheme: https://www.rfc-editor.org/rfc/rfc8785
+- RFC 9470 OAuth 2.0 Step Up Authentication Challenge: https://www.rfc-editor.org/rfc/rfc9470
 - W3C Trace Context: https://www.w3.org/TR/trace-context/
 - OpenAPI Specification: https://spec.openapis.org/oas/ (pin the exact version used, 3.1.x proposed)
 - IETF HTTPAPI working group drafts (idempotency key, rate-limit headers): https://datatracker.ietf.org/wg/httpapi/documents/

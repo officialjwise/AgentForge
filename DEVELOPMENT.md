@@ -1,8 +1,8 @@
 # Development guide
 
 **Scope:** how to set up, run, test and validate AgentForge locally.
-**Current phase:** 0B, Engineering foundation: in progress on branch `chore/phase-0b-engineering-foundation`. Phase 0A, the public website, is merged. The native build, contract and script tooling in sections 3, 6, 10 and 11 exists on that branch. Service tooling for later phases is marked **Planned**.
-**Last updated:** 2026-12-07
+**Current state:** the website, the native sensor and evidence libraries, the backend and the two web applications can be built and tested as described here. What is merged and what is not is kept in [docs/planning/current.md](docs/planning/current.md). Tooling for later phases is marked **Planned**.
+**Last updated:** 2026-12-22 (the backend, sections 3 and 5.3)
 
 This guide is the practical companion to [CLAUDE.md](CLAUDE.md) (the engineering constitution). Where they differ, CLAUDE.md wins. The Linux lab procedure is specified in full in [docs/operations/linux-validation.md](docs/operations/linux-validation.md), and allowed capabilities per environment are in [docs/operations/environment-matrix.md](docs/operations/environment-matrix.md).
 
@@ -49,6 +49,7 @@ Working rules for this host:
 | Node.js | 22 LTS line, at least 22.22.2 (or 24.15.0 and newer on the 24 line), as the root `package.json` `engines` field requires. The floor comes from `jsdom` 31 in the lockfile. `.nvmrc` pins major version 22. | `node --version` |
 | Corepack | Bundled with Node.js 22. If your Node.js does not include it, install it with `npm install --global corepack`. | `corepack --version` |
 | pnpm | 10.28.0, pinned through the `packageManager` field and activated with Corepack | `pnpm --version` |
+| Docker Desktop | Only for the backend (section 5.3): PostgreSQL, NATS, Keycloak and the local inbox run in containers. Tested with Docker 29.3.1 and Compose 5.1.1 | `docker info` |
 | VS Code | Current stable release | `code --version` |
 | Claude Code | A version that supports the model named in the phase prompt (see [prompts/MODEL-STRATEGY.md](prompts/MODEL-STRATEGY.md)) | `claude --version` |
 
@@ -157,6 +158,27 @@ pnpm test:e2e
 ```
 
 Before opening a pull request that touches the website, run `pnpm check` and `pnpm test:e2e`. Record the exact commands and results in the PR description. Store reviewed screenshots and validation notes under [docs/evidence/phase-0a/](docs/evidence/phase-0a/README.md).
+
+### 5.3 Run and test the backend
+
+The backend is the customer API and its relay in `services/api-gateway`, with PostgreSQL, NATS, Keycloak and a local inbox in containers.
+
+```bash
+pnpm setup:dev       # once: packages, .env with new passwords and keys, containers, database
+pnpm db:seed         # optional: two example organizations
+pnpm backend:dev     # the API and the relay on http://localhost:3001, until Ctrl+C
+```
+
+| Command | What it does |
+|---|---|
+| `pnpm env:check` | Says what is missing or wrong in `.env`, by name and without values |
+| `pnpm services:start`, `services:stop`, `services:status` | The containers. Stopping keeps all data |
+| `pnpm db:migrate` | Brings the database to the present version |
+| `pnpm backend:test` | Every backend suite, on a database and a broker of its own that are deleted afterwards. Name suites to run only those, for example `pnpm backend:test unit integration` |
+| `pnpm identity:info` | The addresses of Keycloak, its two realms and the inbox |
+| `pnpm contracts:check` | Whether the published API description matches the code and breaks no client |
+
+[docs/setup/local-development.md](docs/setup/local-development.md) explains each step, the example accounts and what to do when something fails. The containers use about 1 GB of memory, so do not run them next to the Linux VM or an end-to-end run of the website.
 
 ## 6. VS Code setup
 

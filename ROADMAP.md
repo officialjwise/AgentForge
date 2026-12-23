@@ -1,8 +1,8 @@
 # AgentForge roadmap
 
-**Current phase:** none active; between 1C and 1D. Phases 0A, 0B, 1A, 1B and 1C are merged on `main`; 1C is **Verified** within the lab scope (DEC-1C-30). Phase 1D and every later phase are **Planned**. The current state is kept in [docs/planning/current.md](docs/planning/current.md).
-**Gate to the next phase:** Phase 1D starts only when Daniel authorizes it. Nothing advances automatically.
-**Last updated:** 2026-12-08 (planning amendment for platform administration and managed cloud execution, DEC-PAM-01 to DEC-PAM-36: subphases 3C and 11C, the separately gated extension 9C and milestone DF-1 added as Planned; the status lines above corrected to the recorded state)
+**Current phase:** 3, identity and control plane. Phases 0A and 0B and subphases 1A to 1D, 2A, 3A and 3B are merged on `main`, as are previews of the customer web application and the staff console on example data (3D and 3E). Merged is not accepted: Daniel accepts each phase. The current state is kept in [docs/planning/current.md](docs/planning/current.md).
+**Gate to the next phase:** the Phase 3 gate needs 3C and has not run. Nothing advances automatically.
+**Last updated:** 2026-12-22 (status of the merged subphases). Before it, 2026-12-08 (planning amendment for platform administration and managed cloud execution, DEC-PAM-01 to DEC-PAM-36: subphases 3C and 11C, the separately gated extension 9C and milestone DF-1 added as Planned; the status lines above corrected to the recorded state)
 
 This roadmap restates the build order and exit gates from [CLAUDE.md](CLAUDE.md) section 11 and adds the subphase split used by the implementation prompts. The detailed planning record, with concrete acceptance criteria and blocked items, is [docs/planning/roadmap.md](docs/planning/roadmap.md). The prompt for every phase and subphase is listed in [prompts/PHASE-INDEX.md](prompts/PHASE-INDEX.md).
 
@@ -158,13 +158,13 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 1A | Portable sensor core, interfaces, mock source | [prompts/01a-sensor-portable-core.md](prompts/01a-sensor-portable-core.md) | Verified |
 | 1B | Linux eBPF process exec/exit adapter | [prompts/01b-linux-ebpf-process-events.md](prompts/01b-linux-ebpf-process-events.md) | Implemented (owner-accepted 2026-12-08) |
 | 1C | Scoped file and network metadata | [prompts/01c-file-network-metadata.md](prompts/01c-file-network-metadata.md) | **Verified** within the lab scope (DEC-1C-30; PR #11 `eb0289d`) |
-| 1D | Workload attribution, transport, spool, health | [prompts/01d-transport-spool-health.md](prompts/01d-transport-spool-health.md) | Planned |
+| 1D | Workload attribution, transport, spool, health | [prompts/01d-transport-spool-health.md](prompts/01d-transport-spool-health.md) | Implemented ([PR #17](https://github.com/officialjwise/AgentForge/pull/17); not formally accepted) |
 | 1E | Extended file and network telemetry (1E-1 accept, UDP connect, connect result; 1E-2 design of descriptor tracking and resolved file identity; 1E-3 read and write metadata, conditional) | [prompts/01e-extended-file-network-telemetry.md](prompts/01e-extended-file-network-telemetry.md) | Planned (after 1D, DEC-1C-27) |
-| 2A | Canonical envelope, hashing, signing, verification | [prompts/02a-evidence-envelope-integrity.md](prompts/02a-evidence-envelope-integrity.md) | Planned |
+| 2A | Canonical envelope, hashing, signing, verification | [prompts/02a-evidence-envelope-integrity.md](prompts/02a-evidence-envelope-integrity.md) | Implemented ([PR #21](https://github.com/officialjwise/AgentForge/pull/21); not formally accepted) |
 | 2B | Append-only ingestion, dev vault, custody | [prompts/02b-ingestion-vault-custody.md](prompts/02b-ingestion-vault-custody.md) | Planned |
 | 2C | Provenance graph, timeline, offline verifier, sensor end to end | [prompts/02c-provenance-timeline-verifier.md](prompts/02c-provenance-timeline-verifier.md) | Planned |
-| 3A | TypeScript API foundation, PostgreSQL, contracts, outbox | [prompts/03a-api-foundation-persistence.md](prompts/03a-api-foundation-persistence.md) | Planned |
-| 3B | OIDC identity, tenancy, authorization, evidence API | [prompts/03b-identity-authorization-evidence-api.md](prompts/03b-identity-authorization-evidence-api.md) | Planned |
+| 3A | TypeScript API foundation, PostgreSQL, contracts, outbox | [prompts/03a-api-foundation-persistence.md](prompts/03a-api-foundation-persistence.md) | Implemented ([PR #18](https://github.com/officialjwise/AgentForge/pull/18), [PR #19](https://github.com/officialjwise/AgentForge/pull/19); not formally accepted) |
+| 3B | OIDC identity, tenancy, authorization, evidence API | [prompts/03b-identity-authorization-evidence-api.md](prompts/03b-identity-authorization-evidence-api.md) | Implemented (not formally accepted). Reading evidence waits for the vault of 2B |
 | 3C | Platform administration foundation (API only) | [prompts/03c-platform-administration-foundation.md](prompts/03c-platform-administration-foundation.md) | Planned |
 | 4A | BackendAdapter contract, workspace and run lifecycle | [prompts/04a-backend-contract-workspace-lifecycle.md](prompts/04a-backend-contract-workspace-lifecycle.md) | Planned |
 | 4B | ForgeTerminal: real processes, PTYs, streaming | [prompts/04b-forgeterminal-execution.md](prompts/04b-forgeterminal-execution.md) | Planned |

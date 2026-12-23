@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-17 (Phase 1D boundary: decisions implemented on the branch, final candidate `f26a472` checked in CI and the lab, PR #17 not merged. Earlier, 2026-12-08: planning amendment for platform administration and managed cloud execution recorded as Planned rows only, DEC-PAM-01 to DEC-PAM-44, [PR #14](https://github.com/officialjwise/AgentForge/pull/14) merged as `aa60b71`; Phase 1C: file and TCP metadata accepted as Verified within the lab scope, DEC-1C-30; [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
+| Last updated | 2026-12-22 (sections 1F and 1G for Phases 3A and 3B, the product modules in section 2, and a note on the merge of Phase 1D. Earlier, 2026-12-17: Phase 1D boundary: decisions implemented on the branch, final candidate `f26a472` checked in CI and the lab, PR #17 not merged. Earlier, 2026-12-08: planning amendment for platform administration and managed cloud execution recorded as Planned rows only, DEC-PAM-01 to DEC-PAM-44, [PR #14](https://github.com/officialjwise/AgentForge/pull/14) merged as `aa60b71`; Phase 1C: file and TCP metadata accepted as Verified within the lab scope, DEC-1C-30; [PR #11](https://github.com/officialjwise/AgentForge/pull/11); Phase 1B lab-verified, [PR #9](https://github.com/officialjwise/AgentForge/pull/9)) |
 | Status vocabulary | Planned, In progress, Implemented, Verified, Blocked ([SESSION-PROTOCOL.md](../../prompts/SESSION-PROTOCOL.md#91-update-planning-and-project-records)) |
 | Related | [current.md](current.md), [roadmap.md](roadmap.md), [traceability matrix](../traceability/matrix.md) |
 
@@ -78,7 +78,9 @@ Everything in this table merged into `main` through [PR #11](https://github.com/
 | Contracts: file event 1.0, network event 1.0, redaction policy 1.0, capability report 1.1, health 1.2, configuration 1.1 | `packages/contracts` | Verified (Phase 1C) | 128 of 128 contract tests on the Mac | Released snapshots pinned by hash |
 | ADR-0015, SRS 0.6 and 0.7, threat model 0.6 to 0.8, deferred capabilities register 0.4, Phase 1E prompt, evidence | `docs/`, `prompts/`, root | Verified (Phase 1C) | This folder | ADR-0015 Accepted (DEC-1C-25) |
 
-## 1E. In progress in Phase 1D
+## 1E. Phase 1D before its merge
+
+> Phase 1D was merged into `main` through [PR #17](https://github.com/officialjwise/AgentForge/pull/17) (`ca951cc`, 2026-12-20), so it is **Implemented**. It is not formally accepted. The text and table below were written before the merge; what counts now is in [current.md, section 0](current.md#0-state-on-main-2026-12-22).
 
 On branch `feat/forgesensor-transport-spool` ([PR #17](https://github.com/officialjwise/AgentForge/pull/17), draft); nothing here is merged. Checks on the final code candidate: 808 portable tests on the Mac (code of `515b078`); 13 of 13 CI jobs at `f26a472` (run 50106688299: Linux x86-64 with GCC 13 and Clang 18, ASan and UBSan, TSan, 60 s fuzz smoke); non-root lab checks at `f26a472`: 830/830 tests, ASan 830/830, TSan 818/818, fuzz replay 820/820, clean campaigns ([evidence](../evidence/phase-1d/README.md) section 8; [readiness report](phase-1d-readiness.md)). No live run with delivery yet.
 
@@ -100,15 +102,42 @@ On branch `feat/forgesensor-transport-spool` ([PR #17](https://github.com/offici
 | Phase 1D-P, performance engineering and capacity optimization | [plan](phase-1d-p-plan.md) | **Planned** (approved workstream, DEC-1D-27; not started) | No implementation; begins after the Phase 1D merge and the baseline Phase 1 gate review under its own approval |
 | Contracts: transport v1.0, lifecycle event 1.0, workload registry 1.0, health 1.3, process event 1.2, file and network event 1.1 | `packages/contracts` | In progress (Phase 1D) | Contract tests and drift check | Released snapshots pinned by hash |
 
+## 1F. Delivered in Phase 3A
+
+Merged into `main` through [PR #18](https://github.com/officialjwise/AgentForge/pull/18) (`6760995`, 2026-12-22) and the start-up fix [PR #19](https://github.com/officialjwise/AgentForge/pull/19) (`06e379d`), so it is **Implemented**. It is not formally accepted. Measurements and commands: [Phase 3A evidence](../evidence/phase-3a/README.md). Paths are relative to `services/api-gateway` where they start with `src` or `migrations`.
+
+| Item | Location | Status | Verification | Notes |
+|---|---|---|---|---|
+| HTTP boundary: typed errors, request IDs, trace context, pages, repeated requests, health checks | `src/common`, `src/health` | Implemented (Phase 3A) | Unit and integration tests, load measurement | |
+| Database: migrations, row-level security for each tenant, one database role per process | `migrations/0001` to `0003`, `infrastructure/docker/roles.sql` | Implemented (Phase 3A) | Integration tests against PostgreSQL 17 | Upgrades and restoring a backup are tested since 3B |
+| Events: outbox, relay, inbox, NATS JetStream | `src/outbox`, `src/messaging` | Implemented (Phase 3A) | Relay killed during 1,000 events: none missing, none twice. Database and stream stopped and started again | Delivery is at least once: a consumer has to recognize repeats |
+| Contracts: OpenAPI, error codes, event envelope, generated client | `packages/contracts`, `packages/sdk-typescript` | Implemented (Phase 3A) | CI compares them with the code and with `main` | The packages stay private (ADR-0029) |
+
+## 1G. Delivered in Phase 3B
+
+Merged into `main` through [PR #30](https://github.com/officialjwise/AgentForge/pull/30), so it is **Implemented** where the table says so. It is not formally accepted. Results, and what was not checked: [Phase 3B evidence](../evidence/phase-3b/README.md). To try it: [Local development](../setup/local-development.md). Paths starting with `src` or `migrations` are relative to `services/api-gateway`.
+
+| Item | Location | Status | Verification | Notes |
+|---|---|---|---|---|
+| Sign-in, sessions and account through Keycloak, with second factors, passkeys and a sign-in for command-line programs | `src/identity`, `src/modules/identity` | Implemented (Phase 3B) | Tests with a simulated provider and with Keycloak 26.8.4 | Google and GitHub are tested with simulated providers only. Their credentials are missing |
+| Organizations, people, teams, projects, environments, invitations, service identities | `src/modules/tenancy`, `src/modules/service-identity` | Implemented (Phase 3B) | Integration tests | |
+| One permission matrix for 13 roles and 37 actions, decided on the server | `packages/contracts/authz`, `src/authz` | Implemented (Phase 3B) | Every role, action and condition against a second table written by hand; every operation tried from another organization | |
+| Settings, plan limits and use, audit trail that shows changes to it | `src/modules/settings`, `src/modules/entitlements`, `src/modules/audit` | Implemented (Phase 3B) | Integration tests | One development plan without a price. Subscriptions belong to Phase 14C |
+| Cases, access to evidence with a record of every attempt, exports that a second person approves | `src/modules/evidence` | In progress (Phase 3B) | Tests with a synthetic store | No vault is connected: every read of evidence says that the store is unavailable. Needs 2B, then 2C |
+| Emails: 36 messages in one design, 22 of them sent | `packages/email`, `src/mail` | Implemented (Phase 3B) | Rendering, delivery and clean-up tests with a local mail catcher | Never sent to a real mailbox. The other 14 wait for later phases |
+| Local identity provider with our pages, for customers and staff | `infrastructure/identity` | Implemented (Phase 3B), development only | Sign-in journeys; a restart and a new container keep everything | The production provider is open (OD-10) |
+| Setup, settings check, tests and example data with one command each | `infrastructure/environment` | Implemented (Phase 3B) | A fresh clone set up and tested on the Mac | |
+| CI: job `identity`; more suites in job `control-plane` | `.github/workflows/ci.yml` | Implemented (Phase 3B) | See the evidence page | 17 jobs in all |
+
 ## 2. Product modules
 
-Every row below is **Planned** except ForgeSensor, whose portable core started in Phase 0B (section 1A), was extended in Phase 1A (section 1B) and gained its first Linux kernel adapter in Phase 1B (section 1C) and file and network metadata in Phase 1C (section 1D). No other module has code. The planning amendment of 2026-12-08 (DEC-PAM-01 to DEC-PAM-36) added the rows for platform administration, managed cloud execution and the internal dogfooding milestone; they are requirements, ADRs and prompts only.
+Every row below is **Planned** except where it says otherwise. ForgeSensor (sections 1A to 1E), the evidence envelope and integrity engine (2A, [PR #21](https://github.com/officialjwise/AgentForge/pull/21), `cdbef49`, [evidence](../evidence/phase-2a/README.md)) and the customer API (sections 1F and 1G) have code. The customer web application and the staff console exist as previews on example data ([PR #25](https://github.com/officialjwise/AgentForge/pull/25), [PR #26](https://github.com/officialjwise/AgentForge/pull/26)). The planning amendment of 2026-12-08 (DEC-PAM-01 to DEC-PAM-36) added the rows for platform administration, managed cloud execution and the internal dogfooding milestone; they are requirements, ADRs and prompts only.
 
 | Module | Planned phase | Prompt |
 |---|---|---|
 | ForgeSensor (C++ userspace, C eBPF, libbpf): portable core Implemented (0B, 1A); process exec and exit adapter Implemented (1B, lab-verified); file and network metadata Verified within the lab scope (1C, DEC-1C-30, PR #11 `eb0289d`; delivery capacity under bursts open, DC-SEN-023); attribution, lifecycle, transport, spool, TLS and delivery In progress (1D, PR #17; portable, CI and loopback tested, no live delivery run yet); extended file and network telemetry Planned (1E, after 1D, DEC-1C-27; 1E-3 conditional) | 1A to 1E | [01-forgesensor.md](../../prompts/01-forgesensor.md) |
-| ForgeForensics (envelope, integrity, vault, custody, provenance, verifier) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
-| API foundation, persistence, ForgeIdentity, evidence API | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
+| ForgeForensics: envelope, hashing, signing and verification Implemented (2A, not formally accepted); ingestion, vault, custody, provenance and the offline verifier not on `main` (2B, 2C) | 2A to 2C | [02-forgeforensics.md](../../prompts/02-forgeforensics.md) |
+| API foundation, persistence and ForgeIdentity Implemented (3A, 3B, not formally accepted); evidence API In progress (3B; waits for the vault of 2B) | 3A, 3B | [03-identity-control-plane.md](../../prompts/03-identity-control-plane.md) |
 | Platform administration foundation (staff realm and roles, privileged entry point, approval engine and action classes, bootstrap and recovery, delegated support access, break-glass, versioned configuration, administrative audit); API only | 3C (inside the Phase 3 gate) | [03c-platform-administration-foundation.md](../../prompts/03c-platform-administration-foundation.md); [record](../security/platform-administration.md); ADR-0016 and ADR-0017 (Accepted), ADR-0018 (Proposed) |
 | ForgeRuntime and ForgeTerminal | 4A to 4D | [04-forgeruntime.md](../../prompts/04-forgeruntime.md) |
 | Policy and approvals, ForgeMCP gateway, Git and GitHub App, connectors | 5A to 5C | [05-forgemcp-git-infrastructure.md](../../prompts/05-forgemcp-git-infrastructure.md) |
@@ -119,8 +148,8 @@ Every row below is **Planned** except ForgeSensor, whose portable core started i
 | ForgeDeploy, build provenance, AWS testbed | 9A, 9B | [09-forgedeploy-cloud-infrastructure.md](../../prompts/09-forgedeploy-cloud-infrastructure.md) |
 | Managed cloud execution (profile catalogue, admission and reservations, queue and scheduler, one ephemeral VM per active run, worker enrollment, workspaces and previews, sensor placement and coverage, autoscaling, cost attribution, abuse controls) | 9C (separately gated extension, slices 9C-1 to 9C-5 and optional 9C-E; every cloud slice Blocked on owner approval of account, region, scope, duration, spending limit and teardown, OD-22) | [09c-managed-cloud-execution-fleet.md](../../prompts/09c-managed-cloud-execution-fleet.md); [architecture](../architecture/managed-execution.md); ADR-0019 (Accepted), ADR-0020 to ADR-0022 (Proposed) |
 | ForgeObserve, automations and integrations | 10A, 10B | [10-forgeobserve-automations.md](../../prompts/10-forgeobserve-automations.md) |
-| Shared component library, Forge Web, VS Code extension | 11A, 11B | [11-web-vscode-extension.md](../../prompts/11-web-vscode-extension.md) |
-| Platform Administration Console (`apps/admin`: separate origin, staff-only realm, panels over the 3C API and the operator ports that exist) | 11C (inside the Phase 11 gate, DEC-PAM-37) | [11c-platform-administration-console.md](../../prompts/11c-platform-administration-console.md) |
+| Shared component library, Forge Web, VS Code extension; first screens of the customer web application merged as a preview on example data (3D) | 11A, 11B | [11-web-vscode-extension.md](../../prompts/11-web-vscode-extension.md) |
+| Platform Administration Console (`apps/admin`: separate origin, staff-only realm, panels over the 3C API and the operator ports that exist); first screens merged as a preview on example data (3E) | 11C (inside the Phase 11 gate, DEC-PAM-37) | [11c-platform-administration-console.md](../../prompts/11c-platform-administration-console.md) |
 | Forge IDE (Code - OSS based), integrated surfaces, signed builds | 12A to 12C | [12-forgeide.md](../../prompts/12-forgeide.md) |
 | Enterprise hardening and private release | 13 | [13-enterprise-hardening-release.md](../../prompts/13-enterprise-hardening-release.md) |
 | Website integration, public docs, commerce, distribution, launch readiness | 14A to 14E | [14-commercial-saas-launch.md](../../prompts/14-commercial-saas-launch.md) |
@@ -133,6 +162,7 @@ ForgeComputer (optional graphical interaction) is capability-gated inside 12B an
 |---|---|---|---|
 | Cloud container (this session) | Used for 0A | [evidence](../evidence/phase-0a/README.md) | Node 22, pnpm 10.28.0, Playwright Chromium |
 | Daniel's Mac (VS Code, local Claude Code) | Used for 0B: native tools installed in user space (DEC-0B-02) | [Phase 0B evidence](../evidence/phase-0b/README.md) | Apple M2, 8 GiB, macOS 26.5.1; Apple Clang 17, CMake 4.0.3, Ninja 1.13.2, LLVM 18.1.8 tools, vcpkg at the baseline |
+| Local backend in Docker: PostgreSQL 17, NATS 2.12, Keycloak 26.8.4, a mail catcher | Used for 3A and 3B | [Phase 3B evidence](../evidence/phase-3b/README.md) | Reachable from the same machine only. Synthetic accounts; no email leaves the machine |
 | `agentforge-lab` (VirtualBox, Ubuntu 24.04.5 aarch64, kernel 6.8.0-155-generic) | Used for 0B and 1A (non-root builds and tests) and for 1B: non-root builds and `vmlinux.h` generation by Claude Code; privileged feature probe, six automated live runs and the owner demonstration typed by Daniel (DEC-1B-04) | [Phase 1B evidence](../evidence/phase-1b/README.md); [1A](../evidence/phase-1a/README.md); [0B](../evidence/phase-0b/README.md) | Not reachable from cloud sessions. The reference experiment is outside the repository and is not evidence that the AgentForge sensor exists |
 | GitHub Actions hosted runners | Available | Runs start and pass since the transfer to `officialjwise/AgentForge` (ADR-0013) | Personal account allowance; branch protection unavailable on the Free plan (DEC-OPS-03) |
 | Existing Hostinger and Coolify VPS | Public website only approved by DEC-OPS-01; platform/backend infrastructure remains excluded | Not accessed | Website deployment preparation only; actual deployment requires its own task |

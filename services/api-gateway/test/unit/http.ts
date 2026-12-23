@@ -1,14 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { configuration } from "../../src/config/config";
+import { configuration, identity } from "../../src/config/config";
 import { createApp } from "../../src/app.module";
-import { authenticator, fixture } from "../fixtures";
+import { project } from "../../src/api/http";
+import { list, nullable, record, text } from "../../src/api/schema";
+import { authenticator, fixture, quiet, service, sink } from "../fixtures";
 import { context, parseParent } from "../../src/common/correlation/context";
 import { randomUUID } from "node:crypto";
 import { external } from "../../src/common/ids";
-import { Writable } from "node:stream";
 import { logger } from "../../src/common/logging";
 import { spawnSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 
 test("bad config fails closed without values, production excludes test auth", () => {
   assert.throws(() => configuration({ ...fixture, API_PORT: "65536" }), /API_PORT/);
@@ -28,11 +30,11 @@ test("bad config fails closed without values, production excludes test auth", ()
 test("client claims cannot grant provisioning or tenant membership", async (t) => {
   const log = logger();
   log.level = "silent";
-  const app = await createApp(
-    configuration(fixture),
-    { authenticate: async () => ({ id: "reader", tenants: [], provision: false }) },
+  const reader = service();
+  const app = await createApp(configuration(fixture), identity(fixture), {
+    auth: { authenticate: async () => reader },
     log,
-  );
+  });
   t.after(() => app.close());
   const tenant = external("tnt");
   const headers = {
@@ -43,19 +45,22 @@ test("client claims cannot grant provisioning or tenant membership", async (t) =
     "idempotency-key": randomUUID(),
   };
   const payload = { slug: "valid", display_name: "Synthetic" };
-  for (const url of ["/api/v1/tenants"]) {
-    const request = { url, method: "POST" as const, headers, payload };
-    const denied = await app.inject(request);
-    assert.equal(denied.statusCode, 403);
-    assert.equal(denied.json().code, "auth.forbidden");
-    const fields = await app.inject({
-      ...request,
-      payload: { ...payload, role: "owner", provision: true, tenant_id: tenant },
-    });
-    assert.equal(fields.statusCode, 422);
-    assert.equal((await app.inject({ ...request, url: url + "?role=owner" })).statusCode, 400);
-    assert.equal((await app.inject({ url: url + "/" + tenant, headers })).statusCode, 404);
-    assert.deepEqual((await app.inject({ url, headers })).json().data, []);
+  const url = "/api/v1/tenants";
+  const request = { url, method: "POST" as const, headers, payload };
+  const denied = await app.inject(request);
+  assert.equal(denied.statusCode, 403);
+  assert.equal(denied.json().code, "auth.forbidden");
+  const fields = await app.inject({
+    ...request,
+    payload: { ...payload, role: "owner", provision: true, tenant_id: tenant },
+  });
+  assert.equal(fields.statusCode, 422);
+  assert.equal((await app.inject({ ...request, url: url + "?role=owner" })).statusCode, 400);
+  // Memberships come from the database alone, so without it there is no answer to guess.
+  for (const path of [url, url + "/" + tenant]) {
+    const unknown = await app.inject({ url: path, headers });
+    assert.equal(unknown.statusCode, 502);
+    assert.equal(unknown.json().code, "dependency.unavailable");
   }
 });
 test("traceparent v00 rejects invalid flags width, version and zero ids", () => {
@@ -68,17 +73,10 @@ test("traceparent v00 rejects invalid flags width, version and zero ids", () => 
     assert.equal(parseParent(v), undefined);
 });
 test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) => {
-  let output = "";
-  const log = logger(
-    new Writable({
-      write(chunk, _, done) {
-        output += chunk.toString();
-        done();
-      },
-    }),
-  );
+  const lines: string[] = [];
+  const log = sink((line) => lines.push(line));
   const config = configuration(fixture);
-  const app = await createApp(config, authenticator(fixture), log);
+  const app = await createApp(config, identity(fixture), { auth: authenticator(fixture), log });
   t.after(() => app.close());
   const hints = {
     "x-client-request-id": randomUUID(),
@@ -152,19 +150,64 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
       .statusCode,
     428,
   );
-  assert.doesNotMatch(output, /secret-|Bearer|spoof|client_secret|password/);
-  const logs = output
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line));
-  assert.ok(logs.length >= 9 && logs.every((l) => l.request_id && l.trace_id));
-  assert.equal(logs[0].client_request_id, hints["x-client-request-id"]);
+  const logs = () => lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+  const answers = () => logs().filter((l) => l.event === "http.response");
+  // A line is written once the answer has left.
+  for (let i = 0; i < 100 && answers().length < 10; i++) await delay(10);
+  assert.doesNotMatch(lines.join(""), /secret-|Bearer|spoof|client_secret|password/);
+  // Every request leaves a line, and every line can be traced to its request, also when a part that
+  // knows nothing about requests writes it.
+  assert.equal(answers().length, 10);
+  assert.ok(logs().some((l) => l.event === "identity.provider_failed"));
+  assert.deepEqual(
+    logs().filter((l) => !l.request_id || !l.trace_id),
+    [],
+  );
+  assert.equal(answers()[0]!.client_request_id, hints["x-client-request-id"]);
+});
+
+test("an answer holds what the contract names and nothing else", () => {
+  const person = record({ name: text(20), nickname: nullable(text(20)) }, ["nickname"]);
+  const answer = record({
+    data: list(person),
+    owner: nullable(person),
+    details: { type: "object" },
+  });
+  const row = { name: "Ama", token_hash: "secret" };
+  assert.deepEqual(
+    project(answer, {
+      data: [row, { ...row, nickname: null }],
+      owner: { ...row, tenant_id: "secret" },
+      details: { free: { form: true } },
+      sealed: "secret",
+    }),
+    {
+      data: [{ name: "Ama" }, { name: "Ama", nickname: null }],
+      owner: { name: "Ama" },
+      details: { free: { form: true } },
+    },
+  );
+  assert.deepEqual(project(answer, { data: [], owner: null }), { data: [], owner: null });
+});
+
+test("registration that is switched off", async (t) => {
+  const id = identity({ ...fixture, AUTH_SELF_REGISTRATION: "false" });
+  const app = await createApp(configuration(fixture), id, { log: quiet });
+  t.after(() => app.close());
+  const ask = (path: string) => app.inject({ url: "/api/v1/auth/" + path });
+  assert.equal((await ask("providers")).json().self_registration, false);
+  const { statusCode, headers } = await ask("login?prompt=create&return=/projects");
+  assert.equal(statusCode, 302);
+  const to = id.webOrigin + "/auth/sign-in?error=registration_closed&return=%2Fprojects";
+  assert.equal(headers.location, to);
+  // Nothing was begun, so the browser keeps nothing.
+  assert.equal(headers["set-cookie"], undefined);
 });
 
 test("rate budget returns a typed 429 and retry window", async (t) => {
   const log = logger();
   log.level = "silent";
-  const app = await createApp({ ...configuration(fixture), rate: 1 }, undefined, log);
+  const app = await createApp({ ...configuration(fixture), rate: 1 }, identity(fixture), { log });
   t.after(() => app.close());
   assert.equal((await app.inject({ url: "/livez" })).statusCode, 200);
   const response = await app.inject({ url: "/livez" });
@@ -178,12 +221,12 @@ test("production seam denies synthetic headers, oversized page and nested body f
   const log = logger();
   log.level = "silent";
   const cfg = configuration(fixture);
-  const standard = await createApp(cfg, undefined, log);
+  const standard = await createApp(cfg, identity(fixture), { log });
   t.after(() => standard.close());
   const headers = { authorization: "Bearer synthetic" };
   const denied = await standard.inject({ url: "/api/v1/tenants", headers });
   assert.equal(denied.statusCode, 401);
-  const app = await createApp(cfg, authenticator(fixture), log);
+  const app = await createApp(cfg, identity(fixture), { auth: authenticator(fixture), log });
   t.after(() => app.close());
   for (const q of ["?limit=0", "?limit=101", "?cursor=spoof", "/org_01234"]) {
     const response = await app.inject({ url: "/api/v1/tenants" + q, headers });
@@ -197,4 +240,21 @@ test("production seam denies synthetic headers, oversized page and nested body f
   });
   assert.equal(response.statusCode, 422);
   assert.equal(response.json().code, "request.validation_failed");
+  // What is too large or too deep is refused before anybody looks for its mistakes one by one.
+  const nested = (levels: number): object => (levels ? { a: nested(levels - 1) } : {});
+  const mistakes = async (extra: object) => {
+    const payload = { slug: "ok-name", display_name: "Synthetic", ...extra };
+    const sent = { url: "/api/v1/tenants", method: "POST", headers, payload } as const;
+    const { code, errors } = (await app.inject(sent)).json();
+    assert.equal(code, "request.validation_failed");
+    return errors;
+  };
+  const wide = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => ["x" + i, 1]));
+  const refused = [{ pointer: "", code: "invalid" }];
+  assert.deepEqual(await mistakes({ a: nested(5) }), [
+    { pointer: "/a", code: "additionalProperties" },
+  ]);
+  assert.deepEqual(await mistakes({ a: nested(6) }), refused);
+  assert.equal((await mistakes(wide(509))).length, 509);
+  assert.deepEqual(await mistakes(wide(510)), refused);
 });
