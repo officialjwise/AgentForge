@@ -83,10 +83,10 @@ function Detail({ listing }: { listing: PluginListing }) {
   if (listing.availability === "planned") primary = null;
   else if (state === "attention") primary = { label: "Reconnect", run: connect };
   else if (state === "restricted")
-    primary = {
-      label: "Request access",
-      run: () => document.getElementById("request-access")?.focus(),
-    };
+    // Once asked, the request section says so and the button has nothing left to do.
+    primary = view.pendingRequest(listing.id)
+      ? null
+      : { label: "Request access", run: () => document.getElementById("request-access")?.focus() };
   else if (listing.kind === "skill" && state === "not_connected")
     primary = { label: "Add", run: add };
   else if (listing.kind === "connector" && state === "not_connected")
@@ -838,7 +838,7 @@ function RequestAccess({ listing }: { listing: PluginListing }) {
         />
         <div>
           <Button type="submit" variant="primary" size="sm">
-            Request access
+            Send request
           </Button>
         </div>
       </form>

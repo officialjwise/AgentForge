@@ -346,6 +346,11 @@ html[data-theme="light"] .plugin-mark {
   color: var(--af-color-text-muted);
   font-size: var(--af-text-sm);
 }
+/* A link inside a sentence is underlined, so it never depends on colour alone (WCAG 1.4.1). */
+.plugin-section-sub a,
+.plugin-note a {
+  text-decoration: underline;
+}
 .plugin-show-all {
   display: inline-flex;
   align-items: center;

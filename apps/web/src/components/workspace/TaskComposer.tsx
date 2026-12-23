@@ -427,19 +427,19 @@ export function TaskComposer({
             <ChevronDown size={14} aria-hidden="true" className="subtle" />
           </MenuButton>
           <MenuButton
-            className="composer-chip"
+            className="composer-chip composer-tools"
             items={toolItems}
             menuLabel="Tools and plugins"
             placement="below"
           >
             <Puzzle size={15} aria-hidden="true" />
-            <span>
+            <span className="composer-tools-text">
               {picked.length
                 ? `${picked.length} ${picked.length === 1 ? "tool" : "tools"}`
                 : "Tools"}
             </span>
             <span className="af-sr-only">, tools and plugins</span>
-            <ChevronDown size={14} aria-hidden="true" className="subtle" />
+            <ChevronDown size={14} aria-hidden="true" className="subtle composer-tools-chevron" />
           </MenuButton>
           <span className="composer-spacer" />
           <DictationButton dictation={dictation} disabled={pending} />

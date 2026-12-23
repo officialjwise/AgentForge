@@ -80,7 +80,7 @@ function Manage() {
             <ConnectionTable
               rows={orgInstalls}
               empty="No organization installations."
-              caption="Organization installations"
+              caption="Connectors installed for the organization"
             />
           </PanelBody>
         </Panel>
@@ -96,7 +96,7 @@ function Manage() {
           <ConnectionTable
             rows={mine}
             empty="You have no personal connections here."
-            caption="Your personal connections"
+            caption="Connectors only you can use"
           />
         </PanelBody>
       </Panel>
