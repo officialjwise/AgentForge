@@ -112,6 +112,13 @@ ctest --preset dev -L '^crash-matrix$'              # the crash matrix alone
 
 The crash matrix stops the vault at every single file operation of a scenario, starts it again and sends everything again: in a model of the file system that also knows a loss of power, and with real processes and files (`posix/tests/`). It takes several minutes of processor time in a debug build.
 
+The kill test is not part of `ctest`. It ends the real `forge-ingestd` with SIGKILL at seeded random points, while it starts or while a client sends, and follows every answered batch in the ledger file. It takes about seven minutes for one seed in a debug build, and it kills the processes it started. It shows what survives the kill of a process, not a loss of power. The work directory must exist and be outside every Git working tree:
+
+```bash
+python3 -I native/forge-forensics/tests/kill/kill_points.py --build-dir build/dev/native \
+  --work-dir "$HOME/vault-kill" --seed 1 --out kill.jsonl
+```
+
 The seeds of the fuzz harness are written by a program and checked by a test. After an intended change of the batch formats:
 
 ```bash

@@ -2,7 +2,7 @@
 
 What was run for Phase 2B, where, and with which result. Last updated 2026-12-23.
 
-**The vault is implemented for development. The phase is not complete and not accepted.** Everything in sections 2 to 9 ran on one Mac, with synthetic data and test keys. **Nothing of the vault has run on Linux, on x86-64 or under a sanitizer yet.** Nothing here shows what a real loss of power does to a real disk.
+**The vault is implemented for development. The phase is not complete and not accepted.** Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
 
 The wire protocol is unchanged: transport 1.0, with the same messages, fields and limits as before. The design is [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), adopted for development only; its section 15 lists where the code does not follow it yet. How to use the vault is in the [module's README](../../../native/forge-forensics/README.md). The contracts and pure rules came first and have [a record of their own](foundation.md), with their hosted runs, fuzzing and deliberate mistakes.
 
@@ -10,35 +10,64 @@ The wire protocol is unchanged: transport 1.0, with the same messages, fields an
 
 MacBook Pro M2, 8 GiB, macOS 26.5.1, `arm64`, internal APFS volume. Apple clang 17 for the build; Clang 18 for `clang-format`, `clang-tidy` and libFuzzer. The Mac was shared with other work, so times are not those of an idle machine.
 
-AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). The CI workflow of this branch has jobs for Linux, GCC 13, both sanitizers, the crash matrix and the fuzz harness of the vault. They run with the pull request.
+AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). They run in the hosted jobs of the pull request, on Linux x86-64: GCC 13, Clang 18, both sanitizers, the crash matrix under AddressSanitizer and the fuzz harness of the vault.
 
 ## 2. Results
 
-Tested commit: `e343411a9e26b1b74850efd339561ccd5aca57b9`. Debug build, `dev` preset.
+Tested commit: `8cbff66b2332a244ca5ea1dcdc60911f58003d01`, the last one that changes code of the product. Later commits change documents and the kill test of section 4A only.
 
-| Check | Result |
-|---|---|
-| Vault library, without the crash matrix (`forge_forensics_tests`) | 337 passed, 0 failed |
-| Crash matrix (label `crash-matrix`) | 31 passed, 0 failed |
-| Command line (`forge_evidence_tool_tests`) | 27 passed, 0 failed |
-| Ingestion service in memory (`forge_ingestion_tests`) | 39 passed, 0 failed |
-| Ingestion service over TLS on the loopback address (`forge_ingestion_loopback_tests`) | 12 passed, 0 failed |
-| Shared tooling (`forge_forensics_tooling_tests`) | 6 passed, 0 failed |
-| All native tests of the repository, without the crash matrix (`ctest`), on `34a66e6a`, which adds only the merge of `main` | 1,447 passed, 2 skipped by design, 0 failed (1,449) |
-| Golden vectors of the access interface, the logs and the export bundle | PASS: the generators reproduce the committed files |
-| `clang-tidy` 18 on the sources of the component | PASS, no finding. In several passes: each source file was read after its last change, not all of them at this commit |
-| `clang-format` 18; native portability script | PASS |
-| Seeds of the fuzz harness: written again and compared; replayed | PASS: 13 seeds, no difference |
-| libFuzzer with UBSan on the batch readers, 120 s | PASS: section 11 |
-| Linux, x86-64, GCC 13, AddressSanitizer, ThreadSanitizer | NOT RUN |
+**On the Mac**, Debug build, `dev` preset:
 
-**The programs together**, on the same commit, with real files and processes: a vault was made; five signed batches were ingested; the same batch again was a duplicate; a batch under a wrong collector was refused; `forge-ingestd` took five unsigned batches over TLS and ended cleanly on SIGTERM; the ledgers verified; a case was listed, read and followed; a request for the other tenant was refused; a hold stopped a disposition; a redacted and a full bundle were written. Every command ended with the exit status it should have. On copies of the vault, a changed, a removed and a moved custody entry were each found.
+| Check | Result | On commit |
+|---|---|---|
+| Vault library, without the crash matrix (`forge_forensics_tests`) | 338 passed, 0 failed | `8cbff66b` |
+| Command line (`forge_evidence_tool_tests`) | 28 passed, 0 failed | `8cbff66b` |
+| Ingestion service in memory (`forge_ingestion_tests`) | 39 passed, 0 failed | `8cbff66b` |
+| Ingestion service over TLS on the loopback address (`forge_ingestion_loopback_tests`) | 12 passed, 0 failed | `8cbff66b` |
+| Shared tooling (`forge_forensics_tooling_tests`) | 6 passed, 0 failed | `8cbff66b` |
+| Golden vectors of the envelope, the access interface, the logs and the export bundle | 4 of 4: the generators reproduce the committed files | `8cbff66b` |
+| `clang-tidy` 18 | No finding on the four source files that `8cbff66b` changes. The others were read after their last change, in several passes | `8cbff66b` |
+| `clang-format` 18; native portability script | PASS | `8cbff66b` |
+| Kills of the real service at random points | Section 4A | programs of `8cbff66b` |
+| Crash matrix (label `crash-matrix`) | 31 passed, 0 failed. NOT RUN on the Mac since; the hosted job below ran it on `8cbff66b` | `e343411` |
+| All native tests of the repository, without the crash matrix (`ctest`) | 1,449 passed, 2 skipped by design, 0 failed. NOT RUN on the Mac since; the hosted jobs below ran them on `8cbff66b` | `3ee59d9` |
+| Seeds of the fuzz harness: written again and compared; replayed | PASS: 13 seeds, no difference | `e343411` |
+| libFuzzer with UBSan on the batch readers, 120 s | PASS: section 11 | `e343411` |
 
-**`kill -9` of the real service**, on the vault of that run: `forge-ingestd` was ended with SIGKILL five times while a client sent batches over TLS. The client had counted 104 answers. After the next start the ledgers verified and held the 10 batches from before and 105 new ones: every answered batch, and one that was stored and not answered yet.
+Between `e343411` and `8cbff66b` the code of the product changed in these ways: default values for members that Linux compilers asked for, a lock in a test double, a contract version of the export manifest, and the time limit of an access call, which now counts from the receipt of the request.
+
+**Hosted**, run 51385006169 on `8cbff66b`: 20 of 20 jobs passed.
+
+| Hosted job (Linux x86-64) | Result | Time |
+|---|---|---|
+| Control plane and versioned contracts | success | 3 min 04 s |
+| Evidence fuzz smoke (libFuzzer, 60 s per harness) | success | 8 min 30 s |
+| Identity provider journeys | success | 2 min 52 s |
+| License inventory | success | 0 min 27 s |
+| Native Linux (clang-18) | success | 16 min 48 s |
+| Native Linux (gcc-13) | success | 15 min 50 s |
+| Native benchmarks (build and smoke run) | success | 7 min 35 s |
+| Native eBPF compile (x86-64, compile-only) | success | 14 min 04 s |
+| Native format (clang-format 18) | success | 0 min 27 s |
+| Native fuzz smoke (libFuzzer, 60 s per harness) | success | 18 min 43 s |
+| Native lint (clang-tidy 18, shard 1 of 4) | success | 19 min 34 s |
+| Native lint (clang-tidy 18, shard 2 of 4) | success | 13 min 09 s |
+| Native lint (clang-tidy 18, shard 3 of 4) | success | 11 min 19 s |
+| Native lint (clang-tidy 18, shard 4 of 4) | success | 11 min 23 s |
+| Native sanitizers (asan) | success | 17 min 09 s |
+| Native sanitizers (tsan) | success | 12 min 55 s |
+| Secret scan | success | 0 min 06 s |
+| Vault crash matrix (asan) | success | 5 min 55 s |
+| Verify-eBPF-env script | success | 0 min 35 s |
+| Website and tokens | success | 4 min 58 s |
+
+The two earlier hosted runs of this pull request: on `ec80296`, four jobs failed (members without a default value, which GCC and Clang on Linux refuse, and a race in a test double that ThreadSanitizer found) and the fuzz job ran into its time limit, because it also ran the crash matrix; on `7005732`, with these corrected and the crash matrix left to its own job, 20 of 20 passed.
+
+**The programs together**, on `e343411`, with real files and processes: a vault was made; five signed batches were ingested; the same batch again was a duplicate; a batch under a wrong collector was refused; `forge-ingestd` took five unsigned batches over TLS and ended cleanly on SIGTERM; the ledgers verified; a case was listed, read and followed; a request for the other tenant was refused; a hold stopped a disposition; a redacted and a full bundle were written. Every command ended with the exit status it should have. On copies of the vault, a changed, a removed and a moved custody entry were each found. NOT RUN again on `8cbff66b`.
 
 ## 3. Acceptance criteria of prompt 02b, section 18
 
-"Local" means: passed on this Mac, not yet elsewhere.
+"Local" means: passed on this Mac. Criteria 2 to 8 also passed in the hosted jobs on Linux, which run the same tests (section 2).
 
 | Criterion | State |
 |---|---|
@@ -46,12 +75,12 @@ Tested commit: `e343411a9e26b1b74850efd339561ccd5aca57b9`. Debug build, `dev` pr
 | 2. Durable acknowledgements, byte-identical originals, envelopes that reference them | Local: `IngestorTest.AnAcceptedBatchIsStoredAsItArrived`, `EveryRecordHasOneEnvelopeThatLeadsBackToIt`, `TheOrderIsObjectsThenLedgerThenCustody`; `IngestLoopbackTest` |
 | 3. Every rejection reason, with a typed reason and an audit record | Local: section 5 |
 | 4. Duplicates, conflicts, equivocation, gaps, late fills, epoch links, missing heartbeats | Local: section 6 |
-| 5. Crash matrix on macOS and Linux | Local on macOS: section 4. **Open:** Linux |
+| 5. Crash matrix on macOS and Linux | Local on macOS: section 4. On Linux under AddressSanitizer: the hosted job, section 2. Kills of the real service: section 4A |
 | 6. Custody for every operation; tampering is found | Local: section 7 |
 | 7. Isolation matrix; a hold blocks a disposition; tombstone | Local: section 8 |
 | 8. Full and redacted bundles that verify with the library of 2A | Local: section 9 |
-| 9. Sanitizers, fuzzing, benchmarks | **Open:** benchmarks. Fuzzing with UBSan on the Mac: section 11. **Open:** the other sanitizers, which need Linux |
-| 10. Documents updated, pull request merged | Documents: done in this change. **Open:** the pull request of the vault |
+| 9. Sanitizers, fuzzing, benchmarks | AddressSanitizer and ThreadSanitizer: the hosted jobs, section 2. Fuzzing: section 11. **Open:** benchmarks |
+| 10. Documents updated, pull request merged | Documents: done in this change. **Open:** the pull request of the vault is a draft; it merges only with the owner's authorization, after the independent review |
 
 ## 4. Crash matrix
 
@@ -81,6 +110,58 @@ The points that the prompt names, and the operations at which the matrix stops t
 | After the answer | every later operation | The batch is at the place that the answer named |
 
 `WhatWasAnsweredSurvivesALossOfPower` (library) and `IngestServiceTest.WhatIsAcknowledgedSurvivesALossOfPower` (service) hold every answer against the model's loss of power. **The model is no disk.** Durability against a real loss of power rests on the documented flush of the platform and is not demonstrated.
+
+## 4A. Kills of the real service at random points
+
+`native/forge-forensics/tests/kill/kill_points.py` starts the real `forge-ingestd` on a new vault with synthetic data and ends it with SIGKILL at a random point, again and again: in a quarter of the rounds while it starts and repairs, otherwise while a client sends batches over TLS, up to 16 at a time. One stream goes on across the kills. The points come from a seed, so a run can be repeated, though not to the microsecond.
+
+**This shows what survives the kill of a process. It shows nothing about a loss of power**, where bytes that were written and not flushed are gone.
+
+What is checked:
+
+1. After a kill no verification says "fail".
+2. When the service names what it holds of a stream, that is at least everything it answered.
+3. No batch is refused.
+4. Every stream is closed against a service that is not killed: it names at least everything answered, takes one more batch and ends cleanly.
+5. At the end the vault verifies with "pass", with objects and custody, and holds exactly the batches its streams were closed with.
+6. After every kill the ledger is read as a file, without any program of the vault: every answered batch has its entry and its commit entry, and the entry of a batch answered earlier is still at the same position with the same hash.
+
+Check 6 is the one that cannot be talked round. The others rest on what the service says and on counts, and the client goes on from the number the service names. A batch that was lost and then sent again would look the same to them as a batch that stayed. An entry that is written again has another hash.
+
+**The script was changed four times on the day, each time after a result. All five runs are listed, and only the last one counts.**
+
+| Run | Script | Seeds | Result |
+|---|---|---|---|
+| 1 | First version. Not under version control | 20261223 | **A breach was reported** in the first vault, at round 20: "held 0, answered before were 20". Attributed to the script: see below |
+| 2 | Rule revised after run 1. Not under version control | 20261223 and 1701 complete; 424242 stopped by the author in its fourth vault; 7 not started | 478 kills without a breach **under a rule that was changed after a result**. Not counted |
+| 3 | `72637d40`: checks 1 to 5 | 20261223 complete; 1701 stopped by the author in its first vault; four not started | 213 kills without a breach. Not counted: these checks could miss a stream that was lost and sent again, which the owner asked about |
+| 4 | `0f8004dd`: checks 1 to 6 | 20261223 stopped by the breach in its sixth vault; five not started | **A breach was reported** at the end of that vault: "235 batches were followed in the ledger, the streams were closed with 240". Attributed to the script: see below |
+| 5 | `110f4b34`: checks 1 to 6, corrected | 20261223, 1701, 424242, 7, 31337 and 99: all six complete, none stopped | **No breach.** 48 vaults, 1,200 kills: 311 while starting, 889 while a client was sending |
+
+Runs 3 to 5 used the programs built from `8cbff66b`. The three later commits change only the script.
+
+**Run 5 in numbers.** The service had answered 9,376 batches before it was killed. At the closings the vaults held 9,835: those, 132 that were stored but not answered yet when the kill came, and the 327 batches of the closings themselves. All 9,835 were followed in the ledger files, in 135 streams. Of the 1,200 kills, 603 were followed at once by a verification: 557 said "pass" and 46 "incomplete", which is the state before the next start repairs it; none said "fail". In 23 rounds the kill came before the client had connected, and in 12 the client learned nothing from the service; check 6 decided those rounds as well. Debug build on the Mac, five records in a batch, full flush.
+
+**The fault of run 1.** The test client reports what the service holds of a stream as `held_before`, and reports `null` in two cases: the service was killed before it had greeted the client, or the greeting names nothing held. The first script read `null` as 0 and compared it with what had been answered (`before = int(report["held_before"] or 0)`, then `if before < held`). It reported the four batches of the third stream, records 1 to 20, as lost. They were not:
+
+- The ledger of the kept vault has the four batches at positions 213, 221, 228 and 235, each with its commit entry, written between 16:47:51 and 16:47:54 UTC, before the round that reported the loss. Nothing was written after them.
+- The vault holds 34 batches in three streams, and 7 + 23 + 4 = 34 had been answered.
+- The service, started on a copy of the kept vault and asked for that stream, named 20 records held.
+
+Not recorded by the first script: the client's report of that round, and how long after the start the kill came. So "the kill came before the greeting" is a conclusion from the three points above, not an observation.
+
+The kept vault, the logs of all runs and the scripts of runs 1 and 2 are kept outside the repository for the independent review. The script of run 1 is reconstructed from the author's session record. The independent review is asked whether any of the changes can hide a loss.
+
+**The fault of run 4.** The last stream of that vault was never reached by a client before it was closed, because the round before was a kill during the start. The closing itself began the stream, and the script did not keep the stream's number, so check 6 did not follow its five batches: 240 − 235. The ledger file of the kept vault, read as a file, has five streams with 108 + 6 + 102 + 19 + 5 = 240 batches, each without a gap and each batch with its commit entry. The case was repeated on purpose with one round: the script of run 4 reports it, the corrected one does not. The correction keeps the stream's number at the closing. The count that reported it is unchanged.
+
+**An earlier, smaller run** on `e343411`, by hand: the service was ended with SIGKILL five times while a client sent batches. The client had counted 104 answers; after the next start the ledgers verified and held those and one more that was stored and not answered yet.
+
+**Self-tests of the script**, both with the expected exit status 1, repeated with the script of run 5:
+
+| Self-test | What it does | Result |
+|---|---|---|
+| `--self-test-rollback` | After a round with answers, the vault, its anchors and its keys are put back to before that round: a loss without a trace, which still verifies | Reported at the next reading of the ledger |
+| `--self-test-resend` | The same, and then the lost batches are sent again to a service that is not killed, and nobody looks at the answers. This is the case that checks 1 to 5 cannot see | Checks 1 to 5 passed to the end of the vault; check 6 reported the batches as written again, at the same positions with other hashes |
 
 ## 5. Refusals
 
@@ -178,7 +259,7 @@ Two sample bundles of the end-to-end run in section 2, made from 5 batches with 
 
 ## 11. Fuzzing and deliberate mistakes
 
-**Fuzzing of the batch readers** (`fuzz_batch_decoder`), libFuzzer with UndefinedBehaviorSanitizer on the Mac, without UBSan's `function` check: 120 s from the 13 seeds, 491,968 inputs, 0 findings. NOT RUN with AddressSanitizer, which needs Linux; CI does that for a bounded time.
+**Fuzzing of the batch readers** (`fuzz_batch_decoder`), libFuzzer with UndefinedBehaviorSanitizer on the Mac, without UBSan's `function` check: 120 s from the 13 seeds, 491,968 inputs, 0 findings. With AddressSanitizer it runs in the hosted job "Evidence fuzz smoke", 60 s for each harness, which passed on `8cbff66b` (section 2).
 
 **Deliberate mistakes.** One at a time, put into the source, tested and taken out again, to see whether a test notices:
 
@@ -201,8 +282,8 @@ No collector in this repository knows the wider meanings, so none was tested wit
 
 | Item | State |
 |---|---|
-| Everything on Linux, x86-64 and GCC 13; both sanitizers; fuzzing with AddressSanitizer | NOT RUN. Needs the pull request |
-| A real loss of power; a real full disk below the vault's own quota | NOT RUN |
+| A real kernel or machine other than the hosted runners and this Mac; the crash matrix under ThreadSanitizer | NOT RUN. The crash matrix runs in one thread |
+| A real loss of power; a real full disk below the vault's own quota | NOT RUN. The kills of section 4A do not show what a loss of power does: a killed process loses nothing that it had written |
 | Two certificates from one authority for one collector name | NOT RUN. Tested with two authorities, because the test PKI does not keep the key of its authority |
 | The error path of a certificate whose key cannot be hashed | NOT RUN on the server's side |
 | An independent review of the order of ingestion and of the integrity rules, which the owner asked for | NOT RUN |
@@ -215,6 +296,9 @@ No collector in this repository knows the wider meanings, so none was tested wit
 cmake --preset dev && cmake --build --preset dev --parallel 1
 ctest --preset dev -R 'Forensics|Ingest' -LE '^crash-matrix$'
 ctest --preset dev -L '^crash-matrix$'
+# Kills of the real service (section 4A). The work directory must be outside every Git working tree.
+python3 -I native/forge-forensics/tests/kill/kill_points.py --build-dir build/dev/native \
+  --work-dir "$HOME/vault-kill" --seed 20261223 --out kill.jsonl
 cmake --preset bench && cmake --build --preset bench --parallel 1 --target forge_vault_bench
 build/bench/native/forge-forensics/bench/forge-vault-bench --directory "$HOME/vault-bench" --batches 1000
 ```

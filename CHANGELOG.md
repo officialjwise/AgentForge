@@ -28,6 +28,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - **Contract.** `export-manifest` 1.1: a full export names each batch whose original it withholds
   (`batch_ids`, optional). Version 1.0 only counted them, and its snapshot is unchanged.
 - **Tools.** `forge-evidence` with 22 commands, a synthetic test client, a benchmark and a fuzz harness.
+- **Kill test.** `native/forge-forensics/tests/kill/kill_points.py` ends the real ingestion service with
+  SIGKILL at seeded random points and follows every answered batch in the ledger file. It shows what
+  survives the kill of a process, not a loss of power.
 - `forge-ingestd` answers only in the published meaning of transport 1.0. Three wider answers exist
   behind an option, for compatibility tests only (ADR-0040, section 14).
 - The sensor's TLS layer can name the key of a peer's certificate, which the vault compares with the
