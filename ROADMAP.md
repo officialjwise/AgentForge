@@ -1,8 +1,8 @@
 # AgentForge roadmap
 
-**Current phase:** none active; between 1C and 1D. Phases 0A, 0B, 1A, 1B and 1C are merged on `main`; 1C is **Verified** within the lab scope (DEC-1C-30). Phase 1D and every later phase are **Planned**. The current state is kept in [docs/planning/current.md](docs/planning/current.md).
-**Gate to the next phase:** Phase 1D starts only when Daniel authorizes it. Nothing advances automatically.
-**Last updated:** 2026-12-08 (planning amendment for platform administration and managed cloud execution, DEC-PAM-01 to DEC-PAM-36: subphases 3C and 11C, the separately gated extension 9C and milestone DF-1 added as Planned; the status lines above corrected to the recorded state)
+**Current phase:** 3, identity and control plane. Phases 0A and 0B and subphases 1A to 1D, 2A, 3A and 3B are merged on `main`, as are previews of the customer web application and the staff console on example data (3D and 3E). Merged is not accepted: Daniel accepts each phase. The current state is kept in [docs/planning/current.md](docs/planning/current.md).
+**Gate to the next phase:** the Phase 3 gate needs 3C and has not run. Nothing advances automatically.
+**Last updated:** 2026-12-22 (status of the merged subphases). Before it, 2026-12-08 (planning amendment for platform administration and managed cloud execution, DEC-PAM-01 to DEC-PAM-36: subphases 3C and 11C, the separately gated extension 9C and milestone DF-1 added as Planned; the status lines above corrected to the recorded state)
 
 This roadmap restates the build order and exit gates from [CLAUDE.md](CLAUDE.md) section 11 and adds the subphase split used by the implementation prompts. The detailed planning record, with concrete acceptance criteria and blocked items, is [docs/planning/roadmap.md](docs/planning/roadmap.md). The prompt for every phase and subphase is listed in [prompts/PHASE-INDEX.md](prompts/PHASE-INDEX.md).
 
@@ -105,14 +105,16 @@ Dependency refinements in words:
 
 ## 3. Phases, prompts and status
 
+The status of each subphase, separating local, published, merged and accepted work, is in the [status matrix of current.md](docs/planning/current.md#status-matrix-2026-12-23). This table summarizes it.
+
 | Phase | Title | Phase prompt | Status |
 |---|---|---|---|
 | 0A | Public website first | [prompts/00a-public-website-first.md](prompts/00a-public-website-first.md) | **Implemented** |
 | 0B | Engineering foundation | [prompts/00-engineering-foundation.md](prompts/00-engineering-foundation.md) | **Implemented** |
-| 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | 1A, 1B and 1C **Implemented**; 1C **Verified** within the lab scope (DEC-1C-30); 1D and 1E Planned |
-| 2 | ForgeForensics foundation | [prompts/02-forgeforensics.md](prompts/02-forgeforensics.md) | Planned |
-| 3 | Identity and control plane | [prompts/03-identity-control-plane.md](prompts/03-identity-control-plane.md) | Planned |
-| 4 | ForgeRuntime | [prompts/04-forgeruntime.md](prompts/04-forgeruntime.md) | Planned |
+| 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | 1A, 1B, 1C and 1D merged. Baseline gate **Verified** within the demonstrated ARM64 laboratory scope (2026-12-21), with items 8 and 10 Blocked. 1D-P In progress (slice 1D-P.0, draft PR #35). 1E Planned; the 1E-2 design is accepted and not yet published |
+| 2 | ForgeForensics foundation | [prompts/02-forgeforensics.md](prompts/02-forgeforensics.md) | In progress: 2A **Implemented**, not accepted; 2B contracts and pure rules merged (PR #34), the vault in draft PR #39; 2C Planned |
+| 3 | Identity and control plane | [prompts/03-identity-control-plane.md](prompts/03-identity-control-plane.md) | In progress: 3A, 3B, 3D and 3E **Implemented**, not accepted; 3C In progress, not merged; exit gate not run, its evidence part Blocked |
+| 4 | ForgeRuntime | [prompts/04-forgeruntime.md](prompts/04-forgeruntime.md) | Planned; 4A may start under the entry exception of its section 2.1 |
 | 5 | ForgeMCP and Git | [prompts/05-forgemcp-git-infrastructure.md](prompts/05-forgemcp-git-infrastructure.md) | Planned |
 | 6 | ForgeCore and initial AI coding agent | [prompts/06-forgecore-ai-agents.md](prompts/06-forgecore-ai-agents.md) | Planned |
 | 7 | Full lifecycle and specialized agents | [prompts/07-software-engineering-lifecycle.md](prompts/07-software-engineering-lifecycle.md) | Planned |
@@ -136,12 +138,12 @@ These are the phase exit gates from CLAUDE.md section 11, restated in substance.
 | 2 ForgeForensics foundation | Canonical envelope, signed evidence batches, integrity verification, append-only ingestion, dev vault, case and custody, graph and timeline, verification CLI. Sensor connected end to end. | Portable engine tested locally; isolated Linux sensor integration demonstrates ingest, preserve, verify and reconstruct; controlled alteration and gaps detected; wrong-tenant and invalid signatures rejected; offline verifier works. |
 | 3 Identity and control plane | Minimal TypeScript API, PostgreSQL migrations, users, organization and project membership, OIDC, service identities, authorization, typed errors, correlation IDs, contracts, outbox. Evidence API and scoped case access. | Cross-tenant isolation and permission matrix tested; refresh, session and identity flows; versioned contracts; secure logs. |
 | 4 ForgeRuntime | Local and remote contract, isolated Docker or VM workspace, backend enrollment, capability and health, workspace and run state, cancellation, ForgeTerminal (real processes and PTYs), secure file and process execution, sensor mapping. | Reproducible isolated run (Linux-only isolation tests in the dedicated lab, never the Coolify production host); credential and egress boundaries, cancellation and cleanup, backend switch and coverage tests. |
-| 5 ForgeMCP and Git | Policy and approval service, filesystem and Git MCP, GitHub App, build and test connector, read-only database and evidence interfaces. | Mocked and sandbox integration of branch, PR and checks; denied tool calls, replay, schema change, path escape and webhook tests; no merge bypass. |
+| 5 ForgeMCP and Git | Policy and approval service, filesystem and Git MCP, GitHub App, build and test connector, read-only database and evidence interfaces. | Mocked and sandbox integration of branch, PR and checks; denied tool calls, replay, schema change, path escape and webhook tests; no merge bypass. Verify repository and issue creation, all 5D providers, scoped Plugins, reviewed sends and persistent reminders. |
 | 6 ForgeCore and initial AI coding agent | Anthropic and Google provider adapters, streaming and cost limits, ForgeHarness execution loop, ForgeMemory, ForgeIndex, ForgeTest, context retrieval, checkpoints, approvals, diff, test and review workflow; ForgeBrowser headless slice and CLI alpha. | A scoped issue, approved patch, tests and PR on an authorized synthetic repository; evidence joins model, tool, runtime and Git; real fail-fix-retest, app start and browser test; mocked provider failure and explicit budget and cancel tests. |
 | 7 Full lifecycle and specialized agents | Product, architect, UI/UX, QA, reviewer and security agents; ForgeArtifacts versioning and previews; responsive Playwright validation; SRS to system design to wireframes to infrastructure to plan to build gates; safe generated app preview. | Idea to working test application (frontend and backend) with approved design before writes, requirement coverage, secure preview and invalidated stale approvals; a review agent cannot self-authorize. |
 | 8 ForgeShield and investigation | Security scanners, rule findings, incident cases, cross-layer correlation, source, commit and artifact links, forensic agent, signed report and custody UX and API. | Controlled incident reconstructed with supporting evidence, uncertainty and integrity verification; scoped authorization, false-positive and gap handling, and redaction tests. |
 | 9 ForgeDeploy and AWS | Build provenance, private registry, Terraform EC2 testbed, authorized staging deployment, CloudTrail validation, protected vault, runtime telemetry; EKS or gVisor only after coverage and isolation testing. | Approved code to signed artifact to staging to runtime evidence chain; independent cloud audit, rollback, cost and teardown checks; no production deployment by default. |
-| 10 ForgeObserve and automations | Dashboards, traces and metrics, alerts, durable scheduler and webhook events, issue-to-PR, PR review, repository monitor and incident workflow; Slack, Linear and Notion adapters. | Dedupe, replay and authorization; schedules, disable and cancel; idempotency, audit and policy gates under failure; no silent backend or secret transfer. |
+| 10 ForgeObserve and automations | Dashboards, traces and metrics, alerts, durable scheduler and webhook events, issue-to-PR, PR review, repository monitor and incident workflow; reuses the Phase 5D adapters. | Dedupe, replay and authorization; schedules, disable and cancel; idempotency, audit and policy gates under failure; no silent backend or secret transfer. |
 | 11 Forge Web and VS Code extension | Shared design system, organization console, project, artifact, diff and approval views, backend selector, automation, deploy and forensic case UI; extension with integrated chat and workspace actions, streamed terminal and browser previews. | CLI, API, web and extension share contracts and permissions; real end-to-end workflow, accessibility and UX tests; no secrets in clients. |
 | 12 Forge IDE | Fork of pinned Code - OSS; branding, welcome quick actions, secure webviews, agent and chat, artifact previews, terminal, browser panel, optional capability-gated ForgeComputer, Git, deployment, evidence and incident UI, extension distribution and update pipeline. | Signed installable builds for declared platforms, upstream license and branding compliance, regression and extension tests, update and rollback, secure integration. |
 | 13 Enterprise hardening and release | Load, threat model review, penetration test in an authorized lab, dependency review, chaos, backup and restore, tenant isolation, SLOs, retention, quotas, admin controls, runbooks, private distribution and pilot. | Measured acceptance and reliability, all release checks green, unresolved risks documented and accepted, owner approval; staged release with rollback. |
@@ -158,13 +160,13 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 1A | Portable sensor core, interfaces, mock source | [prompts/01a-sensor-portable-core.md](prompts/01a-sensor-portable-core.md) | Verified |
 | 1B | Linux eBPF process exec/exit adapter | [prompts/01b-linux-ebpf-process-events.md](prompts/01b-linux-ebpf-process-events.md) | Implemented (owner-accepted 2026-12-08) |
 | 1C | Scoped file and network metadata | [prompts/01c-file-network-metadata.md](prompts/01c-file-network-metadata.md) | **Verified** within the lab scope (DEC-1C-30; PR #11 `eb0289d`) |
-| 1D | Workload attribution, transport, spool, health | [prompts/01d-transport-spool-health.md](prompts/01d-transport-spool-health.md) | Planned |
+| 1D | Workload attribution, transport, spool, health | [prompts/01d-transport-spool-health.md](prompts/01d-transport-spool-health.md) | Implemented ([PR #17](https://github.com/officialjwise/AgentForge/pull/17); not formally accepted) |
 | 1E | Extended file and network telemetry (1E-1 accept, UDP connect, connect result; 1E-2 design of descriptor tracking and resolved file identity; 1E-3 read and write metadata, conditional) | [prompts/01e-extended-file-network-telemetry.md](prompts/01e-extended-file-network-telemetry.md) | Planned (after 1D, DEC-1C-27) |
-| 2A | Canonical envelope, hashing, signing, verification | [prompts/02a-evidence-envelope-integrity.md](prompts/02a-evidence-envelope-integrity.md) | Planned |
+| 2A | Canonical envelope, hashing, signing, verification | [prompts/02a-evidence-envelope-integrity.md](prompts/02a-evidence-envelope-integrity.md) | Implemented ([PR #21](https://github.com/officialjwise/AgentForge/pull/21); not formally accepted) |
 | 2B | Append-only ingestion, dev vault, custody | [prompts/02b-ingestion-vault-custody.md](prompts/02b-ingestion-vault-custody.md) | Planned |
 | 2C | Provenance graph, timeline, offline verifier, sensor end to end | [prompts/02c-provenance-timeline-verifier.md](prompts/02c-provenance-timeline-verifier.md) | Planned |
-| 3A | TypeScript API foundation, PostgreSQL, contracts, outbox | [prompts/03a-api-foundation-persistence.md](prompts/03a-api-foundation-persistence.md) | Planned |
-| 3B | OIDC identity, tenancy, authorization, evidence API | [prompts/03b-identity-authorization-evidence-api.md](prompts/03b-identity-authorization-evidence-api.md) | Planned |
+| 3A | TypeScript API foundation, PostgreSQL, contracts, outbox | [prompts/03a-api-foundation-persistence.md](prompts/03a-api-foundation-persistence.md) | Implemented ([PR #18](https://github.com/officialjwise/AgentForge/pull/18), [PR #19](https://github.com/officialjwise/AgentForge/pull/19); not formally accepted) |
+| 3B | OIDC identity, tenancy, authorization, evidence API | [prompts/03b-identity-authorization-evidence-api.md](prompts/03b-identity-authorization-evidence-api.md) | Implemented (not formally accepted). Reading evidence waits for the vault of 2B |
 | 3C | Platform administration foundation (API only) | [prompts/03c-platform-administration-foundation.md](prompts/03c-platform-administration-foundation.md) | Planned |
 | 4A | BackendAdapter contract, workspace and run lifecycle | [prompts/04a-backend-contract-workspace-lifecycle.md](prompts/04a-backend-contract-workspace-lifecycle.md) | Planned |
 | 4B | ForgeTerminal: real processes, PTYs, streaming | [prompts/04b-forgeterminal-execution.md](prompts/04b-forgeterminal-execution.md) | Planned |
@@ -173,6 +175,7 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 5A | Policy and approval service, MCP gateway | [prompts/05a-policy-approval-mcp-gateway.md](prompts/05a-policy-approval-mcp-gateway.md) | Planned |
 | 5B | Git/GitHub MCP and GitHub App | [prompts/05b-git-github-app.md](prompts/05b-git-github-app.md) | Planned |
 | 5C | Build/test, read-only DB and evidence connectors | [prompts/05c-build-database-evidence-connectors.md](prompts/05c-build-database-evidence-connectors.md) | Planned |
+| 5D | Plugins, projects, reminders and reviewed actions | [prompts/05d-connectors-and-plugins.md](prompts/05d-connectors-and-plugins.md) | Planned |
 | 6A | Model gateway: Anthropic and Gemini adapters | [prompts/06a-model-gateway.md](prompts/06a-model-gateway.md) | Planned |
 | 6B | ForgeHarness loop and durable state machine | [prompts/06b-forgeharness-state-machine.md](prompts/06b-forgeharness-state-machine.md) | Planned |
 | 6C | ForgeMemory and ForgeIndex | [prompts/06c-forgememory-forgeindex.md](prompts/06c-forgememory-forgeindex.md) | Planned |
@@ -207,6 +210,8 @@ Subphases within a phase run in the order listed unless the phase overview promp
 
 ## 6. Environment needs by phase
 
+Plan compatible browser and CLI checks on the physical Windows laptop before Phase 4. Record Windows results separately from Linux sensor and isolation tests. Access to the Windows machine is authorized by DEC-1D-215 (2026-12-23), which supersedes DEC-1D-29's restriction; this sentence still plans the checks only (DEC-1D-196). For 4D plan a disposable Google Cloud Linux VM for remote execution, reconnect and source attribution. Require separate authorization, cost limits and teardown verification before provisioning. Existing gates remain in force.
+
 | Phase or subphase | Local macOS | Linux compile-only CI | Authorized local Linux lab (`ssh agentforge-lab`) | AWS (approval required) |
 |---|---|---|---|---|
 | 0A | Yes | Not needed | Not needed | No |
@@ -220,7 +225,7 @@ Subphases within a phase run in the order listed unless the phase overview promp
 | 3 (including 3C) | Yes | Not needed | Not needed | No |
 | 4A, 4B | Yes | Yes | Linux-specific behavior only | No |
 | 4C, 4D | Orchestration | Yes | Required for Linux isolation, cgroup attribution and sensor mapping | No |
-| 5 to 8 | Yes | As needed | Synthetic incident simulation in 8 | No |
+| 5 to 8 | Yes | As needed | Synthetic incident simulation in 8 | No. 5D's live provider tests each need a separately authorized test account or sandbox |
 | 9 | Yes | Yes | Not needed | Required, with explicit budget and deployment approval |
 | 9C | Yes (9C-1: catalogue, admission, scheduler, simulator) | Yes | Not sufficient for the isolation gate (no nested virtualization; a simulator cannot verify tenant isolation) | Required from 9C-2; each environment needs its own owner approval naming account, region, scope, duration, spending limit and teardown |
 | 10 to 12 | Yes | As needed | Not needed | Optional, with approval |

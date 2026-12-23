@@ -1,0 +1,42 @@
+{
+  "registry_version": "1",
+  "description": "Event types of a vault's registry log, in registry order. Append-only: a name is never renamed, removed or given another meaning. details names the definition in registry-event.v1.schema.json. change_ref: required when the event is refused without the approval or decision it rests on.",
+  "event_types": {
+    "vault_created": {
+      "details": "vault_created_details",
+      "change_ref": "optional"
+    },
+    "enrollment_changed": {
+      "details": "enrollment_changed_details",
+      "change_ref": "optional"
+    },
+    "key_registered": {
+      "details": "key_registered_details",
+      "change_ref": "optional"
+    },
+    "key_status_changed": {
+      "details": "key_status_changed_details",
+      "change_ref": "optional"
+    },
+    "policy_changed": {
+      "details": "policy_changed_details",
+      "change_ref": "required"
+    },
+    "unattributed_rejections_head": {
+      "details": "unattributed_rejections_head_details",
+      "change_ref": "optional"
+    },
+    "service_key_registered": {
+      "details": "service_key_registered_details",
+      "change_ref": "optional"
+    },
+    "service_key_changed": {
+      "details": "service_key_changed_details",
+      "change_ref": "optional"
+    },
+    "recovery": {
+      "details": "recovery_details",
+      "change_ref": "optional"
+    }
+  }
+}

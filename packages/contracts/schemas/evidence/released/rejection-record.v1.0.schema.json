@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:rejection-record:v1",
+  "title": "AgentForge rejection record v1 (draft)",
+  "description": "One line of a rejection log: submissions the vault refused. Canonical JSON (agentforge-jcs-1) and a newline. body_hash = H(agentforge/evidence/v1/rejection-record, canonical(body)); entry_hash = H(agentforge/evidence/v1/rejection-entry, prev_entry_hash || body_hash), 32 raw bytes each; the first entry names H(agentforge/evidence/v1/log-genesis, ledger_id) as its predecessor. Lines are not signed; the signed checkpoints of the evidence ledger cover the log's end through checkpoint_written. Readers also enforce what a schema cannot: decimal strings at most 18446744073709551615; positions without holes; the hashes; first_at_utc at or before last_at_utc. A rejection is not evidence of who sent the bytes when submitter_id is null.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. Reasons are open: a reader that does not know one reports it as unknown.",
+  "type": "object",
+  "required": [
+    "entry_version",
+    "ledger_id",
+    "position",
+    "prev_entry_hash",
+    "body_hash",
+    "entry_hash",
+    "body"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "entry_version": {
+      "const": "1"
+    },
+    "ledger_id": {
+      "description": "rejections:<vault_id>:<tenant_id>, or :unattributed for submissions no tenant could be assigned to.",
+      "type": "string",
+      "pattern": "^rejections:[A-Za-z0-9._-]{1,64}:(unattributed|tnt_[0-7][0-9a-hjkmnp-tv-z]{25})$"
+    },
+    "position": {
+      "description": "From 1, without holes.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$"
+    },
+    "prev_entry_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "body_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "entry_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "body": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/rejection"
+        },
+        {
+          "$ref": "#/$defs/summary"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "rejection": {
+      "description": "One refused submission.",
+      "type": "object",
+      "required": [
+        "record_type",
+        "recorded_at_utc",
+        "channel",
+        "reason",
+        "submitter_id",
+        "session_id",
+        "received_hash",
+        "received_bytes",
+        "quarantined",
+        "detail"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "record_type": {
+          "const": "rejection"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "channel": {
+          "description": "ingestion: a collector's submission; reason is from rejection-reasons.json. access: a signed access request; reason is from evidence-access/error-codes.json.",
+          "type": "string",
+          "enum": ["ingestion", "access"]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "submitter_id": {
+          "description": "The enrolled collector or service, only when it was authenticated. Otherwise null; a claimed identity is never recorded as one.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "session_id": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "received_hash": {
+          "description": "H(agentforge/evidence/v1/raw-object, the bytes received), or null when they were not read to the end.",
+          "type": ["string", "null"],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "received_bytes": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "quarantined": {
+          "description": "True when a copy of the bytes is kept, addressed by received_hash.",
+          "type": "boolean"
+        },
+        "detail": {
+          "description": "Printable ASCII. Never content of the submission.",
+          "type": ["string", "null"],
+          "pattern": "^[ -~]{1,256}$"
+        }
+      }
+    },
+    "summary": {
+      "description": "Rejections above the configured rate, counted. Each refused submission is in the log once: as its own record or in one summary.",
+      "type": "object",
+      "required": [
+        "record_type",
+        "recorded_at_utc",
+        "channel",
+        "submitter_id",
+        "first_at_utc",
+        "last_at_utc",
+        "counts",
+        "submissions_identified"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "record_type": {
+          "const": "summary"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "channel": {
+          "description": "ingestion: a collector's submission; reason is from rejection-reasons.json. access: a signed access request; reason is from evidence-access/error-codes.json.",
+          "type": "string",
+          "enum": ["ingestion", "access"]
+        },
+        "submitter_id": {
+          "description": "As in a rejection.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "first_at_utc": {
+          "description": "The first rejection counted here, by the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "last_at_utc": {
+          "description": "The last one.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "submissions_identified": {
+          "description": "What a summary does not show: which submissions it counts. Their hashes, sizes, sessions and details were not recorded and cannot be recovered from this log.",
+          "const": false
+        },
+        "counts": {
+          "description": "Rejections by reason, sorted by reason, each at least 1.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": ["reason", "count"],
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "count": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,19}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

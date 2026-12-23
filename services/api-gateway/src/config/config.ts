@@ -1,0 +1,314 @@
+import { createPrivateKey, type KeyObject } from "node:crypto";
+import { isIP } from "node:net";
+import { mailbox } from "@agentforge/email";
+import { variables, stages, type Name, type Service, type Stage, type Variable } from "./variables";
+type Integers = {
+  [K in Name as (typeof variables)[K] extends { kind: "integer" } ? K : never]: number;
+};
+export const defaults = Object.fromEntries(
+  Object.entries(variables).flatMap(([k, v]) => (v.kind === "integer" ? [[k, v.default]] : [])),
+) as unknown as Integers;
+// Technical bounds. None of them is a commercial limit: those come from the entitlements.
+export const limits = {
+  page: 25,
+  maxPage: 100,
+  keyMin: 16,
+  keyMax: 128,
+  slug: 63,
+  name: 200,
+  ownedOrganizations: 20,
+  teams: 200,
+  projects: 1000,
+  environments: 50,
+  pendingInvitations: 200,
+  serviceIdentities: 100,
+  cases: 1000,
+  caseMembers: 100,
+  caseSources: 100,
+  evidenceRanges: 64,
+  pendingExports: 20,
+} as const;
+export type Environment = Record<string, string | undefined>;
+const complaint = "Invalid configuration for ";
+export function invalid(...names: string[]): never {
+  throw new Error(complaint + names.join(", "));
+}
+// What a process prints when it cannot start. Any other error could repeat a secret.
+export const reason = (e: unknown, other: string) =>
+  e instanceof Error && e.message.startsWith(complaint)
+    ? e.message + ". See docs/setup/environment-variables.md"
+    : other;
+type Value<V> = V extends { kind: "integer" }
+  ? number
+  : V extends { kind: "flag" }
+    ? boolean
+    : V extends { kind: "key" }
+      ? KeyObject
+      : V extends { kind: "choice"; values: readonly (infer E)[] }
+        ? E
+        : V extends { kind: "choices"; values: readonly (infer E)[] }
+          ? readonly E[]
+          : V extends { kind: "names" }
+            ? readonly string[]
+            : string;
+export const deployed = (stage: Stage) => stage === "staging" || stage === "production";
+const loopback = /^(localhost|127\.0\.0\.1|\[::1\]|::1)$/;
+// Plain HTTP is for this machine only. Staging and production always need TLS.
+function url(value: string, stage: Stage) {
+  const u = new URL(value);
+  if (u.username || u.password || u.search || u.hash) throw Error();
+  if (u.protocol !== "https:")
+    if (u.protocol !== "http:" || deployed(stage) || !loopback.test(u.hostname)) throw Error();
+  return u;
+}
+const client = /^[a-z][a-z0-9-]{1,62}$/;
+const host = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
+function parse(v: Variable, value: string, stage: Stage): unknown {
+  switch (v.kind) {
+    case "integer":
+      if (!/^[1-9]\d{0,9}$/.test(value) || Number(value) > v.max) throw Error();
+      return Number(value);
+    case "secret":
+      if (!/^[A-Za-z0-9_-]{32,128}$/.test(value)) throw Error();
+      return value;
+    case "password":
+      if (!/^[\x21-\x7e]{1,512}$/.test(value)) throw Error();
+      return value;
+    case "host":
+      if (!isIP(value) && !host.test(value)) throw Error();
+      return value;
+    case "address":
+      if (mailbox(value) !== value) throw Error();
+      return value;
+    case "key": {
+      if (!/^[A-Za-z0-9_-]{64,512}$/.test(value)) throw Error();
+      const key = createPrivateKey({
+        key: Buffer.from(value, "base64url"),
+        format: "der",
+        type: "pkcs8",
+      });
+      if (key.asymmetricKeyDetails?.namedCurve !== "prime256v1") throw Error();
+      return key;
+    }
+    case "origin":
+      if (url(value, stage).origin !== value) throw Error();
+      return value;
+    case "issuer":
+      if (url(value, stage).href !== value) throw Error();
+      return value;
+    case "name":
+      if (!client.test(value)) throw Error();
+      return value;
+    case "names": {
+      const list = value.split(",");
+      if (!list.every((x) => client.test(x)) || new Set(list).size !== list.length) throw Error();
+      return list;
+    }
+    case "choice":
+      if (!v.values.includes(value)) throw Error();
+      return value;
+    case "choices": {
+      const list = value.split(",");
+      if (!list.every((x) => v.values.includes(x)) || new Set(list).size !== list.length)
+        throw Error();
+      return list;
+    }
+    case "flag":
+      if (value !== "true" && value !== "false") throw Error();
+      return value === "true";
+  }
+}
+// An error names the variable and never repeats its value.
+export function read<K extends Name>(
+  env: Environment,
+  name: K,
+  stage: Stage,
+):
+  | Value<(typeof variables)[K]>
+  | ((typeof variables)[K] extends { optional: true } ? undefined : never) {
+  const v: Variable = variables[name];
+  let value = env[name];
+  if (value === undefined || value === "") {
+    if (v.source === "local" && deployed(stage) && !v.optional) invalid(name);
+    const fallback = "default" in v ? v.default : undefined;
+    if (fallback === undefined) {
+      if (v.optional) return undefined as never;
+      invalid(name);
+    }
+    value = String(fallback);
+  }
+  try {
+    return parse(v, value, stage) as never;
+  } catch {
+    return invalid(name);
+  }
+}
+export function stageOf(env: Environment): Stage {
+  if (env.TEST_AUTH && (env.NODE_ENV !== "test" || env.TEST_AUTH !== "1")) invalid("TEST_AUTH");
+  const mode = read(env, "NODE_ENV", "development");
+  const stage = (env.AF_STAGE || mode) as Stage;
+  if (!stages.includes(stage)) invalid("AF_STAGE");
+  if (deployed(stage) !== (mode === "production")) invalid("AF_STAGE");
+  return stage;
+}
+const services = { app: "api", relay: "relay", owner: "migrate" } as const;
+export function configuration(env: Environment, role: "app" | "relay" | "owner" = "app") {
+  const stage = stageOf(env);
+  const service: Service = services[role];
+  const get = <K extends Name>(name: K) => {
+    if (!(variables[name].services as readonly Service[]).includes(service))
+      throw Error("The configuration table does not list " + name + " for " + service);
+    return read(env, name, stage);
+  };
+  const tuning = (name: keyof Integers) => read(env, name, stage) as number;
+  const timeout = get("TIMEOUT_MS"),
+    shutdown = get("SHUTDOWN_MS");
+  const passwords = {
+    app: ["PG_APP_PASSWORD", "NATS_APP_PASSWORD"],
+    relay: ["PG_RELAY_PASSWORD", "NATS_RELAY_PASSWORD"],
+    owner: ["PG_OWNER_PASSWORD", "NATS_OWNER_PASSWORD"],
+  } as const;
+  const [pgPassword, natsPassword] = passwords[role];
+  const former = role === "owner" ? undefined : get("MAIL_SECRET_PREVIOUS");
+  const db = {
+    host: "127.0.0.1",
+    port: get("PG_PORT"),
+    database: "agentforge",
+    user: "af_" + role,
+    password: get(pgPassword) as string,
+    max: get("DB_POOL"),
+    connectionTimeoutMillis: timeout,
+    statement_timeout: timeout,
+    idle_in_transaction_session_timeout: shutdown,
+    options: "-c search_path=control",
+  };
+  return {
+    db,
+    stage,
+    role,
+    port: tuning("API_PORT"),
+    body: tuning("BODY_BYTES"),
+    timeout,
+    shutdown,
+    rate: tuning("RATE_PER_MINUTE"),
+    callerRate: tuning("CALLER_RATE_PER_MINUTE"),
+    visitorRate: tuning("VISITOR_RATE_PER_MINUTE"),
+    cursor: role === "app" ? get("CURSOR_SECRET") : "",
+    cursorTtl: tuning("CURSOR_TTL_S"),
+    mailSecrets: role === "owner" ? [] : [get("MAIL_SECRET"), ...(former ? [former] : [])],
+    retention: tuning("IDEMPOTENCY_TTL_S"),
+    nats: {
+      servers: "nats://127.0.0.1:" + get("NATS_PORT"),
+      user: role,
+      pass: get(natsPassword) as string,
+      timeout,
+      ignoreClusterUpdates: true,
+    },
+    poll: tuning("RELAY_POLL_MS"),
+    batch: tuning("RELAY_BATCH"),
+    attempts: tuning("RELAY_ATTEMPTS"),
+    retryCap: tuning("RETRY_CAP_S"),
+    duplicateWindow: tuning("DUPLICATE_WINDOW_S"),
+    streamBytes: tuning("STREAM_BYTES"),
+    streamAge: tuning("STREAM_AGE_S"),
+    retries: get("DB_RETRIES"),
+    retryBase: get("RETRY_BASE_MS"),
+  };
+}
+export type Config = ReturnType<typeof configuration>;
+const labels: Readonly<Record<Stage, string | undefined>> = {
+  development: "Local development",
+  test: "Test",
+  staging: "Staging",
+  production: undefined,
+};
+// What the delivery of email needs, or nothing while it is switched off.
+export function delivery(env: Environment) {
+  const stage = stageOf(env);
+  const get = <K extends Name>(name: K) => read(env, name, stage);
+  if (get("MAIL_DELIVERY") === "off") return;
+  const host = get("SMTP_HOST"),
+    security = get("SMTP_SECURITY"),
+    user = get("SMTP_USER"),
+    password = get("SMTP_PASSWORD"),
+    reply = get("MAIL_REPLY_TO"),
+    environment = labels[stage];
+  // No message leaves a workstation, and none leaves a server unencrypted.
+  if (!deployed(stage) && !loopback.test(host)) invalid("SMTP_HOST");
+  if (security === "none" && (deployed(stage) || password)) invalid("SMTP_SECURITY");
+  if (!user !== !password) invalid(user ? "SMTP_PASSWORD" : "SMTP_USER");
+  return {
+    server: {
+      host,
+      port: get("SMTP_PORT"),
+      security,
+      ...(user && password ? { user, password } : {}),
+    },
+    sender: {
+      from: {
+        address: get("MAIL_FROM"),
+        name: "AgentForge" + (environment ? ` (${environment.toLowerCase()})` : ""),
+      },
+      ...(reply ? { reply_to: { address: reply } } : {}),
+      setting: environment ? { environment } : {},
+    },
+  };
+}
+// Everything that is wrong with the settings of one process, so it takes one round to repair them.
+export function problems(env: Environment, service: Exclude<Service, "compose">): string[] {
+  const found = new Set<string>();
+  const attempt = <T>(fn: () => T): T | undefined => {
+    try {
+      return fn();
+    } catch (e) {
+      const { message } = e as Error;
+      if (!message.startsWith(complaint)) throw e;
+      found.add(message.slice(complaint.length));
+      return undefined;
+    }
+  };
+  const stage = attempt(() => stageOf(env));
+  if (!stage) return [...found];
+  const off = attempt(() => read(env, "MAIL_DELIVERY", stage)) === "off";
+  const seen = new Set<string>();
+  for (const name of Object.keys(variables) as Name[]) {
+    const { services: readers, group, kind }: Variable = variables[name];
+    if (!readers.includes(service) || (off && group === "Email")) continue;
+    attempt(() => read(env, name, stage));
+    // Whoever learns one of them must not learn another.
+    const value = kind === "secret" || kind === "key" ? env[name] : undefined;
+    if (value && seen.has(value)) found.add(name);
+    if (value) seen.add(value);
+  }
+  // Rules that concern more than one of them.
+  if (service === "relay") attempt(() => delivery(env));
+  return [...found];
+}
+export function verify(env: Environment, service: Exclude<Service, "compose">) {
+  const found = problems(env, service);
+  if (found.length) invalid(...found);
+}
+// What the customer API needs besides the database and the broker.
+export function identity(env: Environment) {
+  const stage = stageOf(env);
+  const get = <K extends Name>(name: K) => read(env, name, stage);
+  const previous = get("SESSION_SECRET_PREVIOUS");
+  return {
+    webOrigin: get("WEB_ORIGIN"),
+    trustProxy: get("TRUST_PROXY") === "loopback",
+    secrets: [get("SESSION_SECRET"), ...(previous ? [previous] : [])],
+    issuer: get("OIDC_ISSUER"),
+    audience: get("OIDC_AUDIENCE"),
+    webClient: get("OIDC_WEB_CLIENT_ID"),
+    userClients: get("OIDC_USER_CLIENTS"),
+    clientKey: get("OIDC_CLIENT_KEY"),
+    apiKey: get("OIDC_API_KEY"),
+    registrarClient: get("OIDC_REGISTRAR_CLIENT_ID"),
+    registrarKey: get("OIDC_REGISTRAR_KEY"),
+    methods: get("AUTH_PROVIDERS"),
+    selfRegistration: get("AUTH_SELF_REGISTRATION"),
+    provisioner: get("PROVISIONER_CLIENT_ID"),
+    timeout: get("TIMEOUT_MS"),
+  };
+}
+export type Identity = ReturnType<typeof identity>;

@@ -1,0 +1,6 @@
+{
+  "description": "escaped high surrogate without a pair",
+  "expected_error": "json_lone_surrogate",
+  "input_base64url": "WyJcdWQ4MDAiXQ",
+  "vector_version": "1"
+}

@@ -1,5 +1,7 @@
 # 11A: Shared design system and Forge Web console
 
+> Phase 5 dependency. Read [5D](05d-connectors-and-plugins.md). Implement the [Plugins and repository flows](../docs/planning/handoffs/phase-3d-plugins-and-repositories.md) using the shared catalogue and approved Session 4 designs.
+
 ## 1. Header
 
 | Field | Value |

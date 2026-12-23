@@ -1,0 +1,6 @@
+{
+  "description": "\\u0061 is a",
+  "expected_error": "json_duplicate_key",
+  "input_base64url": "eyJhIjoxLCJcdTAwNjEiOjJ9",
+  "vector_version": "1"
+}

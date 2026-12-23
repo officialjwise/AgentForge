@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:authz:principal:v1",
+  "title": "Principal, version 1",
+  "description": "Who is calling, as the control plane authenticated them and as it tells its other parts. It says who somebody is and how they proved it, never what they may do: roles are read from the database when a decision is made. Every member is required; null means that there is none.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "id",
+    "issuer",
+    "client_id",
+    "session_ref",
+    "auth_time",
+    "mfa",
+    "tenant_memberships"
+  ],
+  "properties": {
+    "type": { "type": "string", "enum": ["user", "service"] },
+    "id": {
+      "description": "usr_ for a person, svc_ for a program. Never a name or an address.",
+      "type": "string",
+      "pattern": "^(usr|svc)_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "issuer": {
+      "description": "The identity provider that vouched for the caller.",
+      "type": "string",
+      "format": "uri",
+      "maxLength": 512
+    },
+    "client_id": {
+      "description": "The application through which the caller came.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "session_ref": {
+      "description": "A keyed hash of the session, useless for finding the session itself. Never the identifier the provider uses, and null for a program.",
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "auth_time": {
+      "description": "When a person last signed in, in UTC. Null for a program.",
+      "type": ["string", "null"],
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "mfa": {
+      "description": "The second factor of the session, or null when none was proved.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["fresh", "method_class"],
+      "properties": {
+        "fresh": {
+          "description": "Whether it was proved recently enough for an action that asks for it again.",
+          "type": "boolean"
+        },
+        "method_class": {
+          "description": "An open set. A reader treats a class it does not know as the weakest one.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "examples": ["otp", "phishing_resistant"]
+        }
+      }
+    },
+    "tenant_memberships": {
+      "description": "The tenants in which the caller holds a role now, or the one tenant a program belongs to. Read from the database, never from a token.",
+      "type": "array",
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "service" } } },
+      "then": {
+        "properties": {
+          "id": { "pattern": "^svc_" },
+          "session_ref": { "type": "null" },
+          "auth_time": { "type": "null" },
+          "mfa": { "type": "null" }
+        }
+      },
+      "else": {
+        "properties": {
+          "id": { "pattern": "^usr_" },
+          "session_ref": { "type": "string" },
+          "auth_time": { "type": "string" }
+        }
+      }
+    }
+  ]
+}

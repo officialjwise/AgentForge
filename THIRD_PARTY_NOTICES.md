@@ -120,6 +120,29 @@ header and `vmlinux.h`; it is a build tool and nothing of it is linked.
 | actions/upload-artifact | 4.6.2 | MIT |
 | pnpm/action-setup | 4.3.0 | MIT |
 
+## Identity sign-in theme (infrastructure/identity/themes/agentforge, Phase 3B)
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| Keycloak theme templates (keycloak.v2 and base) | 26.8.4 | Apache-2.0 | 21 FreeMarker templates adapted and modified by AgentForge; each modified file states the change, and `themes/NOTICE.md` keeps the upstream notices (Apache-2.0 section 4) |
+| Inter (from @fontsource-variable/inter) | 5.3.1 | SIL OFL 1.1 | `inter-latin-opsz-normal.woff2`, unmodified, licence text beside it |
+| JetBrains Mono (from @fontsource-variable/jetbrains-mono) | 5.3.1 | SIL OFL 1.1 | `jetbrains-mono-latin-wght-normal.woff2`, unmodified, licence text beside it |
+| Lucide icon shapes | 1.88.0 | ISC (some shapes derive from Feather, MIT) | Icons in `icons.ftl` and `resources/css/icons.css`; the ISC and MIT texts are in `themes/NOTICE.md` |
+
+## Container images for local development (Phases 3A and 3B, not distributed)
+
+Pulled from their publishers by digest and run unchanged on a developer's machine and in CI.
+
+| Image | Version | License of the program | Use |
+|---|---|---|---|
+| postgres (Alpine) | 17.12 | PostgreSQL License | Database |
+| nats (Alpine) | 2.12.15 | Apache-2.0 | Event stream |
+| Keycloak | 26.8.4 | Apache-2.0 | Identity provider |
+| axllent/mailpit | 1.35.1 | MIT | Local inbox |
+| dpage/pgadmin4 | 9.20.0 | PostgreSQL License | Optional view of the database |
+
+The images also hold a Linux base system under its own licenses. Review those before AgentForge distributes an image that builds on one of them.
+
 ## Build and analysis tools (used, not distributed)
 
 | Tool | License | Note |
@@ -148,6 +171,7 @@ shipped. Details and checksums are in `apps/explainer/README.md`.
 | numpy, scipy, soundfile | 2.5.5, 1.18.1, 0.14.0 | BSD-3-Clause | Original procedural score and mix |
 | ffmpeg, cwebp | 7.1.1, libwebp | GPL (build with libx264), BSD-3-Clause | Local encoding only, not distributed |
 | ws (security override) | 8.23.1 | MIT | Replaces ws 8.21.0 pinned by @remotion/renderer (GHSA-37g9-w4hg-h9qr) |
+| semver (security override) | 7.8.6 | ISC | Replaces semver 7.5.3 pinned by @remotion/cli, @remotion/studio and @remotion/studio-server (GHSA-rfgr-cjwv-66j6); its lru-cache 6.0.0 and yallist 4.0.0 dependencies leave the tree |
 | mediabunny, @mediabunny/aac-encoder, flac-encoder, mp3-encoder; memfs, fs-monkey; argparse | 1.66.0; 3.4.3, 1.0.3; 2.0.1 | MPL-2.0; Unlicense; Python-2.0 | Transitive packages of the Remotion Studio and media packages, used unmodified while rendering; not distributed. Owner-approved exceptions in `scripts/license-policy.json` (DEC-WEB-01) |
 
 The music is original work synthesised for the film; no samples, loops or presets were used. The
@@ -167,3 +191,23 @@ recorded in `docs/design/reference-study.md`.
 
 The AgentForge name, wordmark, mark and app icon in `packages/ui/src/brand/` are original,
 provisional assets created for this project. Final brand approval rests with the owner.
+
+The GitHub Invertocat and the Google "G" on the identity sign-in pages are used unmodified as
+trademarks on the sign-in buttons only, under each owner's brand guidelines. They come from the same
+source files as `apps/web/docs/brand-assets.md`.
+
+## Private API gateway and generated client (Phase 3A)
+
+See the [direct dependency inventory and versions](docs/api/phase-3a.md#direct-dependency-notices). Preserve upstream licenses and applicable NOTICE files with any future build artifact. This change authorizes no distribution.
+
+Phase 3B added two packages for signing in, and one they need:
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| openid-client | 6.9.1 | MIT | Requests to the identity provider |
+| jose | 6.3.1 | MIT | Checking signatures of tokens |
+| oauth4webapi | 3.8.9 | MIT | Required by openid-client |
+
+`packages/email` uses no third-party package.
+
+On 2026-12-21 Daniel approved one exception under ADR-0009 §2 for **tweetnacl 1.0.3** (TweetNaCl-js contributors, [Unlicense text as installed](services/api-gateway/notices/tweetnacl-1.0.3.LICENSE)). It is used unmodified, only as a transitive dependency of the official NATS JavaScript clients through @nats-io/nkeys in the private API gateway. A change to the version, license, code or scope requires fresh review. The blanket license allowlist is unchanged. The gateway lint guard checks the resolved dependency paths, version, license and file hashes in addition to the repository license inventory.

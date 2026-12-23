@@ -6,7 +6,7 @@
 | Readers | Implementers of the collector's sender (Phase 1D) and of the ingestion endpoint (Phase 2B). |
 | Message schemas | `schemas/transport/{hello,hello-ack,batch,ack,heartbeat,error}.v1.schema.json` |
 | Fixtures | `fixtures/transport/{valid,invalid,reader-only}/` |
-| Reference code | `native/forge-sensor/transport/` (framing, messages, batcher, backoff, receiver stream tracker) |
+| Reference code | `native/event-processing/` (framing, messages); `native/forge-sensor/transport/` (batcher, backoff, receiver stream tracker) |
 
 This document is the contract between a ForgeSensor collector and a receiver. The JSON Schemas are the source of truth for each message's fields; this document defines everything a schema cannot express: framing, the session, ordering, acknowledgement, deduplication, resume, errors and versioning. Where they disagree, fix the disagreement; do not pick one silently.
 

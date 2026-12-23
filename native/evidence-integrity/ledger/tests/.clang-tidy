@@ -1,0 +1,13 @@
+# Exceptions for GoogleTest code, on top of the repository .clang-tidy. The TEST and EXPECT macros
+# expand to static registration objects, owning allocations and nested branches; these checks
+# report the framework's own patterns, not defects in the tests. bugprone-unchecked-optional-access
+# is off because clang-tidy 18 does not model ASSERT_TRUE(x.has_value()) as a guard; production
+# code keeps the check.
+---
+InheritParentConfig: true
+Checks: >
+  -cert-err58-cpp,
+  -cppcoreguidelines-avoid-non-const-global-variables,
+  -bugprone-unchecked-optional-access,
+  -cppcoreguidelines-owning-memory,
+  -readability-function-cognitive-complexity

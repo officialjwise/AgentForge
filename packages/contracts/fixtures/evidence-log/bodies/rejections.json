@@ -1,0 +1,61 @@
+{
+  "description": "Written by hand: the bodies of one synthetic log, in order. The generator chains and signs them; it does not change them.",
+  "ledger_id": "rejections:vault-dev-golden:tnt_01j0000000e008000000000001",
+  "bodies": [
+    {
+      "record_type": "rejection",
+      "recorded_at_utc": "2026-03-01T12:05:00Z",
+      "channel": "ingestion",
+      "reason": "equivocation",
+      "submitter_id": "collector-golden-1",
+      "session_id": "cccccccccccccccccccccccccccccccc",
+      "received_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "received_bytes": "1024",
+      "quarantined": true,
+      "detail": "two records at one sequence"
+    },
+    {
+      "record_type": "rejection",
+      "recorded_at_utc": "2026-03-01T12:06:00Z",
+      "channel": "ingestion",
+      "reason": "frame_too_large",
+      "submitter_id": "collector-golden-1",
+      "session_id": "cccccccccccccccccccccccccccccccc",
+      "received_hash": null,
+      "received_bytes": "1048577",
+      "quarantined": false,
+      "detail": null
+    },
+    {
+      "record_type": "rejection",
+      "recorded_at_utc": "2026-03-01T12:07:00Z",
+      "channel": "access",
+      "reason": "request_expired",
+      "submitter_id": "svc_01j0000000e008000000000001",
+      "session_id": null,
+      "received_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "received_bytes": "1900",
+      "quarantined": false,
+      "detail": null
+    },
+    {
+      "record_type": "summary",
+      "recorded_at_utc": "2026-03-01T12:09:00Z",
+      "channel": "ingestion",
+      "submitter_id": "collector-golden-1",
+      "first_at_utc": "2026-03-01T12:08:00Z",
+      "last_at_utc": "2026-03-01T12:08:59Z",
+      "counts": [
+        {
+          "reason": "schema_invalid",
+          "count": "41"
+        },
+        {
+          "reason": "vault_full",
+          "count": "7"
+        }
+      ],
+      "submissions_identified": false
+    }
+  ]
+}

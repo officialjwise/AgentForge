@@ -1,0 +1,82 @@
+{
+  "registry_version": "1",
+  "description": "File roles of an export bundle and the reasons for withholding original bytes, in registry order. Append-only: a name is never renamed, removed or given another meaning. path is the one place of a file with this role; {hash} stands for the 64 hexadecimal digits of the file's own hash, and only that role may occur more than once. mode says in which exports the role may occur; required whether every such export has it. content names the contract: one document, or one per line (lines). An entry here states the contract, not that a vault writes bundles.",
+  "roles": {
+    "case_scope": {
+      "path": "case-scope.json",
+      "mode": "any",
+      "required": true,
+      "content": "evidence-access/case-scope.v1"
+    },
+    "evidence_ledger": {
+      "path": "evidence-ledger.jsonl",
+      "mode": "any",
+      "required": true,
+      "content": "lines of ledger-entry.v1 or elided-entry.v1"
+    },
+    "custody_ledger": {
+      "path": "custody-ledger.jsonl",
+      "mode": "any",
+      "required": true,
+      "content": "lines of custody-record.v1 or elided-entry.v1"
+    },
+    "checkpoints": {
+      "path": "checkpoints.jsonl",
+      "mode": "any",
+      "required": false,
+      "content": "lines of checkpoint.v1"
+    },
+    "anchor_receipts": {
+      "path": "anchor-receipts.jsonl",
+      "mode": "any",
+      "required": false,
+      "content": "lines of anchor-receipt.v1"
+    },
+    "key_records": {
+      "path": "key-records.jsonl",
+      "mode": "any",
+      "required": true,
+      "content": "lines of key-record.v1, for information: a reader takes trusted keys from elsewhere"
+    },
+    "batch_manifests": {
+      "path": "batch-manifests.jsonl",
+      "mode": "any",
+      "required": false,
+      "content": "lines of batch-manifest.v1"
+    },
+    "inclusion_proofs": {
+      "path": "inclusion-proofs.jsonl",
+      "mode": "any",
+      "required": false,
+      "content": "lines of export-proof.v1"
+    },
+    "envelopes": {
+      "path": "envelopes.jsonl",
+      "mode": "full",
+      "required": false,
+      "content": "lines of envelope.v1, as stored"
+    },
+    "redacted_envelopes": {
+      "path": "redacted-envelopes.jsonl",
+      "mode": "redacted",
+      "required": false,
+      "content": "lines of envelope.v1, derived by the redaction policy"
+    },
+    "source_records": {
+      "path": "source-records.jsonl",
+      "mode": "full",
+      "required": false,
+      "content": "lines of source-record.v1: the exported records of batches whose original bytes are withheld"
+    },
+    "acquired_object": {
+      "path": "acquired/{hash}",
+      "mode": "full",
+      "required": false,
+      "content": "the bytes of one batch as received"
+    }
+  },
+  "withheld_reasons": {
+    "partly_outside_export": "The batch also holds records that are not part of the export, which its bytes would show.",
+    "original_disposed": "The original was disposed of. The ledger excerpt holds its tombstone."
+  }
+}

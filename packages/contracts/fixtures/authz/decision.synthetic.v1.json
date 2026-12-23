@@ -1,0 +1,53 @@
+{
+  "valid": {
+    "allowed_with_an_obligation": {
+      "decision_id": "pdc_01kd3h7v2n8q4r6s9t1w3x5y7z",
+      "effect": "allow",
+      "reason_code": "allowed",
+      "policy_version": "authz-2026.2",
+      "action": "evidence.read_metadata",
+      "resource": {
+        "type": "case",
+        "id": "case_01kd3h7v2n8q4r6s9t1w3x5y7z",
+        "tenant_id": "tnt_01kd3h7v2n8q4r6s9t1w3x5y80"
+      },
+      "obligations": ["redact"]
+    },
+    "denied": {
+      "decision_id": "pdc_01kd3h7v2n8q4r6s9t1w3x5y7z",
+      "effect": "deny",
+      "reason_code": "role_not_permitted",
+      "policy_version": "authz-2026.2",
+      "action": "project.update",
+      "resource": {
+        "type": "project",
+        "id": "prj_01kd3h7v2n8q4r6s9t1w3x5y7z",
+        "tenant_id": "tnt_01kd3h7v2n8q4r6s9t1w3x5y80"
+      },
+      "obligations": []
+    },
+    "an_effect_that_a_later_phase_adds": {
+      "decision_id": "pdc_01kd3h7v2n8q4r6s9t1w3x5y7z",
+      "effect": "require_approval",
+      "reason_code": "approval_required",
+      "policy_version": "authz-2027.1",
+      "action": "tool.git.push",
+      "resource": {
+        "type": "project",
+        "id": "prj_01kd3h7v2n8q4r6s9t1w3x5y7z",
+        "tenant_id": "tnt_01kd3h7v2n8q4r6s9t1w3x5y80"
+      },
+      "obligations": []
+    }
+  },
+  "invalid": {
+    "nameless_decision": { "of": "denied", "set": { "decision_id": "" } },
+    "sentence_as_reason": { "of": "denied", "set": { "reason_code": "You may not do that." } },
+    "resource_without_tenant": {
+      "of": "denied",
+      "set": { "resource": { "type": "project", "id": "prj_01kd3h7v2n8q4r6s9t1w3x5y7z" } }
+    },
+    "obligations_missing": { "of": "allowed_with_an_obligation", "without": "obligations" },
+    "explanation_added": { "of": "denied", "set": { "message": "synthetic" } }
+  }
+}

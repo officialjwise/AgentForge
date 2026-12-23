@@ -1,0 +1,6 @@
+{
+  "description": "a number with an exponent",
+  "expected_error": "json_number_exponent",
+  "input_base64url": "WzFlMl0",
+  "vector_version": "1"
+}

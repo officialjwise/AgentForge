@@ -1,0 +1,186 @@
+{
+  "allow_warnings": true,
+  "description": "the source named record 6 as final; records 4 to 6 and their manifest have not arrived: a missing range below a signed upper bound",
+  "expected_report": {
+    "inputs": {
+      "mode": "historical",
+      "verification_time_utc": null
+    },
+    "items": [
+      {
+        "check": "epoch_link",
+        "detail": "",
+        "reason": "first_epoch_declared",
+        "status": "verified",
+        "subject": "manifest:sha256:932007abbddbddc5dbb20ed0b2be34239233b4fb12a38dc213d31940f02d392c"
+      },
+      {
+        "check": "manifest_chain",
+        "detail": "first manifest of the epoch",
+        "reason": "link_verified",
+        "status": "verified",
+        "subject": "manifest:sha256:932007abbddbddc5dbb20ed0b2be34239233b4fb12a38dc213d31940f02d392c"
+      },
+      {
+        "check": "record_chain",
+        "detail": "",
+        "reason": "first_record_of_epoch",
+        "status": "verified",
+        "subject": "record:golden-source/1/1"
+      },
+      {
+        "check": "record_chain",
+        "detail": "",
+        "reason": "link_verified",
+        "status": "verified",
+        "subject": "record:golden-source/1/2"
+      },
+      {
+        "check": "record_chain",
+        "detail": "",
+        "reason": "link_verified",
+        "status": "verified",
+        "subject": "record:golden-source/1/3"
+      },
+      {
+        "check": "stream_end",
+        "detail": "sequences 4 to 6 absent; up to the final record the source named",
+        "reason": "sequence_gap_undeclared",
+        "status": "unverifiable",
+        "subject": "stream:golden-source/1"
+      }
+    ],
+    "policy": {
+      "allow_non_independent_anchors": false,
+      "allow_test_keys": true,
+      "allow_warnings": true,
+      "policy_version": "1",
+      "unknown_key_outcome": "failed"
+    },
+    "profile": "agentforge-jcs-1",
+    "report_version": "1",
+    "scopes": [
+      {
+        "scope": "continuity:golden-source/1",
+        "summary": {
+          "failed": 0,
+          "unverifiable": 0,
+          "verified": 1,
+          "warning": 0
+        },
+        "verdict": "pass"
+      },
+      {
+        "scope": "stream:golden-source/1",
+        "summary": {
+          "failed": 0,
+          "unverifiable": 1,
+          "verified": 4,
+          "warning": 0
+        },
+        "verdict": "incomplete"
+      }
+    ],
+    "summary": {
+      "failed": 0,
+      "unverifiable": 1,
+      "verified": 5,
+      "warning": 0
+    },
+    "verdict": "incomplete"
+  },
+  "manifests": [
+    {
+      "manifest": {
+        "alg": "ed25519",
+        "batch_id": "bat_01jg000000e0080000000000ch",
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "collector_binary_digest": null,
+        "collector_id": "golden-source",
+        "collector_version": "0.0.0-synthetic",
+        "config_version": "test-config-1",
+        "created_monotonic_ns": "1000000401",
+        "created_utc_claimed": "2026-01-01T00:00:02Z",
+        "first_predecessor_hash": null,
+        "first_sequence": "1",
+        "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+        "last_record_hash": "sha256:dd913aef903adcce15651b55696b034ac187037f171351e0382d1e4f16744165",
+        "last_sequence": "3",
+        "loss_marker_count": 0,
+        "manifest_version": "1",
+        "merkle_root": "sha256:cfa08510485309ada2e9246e8478aa322313d8d5f57d3fd879e8365985ab77ad",
+        "prev_manifest_hash": null,
+        "previous_epoch": null,
+        "previous_epoch_reason": "first_epoch_of_source",
+        "record_count": 3,
+        "source_id": "golden-source",
+        "source_type": "synthetic_fixture",
+        "stream_epoch": "1"
+      },
+      "signature": {
+        "alg": "ed25519",
+        "key_id": "kid_f9a4a26b18e937a9ce6432bd284b734c7ba325d1c6cec01da34f134a3e964d3d",
+        "value": "K-agDdn3kqU-CkwwT-vUwFK5G62_V-pQaIuODGDAnHT1LRUPwrwlDjL0tzGO_YkW4kO8j5osWmI6TF_l1GB4Dg"
+      }
+    }
+  ],
+  "records": [
+    {
+      "event": {
+        "n": 1
+      },
+      "event_type": "synthetic.counter",
+      "ordering": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "source_id": "golden-source",
+        "source_sequence": "1",
+        "stream_epoch": "1"
+      },
+      "predecessor_hash": null,
+      "record_version": "1",
+      "salt": "0df3e87de84a3f53013127a990a95240"
+    },
+    {
+      "event": {
+        "n": 2
+      },
+      "event_type": "synthetic.counter",
+      "ordering": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "source_id": "golden-source",
+        "source_sequence": "2",
+        "stream_epoch": "1"
+      },
+      "predecessor_hash": "sha256:c45c4253717339908e1f26e3d9e55e47bf6d9edda5f44d57a35e4f0dba83ae72",
+      "record_version": "1",
+      "salt": "ff3ae25653ae050c45c80a5385b4a314"
+    },
+    {
+      "event": {
+        "n": 3
+      },
+      "event_type": "synthetic.counter",
+      "ordering": {
+        "boot_id": "00000000-0000-4000-8000-000000000001",
+        "source_id": "golden-source",
+        "source_sequence": "3",
+        "stream_epoch": "1"
+      },
+      "predecessor_hash": "sha256:02b7a21aedddc88eb9def18d85dc8a251aee5f0bb6a6360e3b3005023330567f",
+      "record_version": "1",
+      "salt": "f628836fdbb3ae00674454f086f1f6e2"
+    }
+  ],
+  "stream_ends": [
+    {
+      "final_record": {
+        "record_hash": "sha256:f7bd872149b214a329134685946bb26aadfe23e250de8813fb00c98e5a8b3696",
+        "sequence": "6"
+      },
+      "source_id": "golden-source",
+      "state": "clean",
+      "stream_epoch": "1"
+    }
+  ],
+  "vector_version": "1"
+}

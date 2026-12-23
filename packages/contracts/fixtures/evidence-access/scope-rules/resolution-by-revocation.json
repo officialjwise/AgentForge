@@ -1,0 +1,243 @@
+{
+  "vector_version": "1",
+  "description": "A conflict can be ended by revoking the scope.",
+  "steps": [
+    {
+      "step": "register",
+      "query": {
+        "case_scope": {
+          "case_scope_version": "1",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "case_id": "case_01j0000000e008000000000001",
+          "scope_version": "1",
+          "status": "open",
+          "purpose": "incident_investigation",
+          "scope": {
+            "source_ids": [
+              "sensor-golden-1",
+              "sensor-golden-2"
+            ],
+            "ingest_from_utc": "2026-02-01T00:00:00Z",
+            "ingest_until_utc": null,
+            "evidence_ranges": null
+          }
+        },
+        "resolution": null
+      },
+      "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+      "conflict_id_if_recorded": null,
+      "expected": {
+        "action": "append",
+        "code": null,
+        "registered_scope_version": null,
+        "operator_alert": false
+      }
+    },
+    {
+      "step": "register",
+      "query": {
+        "case_scope": {
+          "case_scope_version": "1",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "case_id": "case_01j0000000e008000000000001",
+          "scope_version": "2",
+          "status": "open",
+          "purpose": "incident_investigation",
+          "scope": {
+            "source_ids": [
+              "sensor-golden-1",
+              "sensor-golden-2"
+            ],
+            "ingest_from_utc": "2026-02-01T00:00:00Z",
+            "ingest_until_utc": null,
+            "evidence_ranges": null
+          }
+        },
+        "resolution": null
+      },
+      "scope_digest": "sha256:62c294fc6399ea5527172a50adf1b6983fbe36c1bc706eb52023b2b75d75e6e8",
+      "conflict_id_if_recorded": null,
+      "expected": {
+        "action": "append",
+        "code": null,
+        "registered_scope_version": null,
+        "operator_alert": false
+      }
+    },
+    {
+      "step": "register",
+      "query": {
+        "case_scope": {
+          "case_scope_version": "1",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "case_id": "case_01j0000000e008000000000001",
+          "scope_version": "3",
+          "status": "open",
+          "purpose": "incident_investigation",
+          "scope": {
+            "source_ids": [
+              "sensor-golden-1",
+              "sensor-golden-2"
+            ],
+            "ingest_from_utc": "2026-02-01T00:00:00Z",
+            "ingest_until_utc": null,
+            "evidence_ranges": null
+          }
+        },
+        "resolution": null
+      },
+      "scope_digest": "sha256:31ca6d590307e3a616e86c769f7d5c7e103e876886a9be9cf06f6cba1bdc2c36",
+      "conflict_id_if_recorded": null,
+      "expected": {
+        "action": "append",
+        "code": null,
+        "registered_scope_version": null,
+        "operator_alert": false
+      }
+    },
+    {
+      "step": "register",
+      "query": {
+        "case_scope": {
+          "case_scope_version": "1",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "case_id": "case_01j0000000e008000000000001",
+          "scope_version": "4",
+          "status": "open",
+          "purpose": "incident_investigation",
+          "scope": {
+            "source_ids": [
+              "sensor-golden-1",
+              "sensor-golden-2"
+            ],
+            "ingest_from_utc": "2026-02-01T00:00:00Z",
+            "ingest_until_utc": null,
+            "evidence_ranges": null
+          }
+        },
+        "resolution": null
+      },
+      "scope_digest": "sha256:305af5c97fce135c2384968c7b7e40902ce8dddc5afec7a57012f5f40f5746b6",
+      "conflict_id_if_recorded": null,
+      "expected": {
+        "action": "append",
+        "code": null,
+        "registered_scope_version": null,
+        "operator_alert": false
+      }
+    },
+    {
+      "step": "register",
+      "query": {
+        "case_scope": {
+          "case_scope_version": "1",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "case_id": "case_01j0000000e008000000000001",
+          "scope_version": "5",
+          "status": "open",
+          "purpose": "incident_investigation",
+          "scope": {
+            "source_ids": [
+              "sensor-golden-1",
+              "sensor-golden-2"
+            ],
+            "ingest_from_utc": "2026-02-01T00:00:00Z",
+            "ingest_until_utc": null,
+            "evidence_ranges": null
+          }
+        },
+        "resolution": null
+      },
+      "scope_digest": "sha256:80e69ffa8ae55e7229bdfa34c05eee87318fb75331cfa48fd6de5771dad5be51",
+      "conflict_id_if_recorded": null,
+      "expected": {
+        "action": "append",
+        "code": null,
+        "registered_scope_version": null,
+        "operator_alert": false
+      }
+    },
+    {
+      "step": "register",
+      "query": {
+        "case_scope": {
+          "case_scope_version": "1",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "case_id": "case_01j0000000e008000000000001",
+          "scope_version": "5",
+          "status": "open",
+          "purpose": "incident_investigation",
+          "scope": {
+            "source_ids": [
+              "sensor-golden-1",
+              "sensor-golden-2",
+              "sensor-golden-3"
+            ],
+            "ingest_from_utc": "2026-02-01T00:00:00Z",
+            "ingest_until_utc": null,
+            "evidence_ranges": null
+          }
+        },
+        "resolution": null
+      },
+      "scope_digest": "sha256:22a89509d5ee18b4593a00d531a193eaae68174b70e731db0e1c88223aaa946a",
+      "conflict_id_if_recorded": "cfl_01j0000000e008000000000001",
+      "expected": {
+        "action": "record_conflict",
+        "code": "scope_conflict",
+        "registered_scope_version": "5",
+        "operator_alert": false
+      }
+    },
+    {
+      "step": "register",
+      "query": {
+        "case_scope": {
+          "case_scope_version": "1",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "case_id": "case_01j0000000e008000000000001",
+          "scope_version": "6",
+          "status": "revoked",
+          "purpose": "incident_investigation",
+          "scope": {
+            "source_ids": [
+              "sensor-golden-1",
+              "sensor-golden-2",
+              "sensor-golden-3"
+            ],
+            "ingest_from_utc": "2026-02-01T00:00:00Z",
+            "ingest_until_utc": null,
+            "evidence_ranges": null
+          }
+        },
+        "resolution": {
+          "conflict_id": "cfl_01j0000000e008000000000001",
+          "superseded": null,
+          "decision_id": "pdc_01j0000000e008000000000007"
+        }
+      },
+      "scope_digest": "sha256:de96cad55a6d33df9fb8f3102fa25f692f20c874d75bdb044fdaf023535c17c6",
+      "conflict_id_if_recorded": null,
+      "expected": {
+        "action": "append",
+        "code": null,
+        "registered_scope_version": null,
+        "operator_alert": false
+      }
+    },
+    {
+      "step": "read",
+      "tenant_id": "tnt_01j0000000e008000000000001",
+      "case_id": "case_01j0000000e008000000000001",
+      "scope_version": "6",
+      "scope_digest": "sha256:de96cad55a6d33df9fb8f3102fa25f692f20c874d75bdb044fdaf023535c17c6",
+      "purpose": "incident_investigation",
+      "conflict_id_if_recorded": null,
+      "expected": {
+        "code": "scope_revoked",
+        "registered_scope_version": "6",
+        "record_conflict": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "vector_version": "1",
+  "description": "No document at all.",
+  "policy": {
+    "vault_id": "vault-dev-golden",
+    "request_max_lifetime_seconds": 10,
+    "clock_skew_allowance_seconds": 0,
+    "allow_test_keys": true
+  },
+  "received_at_utc": "2026-03-01T12:00:01Z",
+  "document_text": "",
+  "expected": "request_invalid"
+}

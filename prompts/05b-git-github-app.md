@@ -83,7 +83,7 @@ Verify before starting:
 
 ## 6. Scope and explicit exclusions
 
-In scope: token service; mocked GitHub; webhook endpoint and ingestion; workspace Git tools; GitHub tools (issues read and search, PR create, update, get, list commits, comment, review comment, request reviewers, checks and statuses read, merge, branch cleanup); merge binding and reconciliation; provenance records; sandbox test plan.
+In scope: token service; mocked GitHub; webhook endpoint and ingestion; workspace Git tools; GitHub tools (repository creation, issues read, search and creation, PR create, update, get, list commits, comment, review comment, request reviewers, checks and statuses read, merge, branch cleanup); merge binding and reconciliation; provenance records; sandbox test plan.
 
 Excluded: other Git providers; GitHub Actions workflow authoring or triggering (Phase 9); repository administration (rulesets, protection changes, webhooks configuration) by the product (never automated here); approving PRs by the agent (forbidden); force-push (disabled; would need explicit elevated approval design and ADR if ever enabled); automations triggered by webhooks (Phase 10 consumes the ingestion built here); commit signing with Sigstore (Phase 9 evaluates).
 
@@ -150,7 +150,7 @@ Functional:
 | 5B-F04 | One worktree per task (`git worktree add -b <branch> <path> <base-sha>`); branch names follow a configurable prefix (default `agentforge/<run-short-id>/<slug>`), validated against Git ref rules; cleanup removes worktrees and local branches. |
 | 5B-F05 | Commits: authored by the configured agent identity (from App configuration; never a human's identity), with trailers `AgentForge-Run`, `AgentForge-Attempt`, `AgentForge-Requirements` (requirement IDs) and `AgentForge-Evidence` (evidence reference). Commits contain only reviewed workspace changes; empty commits are rejected. |
 | 5B-F06 | Push: refspec constructed by the tool without `+` and without `--force` or `--force-with-lease`; pushing to protected or default branches is denied by policy; the sandbox repository is expected to have a ruleset blocking force pushes and deletions on all branches (documented requirement for Daniel's setup, verified read-only when the App has permission, otherwise recorded as not verified). |
-| 5B-F07 | Issues: read and search within installed repositories; results marked untrusted. |
+| 5B-F07 | Issues: create after review, read and search within installed repositories; results marked untrusted. |
 | 5B-F08 | PRs: create (draft by default) and update with a body template containing requirement IDs, test results (actual, with environment labels, or "not run"), risk notes, provenance (run ID, attempt, evidence links) and a statement that the PR was produced by an agent; list commits; comment; review comments on lines; request reviewers. |
 | 5B-F09 | Checks: read check runs and commit statuses for a specific SHA; compute a checks snapshot (name, conclusion, app, completed time) and its hash. |
 | 5B-F10 | Merge: always `require_approval`; binding includes repository, PR number, expected head SHA, base ref and base SHA, merge method (must be allowed by the repository), required checks list and checks snapshot hash. Before calling merge: re-fetch PR and checks; any difference denies with `MERGE_PRECONDITION_CHANGED`. The merge call passes `sha = expected_head_sha`. |
@@ -161,6 +161,8 @@ Functional:
 | 5B-F15 | Webhooks: endpoint reads the raw body (size cap per GitHub's documented maximum), verifies `X-Hub-Signature-256` (HMAC-SHA256, constant-time comparison) before parsing; rejects missing or invalid signatures with 401 without processing; persists delivery (delivery ID, event, hook ID, installation, received time, payload digest, minimized payload) before returning 2xx; unique constraint on delivery ID makes duplicates a no-op; processing happens asynchronously through the outbox and inbox; respond well within GitHub's delivery timeout. |
 | 5B-F16 | Webhook payload content (issue bodies, comments) is untrusted data; never executed or treated as instructions. |
 | 5B-F17 | Rate limits: honour GitHub rate-limit headers; back off; surface `RATE_LIMITED` with reset time. |
+| 5B-F18 | Repository creation (`github.repo.create`, FR-GIT-006): owner (personal or organization) the installation or a dedicated narrowly scoped grant may create under, name, description, visibility private by default; public only after a separate disclosure confirmation; approval and reconciliation as in 5D; no code is uploaded by creation; installation access rechecked afterwards. |
+| 5B-F19 | Issue creation (`github.issue.create`, FR-GIT-007): exact destination, title, body, labels and assignees reviewed and approved; permission checked before dispatch; the issue URL returned; duplicate submission reconciled, never repeated. |
 
 Nonfunctional:
 
@@ -188,7 +190,7 @@ git_provenance(id, tenant_id, run_id, attempt_id, repo, pr_number NULL, kind, co
                merge_commit_sha NULL, provider_response jsonb NULL, created_at)
 ```
 
-Tool schemas (JSON Schema, pinned in the 5A registry): `git.status`, `git.diff`, `git.create_branch`, `git.commit`, `git.push`, `github.issue.get`, `github.issue.search`, `github.pr.create`, `github.pr.update`, `github.pr.get`, `github.pr.list_commits`, `github.pr.comment`, `github.pr.review_comment`, `github.pr.request_reviewers`, `github.checks.get`, `github.pr.merge`, `github.branch.delete`. Risk classes: read tools `read_only`; local commits `workspace_write`; push, PR create and update, comments `external_side_effect`; merge and branch delete `destructive` (approval always).
+Tool schemas (JSON Schema, pinned in the 5A registry): `git.status`, `git.diff`, `git.create_branch`, `git.commit`, `git.push`, `github.repo.create`, `github.issue.create`, `github.issue.get`, `github.issue.search`, `github.pr.create`, `github.pr.update`, `github.pr.get`, `github.pr.list_commits`, `github.pr.comment`, `github.pr.review_comment`, `github.pr.request_reviewers`, `github.checks.get`, `github.pr.merge`, `github.branch.delete`. Risk classes: read tools `read_only`; local commits `workspace_write`; push, repository and issue creation, PR create and update, comments `external_side_effect`; merge and branch delete `destructive` (approval always).
 
 Events: `github.webhook.received.v1`, `git.commit.created.v1`, `github.pr.opened.v1`, `github.pr.merged.v1` (with merge commit SHA and pre-squash list digest).
 
@@ -266,7 +268,11 @@ CI: mocked suites and security suites required; sandbox suite excluded from host
 
 ## 17. Acceptance criteria and definition of done
 
-- [ ] 5B-F01 to 5B-F17 implemented with tests; 5B-N01 to 5B-N05 measured.
+- **FR-GIT-006.** Support Create a new repository, Connect an existing repository and Start without a repository from [project setup](../docs/planning/handoffs/phase-3d-plugins-and-repositories.md). Allow linking later. Show authorized owner, name, description and visibility. Default to private. Public requires a separate disclosure confirmation. Verify personal or organization creation authority before dispatch. Use a dedicated narrowly scoped grant if the installation lacks creation rights. Refuse when unavailable. Recheck installation access after creation. Creation alone never uploads code.
+- **FR-GIT-007.** Preview the exact issue destination, title, body, assignees and labels. Check permissions and return the issue URL on success. Both creation tools enforce [5D](05d-connectors-and-plugins.md) approval and reconciliation. Test replay, denied access, wrong tenant, collision, lost reply and partial connection. Use mocks until a separate sandbox authorization covers the specific write and visibility.
+
+
+- [ ] 5B-F01 to 5B-F19 implemented with tests; 5B-N01 to 5B-N05 measured.
 - [ ] Mocked end-to-end flow passes including bound merge and provenance.
 - [ ] Merge binding and webhook suites 100 percent as specified.
 - [ ] Sandbox suite PASS with recorded actual URLs and SHAs, or NOT RUN or BLOCKED with reason.

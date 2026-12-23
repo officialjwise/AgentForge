@@ -1,0 +1,42 @@
+{
+  "canonical_checkpoint": "{\"alg\":\"ed25519\",\"checkpoint_version\":\"1\",\"created_utc_claimed\":\"2026-01-01T00:10:00Z\",\"head_hash\":\"sha256:dccf43cceeef2d44d77242dee1371a269674edfed5a8adab713dc1d2e0937554\",\"key_id\":\"kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578\",\"ledger_id\":\"ledger-golden\",\"position\":\"1\",\"prev_checkpoint_hash\":null}",
+  "checkpoint_hash": "sha256:4b7d6d504141da84696517ad7f9102043bc1a1a80ca738276ccd6440363d4d09",
+  "key_label": "golden-vault",
+  "key_record": {
+    "alg": "ed25519",
+    "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+    "key_record_version": "1",
+    "owner": {
+      "id": "golden-vault",
+      "type": "vault"
+    },
+    "public_key": "YZClqGiRdfBtZ1t1pbYWbVn9E35MtfwhQaNGWOzIl58",
+    "purpose": "checkpoint_signing",
+    "retirement": null,
+    "revocation": null,
+    "status": "active",
+    "test_only": true,
+    "valid_from_utc": "2026-01-01T00:00:00Z",
+    "valid_until_utc": null
+  },
+  "seed_rule": "seed = SHA-256(\"agentforge/evidence/test-key/v1/\" + label)",
+  "signature_tag": "agentforge/evidence/v1/sig/checkpoint",
+  "signed_checkpoint": {
+    "checkpoint": {
+      "alg": "ed25519",
+      "checkpoint_version": "1",
+      "created_utc_claimed": "2026-01-01T00:10:00Z",
+      "head_hash": "sha256:dccf43cceeef2d44d77242dee1371a269674edfed5a8adab713dc1d2e0937554",
+      "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+      "ledger_id": "ledger-golden",
+      "position": "1",
+      "prev_checkpoint_hash": null
+    },
+    "signature": {
+      "alg": "ed25519",
+      "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+      "value": "Z9oo3FWMPEBs1DWaNbf9mTj04wTykdUepWOK4u2ikzX_C2pEZ5qS0CMwK5Tv9sU4OPrljRDa4HGgNLAzHMcXCw"
+    }
+  },
+  "vector_version": "1"
+}

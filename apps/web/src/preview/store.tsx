@@ -1,0 +1,1312 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import {
+  loadNewAccountSeed,
+  loadPreviewSeed,
+  OWN_ORG_SLUG,
+  SAMPLE_ORG_SLUG,
+  settingRegistry,
+} from "@/data/preview";
+import { evaluateChange, type SettingValue } from "@/lib/settings";
+import type {
+  ApiKey,
+  Conversation,
+  Effort,
+  PermissionMode,
+  PlanId,
+  PreviewData,
+  PreviewRole,
+  Project,
+  Task,
+  TaskStep,
+} from "./types";
+
+/**
+ * The preview store: one in-memory copy of the synthetic world per browser tab. Every simulated
+ * action changes this copy, so a change shows up in every related view (a new task appears in the
+ * history, the project and the conversation list). Nothing here is persisted: a reload or "Reset
+ * sample data" returns to the seed. The only browser storage the preview uses is the four personal
+ * display preferences (src/lib/prefs.ts). No credential, tenant data or authorization decision is
+ * ever stored.
+ */
+
+export interface PreviewSession {
+  signedIn: boolean;
+  /** Preview role (a fixture control, not authorization). */
+  role: PreviewRole;
+  /** The organization last opened, used by account pages and sign-in. */
+  lastOrgSlug: string;
+  endReason: "signed-out" | "expired" | null;
+}
+
+export interface Notice {
+  id: number;
+  text: string;
+  tone: "info" | "success" | "warning";
+}
+
+/** A sidebar item: `project:<slug>`, `task:<id>` or `conversation:<id>`. Always read with the organization it belongs to. */
+export type ItemRef = `${"project" | "task" | "conversation"}:${string}`;
+
+/** The task composer's unsaved draft. Kept per organization so a draft never follows you into another one. */
+export interface ComposerDraft {
+  prompt: string;
+  projectId: string;
+  repoId: string;
+  branch: string;
+  agentId: string;
+  model: string;
+  effort: Effort;
+  permissionMode: PermissionMode;
+  /** Whether the optional fields were revealed. */
+  expanded: boolean;
+}
+
+/** Per-person interface state of this tab: pins, recents, drafts and personal setting values. */
+export interface PreviewUi {
+  pins: Record<string, ItemRef[]>;
+  recents: Record<string, ItemRef[]>;
+  drafts: Record<string, ComposerDraft>;
+  /** Personal values of account-scope settings (simulated in this tab; the 3A API keeps them in the product). */
+  userSettings: Record<string, SettingValue>;
+}
+
+export interface PreviewState {
+  /** Whether the sample organizations are loaded. Off by default: the preview opens as a new account. */
+  sample: boolean;
+  /**
+   * False until the browser has applied the device's stored choices (sample data). The server
+   * renders before that, so a page that depends on them waits instead of flashing "not found".
+   */
+  hydrated: boolean;
+  data: PreviewData;
+  session: PreviewSession;
+  ui: PreviewUi;
+  notice: Notice | null;
+  counter: number;
+}
+
+const INITIAL_SESSION: PreviewSession = {
+  signedIn: true,
+  role: "owner",
+  lastOrgSlug: OWN_ORG_SLUG,
+  endReason: null,
+};
+
+/** Device-level switch for the sample organizations (preview only). */
+export const SAMPLE_STORAGE_KEY = "af-web-preview-sample";
+
+export function readSampleChoice(): boolean {
+  try {
+    return localStorage.getItem(SAMPLE_STORAGE_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+const RECENT_LIMIT = 6;
+
+function initialUi(sample: boolean): PreviewUi {
+  if (!sample) return { pins: {}, recents: {}, drafts: {}, userSettings: {} };
+  return {
+    pins: { "org-northwind": ["project:inventory-sync"] },
+    recents: {
+      "org-northwind": ["task:t-142", "conversation:c-139", "project:billing-portal", "task:t-145"],
+      "org-harbor": ["project:booking-service"],
+      "org-orbit": ["project:fleet-tracker"],
+    },
+    drafts: {},
+    userSettings: {},
+  };
+}
+
+function initialState(sample = false): PreviewState {
+  return {
+    sample,
+    hydrated: false,
+    data: sample ? loadPreviewSeed() : loadNewAccountSeed(),
+    session: { ...INITIAL_SESSION, lastOrgSlug: sample ? SAMPLE_ORG_SLUG : OWN_ORG_SLUG },
+    ui: initialUi(sample),
+    notice: null,
+    counter: 0,
+  };
+}
+
+type Listener = () => void;
+
+export class PreviewStore {
+  private state: PreviewState;
+  /** The state this store started with, which is what the server rendered (see `getServerSnapshot`). */
+  private readonly initial: PreviewState;
+  private listeners = new Set<Listener>();
+  private timers = new Map<string, ReturnType<typeof setTimeout>[]>();
+  /**
+   * An invitation token read from a link fragment. Memory only, never browser storage: it survives
+   * the in-app sign-in round trip the way the server's pending invitation will (3D-4), and is
+   * dropped on sign-out and once the invitation is answered. `undefined` until a link was read.
+   */
+  private heldInvitation: string | null | undefined = undefined;
+
+  /** A new account by default; `sample` starts from the sample organizations (tests and review). */
+  constructor(options: { sample?: boolean } = {}) {
+    this.state = initialState(options.sample ?? false);
+    this.initial = this.state;
+  }
+
+  get = (): PreviewState => this.state;
+
+  /**
+   * What a hydrating component must render: the starting state, never the device's stored choices.
+   * A Suspense boundary can hydrate after PreviewProvider's effect has applied "sample on"; reading
+   * `get` there would differ from the server HTML. React renders this first, then the current state.
+   */
+  getServerSnapshot = (): PreviewState => this.initial;
+
+  subscribe = (listener: Listener): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  private emit(next: PreviewState): void {
+    this.state = next;
+    this.listeners.forEach((l) => l());
+  }
+
+  /** Applies a change to a private copy of the data, then publishes it. */
+  private mutate(fn: (draft: PreviewData) => void, notice?: Omit<Notice, "id">): void {
+    const draft = structuredClone(this.state.data);
+    fn(draft);
+    const counter = this.state.counter + 1;
+    this.emit({
+      ...this.state,
+      data: draft,
+      counter,
+      notice: notice ? { ...notice, id: counter } : this.state.notice,
+    });
+  }
+
+  private nextId(prefix: string): string {
+    return `${prefix}-p${this.state.counter + 1}`;
+  }
+
+  markHydrated(): void {
+    if (!this.state.hydrated) this.emit({ ...this.state, hydrated: true });
+  }
+
+  notify(text: string, tone: Notice["tone"] = "info"): void {
+    const counter = this.state.counter + 1;
+    this.emit({ ...this.state, counter, notice: { id: counter, text, tone } });
+  }
+  dismissNotice(): void {
+    this.emit({ ...this.state, notice: null });
+  }
+
+  /* Sidebar, drafts and personal values ---------------------------------------------------- */
+
+  private setUi(fn: (ui: PreviewUi) => PreviewUi, notice?: Omit<Notice, "id">): void {
+    const counter = this.state.counter + 1;
+    this.emit({
+      ...this.state,
+      ui: fn(this.state.ui),
+      counter,
+      notice: notice ? { ...notice, id: counter } : this.state.notice,
+    });
+  }
+
+  togglePin(orgId: string, ref: ItemRef, label: string): void {
+    const pinned = (this.state.ui.pins[orgId] ?? []).includes(ref);
+    this.setUi(
+      (ui) => ({
+        ...ui,
+        pins: {
+          ...ui.pins,
+          [orgId]: pinned
+            ? (ui.pins[orgId] ?? []).filter((r) => r !== ref)
+            : [ref, ...(ui.pins[orgId] ?? [])],
+        },
+      }),
+      { text: pinned ? `Unpinned ${label}.` : `Pinned ${label}.`, tone: "info" },
+    );
+  }
+
+  /** Records a visit to a project, task or conversation for the Recent list. */
+  visit(orgId: string, ref: ItemRef): void {
+    const list = this.state.ui.recents[orgId] ?? [];
+    if (list[0] === ref) return;
+    this.setUi((ui) => ({
+      ...ui,
+      recents: {
+        ...ui.recents,
+        [orgId]: [ref, ...list.filter((r) => r !== ref)].slice(0, RECENT_LIMIT),
+      },
+    }));
+  }
+
+  saveDraft(orgId: string, draft: ComposerDraft | null): void {
+    this.setUi((ui) => {
+      const drafts = { ...ui.drafts };
+      if (draft) drafts[orgId] = draft;
+      else delete drafts[orgId];
+      return { ...ui, drafts };
+    });
+  }
+
+  /** Writes or clears a personal (account-scope) setting value, after the same checks the server will make. */
+  writeUserSetting(
+    key: string,
+    value: SettingValue | null,
+    role: PreviewRole,
+  ): { ok: true } | { ok: false; message: string; code: string } {
+    const def = settingRegistry.find((s) => s.key === key);
+    if (!def) return { ok: false, code: "unknown_key", message: "Unknown setting." };
+    if (value !== null) {
+      const result = evaluateChange({
+        def,
+        role,
+        scope: "user",
+        value,
+        currentValue: this.state.ui.userSettings[key] ?? def.default,
+        expectedRevision: 0,
+        currentRevision: 0,
+      });
+      if (!result.ok) return { ok: false, code: result.code, message: result.message };
+    }
+    this.setUi((ui) => {
+      const userSettings = { ...ui.userSettings };
+      if (value === null) delete userSettings[key];
+      else userSettings[key] = value;
+      return { ...ui, userSettings };
+    });
+    return { ok: true };
+  }
+
+  /* Session -------------------------------------------------------------------------------- */
+
+  setRole(role: PreviewRole): void {
+    if (this.state.session.role === role) return;
+    this.emit({ ...this.state, session: { ...this.state.session, role } });
+  }
+  setLastOrg(slug: string): void {
+    if (this.state.session.lastOrgSlug === slug) return;
+    this.emit({ ...this.state, session: { ...this.state.session, lastOrgSlug: slug } });
+  }
+  signIn(): void {
+    this.emit({
+      ...this.state,
+      session: { ...this.state.session, signedIn: true, endReason: null },
+    });
+  }
+  /** Sign out clears every transient change and the preview role. Display preferences stay (they are per device). */
+  holdInvitationToken(token: string | null): void {
+    if (this.heldInvitation === token) return;
+    this.heldInvitation = token;
+    this.listeners.forEach((l) => l());
+  }
+
+  heldInvitationToken = (): string | null | undefined => this.heldInvitation;
+
+  signOut(reason: "signed-out" | "expired" = "signed-out"): void {
+    this.clearAllTimers();
+    this.heldInvitation = null;
+    const fresh = { ...initialState(this.state.sample), hydrated: this.state.hydrated };
+    this.emit({ ...fresh, session: { ...fresh.session, signedIn: false, endReason: reason } });
+  }
+  /**
+   * Switches the sample organizations on or off and starts from that dataset. `remember` stores the
+   * choice on this device; the provider applies a stored choice after the first render.
+   */
+  setSampleData(on: boolean, remember = true): void {
+    if (remember) {
+      try {
+        if (on) localStorage.setItem(SAMPLE_STORAGE_KEY, "on");
+        else localStorage.removeItem(SAMPLE_STORAGE_KEY);
+      } catch {
+        // Storage may be unavailable; the switch still applies to this tab.
+      }
+    }
+    if (on === this.state.sample) return;
+    this.clearAllTimers();
+    const fresh = { ...initialState(on), hydrated: this.state.hydrated };
+    const counter = this.state.counter + 1;
+    this.emit({
+      ...fresh,
+      session: {
+        ...fresh.session,
+        signedIn: this.state.session.signedIn,
+        role: this.state.session.role,
+      },
+      counter,
+      notice: remember
+        ? {
+            id: counter,
+            text: on
+              ? "Sample data is on: sample organizations were added."
+              : "Sample data is off: the preview is a new account again.",
+            tone: "info",
+          }
+        : null,
+    });
+  }
+
+  resetData(): void {
+    this.clearAllTimers();
+    const session = this.state.session;
+    const fresh = { ...initialState(this.state.sample), hydrated: this.state.hydrated };
+    // Drafts are yours, not sample data: a reset keeps them.
+    fresh.ui.drafts = this.state.ui.drafts;
+    this.emit({
+      ...fresh,
+      session,
+      counter: this.state.counter + 1,
+      notice: {
+        id: this.state.counter + 1,
+        text: "Sample data reset to its starting state.",
+        tone: "info",
+      },
+    });
+  }
+
+  /* Workspace ------------------------------------------------------------------------------ */
+
+  createProject(
+    orgId: string,
+    input: { name: string; slug: string; description: string; visibility: Project["visibility"] },
+  ): Project {
+    const now = this.state.data.now;
+    const project: Project = {
+      id: this.nextId("p"),
+      orgId,
+      slug: input.slug,
+      name: input.name.trim(),
+      description: input.description.trim(),
+      status: "active",
+      visibility: input.visibility,
+      ownerId: this.state.data.currentUserId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.mutate(
+      (d) => {
+        d.projects.unshift(project);
+        d.activity.unshift({
+          id: this.nextId("act"),
+          orgId,
+          at: now,
+          actor: "You",
+          kind: "project",
+          summary: `created ${project.name} (simulated)`,
+          href: `/projects/${project.slug}`,
+          projectId: project.id,
+        });
+      },
+      {
+        text: `Created ${project.name} in this preview only. No backend was called.`,
+        tone: "success",
+      },
+    );
+    return project;
+  }
+
+  setRepoConnection(repoId: string, connection: "connected" | "not_connected"): void {
+    this.mutate(
+      (d) => {
+        const repo = d.repositories.find((r) => r.id === repoId);
+        if (!repo) return;
+        repo.connection = connection;
+        repo.connectionDetail =
+          connection === "connected"
+            ? "Connected in this preview (simulated). No GitHub call was made."
+            : "Disconnected in this preview (simulated). Agents cannot use it until it is reconnected.";
+        if (connection === "connected") repo.lastSyncAt = d.now;
+      },
+      {
+        text:
+          connection === "connected"
+            ? "Repository connected (simulated)."
+            : "Repository disconnected (simulated).",
+        tone: "info",
+      },
+    );
+  }
+
+  /* Tasks ---------------------------------------------------------------------------------- */
+
+  createTask(input: {
+    orgId: string;
+    projectId: string;
+    repoId: string | null;
+    branch: string | null;
+    title: string;
+    prompt: string;
+    agentId: string;
+    model: string;
+    effort: Effort;
+    permissionMode: PermissionMode;
+  }): Task {
+    const now = this.state.data.now;
+    const id = this.nextId("t");
+    const conversationId = this.nextId("c");
+    const task: Task = {
+      ...input,
+      id,
+      conversationId,
+      status: "queued",
+      createdBy: this.state.data.currentUserId,
+      createdAt: now,
+      updatedAt: now,
+      attempt: 1,
+      steps: SIM_STEPS.map((label) => ({ label, status: "pending" })),
+      output: [],
+      changeId: null,
+      testRunIds: [],
+      evidenceIds: [],
+      usage: { inputTokens: 0, outputTokens: 0 },
+      createdInPreview: true,
+    };
+    const conversation: Conversation = {
+      id: conversationId,
+      orgId: input.orgId,
+      projectId: input.projectId,
+      taskId: id,
+      title: input.title,
+      updatedAt: now,
+      messages: [
+        { id: "m1", author: "user", authorName: "You", at: now, kind: "text", body: input.prompt },
+        {
+          id: "m2",
+          author: "system",
+          authorName: "AgentForge preview",
+          at: now,
+          kind: "text",
+          body: "This is a scripted preview. No model is called and no command runs; the steps below only show how progress will appear.",
+        },
+      ],
+    };
+    this.mutate(
+      (d) => {
+        d.tasks.unshift(task);
+        d.conversations.unshift(conversation);
+        d.activity.unshift({
+          id: this.nextId("act"),
+          orgId: input.orgId,
+          at: now,
+          actor: "You",
+          kind: "task",
+          summary: `started task ${id.toUpperCase()}: ${input.title} (simulated)`,
+          href: `/tasks/${id}`,
+          projectId: input.projectId,
+        });
+      },
+      {
+        text: `Task ${id.toUpperCase()} created. It runs a scripted preview only.`,
+        tone: "success",
+      },
+    );
+    this.saveDraft(input.orgId, null);
+    this.visit(input.orgId, `task:${id}`);
+    this.runScripted(id);
+    return task;
+  }
+
+  private runScripted(taskId: string): void {
+    this.clearTimers(taskId);
+    const plan: { status: Task["status"]; step: number; line?: string }[] = [
+      {
+        status: "planning",
+        step: 0,
+        line: "Simulated: queued, then picked up by a preview runner.",
+      },
+      {
+        status: "running",
+        step: 1,
+        line: "Simulated plan: inspect the repository, propose edits, run tests.",
+      },
+      { status: "verifying", step: 2, line: "Simulated work step. No file was read or changed." },
+      {
+        status: "completed",
+        step: 3,
+        line: "Preview run finished. No agent ran, so there are no changes, tests or evidence for this task.",
+      },
+    ];
+    const handles = plan.map((p, i) =>
+      setTimeout(
+        () => {
+          this.mutate((d) => {
+            const t = d.tasks.find((x) => x.id === taskId);
+            if (!t || t.status === "cancelled") return;
+            t.status = p.status;
+            t.updatedAt = d.now;
+            t.steps = t.steps.map((s, si): TaskStep => ({
+              ...s,
+              status:
+                si < p.step
+                  ? "done"
+                  : si === p.step
+                    ? p.status === "completed"
+                      ? "done"
+                      : "active"
+                    : "pending",
+            }));
+            if (p.status === "completed") t.steps = t.steps.map((s) => ({ ...s, status: "done" }));
+            if (p.line)
+              t.output.push({
+                at: d.now,
+                kind: p.status === "completed" ? "result" : "note",
+                text: p.line,
+              });
+            if (p.status === "completed") {
+              const c = d.conversations.find((x) => x.id === t.conversationId);
+              c?.messages.push({
+                id: `m${c.messages.length + 1}`,
+                author: "system",
+                authorName: "AgentForge preview",
+                at: d.now,
+                kind: "result",
+                body: "Scripted preview finished. Nothing was executed, so there is nothing to review.",
+              });
+            }
+          });
+        },
+        900 * (i + 1),
+      ),
+    );
+    this.timers.set(taskId, handles);
+  }
+
+  private clearTimers(taskId: string): void {
+    this.timers.get(taskId)?.forEach(clearTimeout);
+    this.timers.delete(taskId);
+  }
+  private clearAllTimers(): void {
+    for (const id of this.timers.keys()) this.clearTimers(id);
+  }
+
+  cancelTask(taskId: string): void {
+    this.clearTimers(taskId);
+    this.mutate(
+      (d) => {
+        const t = d.tasks.find((x) => x.id === taskId);
+        if (!t) return;
+        t.status = "cancelled";
+        t.updatedAt = d.now;
+        t.steps = t.steps.map((s) =>
+          s.status === "done"
+            ? s
+            : { ...s, status: "skipped", detail: s.status === "active" ? "Cancelled" : s.detail },
+        );
+        t.output.push({
+          at: d.now,
+          kind: "note",
+          text: "Cancelled in the preview (simulated). A real cancellation stops the run and records what had already happened.",
+        });
+      },
+      { text: `Task ${taskId.toUpperCase()} cancelled (simulated).`, tone: "warning" },
+    );
+  }
+
+  retryTask(taskId: string): void {
+    this.mutate(
+      (d) => {
+        const t = d.tasks.find((x) => x.id === taskId);
+        if (!t) return;
+        t.attempt += 1;
+        t.status = "queued";
+        t.updatedAt = d.now;
+        t.steps = SIM_STEPS.map((label) => ({ label, status: "pending" }));
+        t.output.push({
+          at: d.now,
+          kind: "note",
+          text: `Attempt ${t.attempt} queued (simulated). A retry never repeats a completed side effect blindly.`,
+        });
+      },
+      { text: `Retry queued as attempt for ${taskId.toUpperCase()} (simulated).`, tone: "info" },
+    );
+    this.runScripted(taskId);
+  }
+
+  /** A plan approval or rejection. Approval records the decision; the preview never continues the run. */
+  decidePlan(taskId: string, approve: boolean, note: string): void {
+    this.mutate(
+      (d) => {
+        const t = d.tasks.find((x) => x.id === taskId);
+        if (!t || t.status !== "awaiting_approval") return;
+        t.updatedAt = d.now;
+        t.status = approve ? "running" : "cancelled";
+        t.steps = t.steps.map((s) =>
+          s.status === "active"
+            ? {
+                ...s,
+                status: approve ? "done" : "skipped",
+                detail: approve ? "Approved by you (simulated)" : "Rejected by you (simulated)",
+              }
+            : s,
+        );
+        if (approve)
+          t.steps.push({
+            label: "Write the approved draft",
+            status: "active",
+            detail: "Preview stops here: no agent is connected",
+          });
+        t.output.push({
+          at: d.now,
+          kind: "note",
+          text: approve
+            ? `Plan approved in the preview${note ? `: ${note}` : ""}. Nothing was written.`
+            : `Plan rejected in the preview${note ? `: ${note}` : ""}.`,
+        });
+        const c = d.conversations.find((x) => x.id === t.conversationId);
+        c?.messages.push({
+          id: `m${c.messages.length + 1}`,
+          author: "user",
+          authorName: "You",
+          at: d.now,
+          kind: "text",
+          body: approve
+            ? `Approved the plan.${note ? ` ${note}` : ""}`
+            : `Rejected the plan.${note ? ` ${note}` : ""}`,
+        });
+      },
+      {
+        text: approve
+          ? "Plan approval recorded (simulated). No agent continues in the preview."
+          : "Plan rejected (simulated). The task is cancelled.",
+        tone: approve ? "success" : "warning",
+      },
+    );
+  }
+
+  postMessage(conversationId: string, body: string): void {
+    this.mutate((d) => {
+      const c = d.conversations.find((x) => x.id === conversationId);
+      if (!c) return;
+      c.messages.push({
+        id: `m${c.messages.length + 1}`,
+        author: "user",
+        authorName: "You",
+        at: d.now,
+        kind: "text",
+        body,
+      });
+      c.messages.push({
+        id: `m${c.messages.length + 1}`,
+        author: "system",
+        authorName: "AgentForge preview",
+        at: d.now,
+        kind: "text",
+        body: "Message kept in this preview only. No agent is connected, so nobody will answer.",
+      });
+      c.updatedAt = d.now;
+    });
+  }
+
+  /* Development ---------------------------------------------------------------------------- */
+
+  decideReview(reviewId: string, decision: "approved" | "changes_requested", note: string): void {
+    this.mutate(
+      (d) => {
+        const r = d.reviews.find((x) => x.id === reviewId);
+        if (!r) return;
+        r.status = decision;
+        r.decisions.push({ by: "You", decision, at: d.now, note, simulated: true });
+        const change = d.changes.find((c) => c.id === r.changeId);
+        d.activity.unshift({
+          id: this.nextId("act"),
+          orgId: r.orgId,
+          at: d.now,
+          actor: "You",
+          kind: "review",
+          summary: `${decision === "approved" ? "approved" : "requested changes on"} ${r.changeId.toUpperCase()} (simulated)`,
+          href: `/reviews/${r.id}`,
+          projectId: change?.projectId ?? null,
+        });
+      },
+      {
+        text:
+          decision === "approved"
+            ? "Approval recorded in the preview. Nothing was merged."
+            : "Change request recorded in the preview.",
+        tone: "success",
+      },
+    );
+  }
+
+  addReviewComment(reviewId: string, body: string, path?: string, line?: number): void {
+    this.mutate((d) => {
+      const r = d.reviews.find((x) => x.id === reviewId);
+      r?.comments.push({
+        id: this.nextId("rc"),
+        author: "You",
+        at: d.now,
+        body,
+        path,
+        line,
+        resolved: false,
+      });
+    });
+  }
+
+  toggleCommentResolved(reviewId: string, commentId: string): void {
+    this.mutate((d) => {
+      const c = d.reviews.find((x) => x.id === reviewId)?.comments.find((x) => x.id === commentId);
+      if (c) c.resolved = !c.resolved;
+    });
+  }
+
+  rerunTests(runId: string): string | null {
+    const source = this.state.data.testRuns.find((r) => r.id === runId);
+    if (!source) return null;
+    const id = this.nextId("tr");
+    this.mutate(
+      (d) => {
+        d.testRuns.unshift({
+          ...structuredClone(source),
+          id,
+          label: `${source.label} · rerun preview`,
+          trigger: "Rerun requested in the preview",
+          startedAt: d.now,
+          simulated: true,
+        });
+      },
+      {
+        text: "Rerun preview created. It replays the recorded results; no test executed.",
+        tone: "info",
+      },
+    );
+    return id;
+  }
+
+  setAutoDeploy(envId: string, value: boolean): void {
+    this.mutate(
+      (d) => {
+        const e = d.environments.find((x) => x.id === envId);
+        if (e) e.autoDeploy = value;
+      },
+      { text: `Automatic deployment ${value ? "resumed" : "paused"} (simulated).`, tone: "info" },
+    );
+  }
+
+  /* Security ------------------------------------------------------------------------------- */
+
+  triageFinding(
+    findingId: string,
+    status: PreviewData["findings"][number]["status"],
+    note: string,
+    assigneeId: string | null,
+  ): void {
+    this.mutate(
+      (d) => {
+        const f = d.findings.find((x) => x.id === findingId);
+        if (!f) return;
+        f.status = status;
+        f.assigneeId = assigneeId;
+        f.history.push({
+          at: d.now,
+          by: "You",
+          action: status.replace("_", " "),
+          note: note || "(no note)",
+        });
+      },
+      { text: "Triage recorded in the preview.", tone: "success" },
+    );
+  }
+
+  addInvestigationNote(investigationId: string, body: string): void {
+    this.mutate((d) => {
+      d.investigations
+        .find((x) => x.id === investigationId)
+        ?.notes.push({ at: d.now, by: "You", body });
+    });
+  }
+
+  requestCaseAccess(investigationId: string): void {
+    this.mutate(
+      (d) => {
+        const i = d.investigations.find((x) => x.id === investigationId);
+        if (i) i.accessRequested = true;
+      },
+      {
+        text: "Access request recorded (simulated). A case owner decides; nothing was granted.",
+        tone: "info",
+      },
+    );
+  }
+
+  /* Operations ----------------------------------------------------------------------------- */
+
+  simulateRollback(deploymentId: string, reason: string): string | null {
+    const current = this.state.data.deployments.find((x) => x.id === deploymentId);
+    if (!current) return null;
+    const previous = this.state.data.deployments.find(
+      (x) =>
+        x.environmentId === current.environmentId &&
+        x.status === "succeeded" &&
+        x.id !== current.id,
+    );
+    const id = this.nextId("d");
+    this.mutate(
+      (d) => {
+        d.deployments.unshift({
+          id,
+          orgId: current.orgId,
+          projectId: current.projectId,
+          environmentId: current.environmentId,
+          version: previous?.version ?? "previous version",
+          commit: previous?.commit ?? "unknown",
+          status: "rolled_back",
+          startedAt: d.now,
+          finishedAt: d.now,
+          triggeredBy: "You",
+          changeId: null,
+          notes: `Simulated rollback review: ${reason}. Nothing was deployed.`,
+          simulated: true,
+        });
+      },
+      { text: "Rollback recorded as a simulation. No environment changed.", tone: "warning" },
+    );
+    return id;
+  }
+
+  /* Organization --------------------------------------------------------------------------- */
+
+  changeMemberRole(orgId: string, userId: string, role: PreviewRole): void {
+    this.mutate(
+      (d) => {
+        const m = d.memberships.find((x) => x.orgId === orgId && x.userId === userId);
+        if (m) m.role = role;
+      },
+      { text: "Role changed in the preview (simulated).", tone: "success" },
+    );
+  }
+
+  removeMember(orgId: string, userId: string): void {
+    this.mutate(
+      (d) => {
+        d.memberships = d.memberships.filter((x) => !(x.orgId === orgId && x.userId === userId));
+        d.teams.forEach((t) => {
+          if (t.orgId === orgId) t.memberIds = t.memberIds.filter((id) => id !== userId);
+        });
+      },
+      { text: "Member removed in the preview (simulated).", tone: "warning" },
+    );
+  }
+
+  createTeam(orgId: string, name: string, description: string): string {
+    const id = this.nextId("team");
+    this.mutate(
+      (d) => {
+        d.teams.push({ id, orgId, name, description, memberIds: [] });
+      },
+      { text: `Team ${name} created (simulated).`, tone: "success" },
+    );
+    return id;
+  }
+
+  setTeamMember(teamId: string, userId: string, member: boolean): void {
+    this.mutate((d) => {
+      const t = d.teams.find((x) => x.id === teamId);
+      if (!t) return;
+      t.memberIds = member
+        ? Array.from(new Set([...t.memberIds, userId]))
+        : t.memberIds.filter((x) => x !== userId);
+    });
+  }
+
+  invite(orgId: string, email: string, role: PreviewRole): void {
+    this.mutate(
+      (d) => {
+        const days = Number(d.orgSettings[orgId]?.["org.invitations.expiryDays"] ?? 7);
+        d.invitations.unshift({
+          id: this.nextId("inv"),
+          orgId,
+          email,
+          role,
+          invitedBy: d.currentUserId,
+          sentAt: d.now,
+          expiresAt: new Date(Date.parse(d.now) + days * 86_400_000).toISOString(),
+          status: "pending",
+          resentCount: 0,
+        });
+      },
+      { text: `Invitation to ${email} recorded (simulated). No email was sent.`, tone: "success" },
+    );
+  }
+
+  resendInvitation(id: string): void {
+    this.mutate(
+      (d) => {
+        const inv = d.invitations.find((x) => x.id === id);
+        if (!inv) return;
+        inv.resentCount += 1;
+        inv.sentAt = d.now;
+        inv.status = "pending";
+      },
+      { text: "Invitation resent (simulated). No email was sent.", tone: "info" },
+    );
+  }
+
+  revokeInvitation(id: string): void {
+    this.mutate(
+      (d) => {
+        const inv = d.invitations.find((x) => x.id === id);
+        if (inv) inv.status = "revoked";
+      },
+      { text: "Invitation revoked (simulated).", tone: "warning" },
+    );
+  }
+
+  acceptInvitation(id: string): string | null {
+    const inv = this.state.data.invitations.find((x) => x.id === id);
+    if (!inv || inv.status !== "pending") return null;
+    const org = this.state.data.organizations.find((o) => o.id === inv.orgId);
+    this.mutate(
+      (d) => {
+        const i = d.invitations.find((x) => x.id === id);
+        if (i) i.status = "accepted";
+        if (!d.memberships.some((m) => m.orgId === inv.orgId && m.userId === d.currentUserId)) {
+          d.memberships.push({
+            orgId: inv.orgId,
+            userId: d.currentUserId,
+            role: inv.role,
+            joinedAt: d.now,
+            lastActiveAt: d.now,
+          });
+        }
+      },
+      {
+        text: `You joined ${org?.name ?? "the organization"} in this preview (simulated).`,
+        tone: "success",
+      },
+    );
+    return org?.slug ?? null;
+  }
+
+  declineInvitation(id: string): void {
+    this.mutate(
+      (d) => {
+        const inv = d.invitations.find((x) => x.id === id);
+        if (inv && inv.status === "pending") inv.status = "revoked";
+      },
+      {
+        text: "Invitation declined (simulated). The organization is told you declined.",
+        tone: "info",
+      },
+    );
+  }
+
+  /** A first organization: free plan, you as owner, everything empty. */
+  createOrganization(name: string, slug: string): void {
+    const now = this.state.data.now;
+    const id = this.nextId("org");
+    this.mutate(
+      (d) => {
+        d.organizations.push({
+          id,
+          slug,
+          name,
+          planId: "free",
+          region: "Sample region A",
+          createdAt: now,
+          isNew: true,
+        });
+        d.memberships.push({
+          orgId: id,
+          userId: d.currentUserId,
+          role: "owner",
+          joinedAt: now,
+          lastActiveAt: now,
+        });
+        d.subscriptions.push({
+          orgId: id,
+          planId: "free",
+          status: "active",
+          seatsIncluded: 1,
+          renewsAt: new Date(Date.parse(now) + 30 * 86_400_000).toISOString(),
+          pendingChange: null,
+        });
+        d.orgSettings[id] = {};
+        d.orgSettingsRevision[id] = 1;
+      },
+      { text: `${name} created in this preview (simulated). You are its owner.`, tone: "success" },
+    );
+  }
+
+  /** Leaving an organization you are not the only owner of. */
+  leaveOrganization(orgId: string): void {
+    this.mutate(
+      (d) => {
+        d.memberships = d.memberships.filter(
+          (m) => !(m.orgId === orgId && m.userId === d.currentUserId),
+        );
+      },
+      { text: "You left the organization (simulated).", tone: "warning" },
+    );
+  }
+
+  revokeOtherSessions(): void {
+    this.mutate(
+      (d) => {
+        d.sessions.forEach((s) => {
+          if (!s.current) s.revoked = true;
+        });
+      },
+      { text: "Every other session revoked (simulated).", tone: "warning" },
+    );
+  }
+
+  setIntegrationState(id: string, state: "connected" | "not_connected"): void {
+    this.mutate(
+      (d) => {
+        const i = d.integrations.find((x) => x.id === id);
+        if (!i) return;
+        i.state = state;
+        i.connectedAt = state === "connected" ? d.now : null;
+        i.connectedBy = state === "connected" ? d.currentUserId : null;
+        i.account = state === "connected" ? (i.account ?? "sample account") : null;
+        i.detail =
+          state === "connected"
+            ? "Connected in this preview (simulated). No provider was contacted."
+            : "Disconnected in this preview (simulated).";
+      },
+      {
+        text: `${state === "connected" ? "Connected" : "Disconnected"} (simulated). No provider was contacted.`,
+        tone: "info",
+      },
+    );
+  }
+
+  /* Billing (synthetic) -------------------------------------------------------------------- */
+
+  schedulePlanChange(orgId: string, planId: PlanId): void {
+    this.mutate(
+      (d) => {
+        const s = d.subscriptions.find((x) => x.orgId === orgId);
+        if (s) s.pendingChange = { planId, effectiveAt: s.renewsAt };
+      },
+      {
+        text: "Plan change recorded in this preview only. No payment was taken and no provider was contacted.",
+        tone: "info",
+      },
+    );
+  }
+  cancelPlanChange(orgId: string): void {
+    this.mutate(
+      (d) => {
+        const s = d.subscriptions.find((x) => x.orgId === orgId);
+        if (s) s.pendingChange = null;
+      },
+      { text: "Scheduled plan change withdrawn (simulated).", tone: "info" },
+    );
+  }
+  setDefaultPaymentMethod(id: string): void {
+    this.mutate(
+      (d) => {
+        const pm = d.paymentMethods.find((x) => x.id === id);
+        if (!pm) return;
+        d.paymentMethods.forEach((x) => {
+          if (x.orgId === pm.orgId) x.isDefault = x.id === id;
+        });
+      },
+      { text: "Default payment method changed (simulated). Nothing was charged.", tone: "info" },
+    );
+  }
+  removePaymentMethod(id: string): void {
+    this.mutate(
+      (d) => {
+        d.paymentMethods = d.paymentMethods.filter((x) => x.id !== id);
+      },
+      { text: "Payment method removed from the preview (simulated).", tone: "warning" },
+    );
+  }
+
+  /* Settings and API keys ------------------------------------------------------------------ */
+
+  /** Simulates the server's settings write: the same rules decide, and the revision guards conflicts. */
+  writeOrgSetting(
+    orgId: string,
+    key: string,
+    value: SettingValue | null,
+    role: PreviewRole,
+    expectedRevision: number,
+  ): { ok: true } | { ok: false; message: string; code: string } {
+    const def = settingRegistry.find((s) => s.key === key);
+    if (!def) return { ok: false, code: "unknown_key", message: "Unknown setting." };
+    const data = this.state.data;
+    const current = data.orgSettings[orgId]?.[key];
+    const currentRevision = data.orgSettingsRevision[orgId] ?? 0;
+    if (value !== null) {
+      const result = evaluateChange({
+        def,
+        role,
+        scope: "organization",
+        value,
+        currentValue: current ?? def.default,
+        expectedRevision,
+        currentRevision,
+      });
+      if (!result.ok) return { ok: false, code: result.code, message: result.message };
+    } else {
+      const writers = def.writers.organization ?? [];
+      if (!writers.includes(role))
+        return {
+          ok: false,
+          code: "forbidden",
+          message: `Your role (${role}) cannot change this setting.`,
+        };
+      if (expectedRevision !== currentRevision)
+        return {
+          ok: false,
+          code: "stale_revision",
+          message:
+            "These settings changed since you opened them. Reload to see the latest revision.",
+        };
+    }
+    this.mutate(
+      (d) => {
+        d.orgSettings[orgId] = { ...(d.orgSettings[orgId] ?? {}), [key]: value };
+        d.orgSettingsRevision[orgId] = currentRevision + 1;
+        d.activity.unshift({
+          id: this.nextId("act"),
+          orgId,
+          at: d.now,
+          actor: "You",
+          kind: "settings",
+          summary: `${value === null ? "reset" : "changed"} ${key} (simulated)`,
+          href: settingHref(def.section),
+          projectId: null,
+        });
+      },
+      {
+        text:
+          value === null
+            ? `${def.label} reset to inherit (simulated).`
+            : `${def.label} saved in this preview (simulated).`,
+        tone: "success",
+      },
+    );
+    return { ok: true };
+  }
+
+  /** Bumps the revision as if another administrator saved first, to demonstrate a conflict. */
+  simulateConcurrentEdit(orgId: string): void {
+    this.mutate(
+      (d) => {
+        d.orgSettingsRevision[orgId] = (d.orgSettingsRevision[orgId] ?? 0) + 1;
+      },
+      {
+        text: "Simulated: another administrator saved a change. Your next save will meet a stale revision.",
+        tone: "warning",
+      },
+    );
+  }
+
+  createApiKey(orgId: string, name: string, scopes: string[], expiryDays: number | null): ApiKey {
+    const now = this.state.data.now;
+    const key: ApiKey = {
+      id: this.nextId("key"),
+      orgId,
+      name,
+      prefix: `afk_sample_${(this.state.counter + 4096).toString(16)}`,
+      scopes,
+      createdBy: this.state.data.currentUserId,
+      createdAt: now,
+      expiresAt:
+        expiryDays === null
+          ? null
+          : new Date(Date.parse(now) + expiryDays * 86_400_000).toISOString(),
+      lastUsedAt: null,
+      status: "active",
+    };
+    this.mutate(
+      (d) => {
+        d.apiKeys.unshift(key);
+      },
+      { text: `Key “${name}” recorded (simulated). No secret was generated.`, tone: "success" },
+    );
+    return key;
+  }
+  revokeApiKey(id: string): void {
+    this.mutate(
+      (d) => {
+        const k = d.apiKeys.find((x) => x.id === id);
+        if (k) k.status = "revoked";
+      },
+      { text: "Key revoked in the preview (simulated).", tone: "warning" },
+    );
+  }
+
+  /* Account -------------------------------------------------------------------------------- */
+
+  updateProfile(patch: {
+    name: string;
+    displayName: string;
+    title: string;
+    timezone: string;
+  }): void {
+    this.mutate(
+      (d) => {
+        d.profile = { ...d.profile, ...patch };
+        const u = d.users.find((x) => x.id === d.currentUserId);
+        if (u) u.name = patch.name;
+      },
+      { text: "Profile saved in this preview only.", tone: "success" },
+    );
+  }
+  revokeSession(id: string): void {
+    this.mutate(
+      (d) => {
+        const s = d.sessions.find((x) => x.id === id);
+        if (s && !s.current) s.revoked = true;
+      },
+      {
+        text: "Session revoked (simulated). That device would be signed out within a minute.",
+        tone: "warning",
+      },
+    );
+  }
+}
+
+const SIM_STEPS = ["Queue the run", "Plan", "Work in the workspace", "Verify"];
+
+function settingHref(section: string): string {
+  return section === "general"
+    ? "/settings"
+    : section === "api"
+      ? "/settings/api"
+      : `/settings/${section}`;
+}
+
+const StoreContext = createContext<PreviewStore | null>(null);
+
+export function PreviewProvider({ children }: { children: ReactNode }) {
+  const [store] = useState(() => new PreviewStore());
+  // The server always renders the new-account dataset; a stored "sample on" choice applies after
+  // hydration, so both renders match.
+  useEffect(() => {
+    if (readSampleChoice()) store.setSampleData(true, false);
+    store.markHydrated();
+  }, [store]);
+  return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
+}
+
+export function useStore(): PreviewStore {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error("useStore must be used inside PreviewProvider");
+  return store;
+}
+
+export function usePreviewState(): PreviewState {
+  const store = useStore();
+  return useSyncExternalStore(store.subscribe, store.get, store.getServerSnapshot);
+}
+
+export function usePreviewData(): PreviewData {
+  return usePreviewState().data;
+}

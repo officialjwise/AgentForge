@@ -1,0 +1,78 @@
+{
+  "registry_version": "1",
+  "description": "Why the ingestion service refuses a submission, in registry order. Append-only: a code is never renamed, removed or moved. quarantine: true when the refused bytes may themselves be evidence of contradiction or alteration, so a copy is kept within the quarantine quota (ADR-0040 section 3A). A vault can be configured to keep fewer, never more.",
+  "reasons": {
+    "frame_too_large": {
+      "quarantine": false
+    },
+    "schema_invalid": {
+      "quarantine": false
+    },
+    "unknown_collector": {
+      "quarantine": false
+    },
+    "collector_suspended": {
+      "quarantine": false
+    },
+    "collector_revoked": {
+      "quarantine": false
+    },
+    "collector_id_mismatch": {
+      "quarantine": false
+    },
+    "tenant_field_in_payload": {
+      "quarantine": false
+    },
+    "source_not_owned": {
+      "quarantine": false
+    },
+    "key_unknown": {
+      "quarantine": false
+    },
+    "key_not_owned": {
+      "quarantine": false
+    },
+    "key_wrong_purpose": {
+      "quarantine": false
+    },
+    "key_retired_after_grace": {
+      "quarantine": false
+    },
+    "key_revoked": {
+      "quarantine": false
+    },
+    "test_key_rejected": {
+      "quarantine": false
+    },
+    "signature_invalid": {
+      "quarantine": true
+    },
+    "merkle_mismatch": {
+      "quarantine": true
+    },
+    "content_hash_mismatch": {
+      "quarantine": true
+    },
+    "sequence_range_mismatch": {
+      "quarantine": false
+    },
+    "chain_break_in_batch": {
+      "quarantine": true
+    },
+    "equivocation": {
+      "quarantine": true
+    },
+    "batch_conflict": {
+      "quarantine": true
+    },
+    "unsigned_batch_rejected": {
+      "quarantine": false
+    },
+    "vault_full": {
+      "quarantine": false
+    },
+    "internal_error": {
+      "quarantine": false
+    }
+  }
+}

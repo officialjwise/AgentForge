@@ -1,0 +1,101 @@
+{
+  "keycloak": "26.8.4",
+  "templates": {
+    "login/buttons.ftl": {
+      "from": "keycloak.v2/login/buttons.ftl",
+      "sha256": "a43bf624005005cfd35cd2e9f592dcb666296f49fc94ca7a83d3c4fb871ffc5c"
+    },
+    "login/error.ftl": {
+      "from": "base/login/error.ftl",
+      "sha256": "1a358dc521c16ac678d72de5dfa1a4fa356f2fb0e532cadfffcc6e6caa283bc3"
+    },
+    "login/field.ftl": {
+      "from": "keycloak.v2/login/field.ftl",
+      "sha256": "0d6afe0979f2398a417f4a2e16aca7c3d98ca039671b692bc6b51c7099cce1de"
+    },
+    "login/info.ftl": {
+      "from": "base/login/info.ftl",
+      "sha256": "77019d077436cdcacf88c67ac809381b6cb0257d1223f2882ad1eef75f4ef457"
+    },
+    "login/login-config-totp.ftl": {
+      "from": "keycloak.v2/login/login-config-totp.ftl",
+      "sha256": "182a0e44f35be72d5cca2446c275c722f4bd60dc0cb21b08314aa9bd5338be1d"
+    },
+    "login/login-idp-link-confirm.ftl": {
+      "from": "keycloak.v2/login/login-idp-link-confirm.ftl",
+      "sha256": "d855dc9238a6b6240aee26705ab55f4d654c8af999be8dcaadc87605fd36864f"
+    },
+    "login/login-idp-link-email.ftl": {
+      "from": "base/login/login-idp-link-email.ftl",
+      "sha256": "82336a300f82cc478054b0ed7e3ae7cc766b204ce6d0e4e8de8442e415befc22"
+    },
+    "login/login-oauth-grant.ftl": {
+      "from": "keycloak.v2/login/login-oauth-grant.ftl",
+      "sha256": "eaa95595df1765343601cab15583bb216ff6caf7c07684e8f628f14f4fae65d0"
+    },
+    "login/login-otp.ftl": {
+      "from": "keycloak.v2/login/login-otp.ftl",
+      "sha256": "532012d21d929bf6207af8550b44cff6de1e0dd55a4e16a5ff18541e8f15a085"
+    },
+    "login/login-page-expired.ftl": {
+      "from": "base/login/login-page-expired.ftl",
+      "sha256": "df4e9795782f512c97f67fdaa08cd382f1c300639bbc87a27cab302e08f3078c"
+    },
+    "login/login-recovery-authn-code-config.ftl": {
+      "from": "keycloak.v2/login/login-recovery-authn-code-config.ftl",
+      "sha256": "e6798762c028b72a4ee0fd3a9b46028e3b9e59e0ea62c9286fa6c08392ee439e"
+    },
+    "login/login-reset-password.ftl": {
+      "from": "keycloak.v2/login/login-reset-password.ftl",
+      "sha256": "66ef8a11259236a60c16463d7888e29348b1fd6cdc2e3555548c294556324452"
+    },
+    "login/login-verify-email.ftl": {
+      "from": "keycloak.v2/login/login-verify-email.ftl",
+      "sha256": "990458482c0f7be9478ed61509df69e0853e14c03c5f3d4b39f0af9ad4222528"
+    },
+    "login/logout-confirm.ftl": {
+      "from": "base/login/logout-confirm.ftl",
+      "sha256": "9a5f5070691bd7d122afd621693402778c0ec7bf8a79304aa20600c18c4e6f06"
+    },
+    "login/password-commons.ftl": {
+      "from": "keycloak.v2/login/password-commons.ftl",
+      "sha256": "7aa5d6b69b69162426efce57c2a641a562020e45f1bba00df8575def92bca242"
+    },
+    "login/register.ftl": {
+      "from": "keycloak.v2/login/register.ftl",
+      "sha256": "75661cb29cd3139aa7b8bcfed5bad9192cb3a2f4788f88c98777f0888725dc24"
+    },
+    "login/select-authenticator.ftl": {
+      "from": "keycloak.v2/login/select-authenticator.ftl",
+      "sha256": "3cababacc4afd962255ee44484f0fb988a1832756abee167327fd7eb7ba91cc3"
+    },
+    "login/social-providers.ftl": {
+      "from": "keycloak.v2/login/social-providers.ftl",
+      "sha256": "ebb1d14e1bfb199483255d6656cc998b0f5eb82cb90b7eb3741a4b709570ba8b"
+    },
+    "login/template.ftl": {
+      "from": "keycloak.v2/login/template.ftl",
+      "sha256": "6221a3176c73a3fd67abc97076deb9cef112378ce157735a78bd865800315b37"
+    },
+    "login/user-profile-commons.ftl": {
+      "from": "keycloak.v2/login/user-profile-commons.ftl",
+      "sha256": "d6ec4de63cd666f60b59560f78a5b6b84d7deb594153a5f450f2bfb3e7786500"
+    },
+    "login/webauthn-error.ftl": {
+      "from": "keycloak.v2/login/webauthn-error.ftl",
+      "sha256": "9a67cf7ee269b6a5dbdd7eb9ffca1247204b885938ec8dde10a4e980c0e6cfa5"
+    }
+  },
+  "assets": {
+    "css/tokens.css": "3591b88df1cc21ecc37e92d5fb187872f02a3972b3efa619f5e1d57eea5ae281",
+    "css/workspace.css": "90d96217437178a3dccdf9846b844a7160b2231591a3cfd54b72a280cf6c87cf",
+    "fonts/inter-LICENSE.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
+    "fonts/inter-latin-opsz-normal.woff2": "2c295d99e26dcf357d4d01bcf270fd6924b600c9a13dd8c363ef114f4c6976fa",
+    "fonts/jetbrains-mono-LICENSE.txt": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b",
+    "fonts/jetbrains-mono-latin-wght-normal.woff2": "18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e",
+    "img/favicon.svg": "7d82a9dc99661b723badac2098975ffdcbb92d3d36dafa16b567bfd2173150b3",
+    "img/github-invertocat-black.svg": "693d7abe6f899646cc2e96856723b45e95f71885a54910b2749f6decdf7e1ee1",
+    "img/github-invertocat-white.svg": "ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b",
+    "img/google-g.svg": "29b8c0706e40a208ebd61cfbb7a17a1020845d6123999144e87cbb8c4b5f3b7b"
+  }
+}

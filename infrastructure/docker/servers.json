@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "AgentForge local (read only)",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "agentforge",
+      "Username": "af_viewer",
+      "ConnectionParameters": { "sslmode": "prefer" }
+    }
+  }
+}

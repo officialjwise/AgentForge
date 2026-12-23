@@ -1,0 +1,130 @@
+{
+  "request.malformed": {
+    "status": 400,
+    "retryable": false
+  },
+  "request.validation_failed": {
+    "status": 422,
+    "retryable": false
+  },
+  "request.too_large": {
+    "status": 413,
+    "retryable": false
+  },
+  "request.unsupported_media_type": {
+    "status": 415,
+    "retryable": false
+  },
+  "auth.unauthenticated": {
+    "status": 401,
+    "retryable": false
+  },
+  "auth.forbidden": {
+    "status": 403,
+    "retryable": false
+  },
+  "auth.session_revoked": {
+    "status": 401,
+    "retryable": false
+  },
+  "auth.step_up_required": {
+    "status": 401,
+    "retryable": false
+  },
+  "auth.csrf_invalid": {
+    "status": 403,
+    "retryable": false
+  },
+  "tenant.suspended": {
+    "status": 403,
+    "retryable": false
+  },
+  "resource.not_found": {
+    "status": 404,
+    "retryable": false
+  },
+  "resource.conflict": {
+    "status": 409,
+    "retryable": false
+  },
+  "precondition.required": {
+    "status": 428,
+    "retryable": false
+  },
+  "precondition.failed": {
+    "status": 412,
+    "retryable": false
+  },
+  "idempotency.key_reused": {
+    "status": 422,
+    "retryable": false
+  },
+  "idempotency.in_progress": {
+    "status": 409,
+    "retryable": true
+  },
+  "rate_limit.exceeded": {
+    "status": 429,
+    "retryable": true
+  },
+  "quota.exceeded": {
+    "status": 429,
+    "retryable": false
+  },
+  "spend_limit.reached": {
+    "status": 403,
+    "retryable": false
+  },
+  "entitlement.required": {
+    "status": 403,
+    "retryable": false
+  },
+  "entitlement.limit_reached": {
+    "status": 403,
+    "retryable": false
+  },
+  "policy.denied": {
+    "status": 403,
+    "retryable": false
+  },
+  "policy.separation_of_duties": {
+    "status": 403,
+    "retryable": false
+  },
+  "policy.self_elevation": {
+    "status": 403,
+    "retryable": false
+  },
+  "approval.required": {
+    "status": 409,
+    "retryable": false
+  },
+  "approval.invalid": {
+    "status": 403,
+    "retryable": false
+  },
+  "backend.unavailable": {
+    "status": 503,
+    "retryable": true
+  },
+  "evidence.store_unavailable": {
+    "status": 503,
+    "retryable": true
+  },
+  "dependency.unavailable": {
+    "status": 502,
+    "retryable": true
+  },
+  "dependency.timeout": {
+    "status": 504,
+    "retryable": true
+  },
+  "service.unavailable": {
+    "status": 503,
+    "retryable": true
+  },
+  "internal.error": {
+    "status": 500,
+    "retryable": true
+  }
+}

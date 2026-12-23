@@ -1,0 +1,6 @@
+{
+  "description": "a second value after the document",
+  "expected_error": "json_trailing_data",
+  "input_base64url": "e30gW10",
+  "vector_version": "1"
+}

@@ -1,0 +1,17 @@
+{
+  "vector_version": "1",
+  "description": "Refused because custody could not be written: nothing was released.",
+  "response": {
+    "access_response_version": "1",
+    "access_id": "acc_01j0000000e008000000000001",
+    "attempt": 1,
+    "operation": "evidence.get",
+    "status": "refused",
+    "custody_id": null,
+    "error": {
+      "code": "custody_unavailable",
+      "registered_scope_version": null
+    },
+    "result": null
+  }
+}

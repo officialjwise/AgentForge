@@ -1,0 +1,1309 @@
+{
+  "schema": "agentforge/email/catalogue",
+  "version": "1.0.0",
+  "note": "The register of every message. One owner per message. An ID can cover several messages, each with its own key. A subject or preview uses {variable} for a required variable. The recipient's name is not a variable: the greeting adds it.",
+  "templates": [
+    {
+      "id": "EM-001",
+      "key": "account.welcome",
+      "name": "Welcome to AgentForge",
+      "category": "account_authentication",
+      "purpose": "Tells a new person that the account is ready and what to do first.",
+      "family": "welcome",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "first completed sign-in",
+      "status": "active",
+      "subject": "Welcome to AgentForge",
+      "preview": "Your account is ready. Create or join an organization to start.",
+      "variables": [
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-002",
+      "key": "account.verify_email",
+      "name": "Verify email address",
+      "category": "account_authentication",
+      "purpose": "Proves that the person registering owns the address. It names nobody, because the address may belong to somebody else.",
+      "family": "authentication",
+      "audience": "customer",
+      "recipient": "the address to verify",
+      "sensitivity": "link",
+      "channels": ["email"],
+      "owner": "keycloak",
+      "trigger": "registration, or an unverified address at sign-in",
+      "status": "active",
+      "subject": "Verify your email address for AgentForge",
+      "preview": "Confirm this address to finish creating your account.",
+      "variables": [
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "link_expiry",
+          "type": "duration",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-003",
+      "key": "account.email_verified",
+      "name": "Email verification successful",
+      "category": "account_authentication",
+      "purpose": "Confirms that the address is verified.",
+      "family": "authentication",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "the address is verified",
+      "status": "prepared",
+      "dependency": "Not sent: it would arrive together with EM-001 and say the same.",
+      "subject": "Your email address is verified",
+      "preview": "You can now sign in to AgentForge with this address.",
+      "variables": [
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-004",
+      "key": "account.password_reset",
+      "name": "Password reset request",
+      "category": "account_authentication",
+      "purpose": "Carries the link that sets a new password.",
+      "family": "authentication",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "link",
+      "channels": ["email"],
+      "owner": "keycloak",
+      "trigger": "somebody asks for a reset link on the sign-in page",
+      "status": "active",
+      "subject": "Reset your AgentForge password",
+      "preview": "Use this link to choose a new password. If you did not ask for it, ignore this email.",
+      "variables": [
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "link_expiry",
+          "type": "duration",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-005",
+      "key": "account.password_changed",
+      "name": "Password set or changed",
+      "category": "account_authentication",
+      "purpose": "Lets the owner notice a change they did not make.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "keycloak",
+      "trigger": "a password is set or changed",
+      "status": "active",
+      "subject": "Your AgentForge sign-in details changed",
+      "preview": "Your account has a new password.",
+      "variables": [
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-006",
+      "key": "account.email_change",
+      "name": "Email address change: confirm the new address",
+      "category": "account_authentication",
+      "purpose": "Proves that the person owns the new address before it is used.",
+      "family": "authentication",
+      "audience": "customer",
+      "recipient": "the new address",
+      "sensitivity": "link",
+      "channels": ["email"],
+      "owner": "keycloak",
+      "trigger": "a person changes their sign-in address",
+      "status": "active",
+      "subject": "Confirm your new AgentForge email address",
+      "preview": "Confirm this address to use it for signing in.",
+      "variables": [
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "link_expiry",
+          "type": "duration",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-006",
+      "key": "account.email_changed",
+      "name": "Email address change: notice to the previous address",
+      "category": "account_authentication",
+      "purpose": "Tells the previous address, the only one an intruder does not control.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the previous address",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "the sign-in address has changed",
+      "status": "active",
+      "subject": "Your AgentForge email address was changed",
+      "preview": "This address no longer works for signing in.",
+      "variables": [
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-007",
+      "key": "account.recovery",
+      "name": "Account recovery",
+      "category": "account_authentication",
+      "purpose": "Carries the link to the steps an administrator asked for.",
+      "family": "authentication",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "link",
+      "channels": ["email"],
+      "owner": "keycloak",
+      "trigger": "an administrator asks the person to complete sign-in steps",
+      "status": "active",
+      "subject": "Finish securing your AgentForge account",
+      "preview": "An administrator asked you to complete a few steps.",
+      "variables": [
+        {
+          "name": "required_steps",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "link_expiry",
+          "type": "duration",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-008",
+      "key": "account.created",
+      "name": "Account successfully created",
+      "category": "account_authentication",
+      "purpose": "Confirms that the account exists.",
+      "family": "welcome",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "the account is created",
+      "status": "prepared",
+      "dependency": "Not sent: the same event as EM-001.",
+      "subject": "Your AgentForge account was created",
+      "preview": "Your account is ready to use.",
+      "variables": [
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-009",
+      "key": "account.new_device",
+      "name": "New device sign-in",
+      "category": "account_security",
+      "purpose": "Lets the owner notice a sign-in that is not theirs.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "a sign-in from a device not seen before",
+      "status": "prepared",
+      "dependency": "Needs a record of known devices, which no phase has built yet.",
+      "subject": "New sign-in to your AgentForge account",
+      "preview": "If this was you, there is nothing to do.",
+      "variables": [
+        {
+          "name": "device",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-010",
+      "key": "account.suspicious_sign_in",
+      "name": "Suspicious sign-in notification",
+      "category": "account_security",
+      "purpose": "Asks the owner to check unusual activity.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "a sign-in that detection rules flag",
+      "status": "prepared",
+      "dependency": "Needs detection rules, Phase 8 or later. Nothing is flagged without them.",
+      "subject": "Check a sign-in to your AgentForge account",
+      "preview": "We noticed something unusual about a sign-in.",
+      "variables": [
+        {
+          "name": "activity",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-011",
+      "key": "account.mfa_enabled",
+      "name": "MFA enabled",
+      "category": "account_security",
+      "purpose": "Lets the owner notice a sign-in method they did not add.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "keycloak",
+      "trigger": "a second sign-in step is added",
+      "status": "active",
+      "subject": "Your AgentForge sign-in details changed",
+      "preview": "A second sign-in step was added.",
+      "variables": [
+        {
+          "name": "method",
+          "type": "text",
+          "required": true,
+          "values": ["authenticator_app", "passkey", "other"]
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-012",
+      "key": "account.mfa_disabled",
+      "name": "MFA disabled",
+      "category": "account_security",
+      "purpose": "Lets the owner notice that an account became easier to enter.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "keycloak",
+      "trigger": "a second sign-in step is removed",
+      "status": "active",
+      "subject": "A sign-in method was removed from your AgentForge account",
+      "preview": "A second sign-in step is gone.",
+      "variables": [
+        {
+          "name": "method",
+          "type": "text",
+          "required": true,
+          "values": ["authenticator_app", "passkey", "other"]
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-013",
+      "key": "account.recovery_codes",
+      "name": "Recovery codes regenerated",
+      "category": "account_security",
+      "purpose": "Lets the owner notice codes they did not create.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "keycloak",
+      "trigger": "recovery codes are created or replaced",
+      "status": "active",
+      "subject": "Your AgentForge sign-in details changed",
+      "preview": "New recovery codes were created. Earlier ones no longer work.",
+      "variables": [
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-014",
+      "key": "account.locked",
+      "name": "Account temporarily locked",
+      "category": "account_security",
+      "purpose": "Explains why signing in does not work for a while.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "keycloak",
+      "trigger": "repeated failed sign-ins pause the account",
+      "status": "active",
+      "subject": "Sign-in to your AgentForge account is paused",
+      "preview": "There were too many failed sign-in attempts.",
+      "variables": [
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-015",
+      "key": "account.session_ended",
+      "name": "Session revoked",
+      "category": "account_security",
+      "purpose": "Confirms that sessions were ended. One message for one decision, however many sessions it ended.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "a person ends sessions from the sessions page",
+      "status": "active",
+      "subject": "You were signed out of AgentForge on another device",
+      "preview": "This was requested in your account settings.",
+      "variables": [
+        {
+          "name": "sessions",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-016",
+      "key": "account.provider_link",
+      "name": "Identity provider: confirm the connection",
+      "category": "account_security",
+      "purpose": "Asks the owner before a provider can open an existing account. Matching addresses alone never connect it.",
+      "family": "authentication",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "link",
+      "channels": ["email"],
+      "owner": "keycloak",
+      "trigger": "a sign-in with a provider matches an existing account",
+      "status": "active",
+      "subject": "Confirm {provider} sign-in for AgentForge",
+      "preview": "Confirm it to sign in with {provider} from now on.",
+      "variables": [
+        {
+          "name": "provider",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "link_expiry",
+          "type": "duration",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-016",
+      "key": "account.provider_linked",
+      "name": "Identity provider connected",
+      "category": "account_security",
+      "purpose": "Lets the owner notice a new way into the account.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "keycloak",
+      "trigger": "a sign-in provider is connected",
+      "status": "active",
+      "subject": "A sign-in provider was connected to AgentForge",
+      "preview": "Your account has a new way to sign in.",
+      "variables": [
+        {
+          "name": "provider",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-016",
+      "key": "account.provider_unlinked",
+      "name": "Identity provider disconnected",
+      "category": "account_security",
+      "purpose": "Lets the owner notice that a way into the account is gone.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "keycloak",
+      "trigger": "a sign-in provider is disconnected",
+      "status": "active",
+      "subject": "A sign-in provider was disconnected from AgentForge",
+      "preview": "It can no longer open your account.",
+      "variables": [
+        {
+          "name": "provider",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ip_address",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-017",
+      "key": "organization.invitation",
+      "name": "Organization invitation",
+      "category": "organization_collaboration",
+      "purpose": "Carries the link that shows the invitation. Only a person signed in with the invited address can accept it.",
+      "family": "welcome",
+      "audience": "customer",
+      "recipient": "the invited address",
+      "sensitivity": "link",
+      "channels": ["email"],
+      "owner": "api-gateway",
+      "trigger": "an invitation is created or sent again",
+      "action": "invitation.manage",
+      "status": "active",
+      "subject": "You’re invited to {organization} on AgentForge",
+      "preview": "Join {organization} as {role}.",
+      "variables": [
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "expires_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "role",
+          "type": "role",
+          "required": true
+        },
+        {
+          "name": "invited_by",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-018",
+      "key": "organization.invitation_accepted",
+      "name": "Invitation accepted",
+      "category": "organization_collaboration",
+      "purpose": "Tells the sender who joined.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the person who sent the invitation",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "an invitation is accepted",
+      "status": "active",
+      "subject": "Your invitation to {organization} was accepted",
+      "preview": "{member} joined as {role}.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "member",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "role",
+          "type": "role",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-019",
+      "key": "team.member_added",
+      "name": "Team invitation",
+      "category": "organization_collaboration",
+      "purpose": "Tells a member about a new team.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the added member",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "a member is added to a team",
+      "action": "team.manage",
+      "status": "active",
+      "subject": "You were added to {team} in {organization}",
+      "preview": "You are now a member of this team.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "team",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "by",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-020",
+      "key": "member.role_changed",
+      "name": "Organization role changed",
+      "category": "organization_collaboration",
+      "purpose": "Tells a member what they may do from now on.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the member",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "a member's role changes",
+      "action": "member.manage",
+      "status": "active",
+      "subject": "Your role in {organization} changed",
+      "preview": "Your role is now {role}.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "role",
+          "type": "role",
+          "required": true
+        },
+        {
+          "name": "former_role",
+          "type": "role",
+          "required": true
+        },
+        {
+          "name": "by",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-021",
+      "key": "member.removed",
+      "name": "Organization membership removed",
+      "category": "organization_collaboration",
+      "purpose": "Tells a person that their access ended.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the removed member",
+      "sensitivity": "security",
+      "channels": ["email"],
+      "owner": "api-gateway",
+      "trigger": "a member is removed",
+      "action": "member.manage",
+      "status": "active",
+      "subject": "You no longer have access to {organization}",
+      "preview": "Your membership has ended.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-022",
+      "key": "project.member_added",
+      "name": "Project invitation",
+      "category": "organization_collaboration",
+      "purpose": "Tells a member about a new project.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the added member",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "a member is added to a project",
+      "action": "project.member.manage",
+      "status": "active",
+      "subject": "You now have access to {project} in {organization}",
+      "preview": "Your role is {role}.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "role",
+          "type": "role",
+          "required": true
+        },
+        {
+          "name": "by",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-023",
+      "key": "organization.ownership_changed",
+      "name": "Organization ownership transferred",
+      "category": "organization_collaboration",
+      "purpose": "Lets the owners notice a change in who controls the organization.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "every other owner",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "api-gateway",
+      "trigger": "somebody becomes an owner or stops being one",
+      "action": "member.manage",
+      "status": "active",
+      "subject": "The owners of {organization} changed",
+      "preview": "{member} now has the role {role}.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "member",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "role",
+          "type": "role",
+          "required": true
+        },
+        {
+          "name": "former_role",
+          "type": "role",
+          "required": true
+        },
+        {
+          "name": "by",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-024",
+      "key": "organization.suspended",
+      "name": "Organization suspended",
+      "category": "organization_collaboration",
+      "purpose": "Tells the owners that access is paused.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the owners",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "the platform suspends an organization",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration",
+      "subject": "{organization} is suspended on AgentForge",
+      "preview": "Nobody can use the organization until it is reinstated.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-024",
+      "key": "organization.reinstated",
+      "name": "Organization reinstated",
+      "category": "organization_collaboration",
+      "purpose": "Tells the owners that access is back.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the owners",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "the platform reinstates an organization",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration",
+      "subject": "{organization} is active again on AgentForge",
+      "preview": "Everybody can use the organization again.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-025",
+      "key": "staff.invitation",
+      "name": "Staff invitation",
+      "category": "platform_administration",
+      "purpose": "Carries the link that sets up a staff account.",
+      "family": "authentication",
+      "audience": "staff",
+      "recipient": "the invited staff address",
+      "sensitivity": "link",
+      "channels": ["email"],
+      "owner": "platform-administration",
+      "trigger": "a staff member is invited",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration",
+      "subject": "Set up your AgentForge staff account",
+      "preview": "You need a passkey to finish.",
+      "variables": [
+        {
+          "name": "role",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "invited_by",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "expires_at",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-026",
+      "key": "approval.requested",
+      "name": "Administrative approval requested",
+      "category": "platform_administration",
+      "purpose": "Asks an approver to look at a request. The decision is made in the console, never by email.",
+      "family": "approval_forensic",
+      "audience": "staff",
+      "recipient": "the staff members who may decide",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "an action needs an independent approver",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration",
+      "subject": "Approval needed: {operation}",
+      "preview": "{requested_by} asked for a decision.",
+      "variables": [
+        {
+          "name": "operation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "class",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "requested_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "expires_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-027",
+      "key": "approval.approved",
+      "name": "Administrative action approved",
+      "category": "platform_administration",
+      "purpose": "Tells the requester the decision.",
+      "family": "approval_forensic",
+      "audience": "staff",
+      "recipient": "the requester",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "an approver approves",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration",
+      "subject": "Approved: {operation}",
+      "preview": "{decided_by} approved your request.",
+      "variables": [
+        {
+          "name": "operation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "decided_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-028",
+      "key": "approval.rejected",
+      "name": "Administrative action rejected",
+      "category": "platform_administration",
+      "purpose": "Tells the requester the decision.",
+      "family": "approval_forensic",
+      "audience": "staff",
+      "recipient": "the requester",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "an approver rejects",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration",
+      "subject": "Not approved: {operation}",
+      "preview": "{decided_by} did not approve your request.",
+      "variables": [
+        {
+          "name": "operation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "decided_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-029",
+      "key": "access.privileged",
+      "name": "Privileged access notification",
+      "category": "platform_administration",
+      "purpose": "Shows when support can see something, and what.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the organization's owners and security analysts",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "support access that the organization agreed to begins or ends",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration",
+      "subject": "AgentForge support access to {organization}",
+      "preview": "Access is limited to what your organization agreed to.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "phase",
+          "type": "text",
+          "required": true,
+          "values": ["started", "ended"]
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "starts_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ends_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "reference",
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-030",
+      "key": "access.emergency",
+      "name": "Emergency access notification",
+      "category": "platform_administration",
+      "purpose": "Tells the organization about access it did not agree to beforehand.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the organization's owners and security analysts",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "emergency access is authorized",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration. A documented legal delay can postpone it.",
+      "subject": "Emergency access to {organization} was authorized",
+      "preview": "The access is limited in time and recorded.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "starts_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "ends_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "reference",
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-031",
+      "key": "staff.role_changed",
+      "name": "Administrative role changed",
+      "category": "platform_administration",
+      "purpose": "Tells a staff member what they may do from now on.",
+      "family": "security_alert",
+      "audience": "staff",
+      "recipient": "the staff member",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "a staff member's platform role changes",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration",
+      "subject": "Your AgentForge staff role changed",
+      "preview": "Your role is now {role}.",
+      "variables": [
+        {
+          "name": "role",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "former_role",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "by",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-032",
+      "key": "account.security_intervention",
+      "name": "Account security intervention",
+      "category": "platform_administration",
+      "purpose": "Says what was done to protect the account and what to do next.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the account",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "platform security acts on a customer account",
+      "status": "prepared",
+      "dependency": "Phase 3C, platform administration",
+      "subject": "We acted to protect your AgentForge account",
+      "preview": "Read what happened and what to do next.",
+      "variables": [
+        {
+          "name": "intervention",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "next_step",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    }
+  ]
+}
