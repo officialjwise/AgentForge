@@ -348,7 +348,7 @@ test("permission matrix", async (t) => {
       for (const action of matrix.service_actions)
         assert.ok(authority[role]!.has(action), role + " " + action);
   });
-  await t.test("losing a role never permits more, whatever the circumstances", () => {
+  await t.test("losing a role never permits more, whatever the circumstances", async () => {
     const optional = <T>(value: fc.Arbitrary<T>) => fc.option(value, { nil: undefined });
     const role = fc.constantFrom(...roles);
     const anything = fc.record({
@@ -380,7 +380,7 @@ test("permission matrix", async (t) => {
       }),
       { minLength: 1, maxLength: 5, selector: (g) => g.role },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom(...actions), anything, grants, fc.nat(), (action, f, held, i) => {
         const all = facts([], { ...f, grants: held });
         const fewer = { ...all, grants: held.filter((_, n) => n !== i % held.length) };

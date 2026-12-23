@@ -39,18 +39,15 @@ async function rows(f: Setup, w: World) {
     `SELECT c.relname AS name FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
  WHERE c.relnamespace='control'::regnamespace AND c.relkind='r' AND a.attname='tenant_id' ORDER BY 1`,
   );
-  const digest = (name: string) =>
-    "SELECT count(*)::int AS n,md5(string_agg(t::text,'|' ORDER BY t::text)) AS digest FROM control." +
-    name +
-    " t WHERE tenant_id=$1";
-  // The application cannot read these two again; the relay can.
-  const relayed = ["mail_messages", "outbox_events"];
   const out: Record<string, unknown> = {};
-  await scoped(f.db, cfg, { tenant: w.tenant }, async (tx) => {
-    for (const { name } of tables)
-      if (!relayed.includes(name)) out[name] = (await tx.query(digest(name), [w.tenant])).rows[0];
-  });
-  for (const name of relayed) out[name] = (await f.relayDb.query(digest(name), [w.tenant])).rows[0];
+  // Read past every policy and grant, so that a change shows wherever it is.
+  for (const { name } of tables)
+    [out[name]] = await f.beyond(
+      "SELECT count(*)::int AS n,md5(string_agg(t::text,'|' ORDER BY t::text)) AS digest FROM control." +
+        name +
+        " t WHERE tenant_id=$1",
+      [w.tenant],
+    );
   return out;
 }
 

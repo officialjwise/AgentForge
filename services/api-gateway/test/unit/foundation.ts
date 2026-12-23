@@ -19,8 +19,8 @@ import { consume } from "../../src/outbox/inbox";
 import { subject, environmentToken } from "../../src/messaging/nats";
 import type { Change, Effective } from "@agentforge/contracts/settings/v1";
 const cfg = configuration(fixture);
-test("cursor and canonical fingerprint properties", () => {
-  fc.assert(
+test("cursor and canonical fingerprint properties", async () => {
+  await fc.assert(
     fc.property(fc.string(), fc.string(), (a, b) => {
       const id = uuid();
       assert.equal(internal("tnt", external("tnt", id).toUpperCase()), id);
