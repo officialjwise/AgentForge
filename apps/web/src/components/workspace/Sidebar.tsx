@@ -12,6 +12,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  Puzzle,
   Search,
   Settings,
   SquarePen,
@@ -482,6 +483,13 @@ export function SidebarBody({
             label="Agents"
             icon={<Bot size={20} aria-hidden="true" className="flex-none" />}
             current={currentEntry?.id === "agents"}
+            onNavigate={onNavigate}
+          />
+          <NavItem
+            href={ctx.href(entry("plugins").path)}
+            label="Plugins"
+            icon={<Puzzle size={20} aria-hidden="true" className="flex-none" />}
+            current={currentEntry?.id === "plugins"}
             onNavigate={onNavigate}
           />
           <MoreButton currentEntry={currentEntry} onNavigate={onNavigate} />

@@ -885,6 +885,19 @@ export function IntegrationsPanel({ item }: { item: readonly string[] }) {
     <>
       <ScopeLine scope="organization" />
       <SettingsGroup
+        id="plugins"
+        title="Plugins"
+        description="Connectors and skills, who may use them, access requests and reviewed actions."
+      >
+        <p className="sd-row-hint">
+          <Link href={ctx.href("plugins")}>Open Plugins</Link>
+          <span aria-hidden="true"> · </span>
+          <Link href={ctx.href("plugins/manage")}>Manage plugins and policy</Link>
+          <span aria-hidden="true"> · </span>
+          <Link href={ctx.href("plugins/actions")}>Actions to review</Link>
+        </p>
+      </SettingsGroup>
+      <SettingsGroup
         id="connected"
         title="Services"
         description="Connecting here changes sample data only; no provider is contacted."

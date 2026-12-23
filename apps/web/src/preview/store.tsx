@@ -18,6 +18,7 @@ import {
   settingRegistry,
 } from "@/data/preview";
 import { evaluateChange, type SettingValue } from "@/lib/settings";
+import { pluginStore } from "./plugins";
 import type {
   ApiKey,
   Conversation,
@@ -390,6 +391,7 @@ export class PreviewStore {
     }
     if (on === this.state.sample) return;
     this.clearAllTimers();
+    pluginStore().resetAll();
     const fresh = { ...initialState(on), hydrated: this.state.hydrated };
     const counter = this.state.counter + 1;
     this.emit({
@@ -414,6 +416,7 @@ export class PreviewStore {
 
   resetData(): void {
     this.clearAllTimers();
+    pluginStore().resetAll();
     const session = this.state.session;
     const fresh = { ...initialState(this.state.sample), hydrated: this.state.hydrated };
     // Drafts are yours, not sample data: a reset keeps them.
@@ -491,6 +494,59 @@ export class PreviewStore {
         tone: "info",
       },
     );
+  }
+
+  /**
+   * Attaches a repository to a project after the person chose it (created at the provider or
+   * connected from the authorized list). `pending` means the repository exists but its connection
+   * is not confirmed yet. Simulated: no provider call is made.
+   */
+  attachRepository(
+    orgId: string,
+    projectId: string,
+    input: {
+      fullName: string;
+      defaultBranch: string;
+      branches: string[];
+      connection: "connected" | "pending";
+    },
+  ): string {
+    const id = this.nextId("repo");
+    this.mutate(
+      (d) => {
+        d.repositories.push({
+          id,
+          orgId,
+          projectId,
+          fullName: input.fullName,
+          provider: "github",
+          language: "Unknown",
+          defaultBranch: input.defaultBranch,
+          branches: input.branches.map((name) => ({
+            name,
+            headSha: "0000000",
+            updatedAt: d.now,
+            ahead: 0,
+            behind: 0,
+            protected: name === input.defaultBranch,
+          })),
+          connection: input.connection,
+          connectionDetail:
+            input.connection === "connected"
+              ? "Connected in this preview (simulated). No GitHub call was made."
+              : "Created, but the connection is not confirmed yet (simulated). Agents cannot use it until it is.",
+          lastSyncAt: input.connection === "connected" ? d.now : null,
+        });
+      },
+      {
+        text:
+          input.connection === "connected"
+            ? `${input.fullName} is connected (simulated).`
+            : `${input.fullName} was created; its connection is pending (simulated).`,
+        tone: input.connection === "connected" ? "success" : "warning",
+      },
+    );
+    return id;
   }
 
   /* Tasks ---------------------------------------------------------------------------------- */

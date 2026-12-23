@@ -1,0 +1,60 @@
+import type { PluginListing } from "@/preview/plugin-types";
+
+/**
+ * The mark of a plugin. No provider mark is licensed for the preview, so each listing shows a
+ * neutral monogram tile. A permitted brand mark would replace it here and nowhere else.
+ */
+export function PluginMark({
+  listing,
+  size = 36,
+}: {
+  listing: Pick<PluginListing, "monogram" | "hue" | "kind">;
+  size?: number;
+}) {
+  return (
+    <span
+      className="plugin-mark"
+      data-kind={listing.kind}
+      aria-hidden="true"
+      style={
+        {
+          width: size,
+          height: size,
+          fontSize: Math.round(size * 0.36),
+          "--mark-hue": listing.hue,
+          "--mark-chroma": listing.hue === 0 ? 0 : 0.09,
+        } as React.CSSProperties
+      }
+    >
+      {listing.monogram}
+    </span>
+  );
+}
+
+/** The verified mark, shown only when the listing names its verification source. */
+export function VerifiedMark({ source }: { source: string }) {
+  return (
+    <span className="plugin-verified" title={source}>
+      <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+        <path
+          d="M8 1.5l1.6 1.2 2-.1.6 1.9 1.6 1.2-.6 1.9.6 1.9-1.6 1.2-.6 1.9-2-.1L8 14.5l-1.6-1.2-2 .1-.6-1.9L2.2 10.3l.6-1.9-.6-1.9 1.6-1.2.6-1.9 2 .1z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M5.6 8.1l1.6 1.6 3.2-3.3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <span className="af-sr-only">Verified: {source}</span>
+    </span>
+  );
+}
+
+export const KIND_LABELS = { connector: "Connector", skill: "Skill" } as const;

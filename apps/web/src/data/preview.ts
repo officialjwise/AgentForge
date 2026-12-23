@@ -1,6 +1,8 @@
 import { previewSeed } from "@/fixtures/preview";
 import { MODEL_PROFILES } from "@/fixtures/preview/engineering";
+import { emptyPluginSeed, pluginCatalogue, pluginSeeds } from "@/fixtures/preview/plugins";
 import { safetyInvariants, settingRegistry } from "@/fixtures/settings";
+import type { PluginListing, PluginSeed } from "@/preview/plugin-types";
 import type { PreviewData } from "@/preview/types";
 
 /**
@@ -90,6 +92,16 @@ export function loadNewAccountSeed(): PreviewData {
       name: seed.stressProject.name.replace(/^Northwind\s+/, "Organization-wide "),
     },
   };
+}
+
+/** The preview plugin catalogue (synthetic listings; no connector is released). */
+export function loadPluginCatalogue(): PluginListing[] {
+  return structuredClone(pluginCatalogue);
+}
+
+/** The plugin state an organization starts with in the preview. */
+export function loadPluginSeed(orgId: string): PluginSeed {
+  return structuredClone(pluginSeeds[orgId] ?? emptyPluginSeed);
 }
 
 export { MODEL_PROFILES, safetyInvariants, settingRegistry };

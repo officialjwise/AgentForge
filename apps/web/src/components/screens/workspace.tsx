@@ -55,6 +55,17 @@ import {
 } from "@/components/workspace/ui";
 import type { ScreenProps } from "./registry";
 import { TaskComposer } from "@/components/workspace/TaskComposer";
+import {
+  EMPTY_REPO,
+  ProjectRepositoryPanel,
+  REPO_FAILURES,
+  RepositoryChooser,
+  validateRepoChoice,
+  type RepoBrief,
+  type RepoErrors,
+} from "@/components/plugins/repository";
+import { usePlugins } from "@/preview/plugins";
+import type { RepositoryChoice } from "@/preview/plugin-types";
 import { useAttention, useInbox } from "@/components/workspace/Inbox";
 import { ListRow, Pager, TaskRow, usePaged } from "./shared";
 
@@ -147,9 +158,10 @@ export function Home() {
           <li>
             <span className="first-step-n">2</span>
             <div>
-              <p className="font-medium">Connect a repository</p>
+              <p className="font-medium">Choose how it starts</p>
               <p className="muted text-sm">
-                The GitHub App reads only the repositories you choose.
+                A new repository, one you already have, or none for now. The GitHub App reads only
+                the repositories you choose.
               </p>
             </div>
           </li>
@@ -401,18 +413,51 @@ export function ProjectNew({ entryId }: ScreenProps) {
     description: "",
     visibility: defaultVisibility,
   };
-  const [draft, setDraft] = useState<ProjectDraft>(empty);
-  const [slugTouched, setSlugTouched] = useState(false);
+  const plugins = usePlugins();
+  const search = useSearchParams();
+  // A brief kept while the person connected GitHub in this workspace comes back exactly as it was.
+  const [brief] = useState(() => plugins.slice.brief);
+  const prefill = search.get("repo");
+  const [draft, setDraft] = useState<ProjectDraft>(
+    brief
+      ? {
+          name: brief.name,
+          slug: brief.slug,
+          description: brief.description,
+          visibility: brief.visibility,
+        }
+      : empty,
+  );
+  const [repoChoice, setRepoChoice] = useState<RepositoryChoice | null>(
+    brief?.repoChoice ??
+      (prefill === "create" || prefill === "connect" || prefill === "none" ? prefill : null),
+  );
+  const [repo, setRepo] = useState<RepoBrief>(
+    brief?.repo ?? {
+      ...EMPTY_REPO,
+      owner: plugins.slice.owners.find((o) => o.installed && o.canCreate)?.login ?? "",
+    },
+  );
+  const [repoFailure, setRepoFailure] = useState<string | null>(null);
+  const [slugTouched, setSlugTouched] = useState(Boolean(brief?.slug));
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const existing = ctx.data.projects.filter((p) => p.orgId === ctx.org?.id).map((p) => p.slug);
-  const dirty = draft.name !== "" || draft.slug !== "" || draft.description !== "";
+  const dirty =
+    draft.name !== "" || draft.slug !== "" || draft.description !== "" || repoChoice !== null;
   const errors: ProjectErrors = validateProject(draft, existing);
-  const errorCount = Object.keys(errors).length;
+  const repoErrors: RepoErrors = validateRepoChoice(repoChoice, repo, plugins.slice.owners);
+  const errorCount = Object.keys(errors).length + Object.keys(repoErrors).length;
   const show = (f: keyof ProjectDraft) => (submitted ? errors[f] : undefined);
+
+  useEffect(() => {
+    // Restored once; from here the form holds it.
+    if (brief) plugins.store.saveBrief(plugins.orgId, null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!dirty || pending) return;
@@ -451,18 +496,56 @@ export function ProjectNew({ entryId }: ScreenProps) {
       queueMicrotask(() => summaryRef.current?.focus());
       return;
     }
+    setRepoFailure(null);
     setPending(true);
     timer.current = setTimeout(() => {
+      let attach: Parameters<typeof store.attachRepository>[2] | null = null;
+      if (repoChoice === "create") {
+        const r = plugins.store.createRepository(plugins.orgId, repo);
+        if (!r.ok) {
+          setPending(false);
+          setRepoFailure(REPO_FAILURES[r.reason]);
+          queueMicrotask(() => summaryRef.current?.focus());
+          return;
+        }
+        attach = {
+          fullName: r.fullName,
+          defaultBranch: "main",
+          branches: ["main"],
+          connection: r.connection,
+        };
+      } else if (repoChoice === "connect") {
+        const found = plugins.slice.owners
+          .flatMap((o) => o.repositories)
+          .find((r) => r.fullName === repo.existing);
+        if (found)
+          attach = {
+            fullName: found.fullName,
+            defaultBranch: repo.branch,
+            branches: found.branches,
+            connection: "connected",
+          };
+      }
       const p = store.createProject(ctx.org!.id, draft);
-      router.push(ctx.href(`projects/${p.slug}`));
+      if (attach) store.attachRepository(ctx.org!.id, p.id, attach);
+      router.push(ctx.href(`projects/${p.slug}${attach ? "?tab=repositories" : ""}`));
     }, 600);
   }
+
+  const REPO_FIELDS: Record<keyof RepoErrors, string> = {
+    choice: "field-repo-choice",
+    owner: "field-repo-owner",
+    name: "field-repo-name",
+    public: "field-repo-public",
+    existing: "field-repo-search",
+    branch: "field-repo-branch",
+  };
 
   return (
     <div className="stack" style={{ maxWidth: "46rem" }}>
       <PageHeader
         title="New project"
-        lede="Give it a name and an identifier. You can connect a repository next."
+        lede="Give it a name and an identifier, and choose how it starts: a new repository, an existing one, or none."
         entry={entryById(entryId)}
       />
       <form onSubmit={onSubmit} noValidate>
@@ -487,6 +570,19 @@ export function ProjectNew({ entryId }: ScreenProps) {
                             }}
                           >
                             {errors[f]}
+                          </a>
+                        </li>
+                      ))}
+                      {(Object.keys(repoErrors) as (keyof RepoErrors)[]).map((f) => (
+                        <li key={`repo-${f}`}>
+                          <a
+                            href={`#${REPO_FIELDS[f]}`}
+                            onClick={(ev) => {
+                              ev.preventDefault();
+                              document.getElementById(REPO_FIELDS[f])?.focus();
+                            }}
+                          >
+                            {repoErrors[f]}
                           </a>
                         </li>
                       ))}
@@ -537,6 +633,22 @@ export function ProjectNew({ entryId }: ScreenProps) {
                 <option value="private">Private: only people you add</option>
                 <option value="organization">Organization: every member can see it</option>
               </SelectField>
+              {repoFailure ? (
+                <Alert tone="danger" title="The repository was not created">
+                  {repoFailure} The project was not created either; your details are still here.
+                </Alert>
+              ) : null}
+              <RepositoryChooser
+                choice={repoChoice}
+                repo={repo}
+                errors={submitted ? repoErrors : {}}
+                onChoice={setRepoChoice}
+                onRepo={(patch) => setRepo((r) => ({ ...r, ...patch }))}
+                onLeave={() =>
+                  plugins.store.saveBrief(plugins.orgId, { ...draft, repoChoice, repo })
+                }
+                returnPath="projects/new"
+              />
             </div>
           </PanelBody>
           <div className="form-actions">
@@ -820,11 +932,14 @@ export function ProjectDetail({ params }: ScreenProps) {
           ) : (
             <PanelBody>
               <EmptyState icon={<GitBranch size={22} />} title="No repository connected">
-                Connect one from Repositories to let agents work on it.
+                Create or connect one below to let agents work on code.
               </EmptyState>
             </PanelBody>
           )}
         </Panel>
+      ) : null}
+      {tab === "repositories" && project.status !== "archived" ? (
+        <ProjectRepositoryPanel projectId={project.id} projectSlug={project.slug} />
       ) : null}
       {tab === "tasks" ? (
         <Panel>
@@ -1072,9 +1187,20 @@ export function RepositoryDetail({ params }: ScreenProps) {
         actions={
           manage ? (
             repo.connection === "connected" ? (
-              <Button variant="secondary" onClick={() => setOpen(true)}>
-                <Unlink size={16} aria-hidden="true" /> Disconnect
-              </Button>
+              <>
+                {ctx.can("tasks.create") ? (
+                  <Link
+                    href={ctx.href(`repositories/${repo.id}/issues/new`)}
+                    className="af-btn"
+                    data-variant="secondary"
+                  >
+                    New issue
+                  </Link>
+                ) : null}
+                <Button variant="secondary" onClick={() => setOpen(true)}>
+                  <Unlink size={16} aria-hidden="true" /> Disconnect
+                </Button>
+              </>
             ) : (
               <Button
                 variant="primary"

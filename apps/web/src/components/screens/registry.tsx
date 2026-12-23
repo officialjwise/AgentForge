@@ -14,6 +14,12 @@ import * as ai from "./ai";
 import * as operations from "./operations";
 import * as security from "./security";
 import * as workspace from "./workspace";
+import { PluginActionReview, PluginActions } from "@/components/plugins/actions";
+import { PluginConnect } from "@/components/plugins/connect";
+import { PluginDetail } from "@/components/plugins/detail";
+import { ArtifactsExplore, PluginDirectory, PluginsExplore } from "@/components/plugins/explore";
+import { PluginManage } from "@/components/plugins/manage";
+import { IssueComposer } from "@/components/plugins/repository";
 
 export interface ScreenProps {
   params: Record<string, string>;
@@ -55,6 +61,15 @@ const SCREENS: Partial<Record<ScreenKey, ComponentType<ScreenProps>>> = {
   deployment: operations.DeploymentDetail,
   logs: operations.Logs,
   monitoring: operations.Monitoring,
+  plugins: PluginsExplore,
+  artifacts: ArtifactsExplore,
+  "plugin-directory": PluginDirectory,
+  "plugin-manage": PluginManage,
+  "plugin-actions": PluginActions,
+  "plugin-action": PluginActionReview,
+  plugin: PluginDetail,
+  "plugin-connect": PluginConnect,
+  "issue-new": IssueComposer,
 };
 
 /**

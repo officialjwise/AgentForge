@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { shellLayout } from "@/lib/prefs";
 import { can, isPreviewRole } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
+import { useLeaveWorkspaceReset } from "@/preview/plugins";
 import { ENTRIES, MORE_GROUPS, orgHref, type EntryDef, type GroupId } from "@/preview/routes";
 import { usePreviewState, useStore } from "@/preview/store";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
@@ -57,6 +58,7 @@ function Shell({ children }: { children: ReactNode }) {
   const store = useStore();
   const { data } = usePreviewState();
   const settings = useSettingsNav();
+  useLeaveWorkspaceReset(ctx.org?.id ?? null);
   const band = useViewportBand();
   const where = whereIs(pathname);
   const entry: EntryDef | null = where.entry;

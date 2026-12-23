@@ -25,6 +25,7 @@ import {
   MonitorSmartphone,
   Palette,
   Plug,
+  Puzzle,
   Receipt,
   Rocket,
   ScrollText,
@@ -45,6 +46,7 @@ import type { GroupId } from "@/preview/routes";
 
 export const ENTRY_ICONS: Record<string, LucideIcon> = {
   home: House,
+  plugins: Puzzle,
   projects: FolderKanban,
   repositories: GitBranch,
   activity: Activity,
