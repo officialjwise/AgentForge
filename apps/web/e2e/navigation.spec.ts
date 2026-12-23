@@ -22,7 +22,7 @@ import {
 } from "./helpers";
 
 /**
- * Every destination renders: the 36 page entries (the 37th, Sign out, is a journey), the detail
+ * Every destination renders: the 37 page entries (Sign out, number 37, is a journey), the detail
  * routes behind them and every signed-out screen. Each must render its heading, log no console error
  * or warning and make no request beyond this origin.
  */

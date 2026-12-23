@@ -23,7 +23,7 @@ export function entryUrl(e: EntryDef, org = ORG): string {
   return e.scope === "account" ? e.path : orgHref(org, e.path);
 }
 
-/** Every page entry (36 of the 37; the 37th, Sign out, is an action tested in the journeys). */
+/** Every page entry (37 of the 38; Sign out, number 37, is an action tested in the journeys). */
 export const PAGE_ENTRIES = ENTRIES.filter((e) => e.kind === "page");
 /** Entries that are workspace pages (not the Settings dialog). */
 export const WORK_ENTRIES = PAGE_ENTRIES.filter((e) => e.settings === undefined);
@@ -52,6 +52,18 @@ export const DETAIL_PATHS = [
   "investigations/inv-5",
   "evidence/ev-1001",
   "deployments/d-77",
+  "artifacts",
+  "plugins/directory",
+  "plugins/manage",
+  "plugins/actions",
+  "plugins/actions/act-mail",
+  "plugins/actions/act-event",
+  "plugins/actions/act-tasks",
+  "plugins/actions/act-reminder",
+  "plugins/slack",
+  "plugins/local-test-runner",
+  "plugins/figma/connect",
+  "repositories/r-inv/issues/new",
 ] as const;
 
 /** Dialog locations behind the older detail routes, with sample ids. */
