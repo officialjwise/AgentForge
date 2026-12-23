@@ -85,6 +85,9 @@ std::string key_digest_of(const std::string& certificate_file) {
   }
   const std::unique_ptr<X509, void (*)(X509*)> certificate(
       PEM_read_X509(file.get(), nullptr, nullptr, nullptr), &X509_free);
+  if (certificate == nullptr) {
+    return "no certificate";
+  }
   unsigned char* bytes = nullptr;
   const int length = i2d_X509_PUBKEY(X509_get_X509_PUBKEY(certificate.get()), &bytes);
   if (length <= 0) {
