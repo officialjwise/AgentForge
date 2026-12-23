@@ -10,7 +10,7 @@
 | Parent phase | [Phase 4 overview and exit gate](04-forgeruntime.md) |
 | Prerequisites | 4C merged. 1D merged (workload attribution, cgroup allowlist interface, transport) for live sensor mapping; 2B ingestion contract for mapping records. Without 1D the live mapping part is Blocked. |
 | Estimated sessions | 2 to 3 (1: enrollment PKI, worker-initiated mTLS, capability verification, managed double; 2: switching, migration with lineage, disconnect reconciliation; 3: lab remote-backend and sensor-mapping validation) |
-| Environment class | Local macOS (broker, PKI, switching logic, managed double); **authorized isolated Linux lab** (`agentforge-lab`) as the remote worker host and for live sensor mapping; hosted CI for unit and loopback tests. Never the Coolify VPS. |
+| Environment class | Local macOS (broker, PKI, switching logic, managed double); **authorized isolated Linux lab** (`agentforge-lab`) as the remote worker host and for live sensor mapping; hosted CI for unit and loopback tests. Planned in addition (DEC-1D-196): a disposable Google Cloud Linux VM for remote execution, reconnect and source attribution, provisioned only after a separate authorization naming account, region, scope, duration, cost limit and teardown verification (DEC-1D-30, DEC-1D-37). Never the Coolify VPS. |
 
 ## Binding boundaries
 

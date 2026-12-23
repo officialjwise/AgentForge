@@ -161,3 +161,38 @@ export function exportSignatureValid(document: JsonObject, keyId: string, public
   const message = framed(SIGNATURE_TAG, canonicalize(manifest));
   return verify(null, message, key, Buffer.from(asString(signature.value), "base64url"));
 }
+
+/** The rules a redaction policy has for one object. */
+export interface RedactionRules {
+  readonly keep: ReadonlySet<string>;
+  readonly remove: ReadonlySet<string>;
+  readonly mask: ReadonlySet<string>;
+  readonly mark: Readonly<Record<string, string>>;
+}
+
+const isObject = (value: Json): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** What a policy leaves of an object. A member without a rule is not in the result. */
+export function redact(rules: RedactionRules, value: JsonObject, path = ""): JsonObject {
+  const named = [...rules.keep, ...rules.remove, ...rules.mask];
+  const result: Record<string, Json> = {};
+  for (const [name, member] of Object.entries(value)) {
+    const place = path === "" ? name : `${path}.${name}`;
+    if (rules.keep.has(place)) result[name] = member;
+    else if (rules.remove.has(place)) result[name] = null;
+    else if (rules.mask.has(place)) {
+      result[name] = typeof member === "string" && member !== "" ? "<redacted>" : member;
+    } else if (
+      named.some((rule) => rule.startsWith(`${place}.`) || rule.startsWith(`${place}[]`))
+    ) {
+      if (Array.isArray(member)) {
+        result[name] = member.filter(isObject).map((item) => redact(rules, item, `${place}[]`));
+      } else result[name] = isObject(member) ? redact(rules, member, place) : null;
+    }
+  }
+  for (const [marked, removed] of Object.entries(path === "" ? rules.mark : {})) {
+    if ((value[removed] ?? null) !== null) result[marked] = "redacted";
+  }
+  return result;
+}

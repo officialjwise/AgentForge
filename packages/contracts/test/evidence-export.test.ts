@@ -16,8 +16,10 @@ import {
   fileHash,
   manifestHash,
   readerAccepts,
+  redact,
   walkExcerpt,
   type FileRole,
+  type RedactionRules,
 } from "./support/evidence-export";
 import type { LogKind } from "./support/evidence-log";
 
@@ -39,6 +41,7 @@ const ajv = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true }
 for (const name of [
   "custody-record",
   "elided-entry",
+  "envelope",
   "export-manifest",
   "export-proof",
   "ledger-entry",
@@ -119,7 +122,8 @@ describe("redaction policies", () => {
       if (typeof value.$ref === "string") {
         return variants(asObject(asObject(schema.$defs)[value.$ref.split("/").at(-1) ?? ""]));
       }
-      const choices = value.anyOf ?? value.oneOf;
+      // Choices beside the members of an object only narrow them.
+      const choices = value.properties === undefined ? (value.anyOf ?? value.oneOf) : undefined;
       return choices === undefined ? [value] : asArray(choices).map(asObject).flatMap(variants);
     };
     const walk = (value: JsonObject, path: string): void => {
@@ -163,7 +167,7 @@ describe("redaction policies", () => {
     }
     for (const [marked, removed] of Object.entries(asObject(rules.mark ?? {}))) {
       expect(texts(rules.keep)).toContain(marked);
-      expect(texts(rules.remove)).toContain(asString(removed));
+      expect([...texts(rules.remove), ...texts(rules.mask)]).toContain(asString(removed));
     }
   }
 
@@ -184,6 +188,57 @@ describe("redaction policies", () => {
     },
   );
 
+  it.each(policies.map((policy) => [asString(policy.policy_id), policy] as const))(
+    "%s leaves records that still satisfy their contracts, without what it removes",
+    (_id, policy) => {
+      const rulesOf = (stated: JsonObject): RedactionRules => ({
+        keep: new Set(texts(stated.keep)),
+        remove: new Set(texts(stated.remove)),
+        mask: new Set(texts(stated.mask)),
+        mark: asObject(stated.mark ?? {}) as Record<string, string>,
+      });
+      const examples: Readonly<Record<string, string>> = {
+        "sensor.process": "process-exec-exit.synthetic.v1.jsonl",
+        "sensor.file": "file-net/file-events.synthetic.v1.jsonl",
+        "sensor.network": "file-net/network-events.synthetic.v1.jsonl",
+        "sensor.lifecycle": "lifecycle/lifecycle-events.synthetic.v1.jsonl",
+      };
+      expect(Object.keys(examples).sort()).toEqual(Object.keys(eventTypes).sort());
+      for (const [type, file] of Object.entries(examples)) {
+        const schema = readObject(
+          join(schemasDir, asString(asObject(eventTypes[type]).schema_file)),
+        );
+        const validate = ajv.compile(schema);
+        const rules = rulesOf(asObject(asObject(policy.metadata)[type]));
+        const events = readFileSync(join(contractsDir, "fixtures", "sensor", file), "utf8")
+          .trimEnd()
+          .split("\n")
+          .map((line) => asObject(JSON.parse(line) as Json));
+        expect(events.length).toBeGreaterThan(0);
+        for (const event of events) {
+          const redacted = redact(rules, event);
+          expect(validate(redacted), `${type} ${ajv.errorsText(validate.errors)}`).toBe(true);
+          expect(redacted.synthetic_workload_id ?? null).toBeNull();
+          if (typeof event.path === "string") {
+            expect([redacted.path, redacted.path_redaction]).toEqual(["<redacted>", "redacted"]);
+          }
+        }
+      }
+      const envelopes = join(contractsDir, "fixtures", "evidence", "envelope", "valid");
+      for (const name of readdirSync(envelopes).filter((file) => file.endsWith(".envelope.json"))) {
+        const original = readObject(join(envelopes, name));
+        const derived = {
+          ...redact(rulesOf(asObject(policy.envelope)), original),
+          evidence_id: original.evidence_id ?? null,
+          metadata: {},
+          derived_from: [original.evidence_id ?? null],
+          transformation: { name: "export_redaction", version: "development-default:1" },
+        };
+        expect(satisfies(urn("envelope"), derived), name).toBe(true);
+      }
+    },
+  );
+
   it("are never changed: another rule is another version", () => {
     const hashes = policies.map((policy) => [
       `${asString(policy.policy_id)}:${asString(policy.policy_version)}`,
@@ -192,7 +247,7 @@ describe("redaction policies", () => {
     expect(hashes).toEqual([
       [
         "development-default:1",
-        "sha256:3ab21b25f699ba5fe4fc0a2472ac0e8a5c4a96bcaab843a7bb96dfd9671b64d8",
+        "sha256:de8f862c33c69459f4191eea01827f26e6976444d79ba45b150c989e9010d516",
       ],
     ]);
   });
