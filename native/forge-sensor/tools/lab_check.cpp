@@ -830,18 +830,18 @@ Result<LabManifest> parse_manifest(std::string_view text) {
     const std::string_view key = line.substr(0, equals);
     // A loop rather than std::find_if: std::array iterators are pointers in libstdc++ and libc++
     // but not in MSVC's library, so the iterator type is not portable (W-1, ADR-0033).
-    const ManifestSetter* setter = nullptr;
+    const std::pair<std::string_view, ManifestSetter>* entry = nullptr;
     for (const auto& candidate : kManifestKeys) {
       if (candidate.first == key) {
-        setter = &candidate.second;
+        entry = &candidate;
         break;
       }
     }
-    if (setter == nullptr) {
+    if (entry == nullptr) {
       return fail<LabManifest>(ErrorCode::invalid_record,
                                "unknown manifest key " + std::string{key});
     }
-    if (!(*setter)(manifest, line.substr(equals + 1))) {
+    if (!entry->second(manifest, line.substr(equals + 1))) {
       return fail<LabManifest>(ErrorCode::invalid_record,
                                "malformed manifest value for " + std::string{key});
     }

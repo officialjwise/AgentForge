@@ -32,6 +32,10 @@ if(AGENTFORGE_MSVC_STYLE)
               /utf-8
               /Zc:__cplusplus
               $<$<BOOL:${AGENTFORGE_WERROR}>:/WX>)
+  # The CRT marks standard functions such as std::getenv as deprecated in favour of its own
+  # non-standard _s variants (C4996). Only those CRT notices are turned off; C4996 still reports
+  # anything marked [[deprecated]].
+  target_compile_definitions(agentforge_warnings INTERFACE _CRT_SECURE_NO_WARNINGS)
 else()
   target_compile_options(
     agentforge_warnings
