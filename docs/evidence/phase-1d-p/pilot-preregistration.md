@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Pre-registered 2026-12-22, before any pilot or main measurement exists. Not run.** No VM start, privileged execution or live pilot is authorized (DEC-1D-157 (4)). Sections 2 and 3 are fixed from this commit on: a change after any pilot repetition has been seen is a new pre-registration with its reason, never an edit of this one |
+| Status | **Pre-registered 2026-12-22, before any pilot or main measurement exists. Not run.** Since 2026-12-23 Session 1 may start, stop and manage the lab VM and run the pilot and lab tests within this pre-registration (DEC-1D-202, recorded in coordination records not yet published, which replaces the limits of DEC-1D-157 (4)); Daniel types the sudo password for every privileged step himself. Sections 2 and 3 are fixed from this commit on: a change after any pilot repetition has been seen is a new pre-registration with its reason, never an edit of this one |
 | Basis | Methodology revision 2, section 7.1 (DEC-1D-124): five repetitions at each of three points, chosen and recorded before the pilot runs; the pilot's results set the final repetition and escalation rules, which are pre-registered here before the main measurements |
-| Decisions | DEC-1D-124 (pilot design, 1,000 ppm pacing, CV 5% provisional), DEC-1D-157 (1) to (4): P0-1 and P0-2 approved, P0-3 pending, P0-4 preparation only |
+| Decisions | DEC-1D-124 (pilot design, 1,000 ppm pacing, CV 5% provisional), DEC-1D-157 (1) to (4): P0-1 and P0-2 approved, P0-3 pending, P0-4 preparation only; DEC-1D-202 to DEC-1D-204 of 2026-12-23 (recorded in coordination records not yet published): VM and pilot authority, the methodology fixed, P0-3 and the pilot prerequisites authorized |
 | Schedule | After the current frontend (3D) and backend (3A Docker) verification commitments (DEC-1D-157 (4)) and after the prerequisites of section 4 |
 
 ## 1. Reconciliation: what 1D-P.0 is, and what belongs to 1D-P.2 and the pilot
@@ -16,19 +16,21 @@ The [Phase 1D-P plan](../../planning/phase-1d-p-plan.md) section 5 defines **1D-
 | Plan approved | 1D-P.0 | Owner approval | Approved (DEC-1D-27, DEC-1D-58) |
 | Methodology revision, A-1 to A-12 applied | 1D-P.0 | Owner approval | Revision 1 approved and revision 2 applied (DEC-1D-124) |
 | P-g: pacing tolerance, repetitions after the pilot, B2 | 1D-P.0 | Owner approval | Decided (DEC-1D-124): 1,000 ppm; at least three, with this pilot; B2 deferred |
-| Instrumentation scope I-1 to I-4 | 1D-P.0 decision, 1D-P.2 work | Owner approval, then engineering | Scope approved (DEC-1D-157 (1)). I-1, I-2 done locally and tested on the Mac; I-4 code and Mac unit tests done, its Mac checks done 2026-12-22 (section 4 row 2), its Linux checks open; I-3 done locally and tested on the Mac 2026-12-22 (`99231c9`), the smoke-tool member compiled by Linux CI only |
+| Instrumentation scope I-1 to I-4 | 1D-P.0 decision, 1D-P.2 work | Owner approval, then engineering | Scope approved (DEC-1D-157 (1)). I-1, I-2 done and tested on the Mac. I-3 and I-4: code and Mac checks done 2026-12-22; hosted Linux CI passed on 2026-12-23 (section 4 rows 1 and 2). Not run in the lab |
 | Generators W-file, W-exec, W-net (P-k) | 1D-P.2 | Engineering, prerequisite | Portable tests pass; lab build of 2026-12-22 accepted within its scope (DEC-1D-157 (2)). Harness integration not written |
 | Ground-truth manifests and reconciliation tool (P-e) | 1D-P.2 | Engineering, prerequisite | Tool format 1.1 done locally; the workloads' manifests come with P-k's harness integration |
 | Release lab build of loader and receiver (P-a) | 1D-P.2 | Engineering, prerequisite, lab non-root | Not built. Needs a lab window |
 | `high_watermark` per step (P-b) | 1D-P.2 | Engineering, prerequisite | Done locally as I-1 in `capacity-health.jq`, wired into `run-file-net.sh` (step schema 1.3) |
 | Delivery latency (P-c, DC-SEN-031) | 1D-P.2 | Engineering, prerequisite | I-4 sender latency done locally; verification open (section 4) |
 | Spool commit-state counters (P-d) | 1D-P.2 | Engineering, prerequisite | Counted in the spool (`106aeb9`); exported to the delivery summary by I-3 (`99231c9`, lab summary schema 1.3, `delivery.spool`), local and Mac-tested; not run in the lab |
-| Delivery mode in the capacity harness (P-f) | 1D-P.2 | Engineering, prerequisite | **Not written.** `run-file-net.sh --delivery` accepts only `file-net` mode today |
+| Delivery mode in the capacity harness (P-f) | 1D-P.2 | Engineering, prerequisite | Written and tested on the Mac (section 4 row 3). **Not run in the lab** |
 | Toolchain baseline (P-h), clock guard (P-i), attribution per mode (P-j) | 1D-P.2 | Engineering, prerequisite | Done locally |
-| A fixed-point, interleaved repetition driver | 1D-P.2 | Engineering, prerequisite of the pilot | **Not written.** `run-capacity.sh` searches; it does not repeat fixed points |
+| A fixed-point, interleaved repetition driver | 1D-P.2 | Engineering, prerequisite of the pilot | Written and tested on the Mac: `run-pilot.sh` (section 4 row 4). **Not run on Linux**: its test script is not among the tests hosted CI runs |
 | **Measured only during the pilot:** the variability of throughput, CPU and latency; the p99 minimum sample count; the latency escalation thresholds; whether loss results agree across repetitions | Pilot (methodology 7.1), before 1D-P.3 | Measurement | Cannot exist before the pilot runs. Never reported as a prerequisite |
 
 **Recommendation for P0-3:** accept 1D-P.0 as complete against the plan's own exit criterion (the three approvals, all given), and track the remaining engineering above as 1D-P.2, against which the pilot's prerequisites are checked. If Daniel prefers the wider exit recorded in the consolidated decisions, P0-3 stays pending until every 1D-P.2 prerequisite row reads done.
+
+**State on 2026-12-23** (revision 2). Of the rows above, three remain open before the pilot can run: the Release lab build with digests (P-a), the first lab run of delivery mode (P-f), and the first Linux run of the driver. All three need the lab, and none needs a new decision. The recommendation is unchanged. Nothing in this section is marked passed by Session 1.
 
 ## 2. The three pilot points (pre-registered)
 
@@ -82,18 +84,18 @@ A pilot that misses these is reported as not usable, with the cause, and is repe
 
 | # | Prerequisite | State | Needs |
 | --- | --- | --- | --- |
-| 1 | I-3: spool counters exported in the delivery summary (accessor, unit test, smoke-tool member) | **Done locally** (`99231c9`, 2026-12-22): `DeliveryRuntime::spool_usage()`, unit test `ExportsTheSpoolsCommitStateCountersOfARun`, lab summary schema 1.3 with `delivery.spool`, read by `delivery-lib.sh` and carried into the step record by `run-file-net.sh`. Mac: full build rc 0, `ctest -j1` 953 of 953 passed (2 skipped by design), at memory pressure level 2 under the resource rules of 2026-12-22. `delivery-lib.test.sh` not run (it needs the lab binaries). The smoke tool is Linux-only: **not compiled yet** | Linux CI or a lab window compiles the smoke tool and runs `delivery-lib.test.sh` |
-| 2 | I-4 verification: clang-tidy on the sender files, collector and loopback builds and tests, ASan and UBSan, then the Linux build | Code and fake-clock unit tests done. **Mac checks done** 2026-12-22 on the tree at `0e5eda3`: clang-tidy 18 clean on the sender, collector and delivery files changed; sender 44, collector 17, delivery 69, spool 114 passed; full `ctest -j1` 953 of 953 (2 skipped by design). ASan and UBSan **not run on the Mac** (the Mac sanitizer builds are known blocked); the Linux build **not run** | ASan, UBSan and the Linux build in CI or a lab window |
+| 1 | I-3: spool counters exported in the delivery summary (accessor, unit test, smoke-tool member) | **Done locally** (`99231c9`, 2026-12-22): `DeliveryRuntime::spool_usage()`, unit test `ExportsTheSpoolsCommitStateCountersOfARun`, lab summary schema 1.3 with `delivery.spool`, read by `delivery-lib.sh` and carried into the step record by `run-file-net.sh`. Mac: full build rc 0, `ctest -j1` 953 of 953 passed (2 skipped by design), at memory pressure level 2 under the resource rules of 2026-12-22. **Hosted Linux CI on 2026-12-23**, run [51272671298](https://github.com/officialjwise/AgentForge/actions/runs/51272671298) at `68fc12c`: the Linux-only smoke tool compiled (eBPF compile job, x86-64); `ExportsTheSpoolsCommitStateCountersOfARun` and `forge_sensor_lab_delivery_lib_test` passed with GCC 13 and under ASan, 1,069 of 1,069 tests in each. **Not run in the lab** | A lab window runs it on the ARM64 guest with real binaries |
+| 2 | I-4 verification: clang-tidy on the sender files, collector and loopback builds and tests, ASan and UBSan, then the Linux build | Code and fake-clock unit tests done. **Mac checks done** 2026-12-22 on the tree at `0e5eda3`: clang-tidy 18 clean on the sender, collector and delivery files changed; sender 44, collector 17, delivery 69, spool 114 passed; full `ctest -j1` 953 of 953 (2 skipped by design). ASan and UBSan **not run on the Mac** (the Mac sanitizer builds are known blocked). **Hosted Linux CI on 2026-12-23** (run 51272671298 at `68fc12c`): the sender's latency tests (`SamplesSpoolAppendToDurableAckLatency`, `ExcludesRecordsOfAnotherBootFromSpoolAckLatency`) passed with GCC 13, Clang 18, ASan and TSan; clang-tidy 18 passed in both lint shards | Done for hosted CI. Not run in the lab |
 | 3 | P-f: `--delivery` in `file-net-capacity` mode | **Written locally** (step schema 1.4, `configuration` I1 or I2, a `delivery` member, a 120 s drain; the classifier counts spool, transport, sender and receiver losses, and an unknown value makes a step invalid). Mac tests: classifier 20 new checks, 6 of 6 mutations caught. **Not run in the lab.** One assumption to check on the first lab run: the receiver's `records.events` equals the spool's `sink_accepted` when nothing is lost (lifecycle records are counted apart) | A lab window; its first run is a non-privileged dry run of everything before the loader |
-| 4 | A fixed-point interleaved repetition driver implementing section 3's order | **Written locally:** `run-pilot.sh` with its rules in `capacity-pilot-lib.sh`. Mac tests: 46 checks in 6 ledger scenarios (the exact 30-line order, refusals, extras and their cap, the generator-limited boundary at three, stop on a failed repetition and on low disk), mutations caught; `--plan` output equals the library's. **Not run on Linux** | Its first lab run: `--plan` and the refusals, then the series |
+| 4 | A fixed-point interleaved repetition driver implementing section 3's order | **Written locally:** `run-pilot.sh` with its rules in `capacity-pilot-lib.sh`. Mac tests: 46 checks in 6 ledger scenarios (the exact 30-line order, refusals, extras and their cap, the generator-limited boundary at three, stop on a failed repetition and on low disk), mutations caught; `--plan` output equals the library's. **Not run on Linux**: `capacity-pilot.test.sh` is not registered with CTest, so hosted CI did not run it | Its first lab run: `--plan` and the refusals, then the series |
 | 5 | P-a: Release lab build of loader, receiver and tools at the pilot's exact commit, with digests | Not built | A lab window (non-root) |
-| 6 | A VM start, and Daniel present for the privileged loader runs | Not authorized | Daniel |
+| 6 | A VM start, and Daniel present for the privileged loader runs | VM start authorized for Session 1 (DEC-1D-202, 2026-12-23). The privileged loader runs need Daniel to type the sudo password | Daniel, for the series |
 
-## 5. Procedure (guarded; nothing here is authorized to run yet)
+## 5. Procedure (guarded; the preflight and the series run only in a window Daniel has picked)
 
 **Resources.** Lab VM: 2 vCPUs, 2,048 MiB, at least 6 GiB free on `/` (each I2 repetition writes a spool and an event file; the 2026-12-08 sweep's 20 steps wrote 201 MiB of event output). Mac: memory pressure at level 1 sustained before the start, no Docker, browser or build, AC power. Expected wall time: about 30 repetitions × (60 s load + about 40 s setup and teardown) ≈ **50 minutes**, plus preflight and evidence transfer.
 
-**A. Daniel: start the VM** (only after a recorded authorization):
+**A. Session 1: start the VM** (authorized by DEC-1D-202; only when the VM is stopped, never a restart of a running guest):
 
 ```bash
 VBoxManage showvminfo agentforge-lab --machinereadable | grep -E '^VMState='
@@ -140,3 +142,4 @@ Its defaults are the pre-registered values (rates 1000,2500,6000; 5 rounds; 60 s
 | Revision | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-22 | Pre-registered: three points, design, prerequisites, procedure and preservation; the 1D-P.0 and 1D-P.2 reconciliation (DEC-1D-157 (3) and (4)) |
+| 2 | 2026-12-23 | Sections 1, 4 and 5 and the header brought up to date: the hosted Linux CI results of run 51272671298, the VM authority of DEC-1D-202, and the three prerequisites still open. Sections 2 and 3 unchanged; no pilot repetition has run |
