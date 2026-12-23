@@ -1,0 +1,101 @@
+name: Native Windows
+
+# Milestone W-1 of the Windows track (1D-P.8a; docs/planning/windows-compatibility-assessment.md,
+# ADR-0033): the portable core and its tests with MSVC on a GitHub-hosted runner. Not a required
+# check. It runs on pushes to the 1D-P.8a branches and by hand only, because Windows minutes on a
+# private repository are billed at a higher rate than Linux; a per-pull-request trigger waits for
+# the owner's decision. Compile and portable tests only: no secrets, no signing, no artifacts.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feat/1d-p-8a-**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-windows:
+    name: Native Windows (MSVC, portable core)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # .gitattributes keeps LF on every platform; a converted golden file or corpus would make
+      # the byte-exact tests fail for the wrong reason, so the checkout is checked first.
+      - name: Check that the checkout kept LF line endings
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-files --eol | grep -E '^i/lf +w/crlf' ; then
+            echo "files checked out with CRLF although stored with LF" >&2
+            exit 1
+          fi
+          echo "line endings: as stored"
+
+      # The x64 developer environment of the installed Visual Studio, without a third-party
+      # action: vswhere finds it and vcvars64.bat sets PATH, INCLUDE and LIB for cl and Ninja.
+      - name: Enter the Visual Studio x64 developer environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio with the x64 C++ tools" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          }
+
+      - name: Tool versions
+        shell: pwsh
+        run: |
+          cl 2>&1 | Select-Object -First 1
+          cmake --version | Select-Object -First 1
+          ninja --version
+
+      - name: Set up vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-key: msvc-x64-windows-static-md
+
+      # The build keeps going after an error (ninja -k 0), so one run shows every MSVC diagnostic.
+      # The JUnit report shows every test that ran; any skipped, disabled or not-run test fails the
+      # job, because the Windows build has no private-evidence tests to skip (DEC-1D-78).
+      - name: ci-windows preset
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --preset ci-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build --preset ci-windows --parallel 2 -- -k 0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --preset ci-windows --output-junit "$PWD\ctest-junit-windows.xml"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: No test skipped
+        shell: bash
+        run: |
+          python -I - ctest-junit-windows.xml <<'PY'
+          import sys
+          import xml.etree.ElementTree as ElementTree
+          cases = ElementTree.parse(sys.argv[1]).getroot().iter("testcase")
+          total = 0
+          bad = []
+          for case in cases:
+              total += 1
+              status = case.get("status", "run")
+              if status != "run" or case.find("skipped") is not None or case.find("failure") is not None:
+                  bad.append(f"{case.get('name')}: {status}")
+          print(f"tests in report: {total}")
+          if total == 0 or bad:
+              print("\n".join(bad) or "no tests", file=sys.stderr)
+              sys.exit(1)
+          PY

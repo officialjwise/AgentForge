@@ -175,11 +175,14 @@ std::optional<std::size_t> type_index(std::uint8_t type) noexcept {
       AF_RAW_TYPE_PROCESS_EXEC,    AF_RAW_TYPE_PROCESS_EXIT, AF_RAW_TYPE_FILE_OPEN,
       AF_RAW_TYPE_FILE_UNLINK,     AF_RAW_TYPE_FILE_RENAME,  AF_RAW_TYPE_TCP_CONNECT,
       AF_RAW_TYPE_TCP_ESTABLISHED, AF_RAW_TYPE_TCP_CLOSE};
-  const auto* found = std::find(kTypes.begin(), kTypes.end(), type);
-  if (found == kTypes.end()) {
-    return std::nullopt;
+  // An index loop rather than std::find: std::array iterators are pointers in libstdc++ and
+  // libc++ but not in MSVC's library (W-1, ADR-0033).
+  for (std::size_t index = 0; index < kTypes.size(); ++index) {
+    if (kTypes[index] == type) {
+      return index;
+    }
   }
-  return static_cast<std::size_t>(found - kTypes.begin());
+  return std::nullopt;
 }
 
 std::optional<af_raw_header> header_of(const RawRecord& record) noexcept {

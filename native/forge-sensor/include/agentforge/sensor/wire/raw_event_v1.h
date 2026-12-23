@@ -32,12 +32,22 @@ typedef __u32 af_u32;
 typedef __s32 af_s32;
 typedef __u64 af_u64;
 #else
+#include <stddef.h>
 #include <stdint.h>
 typedef uint8_t af_u8;
 typedef uint16_t af_u16;
 typedef uint32_t af_u32;
 typedef int32_t af_s32;
 typedef uint64_t af_u64;
+#endif
+
+/* Member offsets for the layout checks below. eBPF programs have no <stddef.h>, so they use the
+ * Clang builtin; every other build uses the standard offsetof, which MSVC also supports
+ * (1D-P.8a). */
+#if defined(__bpf__)
+#define AF_RAW_OFFSETOF(type, member) __builtin_offsetof(type, member)
+#else
+#define AF_RAW_OFFSETOF(type, member) offsetof(type, member)
 #endif
 
 #if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && \
@@ -265,76 +275,71 @@ struct af_raw_tcp_state {
 };
 
 AF_RAW_STATIC_ASSERT(sizeof(struct af_raw_header) == 32, "af_raw_header must be 32 bytes");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_header, size) == 4, "header.size offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_header, kernel_seq) == 8,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_header, size) == 4, "header.size offset");
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_header, kernel_seq) == 8,
                      "header.kernel_seq offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_header, monotonic_ns) == 16,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_header, monotonic_ns) == 16,
                      "header.monotonic_ns offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_header, flags) == 28, "header.flags offset");
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_header, flags) == 28, "header.flags offset");
 
 AF_RAW_STATIC_ASSERT(sizeof(struct af_raw_process_exec) == 360,
                      "af_raw_process_exec must be 360 bytes");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_process_exec, pid) == 32, "exec.pid offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_process_exec, start_time_ns) == 56,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_process_exec, pid) == 32, "exec.pid offset");
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_process_exec, start_time_ns) == 56,
                      "exec.start_time_ns offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_process_exec, cgroup_id) == 72,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_process_exec, cgroup_id) == 72,
                      "exec.cgroup_id offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_process_exec, comm) == 80,
-                     "exec.comm offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_process_exec, filename_len) == 96,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_process_exec, comm) == 80, "exec.comm offset");
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_process_exec, filename_len) == 96,
                      "exec.filename_len offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_process_exec, filename) == 104,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_process_exec, filename) == 104,
                      "exec.filename offset");
 
 AF_RAW_STATIC_ASSERT(sizeof(struct af_raw_process_exit) == 96,
                      "af_raw_process_exit must be 96 bytes");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_process_exit, exit_code) == 48,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_process_exit, exit_code) == 48,
                      "exit.exit_code offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_process_exit, start_time_ns) == 56,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_process_exit, start_time_ns) == 56,
                      "exit.start_time_ns offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_process_exit, comm) == 80,
-                     "exit.comm offset");
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_process_exit, comm) == 80, "exit.comm offset");
 
 AF_RAW_STATIC_ASSERT(sizeof(struct af_raw_file_path) == 360, "af_raw_file_path must be 360 bytes");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_path, start_time_ns) == 48,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_path, start_time_ns) == 48,
                      "file_path.start_time_ns offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_path, comm) == 64,
-                     "file_path.comm offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_path, dirfd) == 80,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_path, comm) == 64, "file_path.comm offset");
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_path, dirfd) == 80,
                      "file_path.dirfd offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_path, flags) == 88,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_path, flags) == 88,
                      "file_path.flags offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_path, mode) == 96,
-                     "file_path.mode offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_path, path_len) == 100,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_path, mode) == 96, "file_path.mode offset");
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_path, path_len) == 100,
                      "file_path.path_len offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_path, path) == 104,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_path, path) == 104,
                      "file_path.path offset");
 
 AF_RAW_STATIC_ASSERT(sizeof(struct af_raw_file_rename) == 616,
                      "af_raw_file_rename must be 616 bytes");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_rename, dirfd) == 80,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_rename, dirfd) == 80,
                      "file_rename.dirfd offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_rename, result) == 88,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_rename, result) == 88,
                      "file_rename.result offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_rename, path_len) == 96,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_rename, path_len) == 96,
                      "file_rename.path_len offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_rename, path) == 104,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_rename, path) == 104,
                      "file_rename.path offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_file_rename, new_path) == 360,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_file_rename, new_path) == 360,
                      "file_rename.new_path offset");
 
 AF_RAW_STATIC_ASSERT(sizeof(struct af_raw_tcp_state) == 128, "af_raw_tcp_state must be 128 bytes");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_tcp_state, comm) == 64, "tcp.comm offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_tcp_state, src_addr) == 80,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_tcp_state, comm) == 64, "tcp.comm offset");
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_tcp_state, src_addr) == 80,
                      "tcp.src_addr offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_tcp_state, dst_addr) == 96,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_tcp_state, dst_addr) == 96,
                      "tcp.dst_addr offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_tcp_state, src_port) == 112,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_tcp_state, src_port) == 112,
                      "tcp.src_port offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_tcp_state, family) == 116,
-                     "tcp.family offset");
-AF_RAW_STATIC_ASSERT(__builtin_offsetof(struct af_raw_tcp_state, socket_cookie) == 120,
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_tcp_state, family) == 116, "tcp.family offset");
+AF_RAW_STATIC_ASSERT(AF_RAW_OFFSETOF(struct af_raw_tcp_state, socket_cookie) == 120,
                      "tcp.socket_cookie offset");
 
 AF_RAW_STATIC_ASSERT(sizeof(struct af_raw_file_rename) <= AF_RAW_MAX_RECORD_BYTES,

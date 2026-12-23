@@ -6,7 +6,11 @@
 
 find_package(OpenSSL REQUIRED)
 
-add_library(agentforge_sensor_spool STATIC src/format.cpp src/spool.cpp posix/posix_file_system.cpp)
+add_library(agentforge_sensor_spool STATIC src/format.cpp src/spool.cpp)
+# The POSIX file system; the Windows one is milestone W-2 (ADR-0033).
+if(AGENTFORGE_POSIX_COMPONENTS)
+  target_sources(agentforge_sensor_spool PRIVATE posix/posix_file_system.cpp)
+endif()
 add_library(agentforge::sensor_spool ALIAS agentforge_sensor_spool)
 target_include_directories(agentforge_sensor_spool PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_compile_features(agentforge_sensor_spool PUBLIC cxx_std_20)
@@ -31,8 +35,10 @@ add_executable(
   tests/memory_file_system_test.cpp
   tests/format_test.cpp
   tests/spool_test.cpp
-  tests/spool_crash_test.cpp
-  tests/posix_file_system_test.cpp)
+  tests/spool_crash_test.cpp)
+if(AGENTFORGE_POSIX_COMPONENTS)
+  target_sources(forge_sensor_spool_tests PRIVATE tests/posix_file_system_test.cpp)
+endif()
 target_link_libraries(
   forge_sensor_spool_tests
   PRIVATE agentforge::sensor_spool_testing
@@ -50,5 +56,7 @@ gtest_discover_tests(
   PROPERTIES LABELS portable TIMEOUT 120)
 
 # Independent, test-only audit of a state directory (written from FORMAT.md; never linked into a
-# collector) and its keyless Python cross-check.
-add_subdirectory(audit)
+# collector) and its keyless Python cross-check. Its fixture writes through the POSIX file system.
+if(AGENTFORGE_POSIX_COMPONENTS)
+  add_subdirectory(audit)
+endif()

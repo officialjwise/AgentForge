@@ -1,0 +1,30 @@
+# Line endings (1D-P.8a, ADR-0033). The repository stores LF, and every checkout keeps LF on every
+# platform, so a Windows checkout produces the same bytes as a Linux or macOS one. Shell scripts,
+# hashed contract fixtures and fuzz corpora depend on that.
+* text=auto eol=lf
+
+# Byte-exact test data: never converted in either direction, whatever it contains. Two of these
+# files hold carriage returns on purpose (a canonicalization fixture and a fuzz corpus entry).
+**/fixtures/** -text
+**/corpus/** -text
+**/corpus-*/** -text
+**/tests/data/** -text
+**/vectors/** -text
+**/golden/** -text
+
+# Binary by type.
+*.bin binary
+*.gz binary
+*.tar binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.mp4 binary
+*.webm binary
+*.pdf binary

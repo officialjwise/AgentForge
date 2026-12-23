@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Living index. Update it in the same pull request that adds an ADR or changes an ADR's status. |
-| Last updated | 2026-12-23 (Phase 3B: ADR-0034, Accepted for local development, ADR-0035, ADR-0042 to ADR-0046 and ADR-0048, all Proposed, added; the next free number corrected; earlier the same day, index rows for ADR-0024 to ADR-0026, from Phase 2A, and ADR-0030 and ADR-0039, from Phase 3D, added, all Proposed, beside ADR-0036 from Phase 3E (PR #26); the next free number corrected; earlier the same day, ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
+| Last updated | 2026-12-23 (1D-P.8a: ADR-0033, Proposed, added; earlier the same day, Phase 3B: ADR-0034, Accepted for local development, ADR-0035, ADR-0042 to ADR-0046 and ADR-0048, all Proposed, added; the next free number corrected; earlier the same day, index rows for ADR-0024 to ADR-0026, from Phase 2A, and ADR-0030 and ADR-0039, from Phase 3D, added, all Proposed, beside ADR-0036 from Phase 3E (PR #26); the next free number corrected; earlier the same day, ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
 | Owner | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions) |
 | Process | [ADR-0001](ADR-0001-record-architecture-decisions.md) |
 
@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0049** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0031, ADR-0032, ADR-0037, ADR-0038 and ADR-0047 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
+**ADR-0049** onward. ADR-0041 is kept for the coordinating session; ADR-0031, ADR-0032, ADR-0037, ADR-0038 and ADR-0047 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -57,6 +57,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0028](ADR-0028-control-plane-postgres.md) | Control plane PostgreSQL access, migrations, tenant isolation and transactional delivery | Accepted (2026-12-22) | 2026-12-21 | Phase 3A |
 | [ADR-0029](ADR-0029-typescript-client.md) | Private TypeScript client generated from the control plane OpenAPI document | Accepted (2026-12-22); external package publication not authorized | 2026-12-21 | Before any consumer outside this repository (package scope and registry) |
 | [ADR-0030](ADR-0030-customer-web-workspace-foundation.md) | Customer web workspace foundation and shared workspace primitives | Proposed (Phase 3D; merged in PR #25, acceptance is the owner's) | 2026-12-21 | Phase 3D-3 (settings over the 3A registry contract) and Phase 3D-4 (BFF integration, CSP nonces, session handling) |
+| [ADR-0033](ADR-0033-windows-portable-build-and-platform-seams.md) | Windows portable build and platform seams: MSVC and clang-cl, the Windows presets, the POSIX component switch, the hosted Windows job; the W-2 file-system and socket seams proposed | Proposed (1D-P.8a, milestone W-1) | 2026-12-23 | W-1: when the hosted Windows job passes; W-2: in its implementation plan, before any Windows file-system or socket code |
 | [ADR-0034](ADR-0034-identity-provider-and-token-strategy.md) | Local-development identity provider and token strategy | Accepted (2026-12-22) for local development only; superseded in part by ADR-0035 (Proposed) | 2026-12-22 | Before Keycloak 27 is adopted, and before any production identity hosting (OD-10) |
 | [ADR-0035](ADR-0035-sessions-sign-in-and-online-checks.md) | Browser sessions, sign-in and online session checks | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; decision 4 with the production identity provider (OD-10) |
 | [ADR-0036](ADR-0036-staff-console-foundation-and-preview-isolation.md) | Staff console foundation, fixture-preview isolation and simulated decisions | Proposed (written by the Phase 3E session; acceptance is the owner's) | 2026-12-21 | Phase 3E-4 (staff sign-in and the real administration API, after 3C), Phase 11C |

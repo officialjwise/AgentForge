@@ -138,17 +138,21 @@ add_subdirectory(transport)
 add_subdirectory(spool)
 # Delivery output (Phase 1D): SpoolSink, stream epoch store and delivery health.
 add_subdirectory(delivery)
-# TLS 1.3 connections and the development PKI (Phase 1D, ADR-0023 decision 3).
-add_subdirectory(tls)
 # Sender (Phase 1D): drains the spool to the receiver; links transport and spool.
 add_subdirectory(sender)
-# Development test receiver (Phase 1D, ADR-0023 decision 13): loopback only, never a service.
-add_subdirectory(receiver)
-# Collector delivery composition (Phase 1D): delivery output, sender and TLS connector in one
-# process (ADR-0023 decision 12).
-add_subdirectory(collector)
-# End-to-end loopback tests of delivery (Phase 1D): spool, sender, TLS and receiver together.
-add_subdirectory(loopback)
+# TLS runs over POSIX sockets, and the receiver, the collector and the loopback tests use the POSIX
+# spool file system, so on Windows they wait for the socket and file-system seams of milestone W-2.
+if(AGENTFORGE_POSIX_COMPONENTS)
+  # TLS 1.3 connections and the development PKI (Phase 1D, ADR-0023 decision 3).
+  add_subdirectory(tls)
+  # Development test receiver (Phase 1D, ADR-0023 decision 13): loopback only, never a service.
+  add_subdirectory(receiver)
+  # Collector delivery composition (Phase 1D): delivery output, sender and TLS connector in one
+  # process (ADR-0023 decision 12).
+  add_subdirectory(collector)
+  # End-to-end loopback tests of delivery (Phase 1D): spool, sender, TLS and receiver together.
+  add_subdirectory(loopback)
+endif()
 
 add_subdirectory(fuzz)
 

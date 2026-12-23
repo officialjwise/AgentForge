@@ -43,9 +43,20 @@ runs:
           vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key }}-
 
     - name: Bootstrap the vcpkg tool
+      if: runner.os != 'Windows'
       shell: bash
       run: |
         set -euo pipefail
         "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
         # sed reads all input; head would close the pipe early and fail the step under pipefail.
         "$VCPKG_ROOT/vcpkg" version | sed -n 1p
+
+    # Windows has its own bootstrap script, which downloads the same pinned vcpkg tool release.
+    - name: Bootstrap the vcpkg tool (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        & "$env:VCPKG_ROOT\vcpkg.exe" version | Select-Object -First 1

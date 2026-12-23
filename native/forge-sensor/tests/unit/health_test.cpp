@@ -81,7 +81,8 @@ TEST(Health, JsonMatchesTheSharedFixture) {
 
 TEST(Health, JsonIsValidAndListsEveryParseErrorCode) {
   const auto json = nlohmann::json::parse(to_json_line(degraded_snapshot()));
-  EXPECT_EQ(json.at("schema"), kHealthSchemaId);
+  // As a string: MSVC finds json == string_view ambiguous under C++20's rewritten comparisons.
+  EXPECT_EQ(json.at("schema").get<std::string>(), kHealthSchemaId);
   EXPECT_EQ(json.at("schema_version"), "1.3");
   EXPECT_TRUE(json.at("kernel_counters").is_null());
   EXPECT_TRUE(json.at("kernel_groups").is_null());
