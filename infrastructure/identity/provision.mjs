@@ -216,6 +216,12 @@ async function clients(kc, at, spec, scopeId, secrets) {
         await kc.post(to + owner.id, list);
       }
   }
+  // Keycloak brings pages of its own on which somebody changes how they sign in. Where the rules for
+  // that are kept in AgentForge, those pages would be a way around them.
+  for (const clientId of spec.disabledClients ?? []) {
+    const live = await find(clientId);
+    if (live.enabled) await kc.put(at + "/clients/" + live.id, { ...live, enabled: false });
+  }
 }
 
 // Flows are versioned by name. A changed flow gets a new alias, so a running sign-in never
@@ -466,6 +472,7 @@ export async function drift(kc, file, vars, secrets) {
       if (l[k] !== c[k]) out.push(`client ${c.clientId}.${k}`);
     if (!same([...l.redirectUris].sort(), [...c.redirectUris].sort()))
       out.push(`client ${c.clientId}.redirectUris`);
+    if ((l.baseUrl ?? "") !== (c.baseUrl ?? "")) out.push(`client ${c.clientId}.baseUrl`);
     for (const [k, v] of Object.entries(c.attributes ?? {}))
       if (l.attributes?.[k] !== v) out.push(`client ${c.clientId}.${k}`);
     if (c.key && l.attributes?.["jwks.string"]?.includes(publicJwk(secrets[c.key]).kid) !== true)
@@ -481,6 +488,10 @@ export async function drift(kc, file, vars, secrets) {
     ]);
     if (realmMappings.length || !same(Object.fromEntries(roles), c.scopeMappings ?? {}))
       out.push(`client ${c.clientId}.scopeMappings`);
+  }
+  for (const clientId of spec.disabledClients ?? []) {
+    const [l] = await kc.get(at + "/clients?clientId=" + encodeURIComponent(clientId));
+    if (l?.enabled !== false) out.push(`client ${clientId}.enabled`);
   }
   const listed = await kc.get(at + "/client-scopes");
   for (const [i, name] of (spec.consentOrder ?? []).entries())

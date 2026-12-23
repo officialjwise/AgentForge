@@ -136,19 +136,29 @@ export async function start(client, query = {}, page = new Page()) {
   });
   return page.open(`${issuer(client.realm)}/protocol/openid-connect/auth?${q}`);
 }
-// Exchanges the code in the callback and returns the access token's claims.
-export async function finish(client, page) {
+// What the token endpoint gives a client. A client that has a key signs for itself.
+export async function exchange(client, fields) {
+  const { status, body } = await post(`${issuer(client.realm)}/protocol/openid-connect/token`, {
+    client_id: client.id,
+    ...(client.key && {
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      client_assertion: assertion(client),
+    }),
+    ...fields,
+  });
+  if (status !== 200) throw Error(`Token request failed: ${status} ${body.error}`);
+  return body;
+}
+// Exchanges the code in the callback for tokens.
+export function arrive(client, page) {
   const code = page.left?.searchParams.get("code");
   if (!code) throw Error(`No code: ${page.left?.searchParams.get("error") ?? page.title}`);
-  const { status, body } = await post(`${issuer(client.realm)}/protocol/openid-connect/token`, {
+  return exchange(client, {
     grant_type: "authorization_code",
     code,
     redirect_uri: client.redirect,
     code_verifier: page.verifier,
-    client_id: client.id,
-    client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-    client_assertion: assertion(client),
   });
-  if (status !== 200) throw Error(`Token request failed: ${status} ${body.error}`);
-  return claims(body.access_token);
 }
+// The same for a test that only looks at the access token's claims.
+export const finish = async (client, page) => claims((await arrive(client, page)).access_token);

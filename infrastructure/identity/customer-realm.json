@@ -200,6 +200,31 @@
       }
     },
     {
+      "clientId": "forge-identity-operator",
+      "name": "AgentForge customer accounts",
+      "description": "Lets the relay process carry out approved work of platform security on customers' accounts. It can manage accounts and nothing else.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "key": "OIDC_OPERATOR_KEY",
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "ES256"
+      },
+      "defaultScopes": ["basic", "roles", "kc-admin-api"],
+      "optionalScopes": [],
+      "serviceAccountClientRoles": {
+        "realm-management": ["manage-users"]
+      },
+      "scopeMappings": {
+        "realm-management": ["manage-users"]
+      }
+    },
+    {
       "clientId": "svc-dev-provisioner",
       "name": "Synthetic tenant provisioner",
       "description": "Development service account for creating tenants (POST /api/v1/tenants), as the platform's own provisioning will.",
