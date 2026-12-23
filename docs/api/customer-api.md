@@ -86,7 +86,7 @@ Asking and deciding need a second factor from the last 15 minutes. `title` and `
 
 - A project is open to the organization, or private. A private one is visible to its members and to owners, administrators, security administrators and auditors.
 - Environments have a class: development, test, staging or production. A production environment can be changed only by an owner, an administrator or a project administrator, with a recent second factor.
-- Projects are archived, not deleted.
+- Projects are archived, not deleted. Restoring one needs room in the plan like creating one, so it can answer `entitlement.limit_reached`. The same holds for reopening a case.
 
 ### Settings, plan and audit trail
 

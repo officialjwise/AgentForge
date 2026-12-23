@@ -273,6 +273,7 @@ Nothing in this section is implemented. It records what the amendment requires o
 - Invites create pending memberships; accepting an invite assigns a seat only if one is free.
 - Removing a user releases the seat and revokes access on the next authorization check; the user's authored work remains in the organization.
 - Built in Phase 3B: an open invitation counts as a seat when another one is sent. When somebody accepts, only the members count.
+- Built in Phase 3B: only projects in use and open cases count. One that is restored or reopened counts again, so it needs room in the plan like a new one.
 - Seat increases take effect after verified provider confirmation; seat decreases take effect at the period end or immediately, by owner decision on proration policy.
 
 ## 8. Grace periods and failed-payment recovery

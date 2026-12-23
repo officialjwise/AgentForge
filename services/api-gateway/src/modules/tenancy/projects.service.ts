@@ -109,8 +109,7 @@ export class Projects {
     return this.access.run(call, async (s) => {
       const id = uuid(),
         { name, slug, description = "", visibility = "organization" } = call.body;
-      const at = { tenant: s.tenant, organization: s.organization.id };
-      await requireFeature(s.tx, this.entitlements, at, "projects");
+      await this.room(s);
       const { rows } = await s.tx.query<Project>(
         `INSERT INTO control.projects (id,tenant_id,organization_id,slug,name,description,visibility,created_by)
  SELECT $1,$2,$3,$4,$5,$6,$7,$8
@@ -183,6 +182,7 @@ export class Projects {
     status: "active" | "archived",
   ) {
     return this.access.run(call, async (s) => {
+      if (status === "active" && s.project.status === "archived") await this.room(s);
       const { rows } = await s.tx.query<Project>(
         `UPDATE control.projects SET status=$2,revision=revision+1,updated_at=now()
  WHERE id=$1 AND status<>$2 RETURNING ` + columns,
@@ -278,6 +278,11 @@ export class Projects {
         return before ? { target: { principal_id: user, roles: [before.role] } } : undefined;
       },
     );
+  }
+  // Only projects in use count, so one that comes back is one more.
+  private room(s: Scope) {
+    const at = { tenant: s.tenant, organization: s.organization.id };
+    return requireFeature(s.tx, this.entitlements, at, "projects");
   }
   private async announce(s: Scope, user_id: string, before?: string, after?: string) {
     const organization_id = external("org", s.organization.id),

@@ -161,10 +161,9 @@ export class Cases {
       asked = terms(call.body.scope, "/scope");
     return this.access.run(call, async (s) => {
       const id = uuid(),
-        at = { tenant: s.tenant, organization: s.organization.id },
         scope = bounded(s, asked, "/scope"),
         awaiting_handover = historical(s, scope);
-      await requireFeature(s.tx, this.entitlements, at, "cases");
+      await this.room(s);
       const { rowCount } = await s.tx.query(
         `INSERT INTO control.cases (id,tenant_id,organization_id,title,description,created_by)
  SELECT $1,$2,$3,$4,$5,$6 WHERE (SELECT count(*) FROM control.cases WHERE organization_id=$3)<$7`,
@@ -231,6 +230,11 @@ export class Cases {
       added_by: null,
     });
   }
+  // Only open cases count, so one that opens again is one more.
+  private room(s: Scope) {
+    const at = { tenant: s.tenant, organization: s.organization.id };
+    return requireFeature(s.tx, this.entitlements, at, "cases");
+  }
   update(call: Call<typeof updateCase>) {
     return this.access.run(call, async (s) => {
       await lock(s);
@@ -262,6 +266,7 @@ export class Cases {
     return this.access.run(call, async (s) => {
       await lock(s);
       const changed = s.case.status !== status;
+      if (changed && status === "open") await this.room(s);
       if (changed) await this.advance(s, status, await newestScope(s), reason);
       await s.audit(
         status === "closed" ? "case.closed" : "case.reopened",

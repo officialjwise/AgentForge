@@ -8,6 +8,7 @@ import { scoped } from "../../src/db/transaction";
 import { service } from "../fixtures";
 import { cfg, setup, type Asker, type Place } from "./setup";
 const said = (a: { status: number; code: string }) => [a.status, a.code];
+const done = [200, undefined];
 interface Item {
   key: string;
   used: number | null;
@@ -87,6 +88,49 @@ test("entitlements", async (t) => {
     });
     assert.equal(archived.status, 200, JSON.stringify(archived.json));
     assert.equal((await read(owner.as, org)).items.projects!.used, 1);
+    // So one that comes back needs room like a new one.
+    const move = async (id: string, to: "archive" | "restore") =>
+      said(await owner.as("POST", `${org.url}/projects/${id}/${to}`));
+    const other = (await project(owner.as, org)).json.id as string;
+    assert.deepEqual(await move(one.json.id, "restore"), [403, "entitlement.limit_reached"]);
+    assert.equal((await read(owner.as, org)).items.projects!.used, 2);
+    // Restoring what is in use changes nothing and takes no room.
+    assert.deepEqual(await move(other, "restore"), done);
+    assert.deepEqual(await move(other, "archive"), done);
+    assert.deepEqual(await move(one.json.id, "restore"), done);
+    assert.deepEqual(await move(other, "restore"), [403, "entitlement.limit_reached"]);
+    await expire(org);
+    assert.deepEqual(await move(other, "restore"), [403, "entitlement.required"]);
+  });
+  await t.test("a case that opens again needs room as well", async () => {
+    const owner = await f.person(),
+      org = await f.seeded(owner, { features: ["cases"], quotas: { cases: 1 } }),
+      guard = await f.join(org, await f.person(), "security_admin"),
+      lead = await f.join(org, await f.person(), "member");
+    const open = () =>
+      guard.as("POST", org.url + "/cases", {
+        body: { title: "Sign-ins", scope: { purpose: "exercise", source_ids: ["collector-1"] } },
+      });
+    const lay = async (id: string) => {
+      const url = `${org.url}/cases/${id}`;
+      const added = await guard.as("PUT", `${url}/members/${lead.wire}`, {
+        body: { role: "case_lead" },
+      });
+      assert.equal(added.status, 200, JSON.stringify(added.json));
+      return async (to: "close" | "reopen") =>
+        said(await lead.as("POST", `${url}/${to}`, { body: { reason: "Exercise" } }));
+    };
+    const used = async () => (await read(owner.as, org)).items.cases!.used;
+    const one = await lay((await open()).json.id);
+    assert.deepEqual(said(await open()), [403, "entitlement.limit_reached"]);
+    assert.deepEqual([await one("close"), await used()], [done, 0]);
+    const two = await lay((await open()).json.id);
+    assert.deepEqual([await one("reopen"), await used()], [[403, "entitlement.limit_reached"], 1]);
+    // Two at once, with room for one: the second waits for the first and finds none left.
+    assert.deepEqual(await two("close"), done);
+    const both = await Promise.all([one("reopen"), two("reopen")]);
+    assert.deepEqual(both.map(([status]) => status).sort(), [200, 403]);
+    assert.equal(await used(), 1);
   });
   await t.test("not included, unlimited and no plan at all are three things", async () => {
     const owner = await f.person();

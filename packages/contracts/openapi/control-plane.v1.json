@@ -7047,6 +7047,7 @@
         "operationId": "restoreProject",
         "tags": ["Projects"],
         "summary": "Restore an archived project",
+        "description": "It counts again from then on, so the plan needs room for it.",
         "x-agentforge-action": "project.archive",
         "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
         "parameters": [
@@ -7112,7 +7113,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_invalid, auth.forbidden, tenant.suspended",
+            "description": "auth.csrf_invalid, auth.forbidden, entitlement.limit_reached, entitlement.required, tenant.suspended",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }
@@ -11180,7 +11181,7 @@
         "operationId": "reopenCase",
         "tags": ["Cases"],
         "summary": "Reopen a closed case",
-        "description": "Evidence becomes readable again under the scope the case had, so this needs the permission to change the scope.",
+        "description": "Evidence becomes readable again under the scope the case had, so this needs the permission to change the scope. The case counts again from then on, so the plan needs room for it.",
         "x-agentforge-action": "case.scope.update",
         "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
         "parameters": [
@@ -11250,7 +11251,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_invalid, auth.forbidden, tenant.suspended",
+            "description": "auth.csrf_invalid, auth.forbidden, entitlement.limit_reached, entitlement.required, tenant.suspended",
             "headers": {
               "X-Request-Id": { "schema": { "type": "string" } },
               "traceparent": { "schema": { "type": "string" } }

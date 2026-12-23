@@ -202,14 +202,16 @@ export const reopenCase = {
   tag: cases,
   summary: "Reopen a closed case",
   description:
-    "Evidence becomes readable again under the scope the case had, so this needs the permission to change the scope.",
+    "Evidence becomes readable again under the scope the case had, so this needs the permission to change the scope. The case counts again from then on, so the plan needs room for it.",
   access: "user",
   action: "case.scope.update",
   status: 200,
+  exclusive: true,
   params: inCase,
   body: decision,
   response: caseView,
   idempotent: true,
+  errors: ["entitlement.required", "entitlement.limit_reached"],
 } as const satisfies Operation;
 export const changeCaseScope = {
   id: "changeCaseScope",

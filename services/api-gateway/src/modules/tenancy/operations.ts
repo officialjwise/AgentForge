@@ -629,12 +629,15 @@ export const restoreProject = {
   path: "/api/v1/orgs/{org_id}/projects/{project_id}/restore",
   tag: projects,
   summary: "Restore an archived project",
+  description: "It counts again from then on, so the plan needs room for it.",
   access: "user",
   action: "project.archive",
   status: 200,
+  exclusive: true,
   params: project,
   response: projectView,
   idempotent: true,
+  errors: ["entitlement.required", "entitlement.limit_reached"],
 } as const satisfies Operation;
 export const projectMember = named(
   "ProjectMember",

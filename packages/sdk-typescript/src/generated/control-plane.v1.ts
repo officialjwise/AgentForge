@@ -742,7 +742,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Restore an archived project */
+    /**
+     * Restore an archived project
+     * @description It counts again from then on, so the plan needs room for it.
+     */
     post: operations["restoreProject"];
     delete?: never;
     options?: never;
@@ -1108,7 +1111,7 @@ export interface paths {
     put?: never;
     /**
      * Reopen a closed case
-     * @description Evidence becomes readable again under the scope the case had, so this needs the permission to change the scope.
+     * @description Evidence becomes readable again under the scope the case had, so this needs the permission to change the scope. The case counts again from then on, so the plan needs room for it.
      */
     post: operations["reopenCase"];
     delete?: never;
@@ -9578,7 +9581,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description auth.csrf_invalid, auth.forbidden, tenant.suspended */
+      /** @description auth.csrf_invalid, auth.forbidden, entitlement.limit_reached, entitlement.required, tenant.suspended */
       403: {
         headers: {
           "X-Request-Id"?: string;
@@ -13432,7 +13435,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description auth.csrf_invalid, auth.forbidden, tenant.suspended */
+      /** @description auth.csrf_invalid, auth.forbidden, entitlement.limit_reached, entitlement.required, tenant.suspended */
       403: {
         headers: {
           "X-Request-Id"?: string;
