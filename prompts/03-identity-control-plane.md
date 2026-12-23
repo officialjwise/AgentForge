@@ -224,7 +224,7 @@ Phase 3 builds a minimal TypeScript API, PostgreSQL migrations, users/organizati
 - [ ] Master prompt row 3 satisfied: TypeScript enterprise API, PostgreSQL migrations, identity and organization/project boundaries, OIDC, service identity, policy, typed errors and correlation, outbox and evidence API; authorization matrix, generated contracts and cross-tenant tests.
 - [ ] Real test output recorded with commands, exit codes and commit SHA; docs and traceability updated; owner review requested.
 
-If 2B is not merged, the evidence API part of the gate is **Blocked** (fixture-backed tests may pass, but live evidence access is not claimed).
+If 2B is not merged, the evidence API part of the gate is **Blocked** (fixture-backed tests may pass, but live evidence access is not claimed). A Blocked evidence part means the gate is not passed. Phase 4A alone may still begin under the narrow entry exception in [Phase 4 overview section 2.1](04-forgeruntime.md#21-entry-exception-for-4a-only) (DEC-1D-190, recorded in coordination records not yet published). The gate report then names each Blocked evidence item and confirms that 4A does not depend on it.
 
 ## 18. Acceptance criteria and definition of done (phase)
 

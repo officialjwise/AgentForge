@@ -9,7 +9,7 @@
 | Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0) |
 | Parent | Build order, CLAUDE.md section 11 |
 | Subphases | [4A](04a-backend-contract-workspace-lifecycle.md) BackendAdapter contract, workspace and run lifecycle; [4B](04b-forgeterminal-execution.md) ForgeTerminal; [4C](04c-container-isolation-egress.md) Docker isolation, egress, credentials, quotas; [4D](04d-remote-backends-switching-sensor-mapping.md) remote backends, enrollment, switching, sensor mapping |
-| Prerequisites | Phase 3 gate passed (identity, service identities, tenancy). 4D additionally needs 1D (workload attribution, transport) for sensor mapping. |
+| Prerequisites | Phase 3 gate passed (identity, service identities, tenancy). 4D additionally needs 1D (workload attribution, transport) for sensor mapping. **4A only** may instead enter under the narrow entry exception of section 2.1 (DEC-1D-190, recorded in coordination records not yet published); 4B, 4C, 4D and the Phase 4 gate do not. |
 | Estimated sessions | 4A: 2; 4B: 2 to 3; 4C: 3; 4D: 2 to 3; phase gate: 1 |
 | Environment class | Local macOS for orchestration and portable tests; **Authorized isolated Linux lab** (`ssh agentforge-lab`) for Linux-specific isolation, cgroup and sensor-mapping tests; hosted Linux CI for compile and unprivileged tests. Never the Coolify VPS. |
 
@@ -47,12 +47,34 @@ flowchart LR
 
 Verify before starting any Phase 4 session:
 
-- Phase 3 gate recorded as passed in `docs/planning/implementation-status.md`; service identities and tenancy endpoints exist in `services/api-gateway`.
+- Phase 3 gate recorded as passed in `docs/planning/implementation-status.md`, or, for 4A only, every condition of the entry exception in section 2.1 met; service identities and tenancy endpoints exist in `services/api-gateway`.
 - Migration mechanism and conventions from 3A (`docs/adr/`, `services/api-gateway/migrations/README.md`); Phase 4 owns a new `runtime` schema using the same runner.
 - Go toolchain on the Mac: `go version` (a currently supported release; verify that it includes `os.Root`, introduced in Go 1.24, which 4A relies on for traversal-resistant file access). If Go is missing, report and ask Daniel before installing.
 - Protobuf tooling decision (candidates: `buf` for lint and breaking checks, Connect or grpc-go for RPC); record in an ADR in 4A.
 - For 4D: 1D delivered workload attribution interfaces in `native/forge-sensor` and the transport contract in `packages/contracts` (inspect exact paths).
 - Lab reachability (local sessions only) using the workflow in section 9.
+
+### 2.1 Entry exception for 4A only
+
+This section records an owner decision (DEC-1D-190, recorded in coordination records not yet published). The Phase 3 gate is not passed while its evidence API part is **Blocked**. It stays Blocked until the evidence vault (2B) and its live dependencies exist and are verified, and nothing in this section changes that.
+
+Phase 4A may begin without the complete evidence vault only when every one of these conditions holds and is recorded:
+
+1. Phase 3C is merged.
+2. Post-merge CI is green on the exact `main` revision the Phase 3 gate is run against.
+3. The Phase 3 gate has been executed on that revision and its report records each item as Passed, Failed or Blocked.
+4. Every applicable non-evidence gate item is Passed: cross-tenant isolation, permission matrix, identity and session flows, versioned contracts, secure logs, the 3C administration foundation and the remaining master-prompt items.
+5. No critical identity, authorization, tenancy or isolation finding is unresolved.
+6. The gate report names every evidence item that is still Blocked, with the dependency that blocks it.
+7. The gate report confirms, item by item, that Phase 4A depends on none of those blocked capabilities. In particular, the runtime-to-evidence consumer of [4A section 11](04a-backend-contract-workspace-lifecycle.md#11-evidence-audit-and-forensic-impacts) stays out of scope until the 2B ingestion contracts are available. 4A emits runtime events through its outbox only.
+8. Daniel has reviewed the gate report.
+9. Daniel has separately instructed that 4A implementation begin. Meeting conditions 1 to 8 does not start it.
+
+Limits of the exception:
+
+- It applies to 4A alone. It does not extend to 4B, 4C, 4D, the Phase 4 gate, Phase 5 or any later phase or gate. Each of those either uses the normal prerequisites or needs its own owner decision.
+- It does not record the Phase 3 gate as passed. `docs/planning/implementation-status.md` keeps Phase 3 at its actual status, with the evidence items Blocked, and notes that 4A entered under this exception.
+- It authorizes no implementation by itself, and none has started.
 
 ## 3. Mandatory reading
 

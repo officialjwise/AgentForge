@@ -8,7 +8,7 @@
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): capability report gains `tenancy`; run requests reference a compute profile |
 | Parent phase | [Phase 4 overview and exit gate](04-forgeruntime.md) |
-| Prerequisites | Phase 3 gate passed (service identities, tenancy, migration mechanism, outbox pattern). |
+| Prerequisites | Phase 3 gate passed (service identities, tenancy, migration mechanism, outbox pattern), or every condition of the 4A entry exception in [Phase 4 overview section 2.1](04-forgeruntime.md#21-entry-exception-for-4a-only) (DEC-1D-190, recorded in coordination records not yet published). |
 | Estimated sessions | 2 (1: contracts, state machines, persistence, fake adapter, contract suite; 2: local backend, workspace file API, artifacts, event stream, runtimectl, CI) |
 | Environment class | Local macOS; hosted Linux CI. The Linux lab is optional for a compile and contract-suite check only. |
 
@@ -47,7 +47,7 @@ flowchart LR
 
 Verify before starting:
 
-- Phase 3 gate status and the migration runner and conventions (`services/api-gateway/migrations/README.md`, ADRs).
+- Phase 3 gate status and the migration runner and conventions (`services/api-gateway/migrations/README.md`, ADRs). If the gate's evidence items are Blocked, 4A starts only under the entry exception of [Phase 4 overview section 2.1](04-forgeruntime.md#21-entry-exception-for-4a-only), with all nine conditions recorded; otherwise stop and report.
 - Service identity token format and JWKS endpoint from 3B (the broker validates caller tokens with audience `forge-runtime`).
 - `go version` on the Mac (supported release that includes `os.Root`; check which `os.Root` methods exist in that version, since some methods such as `Rename` and `RemoveAll` were added in releases after 1.24).
 - Whether `packages/protobuf` exists from 0B and which tooling it expects.
@@ -226,7 +226,7 @@ Privacy: output and file contents are referenced by digest; content stays in the
 
 ## 11. Evidence, audit and forensic impacts
 
-Runtime events are agent-side operational evidence: run and attempt lineage, decision references, process start and exit, file hashes, artifact digests and cleanup reports. 4A emits them through the runtime outbox; when 2B ingestion contracts are available, a consumer maps them to evidence envelopes with `source_type = runtime_broker` and `provenance_confidence = observed_by_runtime` (not independently corroborated). Quarantined workspaces are preserved for evidence review. Never delete artifacts referenced by a case or legal hold.
+Runtime events are agent-side operational evidence: run and attempt lineage, decision references, process start and exit, file hashes, artifact digests and cleanup reports. 4A emits them through the runtime outbox; when 2B ingestion contracts are available, a consumer maps them (not part of 4A while it runs under the entry exception of [Phase 4 overview section 2.1](04-forgeruntime.md#21-entry-exception-for-4a-only)) to evidence envelopes with `source_type = runtime_broker` and `provenance_confidence = observed_by_runtime` (not independently corroborated). Quarantined workspaces are preserved for evidence review. Never delete artifacts referenced by a case or legal hold.
 
 ## 12. Ordered implementation steps
 
