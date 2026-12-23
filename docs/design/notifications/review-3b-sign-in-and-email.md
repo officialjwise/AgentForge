@@ -5,7 +5,7 @@ the approved Forge Web design and this folder's e-mail design system. It is a re
 acceptance: the owner's visual acceptance of both remains open. Screenshots used here are synthetic
 and kept in the private review folder; none is committed.
 
-Reviewed revision: the 3B branch at `fe08cb2` (not yet on `main`): the Keycloak themes under
+Reviewed revision: the 3B branch at `fe08cb2` (3B is now on `main`, merge `8525a15`): the Keycloak themes under
 `infrastructure/identity/themes/` and the e-mail package `packages/email/`.
 
 ## What was checked, and how
@@ -51,7 +51,7 @@ is not an end-to-end notification test.
 
 ## Answers from the identity and e-mail session (2026-12-23)
 
-Reported by that session for its local revision `37d4c11` (not yet pushed when this was written);
+Reported by that session for its revision `37d4c11`, which reached `main` with 3B (merge `8525a15`);
 the design owner has not re-run the checks above against it.
 
 - F1 and F2 fixed in `193f34a`: "The application sent a request we can't accept. Go back and try

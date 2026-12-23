@@ -5,8 +5,10 @@
 Status: design-side inventory for 3D-4, prepared without integrating anything. It compares the
 customer preview (apps/web, synthetic data only) with Session 2's committed 3B contract,
 `packages/contracts/openapi/control-plane.v1.json` and `packages/contracts/errors/error-codes.v1.json`
-at revision `fe08cb2` of the 3B branch (93 operations, 84 schemas, 32 error codes). That revision is
-not yet on `main`; when 3B merges, re-run the comparison against `main` before relying on this file.
+at revision `fe08cb2` of the 3B branch (93 operations, 84 schemas, 32 error codes). 3B is now on
+`main` (merge `8525a15`, PR #30: 100 operations, 89 schemas, 32 error codes, 22 reasons). Sections 1
+to 5 were re-checked against `main`; what changed since `fe08cb2` is in section 6. Session 2's guide
+for client authors is `docs/api/customer-api.md`, with the general rules in `docs/api/conventions.md`.
 The route and action ledger (`3d4-route-action-ledger.md`) stays the working agreement; this file
 adds what the committed contract settles, what it does not provide, and which screen states are
 still missing. Nothing here is connected, and nothing here is accepted: 3D-4 and the owner's
@@ -174,16 +176,18 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | S4 | Verify your address first | 403 `auth.forbidden` `reason: email_unverified` on accept | invitation page |
 | S5 | Archived project: read-only, "This project is archived", no retry | `Project.status: archived`; 409 `reason: archived` | project detail, project access, environments |
 | S6 | Changed by someone else | 412 `precondition.failed` | Profile, member role, team, project, settings (settings already draw it) |
-| S7 | One mapping from every `Problem.code` (32) and `reason` (17) to a screen state, with the correlation ID | every error | a shared module; the preview maps only the settings write codes (`src/lib/settings.ts`) |
+| S7 | One mapping from every `Problem.code` (32) and `reason` (22 on `main`) to a screen state, with the correlation ID | every error | a shared module; the preview maps only the settings write codes (`src/lib/settings.ts`) |
 | S8 | Rotate result: new client ID and the secret once; "already shown" for a null secret; public-key identities never show a secret | rotate, create | API Access |
 | S9 | `evidence.store_unavailable` instead of "No evidence records"; `scope_confirmed: false` notice | 503; case item | Investigations, Evidence |
+| S10 | Restore or reopen refused by the plan: "Your plan has no room for another project" (or case), with no retry | 403 `entitlement.limit_reached` or `entitlement.required` on `restoreProject` and `reopenCase` (on `main`, not in `fe08cb2`) | archived project, closed case |
 
 ## 6. Since `fe08cb2`: personal workspaces and old cases
 
-Session 2's later local revision `37d4c11` (not yet pushed when this was written) has 100
-operations. Checked against its OpenAPI file; its guide is `docs/api/customer-api.md` ("Personal
-workspaces", "Cases and evidence"). Facts for 3D-4; nothing here is drawn yet, and none of it
-needs a new screen before 3D-4 starts.
+First recorded from Session 2's local revision `37d4c11`, then checked again against `main` at
+`8525a15`, where it arrived with 3B: seven new operations, five new schemas, five new reasons, no
+operation removed. Its guide is `docs/api/customer-api.md` ("Personal workspaces", "Cases and
+evidence"). Facts for 3D-4; nothing here is drawn yet, and none of it needs a new screen before
+3D-4 starts.
 
 | Contract fact | For the screens |
 |---|---|
@@ -196,10 +200,14 @@ needs a new screen before 3D-4 starts.
 | Case role `case_personal`, never offered in a role choice | Label it; never list it in a role picker |
 | Evidence and timeline pages carry `withheld` (0 to 100; 0 outside personal-workspace history) | When not 0: "N records are withheld" beside the list; never hide the count |
 | Export requests carry `approver_available`: `true`, `false` or null | False: "Nobody can approve this at the moment"; null: say nothing rather than guess |
+| `restoreProject` and `reopenCase` can answer 403 `entitlement.limit_reached` or `entitlement.required`: a restored project or reopened case counts against the plan again | State S10 |
+| `signOut` and `endOtherSessions` can answer 422 `request.validation_failed` | Covered by S7's shared mapping; no screen of its own |
 
 ## 7. How this was checked
 
 Read-only comparison of `fe08cb2:packages/contracts/openapi/control-plane.v1.json` (schemas,
-parameters, enums, response codes) with the preview's source on the design branch, plus a list of
+parameters, enums, response codes) with the preview's source on the design branch, then a
+per-operation comparison of `fe08cb2` with `main` at `8525a15` (paths, methods, parameters, request
+bodies, response codes and their error lists, schema properties, enums), plus a list of
 the preview store's actions (`src/preview/store.tsx`). No server, browser or network request was involved, and no claim
 here rests on a running system.
