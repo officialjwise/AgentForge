@@ -69,7 +69,8 @@ test("filters live in the address, and Back from a plugin keeps them", async ({ 
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await list.getByRole("link", { name: /Review checklist/ }).click();
   await expect(page).toHaveURL(new RegExp(`/${ORG}/plugins/code-review$`));
-  await main(page).getByRole("link", { name: /Back/ }).first().click();
+  // The way back is the "Plugins" link above the plugin's name.
+  await main(page).getByRole("link", { name: "Plugins", exact: true }).first().click();
   await expect(page).toHaveURL(/type=skill/);
   await expect(page).toHaveURL(/q=review/);
   await expect(main(page).getByLabel("Search plugins")).toHaveValue("review");
