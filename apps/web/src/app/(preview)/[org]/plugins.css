@@ -226,18 +226,14 @@ html[data-theme="light"] .plugin-mark {
   min-width: 16rem;
   overflow: visible;
 }
+/* The Add menu is aligned to the button's right edge, so its submenu opens to the left, where
+   there is always room. */
 .plugin-submenu {
   top: auto;
   left: auto;
   right: calc(100% + 0.375rem);
   margin-top: -2.5rem;
   min-width: 11rem;
-}
-@media (min-width: 1280px) {
-  .plugin-submenu {
-    right: auto;
-    left: calc(100% + 0.375rem);
-  }
 }
 .menu-item[data-open] {
   background: var(--af-color-surface-3);

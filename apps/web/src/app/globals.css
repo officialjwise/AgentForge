@@ -1966,6 +1966,10 @@ html[data-theme="light"] .palette::backdrop {
   .composer-tools-chevron {
     display: none;
   }
+  /* The bar's menus open below the whole composer, from its left edge, so none runs off a phone. */
+  .composer-bar .menu-anchor {
+    position: static;
+  }
 }
 .composer-send {
   width: 2.5rem;
