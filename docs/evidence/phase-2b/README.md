@@ -14,7 +14,7 @@ AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). Linux,
 
 ## 2. Results on this branch
 
-Tested commit: `8473d3782143b24138d082f601d875ca38a1fd29`, on 2026-12-23. The checks ran on its content before it was committed; only text of ADR-0040 was added after they started. The commit after it adds only this record.
+Tested commit: `a4ed27a5bdd52c5b82e62525cd73482294bccfcc`, on 2026-12-23. The checks ran on its content before it was committed; only text of ADR-0040 was added after they started. The commit after it adds only this record.
 
 | Check | Result |
 |---|---|
@@ -23,11 +23,13 @@ Tested commit: `8473d3782143b24138d082f601d875ca38a1fd29`, on 2026-12-23. The ch
 | Golden vectors of the access interface, the logs and the export bundle | PASS: the generators reproduce the committed files |
 | Contract tests (Vitest) | 631 passed, 0 failed (14 files) |
 | Contract type check; `prettier`; published contracts against `main` (`pnpm contracts:check`) | PASS |
-| Clang 18 syntax pass with the conversion warnings, and `clang-tidy` 18, on the 30 source files the foundation adds or changes | PASS, no finding |
+| `clang-tidy` 18 on the one source file changed since `8473d37`. The Clang 18 syntax pass with the conversion warnings, and `clang-tidy` 18, on the 30 source files the foundation adds or changes: on `8473d3782143b24138d082f601d875ca38a1fd29` | PASS, no finding |
 | Native portability script; `clang-format` 18 | PASS |
 | Linux, x86-64, AddressSanitizer, ThreadSanitizer | NOT RUN locally. Hosted CI runs them on the pull request |
 
 **First hosted run**, [51268344344](https://github.com/officialjwise/AgentForge/actions/runs/51268344344), on `0105a30`: FAIL, 13 of 17 jobs passed. AddressSanitizer, ThreadSanitizer, both fuzz jobs and the contract job were among them. The GCC 13, Clang 18, eBPF compile and one lint job stopped at three findings that the compiler on the Mac does not report: two implicit conversions and a missing `[[nodiscard]]`. All three are fixed in `1ba0183`, and the Clang 18 pass above was added to the local checks.
+
+**Second hosted run**, [51275838683](https://github.com/officialjwise/AgentForge/actions/runs/51275838683), on `dcf7ddf`: FAIL, 16 of 17 jobs passed. Only the GCC 13 job stopped, in a compile-time test: GCC rejects a direct comparison of the addresses of one object under two names. The comparison now goes through references; no warning was switched off.
 
 Earlier, on `e46ab4e14bb6a4bb585e7596a10f5026ae474b38`, the same native and contract tests passed with the same counts.
 
