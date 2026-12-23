@@ -3,8 +3,10 @@
 #include "evidence_tool.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -21,6 +23,7 @@
 #include "agentforge/evidence/access/case_scope.hpp"
 #include "agentforge/evidence/canonical.hpp"
 #include "agentforge/evidence/encoding.hpp"
+#include "agentforge/evidence/ids.hpp"
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/evidence/keys.hpp"
 #include "agentforge/evidence/testing.hpp"
@@ -831,6 +834,85 @@ TEST_F(AccessCommandTest, ATimeLimitOutsideItsRangeIsRefusedAndNeverAdjusted) {
   const auto shortest = ask_within("1", listing());
   EXPECT_TRUE(shortest.status == ToolStatus::ok || shortest.status == ToolStatus::vault)
       << shortest.out << shortest.err;
+}
+
+/// The system's time and what a test adds to it, from another thread too.
+class ShiftedClock final : public evidence::Clock {
+ public:
+  [[nodiscard]] evidence::UtcTime now_utc() override {
+    return evidence::add_seconds(clock_.now_utc(), ahead_.load());
+  }
+  void put_ahead(std::int64_t seconds) { ahead_.store(seconds); }
+
+ private:
+  evidence::SystemClock clock_;
+  std::atomic<std::int64_t> ahead_{0};
+};
+
+// A call that is over its limit before its first byte. The call waits for the tenant's lock, and
+// while it waits its clock is put ahead: 21 seconds are over a limit of 20 and within one of 30.
+TEST_F(AccessCommandTest, ACallOverItsTimeLimitIsRefusedRecordedAndReleasesNothing) {
+  ASSERT_EQ(ask(registration()).status, ToolStatus::ok);
+  const auto files = make_posix_file_system(SyncMode::process_crash_only);
+  const auto ask_late = [&](const std::string& limit) {
+    ShiftedClock clock;
+    evidence::OpenSslRandomSource random;
+    evidence::UuidV7Generator ids(clock, random);
+    const Sources sources{.clock = &clock, .random = &random, .ids = &ids};
+    const auto question = listing();
+    auto held = files->lock(of_tenant("lock").string(), std::chrono::milliseconds(0), "a test");
+    EXPECT_TRUE(held);
+    std::thread releases([&] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1'500));  // It has the request by now.
+      clock.put_ahead(21);
+      held.value().reset();
+    });
+    const std::vector<std::string> arguments{
+        "access", "--keystore", scratch_.at("keys"), "--time-limit-seconds",
+        limit,    "--root",     scratch_.at("vault")};
+    const std::vector<std::string_view> given(arguments.begin(), arguments.end());
+    std::istringstream in(question);
+    std::ostringstream out;
+    std::ostringstream err;
+    Result result;
+    result.status = evidence_tool_main(given, in, out, err, sources);
+    result.out = out.str();
+    result.err = err.str();
+    releases.join();
+    return result;
+  };
+  const auto count = [this](std::string_view phase) {
+    const auto log = content(of_tenant("custody/segment-000001.jsonl"));
+    const auto wanted = R"("phase":")" + std::string(phase) + '"';
+    std::size_t found = 0;
+    for (auto at = log.find(wanted); at != std::string::npos; at = log.find(wanted, at + 1)) {
+      ++found;
+    }
+    return found;
+  };
+  const auto refusals = count("release_refused");
+  const auto releases = count("release_attempted");
+
+  const auto late = ask_late("20");
+
+  EXPECT_EQ(late.status, ToolStatus::vault) << late.out << late.err;
+  const auto document = late.document();
+  EXPECT_EQ(text(document, "status"), "refused");
+  EXPECT_EQ(text(document, "error.code"), "limit_exceeded");
+  EXPECT_TRUE(document.find("result")->is_null());
+  EXPECT_FALSE(document.find("custody_id")->is_null());
+  EXPECT_EQ(late.out.find("evd_"), std::string::npos);
+  EXPECT_EQ(count("release_refused"), refusals + 1);
+  EXPECT_EQ(count("release_attempted"), releases) << "no release was begun";
+  const auto log = content(of_tenant("custody/segment-000001.jsonl"));
+  EXPECT_NE(log.rfind(R"("outcome_code":"limit_exceeded")"), std::string::npos);
+  EXPECT_TRUE(files->lock(of_tenant("lock").string(), std::chrono::milliseconds(0), "a test"))
+      << "the lock is free";
+
+  // The same wait under a longer limit is served: the option is what decides.
+  const auto in_time = ask_late("30");
+  EXPECT_EQ(in_time.status, ToolStatus::ok) << in_time.out << in_time.err;
+  EXPECT_EQ(count("release_attempted"), releases + 1);
 }
 
 // The usual wait for a lock is five seconds. A call with a shorter limit must not wait that long.

@@ -87,6 +87,12 @@ std::string evidence_tool_usage() {
 
 ToolStatus evidence_tool_main(std::span<const std::string_view> given, std::istream& in,
                               std::ostream& out, std::ostream& err) {
+  SystemSources sources;
+  return evidence_tool_main(given, in, out, err, sources.get());
+}
+
+ToolStatus evidence_tool_main(std::span<const std::string_view> given, std::istream& in,
+                              std::ostream& out, std::ostream& err, const Sources& sources) {
   if (std::ranges::find(given, "--help") != given.end()) {
     out << evidence_tool_usage();
     return ToolStatus::ok;
@@ -113,12 +119,8 @@ ToolStatus evidence_tool_main(std::span<const std::string_view> given, std::istr
     err << "\nUsage: forge-evidence " << command.name << " --root DIR " << command.options << '\n';
     return status;
   }
-  SystemSources sources;
-  const auto result = command.run({.arguments = &arguments.value(),
-                                   .sources = sources.get(),
-                                   .in = &in,
-                                   .out = &out,
-                                   .err = &err});
+  const auto result = command.run(
+      {.arguments = &arguments.value(), .sources = sources, .in = &in, .out = &out, .err = &err});
   if (!result) {
     return complain(result.error());
   }

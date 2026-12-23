@@ -7,6 +7,8 @@
 #include <string>
 #include <string_view>
 
+#include "agentforge/forensics/ids.hpp"
+
 /// forge-evidence: the development vault's command line. Everything but main() is library code, so
 /// it runs in tests without a process.
 namespace agentforge::forensics {
@@ -32,6 +34,11 @@ enum class ToolStatus : std::uint8_t {
 /// `err`.
 [[nodiscard]] ToolStatus evidence_tool_main(std::span<const std::string_view> given,
                                             std::istream& in, std::ostream& out, std::ostream& err);
+/// The same with a given clock, random source and identifiers in place of the system's. A test
+/// uses it to let time pass inside one call.
+[[nodiscard]] ToolStatus evidence_tool_main(std::span<const std::string_view> given,
+                                            std::istream& in, std::ostream& out, std::ostream& err,
+                                            const Sources& sources);
 [[nodiscard]] std::string evidence_tool_usage();
 
 }  // namespace agentforge::forensics
