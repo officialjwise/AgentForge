@@ -4,26 +4,23 @@ import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import test from "node:test";
-import { audit } from "../../src/db/audit";
+import { append } from "../../src/db/audit";
 import { withTenantTransaction } from "../../src/db/transaction";
 import { external } from "../../src/common/ids";
 import { stream, subject } from "../../src/messaging/nats";
 import { consume } from "../../src/outbox/inbox";
 import { Relay } from "../../src/outbox/relay";
 import type { Published } from "../../src/outbox/writer";
-import { cfg, quiet, setup, worker, waitFor } from "./setup";
+import { cfg, fact, quiet, setup, worker, waitFor } from "./setup";
 import { delivered } from "./relay-process";
 
 test("crash after broker ack leaves a retryable row and one consumer effect", async (t) => {
   const f = await setup();
   t.after(f.close);
   const { relayDb, db } = f;
-  // Run only on the isolated fixture, with no competing relay or backlog.
-  const pending = await relayDb.query(
-    "SELECT 1 FROM control.outbox_events WHERE published_at IS NULL AND dead_lettered_at IS NULL LIMIT 1",
-  );
-  assert.equal(pending.rowCount, 0, "Drain the local fixture relay first");
+  // Run only on the isolated fixture, with no competing relay.
   const id = await f.create("ack-" + randomUUID());
+  await f.first([id]);
   const topic = subject(cfg.stage, external("tnt", id));
   const events = await relayDb.query<{ id: string }>(
     "SELECT event->>'event_id' id FROM control.outbox_events WHERE tenant_id=$1",
@@ -58,9 +55,9 @@ test("crash after broker ack leaves a retryable row and one consumer effect", as
   assert.ok(Number.isSafeInteger(before.seq) && before.seq > 0);
   assert.equal(after.seq, before.seq, "JetStream must suppress the republished ID");
   const deliver = (event: Published) =>
-    consume(db, cfg, quiet, "ack-recovery", id, topic, event, (tx) =>
-      audit(tx, id, "synthetic", event.correlation_id, "fixture.ack_recovery"),
-    );
+    consume(db, cfg, quiet, "ack-recovery", id, topic, event, async (tx) => {
+      await append(tx, id, fact("fixture.ack_recovery"));
+    });
   assert.equal(await deliver(before.json<Published>()), "processed");
   assert.equal(await deliver(after.json<Published>()), "duplicate");
   await withTenantTransaction(db, cfg, id, async (tx) => {

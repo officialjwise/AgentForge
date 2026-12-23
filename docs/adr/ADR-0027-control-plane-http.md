@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted (2026-12-22) within the documented Phase 3A scope. OD-03, the documentation origin, stays open. The event subject layout (decision 7) keeps its review point |
+| Status | Accepted (2026-12-22) within the documented Phase 3A scope. OD-03, the documentation origin, stays open. The event subject layout (decision 7) keeps its review point; Phase 3B measured it and proposes to keep the layout ([evidence](../evidence/phase-3b/README.md)) |
 | Approval basis | Daniel's written approval, 2026-12-22, given after his review of the isolated validation at `fffa330` and ahead of the update of pull request #18. The entry in [decisions.md](../planning/decisions.md) follows with the coordination records |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3A Claude Code sessions |

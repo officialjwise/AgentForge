@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["organization_id", "case_id", "handover_id", "recovery", "lead_id", "requested_by"],
+  "additionalProperties": false,
+  "properties": {
+    "organization_id": {
+      "type": "string",
+      "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "case_id": {
+      "type": "string",
+      "pattern": "^case_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "handover_id": {
+      "type": "string",
+      "pattern": "^hov_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "recovery": {
+      "type": "boolean"
+    },
+    "lead_id": {
+      "type": "string",
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "requested_by": {
+      "type": "string",
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    }
+  }
+}

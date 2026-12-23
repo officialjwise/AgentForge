@@ -1,8 +1,8 @@
-import { randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-const template = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
-writeFileSync(
-  new URL("../../.env", import.meta.url),
-  template.replace(/^(\w+)=\s*$/gm, (_, key) => key + "=" + randomBytes(32).toString("hex")),
-  { flag: "wx", mode: 0o600 },
+// Creates .env from the template, or adds what the template has gained since. `pnpm setup:dev` does
+// this and everything else a new machine needs.
+import { complete } from "../environment/local.mjs";
+const { created, missing } = complete();
+console.log(
+  created ? "Created .env" : missing.length ? "Added to .env:" : ".env is complete",
+  created ? "" : missing.join(" "),
 );

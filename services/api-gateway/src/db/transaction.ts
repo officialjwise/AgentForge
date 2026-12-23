@@ -13,7 +13,9 @@ export async function transaction<T>(db: Pool, fn: (tx: PoolClient) => Promise<T
   try {
     await tx.query("BEGIN");
     const result = await fn(tx);
-    await tx.query("COMMIT");
+    // After a statement that failed and was caught, COMMIT undoes everything and reports no error.
+    const { command } = await tx.query("COMMIT");
+    if (command === "ROLLBACK") throw Error("Nothing was committed");
     return result;
   } catch (e) {
     try {
@@ -26,16 +28,48 @@ export async function transaction<T>(db: Pool, fn: (tx: PoolClient) => Promise<T
     tx.release(broken);
   }
 }
-export async function withTenantTransaction<T>(
+// What a transaction may see. Row policies compare these with every row, so a query that forgets
+// a condition returns nothing instead of another tenant's data.
+export interface Visibility {
+  readonly tenant?: string;
+  readonly actor?: string;
+  // Issuer and subject, or a service client's name, while a caller is being identified.
+  readonly login?: string;
+  // Hex digest of a session cookie, a provider session or an invitation token.
+  readonly handle?: string;
+}
+const settings = {
+  tenant: "app.tenant_id",
+  actor: "app.actor_id",
+  login: "app.login",
+  handle: "app.handle",
+} as const;
+export async function see(tx: PoolClient, visibility: Visibility) {
+  const entries = Object.entries(visibility) as [keyof Visibility, string][];
+  await tx.query("SELECT set_config(k,v,true) FROM unnest($1::text[],$2::text[]) AS s(k,v)", [
+    entries.map(([k]) => settings[k]),
+    entries.map(([, v]) => v),
+  ]);
+}
+export type Retry = Pick<Config, "retries" | "retryBase">;
+export function withTenantTransaction<T>(
   db: Pool,
-  config: Config,
+  config: Retry,
   id: string,
   fn: (tx: PoolClient) => Promise<T>,
 ) {
+  return scoped(db, config, { tenant: id }, fn);
+}
+export async function scoped<T>(
+  db: Pool,
+  config: Retry,
+  visibility: Visibility,
+  fn: (tx: PoolClient) => Promise<T>,
+): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await transaction(db, async (tx) => {
-        await tx.query("SELECT set_config('app.tenant_id',$1,true)", [id]);
+        await see(tx, visibility);
         return fn(tx);
       });
     } catch (e) {

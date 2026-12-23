@@ -1,0 +1,304 @@
+// One organization with something behind every path parameter, so that a test can address every
+// operation. A new parameter without an entry here stops the tests that use it.
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import Ajv from "ajv/dist/2020";
+import formats from "ajv-formats";
+import type { Operation } from "../../src/api/operation";
+import type { Schema } from "../../src/api/schema";
+import { external, internal, uuid, type Prefix } from "../../src/common/ids";
+import { scoped } from "../../src/db/transaction";
+import { cfg, type Answer, type Asker, type Person, type Setup } from "./setup";
+import { source } from "./synthetic-evidence";
+export type World = Awaited<ReturnType<typeof world>>;
+// Every world was the personal workspace of its owner for a month, long ago.
+const began = "2020-01-01T00:00:00Z",
+  ended = "2020-02-01T00:00:00Z";
+interface State {
+  readonly status?: string;
+  // It was the workspace of somebody who has left since.
+  readonly gone?: boolean;
+}
+export async function world(f: Setup, { gone = false, ...state }: State = {}) {
+  const owner = await f.person("Ama Mensah"),
+    member = await f.person("Kofi Boateng"),
+    former = gone ? await f.person("Yaa Asante") : owner;
+  const place = await f.seeded(owner, state);
+  await f.join(place, member, "member");
+  await f.beyond(
+    `INSERT INTO control.personal_workspaces
+ (organization_id,tenant_id,owner_id,address_hash,provisioned_at,ended_at,ended_by)
+ VALUES ($1,$2,$3,$4,$5,$6,$3)`,
+    [place.uuid, place.tenant, former.id, randomBytes(32), began, ended],
+  );
+  const session = uuid(),
+    team = uuid(),
+    project = uuid(),
+    environment = uuid(),
+    invitation = uuid(),
+    service = uuid(),
+    inquiry = uuid(),
+    copy = uuid(),
+    verification = uuid(),
+    waiting = uuid(),
+    handover = uuid();
+  await scoped(f.db, cfg, { tenant: place.tenant, actor: owner.id }, async (tx) => {
+    const add = (table: string, row: Record<string, unknown>) => {
+      const all = { tenant_id: place.tenant, ...row };
+      return tx.query(
+        "INSERT INTO control." +
+          table +
+          " (" +
+          Object.keys(all).join() +
+          ") VALUES (" +
+          Object.keys(all).map((_, i) => "$" + (i + 1)) +
+          ")",
+        Object.values(all),
+      );
+    };
+    const organization_id = place.uuid;
+    await add("teams", { id: team, organization_id, name: "Platform " + team });
+    await add("team_members", { team_id: team, user_id: member.id, added_by: owner.id });
+    await add("projects", {
+      id: project,
+      organization_id,
+      slug: "p-" + project,
+      name: "Atlas " + project,
+      created_by: owner.id,
+    });
+    await add("role_grants", {
+      id: uuid(),
+      organization_id,
+      principal_id: member.id,
+      role: "project_viewer",
+      scope_type: "project",
+      scope_id: project,
+      granted_by: owner.id,
+    });
+    await add("project_environments", {
+      id: environment,
+      project_id: project,
+      name: "e-" + environment,
+      class: "development",
+    });
+    await add("invitations", {
+      id: invitation,
+      organization_id,
+      email: invitation + "@example.test",
+      role: "member",
+      token_hash: randomBytes(32),
+      expires_at: new Date(Date.now() + 86400000),
+      // Old enough to be sent again.
+      sent_at: new Date(Date.now() - 120000),
+      created_by: owner.id,
+    });
+    await add("service_identities", {
+      id: service,
+      organization_id,
+      name: "Builder " + service,
+      kind: "automation",
+      status: "active",
+      idp_client_id: "client-" + service,
+      registration: randomBytes(40),
+      secret_issued_at: new Date(),
+      allowed_actions: ["project.read"],
+      created_by: owner.id,
+    });
+    // A case that the owner leads. The other member works on it and wants a copy of the evidence.
+    const decided = { decision_id: external("pdc"), policy_version: "authz-fixture" };
+    await add("cases", { id: inquiry, organization_id, title: "Case", created_by: owner.id });
+    await add("case_scopes", {
+      case_id: inquiry,
+      revision: 1,
+      status: "open",
+      purpose: "exercise",
+      source_ids: [source],
+      ingested_from: ended,
+      changed_by: owner.id,
+      ...decided,
+    });
+    // A case from the personal time, which the member is to lead if somebody agrees.
+    await add("cases", { id: waiting, organization_id, title: "Old case", created_by: former.id });
+    await add("case_scopes", {
+      case_id: waiting,
+      revision: 1,
+      status: "open",
+      purpose: "exercise",
+      source_ids: [source],
+      ingested_from: began,
+      changed_by: former.id,
+      ...decided,
+    });
+    await add("case_handovers", {
+      id: handover,
+      case_id: waiting,
+      recovery: gone,
+      lead_id: member.id,
+      reason: "synthetic",
+      requested_by: owner.id,
+    });
+    for (const [who, role] of [
+      [owner, "case_lead"],
+      [member, "case_investigator"],
+    ] as const)
+      await add("role_grants", {
+        id: uuid(),
+        organization_id,
+        principal_id: who.id,
+        role,
+        scope_type: "case",
+        scope_id: inquiry,
+        granted_by: owner.id,
+      });
+    await add("evidence_export_requests", {
+      id: copy,
+      case_id: inquiry,
+      scope_revision: 1,
+      redaction_profile: "standard",
+      reason: "synthetic",
+      requested_by: member.id,
+      expires_at: new Date(Date.now() + 86400000),
+    });
+    const check = { access_id: verification, attempt: 1 };
+    await add("evidence_access_records", {
+      ...check,
+      case_id: inquiry,
+      scope_revision: 1,
+      operation: "evidence.verify",
+      query: { evidence_ids: null },
+      query_hash: randomBytes(32),
+      purpose: "exercise",
+      actor_type: "user",
+      actor_id: member.id,
+      client_id: "forge-web",
+      correlation_id: external("req"),
+      ...decided,
+    });
+    await add("evidence_access_outcomes", { ...check, outcome: "failed", code: "synthetic" });
+  });
+  await f.confirm(external("case", inquiry));
+  // The owner's browser, so that others can try to reach it.
+  await scoped(f.db, cfg, { actor: owner.id }, (tx) =>
+    tx.query(
+      `INSERT INTO control.auth_sessions (id,user_id,issuer,sid_hash,client_id)
+ VALUES ($1,$2,'https://issuer.test/realm',$3,'forge-web')`,
+      [session, owner.id, randomBytes(32)],
+    ),
+  );
+  const ids: Record<string, string> = {
+    session_id: external("ses", session),
+    tenant_id: place.tenant_id,
+    org_id: place.id,
+    user_id: member.wire,
+    team_id: external("team", team),
+    project_id: external("prj", project),
+    environment_id: external("env", environment),
+    invitation_id: external("inv", invitation),
+    service_identity_id: external("svc", service),
+    case_id: external("case", inquiry),
+    waiting_case_id: external("case", waiting),
+    handover_id: external("hov", handover),
+    export_id: external("exp", copy),
+    verification_id: external("vrf", verification),
+    ...(f.store ? { evidence_id: f.store.add(place.tenant_id).evidence_id } : {}),
+    setting_key: "auth.mfa.requirement",
+  };
+  // The IDs for the path of an operation. Two kinds of cases are addressed by the same name.
+  const at = (op: Operation) => (op.historical ? { ...ids, case_id: ids.waiting_case_id! } : ids);
+  return { ...place, owner, member, former, ids, at };
+}
+// Gives somebody a role in the case or the project of a world. Other tests cover the real way in.
+export const assigned = (f: Setup, w: World, who: Person, role: string) => {
+  const place = role.startsWith("project_")
+    ? ["project", internal("prj", w.ids.project_id!)]
+    : ["case", internal("case", w.ids.case_id!)];
+  return scoped(f.db, cfg, { tenant: w.tenant }, (tx) =>
+    tx.query(
+      `INSERT INTO control.role_grants
+ (id,tenant_id,organization_id,principal_id,role,scope_type,scope_id,granted_by)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [uuid(), w.tenant, w.uuid, who.id, role, ...place, w.owner.id],
+    ),
+  );
+};
+// Somebody's own request for a copy of the evidence.
+export async function wanted(f: Setup, w: World, who: Person) {
+  const id = uuid();
+  await scoped(f.db, cfg, { tenant: w.tenant }, (tx) =>
+    tx.query(
+      `INSERT INTO control.evidence_export_requests
+ (id,tenant_id,case_id,scope_revision,redaction_profile,reason,requested_by,expires_at)
+ VALUES ($1,$2,$3,1,'standard','synthetic',$4,now()+interval '1 day')`,
+      [id, w.tenant, internal("case", w.ids.case_id!), who.id],
+    ),
+  );
+  return external("exp", id);
+}
+const ajv = formats(new Ajv({ strictTypes: false }));
+const prefixOf = (pattern: unknown) => /^\^([a-z]+)_\[0-7\]/.exec(String(pattern))?.[1] as Prefix;
+// A parameter that names a thing by its ID, unlike the key of a setting, which every organization has.
+export const isId = (schema: Schema) => prefixOf(schema.pattern) !== undefined;
+export const unknownId = (schema: Schema) =>
+  isId(schema) ? external(prefixOf(schema.pattern)) : "synthetic.unknown";
+const point = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({
+  format: "jwk",
+});
+// A value that satisfies a schema. Only the shapes this API uses are covered; anything else fails.
+export function sample(schema: Schema, name = ""): unknown {
+  const s = schema as {
+    type?: string;
+    enum?: unknown[];
+    anyOf?: Schema[];
+    properties?: Record<string, Schema>;
+    items?: Schema;
+    minItems?: number;
+    minimum?: number;
+    format?: string;
+    pattern?: string;
+  };
+  if (s.enum) return s.enum.at(-1);
+  if (name === "public_key") return { ...point };
+  if (name === "value") return "everyone";
+  // Everything in the scope of the case. Single records would have to exist.
+  if (name === "evidence_ids") return null;
+  if (name === "evidence_ranges") {
+    const id = external("evd");
+    return [{ first_evidence_id: id, last_evidence_id: id }];
+  }
+  if (name === "ingested_until") return new Date(Date.now() + 3600000).toISOString();
+  if (s.anyOf) return sample(s.anyOf[0]!, name);
+  if (s.properties)
+    return Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, sample(v, k)]));
+  if (s.type === "array") return s.items && s.minItems !== 0 ? [sample(s.items, name)] : [];
+  if (s.type === "integer") return s.minimum ?? 1;
+  if (s.type === "boolean") return true;
+  if (s.format === "date-time") return new Date().toISOString();
+  if (prefixOf(s.pattern)) return unknownId(schema);
+  if (name === "token") return randomBytes(32).toString("base64url");
+  if (name === "email") return randomUUID() + "@example.test";
+  return "synthetic-" + randomUUID().slice(0, 8);
+}
+export function bodyOf(op: Operation) {
+  if (!op.body) return;
+  const value = sample(op.body);
+  if (!ajv.validate(op.body, value))
+    throw Error("No valid sample for " + op.id + ": " + ajv.errorsText());
+  return value;
+}
+// Sends one valid request for an operation. Everything but the caller and the IDs is in order.
+export function send(
+  op: Operation,
+  as: Asker,
+  ids: Readonly<Record<string, string>>,
+  body: unknown = bodyOf(op),
+  revision = 1,
+): Promise<Answer> {
+  const url = op.path.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = ids[name];
+    if (!value) throw Error("world.ts has nothing for the parameter " + name);
+    return value;
+  });
+  return as(op.method, url, {
+    ...(body === undefined ? {} : { body }),
+    ...(op.revision ? { revision } : {}),
+  });
+}

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { pool, transaction } from "./transaction";
-import { configuration } from "../config/config";
+import { configuration, reason, verify } from "../config/config";
 const files = readdirSync("migrations")
   .filter((f) => f.endsWith(".sql"))
   .sort()
@@ -26,13 +26,14 @@ async function history(db: Pool | PoolClient) {
 export async function current(db: Pool) {
   return files.length > 0 && (await history(db)) === files.length;
 }
-export async function migrate(db: Pool) {
+// All files, or the first so many of them, as an older release had them.
+export async function migrate(db: Pool, count = files.length) {
   await transaction(db, async (tx) => {
     await tx.query("SELECT pg_advisory_xact_lock(hashtext('agentforge.control.migrate'))");
     await tx.query(
       "CREATE SCHEMA IF NOT EXISTS control; CREATE TABLE IF NOT EXISTS control.migrations(name text PRIMARY KEY,digest text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())",
     );
-    for (const f of files.slice(await history(tx))) {
+    for (const f of files.slice(await history(tx), count)) {
       await tx.query(f.sql);
       await tx.query("INSERT INTO control.migrations(name,digest) VALUES($1,$2)", [
         f.name,
@@ -42,6 +43,7 @@ export async function migrate(db: Pool) {
   });
 }
 async function run() {
+  verify(process.env, "migrate");
   const config = configuration(process.env, "owner");
   const db = pool(config);
   try {
@@ -63,7 +65,12 @@ async function run() {
   }
 }
 if (require.main === module)
-  void run().catch(() => {
-    console.error("Migration failed or pending. Check local roles, reset guard and history.");
+  void run().catch((e) => {
+    const refused = (e as { code?: string }).code === "28P01";
+    console.error(
+      refused
+        ? "PostgreSQL refuses PG_OWNER_PASSWORD. Its volume was created with other passwords: use that checkout's .env, or give this one its own COMPOSE_PROJECT_NAME and ports."
+        : reason(e, "Migration failed or pending. Check local roles, reset guard and history."),
+    );
     process.exitCode = 1;
   });

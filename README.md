@@ -5,7 +5,7 @@
 AgentForge is a product of **J-Wise Tech Solutions**. It is private, proprietary software. All rights reserved (see [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md)).
 
 > [!IMPORTANT]
-> **Status at time of writing (2026-12-07):** Phase 0A (public website) is **Implemented** (merged on `main`). Phase 0B (engineering foundation) and Phase 1A (ForgeSensor portable core) are **Implemented** (merged on `main` after hosted CI passed): the native build system, the portable ForgeSensor core with its mock source library, wire parser, pipeline and health reporting, the sensor process event and health contracts, the Linux environment check script and CI jobs. No BPF program exists yet. Every other module, service and product surface described in this README is **Planned**. No backend, agent runtime, live sensor, forensic engine, IDE, CLI, billing system or cloud deployment exists in this repository yet. This README describes the approved target product so that every contributor works toward the same design. The authoritative engineering contract is [CLAUDE.md](CLAUDE.md).
+> **Status, 2026-12-22.** On `main` are the public website (Phase 0A), the engineering foundation (0B), ForgeSensor with process, file and network events, encrypted transport and spool (1A to 1D; live tests on one ARM64 lab kernel only), the evidence envelope and integrity engine (2A), the customer API with its database and event delivery (3A), sign-in, organizations, permissions and cases on top of it (3B), and previews of the customer web application and the staff console on example data (3D, 3E). Merged is not accepted: the owner accepts each phase. Only the public website is deployed. There is no evidence vault, agent runtime, IDE, CLI, billing system or cloud environment yet, and everything else in this README is **Planned**.
 
 ---
 
@@ -165,11 +165,12 @@ Lifecycle artifacts are versioned project records with IDs, revisions, status (`
 
 | Surface | Purpose | Planned location | Delivered in | Status |
 |---|---|---|---|---|
-| Public website | Commercial product site, customer journey, honest availability labels, concept previews | `apps/website` | 0A, integrated and refreshed in 14A | **In progress** |
+| Public website | Commercial product site, customer journey, honest availability labels, concept previews | `apps/website` | 0A, integrated and refreshed in 14A | **Implemented** |
 | Forge CLI | Interactive and noninteractive tasks, planning, review, approved tool actions, deployments, automation and evidence verification, with machine-readable output and proper exit codes | `apps/cli` | 6F (alpha) | Planned |
 | Forge Extension | VS Code extension: chat, task plans, diff review, diagnostics, tests, approvals, security findings, deployment and evidence | `apps/vscode-extension` | 11B | Planned |
-| Forge Web | Organization and engineering workspace: task review, repositories, design artifacts, agent runs, backend switching, deployments, observability, automation, investigations, RBAC, approvals, budgets and audit | `apps/web` | 11A | Planned |
+| Forge Web | Organization and engineering workspace: task review, repositories, design artifacts, agent runs, backend switching, deployments, observability, automation, investigations, RBAC, approvals, budgets and audit | `apps/web` | 11A; first screens in 3D | Preview on example data (3D). Not connected to the API yet |
 | Forge IDE | Independently branded desktop editor based on Code - OSS with familiar editor affordances and integrated AgentForge surfaces | `apps/desktop-ide` | 12 | Planned |
+| Platform Administration Console | Staff-only administration of the platform, separate from every customer application | `apps/admin` | 11C; first screens in 3E | Preview on example data (3E) |
 | Customer portal | Account, organization, seats, subscription, invoices, usage and limits, connected environments, support | `apps/customer-portal` | 14C | Planned |
 | Documentation site | Approved public projection of `docs/public` | `apps/docs-site` | 14B | Planned |
 
@@ -181,9 +182,9 @@ The Forge IDE and extension will open with a welcome experience of actionable ca
 
 | Module | Responsibility | Default implementation | First delivered in | Status |
 |---|---|---|---|---|
-| ForgeSensor | Native runtime acquisition, workload identity, bounded event buffering, loss and health reporting | C++20/23 userspace, C eBPF, libbpf | 0B (portable core), 1 | Portable core **Implemented** (0B, 1A); the rest Planned |
-| ForgeForensics | Evidence normalization, hashing and signatures, preservation, correlation, timeline, case, custody and verification | C++ native core, TypeScript API, Python investigation assistance | 2 | Planned |
-| ForgeIdentity | Users, tenants, organizations, membership, service identities, MFA, SSO, scoped authorization | Keycloak or an approved OIDC provider, TypeScript authorization | 3 | Planned |
+| ForgeSensor | Native runtime acquisition, workload identity, bounded event buffering, loss and health reporting | C++20/23 userspace, C eBPF, libbpf | 0B (portable core), 1 | **Implemented** (1A to 1D), live on one ARM64 lab kernel. 1E Planned |
+| ForgeForensics | Evidence normalization, hashing and signatures, preservation, correlation, timeline, case, custody and verification | C++ native core, TypeScript API, Python investigation assistance | 2 | Envelope, hashing, signing and verification **Implemented** (2A). The rest Planned |
+| ForgeIdentity | Users, tenants, organizations, membership, service identities, MFA, SSO, scoped authorization | Keycloak or an approved OIDC provider, TypeScript authorization | 3 | **Implemented** for customers (3A, 3B). Platform administration (3C) Planned |
 | ForgeCore | Own agent runtime, workflow state, context and plans, specialized agents, model adapters | Python, official provider SDKs, Temporal for durable workflows when needed | 6 | Planned |
 | ForgeMCP | MCP client and server registry, permissions, tool discovery, schema validation, approvals, connector lifecycle | TypeScript official MCP SDK, selected Go services | 5 | Planned |
 | ForgeRuntime | Workspace provisioning, quotas, backend registration and switching, lifecycle, execution isolation | Go, Docker, Linux VMs, Kubernetes/gVisor after testing | 4 | Planned |
@@ -359,7 +360,7 @@ Phase 0A uses only the web subset: pnpm workspaces, Node.js 22 LTS, Next.js 16 A
 
 ## 📁 Repository layout
 
-**Present in the repository at time of writing (Phase 0A):**
+**In the repository on 2026-12-22:**
 
 ```text
 AgentForge/
@@ -367,15 +368,30 @@ AgentForge/
   README.md  ARCHITECTURE.md  ROADMAP.md  DEVELOPMENT.md  CHANGELOG.md
   SECURITY.md  CONTRIBUTING.md  CODE_OF_CONDUCT.md
   LICENSE  LICENSING.md  THIRD_PARTY_NOTICES.md
-  package.json  pnpm-workspace.yaml  pnpm-lock.yaml  .nvmrc  .npmrc
-  .editorconfig  .gitignore  .prettierrc.json  .prettierignore
+  package.json  pnpm-workspace.yaml  CMakeLists.txt  CMakePresets.json  vcpkg.json
   .github/                  CI workflow, PR template, CODEOWNERS
-  .vscode/                  workspace recommendations and settings
+  .vscode/                  workspace recommendations, settings and tasks
   apps/
-    website/                public commercial website (Phase 0A, In progress)
+    website/                public website (0A)
+    explainer/              source of the product film
+    web/                    customer web application, preview on example data (3D)
+    admin/                  staff console, preview on example data (3E)
+  services/
+    api-gateway/            customer API and event relay (3A, 3B)
   packages/
-    ui/                     shared design tokens (Phase 0A, In progress)
-  docs/                     SRS, architecture, ADRs, security, operations, planning, commerce, design, evidence
+    contracts/              API description, events, permissions, evidence and sensor schemas
+    sdk-typescript/         generated client of the customer API
+    email/                  messages, design and delivery of transactional email (3B)
+    ui/                     shared design tokens and components
+  native/
+    forge-sensor/           sensor core, Linux eBPF adapter, transport and spool (1A to 1D)
+    evidence-integrity/     evidence envelope, hashing, signing and verification (2A)
+  infrastructure/
+    docker/                 database, event stream and identity provider for development
+    environment/            setup, checks, tests and example data
+    identity/               realms, sign-in pages and provisioning of Keycloak (3B)
+  scripts/                  checks of licenses, native code and the Linux environment, lab tools
+  docs/                     SRS, architecture, ADRs, API, security, setup, operations, planning, evidence
   prompts/                  phase and subphase implementation prompts
 ```
 
@@ -383,12 +399,8 @@ AgentForge/
 
 | Planned path | Contents | Phase |
 |---|---|---|
-| `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json` | Native build root, presets, dependency manifest | 0B |
-| `scripts/verify-ebpf-env.sh` | Read-only Linux and eBPF environment inventory, lab-only `--generate-vmlinux` | 0B |
-| `native/forge-sensor/` (`ebpf/`, `include/`, `src/`, `tests/`) | ForgeSensor portable core and Linux adapter | 0B, 1 |
-| `native/forge-forensics/`, `native/evidence-integrity/`, `native/event-processing/`, `native/provenance-engine/` | Forensic native core | 2 |
-| `packages/contracts/`, `packages/protobuf/`, `packages/sdk-typescript/`, `packages/sdk-python/` | Shared contracts and SDKs | 0B onward |
-| `services/api-gateway/`, `services/identity/`, `services/evidence-api/` | Control plane and evidence API | 3 |
+| `native/forge-forensics/`, `native/event-processing/`, `native/provenance-engine/` | Ingestion, vault, provenance and timeline | 2B, 2C |
+| `packages/protobuf/`, `packages/sdk-python/` | Further contracts and SDKs | When a phase needs them |
 | `services/sandbox-manager/` | ForgeRuntime and ForgeTerminal workers | 4 |
 | `services/mcp-gateway/`, `mcp-servers/*` | ForgeMCP gateway and first-party servers | 5 |
 | `services/model-gateway/`, `services/agent-orchestrator/`, `agents/*` | ForgeCore, ForgeHarness and agents | 6, 7 |
@@ -396,7 +408,7 @@ AgentForge/
 | `services/deployment/`, `infrastructure/*` | ForgeDeploy, Terraform, Docker, Kubernetes, Helm, monitoring | 9 |
 | `services/automation/` | Scheduler and event-triggered workflows | 10 |
 | `apps/cli/` | Forge CLI | 6F |
-| `apps/web/`, `apps/vscode-extension/` | Forge Web and VS Code extension | 11 |
+| `apps/vscode-extension/` | VS Code extension | 11 |
 | `apps/desktop-ide/` | Forge IDE (pinned Code - OSS, patch queue) | 12 |
 | `apps/customer-portal/`, `apps/docs-site/` | Account portal and public docs | 14 |
 | `tests/` | Cross-component acceptance fixtures and end-to-end tests | As needed |
@@ -407,7 +419,7 @@ There is no `research/` directory. Product engineering only.
 
 The authoritative working copy is Daniel's Mac (Apple M2, macOS) in VS Code with a local Claude Code session. Full instructions: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-**Prerequisites:** Git, Node.js 22 LTS (or a newer LTS line), and pnpm 10.28.0 through Corepack.
+**Prerequisites:** Git, Node.js 22 LTS (or a newer LTS line), and pnpm 10.28.0 through Corepack. The backend also needs Docker.
 
 ```bash
 git clone https://github.com/officialjwise/AgentForge.git
@@ -434,6 +446,15 @@ Before the first end-to-end run on macOS, install the Playwright browser:
 pnpm --filter @agentforge/website exec playwright install chromium
 pnpm test:e2e
 ```
+
+To run the customer API with its database, sign-in pages and a local inbox:
+
+```bash
+pnpm setup:dev       # once
+pnpm backend:dev     # http://localhost:3001
+```
+
+The [local development guide](docs/setup/local-development.md) goes on from there: example accounts, tests, and what to do when something fails.
 
 Keep builds lightweight: the development Mac has 8 GiB of RAM.
 
@@ -486,9 +507,9 @@ Every phase delivers a working vertical slice with reproducible evidence, update
 |---|---|---|
 | 0A | Public website first (original site, concept demos, navigation, design tokens) | **Implemented** |
 | 0B | Engineering foundation (SRS, ADRs, threat model, CMake, vcpkg, CI, event schema, mock fixture, Linux preflight script) | **Implemented** |
-| 1 | ForgeSensor (portable core, Linux eBPF exec/exit, file and network metadata, transport, spool, health, extended file and network telemetry) | 1A, 1B and 1C **Implemented**; 1C **Verified** within the lab scope (DEC-1C-30); 1D in progress at its boundary (PR #17, not merged); 1D-P, performance engineering and capacity optimization, approved and planned (DEC-1D-27); 1E Planned |
-| 2 | ForgeForensics foundation (envelope, integrity, ingestion, vault, custody, provenance, timeline, offline verifier) | Planned |
-| 3 | Identity and control plane (TypeScript API, PostgreSQL, OIDC, tenancy, authorization, evidence API) | Planned |
+| 1 | ForgeSensor (portable core, Linux eBPF exec/exit, file and network metadata, transport, spool, health, extended file and network telemetry) | 1A to 1D **Implemented**, 1A to 1C accepted by the owner; 1D-P (performance) and 1E Planned |
+| 2 | ForgeForensics foundation (envelope, integrity, ingestion, vault, custody, provenance, timeline, offline verifier) | 2A **Implemented**; 2B and 2C not merged |
+| 3 | Identity and control plane (TypeScript API, PostgreSQL, OIDC, tenancy, authorization, evidence API) | 3A and 3B **Implemented**; previews of 3D and 3E merged; 3C Planned |
 | 4 | ForgeRuntime (BackendAdapter, workspaces, ForgeTerminal, isolation, egress, backend switching) | Planned |
 | 5 | ForgeMCP and Git (policy and approval, MCP gateway, GitHub App, build, DB and evidence connectors) | Planned |
 | 6 | ForgeCore and initial AI coding agent (model gateway, ForgeHarness, ForgeMemory, ForgeIndex, ForgeTest, ForgeBrowser, CLI alpha) | Planned |
@@ -501,7 +522,7 @@ Every phase delivers a working vertical slice with reproducible evidence, update
 | 13 | Enterprise hardening and private release | Planned |
 | 14 | Commercial SaaS and launch readiness (website integration, docs, trust, commerce, distribution, launch) | Planned |
 
-**Daniel authorized Phase 0B on 2026-12-07, approved the Phase 1 plan the same day and authorized Phase 1A, which starts in its own session (DEC-0B-15).**
+Which phase is authorized, and what waits for a decision, is kept in [docs/planning/current.md](docs/planning/current.md).
 
 ## 📊 Current status
 
@@ -514,9 +535,12 @@ Status labels: **Planned** (approved, not started), **In progress** (work under 
 | Public website (`apps/website`) | Implemented | Phase 0A, merged on `main`; the owner reports it is deployed on Vercel from a separate repository |
 | Design tokens (`packages/ui`) | Implemented | Framework-neutral CSS custom properties and typed export |
 | Local Linux lab (`agentforge-lab`) | Operational (environment only) | Validated per owner-provided transcripts, 2026-12-06. Not product evidence |
-| Native foundation, CMake, `scripts/verify-ebpf-env.sh`, sensor contracts, ForgeSensor portable core | Implemented | Phase 0B ([PR #3](https://github.com/officialjwise/AgentForge/pull/3), `7afebdb`) and Phase 1A ([PR #5](https://github.com/officialjwise/AgentForge/pull/5), `844ccf4`): built and tested on the Mac, in the lab and on hosted CI. No BPF program exists |
-| ForgeSensor (beyond the portable core), ForgeForensics, ForgeIdentity, ForgeRuntime, ForgeMCP, ForgeCore, ForgeShield, ForgeDeploy, ForgeObserve | Planned | Phases 1 to 10 |
-| CLI, Forge Web, VS Code extension, Forge IDE | Planned | Phases 6F, 11, 12 |
+| Native foundation, CMake, `scripts/verify-ebpf-env.sh` and ForgeSensor | Implemented | Phases 0B and 1A to 1D ([PR #3](https://github.com/officialjwise/AgentForge/pull/3), [PR #5](https://github.com/officialjwise/AgentForge/pull/5), [PR #9](https://github.com/officialjwise/AgentForge/pull/9), [PR #11](https://github.com/officialjwise/AgentForge/pull/11), [PR #17](https://github.com/officialjwise/AgentForge/pull/17)). Live collection is tested on one ARM64 lab kernel. 1D is not formally accepted |
+| Evidence envelope and integrity engine (`native/evidence-integrity`) | Implemented | Phase 2A ([PR #21](https://github.com/officialjwise/AgentForge/pull/21)). Not formally accepted. No vault and no ingestion yet |
+| Customer API (`services/api-gateway`) | Implemented | Phase 3A ([PR #18](https://github.com/officialjwise/AgentForge/pull/18), [PR #19](https://github.com/officialjwise/AgentForge/pull/19)) and Phase 3B. Not formally accepted. Signing in works against a local Keycloak. Google and GitHub are tested with simulated providers only. Reading evidence waits for the vault |
+| Customer web application and staff console (`apps/web`, `apps/admin`) | In progress | Previews on example data ([PR #25](https://github.com/officialjwise/AgentForge/pull/25), [PR #26](https://github.com/officialjwise/AgentForge/pull/26)). Neither is connected to the API |
+| Evidence vault, platform administration, ForgeRuntime, ForgeMCP, ForgeCore, ForgeShield, ForgeDeploy, ForgeObserve | Planned | Phases 2 to 10 |
+| CLI, VS Code extension, Forge IDE | Planned | Phases 6F, 11, 12 |
 | Commerce, customer portal, public docs, signed downloads | Planned | Phase 14. No live billing or public release without owner approval |
 | x86-64 live eBPF, CO-RE relocation, BPF LSM enforcement, nested virtualization | Not verified | Must not be claimed until tested in an approved environment |
 
@@ -555,7 +579,7 @@ The full annotated index is [docs/README.md](docs/README.md).
 | [docs/architecture/overview.md](docs/architecture/overview.md) | C4-style context and container views, planes, lifecycle and evidence flows |
 | [docs/architecture/trust-domains.md](docs/architecture/trust-domains.md) | Trust domains, boundaries, identities and residual risks |
 | [docs/architecture/module-map.md](docs/architecture/module-map.md) | Every module and sub-module with language, path, phase and owning prompt |
-| [docs/adr/README.md](docs/adr/README.md) | Architecture decision record index |
+| [docs/adr/README.md](docs/adr/README.md) | Index of all architecture decision records. The first twelve are listed here |
 | [ADR-0001](docs/adr/ADR-0001-record-architecture-decisions.md) | Record architecture decisions (Accepted) |
 | [ADR-0002](docs/adr/ADR-0002-website-first-sequencing.md) | Website-first sequencing (Accepted, owner-approved) |
 | [ADR-0003](docs/adr/ADR-0003-monorepo-and-package-management.md) | Monorepo and package management (Accepted) |
@@ -569,12 +593,17 @@ The full annotated index is [docs/README.md](docs/README.md).
 | [ADR-0011](docs/adr/ADR-0011-release-distribution-and-signing.md) | Release distribution and signing (Proposed) |
 | [ADR-0012](docs/adr/ADR-0012-public-documentation-boundary.md) | Public documentation boundary (Proposed) |
 | [docs/api/conventions.md](docs/api/conventions.md) | REST, error, event schema and versioning conventions |
+| [docs/api/customer-api.md](docs/api/customer-api.md) | Guide to the customer API for whoever builds a client |
+| [docs/architecture/identity-federation.md](docs/architecture/identity-federation.md) | Signing in through Google, GitHub and, later, a company's own provider |
 | [docs/security/threat-model.md](docs/security/threat-model.md) | Threat model |
 
 **Operations, planning, commerce, design and evidence**
 
 | Document | Purpose |
 |---|---|
+| [docs/setup/local-development.md](docs/setup/local-development.md) | Run and test the backend on your own machine |
+| [docs/setup/owner-credentials-checklist.md](docs/setup/owner-credentials-checklist.md) | Credentials and accounts that only the owner can create |
+| [docs/operations/control-plane-restore.md](docs/operations/control-plane-restore.md) | Saving and restoring the database of the customer API |
 | [docs/operations/linux-validation.md](docs/operations/linux-validation.md) | Linux lab, SSH workflow, eBPF validation rules and evidence reporting |
 | [docs/operations/environment-matrix.md](docs/operations/environment-matrix.md) | Environments versus allowed capabilities |
 | [docs/planning/current.md](docs/planning/current.md) | Current phase, session state and blockers |

@@ -1,0 +1,303 @@
+{
+  "schema_version": "1.0",
+  "policy_version": "authz-2026.2",
+  "roles": {
+    "organization": [
+      "org_owner",
+      "org_admin",
+      "security_admin",
+      "billing_admin",
+      "auditor",
+      "member"
+    ],
+    "project": ["project_admin", "project_maintainer", "project_developer", "project_viewer"],
+    "case": ["case_lead", "case_investigator", "case_viewer", "case_personal"]
+  },
+  "privileged_roles": [
+    "org_owner",
+    "org_admin",
+    "security_admin",
+    "billing_admin",
+    "case_personal"
+  ],
+  "grantable": {
+    "org_owner": [
+      "org_owner",
+      "org_admin",
+      "security_admin",
+      "billing_admin",
+      "auditor",
+      "member",
+      "project_admin",
+      "project_maintainer",
+      "project_developer",
+      "project_viewer"
+    ],
+    "org_admin": [
+      "org_admin",
+      "auditor",
+      "member",
+      "project_admin",
+      "project_maintainer",
+      "project_developer",
+      "project_viewer"
+    ],
+    "project_admin": ["project_admin", "project_maintainer", "project_developer", "project_viewer"],
+    "security_admin": ["case_lead", "case_investigator", "case_viewer"],
+    "case_lead": ["case_lead", "case_investigator", "case_viewer"]
+  },
+  "service_actions": [
+    "audit.read",
+    "entitlement.read",
+    "environment.read",
+    "organization.read",
+    "project.create",
+    "project.read",
+    "project.update",
+    "team.read"
+  ],
+  "actions": {
+    "audit.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "auditor"],
+      "conditions": [],
+      "record": "always"
+    },
+    "case.create": {
+      "allow": ["org_owner", "security_admin"],
+      "conditions": [],
+      "record": "always"
+    },
+    "case.handover.decide": {
+      "allow": ["security_admin"],
+      "conditions": ["approver_not_requester", "no_self_elevation", "mfa_fresh_15m"],
+      "record": "always"
+    },
+    "case.handover.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": ["handover_party"],
+      "record": "always"
+    },
+    "case.handover.recover": {
+      "allow": ["org_owner"],
+      "conditions": ["personal_owner_gone", "mfa_fresh_15m"],
+      "record": "always"
+    },
+    "case.handover.request": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": ["personal_owner", "mfa_fresh_15m"],
+      "record": "always"
+    },
+    "case.member.manage": {
+      "allow": ["security_admin", "case_lead"],
+      "conditions": ["managed_organization", "mfa_fresh_15m", "no_self_elevation"],
+      "record": "always"
+    },
+    "case.member.read": {
+      "allow": ["security_admin", "case_lead", "case_investigator", "case_viewer", "case_personal"],
+      "conditions": [],
+      "record": "always"
+    },
+    "case.read": {
+      "allow": ["security_admin", "case_lead", "case_investigator", "case_viewer", "case_personal"],
+      "conditions": [],
+      "record": "always"
+    },
+    "case.scope.update": {
+      "allow": ["security_admin", "case_lead"],
+      "conditions": ["mfa_fresh_15m"],
+      "record": "always"
+    },
+    "case.update": {
+      "allow": ["security_admin", "case_lead"],
+      "conditions": [],
+      "record": "always"
+    },
+    "entitlement.read": {
+      "allow": ["org_owner", "org_admin", "billing_admin"],
+      "conditions": [],
+      "record": "denied"
+    },
+    "environment.manage": {
+      "allow": ["org_owner", "org_admin", "project_admin", "project_maintainer"],
+      "conditions": ["project_visible", "production_change"],
+      "record": "always"
+    },
+    "environment.read": {
+      "allow": [
+        "org_owner",
+        "org_admin",
+        "security_admin",
+        "billing_admin",
+        "auditor",
+        "member",
+        "project_admin",
+        "project_maintainer",
+        "project_developer",
+        "project_viewer"
+      ],
+      "conditions": ["project_visible"],
+      "record": "denied"
+    },
+    "evidence.export.approve": {
+      "allow": ["security_admin", "case_lead"],
+      "conditions": ["mfa_fresh_15m", "approver_not_requester"],
+      "record": "always"
+    },
+    "evidence.export.read": {
+      "allow": ["security_admin", "case_lead", "case_investigator", "case_viewer", "case_personal"],
+      "conditions": [],
+      "record": "always"
+    },
+    "evidence.export.request": {
+      "allow": ["case_lead", "case_investigator", "case_personal"],
+      "conditions": ["case_member"],
+      "record": "always"
+    },
+    "evidence.read_metadata": {
+      "allow": ["case_lead", "case_investigator", "case_viewer", "case_personal"],
+      "conditions": ["case_member"],
+      "record": "always"
+    },
+    "evidence.read_raw": {
+      "allow": ["case_lead", "case_investigator"],
+      "conditions": ["case_member", "mfa_fresh_15m"],
+      "record": "always"
+    },
+    "evidence.verification.request": {
+      "allow": ["case_lead", "case_investigator", "case_personal"],
+      "conditions": ["case_member"],
+      "record": "always"
+    },
+    "invitation.manage": {
+      "allow": ["org_owner", "org_admin"],
+      "conditions": ["managed_organization", "no_self_elevation", "mfa_for_privileged_role"],
+      "record": "always"
+    },
+    "invitation.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "auditor"],
+      "conditions": [],
+      "record": "denied"
+    },
+    "member.leave": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": [],
+      "record": "always"
+    },
+    "member.manage": {
+      "allow": ["org_owner", "org_admin"],
+      "conditions": ["managed_organization", "no_self_elevation", "mfa_for_privileged_role"],
+      "record": "always"
+    },
+    "member.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": [],
+      "record": "denied"
+    },
+    "organization.convert": {
+      "allow": ["org_owner"],
+      "conditions": ["mfa_fresh_15m"],
+      "record": "always"
+    },
+    "organization.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": [],
+      "record": "denied"
+    },
+    "organization.update": {
+      "allow": ["org_owner", "org_admin"],
+      "conditions": [],
+      "record": "always"
+    },
+    "project.archive": {
+      "allow": ["org_owner", "org_admin", "project_admin"],
+      "conditions": ["project_visible"],
+      "record": "always"
+    },
+    "project.create": {
+      "allow": ["org_owner", "org_admin", "member"],
+      "conditions": [],
+      "record": "always"
+    },
+    "project.member.manage": {
+      "allow": ["org_owner", "org_admin", "project_admin"],
+      "conditions": ["managed_organization", "project_visible", "no_self_elevation"],
+      "record": "always"
+    },
+    "project.member.read": {
+      "allow": [
+        "org_owner",
+        "org_admin",
+        "security_admin",
+        "auditor",
+        "member",
+        "project_admin",
+        "project_maintainer",
+        "project_developer",
+        "project_viewer"
+      ],
+      "conditions": ["project_visible"],
+      "record": "denied"
+    },
+    "project.read": {
+      "allow": [
+        "org_owner",
+        "org_admin",
+        "security_admin",
+        "billing_admin",
+        "auditor",
+        "member",
+        "project_admin",
+        "project_maintainer",
+        "project_developer",
+        "project_viewer"
+      ],
+      "conditions": ["project_visible"],
+      "record": "denied"
+    },
+    "project.update": {
+      "allow": ["org_owner", "org_admin", "project_admin", "project_maintainer"],
+      "conditions": ["project_visible"],
+      "record": "always"
+    },
+    "service_identity.disable": {
+      "allow": ["org_owner", "org_admin", "security_admin"],
+      "conditions": [],
+      "record": "always"
+    },
+    "service_identity.manage": {
+      "allow": ["org_owner", "org_admin"],
+      "conditions": ["mfa_fresh_15m"],
+      "record": "always"
+    },
+    "service_identity.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "auditor"],
+      "conditions": [],
+      "record": "denied"
+    },
+    "setting.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": [],
+      "record": "denied"
+    },
+    "setting.write.general": {
+      "allow": ["org_owner", "org_admin"],
+      "conditions": [],
+      "record": "always"
+    },
+    "setting.write.security": {
+      "allow": ["org_owner", "security_admin"],
+      "conditions": ["mfa_fresh_15m"],
+      "record": "always"
+    },
+    "team.manage": {
+      "allow": ["org_owner", "org_admin"],
+      "conditions": [],
+      "record": "always"
+    },
+    "team.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": [],
+      "record": "denied"
+    }
+  }
+}

@@ -1,7 +1,6 @@
 import { setup, waitFor } from "./setup";
 import { launch, delivered } from "./relay-process";
 import { randomUUID } from "node:crypto";
-import { external } from "../../src/common/ids";
 import { setTimeout as delay } from "node:timers/promises";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
@@ -16,12 +15,15 @@ async function main() {
   let stop: ReturnType<typeof launch> | undefined;
   try {
     const id = await f.create("bench-" + randomUUID());
+    const who = await f.person(),
+      { tenant_id } = await f.organization(who);
+    const headers = { authorization: "Bearer " + who.id };
     console.log({ startup_ms: f.startup });
-    for (const path of ["/healthz", "/api/v1/tenants/" + external("tnt", id)]) {
+    for (const path of ["/healthz", "/api/v1/tenants/" + tenant_id]) {
       const samples = [];
       for (let i = -50; i < 1000; i++) {
         const start = performance.now();
-        const r = await fetch(f.baseUrl + path, { headers: f.headers });
+        const r = await fetch(f.baseUrl + path, { headers });
         await r.arrayBuffer();
         assert.equal(r.status, 200);
         if (i >= 0) samples.push(performance.now() - start);
@@ -32,6 +34,7 @@ async function main() {
       "harness RSS KiB",
       execFileSync("ps", ["-o", "rss=", "-p", String(process.pid)], { encoding: "utf8" }).trim(),
     );
+    await f.first([id]);
     stop = launch();
     await waitFor(async () => (await delivered(f.relayDb, [id])) === 1);
     const start = performance.now();
@@ -39,7 +42,10 @@ async function main() {
     const prefix = "rate-" + randomUUID() + "-";
     for (let i = 0; i < 1000; i++) {
       await delay(Math.max(0, start + i * 10 - performance.now()));
-      pending.push(f.create(prefix + i));
+      const created = f.create(prefix + i);
+      // The failure is reported below. Without this, it would end the process and leave the relay running.
+      created.catch(() => undefined);
+      pending.push(created);
     }
     const ids = await Promise.all(pending);
     const rate = (ids.length * 1000) / (performance.now() - start);
