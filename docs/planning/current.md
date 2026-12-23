@@ -31,7 +31,7 @@ This section supersedes the fields above where they differ. Merged means the cha
 | [#25](https://github.com/officialjwise/AgentForge/pull/25) | `6c66cd3` | Phase 3D: customer web workspace (preview on fixtures) | Merged, not formally accepted; 3D-4, the live integration, outstanding |
 | [#26](https://github.com/officialjwise/AgentForge/pull/26) | `ca64b67` | Phase 3E: staff console (preview on fixtures) | Merged, not formally accepted; 3E-4, the live integration with 3C, outstanding |
 
-Not on `main`: Phase 1D-P (performance work, local), the Phase 1E-2 design (local), Phase 2B (evidence ingestion and development vault: contracts and rules in draft [PR #34](https://github.com/officialjwise/AgentForge/pull/34), the vault itself on a branch, tested on one Mac, not accepted), Phase 3B (identity and authorization, local). Phase 2C and Phase 3C have not started. No production deployment exists.
+Not on `main`: Phase 1D-P (performance work, local), the Phase 1E-2 design (local), the vault of Phase 2B (evidence ingestion and custody for development, on a branch, tested on one Mac, not accepted; its contracts and rules are on `main` with [PR #34](https://github.com/officialjwise/AgentForge/pull/34)), Phase 3B (identity and authorization, local). Phase 2C and Phase 3C have not started. No production deployment exists.
 
 
 ## 1. What exists now
