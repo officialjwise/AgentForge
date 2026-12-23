@@ -419,9 +419,12 @@ jobs:
 
       # Corpus replay under the sanitizers, then a bounded libFuzzer run per harness. New inputs go
       # to a scratch directory, never into the checked-in corpus. setarch -R as for the sanitizers.
+      # The vault's crash matrix runs with the same sanitizers in native-crash-matrix. One test
+      # after another, it alone would take half of this job's time limit.
       - name: Replay the corpus and fuzz each harness for 60 seconds
         run: |
-          setarch "$(uname -m)" -R ctest --preset fuzz --output-junit "$PWD/ctest-junit.xml"
+          setarch "$(uname -m)" -R ctest --preset fuzz -LE '^crash-matrix$' --no-tests=error \
+            --output-junit "$PWD/ctest-junit.xml"
           python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
           for harness in raw_event_parser config_loader fixture_loader frame_decoder \
             protocol_message spool_segment; do
