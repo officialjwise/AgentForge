@@ -97,6 +97,8 @@
         "session_id",
         "first_sequence",
         "last_sequence",
+        "covered_first_sequence",
+        "covered_last_sequence",
         "record_count",
         "acquired_object_hash",
         "acquired_object_bytes",
@@ -155,11 +157,22 @@
           "pattern": "^[0-9a-f]{32}$"
         },
         "first_sequence": {
+          "description": "The sequence of the first record.",
           "type": "string",
           "pattern": "^[1-9][0-9]{0,19}$"
         },
         "last_sequence": {
-          "description": "At or after first_sequence.",
+          "description": "The sequence of the last record, at or after first_sequence.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "covered_first_sequence": {
+          "description": "Start of the range the submission accounts for, at or before first_sequence. Numbers in it without a record were lost at the source. An unsigned batch can cover more than its records; for a signed batch both ranges are equal.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "covered_last_sequence": {
+          "description": "End of that range, at or after last_sequence.",
           "type": "string",
           "pattern": "^[1-9][0-9]{0,19}$"
         },
@@ -251,7 +264,8 @@
         },
         "evidence_id": {
           "type": "string",
-          "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+          "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+          "description": "Greater than every evidence_id before it in this ledger, also those of aborted batches."
         },
         "source_sequence": {
           "type": "string",
@@ -263,7 +277,7 @@
           "pattern": "^sha256:[0-9a-f]{64}$"
         },
         "envelope_hash": {
-          "description": "H(agentforge/evidence/v1/envelope, canonical(envelope)): the address of the stored envelope.",
+          "description": "H(agentforge/evidence/v1/envelope, canonical(envelope)). Line leaf_index of the derived object that the batch_commit names holds the envelope and the salt of its source record.",
           "type": "string",
           "pattern": "^sha256:[0-9a-f]{64}$"
         }
@@ -280,7 +294,10 @@
         "accepted_position",
         "first_evidence_id",
         "last_evidence_id",
-        "envelope_count"
+        "envelope_count",
+        "derived_object_hash",
+        "derived_object_bytes",
+        "envelope_builder_version"
       ],
       "additionalProperties": false,
       "properties": {
@@ -319,6 +336,20 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100000
+        },
+        "derived_object_hash": {
+          "description": "H(agentforge/evidence/v1/raw-object, the derived object): the address of what the vault derived from the batch. One line per record in the order of leaf_index holds its envelope and the salt of its source record, and the last line holds the signed manifest or null. It is stored before this entry is written.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "derived_object_bytes": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "envelope_builder_version": {
+          "description": "Version of the transformation that built the envelopes from the acquired object: which rules filled which field.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
         }
       }
     },
@@ -364,8 +395,95 @@
         }
       }
     },
+    "batch_without_records_body": {
+      "description": "An unsigned batch arrived that holds only statements about lost records and no record. Its bytes are stored and it is acknowledged. Nothing becomes evidence, and an unsigned statement explains no gap.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "batch_id",
+        "collector_id",
+        "source_id",
+        "stream_epoch",
+        "stream_nonce",
+        "session_id",
+        "covered_first_sequence",
+        "covered_last_sequence",
+        "acquired_object_hash",
+        "acquired_object_bytes",
+        "sync_mode"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "batch_without_records"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "collector_id": {
+          "description": "The enrolled collector that submitted the batch.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "stream_nonce": {
+          "description": "The transport stream's nonce: it separates two runs that reuse one epoch.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "session_id": {
+          "description": "The transport session the batch arrived in.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "covered_first_sequence": {
+          "description": "Start of the range the submission accounts for.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "covered_last_sequence": {
+          "description": "At or after covered_first_sequence.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "acquired_object_hash": {
+          "description": "H(agentforge/evidence/v1/raw-object, the payload bytes as received): the address of the acquired object.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "acquired_object_bytes": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "sync_mode": {
+          "description": "How the bytes were flushed before the acknowledgement. process_crash_only makes no statement about power loss.",
+          "type": "string",
+          "enum": ["full", "process_crash_only"]
+        }
+      }
+    },
     "duplicate_received_body": {
-      "description": "A committed batch arrived again with the same content. Nothing new was stored.",
+      "description": "A batch the vault already holds arrived again with the same content. Nothing new was stored.",
       "type": "object",
       "required": [
         "entry_type",
@@ -395,7 +513,7 @@
           "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "commit_position": {
-          "description": "Position of the batch's commit.",
+          "description": "Position of the batch's commit, or of its batch_without_records entry.",
           "type": "string",
           "pattern": "^[1-9][0-9]{0,19}$"
         },
@@ -412,12 +530,15 @@
         "entry_type",
         "recorded_at_utc",
         "salt",
+        "batch_id",
+        "collector_id",
         "source_id",
         "stream_epoch",
         "first_sequence",
         "last_sequence",
         "session_id",
         "acquired_object_hash",
+        "acquired_object_bytes",
         "held_commit_positions"
       ],
       "additionalProperties": false,
@@ -434,6 +555,15 @@
           "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
           "type": "string",
           "pattern": "^[0-9a-f]{32}$"
+        },
+        "batch_id": {
+          "description": "The batch that arrived.",
+          "type": "string",
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "collector_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
         },
         "source_id": {
           "type": "string",
@@ -460,6 +590,10 @@
           "description": "The address of the bytes that arrived.",
           "type": "string",
           "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "acquired_object_bytes": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
         },
         "held_commit_positions": {
           "description": "Commits of the batches that already hold the range.",
@@ -529,7 +663,7 @@
           "pattern": "^[1-9][0-9]{0,19}$"
         },
         "held_hash": {
-          "description": "The hash held: of the manifest, or of the record.",
+          "description": "The hash held: of the manifest, of the record, or of the received bytes when a batch_conflict concerns an unsigned batch.",
           "type": "string",
           "pattern": "^sha256:[0-9a-f]{64}$"
         },
@@ -546,7 +680,7 @@
       }
     },
     "gap_detected_body": {
-      "description": "Sequences are missing before the batch just accepted.",
+      "description": "Sequences are missing before the batch just accepted, or between two of its records.",
       "type": "object",
       "required": [
         "entry_type",
@@ -591,7 +725,7 @@
           "pattern": "^[1-9][0-9]{0,19}$"
         },
         "declared": {
-          "description": "True when a loss marker of the source covers the whole range. False says only that the vault has no explanation.",
+          "description": "True when signed loss markers of the source cover the whole range. False says only that the vault has no explanation. A declared gap is still a gap.",
           "type": "boolean"
         }
       }
@@ -748,9 +882,15 @@
           "pattern": "^(0|[1-9][0-9]{0,19})$"
         },
         "reason": {
-          "description": "source_state_lost: the source says so. previous_epoch_not_held: the vault does not hold the epoch or its end. end_differs: the named end is not the end held.",
+          "description": "source_state_lost: the source says so. previous_epoch_not_held: the vault does not hold the epoch or its end. end_differs: the named end is not the end held. earlier_epoch_held: the source calls this its first epoch, and the vault holds an earlier one. not_stated: the batches carry no statement about an earlier epoch, which only unsigned ones do, and the vault holds one.",
           "type": "string",
-          "enum": ["source_state_lost", "previous_epoch_not_held", "end_differs"]
+          "enum": [
+            "source_state_lost",
+            "previous_epoch_not_held",
+            "end_differs",
+            "earlier_epoch_held",
+            "not_stated"
+          ]
         },
         "stated_previous_epoch": {
           "type": ["string", "null"],
@@ -933,7 +1073,8 @@
         "reason",
         "from_sequence",
         "to_sequence",
-        "count"
+        "count",
+        "source_authenticity"
       ],
       "additionalProperties": false,
       "properties": {
@@ -984,6 +1125,10 @@
           "description": "Lost events when the source knows the number, or null.",
           "type": ["string", "null"],
           "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "source_authenticity": {
+          "description": "Whether the statement is signed: the verification result of the batch that carries it. Only a verified statement can explain a gap. No statement shows that missing records were recovered.",
+          "enum": ["batch_signature_verified", "unverified"]
         }
       }
     },
@@ -1020,7 +1165,8 @@
         },
         "level": {
           "type": "string",
-          "enum": ["warning", "critical", "full"]
+          "enum": ["normal", "warning", "critical", "full"],
+          "description": "The level reached, from below or from above. normal: below the warning threshold again."
         },
         "used_bytes": {
           "type": "string",

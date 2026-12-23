@@ -15,6 +15,8 @@
       "session_id": "cccccccccccccccccccccccccccccccc",
       "first_sequence": "1",
       "last_sequence": "2",
+      "covered_first_sequence": "1",
+      "covered_last_sequence": "2",
       "record_count": 2,
       "acquired_object_hash": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
       "acquired_object_bytes": "2048",
@@ -55,7 +57,10 @@
       "accepted_position": "1",
       "first_evidence_id": "evd_01j0000000e008000000000001",
       "last_evidence_id": "evd_01j0000000e008000000000002",
-      "envelope_count": 2
+      "envelope_count": 2,
+      "derived_object_hash": "sha256:a90b08a6d145f26b1d3bf92bfda089314d650652e9c76f8048ea2b15981df528",
+      "derived_object_bytes": "3100",
+      "envelope_builder_version": "1"
     },
     {
       "entry_type": "batch_accepted",
@@ -70,6 +75,8 @@
       "session_id": "cccccccccccccccccccccccccccccccc",
       "first_sequence": "5",
       "last_sequence": "5",
+      "covered_first_sequence": "5",
+      "covered_last_sequence": "5",
       "record_count": 1,
       "acquired_object_hash": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
       "acquired_object_bytes": "2048",
@@ -109,7 +116,10 @@
       "accepted_position": "5",
       "first_evidence_id": "evd_01j0000000e008000000000003",
       "last_evidence_id": "evd_01j0000000e008000000000003",
-      "envelope_count": 1
+      "envelope_count": 1,
+      "derived_object_hash": "sha256:a191932470a83ed3ce3e3accad8be39d31304823786f8b56ea70bd67f6459a93",
+      "derived_object_bytes": "1550",
+      "envelope_builder_version": "1"
     },
     {
       "entry_type": "duplicate_received",
@@ -132,6 +142,8 @@
       "session_id": "cccccccccccccccccccccccccccccccc",
       "first_sequence": "3",
       "last_sequence": "4",
+      "covered_first_sequence": "3",
+      "covered_last_sequence": "4",
       "record_count": 2,
       "acquired_object_hash": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
       "acquired_object_bytes": "2048",
@@ -177,16 +189,6 @@
       "links_verified": true
     },
     {
-      "entry_type": "batch_commit",
-      "recorded_at_utc": "2026-03-01T12:03:00Z",
-      "salt": "febaac407f87e8bafb17906f4ac06d3e",
-      "batch_id": "bat_01j0000000e008000000000003",
-      "accepted_position": "10",
-      "first_evidence_id": "evd_01j0000000e008000000000004",
-      "last_evidence_id": "evd_01j0000000e008000000000005",
-      "envelope_count": 2
-    },
-    {
       "entry_type": "loss_declared",
       "recorded_at_utc": "2026-03-01T12:03:00Z",
       "salt": "a12670151997571a5c3e71e4f1475a83",
@@ -197,18 +199,35 @@
       "reason": "ring_buffer_full",
       "from_sequence": null,
       "to_sequence": null,
-      "count": "12"
+      "count": "12",
+      "source_authenticity": "batch_signature_verified"
+    },
+    {
+      "entry_type": "batch_commit",
+      "recorded_at_utc": "2026-03-01T12:03:00Z",
+      "salt": "febaac407f87e8bafb17906f4ac06d3e",
+      "batch_id": "bat_01j0000000e008000000000003",
+      "accepted_position": "10",
+      "first_evidence_id": "evd_01j0000000e008000000000004",
+      "last_evidence_id": "evd_01j0000000e008000000000005",
+      "envelope_count": 2,
+      "derived_object_hash": "sha256:75518f2b3a0faa0b19325f75f6f3bc279dfeb94a2720b465c36102c4ef3c10e9",
+      "derived_object_bytes": "3100",
+      "envelope_builder_version": "1"
     },
     {
       "entry_type": "range_restated",
       "recorded_at_utc": "2026-03-01T12:04:00Z",
       "salt": "203841001b859ab24c01f2eab1c6dfeb",
+      "batch_id": "bat_01j0000000e008000000000003",
+      "collector_id": "collector-golden-1",
       "source_id": "sensor-golden-1",
       "stream_epoch": "1",
       "first_sequence": "1",
       "last_sequence": "2",
       "session_id": "cccccccccccccccccccccccccccccccc",
       "acquired_object_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "acquired_object_bytes": "2048",
       "held_commit_positions": [
         "4"
       ]
@@ -299,6 +318,8 @@
       "session_id": "cccccccccccccccccccccccccccccccc",
       "first_sequence": "1",
       "last_sequence": "1",
+      "covered_first_sequence": "1",
+      "covered_last_sequence": "1",
       "record_count": 1,
       "acquired_object_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
       "acquired_object_bytes": "2048",
@@ -385,6 +406,22 @@
         "envelope_count": 2,
         "export_ids": []
       }
+    },
+    {
+      "entry_type": "batch_without_records",
+      "recorded_at_utc": "2026-03-01T12:15:00Z",
+      "salt": "0d5f7c1b2a394857665544332211ffee",
+      "batch_id": "bat_01j0000000e00800000000000a",
+      "collector_id": "collector-golden-2",
+      "source_id": "sensor-golden-2",
+      "stream_epoch": "1",
+      "stream_nonce": "dddddddddddddddddddddddddddddddd",
+      "session_id": "cccccccccccccccccccccccccccccccc",
+      "covered_first_sequence": "1",
+      "covered_last_sequence": "4",
+      "acquired_object_hash": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+      "acquired_object_bytes": "512",
+      "sync_mode": "full"
     }
   ]
 }

@@ -18,6 +18,10 @@
       "body": "batch_aborted_body",
       "evidence_effect": "withholds"
     },
+    "batch_without_records": {
+      "body": "batch_without_records_body",
+      "evidence_effect": "none"
+    },
     "duplicate_received": {
       "body": "duplicate_received_body",
       "evidence_effect": "none"

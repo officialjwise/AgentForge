@@ -74,7 +74,8 @@ One primitive serves the evidence ledger, the custody ledger and the registry lo
 - **The start of a log.** The first entry's `prev_entry_hash` is `H(log-genesis, ledger_id)`, never null. Every later hash therefore depends on the log's identity, and entries cannot be moved to the log of another tenant, vault or kind, even with their positions and predecessors rewritten.
 - **Signed entries.** Each entry of the custody ledger and the registry log also carries a signature over the 32 raw bytes of `entry_hash`, under `sig/custody-record` or the new `sig/registry-event`. The entry hash covers the body and all history before it. Both use the vault's `custody_signing` key: the released key record has four purposes and none for a registry, and the separate signature domains keep one from being accepted as the other. A purpose of its own is a question for the production vault.
 - **Entry types are open registries**, as the event types and the access operations are. A reader that meets a type it does not know still checks the chain, and reports the entry as not understood.
-- A full segment is sealed: its file is made read-only and the next segment's first entry names the last hash of the sealed one.
+- A full segment is sealed: its file is flushed, made read-only, and the next segment's first entry names the last hash of the sealed one.
+- **Reading an entry does not prove it was flushed.** An entry written by a process that died before its sync can be read by the next one and still be lost with the power. A writer therefore syncs a log once after it opened it or found new entries in it, before it acknowledges anything that rests on what it read.
 - The rejection log uses the same primitive (approved by the owner, DEC-1D-163 (3) and DEC-1D-164 (2)). Its guarantees and bounds are section 3A.
 - A linear chain is enough at development scale. A Merkle log is the recorded option for later growth.
 - **What a chain does not show.** Removing entries from the end leaves a valid, shorter log. Rewriting the end and every hash after the change does too, where the entries are not signed. Only a checkpoint kept elsewhere shows either (section 8). The golden vectors contain both cases with the result "nothing found".
@@ -97,8 +98,8 @@ The set is a typed setting (`rejection.quarantine_reasons`) whose value can be n
 **Bounded resources.**
 
 - The rejection log has its own quota (`quota.rejection_log_bytes`, per tenant and for the vault-level log), separate from the evidence quota. Rejections never consume evidence storage, and evidence never consumes the space that records rejections.
-- Per session and per collector, rejections above a configured rate are no longer written one by one. They are counted into one summary record per interval with the count per reason and the first and last time. Every rejection is therefore recorded, individually or as a counted member of a summary; none is dropped silently. A session that keeps being rejected is ended.
-- The warning thresholds of section 9.3 apply to the rejection and quarantine quotas. Crossing one changes health and appends an annotation. At the quota, summaries continue in a small reserved margin, health reports `rejection_log_full`, and legitimate ingestion for the tenant continues unaffected.
+- Per submitter and per reason, rejections above a configured rate are no longer written one by one. They are counted into one summary record per interval with the count per reason and the first and last time. The development defaults of slice S5 are 10 individual records per submitter, reason and interval of 60 seconds. Every rejection is therefore recorded, individually or as a counted member of a summary; none is dropped silently. A session that keeps being rejected is ended.
+- The warning thresholds of section 9.3 apply to the rejection and quarantine quotas. Crossing one changes health and appends an annotation. The default quotas are 16 MiB for a rejection log and 64 MiB for a tenant's quarantine. At the quota, summaries continue in a reserved margin of one sixteenth of it, health reports `rejection_log_full`, and legitimate ingestion for the tenant continues unaffected.
 
 FR-FOR-004 asks that every rejection is recorded. Summary records under a flood are a reading of that requirement; the owner accepted controlled summarization on the condition that counts, time ranges, rejection classes and the limits of a summary stay visible. A summary proves how many submissions were refused, why and between which times. It does not show their bytes or their individual hashes, and each summary record says so. The acceptance fixtures of the requirement are unaffected.
 
@@ -114,7 +115,7 @@ FR-FOR-004 asks that every rejection is recorded. Summary records under a flood 
 The order of prompt 02b requirement 10 is the rule, with no other path to a durable acknowledgement:
 
 1. Write the acquired object to a temporary name, sync the file, rename it, sync the directory.
-2. Append `batch_accepted`, the envelope reference entries and any annotations, then `batch_commit`; sync the ledger.
+2. Store the derived object (below) in the same way. Append `batch_accepted`, the envelope reference entries and any annotations, then `batch_commit`, in one write to one segment; sync the ledger.
 3. Append the custody `acquisition` record; sync the custody ledger.
 4. Send the acknowledgement `accepted` with `durable: true`.
 
@@ -138,6 +139,16 @@ The order of prompt 02b requirement 10 is the rule, with no other path to a dura
 `highest_contiguous_sequence` reports durable coverage only, because the collector trims its spool on it. It is the coverage of the exact transport stream, stream nonce included. A HELLO with a second nonce for a source and epoch the vault already holds is answered with null, never with the earlier run's value: the collector would otherwise delete batches the vault never received.
 
 A received batch whose range is already held but whose bytes differ is stored durably before it is acknowledged, unless it is rejected as a conflict (section 7).
+
+**The derived object of a batch.** The envelopes of a batch are stored together, as one object, and not one file per envelope: a flush per envelope would cost more than everything else in the order above. It holds JSON Lines. The line at `leaf_index` holds the envelope and the salt of its source record. The last line holds the signed manifest of the batch, or null for an unsigned one, and the version of the transformation that built the envelopes. `batch_commit` names the object's hash and size, and each `envelope_ref` the hash of its envelope. With the salt, a source record and its hash can be computed again from the envelope alone, so the chain and the Merkle root of a batch stay verifiable after the original has been disposed of (section 10).
+
+**What the envelope states and what it leaves open.** The transformation has a version, and these rules belong to version 1:
+
+- `payload_classification` is `c3`, the class SRS section 12 gives to evidence objects.
+- `provenance_confidence` is `observed` for a record of a batch whose signature was verified, and `unknown` for a record of an unsigned one.
+- Fields the source did not state are null or `unknown`, among them the state of its clock.
+- `derived_from`, `transformation` and `checkpoint_ref` are null. The released envelope 1.0 keeps the first two for records derived from other records, named by their evidence identifiers, and the third for a checkpoint that already covers the record, which none does at ingestion. Prompt 02b, written before that schema, asks for them on original records. The vault records the same facts elsewhere: `batch_accepted` names the acquired object, `batch_commit` the version of the transformation, and the ledger position shows which checkpoint covers the record.
+- Evidence identifiers increase within a tenant's ledger, also across aborted batches, so their order is the order of acceptance even when the clock was set back.
 
 ### 6. Recovery
 
@@ -165,6 +176,15 @@ Recovery never deletes silently and never rewrites history.
 Per tenant, source and stream epoch the vault holds the contiguous sequence, the last record hash, the set of held intervals and the last heartbeat. Gaps, late fills, epoch links, duplicates, conflicts, equivocation and missing heartbeats are ledger annotations as prompt 02b requirements 7 to 9 and ADR-0026 define them. Stored entries never change. This contiguous sequence describes the evidence stream and is never sent to a collector; the acknowledged coverage of section 5 is kept per transport stream.
 
 A conflict exists when one sequence has two different records. A batch that restates a held range without such a contradiction, because one side declares a loss where the other has a record, is an annotated restatement in the ledger. Under transport 1.0 a range that is held completely is answered `duplicate`. A conforming collector can produce such a batch after failed local writes and a restart.
+
+Rules for what arrives, as slice S5 fixed them in the contract:
+
+- `batch_accepted` states two ranges: the sequences of its records and the range the submission accounts for. They are equal for a signed batch.
+- **A gap counts as explained only by signed loss statements that cover all of it.** `loss_declared` records whether the statement was signed. A statement in an unsigned batch is kept and explains nothing. A declared gap is still a gap, and only records that arrive fill it.
+- An unsigned batch that holds loss statements and no record is stored, acknowledged and entered as `batch_without_records`. Nothing becomes evidence.
+- Every arrival that is stored gets a custody `acquisition` record, also a restated range and a batch without records.
+- Unsigned batches carry no chain between their records. The vault states the missing predecessor as null and never computes one for them.
+- An epoch that follows another one without a verifiable link gets `epoch_link_missing` with a typed reason. Two reasons concern statements of the source: `earlier_epoch_held` (it calls this its first epoch and the vault holds an earlier one) and `not_stated` (the batches say nothing about an earlier epoch, which only unsigned ones do).
 
 A typed stream-end statement is carried from the first version and says `not_reported` until the wire formats exist (DC-EVD-002).
 
@@ -494,7 +514,7 @@ Still open. None of these holds up an earlier slice:
 |---|---|---|
 | 1 | How a signed batch travels from a collector to the vault. Transport 1.0 is unchanged and carries no signed batch manifest, so the vault's ingestion core takes a submission that does not depend on the transport | Before the ingestion service (S7) |
 | 2 | The measured cost of the full flush in the real ledger code | Section 5; slices S5 and S12 |
-| 3 | The quota of the rejection log and the rate above which rejections are summarized | Section 3A; set from measurement in S5 |
+| 3 | Whether the default quota of the rejection log and the default rate for summaries fit a measured flood | Section 3A; measurement in S12 |
 | 4 | The three open points of the joint slice | Section 12.5 |
 | 5 | The development default of 10 seconds for the lifetime of a signed request | Section 12.5 |
 | 6 | **For the owner, before slice S10:** what the export redaction policy removes; whether an export from a development vault needs an approval reference (the contract allows none); and whether a batch only partly inside the case stays withheld, as proposed | Section 10A |
