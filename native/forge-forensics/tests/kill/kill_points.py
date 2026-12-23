@@ -2,7 +2,8 @@
 """SIGKILL of the real forge-ingestd at random points, on new vaults with synthetic data.
 
     kill_points.py --build-dir DIR --work-dir DIR --seed N [--vaults V] [--rounds R]
-                   [--records N] [--out FILE] [--stop-file FILE] [--self-test-rollback]
+                   [--records N] [--out FILE] [--stop-file FILE]
+                   [--self-test-rollback | --self-test-resend]
 
 --build-dir is the native build directory (build/dev/native). --work-dir is an existing directory
 outside every Git working tree; each vault is a new directory in it and is removed when it passed.
@@ -18,15 +19,30 @@ checked:
      at least everything answered, takes one more batch and ends cleanly on SIGTERM.
   5. At the end the vault verifies with "pass", with objects and custody, and holds exactly the
      batches its streams were closed with: none missing, none twice.
+  6. After every kill, at every closing and at the end, the ledger is read as a file, without any
+     program of the vault: every answered batch has its entry and its commit entry there, and the
+     entry of a batch that was answered earlier is still at the same position with the same hash.
+
+Checks 2, 4 and 5 rest on what the service says and on counts. They cannot tell a batch that
+stayed from a batch that was lost and then sent again by the client, which goes on from the number
+the service names. Check 6 can: an entry that is written again has another time, another session
+and so another hash. It also decides the rounds in which the client learned nothing.
+
+This shows what survives the kill of a process. It shows nothing about a loss of power, where
+bytes that were written and not flushed are gone.
 
 The test client reports "held_before" as null in two cases that it cannot tell apart: the service was
 killed before its welcome, or the welcome names nothing held. A round with null, no answer and no
 duplicate therefore decides nothing (it is counted as "undecided"); the claim of the stream stays, and
 check 4 decides it. Null together with answers, on a stream with earlier answers, is a breach.
 
---self-test-rollback checks the checks: once, after a round with answers, the vault, its anchors and
-its keys are put back to their state from before that round, as if the answered batches had been lost
-without a trace. Checks 2 and 4 must then report a breach, so the expected exit status is 1.
+The two self-tests check the checks. The expected exit status of both is 1.
+--self-test-rollback: once, after a round with answers, the vault, its anchors and its keys are put
+back to their state from before that round, as if the answered batches had been lost without a trace.
+--self-test-resend: the same, and then a client sends the lost batches again to a service that is not
+killed, and nobody looks at its answers. The vault then holds the same numbers as before. In this
+mode check 6 only collects what it finds, so that the run shows two things: checks 1 to 5 pass to the
+end of the vault, and check 6 reports the breach.
 
 One JSON line for each round, each closed stream, each vault and the run. Exit 1 at the first breach;
 that vault stays for examination. Exit 2 when the stop file appeared; the run is then not complete.
@@ -52,6 +68,7 @@ ap.add_argument("--records", type=int, default=5)
 ap.add_argument("--out", default=None)
 ap.add_argument("--stop-file", default=None)
 ap.add_argument("--self-test-rollback", action="store_true")
+ap.add_argument("--self-test-resend", action="store_true")
 a = ap.parse_args()
 
 B = pathlib.Path(a.build_dir).resolve()
@@ -146,6 +163,60 @@ def new_vault():
     return work
 
 
+def ledger_batches(work):
+    """The batches in the ledger, read as files. A line that the kill cut off may end the last file.
+    Returns {(epoch, nonce, first, last): (position, entry hash, has a commit entry)} and what is
+    wrong with the files themselves."""
+    accepted, committed, wrong = {}, set(), []
+    segments = sorted((work / "vault" / "tenants").glob("*/ledger/segment-*.jsonl"))
+    for segment in segments:
+        lines = segment.read_bytes().split(b"\n")
+        for number, line in enumerate(lines):
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+                body = entry["body"]
+                kind = body["entry_type"]
+            except (ValueError, KeyError, TypeError):
+                if segment is not segments[-1] or number != len(lines) - 1:
+                    wrong.append(f"{segment.name} line {number + 1} cannot be read")
+                continue
+            if kind == "batch_accepted":
+                key = (body["stream_epoch"], body["stream_nonce"], int(body["first_sequence"]),
+                       int(body["last_sequence"]))
+                if key in accepted:
+                    wrong.append(f"the batch {key} is in the ledger twice")
+                accepted[key] = (entry["position"], entry["entry_hash"], body["batch_id"])
+            elif kind == "batch_commit":
+                committed.add(body["batch_id"])
+    return {key: (position, digest, batch in committed)
+            for key, (position, digest, batch) in accepted.items()}, wrong
+
+
+def examine(work, stream, known, found_late):
+    """Check 6. `known` holds the entries of the batches that were answered, as first seen."""
+    now, wrong = ledger_batches(work)
+    for key, was in known.items():
+        if now.get(key, (None, None, None))[:2] != was:
+            wrong.append(f"the answered batch {key} was at {was}, now {now.get(key)}")
+    if stream["nonce"] and stream["held"]:
+        covered = 0
+        for key in sorted(k for k in now if k[:2] == (str(stream["epoch"]), stream["nonce"])):
+            if key[2] != covered + 1 or key[3] > stream["held"]:
+                break
+            if not now[key][2]:
+                wrong.append(f"the answered batch {key} has no commit entry")
+            covered = key[3]
+            known.setdefault(key, now[key][:2])
+        if covered < stream["held"]:
+            wrong.append(f"the ledger has records 1 to {covered} of epoch {stream['epoch']} nonce "
+                         f"{stream['nonce']}, answered were {stream['held']}")
+    if wrong and not a.self_test_resend:
+        raise Breach("the ledger as a file: " + "; ".join(wrong[:3]))
+    found_late.update(wrong)
+
+
 def close(work, stream, more, row):
     """Check 4. The service is started, is not killed, names what it holds of the stream, takes
     `more` batches and ends on SIGTERM. Returns the number of records the stream then holds."""
@@ -187,7 +258,8 @@ for index in range(a.vaults):
     work = new_vault()
     stream = {"epoch": 1, "nonce": None, "held": 0}
     closed_records, streams, start_time = 0, 0, 0.3
-    rolled_back = not a.self_test_rollback
+    rolled_back = not (a.self_test_rollback or a.self_test_resend)
+    known, found_late = {}, set()
     try:
         for number in range(a.rounds):
             if STOP is not None and STOP.exists():
@@ -252,6 +324,7 @@ for index in range(a.vaults):
                                    duplicate=int(report["duplicate"]))
                     row.update(nonce=stream["nonce"])
             total["kills"] += 1
+            examine(work, stream, known, found_late)
             # A verification that passes writes a custody record. Half of the kills go straight into
             # the next start, without anything in between.
             found = verdicts(work) if rng.random() < 0.5 else []
@@ -265,13 +338,27 @@ for index in range(a.vaults):
                     (work / f"before.{part}").rename(work / part)
                 rolled_back = True
                 row.update(self_test="the vault was put back to before this round")
+                if a.self_test_resend:
+                    again, port, _ = start(work)
+                    sender = client(work, wait_for_port(again, port), stream, row["answered"], 1)
+                    text, errors = sender.communicate(timeout=120)
+                    again.terminate()
+                    if (sender.returncode != 0 or again.wait(timeout=60) != 0
+                            or int(json.loads(text)["accepted"]) != row["answered"]):
+                        raise Breach(f"self-test: the batches could not be sent again: {errors[:200]}")
+                    row.update(self_test="the vault was put back to before this round, and the "
+                                         "answered batches were sent again unseen")
             note(**row)
             if decided and rng.random() < 0.1:
                 # A new stream. The old one is closed first, so that its last answers are checked.
-                closed_records += close(work, stream, 1, dict(vault=index, after_round=number))
+                final = close(work, stream, 1, dict(vault=index, after_round=number))
+                examine(work, dict(stream, held=final), known, found_late)
+                closed_records += final
                 streams += 1
                 stream = {"epoch": stream["epoch"] + 1, "nonce": None, "held": 0}
-        closed_records += close(work, stream, 5, dict(vault=index, after_round=a.rounds))
+        final = close(work, stream, 5, dict(vault=index, after_round=a.rounds))
+        examine(work, dict(stream, held=final), known, found_late)
+        closed_records += final
         streams += 1
         ledger, custody = verdicts(work), verdicts(work, "custody")
         if set(ledger) != {"pass"} or set(custody) != {"pass"}:
@@ -282,6 +369,13 @@ for index in range(a.vaults):
                         streams=str(streams), conflicts="0", open_gaps="0")
         if any(evidence.get(name) != value for name, value in expected.items()):
             raise Breach(f"the vault holds {evidence}, its streams were closed with {expected}")
+        examine(work, dict(stream, held=final), known, found_late)
+        if len(known) != closed_records // a.records:
+            raise Breach(f"{len(known)} batches were followed in the ledger, the streams were "
+                         f"closed with {closed_records // a.records}")
+        if found_late:
+            raise Breach("checks 1 to 5 passed to the end of the vault; the ledger as a file showed: "
+                         + "; ".join(sorted(found_late)[:3]))
         total["batches"] += closed_records // a.records
         note(kind="vault", seed=a.seed, vault=index, evidence=evidence)
     except (Breach, subprocess.TimeoutExpired, ValueError, KeyError) as breach:
