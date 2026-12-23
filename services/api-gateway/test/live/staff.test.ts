@@ -128,6 +128,9 @@ test("the administration with Keycloak", async (t) => {
     assert.equal(a.json.outcome, "executed", JSON.stringify(a.json));
     return a.json;
   };
+  // The provider tells the time of a sign-in in whole seconds. One from the very second in which a
+  // decision ended everything counts as older than the decision, so a new one waits for the next second.
+  const nextSecond = () => delay(1050);
   const sessions = (who: Person) => people.kc.get(who.path + "/sessions");
   const credentials = async (who: Person) =>
     (await people.kc.get(who.path + "/credentials")).map((c: { type: string }) => c.type).sort();
@@ -176,6 +179,7 @@ test("the administration with Keycloak", async (t) => {
       )) as { person: { email: string }; roles: Role[] };
       assert.deepEqual(roles, ["platform_owner", "super_administrator"]);
       assert.equal(person.email, who.email);
+      await nextSecond();
       const seen = await signIn(who);
       assert.deepEqual([seen.to, seen.session.status], ["/staff", 200], JSON.stringify(seen.asked));
       assert.deepEqual([seen.session.json.acr, [...seen.b.jar.keys()]], ["phr", [cookie]]);
@@ -351,12 +355,15 @@ test("the administration with Keycloak", async (t) => {
 
     await agreed(chief, `/staff/${staff}/reinstate`);
     assert.equal((await account()).enabled, true);
-    assert.equal((await signIn(who)).session.status, 200);
+    await nextSecond();
+    const back = await signIn(who);
+    assert.deepEqual([back.to, back.session.status], ["/staff", 200], JSON.stringify(back.asked));
 
     await agreed(chief, `/staff/${staff}/authenticators/reset`);
     assert.deepEqual(await credentials(who), []);
     assert.ok((await people.letters(email, 2)).length >= 2);
     await setUp(await people.linkSentTo(email), who);
+    await nextSecond();
     const anew = await signIn(who);
     assert.deepEqual([anew.to, anew.session.json.staff.id], ["/staff", staff]);
   });
