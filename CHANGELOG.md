@@ -6,6 +6,24 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 2A corrections: placeholder values, raw references, correlation examples (2026-12-23)
+
+Four requirements that the merged Phase 2A met only in part (FR-EVD-001, FR-EVD-005, FR-EVD-006,
+FR-EVD-007). The published contracts do not change: envelope schema 1.0 and its snapshot are
+byte-identical, and earlier signed records read and verify as before.
+
+- `check_envelope_values` in `native/evidence-integrity`: a receiver refuses values that stand in
+  for "unknown" (a clock zero, an all-zero ID, the word `unknown`) and a raw reference without
+  authorized raw capture. Values that can be true, such as a wrong but running clock, are accepted.
+  The rules and a compatibility assessment are in ADR-0026 section 1A. Nothing calls the check at
+  ingestion yet: ingestion is Phase 2B.
+- Golden envelopes with every correlation field populated and with the workload only, and a list of
+  refused and accepted values. The TypeScript tests check them with a second implementation.
+- The field list in the API conventions matches the envelope schema, and a test keeps it so.
+
+Phase 2A is accepted as a development baseline for Phase 2B, not finally accepted. FR-FOR-002 and
+FR-EVD-002 stay open until ingestion exists.
+
 ### Fixed: receiver heartbeat timing (2026-12-22)
 
 The receiver session took its send time after writing a frame, so a collector that acted on the

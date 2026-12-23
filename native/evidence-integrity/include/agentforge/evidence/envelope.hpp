@@ -59,4 +59,35 @@ namespace agentforge::evidence {
 [[nodiscard]] Result<std::vector<VerificationItem>> check_envelope_times(
     const JsonValue& envelope, const SourceRecord& record);
 
+/// What the value checks accept beyond the envelope schema. The default is the strict answer.
+struct EnvelopeValuePolicy {
+  /// Raw capture is authorized for this record. Only then may raw_object_ref be set (FR-EVD-006).
+  bool raw_capture_authorized = false;
+};
+
+/// Checks what the envelope schema 1.0 cannot refuse (ADR-0026 section 1A). It is an acceptance
+/// check: 2B ingestion runs it before it stores an envelope. Decoding and verification never call
+/// it, so a record that is already signed or stored stays readable and verifiable. Subject
+/// "envelope:<evidence_id>":
+///   placeholders   failed malformed, naming the first field that holds a value standing in for
+///                  "unknown", which is null (FR-EVD-007); verified fields_match otherwise
+///   raw_reference  failed malformed when raw_object_ref is set and raw capture is not authorized
+///                  (FR-EVD-006); verified fields_match otherwise
+///
+/// Placeholders, matched against the whole value only:
+///   times          the zero of a clock format (1970-01-01, 1900-01-01, 1601-01-01 or 0001-01-01,
+///                  at exactly 00:00:00Z) and the last second of the year 9999
+///   identifiers    the words unknown, none, null, nil, undefined, n/a and - in any case; a UUID
+///                  of only 0 or only f; a TypeID whose suffix is only 0; 16 or more zeros and
+///                  nothing else, with or without "sha256:"
+///   pid and uid    4294967295, which Linux reserves for "none"
+/// Not placeholders: a member whose contract lists the word (clock_source, clock_sync_state,
+/// actor.type, identity_resolution_method, ingest_authentication and provenance_confidence are
+/// not read, and redaction_policy_version may be "none"); the number 0 and the text "0"; a wrong
+/// but running clock, for example 1970-01-01T00:00:07Z; and metadata, which is the source's
+/// signed statement and has its own schema.
+/// Fails (invalid_record) when the envelope lacks a member these checks read.
+[[nodiscard]] Result<std::vector<VerificationItem>> check_envelope_values(
+    const JsonValue& envelope, const EnvelopeValuePolicy& policy = {});
+
 }  // namespace agentforge::evidence
