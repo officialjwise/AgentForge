@@ -15,6 +15,7 @@
 // Exit codes: 0 written or identical, 1 drift or a self-check failed, 2 usage or I/O error.
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -1434,6 +1435,324 @@ void envelope_vectors(Files& files, const SensorRecords& records) {
           [](JsonValue& e) { e.set("metadata", "text"); });
 }
 
+// ---- Correlation fields and the values a receiver refuses (ADR-0026 section 1A) ---------------
+
+// Everything a source can state about who acted, for which task and on what (FR-EVD-005). The
+// event type is synthetic: which real sources state these fields is decided with their contracts.
+JsonValue correlated_event() {
+  const auto digest = [](std::string_view text) {
+    return must(tagged_hash(HashTag::source_record, text), "digest").to_string();
+  };
+  return JsonValue::object({
+      {"schema", "agentforge.synthetic.correlated_step"},
+      {"schema_version", "1.0"},
+      {"source_kind", "synthetic_fixture"},
+      {"collector_id", "synthetic-harness-0001"},
+      {"stream_epoch", "1"},
+      {"sequence", "1"},
+      {"boot_id", "00000000-0000-4000-8000-000000000001"},
+      {"monotonic_ns", "2000000000"},
+      {"observed_time_utc", "2026-01-01T00:00:02Z"},
+      {"actor", JsonValue::object({{"type", "agent"},
+                                   {"id", "synthetic-agent-0001"},
+                                   {"display_ref", "synthetic-display-0001"}})},
+      {"workload", JsonValue::object({{"type", "container"},
+                                      {"id", "wl-synthetic-0002"},
+                                      {"cgroup_id", "4243"},
+                                      {"container_id", "synthetic-container-0001"},
+                                      {"pid", 4200},
+                                      {"process_start_time", "1900000000"},
+                                      {"uid", 0}})},
+      {"identity_resolution_method", "authenticated_token"},
+      {"session_id", "synthetic-session-0001"},
+      {"task_id", "synthetic-task-0001"},
+      {"run_id", "synthetic-run-0001"},
+      {"step_id", "0"},
+      {"attempt_id", "synthetic-attempt-0001"},
+      {"tool_call_id", "synthetic-tool-call-0001"},
+      {"trace_id", "4bf92f3577b34da6a3ce929d0e0e4736"},
+      {"span_id", "00f067aa0ba902b7"},
+      {"policy_decision_id", "synthetic-decision-0001"},
+      {"approval_id", "synthetic-approval-0001"},
+      {"resource_refs",
+       JsonValue::object({{"repository", "synthetic/example"},
+                          {"commit_sha", "00112233445566778899aabbccddeeff00112233"},
+                          {"build_id", "synthetic-build-0001"},
+                          {"artifact_digest", digest("golden: an artifact")},
+                          {"image_digest", digest("golden: an image")},
+                          {"deployment_id", "synthetic-deployment-0001"},
+                          {"cloud_account_id", "000000000000"},
+                          {"cloud_region", "synthetic-region-1"},
+                          {"cloud_request_id", "synthetic-request-0001"}})},
+      {"coverage", JsonValue::object({{"hooks", JsonValue::array({"tool_call"})},
+                                      {"scope", "synthetic-scope-0001"},
+                                      {"degraded", false},
+                                      {"unsupported", JsonValue::array({})},
+                                      {"drop_count_since_last", "0"}})},
+  });
+}
+
+constexpr std::array<std::string_view, 15> kCorrelationFields{
+    "actor",       "workload",      "identity_resolution_method",
+    "session_id",  "task_id",       "run_id",
+    "step_id",     "attempt_id",    "tool_call_id",
+    "trace_id",    "span_id",       "policy_decision_id",
+    "approval_id", "resource_refs", "coverage"};
+
+// The workload a sensor event states, in the envelope's members; what it does not state is null.
+JsonValue workload_of(const JsonValue& event) {
+  const auto member = [](const JsonValue& object, std::string_view name) {
+    const auto* found = object.find(name);
+    return found == nullptr ? JsonValue() : *found;
+  };
+  const auto& process = *event.find("process");
+  const auto& workload = *event.find("workload");
+  return JsonValue::object({{"type", member(workload, "workload_class")},
+                            {"id", member(workload, "id")},
+                            {"cgroup_id", member(event, "cgroup_id")},
+                            {"container_id", member(workload, "container_id")},
+                            {"pid", member(process, "pid")},
+                            {"process_start_time", member(process, "start_time_ns")},
+                            {"uid", member(process, "uid")}});
+}
+
+struct ValueCase {
+  std::string name;
+  std::string reason;
+  std::vector<std::string> path;
+  JsonValue value;
+  bool raw_capture_authorized;
+  bool placeholders_pass;
+  bool raw_reference_passes;
+};
+
+// The envelope with one member replaced, at the top or inside one nested object.
+JsonValue with_member(const JsonValue& envelope, const std::vector<std::string>& path,
+                      const JsonValue& value) {
+  JsonValue changed = envelope;
+  if (path.size() == 1) {
+    changed.set(path[0], value);
+  } else {
+    JsonValue nested = *envelope.find(path[0]);
+    nested.set(path[1], value);
+    changed.set(path[0], nested);
+  }
+  return changed;
+}
+
+std::vector<ValueCase> value_cases() {
+  const std::string zeros(64, '0');
+  const std::string empty_suffix(26, '0');
+  constexpr std::int64_t kReservedId = 4'294'967'295;
+  std::vector<ValueCase> cases;
+  const auto refused = [&cases](std::string name, std::string reason, std::vector<std::string> path,
+                                JsonValue value) {
+    cases.push_back({std::move(name), std::move(reason), std::move(path), std::move(value), false,
+                     false, true});
+  };
+  const auto accepted = [&cases](std::string name, std::string reason,
+                                 std::vector<std::string> path, JsonValue value) {
+    cases.push_back(
+        {std::move(name), std::move(reason), std::move(path), std::move(value), false, true, true});
+  };
+  refused("ingest-time-unix-zero", "the zero of the Unix clock", {"ingest_time_utc"},
+          "1970-01-01T00:00:00Z");
+  refused("observed-time-unix-zero", "the zero of the Unix clock", {"observed_time_utc"},
+          "1970-01-01T00:00:00Z");
+  refused("event-time-unix-zero", "the zero of the Unix clock", {"event_time_utc"},
+          "1970-01-01T00:00:00Z");
+  refused("observed-time-ntp-zero", "the zero of the NTP clock", {"observed_time_utc"},
+          "1900-01-01T00:00:00Z");
+  refused("observed-time-filetime-zero", "the zero of the Windows file time", {"observed_time_utc"},
+          "1601-01-01T00:00:00Z");
+  refused("observed-time-year-one", "the zero value of several date types", {"observed_time_utc"},
+          "0001-01-01T00:00:00Z");
+  refused("observed-time-maximum", "the last second a date type can hold", {"observed_time_utc"},
+          "9999-12-31T23:59:59.9999999Z");
+  refused("ingest-time-no-such-date", "the pattern allows a date that does not exist",
+          {"ingest_time_utc"}, "2026-02-30T00:00:00Z");
+  refused("boot-id-all-zero", "a UUID of zeros", {"boot_id"},
+          "00000000-0000-0000-0000-000000000000");
+  refused("boot-id-all-f", "a UUID of f", {"boot_id"}, "ffffffff-ffff-ffff-ffff-ffffffffffff");
+  refused("evidence-id-empty-suffix", "a TypeID of zeros", {"evidence_id"}, "evd_" + empty_suffix);
+  refused("tenant-id-empty-suffix", "a TypeID of zeros", {"tenant_id"}, "tnt_" + empty_suffix);
+  refused("batch-ref-empty-suffix", "a TypeID of zeros", {"signed_batch_ref"},
+          "bat_" + empty_suffix);
+  refused("derived-from-empty-suffix", "a TypeID of zeros", {"derived_from"},
+          JsonValue::array({"evd_" + empty_suffix}));
+  refused("source-id-unknown", "a word for unknown", {"source_id"}, "unknown");
+  refused("source-type-unknown", "a word for unknown", {"source_type"}, "unknown");
+  refused("collector-id-none", "a word for unknown", {"collector_id"}, "none");
+  refused("collector-version-unknown", "a word for unknown", {"collector_version"}, "unknown");
+  refused("collector-digest-zero", "a digest of zeros", {"collector_binary_digest"},
+          "sha256:" + zeros);
+  refused("session-id-null-word", "a word for unknown", {"session_id"}, "null");
+  refused("task-id-nil", "a word for unknown", {"task_id"}, "nil");
+  refused("run-id-unknown", "a word for unknown", {"run_id"}, "unknown");
+  refused("run-id-unknown-upper-case", "a word for unknown in another case", {"run_id"}, "UNKNOWN");
+  refused("run-id-empty-uuid", "a UUID of zeros", {"run_id"},
+          "00000000-0000-0000-0000-000000000000");
+  refused("step-id-dash", "a dash for unknown", {"step_id"}, "-");
+  refused("attempt-id-undefined", "a word for unknown", {"attempt_id"}, "undefined");
+  refused("tool-call-id-zeros", "16 zeros and nothing else", {"tool_call_id"},
+          std::string(16, '0'));
+  refused("decision-id-none", "a word for unknown", {"policy_decision_id"}, "None");
+  refused("approval-id-none", "a word for unknown", {"approval_id"}, "none");
+  refused("actor-id-unknown", "a word for unknown", {"actor", "id"}, "unknown");
+  refused("actor-display-unknown", "a word for unknown", {"actor", "display_ref"}, "unknown");
+  refused("workload-type-unknown", "a word for unknown", {"workload", "type"}, "unknown");
+  refused("workload-id-unknown", "a word for unknown", {"workload", "id"}, "unknown");
+  refused("container-id-none", "a word for unknown", {"workload", "container_id"}, "none");
+  refused("pid-reserved", "the process ID that stands for none", {"workload", "pid"}, kReservedId);
+  refused("uid-reserved", "the user ID that stands for none", {"workload", "uid"}, kReservedId);
+  refused("repository-not-applicable", "a word for unknown", {"resource_refs", "repository"},
+          "N/A");
+  refused("commit-all-zero", "the commit ID Git uses for no commit",
+          {"resource_refs", "commit_sha"}, std::string(40, '0'));
+  refused("build-id-unknown", "a word for unknown", {"resource_refs", "build_id"}, "unknown");
+  refused("artifact-digest-zero", "a digest of zeros", {"resource_refs", "artifact_digest"},
+          "sha256:" + zeros);
+  refused("image-digest-zero", "a digest of zeros", {"resource_refs", "image_digest"},
+          "sha256:" + zeros);
+  refused("deployment-id-unknown", "a word for unknown", {"resource_refs", "deployment_id"},
+          "unknown");
+  refused("cloud-account-unknown", "a word for unknown", {"resource_refs", "cloud_account_id"},
+          "unknown");
+  refused("cloud-region-unknown", "a word for unknown", {"resource_refs", "cloud_region"},
+          "unknown");
+  refused("cloud-request-unknown", "a word for unknown", {"resource_refs", "cloud_request_id"},
+          "unknown");
+  refused("redaction-policy-unknown", "a word for unknown", {"redaction_policy_version"},
+          "unknown");
+  refused("transformation-version-unknown", "a word for unknown", {"transformation"},
+          JsonValue::object({{"name", "synthetic_transformation"}, {"version", "unknown"}}));
+  refused("coverage-scope-unknown", "a word for unknown", {"coverage", "scope"}, "unknown");
+
+  accepted("unchanged", "every field populated with real values", {"run_id"}, "synthetic-run-0001");
+  accepted("clock-not-yet-set", "a wrong but running clock is what the source observed",
+           {"observed_time_utc"}, "1970-01-01T00:00:07Z");
+  accepted("clock-one-nanosecond-after-zero", "only the exact zero is a placeholder",
+           {"observed_time_utc"}, "1970-01-01T00:00:00.000000001Z");
+  accepted("run-id-contains-the-word", "a word inside a longer identifier", {"run_id"},
+           "unknown-worker-7");
+  accepted("run-id-zero", "0 can be a number that a source counts from", {"run_id"}, "0");
+  accepted("run-id-null", "null is how unknown is stated", {"run_id"}, nullptr);
+  accepted("redaction-policy-none", "no redaction policy is a statement of its own",
+           {"redaction_policy_version"}, "none");
+  accepted("identity-method-unknown", "the contract lists this value",
+           {"identity_resolution_method"}, "unknown");
+  accepted("actor-type-unknown", "the contract lists this value", {"actor", "type"}, "unknown");
+  accepted("clock-source-unknown", "the contract lists this value", {"clock_source"}, "unknown");
+
+  cases.push_back({"raw-reference-without-authorization",
+                   "a raw reference needs authorized raw capture (FR-EVD-006)",
+                   {"raw_object_ref"},
+                   "synthetic-raw-object-0001",
+                   false,
+                   true,
+                   false});
+  cases.push_back({"raw-reference-with-authorization",
+                   "raw capture is authorized",
+                   {"raw_object_ref"},
+                   "synthetic-raw-object-0001",
+                   true,
+                   true,
+                   true});
+  cases.push_back({"no-raw-reference-although-authorized",
+                   "authorization does not require a raw reference",
+                   {"raw_object_ref"},
+                   nullptr,
+                   true,
+                   true,
+                   true});
+  cases.push_back({"raw-reference-placeholder",
+                   "authorization does not make a placeholder a reference",
+                   {"raw_object_ref"},
+                   "unknown",
+                   true,
+                   false,
+                   true});
+  return cases;
+}
+
+void correlation_vectors(Files& files, const SensorRecords& records) {
+  testing::SequentialIdGenerator ids;
+  const auto add = [&](const std::string& name, const SourceRecord& record, std::uint64_t number,
+                       auto fill) {
+    const std::vector<SourceRecord> batch_records{record};
+    const auto batch = golden_manifest(batch_records, number, std::nullopt);
+    JsonValue envelope = envelope_for(record, must(new_evidence_id(ids), "evidence id"), batch);
+    fill(envelope);
+    auto items = must(check_envelope_against_record(envelope, record), "correlation check");
+    for (const auto& item : must(check_envelope_times(envelope, record), "correlation times")) {
+      items.push_back(item);
+    }
+    for (const auto& item : must(check_envelope_values(envelope), "correlation values")) {
+      items.push_back(item);
+    }
+    if (decide_verdict(items, false) != Verdict::pass) {
+      die("correlation self-check " + name);
+    }
+    files.add("envelope/correlation/" + name + ".envelope.json", sorted_pretty(envelope));
+    files.add("envelope/correlation/" + name + ".record.json",
+              sorted_pretty(source_record_to_json(record)));
+    files.add("envelope/correlation/" + name + ".manifest.json",
+              sorted_pretty(signed_manifest_to_json(batch)));
+    return envelope;
+  };
+
+  const SourceRecord correlated = record_from_sensor(
+      correlated_event(), "synthetic.correlated_step", std::nullopt, "golden/correlated");
+  const JsonValue base = add("all-fields", correlated, 311, [&](JsonValue& envelope) {
+    for (const auto field : kCorrelationFields) {
+      envelope.set(std::string(field), *correlated.event.find(field));
+    }
+  });
+  // A sensor event states the workload and how it was resolved, and none of the other fields.
+  add("workload-only", records.process, 312, [&](JsonValue& envelope) {
+    envelope.set("workload", workload_of(records.process.event));
+    envelope.set("identity_resolution_method",
+                 *records.process.event.find("workload")->find("resolution_method"));
+  });
+
+  std::vector<JsonValue> cases;
+  for (const auto& value_case : value_cases()) {
+    const auto envelope = with_member(base, value_case.path, value_case.value);
+    const auto items = must(
+        check_envelope_values(envelope, EnvelopeValuePolicy{value_case.raw_capture_authorized}),
+        "value case " + value_case.name);
+    const auto passes = [&items](std::string_view check) {
+      const auto found = std::ranges::find(items, check, &VerificationItem::check);
+      return found != items.end() && found->status == VerificationStatus::verified;
+    };
+    if (passes("placeholders") != value_case.placeholders_pass ||
+        passes("raw_reference") != value_case.raw_reference_passes) {
+      die("value case self-check " + value_case.name);
+    }
+    std::vector<JsonValue> path;
+    path.reserve(value_case.path.size());
+    for (const auto& part : value_case.path) {
+      path.emplace_back(part);
+    }
+    cases.push_back(JsonValue::object(
+        {{"name", value_case.name},
+         {"reason", value_case.reason},
+         {"path", JsonValue(std::move(path))},
+         {"value", value_case.value},
+         {"raw_capture_authorized", value_case.raw_capture_authorized},
+         {"placeholders", value_case.placeholders_pass ? "verified" : "failed"},
+         {"raw_reference", value_case.raw_reference_passes ? "verified" : "failed"}}));
+  }
+  files.add("envelope/value-cases.json",
+            sorted_pretty(JsonValue::object(
+                {{"vector_version", "1"},
+                 {"base", "envelope/correlation/all-fields.envelope.json"},
+                 {"note",
+                  "Each case replaces one member of the base envelope. Schema 1.0 accepts most of "
+                  "these values; check_envelope_values decides (ADR-0026 section 1A)."},
+                 {"cases", JsonValue(std::move(cases))}})));
+}
+
 // ---- Fuzz corpus ------------------------------------------------------------------------------
 
 void corpus_files(Files& corpus, const std::vector<std::string>& json_inputs,
@@ -1558,6 +1877,7 @@ int run(int argc, char** argv) {
   report_order_vector(fixtures);
   policy_vectors(fixtures);
   envelope_vectors(fixtures, records);
+  correlation_vectors(fixtures, records);
   Files corpus;
   corpus_files(corpus, json_corpus, proof_corpus, fixtures);
 

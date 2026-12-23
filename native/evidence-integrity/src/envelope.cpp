@@ -1,6 +1,10 @@
 #include "agentforge/evidence/envelope.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -129,6 +133,190 @@ std::string first_time_difference(const EnvelopeTimes& envelope, const EventTime
   return "";
 }
 
+// ---- Placeholder values (ADR-0026 section 1A) ---------------------------------------------------
+
+constexpr std::string_view kDigestPrefix = "sha256:";
+constexpr std::size_t kUuidLength = 36;
+constexpr std::size_t kTypeIdSuffixLength = 26;
+constexpr std::size_t kShortestZeroId = 16;
+constexpr std::int64_t kReservedId = 4'294'967'295;  // (uid_t)-1 and (pid_t)-1
+
+bool only(std::string_view text, char wanted) noexcept {
+  return !text.empty() && std::ranges::all_of(text, [wanted](char c) { return c == wanted; });
+}
+
+// Case-insensitive for ASCII; `word` is lowercase.
+bool is_word(std::string_view text, std::string_view word) noexcept {
+  return std::ranges::equal(text, word, [](char a, char b) {
+    return (a >= 'A' && a <= 'Z' ? static_cast<char>(a - 'A' + 'a') : a) == b;
+  });
+}
+
+bool is_placeholder_word(std::string_view text) noexcept {
+  constexpr std::array<std::string_view, 7> kWords{"unknown",   "none", "null", "nil",
+                                                   "undefined", "n/a",  "-"};
+  return std::ranges::any_of(kWords, [text](std::string_view word) { return is_word(text, word); });
+}
+
+// 00000000-0000-0000-0000-000000000000, or the same with only f.
+bool is_empty_uuid(std::string_view text) noexcept {
+  if (text.size() != kUuidLength || (text.front() != '0' && text.front() != 'f')) {
+    return false;
+  }
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    const bool dash = index == 8 || index == 13 || index == 18 || index == 23;
+    if (text[index] != (dash ? '-' : text.front())) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool is_placeholder_id(std::string_view text) {
+  if (is_placeholder_word(text) || is_empty_uuid(text)) {
+    return true;
+  }
+  if (text.size() > kTypeIdSuffixLength && text[text.size() - kTypeIdSuffixLength - 1] == '_' &&
+      only(text.substr(text.size() - kTypeIdSuffixLength), '0')) {
+    return true;
+  }
+  const std::string_view digits =
+      text.starts_with(kDigestPrefix) ? text.substr(kDigestPrefix.size()) : text;
+  return digits.size() >= kShortestZeroId && only(digits, '0');
+}
+
+// True for a placeholder and for text that is not a time at all.
+bool is_placeholder_time(std::string_view text) {
+  constexpr std::array<std::string_view, 4> kClockZeros{
+      "1970-01-01T00:00:00Z", "1900-01-01T00:00:00Z", "1601-01-01T00:00:00Z",
+      "0001-01-01T00:00:00Z"};
+  const auto parsed = parse_utc(text);
+  if (!parsed) {
+    return true;
+  }
+  const std::string canonical = format_utc(parsed.value());
+  return std::ranges::find(kClockZeros, canonical) != kClockZeros.end() ||
+         canonical.starts_with("9999-12-31T23:59:59");
+}
+
+// Walks the fields the value checks read and keeps the first that holds a placeholder. A field
+// that is absent, where the envelope requires it, makes the envelope unreadable for these checks.
+class PlaceholderScan {
+ public:
+  explicit PlaceholderScan(const JsonValue& envelope) : envelope_(&envelope) {}
+
+  void time(std::string_view name) {
+    if (const auto* text = text_of(*envelope_, name); text != nullptr) {
+      note(is_placeholder_time(*text), name);
+    }
+  }
+
+  void id(std::string_view name) { id_in(*envelope_, "", name); }
+
+  /// A label for which "none" is a statement of its own and not a stand-in for "unknown".
+  void id_or_none(std::string_view name) {
+    if (const auto* text = text_of(*envelope_, name); text != nullptr) {
+      note(!is_word(*text, "none") && is_placeholder_id(*text), name);
+    }
+  }
+
+  void ids_in(std::string_view object, std::initializer_list<std::string_view> names) {
+    if (const auto* value = object_of(object); value != nullptr) {
+      for (const auto name : names) {
+        id_in(*value, object, name);
+      }
+    }
+  }
+
+  void numbers_in(std::string_view object, std::initializer_list<std::string_view> names) {
+    if (const auto* value = object_of(object); value != nullptr) {
+      for (const auto name : names) {
+        const auto* member = value->find(name);
+        readable_ = readable_ && member != nullptr;
+        const auto* number = member == nullptr ? nullptr : member->if_integer();
+        note(number != nullptr && *number == kReservedId, object, name);
+      }
+    }
+  }
+
+  void id_list(std::string_view name) {
+    const auto* member = envelope_->find(name);
+    readable_ = readable_ && member != nullptr;
+    const auto* items = member == nullptr ? nullptr : member->if_array();
+    if (items != nullptr) {
+      note(std::ranges::any_of(*items,
+                               [](const JsonValue& item) {
+                                 const auto* text = item.if_string();
+                                 return text != nullptr && is_placeholder_id(*text);
+                               }),
+           name);
+    }
+  }
+
+  [[nodiscard]] bool readable() const noexcept { return readable_; }
+  /// The first field with a placeholder, or empty.
+  [[nodiscard]] const std::string& first() const noexcept { return first_; }
+
+ private:
+  const std::string* text_of(const JsonValue& object, std::string_view name) {
+    const auto* member = object.find(name);
+    readable_ = readable_ && member != nullptr;
+    return member == nullptr ? nullptr : member->if_string();
+  }
+
+  const JsonValue* object_of(std::string_view name) {
+    const auto* member = envelope_->find(name);
+    readable_ = readable_ && member != nullptr;
+    return member == nullptr || member->if_object() == nullptr ? nullptr : member;
+  }
+
+  void id_in(const JsonValue& object, std::string_view context, std::string_view name) {
+    if (const auto* text = text_of(object, name); text != nullptr) {
+      note(is_placeholder_id(*text), context, name);
+    }
+  }
+
+  void note(bool placeholder, std::string_view name) { note(placeholder, "", name); }
+  void note(bool placeholder, std::string_view context, std::string_view name) {
+    if (placeholder && first_.empty()) {
+      first_ = context.empty() ? std::string(name) : std::string(context) + "." + std::string(name);
+    }
+  }
+
+  const JsonValue* envelope_;
+  bool readable_ = true;
+  std::string first_;
+};
+
+PlaceholderScan scan_placeholders(const JsonValue& envelope) {
+  PlaceholderScan scan(envelope);
+  for (const std::string_view name :
+       {"evidence_id", "tenant_id", "source_id", "source_type", "collector_id", "collector_version",
+        "collector_binary_digest", "boot_id"}) {
+    scan.id(name);
+  }
+  for (const std::string_view name : {"event_time_utc", "observed_time_utc", "ingest_time_utc"}) {
+    scan.time(name);
+  }
+  scan.ids_in("actor", {"id", "display_ref"});
+  scan.ids_in("workload", {"type", "id", "container_id"});
+  scan.numbers_in("workload", {"pid", "uid"});
+  for (const std::string_view name : {"session_id", "task_id", "run_id", "step_id", "attempt_id",
+                                      "tool_call_id", "policy_decision_id", "approval_id"}) {
+    scan.id(name);
+  }
+  scan.ids_in("resource_refs",
+              {"repository", "commit_sha", "build_id", "artifact_digest", "image_digest",
+               "deployment_id", "cloud_account_id", "cloud_region", "cloud_request_id"});
+  scan.id_or_none("redaction_policy_version");
+  scan.id("raw_object_ref");
+  scan.id_list("derived_from");
+  scan.ids_in("transformation", {"name", "version"});
+  scan.id("signed_batch_ref");
+  scan.ids_in("coverage", {"scope"});
+  return scan;
+}
+
 }  // namespace
 
 std::optional<std::uint64_t> uncertainty_ms_from_ns(std::uint64_t nanoseconds) noexcept {
@@ -175,6 +363,33 @@ Result<std::vector<VerificationItem>> check_envelope_times(const JsonValue& enve
                                          differs + " states more than, or differs from, the "
                                                    "signed event"});
   return Out::success(std::move(items));
+}
+
+Result<std::vector<VerificationItem>> check_envelope_values(const JsonValue& envelope,
+                                                            const EnvelopeValuePolicy& policy) {
+  const auto* evidence_id = string_member(envelope, "evidence_id");
+  const PlaceholderScan scan = scan_placeholders(envelope);
+  if (evidence_id == nullptr || !scan.readable()) {
+    return fail<std::vector<VerificationItem>>(ErrorCode::invalid_record,
+                                               "envelope: a field the checks read is missing");
+  }
+  const std::string subject = "envelope:" + *evidence_id;
+  std::vector<VerificationItem> items;
+  items.push_back(scan.first().empty()
+                      ? VerificationItem{subject, "placeholders", Status::verified,
+                                         ReasonCode::fields_match, ""}
+                      : VerificationItem{subject, "placeholders", Status::failed,
+                                         ReasonCode::malformed,
+                                         scan.first() + " holds a placeholder; unknown is null"});
+  const bool raw_refused =
+      !policy.raw_capture_authorized && !envelope.find("raw_object_ref")->is_null();
+  items.push_back(raw_refused
+                      ? VerificationItem{subject, "raw_reference", Status::failed,
+                                         ReasonCode::malformed,
+                                         "raw_object_ref is set without authorized raw capture"}
+                      : VerificationItem{subject, "raw_reference", Status::verified,
+                                         ReasonCode::fields_match, ""});
+  return Result<std::vector<VerificationItem>>::success(std::move(items));
 }
 
 Result<Sha256Digest> envelope_hash(const JsonValue& envelope) {

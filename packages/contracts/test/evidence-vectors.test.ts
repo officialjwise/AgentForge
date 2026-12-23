@@ -4,6 +4,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import Ajv2020, { type ValidateFunction } from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
+import {
+  isPlaceholderTime,
+  placeholderFields,
+  rawReferenceAllowed,
+} from "./support/envelope-values";
 
 // Evidence golden vectors: TypeScript cross-check (Phase 2A, NFR-FOR-001).
 //
@@ -2143,6 +2148,219 @@ describe("envelope v1", () => {
     expect(check({ ...envelope, derived_from: derived, transformation })).toBe(true);
     expect(check({ ...envelope, derived_from: derived })).toBe(false);
     expect(check({ ...envelope, transformation })).toBe(false);
+  });
+});
+
+// ---- Correlation fields and values a receiver refuses (FR-EVD-005 to FR-EVD-007) --------------
+
+const CORRELATION_FIELDS = [
+  "actor",
+  "workload",
+  "identity_resolution_method",
+  "session_id",
+  "task_id",
+  "run_id",
+  "step_id",
+  "attempt_id",
+  "tool_call_id",
+  "trace_id",
+  "span_id",
+  "policy_decision_id",
+  "approval_id",
+  "resource_refs",
+];
+
+describe("correlation fields (FR-EVD-005)", () => {
+  const load = (name: string) => ({
+    envelope: fixture("envelope", "correlation", `${name}.envelope.json`),
+    record: fixture("envelope", "correlation", `${name}.record.json`),
+    signed: fixture("envelope", "correlation", `${name}.manifest.json`),
+  });
+
+  it.each(["all-fields", "workload-only"])("%s: schemas, record, hash and batch agree", (name) => {
+    const { envelope, record, signed } = load(name);
+    expectValid("envelope", envelope, name);
+    expectValid("source-record", record, name);
+    expectValid("batch-manifest", signed, name);
+    expect(envelope.content_hash).toBe(contentHash(record));
+    expect(canonicalize(envelope.metadata ?? null)).toBe(canonicalize(record.event ?? null));
+    expect(envelope.signed_batch_ref).toBe(asObject(signed.manifest).batch_id);
+    expect(placeholderFields(envelope)).toEqual([]);
+    expect(rawReferenceAllowed(envelope, false)).toBe(true);
+  });
+
+  it("all-fields: every field and every nested member is populated, from the signed event", () => {
+    const { envelope, record } = load("all-fields");
+    const event = asObject(record.event);
+    for (const name of [...CORRELATION_FIELDS, "coverage"]) {
+      expect(envelope[name], name).not.toBeNull();
+      expect(envelope[name], name).toEqual(event[name]);
+    }
+    for (const object of ["actor", "workload", "resource_refs", "coverage"]) {
+      const required = asArray(
+        asObject(
+          asObject(
+            asObject(readJson(join(schemasDir, "evidence", "envelope.v1.schema.json"))).$defs,
+          )[object],
+        ).required,
+      ).map(asString);
+      const value = asObject(envelope[object]);
+      expect(Object.keys(value).sort(), object).toEqual([...required].sort());
+      for (const member of required) {
+        expect(value[member], `${object}.${member}`).not.toBeNull();
+      }
+    }
+  });
+
+  it("workload-only: what the sensor event states is there, everything else is null", () => {
+    const { envelope, record } = load("workload-only");
+    const event = asObject(record.event);
+    const process = asObject(event.process);
+    const workload = asObject(event.workload);
+    expect(envelope.workload).toEqual({
+      type: workload.workload_class,
+      id: workload.id,
+      cgroup_id: event.cgroup_id,
+      container_id: null,
+      pid: process.pid,
+      process_start_time: process.start_time_ns,
+      uid: process.uid,
+    });
+    expect(envelope.identity_resolution_method).toBe(workload.resolution_method);
+    for (const name of CORRELATION_FIELDS) {
+      if (name !== "workload" && name !== "identity_resolution_method") {
+        expect(envelope[name], name).toBeNull();
+      }
+    }
+  });
+});
+
+// Refused by schema 1.0 as well, because another field contradicts the changed one. Written by
+// hand: for every other refused value the schema is not enough, which is why the check exists.
+const REFUSED_BY_THE_SCHEMA_TOO = [
+  "derived-from-empty-suffix",
+  "event-time-unix-zero",
+  "transformation-version-unknown",
+];
+
+describe("values a receiver refuses (FR-EVD-006, FR-EVD-007)", () => {
+  const vectors = fixture("envelope", "value-cases.json");
+  const base = fixture("envelope", "correlation", "all-fields.envelope.json");
+  const cases = asArray(vectors.cases).map(asObject);
+
+  function changed(vector: JsonObject): JsonObject {
+    const path = asArray(vector.path).map(asString);
+    const [first, second] = path;
+    if (first === undefined || path.length > 2) {
+      throw new Error("a path has one or two parts");
+    }
+    const value = vector.value ?? null;
+    return second === undefined
+      ? { ...base, [first]: value }
+      : { ...base, [first]: { ...asObject(base[first]), [second]: value } };
+  }
+
+  it("starts from an envelope with nothing to refuse", () => {
+    expect(vectors.base).toBe("envelope/correlation/all-fields.envelope.json");
+    expect(placeholderFields(base)).toEqual([]);
+    expect(cases.length).toBeGreaterThanOrEqual(60);
+    expect(new Set(cases.map((c) => c.name)).size).toBe(cases.length);
+  });
+
+  it.each(cases.map((c) => [asString(c.name), c] as const))("%s", (name, vector) => {
+    const envelope = changed(vector);
+    const refused = placeholderFields(envelope);
+    expect(refused.length === 0 ? "verified" : "failed").toBe(vector.placeholders);
+    if (vector.placeholders === "failed") {
+      const path = asArray(vector.path).map(asString);
+      const field = path.join(".");
+      // The one changed field is the one refused, and nothing else is.
+      expect(refused.every((f) => f === field || f.startsWith(`${field}.`))).toBe(true);
+      expect(validator("envelope")(envelope)).toBe(!REFUSED_BY_THE_SCHEMA_TOO.includes(name));
+    }
+    const authorized = vector.raw_capture_authorized === true;
+    expect(rawReferenceAllowed(envelope, authorized) ? "verified" : "failed").toBe(
+      vector.raw_reference,
+    );
+  });
+
+  it("refuses no envelope that an earlier fixture holds", () => {
+    const names = filesIn("envelope", "valid").filter((name) => name.endsWith(".envelope.json"));
+    expect(names.length).toBe(6);
+    for (const name of names) {
+      const envelope = fixture("envelope", "valid", name);
+      expect(placeholderFields(envelope), name).toEqual([]);
+      expect(rawReferenceAllowed(envelope, false), name).toBe(true);
+    }
+  });
+
+  it("covers every identifier and time field of the envelope with a refused value", () => {
+    const covered = new Set(
+      cases
+        .filter((c) => c.placeholders === "failed")
+        .map((c) => asArray(c.path).map(asString).join(".")),
+    );
+    const everyField = JSON.parse(
+      JSON.stringify(base, (_key, value: Json) => (typeof value === "string" ? "unknown" : value)),
+    ) as JsonObject;
+    everyField.collector_binary_digest = "unknown";
+    everyField.raw_object_ref = "unknown";
+    everyField.event_time_utc = "unknown";
+    const missing = placeholderFields(everyField).filter((field) => !covered.has(field));
+    expect(missing).toEqual([]);
+  });
+
+  it("does not take a wrong but possible time for a placeholder", () => {
+    expect(isPlaceholderTime("1970-01-01T00:00:00Z")).toBe(true);
+    expect(isPlaceholderTime("1970-01-01T00:00:00.5Z")).toBe(false);
+    expect(isPlaceholderTime("1970-01-01T00:00:01Z")).toBe(false);
+    expect(isPlaceholderTime("2024-02-29T00:00:00Z")).toBe(false);
+    expect(isPlaceholderTime("2026-02-29T00:00:00Z")).toBe(true);
+  });
+});
+
+// The conventions list the envelope's fields for people. This keeps the list and the schema the
+// same: names, and whether null is allowed (FR-EVD-001).
+describe("the published field list (docs/api/conventions.md, section 9)", () => {
+  const text = readFileSync(
+    join(contractsDir, "..", "..", "docs", "api", "conventions.md"),
+    "utf8",
+  );
+  const section = text.split(/^## 9\. /m)[1]?.split(/^## 10\. /m)[0] ?? "";
+  const rows = section
+    .split("\n")
+    .filter((line) => /^\| [A-Z][a-z]+ +\| `/.test(line))
+    .map((line) => line.split("|").map((cell) => cell.trim()));
+  const listed = new Map<string, string>();
+  for (const [, , fields, , nullable] of rows) {
+    for (const match of (fields ?? "").matchAll(/`([a-z_]+)`/g)) {
+      listed.set(match[1] ?? "", nullable ?? "");
+    }
+  }
+  const schema = asObject(readJson(join(schemasDir, "evidence", "envelope.v1.schema.json")));
+
+  function allowsNull(property: JsonObject): boolean {
+    if (Array.isArray(property.type)) {
+      return property.type.includes("null");
+    }
+    if (Array.isArray(property.oneOf)) {
+      return property.oneOf.some((option) => asObject(option).type === "null");
+    }
+    if (typeof property.$ref === "string") {
+      const name = property.$ref.replace("#/$defs/", "");
+      return allowsNull(asObject(asObject(schema.$defs)[name]));
+    }
+    return false;
+  }
+
+  it("names exactly the fields of the envelope schema", () => {
+    expect([...listed.keys()].sort()).toEqual(Object.keys(asObject(schema.properties)).sort());
+  });
+
+  it("says correctly for each field whether null is allowed", () => {
+    for (const [name, property] of Object.entries(asObject(schema.properties))) {
+      expect(listed.get(name), name).toBe(allowsNull(asObject(property)) ? "Yes" : "No");
+    }
   });
 });
 

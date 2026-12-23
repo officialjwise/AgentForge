@@ -1,6 +1,6 @@
 # Phase 2A evidence: evidence envelope and integrity engine
 
-This file records what was run for Phase 2A, where it ran and what it returned. Every number is copied from real command output of 2026-12-21. Sections 1 to 6 are the record of the original implementation and are kept as written, with its commits and outcomes. Section 7 is the review of the same day: what it found, what it corrected, and what was rerun on which tree. Section 8 is the second round, after the owner's decisions of the same day (DEC-1D-134, DEC-1D-135). Section 9 is the Linux lab run of 2026-12-22 on the publication candidate, and the owner's decision on it. Section 10 is hosted CI on the pull request and on `main`, the same day. Where they differ, the later section is the later statement. Everything in sections 1 to 8 is a **portable test** on one Mac. Section 9 is a local Linux result on one ARM64 guest. Section 10 is a hosted x86-64 Linux result. Result labels: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE ([SESSION-PROTOCOL.md](../../../prompts/SESSION-PROTOCOL.md)).
+This file records what was run for Phase 2A, where it ran and what it returned. Every number is copied from real command output of 2026-12-21. Sections 1 to 6 are the record of the original implementation and are kept as written, with its commits and outcomes. Section 7 is the review of the same day: what it found, what it corrected, and what was rerun on which tree. Section 8 is the second round, after the owner's decisions of the same day (DEC-1D-134, DEC-1D-135). Section 9 is the Linux lab run of 2026-12-22 on the publication candidate, and the owner's decision on it. Section 10 is hosted CI on the pull request and on `main`, the same day. Section 11 is the corrective change of 2026-12-23 for gaps found after the merge. Where they differ, the later section is the later statement. Everything in sections 1 to 8 is a **portable test** on one Mac. Section 9 is a local Linux result on one ARM64 guest. Section 10 is a hosted x86-64 Linux result. Section 11 is a portable test on the same Mac. Result labels: PASS, FAIL, BLOCKED, NOT RUN, NOT APPLICABLE ([SESSION-PROTOCOL.md](../../../prompts/SESSION-PROTOCOL.md)).
 
 **What this evidence shows and what it does not.** The library, the contracts and an independent TypeScript implementation agree byte for byte on every golden vector, on this Mac and on Linux x86-64 in hosted CI (section 10). On Linux ARM64 in the lab the library alone was run against the vectors; the contract tests were not, because the guest has no Node (section 9). Every negative vector is rejected with its documented code, and the chain, checkpoint and policy scenarios give their documented outcomes. It does not show:
 
@@ -488,3 +488,42 @@ The two skipped tests belong to ForgeSensor. They need private lab evidence that
 - The fuzzing is a smoke run of about a minute per harness. The 10-minute sanitized runs exist for Linux ARM64 only (step 53).
 - The clock fields stay provisional (DEC-1D-120).
 - Phase 2A is not formally accepted. A merge and a green CI are not the acceptance, which is the owner's.
+
+## 11. Corrective change of 2026-12-23
+
+A traceability review after the merge compared the requirements with the tests one by one. It found that an earlier summary had claimed too much: six requirements of Phase 2A are not met in full. The owner then accepted Phase 2A as a development baseline for Phase 2B, with these gaps open, and authorized this change (DEC-1D-180, recorded in coordination records not yet published). **That is a conditional development acceptance. It is not the final acceptance of Phase 2A.** Step 32 of the lab run stays FAIL, the clock fields stay provisional (DEC-1D-120), and the custody of production keys stays open (OD-07).
+
+### 11.1 What was missing, and what this change does
+
+| Requirement | Gap | This change | What stays open |
+|---|---|---|---|
+| FR-FOR-002 | Signatures are not verified at ingestion, because ingestion does not exist | Nothing | Phase 2B (DC-EVD-010) |
+| FR-EVD-001 | The field list in the [API conventions](../../api/conventions.md) section 9 did not match schema 1.0 | The list is complete, and a test compares it with the schema, null rules included | Closed only with the merge (DC-EVD-011) |
+| FR-EVD-002 | The tenant is not derived from the authenticated source | Nothing | Phase 2B (DC-EVD-012) |
+| FR-EVD-005 | No fixture populated `actor`, `workload`, `resource_refs` or a correlation ID | Two golden envelopes with their signed records and manifests: every field populated, and the workload only | Closed only with the merge (DC-EVD-013) |
+| FR-EVD-006 | No test showed that a raw evidence reference needs an authorization | `check_envelope_values` refuses the reference unless the caller's policy authorizes it | Nothing calls it before 2B (DC-EVD-014) |
+| FR-EVD-007 | Schema 1.0 accepts values that stand in for unknown | The same check refuses them when a record is accepted ([ADR-0026](../../adr/ADR-0026-evidence-envelope-chains-and-checkpoints.md) section 1A) | Nothing calls it before 2B (DC-EVD-015) |
+
+No schema, no released snapshot and no earlier golden vector changed. The check is separate from decoding and from verification: a record that was signed earlier with such a value stays readable and verifiable. The compatibility assessment is in ADR-0026 section 1A.
+
+Two further gaps were found while writing this and are registered, not fixed: DC-EVD-016 and DC-EVD-017 in the [deferred capabilities register](../../planning/deferred-capabilities.md).
+
+### 11.2 Results
+
+On the Mac of section 1, on the tree of the commit that adds this section, on 2026-12-23.
+
+| Check | Result |
+|---|---|
+| Golden vectors regenerated, then compared | **PASS**. 169 fixture files: the earlier 162 unchanged, 7 new |
+| Engine tests (`EvidenceIntegrity.*`) | **PASS**, 103 of 103 (99 before) |
+| All native tests | **PASS**, 953 passed and 2 skipped of 955. The two need private lab evidence |
+| Contract tests, Node | **PASS**, 399 of 399, 222 of them in `evidence-vectors.test.ts` |
+| Values a receiver refuses, in both implementations | **PASS**, 62 cases: 49 refused as stand-ins, 1 refused raw reference, 12 accepted |
+| Contracts typecheck, Prettier on the changed files | **PASS** |
+| `clang-format`, `clang-tidy` 18 on the four changed native files | **PASS**, after six style findings were corrected |
+| Native portability check, secret scan of the change | **PASS** |
+| ASan, UBSan, TSan; Linux; x86-64 | **NOT RUN** here. Hosted CI on the pull request covers them |
+
+The first run of the contract tests failed one of 399: two of the new cases had the same name. The name was corrected and the vectors were generated again.
+
+The 62 cases are chosen examples. They show that both implementations apply the same rules to them. They do not show that every value which could stand in for unknown is recognized.
