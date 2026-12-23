@@ -217,6 +217,7 @@ test("transaction retry uses a fresh transaction after serialization failure", a
     connect: async () => ({
       async query(s: string) {
         events.push(s);
+        return { command: s };
       },
       release() {
         events.push("released");

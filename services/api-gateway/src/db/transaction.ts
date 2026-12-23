@@ -13,7 +13,9 @@ export async function transaction<T>(db: Pool, fn: (tx: PoolClient) => Promise<T
   try {
     await tx.query("BEGIN");
     const result = await fn(tx);
-    await tx.query("COMMIT");
+    // After a statement that failed and was caught, COMMIT undoes everything and reports no error.
+    const { command } = await tx.query("COMMIT");
+    if (command === "ROLLBACK") throw Error("Nothing was committed");
     return result;
   } catch (e) {
     try {

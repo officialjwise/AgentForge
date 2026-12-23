@@ -238,6 +238,13 @@ test("control plane with disposable dependencies", async (t) => {
       { code: "42501" },
     );
   });
+  await t.test("a change that was undone is not reported as saved", async () => {
+    const saved = withTenantTransaction(db, cfg, id, async (tx) => {
+      await tx.query("SELECT 1/0").catch(() => undefined);
+      return "saved";
+    });
+    await assert.rejects(saved, /Nothing was committed/);
+  });
   await t.test("transaction rollback and in-flight contention", async () => {
     const phantom = uuid();
     await assert.rejects(
