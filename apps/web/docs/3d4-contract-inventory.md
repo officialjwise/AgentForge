@@ -156,7 +156,7 @@ Checked one by one against the schemas, not the prose (private script; summary h
 |---|---|---|
 | Subscription, plan change, invoices, payment methods | subscription read, scheduled change, invoice list, payment method list, default and removal | billing, 14C |
 | Inbox Updates, notification bell and center, Settings → Notifications | a notification feed (list, unread count, mark read), per-category preferences (`notifications.me.*`), organization rules (`notifications.*`) | notifications, Phase 10 |
-| Security & login (C1) | the list of sign-in providers connected to the account, so the screen can say which are connected; actions alone cannot show state | identity (Session 2) — ask before 3D-4 |
+| Security & login (C1) | the list of sign-in providers connected to the account | identity: **not planned in Phase 3** (the list lives only at the identity provider, which the API's tokens may not read). The page offers "Connect Google" and "Connect GitHub" as actions without state, only for providers `GET /api/v1/auth/providers` names, plus a link to the identity provider's account page for looking and disconnecting. Open point in 3B's coverage list |
 | Investigations | notes, hypotheses, linked findings, access requests | Phase 8 |
 | Repositories, tasks, conversations, agents, changes, reviews, tests | everything | Phases 5, 5A, 6 |
 | Environments (C5), deployments, logs, monitoring | health, URL, region, auto-deploy, protection, variables, deployments, rollback | Phases 4, 9, 10 |
@@ -178,7 +178,26 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | S8 | Rotate result: new client ID and the secret once; "already shown" for a null secret; public-key identities never show a secret | rotate, create | API Access |
 | S9 | `evidence.store_unavailable` instead of "No evidence records"; `scope_confirmed: false` notice | 503; case item | Investigations, Evidence |
 
-## 6. How this was checked
+## 6. Since `fe08cb2`: personal workspaces and old cases
+
+Session 2's later local revision `37d4c11` (not yet pushed when this was written) has 100
+operations. Checked against its OpenAPI file; its guide is `docs/api/customer-api.md` ("Personal
+workspaces", "Cases and evidence"). Facts for 3D-4; nothing here is drawn yet, and none of it
+needs a new screen before 3D-4 starts.
+
+| Contract fact | For the screens |
+|---|---|
+| `Organization.governance`: `personal` or `managed` | Show which kind the organization is; the switcher and Organizations list read it from the item |
+| `PUT /api/v1/me/personal-workspace` (no body) returns the caller's personal workspace and creates it the first time; 403 `auth.forbidden` `email_unverified`; 409 `personal_workspace_exists` | A "personal workspace" entry in Select organization; the unverified state is S4's |
+| In a personal workspace, anything about other people is 403 `policy.denied` `personal_workspace`, and those permissions are absent from the list | Controls that follow the permission list disappear by themselves; a direct link shows the reason. Leaving answers `last_owner` |
+| `POST /orgs/{org_id}/convert` (owner, fresh second factor): makes it managed for good and ends the owner's access to the old cases | A confirmation that says both consequences before the step-up (S1) |
+| `GET /orgs/{org_id}/historical-cases`; `POST …/{case_id}/handovers`, `…/recovery`, `…/handovers/{handover_id}/approve`, `/reject`; the requester cannot approve; reasons `personal_owner_present`, `historical_evidence`, `already_decided`, `request_expired`, `requester_left`, `lead_left` | An "Old cases" list with handover requests and decisions, each refusal reason in words |
+| A new case may be created with `awaiting_handover: true` and `role: null`: it exists but opens only after the handover | A case row that says it is waiting for a handover, with no way in |
+| Case role `case_personal`, never offered in a role choice | Label it; never list it in a role picker |
+| Evidence and timeline pages carry `withheld` (0 to 100; 0 outside personal-workspace history) | When not 0: "N records are withheld" beside the list; never hide the count |
+| Export requests carry `approver_available`: `true`, `false` or null | False: "Nobody can approve this at the moment"; null: say nothing rather than guess |
+
+## 7. How this was checked
 
 Read-only comparison of `fe08cb2:packages/contracts/openapi/control-plane.v1.json` (schemas,
 parameters, enums, response codes) with the preview's source on the design branch, plus a list of

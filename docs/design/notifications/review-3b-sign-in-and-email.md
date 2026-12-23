@@ -49,6 +49,21 @@ is not an end-to-end notification test.
 | F7 | not verified | The running local stack has no Google or GitHub provider configured, so the provider buttons could only be reviewed from screenshots | Recheck the buttons live when simulated providers are part of the local stack |
 | F8 | gap | No endpoint lists the sign-in providers already connected to an account, so Settings → Security & login can offer "Connect GitHub" but cannot say whether it is connected | Decide whether 3B adds a read, or the page offers links without state |
 
+## Answers from the identity and e-mail session (2026-12-23)
+
+Reported by that session for its local revision `37d4c11` (not yet pushed when this was written);
+the design owner has not re-run the checks above against it.
+
+- F1 and F2 fixed in `193f34a`: "The application sent a request we can't accept. Go back and try
+  again."; "Enter your email address and your name. …", in the form's order.
+- F3 fixed in the example in `37d4c11` (fragment); the real staff link comes with 3C.
+- F4 accepted; F6 adopted (review pictures with reduced motion); F7 waits for provider credentials
+  from the owner.
+- F8: no read in Phase 3. Settings → Security & login offers "Connect Google" and "Connect GitHub"
+  as stateless actions (`action=link_google`, `link_github`, only for providers the discovery
+  endpoint names) and a link to the identity provider's account page for viewing and
+  disconnecting; no working Disconnect in AgentForge. Recorded as an open point in 3B's coverage.
+
 ## Not reviewed
 
 Staff pages beyond the screenshots (the staff console session reviews them), Keycloak's account
