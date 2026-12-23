@@ -228,6 +228,9 @@ def close(work, stream, more, row):
             report = json.loads(text)
         except ValueError:
             raise Breach(f"closing: no report, exit {sender.returncode}: {errors[:300]}")
+        # A stream that no client reached before is begun by this closing. Its number is kept, so
+        # that check 6 follows its batches too.
+        stream["nonce"] = report["stream_nonce"]
         before = int(report["held_before"] or 0)
         if before < stream["held"]:
             raise Breach(f"closing: it holds {before}, answered were {stream['held']}; "
