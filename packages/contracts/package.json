@@ -28,6 +28,7 @@
     "./schemas/evidence/custody-actions.json": "./schemas/evidence/custody-actions.json",
     "./schemas/evidence/event-types.json": "./schemas/evidence/event-types.json",
     "./schemas/evidence/export-contents.json": "./schemas/evidence/export-contents.json",
+    "./schemas/evidence/export-redaction.json": "./schemas/evidence/export-redaction.json",
     "./schemas/evidence/ledger-entry-types.json": "./schemas/evidence/ledger-entry-types.json",
     "./schemas/evidence/registry-event-types.json": "./schemas/evidence/registry-event-types.json",
     "./schemas/evidence/rejection-reasons.json": "./schemas/evidence/rejection-reasons.json",

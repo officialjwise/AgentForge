@@ -305,6 +305,8 @@ Added on 2026-12-22. Slice S10 builds the writer; the reader is Phase 2C's verif
 
 **Excerpts.** The evidence ledger and the custody ledger, each without a hole, from the checkpoint before the earliest included entry to the latest checkpoint after the last one. Entries outside the case, or outside the selection, are elided to position, predecessor and body hash. A custody entry loses its signature with its body. The reader walks from the stated start to the stated end, counts the elided entries, and compares the end with a checkpoint.
 
+An entry inside the case is elided too when it holds a hash of content that the bundle leaves out and no random value protects that hash (2026-12-23). Otherwise a reader could try values, for example every IPv4 address, until the hash fits. In a redacted bundle this concerns every `envelope_ref`, because `envelope_hash` covers the original envelope. For an unsigned batch it also concerns the entries and custody records that name the hash of its bytes, unless the bytes are in the bundle. The bytes of a signed batch and every derived object hold the salts of their records, and `content_hash` is salted, so those hashes stay. What a reader of a redacted bundle loses is the ledger entry of the single record. The signed batch manifest, the inclusion proof and the entries of the batch remain.
+
 **Two modes.**
 
 | | `full` | `redacted` |
@@ -314,6 +316,8 @@ Added on 2026-12-22. Slice S10 builds the writer; the reader is Phase 2C's verif
 | Signed batch manifests and inclusion proofs | Yes | Yes |
 
 "Inside the case" means inside the selection when the export covers selected records only. A batch only partly inside is **withheld**, because its bytes would show records of other cases. Prompt 02b does not say this; it is stricter than its text. The signature over the batch can still be checked through the signed manifest, and each record through its proof. An original that was disposed of is withheld too, and its tombstone is in the excerpt.
+
+**Redaction.** The policies are in `export-redaction.json`. The one there now, `development-default` version 1, removes what names a person, a machine, a workload or a place, such as paths, addresses, ports, process and container names, and it replaces free text. Whatever a policy does not name is left out, so a member that a later contract adds never leaves the vault by accident. Numbers that an event contract requires stay, for example process and user IDs. Every derived envelope gets an `evidence_id` of its own and names the original one in `derived_from`.
 
 **Custody.** `release_attempted` is durable before the bundle leaves its staging directory, then `completed` or `failed` follows. The record names the manifest's hash. After a crash between the two, recovery writes `outcome_indeterminate`: the bundle may have been taken. Redacted envelopes also get a `derivative_creation` record. An export adds no evidence and changes none.
 
@@ -533,7 +537,7 @@ Still open. None of these holds up an earlier slice:
 | 3 | Whether the default quota of the rejection log and the default rate for summaries fit a measured flood | Section 3A; measurement in S12 |
 | 4 | The three open points of the joint slice | Section 12.5 |
 | 5 | The development default of 10 seconds for the lifetime of a signed request | Section 12.5 |
-| 6 | **For the owner, before slice S10:** what the export redaction policy removes; whether an export from a development vault needs an approval reference (the contract allows none); and whether a batch only partly inside the case stays withheld, as proposed | Section 10A |
+| 6 | **For the owner, before any use outside development:** what the export redaction policy removes; whether an export from a development vault needs an approval reference (the contract allows none); and whether a batch only partly inside the case stays withheld, as proposed. Slice S10 is built with development defaults: the policy `development-default`, no approval required, and such a batch withheld | Section 10A |
 
 ## Follow-ups
 
