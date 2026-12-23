@@ -65,7 +65,7 @@ New trust boundaries: the TLS listener of `forge-ingestd` on the loopback addres
 
 ## 6A. Deferred capabilities review
 
-The register's entries DC-EVD-008 and DC-EVD-010 to DC-EVD-017 belong to this phase. They are recorded in coordination records not yet published. The coordinating session keeps the register; this handoff changes nothing in it. New limitations are in section 13 of the evidence record and in section 15 of ADR-0040.
+The register's entries DC-EVD-008 and DC-EVD-010 to DC-EVD-017 belong to this phase. They are recorded in coordination records not yet published. The coordinating session keeps the register. This pull request adds one entry to it, on the owner's instruction of 2026-12-23: DC-EVD-018, an access call that never gets its lock leaves no custody record in the vault. The owner accepted that for development only; production needs a new decision of his. No other entry is changed. New limitations are in section 13 of the evidence record and in section 15 of ADR-0040.
 
 ## 7. Lab cleanup checklist (Linux work only)
 
