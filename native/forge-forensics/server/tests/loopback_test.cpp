@@ -33,6 +33,7 @@
 #include "opened_vault.hpp"
 #include "simulated_source.hpp"
 #include "support.hpp"
+#include "temporary_directory.hpp"
 #include "tls_endpoints.hpp"
 
 namespace agentforge::forensics {
@@ -44,33 +45,10 @@ using namespace std::chrono_literals;
 using testing::kTenantA;
 using testing::kTenantB;
 using testing::SimulatedSource;
+using testing::TemporaryDirectory;
 using testing::why;
 
 constexpr auto kPatience = 30s;
-
-/// A private directory outside every Git working tree.
-class TemporaryDirectory {
- public:
-  TemporaryDirectory() {
-    std::random_device device;
-    path_ = fs::canonical(fs::temp_directory_path()) /
-            ("agentforge-ingestion-" + std::to_string(device()));
-    fs::create_directory(path_);
-    fs::permissions(path_, fs::perms::owner_all, fs::perm_options::replace);
-  }
-  TemporaryDirectory(const TemporaryDirectory&) = delete;
-  TemporaryDirectory& operator=(const TemporaryDirectory&) = delete;
-  TemporaryDirectory(TemporaryDirectory&&) = delete;
-  TemporaryDirectory& operator=(TemporaryDirectory&&) = delete;
-  ~TemporaryDirectory() {
-    std::error_code ignored;
-    fs::remove_all(path_, ignored);
-  }
-  [[nodiscard]] std::string at(std::string_view name) const { return (path_ / name).string(); }
-
- private:
-  fs::path path_;
-};
 
 /// Made once for the test program. Two collectors are enrolled, and "col-9" only has a certificate.
 [[nodiscard]] const std::string& certificates() {

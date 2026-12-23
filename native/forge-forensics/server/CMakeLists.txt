@@ -11,6 +11,7 @@ add_library(
   src/service_log.cpp
   src/service_status.cpp
   src/session.cpp
+  src/signed_files.cpp
   src/vault_writer.cpp
   src/wire_answer.cpp
   src/wire_client.cpp)
@@ -40,7 +41,8 @@ foreach(tool forge_ingestd forge_ingest_test_client)
                     agentforge::warnings agentforge::sanitizers)
 endforeach()
 
-add_executable(forge_ingestion_tests tests/service_test.cpp tests/wire_answer_test.cpp)
+add_executable(forge_ingestion_tests tests/ingest_client_test.cpp tests/service_test.cpp
+                                     tests/wire_answer_test.cpp)
 target_include_directories(forge_ingestion_tests
                            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tests")
 target_link_libraries(

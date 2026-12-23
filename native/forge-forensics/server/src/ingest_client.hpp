@@ -21,7 +21,8 @@
 #include "ingestd_tool.hpp"
 
 /// forge-ingest-test-client: a collector of synthetic events, to try the ingestion service and to
-/// measure it. It keeps no spool, so it is no example of a real collector.
+/// measure it. It keeps no spool, so it is no example of a real collector. With --signed-files it
+/// writes signed batches instead: see signed_files.hpp.
 namespace agentforge::forensics {
 
 inline constexpr std::string_view kIngestClientName = "forge-ingest-test-client";
@@ -51,6 +52,12 @@ struct IngestClientOptions {
 [[nodiscard]] VaultResult<IngestClientOptions> parse_ingest_client(
     std::span<const std::string_view> arguments);
 [[nodiscard]] std::string ingest_client_usage();
+
+/// The boot every synthetic event names.
+inline constexpr std::string_view kSyntheticBootId = "00000000-0000-4000-8000-000000000001";
+/// A process that never existed: the smallest event the vault takes, as canonical JSON.
+[[nodiscard]] std::string synthetic_event(const transport::StreamIdentity& stream,
+                                          std::uint64_t sequence);
 
 /// What came back.
 struct IngestReport {

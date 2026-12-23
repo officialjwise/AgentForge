@@ -238,6 +238,108 @@ VaultResult<EnrollmentRecord> enroll_collector(Vault& vault, const CollectorEnro
       std::move(custody));
 }
 
+VaultResult<EnrollmentRecord> enroll_service(Vault& vault, const ServiceEnrollment& request,
+                                             const Actor& actor,
+                                             const Justification& justification) {
+  using Changed = VaultResult<EnrollmentRecord>;
+  if (auto stated = require_reason(justification); !stated) {
+    return pass_on<EnrollmentRecord>(stated.error());
+  }
+  if (request.test_keys && !vault.config().allow_test_keys) {
+    return vault_fail<EnrollmentRecord>(VaultErrorCode::invalid_argument,
+                                        "this vault does not accept test keys");
+  }
+  if (request.signing_keys.empty()) {
+    return vault_fail<EnrollmentRecord>(VaultErrorCode::invalid_argument,
+                                        "a service needs a signing key");
+  }
+  if (auto current = vault.registry().refresh(); !current) {
+    return pass_on<EnrollmentRecord>(current.error());
+  }
+  const auto* held =
+      vault.registry().state().enrollment(SubmitterType::service, request.service_id);
+  if (held != nullptr && held->status == EnrollmentStatus::revoked) {
+    return vault_fail<EnrollmentRecord>(VaultErrorCode::already_registered,
+                                        "the service is revoked");
+  }
+  const auto now = vault.sources().clock->now_utc();
+  std::vector<ServiceKeyRecord> keys;
+  std::vector<std::string> key_ids;
+  for (const auto& key : request.signing_keys) {
+    auto record =
+        make_service_key(key, request.service_id, now, request.valid_until_utc, request.test_keys);
+    if (!record) {
+      return pass_on<EnrollmentRecord>(record.error());
+    }
+    key_ids.push_back(record.value().key_id);
+    keys.push_back(std::move(record).value());
+  }
+  std::ranges::sort(key_ids);
+  if (std::ranges::adjacent_find(key_ids) != key_ids.end()) {
+    return vault_fail<EnrollmentRecord>(VaultErrorCode::invalid_argument,
+                                        "a signing key is repeated");
+  }
+  // Every argument is checked. What is written from here on stays.
+  for (const auto& key : keys) {
+    if (vault.registry().state().service_key(key.key_id) != nullptr) {
+      continue;  // Whose it is, the enrollment event checks.
+    }
+    const auto stored = vault.registry().append(
+        [&key](const RegistryState&) {
+          return VaultResult<RegistryEvent>::success(service_key_registered_event(key));
+        },
+        actor, justification, now);
+    if (!stored) {
+      return pass_on<EnrollmentRecord>(stored.error());
+    }
+  }
+  return append_enrollment(
+      vault, actor, justification,
+      [&](const RegistryState& state, const evidence::UtcTime& at) {
+        const auto* previous = state.enrollment(SubmitterType::service, request.service_id);
+        EnrollmentRecord record;
+        record.submitter_type = SubmitterType::service;
+        record.submitter_id = request.service_id;
+        record.version = previous == nullptr ? 1 : previous->version + 1;
+        record.status = previous == nullptr ? EnrollmentStatus::active : previous->status;
+        record.signing_key_ids = key_ids;
+        record.enrolled_at_utc = previous == nullptr ? at : previous->enrolled_at_utc;
+        return Changed::success(std::move(record));
+      },
+      {});
+}
+
+VaultResult<ServiceKeyRecord> revoke_service_key(Vault& vault, const std::string& key_id,
+                                                 const std::string& reason_code, const Actor& actor,
+                                                 const Justification& justification) {
+  if (auto stated = require_reason(justification); !stated) {
+    return pass_on<ServiceKeyRecord>(stated.error());
+  }
+  const auto now = vault.sources().clock->now_utc();
+  ServiceKeyRecord revoked;
+  const auto stored = vault.registry().append(
+      [&](const RegistryState& state) -> VaultResult<RegistryEvent> {
+        const auto* held = state.service_key(key_id);
+        if (held == nullptr) {
+          return vault_fail<RegistryEvent>(VaultErrorCode::not_registered, "no such service key");
+        }
+        if (held->revocation.has_value()) {
+          return vault_fail<RegistryEvent>(VaultErrorCode::already_registered,
+                                           "the service key is revoked");
+        }
+        revoked = *held;
+        revoked.revocation = ServiceKeyRevocation{.revoked_at_utc = now, .reason = reason_code};
+        // The contract decides whether this is a code, before anything is written.
+        if (auto valid = decode_service_key(service_key_to_json(revoked)); !valid) {
+          return vault_fail<RegistryEvent>(VaultErrorCode::invalid_argument, "reason code");
+        }
+        return VaultResult<RegistryEvent>::success(service_key_changed_event(revoked));
+      },
+      actor, justification, now);
+  return stored ? VaultResult<ServiceKeyRecord>::success(std::move(revoked))
+                : pass_on<ServiceKeyRecord>(stored.error());
+}
+
 VaultResult<EnrollmentRecord> set_enrollment_status(Vault& vault, SubmitterType type,
                                                     std::string_view submitter_id,
                                                     EnrollmentStatus status, const Actor& actor,

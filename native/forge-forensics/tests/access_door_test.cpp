@@ -1,0 +1,213 @@
+#include "agentforge/forensics/access_door.hpp"
+
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "access_fixture.hpp"
+#include "agentforge/forensics/unattributed.hpp"
+
+namespace agentforge::forensics {
+namespace {
+
+using evidence::JsonValue;
+using evidence::access::AccessErrorCode;
+using testing::because;
+using testing::kCaseA;
+using testing::kTenantA;
+using testing::list_query;
+using testing::why;
+
+/// The vault's own registry says who may ask.
+class AccessDoorTest : public testing::AccessFixture {
+ protected:
+  [[nodiscard]] ServiceEnrollment service(std::vector<evidence::Ed25519PublicKey> keys) const {
+    return {.service_id = service_id(),
+            .signing_keys = std::move(keys),
+            .valid_until_utc = std::nullopt,
+            .test_keys = true};
+  }
+  [[nodiscard]] static evidence::Ed25519PublicKey public_key(bool other = false) {
+    return service_key(other).public_key().value();
+  }
+  [[nodiscard]] static std::string key_id(bool other = false) {
+    return evidence::derive_key_id("ed25519", public_key(other)).value();
+  }
+  void enroll_service_with(std::vector<evidence::Ed25519PublicKey> keys) {
+    const auto enrolled =
+        enroll_service(*vault_, service(std::move(keys)), actor(), because("a test"));
+    ASSERT_TRUE(enrolled) << why(enrolled);
+  }
+  [[nodiscard]] VaultErrorCode enroll_error(const ServiceEnrollment& request,
+                                            const Justification& justification) {
+    const auto enrolled = enroll_service(*vault_, request, actor(), justification);
+    EXPECT_FALSE(enrolled);
+    return enrolled ? VaultErrorCode::internal_error : enrolled.error().code;
+  }
+  [[nodiscard]] std::string question() {
+    return document({.operation = "evidence.list", .query = list_query()});
+  }
+  /// The code of the refusal, or empty.
+  [[nodiscard]] std::string answer_to(std::string_view document) {
+    const auto received = receive_request(*vault_, document);
+    EXPECT_NE(received.refusal.has_value(), received.call.has_value());
+    return received.refusal.has_value() ? std::string(to_string(received.refusal->code)) : "";
+  }
+  [[nodiscard]] std::vector<JsonValue> without_tenant() const {
+    return bodies(vault_->layout().unattributed_rejections());
+  }
+};
+
+TEST_F(AccessDoorTest, AnEnrolledServiceIsHeard) {
+  EXPECT_EQ(answer_to(question()), "caller_not_authenticated");
+  enroll_service_with({public_key()});
+
+  const auto text = question();
+  const auto received = receive_request(*vault_, text);
+
+  ASSERT_FALSE(received.refusal.has_value());
+  EXPECT_EQ(received.tenant_id, kTenantA);
+  EXPECT_EQ(received.call->context.case_id, kCaseA);
+  EXPECT_EQ(received.call->context.caller->service_id, service_id());
+  EXPECT_EQ(received.call->context.received_bytes, text.size());
+  // One refusal is on record, and nothing about the request that counts.
+  ASSERT_EQ(without_tenant().size(), 1U);
+}
+
+TEST_F(AccessDoorTest, WhoDidNotAuthenticateIsOnRecordWithoutATenant) {
+  const auto unknown = question();
+  EXPECT_EQ(answer_to(unknown), "caller_not_authenticated");
+  EXPECT_EQ(answer_to("{}"), "request_invalid");
+  EXPECT_EQ(answer_to(""), "request_invalid");
+  EXPECT_EQ(answer_to(std::string(kMaxRequestBytes + 1, ' ')), "request_invalid");
+
+  const auto entries = without_tenant();
+  ASSERT_FALSE(entries.empty());
+  EXPECT_EQ(this->text(entries.front(), "channel"), "access");
+  EXPECT_EQ(this->text(entries.front(), "reason"), "caller_not_authenticated");
+  EXPECT_EQ(this->text(entries.front(), "received_hash"),
+            object_hash(evidence::as_bytes(unknown)).value().to_string());
+  // Nothing reached a tenant.
+  EXPECT_TRUE(rejected("access").empty());
+  EXPECT_TRUE(custody("access").empty());
+}
+
+TEST_F(AccessDoorTest, OnlyKeysOfAnActiveEnrollmentCount) {
+  enroll_service_with({public_key(), public_key(true)});
+  EXPECT_EQ(answer_to(question()), "");
+
+  // Suspended, and active again.
+  const auto set = [this](EnrollmentStatus status) {
+    return set_enrollment_status(*vault_, SubmitterType::service, service_id(), status, actor(),
+                                 because("a test"));
+  };
+  ASSERT_TRUE(set(EnrollmentStatus::suspended));
+  EXPECT_EQ(answer_to(question()), "caller_not_authenticated");
+  ASSERT_TRUE(set(EnrollmentStatus::active));
+  EXPECT_EQ(answer_to(question()), "");
+
+  // Replaced by the other key: the first one is registered still, and named by nothing.
+  enroll_service_with({public_key(true)});
+  EXPECT_EQ(answer_to(question()), "caller_not_authenticated");
+  EXPECT_NE(vault_->registry().state().service_key(key_id()), nullptr);
+
+  enroll_service_with({public_key()});
+  EXPECT_EQ(answer_to(question()), "");
+  ASSERT_TRUE(set(EnrollmentStatus::revoked));
+  EXPECT_EQ(answer_to(question()), "caller_not_authenticated");
+  EXPECT_EQ(enroll_error(service({public_key()}), because("again")),
+            VaultErrorCode::already_registered);
+}
+
+TEST_F(AccessDoorTest, ARevokedKeyCountsNoMore) {
+  enroll_service_with({public_key()});
+  const auto revoke = [this](const std::string& id, const std::string& code) {
+    return revoke_service_key(*vault_, id, code, actor(), because("a test"));
+  };
+  EXPECT_EQ(revoke(key_id(true), "key_compromised").error().code, VaultErrorCode::not_registered);
+  EXPECT_EQ(revoke(key_id(), "Not a code").error().code, VaultErrorCode::invalid_argument);
+  EXPECT_EQ(answer_to(question()), "");
+
+  const auto revoked = revoke(key_id(), "key_compromised");
+  ASSERT_TRUE(revoked) << why(revoked);
+  EXPECT_EQ(revoked.value().revocation->reason, "key_compromised");
+  EXPECT_EQ(answer_to(question()), "caller_not_authenticated");
+  EXPECT_EQ(revoke(key_id(), "key_compromised").error().code, VaultErrorCode::already_registered);
+}
+
+TEST_F(AccessDoorTest, AKeyStopsAtItsEnd) {
+  auto request = service({public_key()});
+  request.valid_until_utc = evidence::add_seconds(sources_->clock.now_utc(), 60);
+  ASSERT_TRUE(enroll_service(*vault_, request, actor(), because("a test")));
+  EXPECT_EQ(answer_to(question()), "");
+  sources_->advance(60);
+  EXPECT_EQ(answer_to(question()), "caller_not_authenticated");
+}
+
+TEST_F(AccessDoorTest, AServiceNeedsAReasonAKeyAndItsOwnKeys) {
+  EXPECT_EQ(enroll_error(service({public_key()}), {}), VaultErrorCode::invalid_argument);
+  EXPECT_EQ(enroll_error(service({}), because("a test")), VaultErrorCode::invalid_argument);
+  EXPECT_EQ(enroll_error(service({public_key(), public_key()}), because("a test")),
+            VaultErrorCode::invalid_argument);
+  auto wrong = service({public_key()});
+  wrong.service_id = "col-1";
+  EXPECT_EQ(enroll_error(wrong, because("a test")), VaultErrorCode::invalid_argument);
+  // None of these left a key behind.
+  EXPECT_TRUE(vault_->registry().state().service_keys().empty());
+
+  enroll_service_with({public_key()});
+  auto thief = service({public_key()});
+  thief.service_id = service_id(true);
+  EXPECT_FALSE(enroll_service(*vault_, thief, actor(), because("a test")));
+  EXPECT_EQ(answer_to(question()), "");
+}
+
+TEST_F(AccessDoorTest, TestKeysNeedAVaultThatTakesThem) {
+  auto request = testing::init_request();
+  request.config.allow_test_keys = false;
+  ingestor_.reset();
+  vault_.reset();
+  files_ = testing::new_file_system();
+  ASSERT_TRUE(init_vault(*files_, std::move(request), sources_->get()));
+  open_vault();
+  EXPECT_EQ(enroll_error(service({public_key()}), because("a test")),
+            VaultErrorCode::invalid_argument);
+}
+
+TEST_F(AccessDoorTest, ATenantTheVaultDoesNotHaveLooksLikeAnUnknownCase) {
+  enroll_service_with({public_key()});
+  const std::string stranger = "tnt_01j0000000e008000000000007";
+  const auto received = receive_request(
+      *vault_, document({.operation = "evidence.list", .query = list_query(), .tenant = stranger}));
+  ASSERT_TRUE(received.call.has_value());
+  EXPECT_EQ(received.tenant_id, stranger);
+
+  const auto refused = refuse_unknown_tenant(*vault_, received.call->context);
+
+  EXPECT_EQ(refused.code, AccessErrorCode::case_not_registered);
+  EXPECT_FALSE(refused.registered_scope_version.has_value());
+  const auto entries = without_tenant();
+  ASSERT_EQ(entries.size(), 1U);
+  EXPECT_EQ(text(entries.front(), "reason"), "case_not_registered");
+}
+
+TEST_F(AccessDoorTest, TheAnswerToAStrangerRepeatsNothing) {
+  const auto answer = encode_unauthenticated({.code = AccessErrorCode::request_expired,
+                                              .detail = "for the operator only",
+                                              .registered_scope_version = std::nullopt});
+  ASSERT_TRUE(answer);
+  EXPECT_EQ(answer.value(),
+            R"({"access_id":null,"access_response_version":"1","attempt":null,"custody_id":null,)"
+            R"("error":{"code":"request_expired","registered_scope_version":null},)"
+            R"("operation":null,"result":null,"status":"refused"})"
+            "\n");
+  EXPECT_EQ(testing::schema_problem(evidence::parse_json(answer.value()).value(),
+                                    "schemas/evidence-access/access-response.v1.schema.json"),
+            "");
+}
+
+}  // namespace
+}  // namespace agentforge::forensics

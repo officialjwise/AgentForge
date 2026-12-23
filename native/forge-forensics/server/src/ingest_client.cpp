@@ -9,6 +9,7 @@
 #include "agentforge/evidence/canonical.hpp"
 #include "agentforge/evidence/encoding.hpp"
 #include "arguments.hpp"
+#include "signed_files.hpp"
 #include "wire_client.hpp"
 
 namespace agentforge::forensics {
@@ -18,35 +19,9 @@ using evidence::JsonValue;
 using evidence::to_decimal;
 using SteadyClock = std::chrono::steady_clock;
 
-constexpr std::string_view kBootId = "00000000-0000-4000-8000-000000000001";
 constexpr std::uint64_t kMostBatches = 1'000'000;
 constexpr std::uint64_t kLargestWindow = 1024;
 constexpr std::uint64_t kLongestPatienceMs = 3'600'000;
-
-/// A process that never existed: the smallest event the vault takes.
-[[nodiscard]] std::string synthetic_event(const transport::StreamIdentity& stream,
-                                          std::uint64_t sequence) {
-  const auto event = JsonValue::object({
-      {"schema", "agentforge.sensor.process_event"},
-      {"schema_version", "1.0"},
-      {"event_type", "process_exec"},
-      {"source_kind", "synthetic_fixture"},
-      {"collector_id", stream.collector_id},
-      {"boot_id", stream.boot_id.to_string()},
-      {"stream_epoch", to_decimal(stream.stream_epoch)},
-      {"sequence", to_decimal(sequence)},
-      {"monotonic_ns", to_decimal(1'000'000'000 + sequence)},
-      {"observed_time_utc", "2026-03-01T11:59:00Z"},
-      {"process",
-       JsonValue::object(
-           {{"pid", 4100}, {"start_time_ns", "1000000000"}, {"uid", 1000}, {"comm", "syn-shell"}})},
-      {"parent", JsonValue()},
-      {"cgroup_id", "4242"},
-      {"exit_code", JsonValue()},
-      {"synthetic_workload_id", "wl-synthetic-0001"},
-  });
-  return evidence::canonicalize(event).value();
-}
 
 [[nodiscard]] std::optional<transport::BatchV1> synthetic_batch(
     const transport::StreamIdentity& stream, std::uint64_t first, std::uint32_t records) {
@@ -96,7 +71,7 @@ class Run {
   bool start() {
     auto& stream = report_.stream;
     stream.collector_id = options_->collector_id;
-    stream.boot_id = *transport::BootId::parse(kBootId);
+    stream.boot_id = *transport::BootId::parse(kSyntheticBootId);
     stream.stream_epoch = options_->stream_epoch;
     if (options_->stream_nonce.has_value()) {
       stream.stream_nonce = *options_->stream_nonce;
@@ -236,6 +211,29 @@ class Run {
 
 }  // namespace
 
+std::string synthetic_event(const transport::StreamIdentity& stream, std::uint64_t sequence) {
+  const auto event = JsonValue::object({
+      {"schema", "agentforge.sensor.process_event"},
+      {"schema_version", "1.0"},
+      {"event_type", "process_exec"},
+      {"source_kind", "synthetic_fixture"},
+      {"collector_id", stream.collector_id},
+      {"boot_id", stream.boot_id.to_string()},
+      {"stream_epoch", to_decimal(stream.stream_epoch)},
+      {"sequence", to_decimal(sequence)},
+      {"monotonic_ns", to_decimal(1'000'000'000 + sequence)},
+      {"observed_time_utc", "2026-03-01T11:59:00Z"},
+      {"process",
+       JsonValue::object(
+           {{"pid", 4100}, {"start_time_ns", "1000000000"}, {"uid", 1000}, {"comm", "syn-shell"}})},
+      {"parent", JsonValue()},
+      {"cgroup_id", "4242"},
+      {"exit_code", JsonValue()},
+      {"synthetic_workload_id", "wl-synthetic-0001"},
+  });
+  return evidence::canonicalize(event).value();
+}
+
 JsonValue to_json(const IngestReport& report) {
   auto rejected = JsonValue::object({});
   for (const auto& [reason, count] : report.rejected) {
@@ -325,6 +323,8 @@ std::string ingest_client_usage() {
   return R"(forge-ingest-test-client - sends synthetic events to forge-ingestd over transport 1.0.
 
 Usage: forge-ingest-test-client --connect HOST:PORT --tls-dir DIR --collector ID [options]
+       forge-ingest-test-client --signed-files DIR --collector ID [--source ID] [--epoch N]
+                                [--batches N] [--records N]
 
   --tls-dir DIR        ca.crt, collector-ID.crt and collector-ID.key, as forge-dev-pki writes them
   --server-name NAME   the name in the service's certificate (default localhost)
@@ -334,6 +334,10 @@ Usage: forge-ingest-test-client --connect HOST:PORT --tls-dir DIR --collector ID
   --epoch N            stream epoch (default 1)
   --nonce HEX          go on with the stream of an earlier run; its report names the nonce
   --patience-ms N      wait this long for an answer (default 30000)
+    --signed-files DIR   connect to nothing: write signed batches to a new directory, for
+                       "forge-evidence ingest". The report names the public key to enroll; the
+                       private key is not kept
+  --source ID          the source of the signed batches (default: the collector)
   --help
 
 Prints one JSON object: what the service answered, and the time from sending each batch to its
@@ -348,6 +352,11 @@ ExitStatus ingest_client_main(std::span<const std::string_view> arguments,
   if (std::ranges::find(arguments, "--help") != arguments.end()) {
     out << ingest_client_usage();
     return ExitStatus::ok;
+  }
+  if (std::ranges::any_of(arguments, [](std::string_view argument) {
+        return argument.starts_with("--signed-files");
+      })) {
+    return signed_files_main(arguments, out, err);
   }
   const auto options = parse_ingest_client(arguments);
   if (!options) {

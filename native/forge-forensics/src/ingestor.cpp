@@ -11,6 +11,7 @@
 #include "agentforge/evidence/ids.hpp"
 #include "agentforge/evidence/keys.hpp"
 #include "agentforge/forensics/envelope_builder.hpp"
+#include "agentforge/forensics/unattributed.hpp"
 
 namespace agentforge::forensics {
 namespace {
@@ -195,25 +196,7 @@ VaultResult<std::unique_ptr<Ingestor>> Ingestor::open(Vault& vault, RejectionLim
   if (!lock) {
     return pass_on<Opened>(lock.error());
   }
-  auto options = vault.log_options(LogKind::rejections, std::nullopt,
-                                   vault.layout().unattributed_rejections());
-  if (!options) {
-    return pass_on<Opened>(options.error());
-  }
-  const auto* policy =
-      vault.registry().state().policy_at(kVaultScope, vault.sources().clock->now_utc());
-  if (policy == nullptr) {
-    return vault_fail<Opened>(VaultErrorCode::not_registered, "no retention policy in force");
-  }
-  const auto document = vault.read_policy(*policy);
-  if (!document) {
-    return pass_on<Opened>(document.error());
-  }
-  limits.quota_bytes = document.value().rejection_log_bytes.value_or(kDefaultRejectionLogBytes);
-  if (const auto& recorded = vault.registry().state().unattributed_head(); recorded.has_value()) {
-    options.value().known_heads.push_back(*recorded);
-  }
-  auto unattributed = RejectionLog::open(vault.files(), std::move(options).value(), limits);
+  auto unattributed = open_unattributed(vault, limits);
   if (!unattributed) {
     return pass_on<Opened>(unattributed.error());
   }

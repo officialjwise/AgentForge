@@ -21,6 +21,7 @@
 #include "agentforge/forensics/layout.hpp"
 #include "agentforge/forensics/registry.hpp"
 #include "agentforge/forensics/retention_policy.hpp"
+#include "agentforge/forensics/service_key.hpp"
 
 /// The development evidence vault as a whole (ADR-0040): created once, opened by the ingestion
 /// service and by the command-line tool, sometimes by both at the same time.
@@ -137,6 +138,30 @@ struct CollectorEnrollment {
                                                              const CollectorEnrollment& request,
                                                              const Actor& actor,
                                                              const Justification& justification);
+/// A service that may ask for evidence with signed requests, for any tenant.
+struct ServiceEnrollment {
+  std::string service_id;
+  /// Every key it signs with from now on. New ones are registered with the enrollment.
+  std::vector<evidence::Ed25519PublicKey> signing_keys;
+  /// For the new keys. Unset: until they are revoked.
+  std::optional<evidence::UtcTime> valid_until_utc;
+  /// The keys are public test keys. Refused unless the vault's configuration allows them.
+  bool test_keys = false;
+};
+
+/// Enrolls a service, or replaces its keys. It has no tenant, so only the registry log records it.
+/// A reason is required.
+[[nodiscard]] VaultResult<EnrollmentRecord> enroll_service(Vault& vault,
+                                                           const ServiceEnrollment& request,
+                                                           const Actor& actor,
+                                                           const Justification& justification);
+/// Revokes one key of a service for good, from now on. `reason_code` is a snake_case code.
+[[nodiscard]] VaultResult<ServiceKeyRecord> revoke_service_key(Vault& vault,
+                                                               const std::string& key_id,
+                                                               const std::string& reason_code,
+                                                               const Actor& actor,
+                                                               const Justification& justification);
+
 /// Suspends, resumes or revokes. Revoked is final.
 [[nodiscard]] VaultResult<EnrollmentRecord> set_enrollment_status(
     Vault& vault, SubmitterType type, std::string_view submitter_id, EnrollmentStatus status,

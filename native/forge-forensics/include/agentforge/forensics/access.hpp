@@ -101,6 +101,9 @@ struct AccessAnswer {
   bool operator_alert = false;
 };
 
+/// The answer to an error of the vault. Its detail is for the operator.
+[[nodiscard]] evidence::access::AccessRefusal refusal_of(const VaultError& error);
+
 /// The response document: access-response.v1.
 [[nodiscard]] evidence::JsonValue access_response(const AccessContext& context,
                                                   const AccessAnswer& answer);

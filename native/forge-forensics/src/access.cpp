@@ -575,6 +575,36 @@ evidence::Result<AccessCall, AccessRefusal> development_call(const Vault& vault,
                         .query = std::move(*query).value()});
 }
 
+access::AccessRefusal refusal_of(const VaultError& error) {
+  const auto answer = [&error] {
+    switch (error.code) {
+      case VaultErrorCode::lock_timeout:
+        return AccessErrorCode::lock_timeout;
+      case VaultErrorCode::vault_format_unsupported:
+        return AccessErrorCode::vault_format_unsupported;
+      case VaultErrorCode::writer_stopped:
+        return AccessErrorCode::custody_unavailable;
+      case VaultErrorCode::log_corrupt:
+      case VaultErrorCode::log_truncated:
+      case VaultErrorCode::log_tail_damaged:
+      case VaultErrorCode::log_changed:
+      case VaultErrorCode::registry_invalid:
+      case VaultErrorCode::recovery_needed:
+      case VaultErrorCode::anchor_invalid:
+      case VaultErrorCode::vault_incomplete:
+      case VaultErrorCode::vault_format_invalid:
+      case VaultErrorCode::config_invalid:
+      case VaultErrorCode::keystore_invalid:
+        return AccessErrorCode::vault_unverified;
+      default:
+        return AccessErrorCode::internal_error;
+    }
+  }();
+  return {.code = answer,
+          .detail = std::string(to_string(error.code)) + ": " + error.detail,
+          .registered_scope_version = std::nullopt};
+}
+
 JsonValue access_response(const AccessContext& context, const AccessAnswer& answer) {
   JsonValue error(nullptr);
   if (const auto& refused = answer.refusal; refused.has_value()) {

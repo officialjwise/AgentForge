@@ -37,6 +37,7 @@ add_library(
   agentforge_forge_forensics STATIC
   "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
   src/access.cpp
+  src/access_door.cpp
   src/access_reads.cpp
   src/actor.cpp
   src/config.cpp
@@ -77,7 +78,9 @@ add_library(
   src/submission.cpp
   src/tenant_checkpoint.cpp
   src/tenant_store.cpp
-  src/vault.cpp)
+  src/unattributed.cpp
+  src/vault.cpp
+  src/verification.cpp)
 add_library(agentforge::forge_forensics ALIAS agentforge_forge_forensics)
 target_include_directories(agentforge_forge_forensics
                            PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
@@ -106,7 +109,8 @@ target_link_libraries(
   PRIVATE agentforge::warnings agentforge::sanitizers)
 
 add_executable(
-  forge_forensics_tests
+    forge_forensics_tests
+  tests/access_door_test.cpp
   tests/access_test.cpp
   tests/checkpoint_test.cpp
   tests/custody_state_test.cpp
@@ -124,7 +128,8 @@ add_executable(
   tests/retention_test.cpp
   tests/segmented_log_test.cpp
   tests/submission_test.cpp
-  tests/vault_test.cpp)
+    tests/vault_test.cpp
+  tests/verification_test.cpp)
 target_include_directories(forge_forensics_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests"
                                                          "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(
@@ -146,3 +151,4 @@ gtest_discover_tests(
 
 add_subdirectory(tooling)
 add_subdirectory(server)
+add_subdirectory(cli)

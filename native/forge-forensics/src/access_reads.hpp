@@ -12,6 +12,7 @@
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/evidence/result.hpp"
 #include "agentforge/evidence/time.hpp"
+#include "agentforge/forensics/access.hpp"
 #include "agentforge/forensics/custody_state.hpp"
 #include "agentforge/forensics/tenant_store.hpp"
 
@@ -48,7 +49,5 @@ inline constexpr std::size_t kMaxResponseBytes = 1'048'576;
 /// An error: the vault could not look.
 [[nodiscard]] VaultResult<const HeldBatch*> batch_in_scope(const ReadView& view,
                                                            std::string_view evidence_id);
-/// The answer to an error of the vault. Its detail is for the operator.
-[[nodiscard]] evidence::access::AccessRefusal refusal_of(const VaultError& error);
 
 }  // namespace agentforge::forensics
