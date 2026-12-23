@@ -1,0 +1,533 @@
+// Carries out at the identity provider what was decided about an account. On this side a decision counts
+// at once; this makes the provider say the same. Every piece of work can be repeated: it looks at how
+// things are before it changes them, and a worker that was too slow neither sends nor writes anything.
+import type { Pool, PoolClient } from "pg";
+import type { Logger } from "pino";
+import { Problem } from "../../common/errors/problem";
+import { external, internal, uuid } from "../../common/ids";
+import { retrySeconds } from "../../common/retry";
+import type { Config } from "../../config/config";
+import { transaction } from "../../db/transaction";
+import { append } from "../audit";
+import type { Messages } from "../mail";
+import { ask, type JobKind } from "../work";
+import { found } from "./findings";
+import { Declined, type Factor, type Hands, type Operator } from "./operator";
+export interface Side {
+  readonly issuer: string;
+  readonly operator: Operator;
+}
+export interface Sides {
+  // The console's client, to which the page behind a link leads in the end.
+  readonly staff: Side & { readonly console: string };
+  readonly customers: Side;
+}
+interface Claimed {
+  readonly id: string;
+  readonly realm: "staff" | "customers";
+  readonly kind: JobKind;
+  readonly subject_id: string;
+  readonly parameters: Readonly<Record<string, string>>;
+  readonly approval_id: string | null;
+  readonly correlation_id: string;
+  readonly attempts: number;
+  readonly claimed_at: Date;
+}
+interface Person {
+  readonly issuer: string;
+  readonly subject: string | null;
+  readonly email: string | null;
+  readonly name: string | null;
+  readonly status: string;
+}
+interface Done {
+  readonly result: string;
+  // The account at the provider, where it was not known before.
+  readonly subject?: string;
+  // The person needs a link with which they set up how they sign in.
+  readonly link?: boolean;
+  readonly factors?: readonly Factor[];
+  readonly gone?: "all" | { readonly id: string };
+}
+interface Known {
+  readonly id: string;
+  readonly provider_ref: string;
+  readonly kind: Kind;
+  readonly label: string | null;
+  readonly removal_asked_at: Date | null;
+  readonly removed_at: Date | null;
+}
+interface Change {
+  readonly id: string;
+  readonly kind: Kind;
+  readonly label: string | null;
+  readonly what: "added" | "removed";
+  // The person or the administration asked for it.
+  readonly expected: boolean;
+}
+type Kind = "passkey" | "authenticator_app";
+// A person has to look at it. Trying again would end the same way.
+class Final extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+// What the trail calls it. Removing and reading say what became of each factor instead.
+const actions: Partial<Record<JobKind, string>> = {
+  create: "provider.account_created",
+  enable: "provider.account_enabled",
+  disable: "provider.account_disabled",
+  end_sessions: "provider.sessions_ended",
+  reset_factors: "provider.factors_reset",
+  set_up: "provider.link_sent",
+};
+const kinds: Readonly<Record<string, Kind>> = {
+  webauthn: "passkey",
+  "webauthn-passwordless": "passkey",
+  otp: "authenticator_app",
+};
+const names: Readonly<Record<Kind, string>> = {
+  passkey: "Passkey",
+  authenticator_app: "Authenticator app",
+};
+// Nothing of this happens without the approval that asked for it.
+const behind: Partial<Record<JobKind, readonly string[]>> = {
+  create: ["staff.invite"],
+  enable: ["staff.reinstate", "user.reinstate"],
+  reset_factors: ["staff.authenticators.reset", "user.mfa.reset"],
+  set_up: ["staff.invite", "staff.reinstate", "staff.authenticators.reset"],
+};
+// How long one piece of work may send requests, and how long nobody else takes it.
+const turn = 30,
+  lease = turn + 15;
+const late = "10 minutes";
+// Somebody was suspended or came back since. The later decision has work of its own.
+const superseded: Done = { result: "superseded" };
+export class Jobs {
+  readonly metrics = { done: 0, retried: 0, failed: 0 };
+  // When somebody's factors may be due again.
+  private next = 0;
+  constructor(
+    private readonly db: Pool,
+    private readonly cfg: Pick<Config, "retryCap">,
+    private readonly sides: Sides,
+    private readonly messages: Messages,
+    private readonly log: Logger,
+  ) {}
+  async step() {
+    const job = await this.claim();
+    if (!job) return this.remind();
+    try {
+      const signal = AbortSignal.timeout(turn * 1000);
+      const { operator, issuer } = this.sides[job.realm];
+      const person = await this.person(job);
+      // The settings of this process are for another realm than the one this person belongs to.
+      if (person.issuer !== issuer) throw new Problem("dependency.unavailable");
+      await this.finish(job, await this.carryOut(job, person, operator.during(signal)));
+    } catch (e) {
+      await this.again(job, e);
+    }
+    return true;
+  }
+  // The work of one person is done in the order in which it was decided. A reading waits for everything
+  // before it, and nothing waits for a reading. OFFSET 0 makes PostgreSQL look at the few rows of one
+  // person instead of comparing all of them.
+  private async claim() {
+    const { rows } = await this.db.query<Claimed>(
+      `UPDATE platform.provider_jobs SET attempts=attempts+1,available_at=now()+$1*interval '1 second'
+ WHERE id=(SELECT j.id FROM platform.provider_jobs j WHERE j.state='queued' AND j.available_at<=now()
+  AND NOT EXISTS (SELECT 1 FROM platform.provider_jobs e WHERE e.subject_id=j.subject_id AND e.id<j.id
+   AND e.state='queued' AND (e.kind<>'read_factors' OR j.kind='read_factors') OFFSET 0)
+  ORDER BY j.available_at,j.id LIMIT 1 FOR UPDATE SKIP LOCKED)
+ RETURNING id,realm,kind,subject_id,parameters,approval_id,correlation_id,attempts,now() AS claimed_at`,
+      [lease],
+    );
+    return rows[0];
+  }
+  // Everybody's factors are read once an hour, whether or not they sign in.
+  private async remind() {
+    if (performance.now() < this.next) return false;
+    const asked = await transaction(this.db, async (tx) => {
+      const { rows } = await tx.query<{ id: string; now: Date }>(
+        `UPDATE platform.users SET factors_asked_at=now() WHERE id=(SELECT u.id FROM platform.users u
+  WHERE u.status='active' AND u.subject IS NOT NULL AND u.factors_asked_at<now()-interval '1 hour'
+   AND NOT EXISTS (SELECT 1 FROM platform.provider_jobs j WHERE j.subject_id=u.id
+    AND j.kind='read_factors' AND j.state='queued' OFFSET 0)
+  ORDER BY u.factors_asked_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id,now()`,
+      );
+      const [due] = rows;
+      if (due)
+        await ask(
+          tx,
+          {
+            realm: "staff",
+            kind: "read_factors",
+            subject: due.id,
+            correlation: external("req"),
+          },
+          due.now,
+        );
+      return !!due;
+    });
+    if (!asked) this.next = performance.now() + 60000;
+    return asked;
+  }
+  private async person({ realm, kind, subject_id, approval_id }: Claimed) {
+    const allowed = behind[kind];
+    if (allowed) {
+      const { rows } = await this.db.query<{ kind: string; state: string; target: string }>(
+        "SELECT kind,state,target FROM platform.approvals WHERE id=$1",
+        [approval_id],
+      );
+      const [a] = rows;
+      const target = external(realm === "staff" ? "stf" : "usr", subject_id);
+      const stands = a?.state === "approved" || a?.state === "executed";
+      if (!a || !stands || a.target !== target || !allowed.includes(a.kind))
+        throw new Final("approval_void");
+    }
+    const { rows } = await this.db.query<Person>(
+      realm === "staff"
+        ? "SELECT issuer,subject,email,name,status FROM platform.users WHERE id=$1"
+        : "SELECT issuer,subject,NULL AS email,NULL AS name,status FROM control.users WHERE id=$1",
+      [subject_id],
+    );
+    if (!rows[0]) throw new Final("unknown_person");
+    return rows[0];
+  }
+  private async carryOut(job: Claimed, p: Person, at: Hands): Promise<Done> {
+    const { subject } = p,
+      staff = job.realm === "staff",
+      active = p.status === "active";
+    switch (job.kind) {
+      case "create":
+        return active ? this.create(p, at) : superseded;
+      case "enable": {
+        if (!active) return superseded;
+        if (!subject) return this.create(p, at);
+        if (!(await at.enable(subject, true))) throw new Final("absent");
+        const none = staff && !(await at.credentials(subject))?.length;
+        return { result: "enabled", link: none };
+      }
+      case "disable": {
+        if (active) return superseded;
+        // Without a known account there is none that this person ever got a link for.
+        if (!subject || !(await at.enable(subject, false))) return { result: "absent" };
+        await at.endSessions(subject);
+        return { result: "disabled" };
+      }
+      case "end_sessions": {
+        const there = !!subject && (await at.endSessions(subject));
+        return { result: there ? "ended" : "absent" };
+      }
+      case "reset_factors":
+        if (!subject) return active ? this.create(p, at) : superseded;
+        await this.strip(subject, at);
+        return { result: "removed", link: staff && active, gone: "all" };
+      case "set_up":
+        if (!active) return superseded;
+        if (!subject || !(await at.setUp(subject, this.sides.staff.console)))
+          throw new Final("absent");
+        return { result: "sent" };
+      case "remove_factor": {
+        const id = internal("atr", job.parameters.authenticator_id ?? "");
+        const { rows } = await this.db.query<Pick<Known, "provider_ref">>(
+          "SELECT provider_ref FROM platform.authenticators WHERE id=$1 AND user_id=$2",
+          [id, job.subject_id],
+        );
+        if (!id || !rows[0]) throw new Final("absent");
+        // One that is not there any more is what was asked for.
+        if (subject) await at.remove(subject, rows[0].provider_ref);
+        return { result: "removed", gone: { id } };
+      }
+      case "read_factors":
+        return { result: "read", factors: (subject && (await at.credentials(subject))) || [] };
+    }
+  }
+  // An account without a password and without a factor. Nobody can use it before the link was used.
+  private async create(p: Person, at: Hands): Promise<Done> {
+    const usable = (a: { readonly enabled?: boolean }) => {
+      // Somebody switched it off at the provider, and an invitation is no decision about that.
+      if (a.enabled === false) throw new Final("account_off");
+    };
+    const known = p.subject ? await at.account(p.subject) : undefined;
+    if (known) {
+      usable(known);
+      return { result: "known", link: true };
+    }
+    // An earlier attempt may have created it without hearing the answer.
+    const take = async (email: string) => {
+      const there = await at.byAddress(email);
+      if (!there) return;
+      usable(there);
+      // It belongs to somebody who uses it. They sign in, and get the role then.
+      if ((await at.credentials(there.id))?.length) throw new Final("account_in_use");
+      return { result: "found", subject: there.id, link: true };
+    };
+    const newcomer = { email: p.email!, name: p.name ?? p.email! };
+    const earlier = await take(newcomer.email);
+    if (earlier) return earlier;
+    const made = await at.create(newcomer);
+    if (made) return { result: "created", subject: made, link: true };
+    const other = await take(newcomer.email);
+    if (!other) throw new Final("taken");
+    return other;
+  }
+  // Everything with which somebody could sign in, the password as well: whoever knows only that could
+  // register a second factor of their own. So could an open session, which is why the last look comes
+  // after they were ended.
+  private async strip(subject: string, at: Hands) {
+    for (let round = 0; round < 4; round++) {
+      const all = await at.credentials(subject);
+      if (!all) throw new Final("absent");
+      if (round && !all.length) return;
+      for (const { id } of all) await at.remove(subject, id);
+      await at.endSessions(subject);
+    }
+    // New ones appear as fast as they go.
+    throw new Problem("dependency.unavailable");
+  }
+  // Writes down what happened, unless somebody else has taken the work meanwhile.
+  private async finish(job: Claimed, done: Done) {
+    const { realm, kind, subject_id, approval_id, correlation_id } = job;
+    const staff = realm === "staff";
+    const finished = await transaction(this.db, async (tx) => {
+      const { rowCount } = await tx.query(
+        `UPDATE platform.provider_jobs SET state='done',finished_at=now(),last_error_code=NULL
+ WHERE id=$1 AND state='queued' AND attempts=$2`,
+        [job.id, job.attempts],
+      );
+      if (!rowCount) return false;
+      // There is nothing to read in a new account yet.
+      if (done.subject)
+        await tx.query(
+          "UPDATE platform.users SET subject=$2,factors_asked_at=now(),updated_at=now() WHERE id=$1",
+          [subject_id, done.subject],
+        );
+      if (done.link)
+        await ask(
+          tx,
+          {
+            realm: "staff",
+            kind: "set_up",
+            subject: subject_id,
+            approval: approval_id ?? undefined,
+            correlation: correlation_id,
+          },
+          job.claimed_at,
+        );
+      const changes = [
+        ...(done.factors ? await this.compare(tx, job, done.factors) : []),
+        ...(done.gone && staff ? await this.gone(tx, subject_id, done.gone) : []),
+      ];
+      if (approval_id)
+        await tx.query(
+          `UPDATE platform.approvals SET state='executed',executed_at=now(),closed_at=now()
+ WHERE id=$1 AND state='approved' AND NOT EXISTS
+  (SELECT 1 FROM platform.provider_jobs WHERE approval_id=$1 AND state<>'done')`,
+          [approval_id],
+        );
+      await tx.query(
+        `UPDATE platform.findings SET resolved_at=now() WHERE kind='provider_work_failed' AND target=$1
+ AND resolved_at IS NULL AND details->>'operation'=$2`,
+        [this.about(job).target, kind],
+      );
+      // A reset is one decision, and its link tells the person. Everything else is told one by one.
+      const each = done.gone === "all" ? [] : changes;
+      for (const c of each) await this.tell(tx, subject_id, c);
+      // The audit trail comes last, as in every other transaction.
+      const action = actions[kind];
+      if (action)
+        await append(tx, {
+          ...this.about(job),
+          action,
+          ...(done === superseded
+            ? { outcome: "cancelled", code: done.result }
+            : { outcome: "allowed" }),
+          details: {
+            operation: kind,
+            result: done.result,
+            ...(done.gone === "all" ? { authenticators: changes.length } : {}),
+          },
+        });
+      for (const c of each)
+        await append(tx, {
+          ...this.about(job),
+          action: "authenticator." + c.what,
+          outcome: "allowed",
+          details: {
+            authenticator_id: external("atr", c.id),
+            kind: c.kind,
+            result: c.expected ? "expected" : "unexpected",
+          },
+        });
+      return true;
+    });
+    if (finished) this.metrics.done++;
+  }
+  private about({ realm, subject_id, approval_id, correlation_id }: Claimed) {
+    const staff = realm === "staff";
+    return {
+      actor_type: "system",
+      actor_id: "identity-worker",
+      target_type: staff ? "staff" : "user",
+      target: external(staff ? "stf" : "usr", subject_id),
+      authority: approval_id && external("apr", approval_id),
+      correlation_id,
+    } as const;
+  }
+  // The copy of somebody's second factors follows the provider.
+  private async compare(tx: PoolClient, job: Claimed, factors: readonly Factor[]) {
+    const { subject_id: person } = job;
+    const changes: Change[] = [];
+    // Another piece of work removed factors after this reading had begun, so it is out of date.
+    const { rowCount: outdated } = await tx.query(
+      `SELECT 1 FROM platform.provider_jobs WHERE subject_id=$1 AND finished_at>=$2
+ AND kind=ANY('{reset_factors,remove_factor}') LIMIT 1`,
+      [person, job.claimed_at],
+    );
+    if (outdated) {
+      await ask(
+        tx,
+        {
+          realm: "staff",
+          kind: "read_factors",
+          subject: person,
+          parameters: job.parameters,
+          correlation: job.correlation_id,
+        },
+        job.claimed_at,
+      );
+      return changes;
+    }
+    const { rows } = await tx.query<Known>(
+      `SELECT id,provider_ref,kind,label,removal_asked_at,removed_at FROM platform.authenticators
+ WHERE user_id=$1 FOR UPDATE`,
+      [person],
+    );
+    const known = new Map(rows.map((r) => [r.provider_ref, r]));
+    const there = factors.flatMap((f) => {
+      const kind = kinds[f.type];
+      return kind ? [{ ...f, kind, label: f.userLabel?.trim().slice(0, 100) || null }] : [];
+    });
+    const asked = there.some((f) => !known.has(f.id)) && (await this.expected(tx, job));
+    for (const { id: ref, kind, label, createdDate } of there) {
+      const k = known.get(ref);
+      const id = k?.id ?? uuid();
+      if (k)
+        await tx.query(
+          `UPDATE platform.authenticators SET label=$2,seen_at=now(),removed_at=NULL,
+ removal_asked_at=CASE WHEN removed_at IS NULL THEN removal_asked_at END WHERE id=$1`,
+          [id, label],
+        );
+      else
+        await tx.query(
+          `INSERT INTO platform.authenticators (id,user_id,provider_ref,kind,label,added_at,seen_at)
+ VALUES ($1,$2,$3,$4,$5,$6,now())`,
+          [id, person, ref, kind, label, new Date(createdDate ?? Date.now())],
+        );
+      if (k && !k.removed_at) continue;
+      // One that was gone is back: the provider was restored from a backup, and nobody asked for that.
+      const expected = asked && !k;
+      changes.push({ id, kind, label, what: "added", expected });
+      if (!expected)
+        await found(tx, this.log, {
+          kind: "factor_unknown",
+          target: external("atr", id),
+          details: { staff_id: external("stf", person), kind },
+        });
+    }
+    const refs = new Set(there.map((f) => f.id));
+    for (const k of rows)
+      if (!k.removed_at && !refs.has(k.provider_ref))
+        changes.push(...(await this.gone(tx, person, k)));
+    return changes;
+  }
+  // Somebody registered it from the console, or had been sent a link for it. What the first reading of
+  // somebody finds was there before.
+  private async expected(tx: PoolClient, job: Claimed) {
+    const { rows } = await tx.query<{ expected: boolean }>(
+      `SELECT (NOT EXISTS (SELECT 1 FROM platform.authenticators WHERE user_id=$1)
+  AND NOT EXISTS (SELECT 1 FROM platform.provider_jobs WHERE subject_id=$1
+   AND kind='read_factors' AND state='done' AND id<>$2))
+ OR EXISTS (SELECT 1 FROM platform.provider_jobs WHERE subject_id=$1
+  AND ((kind='set_up' AND state='done' AND finished_at>now()-interval '1 day')
+   OR (kind='read_factors' AND parameters ? 'enrolled' AND created_at>now()-interval '1 day'))) AS expected`,
+      [job.subject_id, job.id],
+    );
+    return rows[0]!.expected;
+  }
+  // Says which of them were still there, so that each one is told and written down once.
+  private async gone(tx: PoolClient, person: string, which: "all" | { readonly id: string }) {
+    const { rows } = await tx.query<Known>(
+      `UPDATE platform.authenticators SET removed_at=now()
+ WHERE user_id=$1 AND removed_at IS NULL AND ($2::uuid IS NULL OR id=$2)
+ RETURNING id,kind,label,removal_asked_at`,
+      [person, which === "all" ? null : which.id],
+    );
+    return rows.map(({ id, kind, label, removal_asked_at }): Change => {
+      const expected = which !== "all" && !!removal_asked_at;
+      return { id, kind, label, what: "removed", expected };
+    });
+  }
+  // The provider writes to somebody who registers a factor. This says what it cannot know.
+  private async tell(tx: PoolClient, person: string, c: Change) {
+    if (c.what === "added" && c.expected) return;
+    await this.messages.staff(tx, [person], {
+      template: "staff.authenticator_changed",
+      event: c.id + ":" + c.what,
+      values: {
+        change: `${names[c.kind]} ${c.what}`,
+        ...(c.label ? { name: c.label } : {}),
+        time: new Date().toISOString(),
+      },
+    });
+  }
+  private async again(job: Claimed, e: unknown) {
+    const last =
+      e instanceof Final
+        ? e.code
+        : e instanceof Declined
+          ? "declined_" + e.status
+          : // The account belongs to somebody else here.
+            (e as { constraint?: string }).constraint === "users_issuer_subject_key"
+            ? "taken"
+            : undefined;
+    const code = (last ?? (e as { code?: string }).code ?? "failed").slice(0, 60);
+    await transaction(this.db, async (tx) => {
+      const { rows } = await tx.query<{ late: boolean }>(
+        `UPDATE platform.provider_jobs SET last_error_code=$3,state=$4,
+ finished_at=CASE WHEN $4='failed' THEN now() END,
+ available_at=CASE WHEN $4='failed' THEN available_at ELSE now()+$5*interval '1 second' END
+ WHERE id=$1 AND state='queued' AND attempts=$2 RETURNING created_at<now()-interval '${late}' AS late`,
+        [
+          job.id,
+          job.attempts,
+          code,
+          last ? "failed" : "queued",
+          retrySeconds(job.attempts, this.cfg.retryCap),
+        ],
+      );
+      // Somebody else has it by now, or it was only the answer to the last commit that got lost.
+      if (!rows[0]) return;
+      if (last) this.metrics.failed++;
+      else this.metrics.retried++;
+      const event = "provider_jobs." + (last ? "failed" : "retried");
+      this.log.warn({ event, kind: job.kind, last_error_code: code });
+      if (!last && !rows[0].late) return;
+      const about = this.about(job);
+      await found(tx, this.log, {
+        kind: "provider_work_failed",
+        target: about.target,
+        details: { operation: job.kind, code },
+      });
+      if (last && job.kind !== "read_factors")
+        await append(tx, {
+          ...about,
+          action: actions[job.kind] ?? "authenticator.removed",
+          outcome: "failed",
+          code,
+          details: { operation: job.kind },
+        });
+    });
+  }
+}
