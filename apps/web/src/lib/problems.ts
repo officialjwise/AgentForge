@@ -52,11 +52,13 @@ export const PROBLEM_REASONS = [
   "current_session",
   "email_unverified",
   "exceeds_restriction",
+  "feature_off",
   "historical_evidence",
   "invitation_account_mismatch",
   "last_owner",
   "lead_left",
   "locked",
+  "maintenance",
   "personal_owner_present",
   "personal_workspace",
   "personal_workspace_exists",
@@ -282,6 +284,10 @@ const REASONS: Record<ProblemReason, { message: string; state?: ProblemState }> 
     message: "Confirm your email address first. The link is in the message we sent you.",
   },
   exceeds_restriction: { message: "The value is beyond what the platform allows." },
+  feature_off: {
+    message:
+      "AgentForge has switched this off for everyone at the moment. It isn’t a setting of your organization.",
+  },
   historical_evidence: {
     message:
       "This reaches back into the time of the personal workspace, which takes a case of its own.",
@@ -295,6 +301,10 @@ const REASONS: Record<ProblemReason, { message: string; state?: ProblemState }> 
   },
   lead_left: { message: "The case lead has left the organization. Ask again with a new lead." },
   locked: { message: "This setting is locked by a higher scope." },
+  maintenance: {
+    message:
+      "Changes are paused for maintenance. You can still read everything; try the change again later.",
+  },
   personal_owner_present: {
     message: "The person whose personal workspace it was is still a member: only they can ask.",
   },
