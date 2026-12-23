@@ -1,0 +1,182 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import Ajv2020 from "ajv/dist/2020";
+import { describe, expect, it } from "vitest";
+import { asArray, asObject, asString, type Json, type JsonObject } from "./support/evidence-access";
+import {
+  exportSignatureValid,
+  fileHash,
+  manifestHash,
+  readerAccepts,
+  walkExcerpt,
+  type FileRole,
+} from "./support/evidence-export";
+import type { LogKind } from "./support/evidence-log";
+
+// Export bundles (Phase 2B, ADR-0040 section 10A): the manifests, ledger excerpts and signatures
+// that native/evidence-integrity/tools/evidence_export_vectors.cpp makes, against the schemas and
+// recomputed here. Limits of this check: it tests contracts and pure functions. No vault writes a
+// bundle yet, and the files that the golden manifests list do not exist.
+
+const contractsDir = fileURLToPath(new URL("..", import.meta.url));
+const fixturesDir = join(contractsDir, "fixtures", "evidence-export");
+const schemasDir = join(contractsDir, "schemas", "evidence");
+
+const readObject = (path: string): JsonObject =>
+  asObject(JSON.parse(readFileSync(path, "utf8")) as Json);
+const registry = readObject(join(schemasDir, "export-contents.json"));
+const roles = asObject(registry.roles) as unknown as Readonly<Record<string, FileRole>>;
+
+const ajv = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true });
+for (const name of [
+  "custody-record",
+  "elided-entry",
+  "export-manifest",
+  "export-proof",
+  "ledger-entry",
+]) {
+  ajv.addSchema(readObject(join(schemasDir, `${name}.v1.schema.json`)));
+}
+const urn = (name: string) => `urn:agentforge:contracts:evidence:${name}:v1`;
+
+function satisfies(ref: string, value: Json): boolean {
+  const validate = ajv.getSchema(ref);
+  if (validate === undefined) throw new Error(`no schema ${ref}`);
+  return validate(value) === true;
+}
+
+const namesIn = (directory: string) => readdirSync(join(fixturesDir, directory)).sort();
+const linesOf = (document: JsonObject) => asArray(document.lines).map(asString);
+const golden = (name: string) => readObject(join(fixturesDir, "manifests", `${name}.json`));
+const manifestOf = (file: JsonObject) => asObject(asObject(file.document).manifest);
+
+describe("excerpts", () => {
+  const LINE = { evidence: "ledger-entry", custody: "custody-record" } as const;
+
+  it.each(namesIn("excerpts"))("%s", (name) => {
+    const vector = readObject(join(fixturesDir, "excerpts", name));
+    const kind = asString(vector.log) as keyof typeof LINE;
+    const lineIsValid = (elided: boolean, line: JsonObject) =>
+      satisfies(urn(elided ? "elided-entry" : LINE[kind]), line);
+    expect(
+      walkExcerpt(kind satisfies LogKind, asObject(vector.excerpt), linesOf(vector), lineIsValid),
+    ).toEqual({ finding: vector.expected_finding, index: vector.expected_index });
+  });
+
+  it("show every finding, and elided lines hold neither body nor signature", () => {
+    const findings = new Set<string>();
+    for (const name of namesIn("excerpts")) {
+      const vector = readObject(join(fixturesDir, "excerpts", name));
+      findings.add(asString(vector.expected_finding));
+      if (vector.expected_finding !== "ok") continue;
+      const elided = linesOf(vector)
+        .map((line) => asObject(JSON.parse(line) as Json))
+        .filter((line) => line.elided === true);
+      expect(String(elided.length)).toBe(asObject(vector.excerpt).elided_count);
+      for (const line of elided) {
+        expect(Object.keys(line).sort()).toEqual([
+          "body_hash",
+          "elided",
+          "entry_version",
+          "ledger_id",
+          "position",
+          "prev_entry_hash",
+        ]);
+      }
+    }
+    expect([...findings].sort()).toEqual([
+      "body_hash_mismatch",
+      "chain_break",
+      "entry_hash_mismatch",
+      "not_an_entry",
+      "ok",
+      "wrong_elided_count",
+      "wrong_end",
+      "wrong_log",
+      "wrong_position",
+    ]);
+  });
+});
+
+describe("export manifests", () => {
+  it.each(namesIn("manifests"))("%s satisfies the schema and the reader rules", (name) => {
+    const file = readObject(join(fixturesDir, "manifests", name));
+    expect(satisfies(urn("export-manifest"), file.document ?? null)).toBe(true);
+    expect(readerAccepts(manifestOf(file), roles)).toBe(true);
+    expect(manifestHash(manifestOf(file))).toBe(file.manifest_hash);
+  });
+
+  it.each(namesIn("refused"))("refused/%s", (name) => {
+    const file = readObject(join(fixturesDir, "refused", name));
+    const manifest = asObject(file.manifest);
+    const signature = asObject(asObject(golden("full").document).signature);
+    const schemaAccepts = satisfies(urn("export-manifest"), { manifest, signature });
+    expect(schemaAccepts).toBe(file.schema_refuses !== true);
+    if (schemaAccepts) expect(readerAccepts(manifest, roles)).toBe(false);
+  });
+
+  it("name the bytes of the ledger excerpts", () => {
+    const files = asArray(manifestOf(golden("full")).files).map(asObject);
+    for (const [role, vector] of [
+      ["evidence_ledger", "evidence-with-elided-entries"],
+      ["custody_ledger", "custody-from-the-start"],
+    ]) {
+      const excerpt = readObject(join(fixturesDir, "excerpts", `${vector}.json`));
+      const bytes = linesOf(excerpt)
+        .map((line) => `${line}\n`)
+        .join("");
+      const file = files.find((entry) => entry.role === role);
+      expect(file?.file_hash).toBe(fileHash(bytes));
+      expect(file?.bytes).toBe(String(Buffer.byteLength(bytes)));
+    }
+  });
+
+  it("show every role, and withheld reasons from the registry", () => {
+    const shown = new Set(
+      ["full", "redacted"].flatMap((name) =>
+        asArray(manifestOf(golden(name)).files).map((file) => asString(asObject(file).role)),
+      ),
+    );
+    expect([...shown].sort()).toEqual(Object.keys(roles).sort());
+    const reasons = asArray(manifestOf(golden("full")).withheld).map((item) =>
+      asString(asObject(item).reason),
+    );
+    expect(reasons).toEqual(Object.keys(asObject(registry.withheld_reasons)).sort());
+  });
+
+  it("no role that a redacted export allows holds source material", () => {
+    const allowed = Object.keys(roles).filter((name) => roles[name]?.mode !== "full");
+    for (const name of ["envelopes", "source_records", "acquired_object"]) {
+      expect(allowed).not.toContain(name);
+    }
+    expect(allowed).toContain("redacted_envelopes");
+  });
+
+  it("signatures bind the manifest, the key and the domain", () => {
+    const vectors = readObject(join(fixturesDir, "signatures.json"));
+    const cases = asArray(vectors.cases).map(asObject);
+    expect(cases.filter((entry) => entry.expected_valid === true)).toHaveLength(1);
+    for (const entry of cases) {
+      expect(
+        exportSignatureValid(
+          asObject(entry.document),
+          asString(vectors.key_id),
+          asString(vectors.public_key),
+        ),
+        asString(entry.name),
+      ).toBe(entry.expected_valid);
+    }
+  });
+});
+
+describe("the bodies of an evidence ledger cannot be guessed from their hashes", () => {
+  it("every entry type requires the salt", () => {
+    const definitions = asObject(readObject(join(schemasDir, "ledger-entry.v1.schema.json")).$defs);
+    const bodies = Object.keys(definitions).filter((name) => name.endsWith("_body"));
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const name of bodies) {
+      expect(asArray(asObject(definitions[name]).required), name).toContain("salt");
+    }
+  });
+});

@@ -1,0 +1,66 @@
+{
+  "vector_version": "1",
+  "description": "An access that was attempted and completed.",
+  "response": {
+    "access_response_version": "1",
+    "access_id": "acc_01j0000000e008000000000001",
+    "attempt": 1,
+    "operation": "custody.history",
+    "status": "served",
+    "custody_id": "cus_01j0000000e008000000000001",
+    "error": null,
+    "result": {
+      "entries": [
+        {
+          "custody_id": "cus_01j0000000e008000000000002",
+          "ledger_position": "2",
+          "entry_hash": "sha256:62c294fc6399ea5527172a50adf1b6983fbe36c1bc706eb52023b2b75d75e6e8",
+          "recorded_at_utc": "2026-03-01T11:40:00Z",
+          "action": "access",
+          "phase": "release_attempted",
+          "actor": {
+            "type": "user",
+            "id": "usr_01j0000000e008000000000001",
+            "authentication": "control_plane_attested"
+          },
+          "access_id": "acc_01j0000000e008000000000001",
+          "attempt": 1,
+          "operation": "evidence.get",
+          "decision_id": "pdc_01j0000000e008000000000001",
+          "approval_id": null,
+          "purpose": "incident_investigation",
+          "reason": null,
+          "outcome_code": null,
+          "evidence_count": 1,
+          "evidence_ids": [
+            "evd_01j0000000e008000000000003"
+          ]
+        },
+        {
+          "custody_id": "cus_01j0000000e008000000000003",
+          "ledger_position": "3",
+          "entry_hash": "sha256:31ca6d590307e3a616e86c769f7d5c7e103e876886a9be9cf06f6cba1bdc2c36",
+          "recorded_at_utc": "2026-03-01T11:40:00.25Z",
+          "action": "access",
+          "phase": "release_completed",
+          "actor": {
+            "type": "user",
+            "id": "usr_01j0000000e008000000000001",
+            "authentication": "control_plane_attested"
+          },
+          "access_id": "acc_01j0000000e008000000000001",
+          "attempt": 1,
+          "operation": "evidence.get",
+          "decision_id": "pdc_01j0000000e008000000000001",
+          "approval_id": null,
+          "purpose": "incident_investigation",
+          "reason": null,
+          "outcome_code": null,
+          "evidence_count": 1,
+          "evidence_ids": null
+        }
+      ],
+      "next_cursor": null
+    }
+  }
+}

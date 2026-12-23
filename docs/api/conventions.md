@@ -379,6 +379,8 @@ Implemented in the control plane without a library; evidence IDs follow in Phase
 | `att` | Attempt | `usg` | Usage record |
 | `tci` | Tool call invocation | `rel` | Release |
 | `evt` | Domain event | `req` | Request (correlation) |
+| `acc` | Evidence access, one per API request or list page (Phase 2B) | `cfl` | Case scope conflict record (Phase 2B) |
+| `cus` | Custody record (Phase 2B) | | |
 
 External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, image digests, kernel boot IDs) are stored verbatim with a field naming their source; they are never re-encoded into AgentForge IDs.
 

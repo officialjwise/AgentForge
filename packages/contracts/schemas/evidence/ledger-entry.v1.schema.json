@@ -1,0 +1,1233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:ledger-entry:v1",
+  "title": "AgentForge evidence ledger entry v1 (draft)",
+  "description": "One line of a tenant's evidence ledger: canonical JSON (agentforge-jcs-1) and a newline. body_hash = H(agentforge/evidence/v1/ledger-entry-body, canonical(body)); entry_hash = H(agentforge/evidence/v1/ledger-entry, prev_entry_hash || body_hash), 32 raw bytes each. The first entry names H(agentforge/evidence/v1/log-genesis, ledger_id) as its predecessor. body.entry_type is looked up in ledger-entry-types.json, which names the definition here that validates the body. An excerpt replaces the entries of other cases by elided-entry.v1, which keeps the chain checkable. Readers also enforce what a schema cannot: decimal strings at most 18446744073709551615; positions without holes; the hashes. An entry shows what the vault recorded. It does not show that the log is complete: entries missing from its end are found only against an anchored checkpoint.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. A new entry type is an additive change: a new definition and a new line in ledger-entry-types.json.",
+  "type": "object",
+  "required": [
+    "entry_version",
+    "ledger_id",
+    "position",
+    "prev_entry_hash",
+    "body_hash",
+    "entry_hash",
+    "body"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "entry_version": {
+      "const": "1"
+    },
+    "ledger_id": {
+      "description": "evidence:<vault_id>:<tenant_id>.",
+      "type": "string",
+      "pattern": "^evidence:[A-Za-z0-9._-]{1,64}:tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "position": {
+      "description": "From 1, without holes.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$"
+    },
+    "prev_entry_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "body_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "entry_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "body": {
+      "description": "Validated by the definition the registry names for entry_type. A reader that does not know a type still checks the hashes, and reports the entry as not understood.",
+      "type": "object",
+      "required": ["entry_type", "recorded_at_utc"],
+      "properties": {
+        "entry_type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "log_head": {
+      "description": "The end of another log when this entry was written. A later checkpoint of this log covers it.",
+      "type": "object",
+      "required": ["log_id", "position", "entry_hash"],
+      "additionalProperties": false,
+      "properties": {
+        "log_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "position": {
+          "description": "Number of entries; 0 when the log is empty.",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "entry_hash": {
+          "description": "The last entry's hash, or the log's genesis hash when it is empty.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "batch_accepted_body": {
+      "description": "A submission passed every check and its bytes are stored. It counts only together with a later batch_commit.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "batch_id",
+        "manifest_hash",
+        "collector_id",
+        "source_id",
+        "stream_epoch",
+        "stream_nonce",
+        "session_id",
+        "first_sequence",
+        "last_sequence",
+        "record_count",
+        "acquired_object_hash",
+        "acquired_object_bytes",
+        "signing_key_id",
+        "source_authenticity",
+        "verification_policy_version",
+        "retention_policy_version",
+        "retention_basis_utc",
+        "sync_mode"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "batch_accepted"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "manifest_hash": {
+          "description": "manifest_hash of the signed manifest, or null for an unsigned batch, which only a development vault configured for it accepts.",
+          "type": ["string", "null"],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "collector_id": {
+          "description": "The enrolled collector that submitted the batch.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "stream_nonce": {
+          "description": "The transport stream's nonce: it separates two runs that reuse one epoch.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "session_id": {
+          "description": "The transport session the batch arrived in.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "first_sequence": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "last_sequence": {
+          "description": "At or after first_sequence.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "record_count": {
+          "description": "Records in the batch.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "acquired_object_hash": {
+          "description": "H(agentforge/evidence/v1/raw-object, the payload bytes as received): the address of the acquired object.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "acquired_object_bytes": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "signing_key_id": {
+          "description": "Null for an unsigned batch.",
+          "type": ["string", "null"],
+          "pattern": "^kid_[0-9a-f]{64}$"
+        },
+        "source_authenticity": {
+          "description": "What ingestion established, as in the envelopes.",
+          "type": "string",
+          "enum": ["batch_signature_verified", "unverified"]
+        },
+        "verification_policy_version": {
+          "description": "The policy the batch was verified under.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        },
+        "retention_policy_version": {
+          "description": "The retention policy in force at ingestion.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "retention_basis_utc": {
+          "description": "The time retention is counted from: ingestion, never a time the source claims.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "sync_mode": {
+          "description": "How the bytes were flushed before the acknowledgement. process_crash_only makes no statement about power loss.",
+          "type": "string",
+          "enum": ["full", "process_crash_only"]
+        }
+      }
+    },
+    "envelope_ref_body": {
+      "description": "One envelope of an accepted batch.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "batch_id",
+        "leaf_index",
+        "evidence_id",
+        "source_sequence",
+        "content_hash",
+        "envelope_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "envelope_ref"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "leaf_index": {
+          "description": "Zero-based index of the record in the batch.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99999
+        },
+        "evidence_id": {
+          "type": "string",
+          "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "source_sequence": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "content_hash": {
+          "description": "The source record's hash, as in the envelope.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "envelope_hash": {
+          "description": "H(agentforge/evidence/v1/envelope, canonical(envelope)): the address of the stored envelope.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "batch_commit_body": {
+      "description": "The batch is complete. Only a committed batch is evidence and only it is acknowledged as durable.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "batch_id",
+        "accepted_position",
+        "first_evidence_id",
+        "last_evidence_id",
+        "envelope_count"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "batch_commit"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "accepted_position": {
+          "description": "Position of the batch_accepted entry.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "first_evidence_id": {
+          "type": "string",
+          "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "last_evidence_id": {
+          "type": "string",
+          "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "envelope_count": {
+          "description": "Envelopes of the batch.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "batch_aborted_body": {
+      "description": "A batch without a commit, found at start-up. Its entries stay in the log and are not evidence; the same batch can be accepted again.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "batch_id",
+        "accepted_position",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "batch_aborted"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "accepted_position": {
+          "description": "Position of the batch_accepted entry.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "reason": {
+          "description": "Open set: for example commit_missing_at_recovery.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        }
+      }
+    },
+    "duplicate_received_body": {
+      "description": "A committed batch arrived again with the same content. Nothing new was stored.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "batch_id",
+        "commit_position",
+        "session_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "duplicate_received"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "commit_position": {
+          "description": "Position of the batch's commit.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "session_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      }
+    },
+    "range_restated_body": {
+      "description": "A batch arrived for sequences already held, with other bytes but without a contradiction: one side declares a loss where the other has a record. The new bytes are stored; the evidence already held is unchanged.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "source_id",
+        "stream_epoch",
+        "first_sequence",
+        "last_sequence",
+        "session_id",
+        "acquired_object_hash",
+        "held_commit_positions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "range_restated"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "first_sequence": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "last_sequence": {
+          "description": "At or after first_sequence.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "session_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "acquired_object_hash": {
+          "description": "The address of the bytes that arrived.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "held_commit_positions": {
+          "description": "Commits of the batches that already hold the range.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$"
+          }
+        }
+      }
+    },
+    "conflict_detected_body": {
+      "description": "A submission contradicts evidence already held and was rejected. What is stored does not change, and this entry does not say which side is right.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "kind",
+        "source_id",
+        "stream_epoch",
+        "batch_id",
+        "sequence",
+        "held_hash",
+        "offered_hash",
+        "rejection_position"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "conflict_detected"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "kind": {
+          "description": "batch_conflict: a committed batch_id with another manifest. equivocation: one sequence with two different records.",
+          "type": "string",
+          "enum": ["batch_conflict", "equivocation"]
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "batch_id": {
+          "description": "The batch that was refused.",
+          "type": ["string", "null"],
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "sequence": {
+          "description": "The first sequence with two records; null for batch_conflict.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "held_hash": {
+          "description": "The hash held: of the manifest, or of the record.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "offered_hash": {
+          "description": "The hash offered.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "rejection_position": {
+          "description": "Position in the tenant's rejection log.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      }
+    },
+    "gap_detected_body": {
+      "description": "Sequences are missing before the batch just accepted.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "source_id",
+        "stream_epoch",
+        "first_sequence",
+        "last_sequence",
+        "declared"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "gap_detected"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "first_sequence": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "last_sequence": {
+          "description": "At or after first_sequence.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "declared": {
+          "description": "True when a loss marker of the source covers the whole range. False says only that the vault has no explanation.",
+          "type": "boolean"
+        }
+      }
+    },
+    "gap_filled_body": {
+      "description": "A late batch supplied sequences recorded as missing.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "gap_position",
+        "source_id",
+        "stream_epoch",
+        "first_sequence",
+        "last_sequence",
+        "batch_id",
+        "links_verified"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "gap_filled"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "gap_position": {
+          "description": "Position of the gap_detected entry.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "first_sequence": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "last_sequence": {
+          "description": "At or after first_sequence.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "links_verified": {
+          "description": "True when the predecessor links to both held neighbours were checked and match; false when a neighbour is not held.",
+          "type": "boolean"
+        }
+      }
+    },
+    "epoch_linked_body": {
+      "description": "A new epoch names the end of the previous one, and it equals what the vault holds.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "source_id",
+        "stream_epoch",
+        "previous_epoch",
+        "previous_last_sequence",
+        "previous_last_record_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "epoch_linked"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "previous_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "previous_last_sequence": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "previous_last_record_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "epoch_link_missing_body": {
+      "description": "A new epoch is not linked to the end of an earlier one. Records at the end of the earlier epoch may be missing.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "source_id",
+        "stream_epoch",
+        "reason",
+        "stated_previous_epoch",
+        "stated_last_sequence",
+        "stated_last_record_hash",
+        "held_last_sequence",
+        "held_last_record_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "epoch_link_missing"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "reason": {
+          "description": "source_state_lost: the source says so. previous_epoch_not_held: the vault does not hold the epoch or its end. end_differs: the named end is not the end held.",
+          "type": "string",
+          "enum": ["source_state_lost", "previous_epoch_not_held", "end_differs"]
+        },
+        "stated_previous_epoch": {
+          "type": ["string", "null"],
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "stated_last_sequence": {
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "stated_last_record_hash": {
+          "type": ["string", "null"],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "held_last_sequence": {
+          "description": "The end the vault holds for the stated epoch, or null.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "held_last_record_hash": {
+          "type": ["string", "null"],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "epoch_reused_body": {
+      "description": "A second run uses an epoch the vault already holds for the source, for example after an older state directory was restored.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "source_id",
+        "stream_epoch",
+        "collector_id",
+        "held_stream_nonce",
+        "offered_stream_nonce",
+        "session_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "epoch_reused"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "collector_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "held_stream_nonce": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "offered_stream_nonce": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "session_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      }
+    },
+    "heartbeat_missing_body": {
+      "description": "No heartbeat for more than three intervals. An observation of the vault: the source may have stopped, or only the connection.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "source_id",
+        "stream_epoch",
+        "last_heartbeat_utc",
+        "interval_ms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "heartbeat_missing"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "last_heartbeat_utc": {
+          "description": "When the last one arrived, by the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "interval_ms": {
+          "description": "The agreed interval.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        }
+      }
+    },
+    "heartbeat_resumed_body": {
+      "description": "Heartbeats arrive again.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "source_id",
+        "stream_epoch",
+        "missing_position"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "heartbeat_resumed"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "missing_position": {
+          "description": "Position of the heartbeat_missing entry.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      }
+    },
+    "loss_declared_body": {
+      "description": "The source reported a loss in a committed record. The record is the statement; this entry makes it findable.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "source_id",
+        "stream_epoch",
+        "marker_evidence_id",
+        "stage",
+        "reason",
+        "from_sequence",
+        "to_sequence",
+        "count"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "loss_declared"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "stream_epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "marker_evidence_id": {
+          "description": "The evidence record that carries the loss marker.",
+          "type": "string",
+          "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "from_sequence": {
+          "description": "Null when the source states a count only.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "to_sequence": {
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "count": {
+          "description": "Lost events when the source knows the number, or null.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      }
+    },
+    "capacity_crossed_body": {
+      "description": "Usage crossed a threshold. Nothing was removed; storage pressure never deletes evidence.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "quota",
+        "level",
+        "used_bytes",
+        "quota_bytes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "capacity_crossed"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "quota": {
+          "type": "string",
+          "enum": ["vault", "tenant", "quarantine", "rejection_log"]
+        },
+        "level": {
+          "type": "string",
+          "enum": ["warning", "critical", "full"]
+        },
+        "used_bytes": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "quota_bytes": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      }
+    },
+    "checkpoint_written_body": {
+      "description": "A checkpoint of this log was signed and given to the anchor. It covers the entries up to its own position, not this entry.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "checkpoint_hash",
+        "signed_checkpoint",
+        "anchor_receipts",
+        "custody_head",
+        "rejections_head"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "checkpoint_written"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "checkpoint_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "signed_checkpoint": {
+          "description": "The signed document, valid against evidence/checkpoint.v1.schema.json.",
+          "type": "object"
+        },
+        "anchor_receipts": {
+          "description": "Receipts, each valid against evidence/anchor-receipt.v1.schema.json. Empty when no anchor accepted the checkpoint.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object"
+          }
+        },
+        "custody_head": {
+          "$ref": "#/$defs/log_head"
+        },
+        "rejections_head": {
+          "$ref": "#/$defs/log_head"
+        }
+      }
+    },
+    "recovery_body": {
+      "description": "What start-up recovery found and moved. Nothing was discarded.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "kind",
+        "log_id",
+        "moved_bytes_hash",
+        "moved_bytes",
+        "orphan_object_hashes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "recovery"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "kind": {
+          "description": "partial_line_moved: the last line had no end. invalid_line_moved: the last line was complete and wrong, and no later durable record rested on it. orphan_objects_listed: stored objects no entry names. Open set.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "log_id": {
+          "description": "The log whose last line was moved; null for orphan objects.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "moved_bytes_hash": {
+          "description": "H(agentforge/evidence/v1/raw-object, the bytes moved to the recovery area), or null.",
+          "type": ["string", "null"],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "moved_bytes": {
+          "description": "Their number, or null.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "orphan_object_hashes": {
+          "description": "Stored objects no entry names. They are kept until an explicit, custody-recorded command.",
+          "type": "array",
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "disposition_tombstone_body": {
+      "description": "The acquired original of a batch was removed by an explicit, authorized and custody-recorded command. It is not erasure: what remains is stated here.",
+      "type": "object",
+      "required": [
+        "entry_type",
+        "recorded_at_utc",
+        "salt",
+        "batch_id",
+        "disposed_object_hash",
+        "disposed_object_bytes",
+        "custody_id",
+        "retention_policy_version_at_ingest",
+        "retention_policy_version_applied",
+        "erasure",
+        "remaining"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entry_type": {
+          "const": "disposition_tombstone"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "salt": {
+          "description": "16 random bytes, new for every entry. An excerpt for a case leaves out the bodies of other entries and keeps their hashes; without the salt, the hash of a small body such as a missed heartbeat could be confirmed by guessing.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "disposed_object_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "disposed_object_bytes": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "custody_id": {
+          "description": "The custody record of the disposition.",
+          "type": "string",
+          "pattern": "^cus_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "retention_policy_version_at_ingest": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "retention_policy_version_applied": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "erasure": {
+          "const": false
+        },
+        "remaining": {
+          "description": "What still exists. Ledger entries, hashes and custody records always remain.",
+          "type": "object",
+          "required": ["envelope_count", "export_ids"],
+          "additionalProperties": false,
+          "properties": {
+            "envelope_count": {
+              "description": "Envelopes derived from the original, with their redacted metadata.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "export_ids": {
+              "description": "Exports already produced that include the batch.",
+              "type": "array",
+              "maxItems": 1024,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^exp_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,390 @@
+{
+  "description": "Written by hand: the bodies of one synthetic log, in order. The generator chains and signs them; it does not change them.",
+  "ledger_id": "evidence:vault-dev-golden:tnt_01j0000000e008000000000001",
+  "bodies": [
+    {
+      "entry_type": "batch_accepted",
+      "recorded_at_utc": "2026-03-01T12:00:00Z",
+      "salt": "676e032a2806ec4b114f1d666bda6502",
+      "batch_id": "bat_01j0000000e008000000000001",
+      "manifest_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "collector_id": "collector-golden-1",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "stream_nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "session_id": "cccccccccccccccccccccccccccccccc",
+      "first_sequence": "1",
+      "last_sequence": "2",
+      "record_count": 2,
+      "acquired_object_hash": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "acquired_object_bytes": "2048",
+      "signing_key_id": "kid_1111111111111111111111111111111111111111111111111111111111111111",
+      "source_authenticity": "batch_signature_verified",
+      "verification_policy_version": "1",
+      "retention_policy_version": "1",
+      "retention_basis_utc": "2026-03-01T12:00:00Z",
+      "sync_mode": "full"
+    },
+    {
+      "entry_type": "envelope_ref",
+      "recorded_at_utc": "2026-03-01T12:00:00Z",
+      "salt": "6fecd7616753f239ab83bc74a1aba809",
+      "batch_id": "bat_01j0000000e008000000000001",
+      "leaf_index": 0,
+      "evidence_id": "evd_01j0000000e008000000000001",
+      "source_sequence": "1",
+      "content_hash": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "envelope_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "entry_type": "envelope_ref",
+      "recorded_at_utc": "2026-03-01T12:00:00Z",
+      "salt": "ca47e977f6b1cf72fcea77efd5b024a5",
+      "batch_id": "bat_01j0000000e008000000000001",
+      "leaf_index": 1,
+      "evidence_id": "evd_01j0000000e008000000000002",
+      "source_sequence": "2",
+      "content_hash": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "envelope_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "entry_type": "batch_commit",
+      "recorded_at_utc": "2026-03-01T12:00:00Z",
+      "salt": "1b1c14c34d022194ad06aea38439b94c",
+      "batch_id": "bat_01j0000000e008000000000001",
+      "accepted_position": "1",
+      "first_evidence_id": "evd_01j0000000e008000000000001",
+      "last_evidence_id": "evd_01j0000000e008000000000002",
+      "envelope_count": 2
+    },
+    {
+      "entry_type": "batch_accepted",
+      "recorded_at_utc": "2026-03-01T12:01:00Z",
+      "salt": "83b1780445cf2e35e9bd27d83a2de7d4",
+      "batch_id": "bat_01j0000000e008000000000002",
+      "manifest_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "collector_id": "collector-golden-1",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "stream_nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "session_id": "cccccccccccccccccccccccccccccccc",
+      "first_sequence": "5",
+      "last_sequence": "5",
+      "record_count": 1,
+      "acquired_object_hash": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+      "acquired_object_bytes": "2048",
+      "signing_key_id": "kid_1111111111111111111111111111111111111111111111111111111111111111",
+      "source_authenticity": "batch_signature_verified",
+      "verification_policy_version": "1",
+      "retention_policy_version": "1",
+      "retention_basis_utc": "2026-03-01T12:01:00Z",
+      "sync_mode": "full"
+    },
+    {
+      "entry_type": "envelope_ref",
+      "recorded_at_utc": "2026-03-01T12:01:00Z",
+      "salt": "45176b3d17d98eb622d0808658b0c2a8",
+      "batch_id": "bat_01j0000000e008000000000002",
+      "leaf_index": 0,
+      "evidence_id": "evd_01j0000000e008000000000003",
+      "source_sequence": "5",
+      "content_hash": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+      "envelope_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "entry_type": "gap_detected",
+      "recorded_at_utc": "2026-03-01T12:01:00Z",
+      "salt": "1e95cecaec0e139f281206489a53d4f1",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "first_sequence": "3",
+      "last_sequence": "4",
+      "declared": false
+    },
+    {
+      "entry_type": "batch_commit",
+      "recorded_at_utc": "2026-03-01T12:01:00Z",
+      "salt": "340ac1cdd21aec06df18eebcb61b22d0",
+      "batch_id": "bat_01j0000000e008000000000002",
+      "accepted_position": "5",
+      "first_evidence_id": "evd_01j0000000e008000000000003",
+      "last_evidence_id": "evd_01j0000000e008000000000003",
+      "envelope_count": 1
+    },
+    {
+      "entry_type": "duplicate_received",
+      "recorded_at_utc": "2026-03-01T12:02:00Z",
+      "salt": "10f725c704682aa576439fcd78020eae",
+      "batch_id": "bat_01j0000000e008000000000001",
+      "commit_position": "4",
+      "session_id": "cccccccccccccccccccccccccccccccc"
+    },
+    {
+      "entry_type": "batch_accepted",
+      "recorded_at_utc": "2026-03-01T12:03:00Z",
+      "salt": "94c22b2bf88f1148c07c92b86e3aba3d",
+      "batch_id": "bat_01j0000000e008000000000003",
+      "manifest_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "collector_id": "collector-golden-1",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "stream_nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "session_id": "cccccccccccccccccccccccccccccccc",
+      "first_sequence": "3",
+      "last_sequence": "4",
+      "record_count": 2,
+      "acquired_object_hash": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+      "acquired_object_bytes": "2048",
+      "signing_key_id": "kid_1111111111111111111111111111111111111111111111111111111111111111",
+      "source_authenticity": "batch_signature_verified",
+      "verification_policy_version": "1",
+      "retention_policy_version": "1",
+      "retention_basis_utc": "2026-03-01T12:03:00Z",
+      "sync_mode": "full"
+    },
+    {
+      "entry_type": "envelope_ref",
+      "recorded_at_utc": "2026-03-01T12:03:00Z",
+      "salt": "70327168a9afa09d1c9e1e5d53a636e3",
+      "batch_id": "bat_01j0000000e008000000000003",
+      "leaf_index": 0,
+      "evidence_id": "evd_01j0000000e008000000000004",
+      "source_sequence": "3",
+      "content_hash": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+      "envelope_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "entry_type": "envelope_ref",
+      "recorded_at_utc": "2026-03-01T12:03:00Z",
+      "salt": "bb538ef2ac0eae2bd3799a9f985f2fbe",
+      "batch_id": "bat_01j0000000e008000000000003",
+      "leaf_index": 1,
+      "evidence_id": "evd_01j0000000e008000000000005",
+      "source_sequence": "4",
+      "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "envelope_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "entry_type": "gap_filled",
+      "recorded_at_utc": "2026-03-01T12:03:00Z",
+      "salt": "688b0c667e3655c468dc0443393c9316",
+      "gap_position": "7",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "first_sequence": "3",
+      "last_sequence": "4",
+      "batch_id": "bat_01j0000000e008000000000003",
+      "links_verified": true
+    },
+    {
+      "entry_type": "batch_commit",
+      "recorded_at_utc": "2026-03-01T12:03:00Z",
+      "salt": "febaac407f87e8bafb17906f4ac06d3e",
+      "batch_id": "bat_01j0000000e008000000000003",
+      "accepted_position": "10",
+      "first_evidence_id": "evd_01j0000000e008000000000004",
+      "last_evidence_id": "evd_01j0000000e008000000000005",
+      "envelope_count": 2
+    },
+    {
+      "entry_type": "loss_declared",
+      "recorded_at_utc": "2026-03-01T12:03:00Z",
+      "salt": "a12670151997571a5c3e71e4f1475a83",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "marker_evidence_id": "evd_01j0000000e008000000000005",
+      "stage": "kernel_ring_buffer",
+      "reason": "ring_buffer_full",
+      "from_sequence": null,
+      "to_sequence": null,
+      "count": "12"
+    },
+    {
+      "entry_type": "range_restated",
+      "recorded_at_utc": "2026-03-01T12:04:00Z",
+      "salt": "203841001b859ab24c01f2eab1c6dfeb",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "first_sequence": "1",
+      "last_sequence": "2",
+      "session_id": "cccccccccccccccccccccccccccccccc",
+      "acquired_object_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "held_commit_positions": [
+        "4"
+      ]
+    },
+    {
+      "entry_type": "conflict_detected",
+      "recorded_at_utc": "2026-03-01T12:05:00Z",
+      "salt": "31a6a4cc26e5049ad261d1072b42e1d6",
+      "kind": "equivocation",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "batch_id": "bat_01j0000000e008000000000004",
+      "sequence": "5",
+      "held_hash": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+      "offered_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "rejection_position": "1"
+    },
+    {
+      "entry_type": "heartbeat_missing",
+      "recorded_at_utc": "2026-03-01T12:06:00Z",
+      "salt": "ef15f8a38dbb17e6348e8315a2703b4b",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "last_heartbeat_utc": "2026-03-01T12:05:00Z",
+      "interval_ms": 5000
+    },
+    {
+      "entry_type": "heartbeat_resumed",
+      "recorded_at_utc": "2026-03-01T12:07:00Z",
+      "salt": "1e01aa55e2794f46b00e7f2987f6adfd",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "1",
+      "missing_position": "18"
+    },
+    {
+      "entry_type": "epoch_linked",
+      "recorded_at_utc": "2026-03-01T12:08:00Z",
+      "salt": "1465a7ea4fe8e8e1363cba75e17af85b",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "2",
+      "previous_epoch": "1",
+      "previous_last_sequence": "5",
+      "previous_last_record_hash": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+    },
+    {
+      "entry_type": "epoch_link_missing",
+      "recorded_at_utc": "2026-03-01T12:09:00Z",
+      "salt": "b8f51d64bd64cbfda3d64861adde1514",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "4",
+      "reason": "previous_epoch_not_held",
+      "stated_previous_epoch": "3",
+      "stated_last_sequence": "40",
+      "stated_last_record_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "held_last_sequence": null,
+      "held_last_record_hash": null
+    },
+    {
+      "entry_type": "epoch_reused",
+      "recorded_at_utc": "2026-03-01T12:10:00Z",
+      "salt": "c51ad7c68ae493b3793dc164cccb07f2",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "2",
+      "collector_id": "collector-golden-1",
+      "held_stream_nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "offered_stream_nonce": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "session_id": "dddddddddddddddddddddddddddddddd"
+    },
+    {
+      "entry_type": "capacity_crossed",
+      "recorded_at_utc": "2026-03-01T12:11:00Z",
+      "salt": "d1ab33e606d9520cf3ad2a23416296d8",
+      "quota": "tenant",
+      "level": "warning",
+      "used_bytes": "734003200",
+      "quota_bytes": "1048576000"
+    },
+    {
+      "entry_type": "batch_accepted",
+      "recorded_at_utc": "2026-03-01T12:12:00Z",
+      "salt": "80029da2a4dc218ba725db3f53023cf7",
+      "batch_id": "bat_01j0000000e008000000000005",
+      "manifest_hash": null,
+      "collector_id": "collector-golden-1",
+      "source_id": "sensor-golden-1",
+      "stream_epoch": "2",
+      "stream_nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "session_id": "cccccccccccccccccccccccccccccccc",
+      "first_sequence": "1",
+      "last_sequence": "1",
+      "record_count": 1,
+      "acquired_object_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "acquired_object_bytes": "2048",
+      "signing_key_id": null,
+      "source_authenticity": "unverified",
+      "verification_policy_version": "1",
+      "retention_policy_version": "1",
+      "retention_basis_utc": "2026-03-01T12:12:00Z",
+      "sync_mode": "process_crash_only"
+    },
+    {
+      "entry_type": "batch_aborted",
+      "recorded_at_utc": "2026-03-01T12:13:00Z",
+      "salt": "fdbe85d5c21c4d3406080d65750d96e1",
+      "batch_id": "bat_01j0000000e008000000000005",
+      "accepted_position": "24",
+      "reason": "commit_missing_at_recovery"
+    },
+    {
+      "entry_type": "recovery",
+      "recorded_at_utc": "2026-03-01T12:13:00Z",
+      "salt": "58fc78e64943f6066804b56af367d145",
+      "kind": "partial_line_moved",
+      "log_id": "evidence:vault-dev-golden:tnt_01j0000000e008000000000001",
+      "moved_bytes_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "moved_bytes": "117",
+      "orphan_object_hashes": []
+    },
+    {
+      "entry_type": "checkpoint_written",
+      "recorded_at_utc": "2026-03-01T12:14:00Z",
+      "salt": "5e176fac971223b204720ab544bae546",
+      "checkpoint_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "signed_checkpoint": {
+        "checkpoint": {
+          "alg": "ed25519",
+          "checkpoint_version": "1",
+          "created_utc_claimed": "2026-01-01T00:10:00Z",
+          "head_hash": "sha256:b07a5ca8f53cfa6dcf7086a47bbc54fe9e070e75b0ca96520830cfd8a6b490d5",
+          "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+          "ledger_id": "ledger-golden",
+          "position": "10",
+          "prev_checkpoint_hash": null
+        },
+        "signature": {
+          "alg": "ed25519",
+          "key_id": "kid_9a230716ff68a97751c8d336a2ab2b0f6394c605060889c4ae780c75b88b6578",
+          "value": "RsBnC5FLu5zMIDObe6AVKPEb33sBD_u1D_2uh601A1SM9njcfBqmSiLKSTqPyfLXxPeJJCghfwATdXNwbDK2Aw"
+        }
+      },
+      "anchor_receipts": [
+        {
+          "receipt_version": "1",
+          "checkpoint_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "anchor_type": "local_file",
+          "location": "anchors/golden-1.json",
+          "anchored_utc": "2026-03-01T12:14:00Z",
+          "independent": false
+        }
+      ],
+      "custody_head": {
+        "log_id": "custody:vault-dev-golden:tnt_01j0000000e008000000000001",
+        "position": "3",
+        "entry_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "rejections_head": {
+        "log_id": "rejections:vault-dev-golden:tnt_01j0000000e008000000000001",
+        "position": "1",
+        "entry_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      }
+    },
+    {
+      "entry_type": "disposition_tombstone",
+      "recorded_at_utc": "2026-03-01T12:15:00Z",
+      "salt": "a158df24feee35983d4e088aee52fa71",
+      "batch_id": "bat_01j0000000e008000000000001",
+      "disposed_object_hash": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "disposed_object_bytes": "2048",
+      "custody_id": "cus_01j0000000e008000000000009",
+      "retention_policy_version_at_ingest": "1",
+      "retention_policy_version_applied": "2",
+      "erasure": false,
+      "remaining": {
+        "envelope_count": 2,
+        "export_ids": []
+      }
+    }
+  ]
+}

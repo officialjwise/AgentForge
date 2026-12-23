@@ -1,0 +1,105 @@
+{
+  "registry_version": "1",
+  "description": "Actions of the custody ledger, in registry order. Append-only: a name is never renamed, removed or given another meaning. details names the definition in custody-record.v1.schema.json. phase and access say whether those members are set; reason and approval whether the action is refused without them. phases: release_attempted, release_completed, release_failed and release_refused state what the vault did; outcome_indeterminate that an outcome is not known; access_recorded, for an access only, that the control plane reports an access it served itself (custody.record_access), without a release by the vault in that call. A name listed here states the contract, not that a vault performs the action. A transfer to another custodian is added with the first operation that performs one. The association of evidence with a case is its registered scope: case_scope_registered.",
+  "phases": [
+    "release_attempted",
+    "release_completed",
+    "release_failed",
+    "outcome_indeterminate",
+    "release_refused",
+    "access_recorded"
+  ],
+  "actions": {
+    "acquisition": {
+      "details": "acquisition_details",
+      "phase": "none",
+      "access": "never",
+      "reason": "optional",
+      "approval": "optional"
+    },
+    "verification": {
+      "details": "verification_details",
+      "phase": "none",
+      "access": "optional",
+      "reason": "optional",
+      "approval": "optional"
+    },
+    "access": {
+      "details": "access_details",
+      "phase": "required",
+      "access": "required",
+      "reason": "optional",
+      "approval": "optional"
+    },
+    "case_scope_registered": {
+      "details": "case_scope_registered_details",
+      "phase": "none",
+      "access": "optional",
+      "reason": "optional",
+      "approval": "optional"
+    },
+    "case_scope_conflict": {
+      "details": "case_scope_conflict_details",
+      "phase": "none",
+      "access": "optional",
+      "reason": "optional",
+      "approval": "optional"
+    },
+    "hold_placed": {
+      "details": "hold_placed_details",
+      "phase": "none",
+      "access": "never",
+      "reason": "required",
+      "approval": "optional"
+    },
+    "hold_released": {
+      "details": "hold_released_details",
+      "phase": "none",
+      "access": "never",
+      "reason": "required",
+      "approval": "required"
+    },
+    "disposition": {
+      "details": "disposition_details",
+      "phase": "none",
+      "access": "never",
+      "reason": "required",
+      "approval": "required"
+    },
+    "retained_copy_removed": {
+      "details": "retained_copy_removed_details",
+      "phase": "none",
+      "access": "never",
+      "reason": "required",
+      "approval": "optional"
+    },
+    "enrollment_change": {
+      "details": "enrollment_change_details",
+      "phase": "none",
+      "access": "never",
+      "reason": "required",
+      "approval": "optional"
+    },
+    "key_change": {
+      "details": "key_change_details",
+      "phase": "none",
+      "access": "never",
+      "reason": "required",
+      "approval": "optional"
+    },
+    "export": {
+      "details": "export_details",
+      "phase": "required",
+      "access": "optional",
+      "reason": "required",
+      "approval": "optional"
+    },
+    "derivative_creation": {
+      "details": "derivative_creation_details",
+      "phase": "none",
+      "access": "optional",
+      "reason": "optional",
+      "approval": "optional"
+    }
+  }
+}

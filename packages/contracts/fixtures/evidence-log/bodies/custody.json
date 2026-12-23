@@ -1,0 +1,875 @@
+{
+  "description": "Written by hand: the bodies of one synthetic log, in order. The generator chains and signs them; it does not change them.",
+  "ledger_id": "custody:vault-dev-golden:tnt_01j0000000e008000000000001",
+  "bodies": [
+    {
+      "custody_id": "cus_01j0000000e008000000000001",
+      "action": "acquisition",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:00:00Z",
+      "actor": {
+        "type": "vault",
+        "id": "vault-dev-golden",
+        "authentication": "vault_internal"
+      },
+      "case_id": null,
+      "purpose": null,
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": 2,
+      "object_hashes": [
+        "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "batch_id": "bat_01j0000000e008000000000001",
+        "collector_id": "collector-golden-1",
+        "source_id": "sensor-golden-1",
+        "stream_epoch": "1",
+        "first_sequence": "1",
+        "last_sequence": "2",
+        "commit_position": "4", "basis": "ingestion"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000002",
+      "action": "case_scope_registered",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:01:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000003",
+        "idempotency_key": "register-golden-1",
+        "attempt": 1,
+        "operation": "case_scope.register",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "scope_digest": "sha256:fd2b9dc26ec4e40cbfbed1bacf0024811aa3a3cb6bd3b03e41f9536ff564a593",
+        "case_scope": {
+          "case_scope_version": "1",
+          "tenant_id": "tnt_01j0000000e008000000000001",
+          "case_id": "case_01j0000000e008000000000001",
+          "scope_version": "18446744073709551615",
+          "status": "closed",
+          "purpose": "incident_investigation",
+          "scope": {
+            "source_ids": [
+              "sensor-golden-1",
+              "sensor-golden-2"
+            ],
+            "ingest_from_utc": "2026-02-01T00:00:00Z",
+            "ingest_until_utc": "2026-02-28T23:59:59.5Z",
+            "evidence_ranges": [
+              {
+                "first_evidence_id": "evd_01j0000000e008000000000001",
+                "last_evidence_id": "evd_01j0000000e008000000000005"
+              },
+              {
+                "first_evidence_id": "evd_01j0000000e008000000000007",
+                "last_evidence_id": "evd_01j0000000e008000000000007"
+              }
+            ]
+          }
+        },
+        "resolution": null
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000003",
+      "action": "access",
+      "phase": "release_attempted",
+      "recorded_at_utc": "2026-03-01T12:02:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": null,
+      "evidence_count": 1,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000001",
+        "idempotency_key": "access-golden-1",
+        "attempt": 1,
+        "operation": "evidence.get",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "target_access_id": null,
+        "target_attempt": null,
+        "stated_by": "vault",
+        "access_kind": null,
+        "occurred_at_utc": null,
+        "evidence_ids": [
+          "evd_01j0000000e008000000000001"
+        ]
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000004",
+      "action": "access",
+      "phase": "release_completed",
+      "recorded_at_utc": "2026-03-01T12:02:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": 1,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000001",
+        "idempotency_key": "access-golden-1",
+        "attempt": 1,
+        "operation": "evidence.get",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "target_access_id": null,
+        "target_attempt": null,
+        "stated_by": "vault",
+        "access_kind": null,
+        "occurred_at_utc": null,
+        "evidence_ids": null
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000005",
+      "action": "access",
+      "phase": "release_refused",
+      "recorded_at_utc": "2026-03-01T12:03:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "scope_stale",
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000001",
+        "idempotency_key": "access-golden-1",
+        "attempt": 2,
+        "operation": "evidence.get",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "target_access_id": null,
+        "target_attempt": null,
+        "stated_by": "vault",
+        "access_kind": null,
+        "occurred_at_utc": null,
+        "evidence_ids": null
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000006",
+      "action": "access",
+      "phase": "outcome_indeterminate",
+      "recorded_at_utc": "2026-03-01T12:04:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "caller_timeout",
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000002",
+        "idempotency_key": "access-golden-2",
+        "attempt": 1,
+        "operation": "custody.record_outcome",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "target_access_id": "acc_01j0000000e008000000000001",
+        "target_attempt": 3,
+        "stated_by": "control_plane",
+        "access_kind": null,
+        "occurred_at_utc": "2026-03-01T12:03:30Z",
+        "evidence_ids": null
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000007",
+      "action": "case_scope_conflict",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:05:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "scope_conflict",
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000004",
+        "idempotency_key": "register-golden-2",
+        "attempt": 1,
+        "operation": "case_scope.register",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "conflict_id": "cfl_01j0000000e008000000000001",
+        "scope_version": "1",
+        "registered_digest": "sha256:fd2b9dc26ec4e40cbfbed1bacf0024811aa3a3cb6bd3b03e41f9536ff564a593",
+        "offered_digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000008",
+      "action": "hold_placed",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:06:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": null,
+      "reason": "Synthetic hold for the golden log",
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": 2,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {}
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000009",
+      "action": "disposition",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:07:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": null,
+      "purpose": null,
+      "reason": "Synthetic disposal, refused by the hold",
+      "approval_id": "apr_01j0000000e008000000000001",
+      "outcome_code": "evidence_held",
+      "evidence_count": 2,
+      "object_hashes": [
+        "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "retention_policy": {
+        "policy_version": "2",
+        "policy_hash": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+      },
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "batch_id": "bat_01j0000000e008000000000001",
+        "tombstone_position": null
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e00800000000000a",
+      "action": "hold_released",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:08:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": null,
+      "reason": "Synthetic release",
+      "approval_id": "apr_01j0000000e008000000000002",
+      "outcome_code": "ok",
+      "evidence_count": 2,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "hold_custody_id": "cus_01j0000000e008000000000008"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e00800000000000b",
+      "action": "disposition",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:09:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": null,
+      "purpose": null,
+      "reason": "Synthetic disposal",
+      "approval_id": "apr_01j0000000e008000000000003",
+      "outcome_code": "ok",
+      "evidence_count": 2,
+      "object_hashes": [
+        "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      ],
+      "retention_policy": {
+        "policy_version": "2",
+        "policy_hash": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+      },
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "batch_id": "bat_01j0000000e008000000000001",
+        "tombstone_position": "28"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e00800000000000c",
+      "action": "retained_copy_removed",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:10:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": null,
+      "purpose": null,
+      "reason": "Synthetic clean-up",
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": null,
+      "object_hashes": [
+        "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      ],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "kind": "quarantine_copy"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e00800000000000d",
+      "action": "enrollment_change",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:11:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": null,
+      "purpose": null,
+      "reason": "Synthetic suspension",
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "registry_position": "4"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e00800000000000e",
+      "action": "key_change",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:12:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": null,
+      "purpose": null,
+      "reason": "Synthetic retirement",
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "registry_position": "5",
+        "key_id": "kid_1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e00800000000000f",
+      "action": "verification",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:13:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": null,
+      "purpose": null,
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": 2,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "report_hash": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+        "verdict": "verified"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000010",
+      "action": "access",
+      "phase": "access_recorded",
+      "recorded_at_utc": "2026-03-01T12:14:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": 2,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000005",
+        "idempotency_key": "access-golden-5",
+        "attempt": 1,
+        "operation": "custody.record_access",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "target_access_id": null,
+        "target_attempt": null,
+        "stated_by": "control_plane",
+        "access_kind": "cached_metadata",
+        "occurred_at_utc": "2026-03-01T12:13:59.25Z",
+        "evidence_ids": [
+          "evd_01j0000000e008000000000003",
+          "evd_01j0000000e008000000000004"
+        ]
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000011",
+      "action": "access",
+      "phase": "release_attempted",
+      "recorded_at_utc": "2026-03-01T12:15:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": null,
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000006",
+        "idempotency_key": "access-golden-6",
+        "attempt": 1,
+        "operation": "custody.history",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "target_access_id": null,
+        "target_attempt": null,
+        "stated_by": "vault",
+        "access_kind": null,
+        "occurred_at_utc": null,
+        "evidence_ids": null
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000012",
+      "action": "access",
+      "phase": "release_attempted",
+      "recorded_at_utc": "2026-03-01T12:16:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000001",
+        "authentication": "control_plane_attested"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": null,
+      "approval_id": null,
+      "outcome_code": null,
+      "evidence_count": 0,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": {
+        "access_id": "acc_01j0000000e008000000000007",
+        "idempotency_key": "access-golden-7",
+        "attempt": 1,
+        "operation": "evidence.list",
+        "service_id": "svc_01j0000000e008000000000001",
+        "session_ref": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo",
+        "client_id": "forge-web",
+        "auth_time_utc": "2026-03-01T11:30:00Z",
+        "mfa": {
+          "fresh": true,
+          "method_class": "phishing_resistant"
+        },
+        "decision_id": "pdc_01j0000000e008000000000001",
+        "decision_policy_version": "policy-7",
+        "correlation_id": "req_01j0000000e008000000000001",
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "query_hash": "sha256:ad597815fa49c7b325fe9701301209a2de0eb4dd77e8e3b9629d38efaea97679"
+      },
+      "tool": {
+        "name": "forge-ingestd",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "target_access_id": null,
+        "target_attempt": null,
+        "stated_by": "vault",
+        "access_kind": null,
+        "occurred_at_utc": null,
+        "evidence_ids": []
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000013",
+      "action": "derivative_creation",
+      "phase": null,
+      "recorded_at_utc": "2026-03-01T12:17:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": "Synthetic export",
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": 2,
+      "object_hashes": [
+        "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+      ],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-evidence",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "transformation": {
+          "name": "export_redaction",
+          "version": "1"
+        },
+        "export_id": "exp_01j0000000e008000000000001"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000014",
+      "action": "export",
+      "phase": "release_attempted",
+      "recorded_at_utc": "2026-03-01T12:17:01Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": "Synthetic export",
+      "approval_id": null,
+      "outcome_code": null,
+      "evidence_count": 2,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-evidence",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "export_id": "exp_01j0000000e008000000000001",
+        "mode": "redacted",
+        "manifest_hash": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000015",
+      "action": "export",
+      "phase": "release_completed",
+      "recorded_at_utc": "2026-03-01T12:17:02Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": "Synthetic export",
+      "approval_id": null,
+      "outcome_code": "ok",
+      "evidence_count": 2,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-evidence",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "export_id": "exp_01j0000000e008000000000001",
+        "mode": "redacted",
+        "manifest_hash": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+      }
+    },
+    {
+      "custody_id": "cus_01j0000000e008000000000016",
+      "action": "export",
+      "phase": "release_refused",
+      "recorded_at_utc": "2026-03-01T12:18:00Z",
+      "actor": {
+        "type": "user",
+        "id": "usr_01j0000000e008000000000009",
+        "authentication": "dev_local_unauthenticated"
+      },
+      "case_id": "case_01j0000000e008000000000001",
+      "purpose": "incident_investigation",
+      "reason": "Synthetic export",
+      "approval_id": null,
+      "outcome_code": "scope_revoked",
+      "evidence_count": null,
+      "object_hashes": [],
+      "retention_policy": null,
+      "access": null,
+      "tool": {
+        "name": "forge-evidence",
+        "version": "0.0.0-golden"
+      },
+      "details": {
+        "export_id": "exp_01j0000000e008000000000002",
+        "mode": "full",
+        "manifest_hash": null
+      }
+    }
+  ]
+}

@@ -29,16 +29,42 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "d4c4402e7423b41e2cc8ae63cab163caad6a4c3b23bc571410f526b0255da62d",
   "evidence/released/checkpoint.v1.0.schema.json":
     "730d610a98c80884f5023d09120e7f878f904ad6e3c7b27855ebd8df0210e60a",
+  "evidence/released/custody-record.v1.0.schema.json":
+    "ad1990c8095cc01f5af9e118fdf2c3f32ba7ead1d140093c4f9f8e5c55696e51",
+  "evidence/released/elided-entry.v1.0.schema.json":
+    "30c6b39b97fa2470ef3b603efe59aa75b63c6425ad2bf33d8fa31fb3f18c29b1",
+  "evidence/released/enrollment-record.v1.0.schema.json":
+    "efdad81e36869ae2d3392ccf2b9330006a0684d5ce4aa639ed02446055e592de",
   "evidence/released/envelope.v1.0.schema.json":
     "f8afc141111f0a072faf67c349c8413e72613f87b2ba9498cf4684f3761f3437",
+  "evidence/released/export-manifest.v1.0.schema.json":
+    "8e44225e7916e4a0616fa9b8767013443f16b41415290bf3956edd12d5bc74f5",
+  "evidence/released/export-proof.v1.0.schema.json":
+    "94f2b45fa7f8cb1bf02e5d3eac369639b1de7289ab4b91492b680660ed6b617f",
   "evidence/released/inclusion-proof.v1.0.schema.json":
     "1a138847a048ee2a16414dacbe11fb8ee1cb3340c6fe6c5ed3ad6ba082d8ec4c",
   "evidence/released/key-record.v1.0.schema.json":
     "d6d1328f4709136dd403905e086b4087c00e8952782a03ca37d566fdb91e4f2c",
+  "evidence/released/ledger-entry.v1.0.schema.json":
+    "5098f13d90f98f48e0805a88af39f499440184ca44dce90a0755bbaec5317386",
+  "evidence/released/registry-event.v1.0.schema.json":
+    "44f24fc1ad2d72d2ac463056aaab0dab49e78471cf7dd4038b3051b79c674b18",
+  "evidence/released/rejection-record.v1.0.schema.json":
+    "82842dda3c59ff7232fb56921c84a4d02e2917e1cb4c11989a7319354c32ea71",
+  "evidence/released/retention-policy.v1.0.schema.json":
+    "69a113444fd3fd53ba42cd3e9a0d53a514a4342d2ad2989e404247fe7625b493",
+  "evidence/released/service-key-record.v1.0.schema.json":
+    "9afecbdee41f7ed90c04a9494e97252eb77b2d3749993658cb1f8cbf8f36df5d",
   "evidence/released/source-record.v1.0.schema.json":
     "d2d424475db78fc53be274e77be151805dd95edf9bceb760a2212043396f4d0c",
   "evidence/released/verification-report.v1.0.schema.json":
     "37a57e3cdf61f54f9c5e7408e3664c54f40a28030b8fc264eef747e61bcde808",
+  "evidence-access/released/access-request.v1.0.schema.json":
+    "19bc71650ba9d5357a18855d6e81591da90792c1182bc0711badbde2bc4e7bfc",
+  "evidence-access/released/access-response.v1.0.schema.json":
+    "8ccc8224d05b81a8e36ca199628d09ecb60a7babf4645d0ded364304cd163e8a",
+  "evidence-access/released/case-scope.v1.0.schema.json":
+    "13f2df5b018cce69bb988fab206ae6774fe1f0cd2be1fc089c705e4798f2e8e6",
   "sensor/released/health.v1.0.schema.json":
     "cdbb61a5e6adc630f04b9f7da9e2490c4f55b0223421c365cfff9f49c93e623b",
   "sensor/released/health.v1.1.schema.json":
@@ -185,11 +211,24 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
       "evidence/anchor-receipt.v1",
       "evidence/batch-manifest.v1",
       "evidence/checkpoint.v1",
+      "evidence/custody-record.v1",
+      "evidence/elided-entry.v1",
+      "evidence/enrollment-record.v1",
       "evidence/envelope.v1",
+      "evidence/export-manifest.v1",
+      "evidence/export-proof.v1",
       "evidence/inclusion-proof.v1",
       "evidence/key-record.v1",
+      "evidence/ledger-entry.v1",
+      "evidence/registry-event.v1",
+      "evidence/rejection-record.v1",
+      "evidence/retention-policy.v1",
+      "evidence/service-key-record.v1",
       "evidence/source-record.v1",
       "evidence/verification-report.v1",
+      "evidence-access/access-request.v1",
+      "evidence-access/access-response.v1",
+      "evidence-access/case-scope.v1",
       "sensor/capability-report.v1",
       "sensor/file-event.v1",
       "sensor/health.v1",
@@ -276,10 +315,11 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
       // Transport messages carry no schema_version: the version is negotiated once per session in
       // HELLO and HELLO_ACK (protocol_version), so only those two name it. Evidence objects other
       // than the envelope carry a format version const (record_version, manifest_version, ...)
-      // inside the hashed or signed document, so only the envelope names schema_version.
+      // inside the hashed or signed document, so only the envelope names schema_version. The
+      // documents of the evidence access interface do the same.
       const versionField = schema.area === "transport" ? "protocol_version" : "schema_version";
       if (
-        (schema.area === "transport" || schema.area === "evidence") &&
+        ["transport", "evidence", "evidence-access"].includes(schema.area) &&
         !(versionField in objectAt(current, "properties"))
       ) {
         continue;

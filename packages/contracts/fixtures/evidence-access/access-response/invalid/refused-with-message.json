@@ -1,0 +1,19 @@
+{
+  "vector_version": "1",
+  "violation": "A refusal with a message text.",
+  "schema_rejects": true,
+  "response": {
+    "access_response_version": "1",
+    "access_id": "acc_01j0000000e008000000000001",
+    "attempt": 1,
+    "operation": "evidence.get",
+    "status": "refused",
+    "custody_id": null,
+    "error": {
+      "code": "not_found",
+      "registered_scope_version": null,
+      "message": "no such record"
+    },
+    "result": null
+  }
+}

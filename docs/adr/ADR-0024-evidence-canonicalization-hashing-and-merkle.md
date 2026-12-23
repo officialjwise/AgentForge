@@ -53,7 +53,11 @@ Values above the safe range (nanoseconds since boot, sequences, cgroup IDs) are 
 | `agentforge/evidence/v1/batch-manifest` | Canonical batch manifest, giving `manifest_hash` |
 | `agentforge/evidence/v1/checkpoint` | Canonical checkpoint, giving `checkpoint_hash` |
 | `agentforge/evidence/v1/raw-object` | Raw bytes as received (2B) |
-| `agentforge/evidence/v1/ledger-entry`, `custody-record`, `export-manifest` | Reserved for 2B and 2C |
+| `agentforge/evidence/v1/export-manifest` | Canonical export manifest, giving the hash that its custody record names (2B) |
+| `agentforge/evidence/v1/case-scope`, `access-query` | Canonical case scope and access query (added in 2B) |
+| `agentforge/evidence/v1/log-genesis` | The identity of a vault log, giving what its first entry names as predecessor (added in 2B) |
+| `agentforge/evidence/v1/ledger-entry-body`, `custody-record`, `rejection-record`, `registry-event` | Canonical body of an entry of the evidence, custody, rejection and registry log (2B) |
+| `agentforge/evidence/v1/ledger-entry`, `custody-entry`, `rejection-entry`, `registry-entry` | The predecessor's entry hash followed by the body hash, 32 bytes each (2B) |
 | `agentforge/evidence/v1/key-id` | `alg || 0x00 || raw public key` (ADR-0025) |
 
 Signature inputs use the same framing with the tags `agentforge/evidence/v1/sig/<name>` (ADR-0025). Length framing of both tag and message makes the encoding injective: no two (tag, message) pairs give the same hash input.

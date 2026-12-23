@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:elided-entry:v1",
+  "title": "AgentForge elided log entry v1 (draft)",
+  "description": "One entry of an evidence or custody ledger whose content an excerpt leaves out: canonical JSON (agentforge-jcs-1) and a newline, in the place of the entry. A reader computes entry_hash from prev_entry_hash and body_hash with the log's entry tag, so the chain stays checkable. It shows that an entry exists at this position, not what it says, and it does not show why the entry was left out: whether it lies outside the case is the vault's statement. The signature of a custody entry is left out with its body; the hash of the next entry covers it either way. Readers also enforce what a schema cannot: positions at most 18446744073709551615, without holes.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/.",
+  "type": "object",
+  "required": ["entry_version", "elided", "ledger_id", "position", "prev_entry_hash", "body_hash"],
+  "additionalProperties": false,
+  "properties": {
+    "entry_version": {
+      "const": "1"
+    },
+    "elided": {
+      "const": true
+    },
+    "ledger_id": {
+      "description": "The identity of the log the entry belongs to.",
+      "type": "string",
+      "pattern": "^(evidence|custody):[A-Za-z0-9._-]{1,64}:tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "position": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$"
+    },
+    "prev_entry_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "body_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "registry_version": "1",
+  "description": "Error codes of the evidence access interface, in registry order. Append-only: a code is never renamed, removed or moved. Message text is never contract. With every error no evidence data is returned. recorded_as: rejection_log for a request that did not authenticate (or that must not touch a tenant's ledger), release_refused for an authenticated request, none when nothing can be recorded. retry: never; new_attempt (a new signed attempt may succeed unchanged); after_sync (send the missing scope versions first); after_resolution (a person must act). A reader that meets a code missing here treats it as a refusal that must not be retried. exit_code is the exit code of the development command-line boundary.",
+  "error_codes": {
+    "not_found": {
+      "meaning": "The named resource does not exist for this tenant and case. Also the answer to registering a case identifier that is not available to this tenant: the two are indistinguishable. That registration is written to the rejection log, not to a custody ledger.",
+      "recorded_as": "release_refused",
+      "retry": "never",
+      "exit_code": 3
+    },
+    "request_invalid": {
+      "meaning": "Malformed, wrong audience, lifetime over the maximum, issued in the future, or a hash or binding that does not match.",
+      "recorded_as": "rejection_log",
+      "retry": "never",
+      "exit_code": 3
+    },
+    "request_expired": {
+      "meaning": "Received at or after expires_at_utc.",
+      "recorded_as": "rejection_log",
+      "retry": "new_attempt",
+      "exit_code": 3
+    },
+    "request_replayed": {
+      "meaning": "The nonce, or the access's attempt number, was already used; or the idempotency key was used for a different request.",
+      "recorded_as": "rejection_log",
+      "retry": "never",
+      "exit_code": 3
+    },
+    "caller_not_authenticated": {
+      "meaning": "Unknown, unenrolled, revoked or not yet valid key, a key enrolled for another service, a test key where none is allowed, or an invalid signature.",
+      "recorded_as": "rejection_log",
+      "retry": "never",
+      "exit_code": 3
+    },
+    "case_not_registered": {
+      "meaning": "This tenant has no such case registered with the vault. A case of another tenant gives the same answer.",
+      "recorded_as": "rejection_log",
+      "retry": "after_sync",
+      "exit_code": 3
+    },
+    "scope_outside_case": {
+      "meaning": "The request itself shows something outside the case's registered scope: a source filter the scope does not list, or a purpose that is not the scope's. An evidence ID outside the scope is answered not_found, whether or not such a record exists.",
+      "recorded_as": "release_refused",
+      "retry": "never",
+      "exit_code": 3
+    },
+    "scope_stale": {
+      "meaning": "The request names an older scope version than the registered one.",
+      "recorded_as": "release_refused",
+      "retry": "new_attempt",
+      "exit_code": 3
+    },
+    "scope_version_unregistered": {
+      "meaning": "The request names a scope version the vault has not registered and cannot accept next.",
+      "recorded_as": "release_refused",
+      "retry": "after_sync",
+      "exit_code": 3
+    },
+    "scope_conflict": {
+      "meaning": "The same scope version is known with different content. Every read of the case is refused until a resolving version is registered.",
+      "recorded_as": "release_refused",
+      "retry": "after_resolution",
+      "exit_code": 3
+    },
+    "scope_revoked": {
+      "meaning": "The case's scope was revoked. No version follows a revocation.",
+      "recorded_as": "release_refused",
+      "retry": "never",
+      "exit_code": 3
+    },
+    "reason_required": {
+      "meaning": "The operation needs a stated reason.",
+      "recorded_as": "release_refused",
+      "retry": "never",
+      "exit_code": 3
+    },
+    "cursor_invalid": {
+      "meaning": "The cursor was not issued by this vault for this query and scope.",
+      "recorded_as": "release_refused",
+      "retry": "never",
+      "exit_code": 3
+    },
+    "limit_exceeded": {
+      "meaning": "A bound of the vault was reached; nothing was released.",
+      "recorded_as": "release_refused",
+      "retry": "new_attempt",
+      "exit_code": 4
+    },
+    "vault_format_unsupported": {
+      "meaning": "The vault's format is newer than this program.",
+      "recorded_as": "none",
+      "retry": "never",
+      "exit_code": 4
+    },
+    "vault_unverified": {
+      "meaning": "The vault's own integrity checks failed; reads are stopped.",
+      "recorded_as": "release_refused",
+      "retry": "after_resolution",
+      "exit_code": 4
+    },
+    "custody_unavailable": {
+      "meaning": "The custody record could not be made durable, so nothing was released.",
+      "recorded_as": "none",
+      "retry": "new_attempt",
+      "exit_code": 4
+    },
+    "lock_timeout": {
+      "meaning": "The vault was busy past its bound.",
+      "recorded_as": "none",
+      "retry": "new_attempt",
+      "exit_code": 4
+    },
+    "internal_error": {
+      "meaning": "An unexpected fault. Nothing was released.",
+      "recorded_as": "none",
+      "retry": "never",
+      "exit_code": 5
+    },
+    "operation_unsupported": {
+      "meaning": "The vault does not offer the named operation.",
+      "recorded_as": "release_refused",
+      "retry": "never",
+      "exit_code": 3
+    }
+  }
+}

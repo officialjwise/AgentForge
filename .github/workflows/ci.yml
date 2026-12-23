@@ -431,23 +431,28 @@ jobs:
       - name: Build the evidence harnesses
         run: |
           cmake --build --preset fuzz --target fuzz_json_parser fuzz_merkle_proof \
-            evidence_replay_json_parser evidence_replay_merkle_proof
+            fuzz_access_request fuzz_log_entry fuzz_export_bundle \
+            evidence_replay_json_parser evidence_replay_merkle_proof \
+            evidence_replay_access_request evidence_replay_log_entry evidence_replay_export_bundle
 
       # Corpus replay under the sanitizers, then a bounded libFuzzer run per harness. New inputs go
       # to a scratch directory, never into the checked-in corpus. setarch -R as for the sanitizers.
       - name: Replay the corpus and fuzz each harness for 60 seconds
         run: |
           setarch "$(uname -m)" -R ctest --preset fuzz -R '^EvidenceIntegrity\.FuzzCorpusReplay\.'
-          for harness in json_parser merkle_proof; do
+          for harness in json_parser merkle_proof access_request log_entry export_bundle; do
             case "$harness" in
-              json_parser) corpus=corpus/json ;;
-              merkle_proof) corpus=corpus/merkle_proof ;;
+              json_parser) corpus=fuzz/corpus/json ;;
+              merkle_proof) corpus=fuzz/corpus/merkle_proof ;;
+              access_request) corpus=access/fuzz/corpus ;;
+              log_entry) corpus=ledger/fuzz/corpus ;;
+              export_bundle) corpus=export/fuzz/corpus ;;
             esac
             scratch="$RUNNER_TEMP/evidence-fuzz-$harness"
             mkdir -p "$scratch"
             setarch "$(uname -m)" -R "build/fuzz/native/evidence-integrity/fuzz/fuzz_$harness" \
               -max_total_time=60 -rss_limit_mb=1024 -timeout=10 -print_final_stats=1 \
-              "$scratch" "native/evidence-integrity/fuzz/$corpus"
+              "$scratch" "native/evidence-integrity/$corpus"
           done
 
   native-bench-build:

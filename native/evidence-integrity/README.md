@@ -20,10 +20,19 @@ What the library does not do:
 |---|---|
 | `agentforge::evidence_integrity` | The library. Its only dependency is OpenSSL (libcrypto: SHA-256 and Ed25519) |
 | `agentforge::evidence_anchor_local` | `LocalFileAnchorSink`, a development anchor. It does file I/O and its receipts are never independent |
+| `agentforge::evidence_access` | The rules of the evidence access interface (`access/`): case scopes and their digest, signed access requests and their checks at receipt, the nonce window, and the scope registration decisions. Pure functions over given state: no storage, no clock of its own, no network and no custody record. The vault that applies them does not exist yet |
+| `agentforge::evidence_ledger` | The entry format of a vault's chained logs (`ledger/`): identity, hashes, encoding, signature and the check of one entry against the one before it. Pure functions: no storage. A chain does not show that entries are missing from its end; that takes a checkpoint kept elsewhere |
+| `agentforge::evidence_export` | The export manifest and the ledger excerpts of an export bundle (`export/`): rules, encoding, hash, signature, and the walk over an excerpt with elided entries. Pure functions: no files. Nothing writes or reads a bundle yet |
 | `agentforge::evidence_testing` | Deterministic randomness, a fixed clock, sequential IDs and test keys. Linked only by tests, fuzzers, benchmarks and the generator |
 | `evidence_integrity_tests` | GoogleTest unit, property and concurrency tests (`EvidenceIntegrity.*`) |
 | `evidence_vectors` | The golden-vector generator: `--write` regenerates the fixtures, `--check` fails on drift |
-| `fuzz_json_parser`, `fuzz_merkle_proof` | libFuzzer harnesses (fuzz preset: Linux, Clang, ASan and UBSan) |
+| `evidence_access_tests` | GoogleTest tests of the access interface (`EvidenceAccess.*`) |
+| `evidence_access_vectors` | The generator of `packages/contracts/fixtures/evidence-access/` and of the seeds in `access/fuzz/corpus/`, with the same `--write` and `--check` modes |
+| `evidence_ledger_tests` | GoogleTest tests of the log entry format (`EvidenceLedger.*`) |
+| `evidence_log_vectors` | Chains and signs the hand-written bodies in `packages/contracts/fixtures/evidence-log/bodies/` and writes `generated/` beside them and the seeds in `ledger/fuzz/corpus/`, with the same two modes |
+| `evidence_export_tests` | GoogleTest tests of the export manifest and the excerpts (`EvidenceExport.*`) |
+| `evidence_export_vectors` | Cuts excerpts from the golden logs, signs export manifests, and writes `packages/contracts/fixtures/evidence-export/` and the seeds in `export/fuzz/corpus/`, with the same two modes. Run it after `evidence_log_vectors` |
+| `fuzz_json_parser`, `fuzz_merkle_proof`, `fuzz_access_request`, `fuzz_log_entry`, `fuzz_export_bundle` | libFuzzer harnesses (fuzz preset: Linux, Clang, ASan and UBSan) |
 | `evidence_replay_*` | The same harnesses replaying the seed corpus as ordinary tests |
 | `evidence_integrity_bench` | Google Benchmark, bench preset only |
 
@@ -55,11 +64,14 @@ Regenerate the golden vectors and seed corpus after an intended change. Never ed
 
 ```bash
 build/dev/native/evidence-integrity/evidence_vectors --write packages/contracts native/evidence-integrity/fuzz/corpus
+build/dev/native/evidence-integrity/evidence_access_vectors --write packages/contracts native/evidence-integrity/access/fuzz/corpus
+build/dev/native/evidence-integrity/evidence_log_vectors --write packages/contracts native/evidence-integrity/ledger/fuzz/corpus
+build/dev/native/evidence-integrity/evidence_export_vectors --write packages/contracts native/evidence-integrity/export/fuzz/corpus
 ```
 
 The TypeScript cross-check in `packages/contracts/test/evidence-vectors.test.ts` recomputes every positive vector and the chain, stream, checkpoint and policy outcomes independently, checks the order of report items, and rejects every negative vector with a strict parser of its own: `pnpm --filter @agentforge/contracts exec vitest run`.
 
-The Linux run (plain, ASan with UBSan, TSan, and 10 minutes of sanitizer-backed fuzzing per harness) is described step by step in [docs/evidence/phase-2a/linux-validation-runbook.md](../../docs/evidence/phase-2a/linux-validation-runbook.md). It was run in the lab on Linux ARM64 on 2026-12-22 on `d5301e0`, with one failed section (ASan and UBSan: three tests hit their time limits, no sanitizer error); results are in section 9 of the [evidence record](../../docs/evidence/phase-2a/README.md).
+The Linux run (plain, ASan with UBSan, TSan, and 10 minutes of sanitizer-backed fuzzing per harness) is described step by step in [docs/evidence/phase-2a/linux-validation-runbook.md](../../docs/evidence/phase-2a/linux-validation-runbook.md). It was run in the lab on Linux ARM64 on 2026-12-22 on `d5301e0`, with one failed section (ASan and UBSan: three tests hit their time limits, no sanitizer error); results are in section 9 of the [evidence record](../../docs/evidence/phase-2a/README.md). The access interface, the log entries and the export rules came later and have not run on Linux.
 
 Fuzzing, on Linux with Clang 18 and libFuzzer, as the `evidence-fuzz-smoke` CI job does. The fuzz preset is Linux-only, and fuzzers run under `setarch -R` (DEC-0B-11):
 

@@ -1,0 +1,32 @@
+{
+  "vector_version": "1",
+  "description": "Every field set, the largest version number, closed.",
+  "case_scope": {
+    "case_scope_version": "1",
+    "tenant_id": "tnt_01j0000000e008000000000001",
+    "case_id": "case_01j0000000e008000000000001",
+    "scope_version": "18446744073709551615",
+    "status": "closed",
+    "purpose": "incident_investigation",
+    "scope": {
+      "source_ids": [
+        "sensor-golden-1",
+        "sensor-golden-2"
+      ],
+      "ingest_from_utc": "2026-02-01T00:00:00Z",
+      "ingest_until_utc": "2026-02-28T23:59:59.5Z",
+      "evidence_ranges": [
+        {
+          "first_evidence_id": "evd_01j0000000e008000000000001",
+          "last_evidence_id": "evd_01j0000000e008000000000005"
+        },
+        {
+          "first_evidence_id": "evd_01j0000000e008000000000007",
+          "last_evidence_id": "evd_01j0000000e008000000000007"
+        }
+      ]
+    }
+  },
+  "canonical": "{\"case_id\":\"case_01j0000000e008000000000001\",\"case_scope_version\":\"1\",\"purpose\":\"incident_investigation\",\"scope\":{\"evidence_ranges\":[{\"first_evidence_id\":\"evd_01j0000000e008000000000001\",\"last_evidence_id\":\"evd_01j0000000e008000000000005\"},{\"first_evidence_id\":\"evd_01j0000000e008000000000007\",\"last_evidence_id\":\"evd_01j0000000e008000000000007\"}],\"ingest_from_utc\":\"2026-02-01T00:00:00Z\",\"ingest_until_utc\":\"2026-02-28T23:59:59.5Z\",\"source_ids\":[\"sensor-golden-1\",\"sensor-golden-2\"]},\"scope_version\":\"18446744073709551615\",\"status\":\"closed\",\"tenant_id\":\"tnt_01j0000000e008000000000001\"}",
+  "scope_digest": "sha256:fd2b9dc26ec4e40cbfbed1bacf0024811aa3a3cb6bd3b03e41f9536ff564a593"
+}

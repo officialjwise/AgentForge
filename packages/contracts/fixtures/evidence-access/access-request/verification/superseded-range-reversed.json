@@ -1,0 +1,13 @@
+{
+  "vector_version": "1",
+  "description": "A resolution whose superseded range ends before it begins.",
+  "policy": {
+    "vault_id": "vault-dev-golden",
+    "request_max_lifetime_seconds": 10,
+    "clock_skew_allowance_seconds": 0,
+    "allow_test_keys": true
+  },
+  "received_at_utc": "2026-03-01T12:00:01Z",
+  "document_text": "{\"request\":{\"access_id\":\"acc_01j0000000e008000000000001\",\"access_request_version\":\"1\",\"alg\":\"ed25519\",\"attempt\":1,\"audience\":\"vault-dev-golden\",\"case_id\":\"case_01j0000000e008000000000001\",\"correlation_id\":\"req_01j0000000e008000000000001\",\"decision\":{\"approval_id\":null,\"decision_id\":\"pdc_01j0000000e008000000000001\",\"policy_version\":\"policy-7\"},\"expires_at_utc\":\"2026-03-01T12:00:10Z\",\"idempotency_key\":\"access-golden-1\",\"issued_at_utc\":\"2026-03-01T12:00:00Z\",\"key_id\":\"kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23\",\"nonce\":\"FxcXFxcXFxcXFxcXFxcXFw\",\"operation\":\"case_scope.register\",\"principal\":{\"auth_time_utc\":\"2026-03-01T11:30:00Z\",\"client_id\":\"forge-web\",\"id\":\"usr_01j0000000e008000000000001\",\"mfa\":{\"fresh\":true,\"method_class\":\"phishing_resistant\"},\"session_ref\":\"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo\",\"type\":\"user\"},\"purpose\":\"incident_investigation\",\"query\":{\"case_scope\":{\"case_id\":\"case_01j0000000e008000000000001\",\"case_scope_version\":\"1\",\"purpose\":\"incident_investigation\",\"scope\":{\"evidence_ranges\":null,\"ingest_from_utc\":\"2026-02-01T00:00:00Z\",\"ingest_until_utc\":null,\"source_ids\":[\"sensor-golden-1\",\"sensor-golden-2\"]},\"scope_version\":\"8\",\"status\":\"open\",\"tenant_id\":\"tnt_01j0000000e008000000000001\"},\"resolution\":{\"conflict_id\":\"cfl_01j0000000e008000000000001\",\"decision_id\":\"pdc_01j0000000e008000000000007\",\"superseded\":{\"first\":\"7\",\"last\":\"6\"}}},\"query_hash\":\"sha256:ddd78d10820972066dea810fe7a61db6c454d997a8f0b0db941a39abfb8be097\",\"reason\":null,\"scope_digest\":\"sha256:737362f82d7773aaab8fcc411b2254f80a1e659cfed7aa80b376085748ac4e42\",\"scope_version\":\"8\",\"service_id\":\"svc_01j0000000e008000000000001\",\"tenant_id\":\"tnt_01j0000000e008000000000001\"},\"signature\":{\"alg\":\"ed25519\",\"key_id\":\"kid_4195d68e2c12f99de09cd0e294629cba45bb04a9413b86c5c70ee700c5730d23\",\"value\":\"A1RujXnHLQtCPfKyiOXTC80ywY3uTnw42FNriDYo-myx1QBWhc_S0dH4zADVzbwwBhGSRIysdwpgm3NdllzLCA\"}}",
+  "expected": "request_invalid"
+}
