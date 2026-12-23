@@ -17,6 +17,20 @@ export interface Organization {
   createdAt: IsoTime;
   /** A brand-new organization shows first-time empty states everywhere. */
   isNew: boolean;
+  /**
+   * `personal`: one person governs it alone; nobody can be invited (the API's `governance`).
+   * `managed`: an organization with members and roles.
+   */
+  governance: "personal" | "managed";
+  /**
+   * The API's `status`. While it is not `active` the API refuses everything in the organization
+   * with `tenant.suspended` (state S3). Absent means active. The API gives no deletion date.
+   */
+  status?: "active" | "suspended" | "pending_deletion";
+  /** When a personal workspace was turned into this managed organization. It cannot be undone. */
+  convertedAt?: IsoTime;
+  /** Who governed it alone before the conversion. */
+  formerOwnerId?: string;
 }
 
 export interface User {
@@ -330,6 +344,11 @@ export interface Investigation {
   status: "open" | "closed";
   /** Case-scoped: only case members see detail, whatever their organization role. */
   restricted: boolean;
+  /**
+   * The API's `scope_confirmed`: false until the evidence store has confirmed the case's latest
+   * scope. Evidence stays unavailable until then (state S9). Absent means confirmed.
+   */
+  scopeConfirmed?: boolean;
   caseMemberIds: string[];
   openedAt: IsoTime;
   openedBy: string;
@@ -556,6 +575,44 @@ export interface Profile {
   email: string;
   timezone: string;
   title: string;
+  /** Whether the identity provider has confirmed the address. A personal workspace needs it. */
+  emailVerified: boolean;
+  /** The API's `revision` (sent as If-Match). A save on an older one is refused with 412 (S6). */
+  revision?: number;
+}
+
+/**
+ * A request to open a case from the time of a personal workspace, after it became a managed
+ * organization (the API's `CaseHandover`). The former owner asks; once they are gone, an owner asks
+ * in their place (`recovery`). A security analyst who neither asked nor leads decides within seven
+ * days. A newer request replaces an older one (`replaced`).
+ */
+export interface CaseHandover {
+  id: string;
+  status: "pending" | "approved" | "rejected" | "replaced" | "expired";
+  recovery: boolean;
+  leadId: string;
+  reason: string;
+  requestedBy: string;
+  requestedAt: IsoTime;
+  expiresAt: IsoTime;
+  decidedBy?: string;
+  decidedAt?: IsoTime;
+  /** Required when a request is rejected. */
+  decisionReason?: string;
+}
+
+/**
+ * A case opened while the organization was a personal workspace (the API's `HistoricalCase`). It is
+ * closed since the conversion and opens again only through an approved handover.
+ */
+export interface HistoricalCase {
+  id: string;
+  orgId: string;
+  title: string;
+  createdAt: IsoTime;
+  /** The current request, if any. */
+  handover: CaseHandover | null;
 }
 
 /** The whole synthetic world. Plain JSON: it is passed from the server to the preview store. */
@@ -579,6 +636,7 @@ export interface PreviewData {
   environments: Environment[];
   findings: Finding[];
   investigations: Investigation[];
+  historicalCases: HistoricalCase[];
   evidence: Evidence[];
   timeline: TimelineEvent[];
   deployments: Deployment[];

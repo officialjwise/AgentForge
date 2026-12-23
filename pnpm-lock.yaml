@@ -305,6 +305,18 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/notification-design:
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.4))
+
   packages/sdk-administration:
     dependencies:
       openapi-fetch:

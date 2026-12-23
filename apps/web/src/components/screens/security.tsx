@@ -14,12 +14,17 @@ import {
   PanelHeader,
   SelectField,
   TextAreaField,
+  type BadgeTone,
 } from "@agentforge/ui/react";
+import { ProblemNotice } from "@/components/ProblemNotice";
+import { StepUpDialog } from "@/components/workspace/StepUpDialog";
+import { describeProblem, type ProblemCode } from "@/lib/problems";
 import { formatDate } from "@/lib/format";
 import { useOrgContext, type OrgContext } from "@/preview/context";
 import { entryById } from "@/preview/routes";
 import { useStore } from "@/preview/store";
 import type {
+  CaseHandover,
   Evidence,
   EvidenceSource,
   FindingStatus,
@@ -461,7 +466,288 @@ export function Investigations({ entryId }: ScreenProps) {
           )}
         </Panel>
       )}
+      <HistoricalCases />
     </div>
+  );
+}
+
+const HANDOVER_REFUSALS: Record<string, string> = {
+  separation_of_duties:
+    "You asked for this handover or lead the case, so a security analyst who did neither decides it.",
+  already_decided: "This request has been decided already.",
+  request_expired: "This request expired before anyone decided it. A new request can be made.",
+  personal_owner_present:
+    "The person whose workspace it was is still a member: only they can ask to open it.",
+  forbidden: "Your role can’t do this.",
+  invalid: "Choose a lead who is a member of this organization and give a reason.",
+};
+
+const HANDOVER_STATUS: Record<CaseHandover["status"], { label: string; tone: BadgeTone }> = {
+  pending: { label: "Waiting for a decision", tone: "warning" },
+  approved: { label: "Approved", tone: "success" },
+  rejected: { label: "Rejected", tone: "danger" },
+  replaced: { label: "Replaced by a newer request", tone: "neutral" },
+  expired: { label: "Expired", tone: "neutral" },
+};
+
+/**
+ * Cases from the time when this organization was somebody's personal workspace (owner decision P2,
+ * recorded in coordination records not yet published). They are closed to everybody until a
+ * handover is approved: `listHistoricalCases`, `requestCaseHandover` (the person whose workspace it
+ * was), `recoverCaseHandover` (an owner, once that person has left) and `approve`/`reject` (a
+ * security analyst who neither asked nor leads the case). Only that person sees a case's title.
+ */
+function HistoricalCases() {
+  const ctx = useOrgContext();
+  const store = useStore();
+  const [asking, setAsking] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [lead, setLead] = useState("");
+  const [reason, setReason] = useState("");
+  const [refusal, setRefusal] = useState<{ caseId: string; text: string } | null>(null);
+  const org = ctx.org;
+  const me = ctx.data.currentUserId;
+  if (!org?.convertedAt) return null;
+  const formerOwnerId = org.formerOwnerId ?? null;
+  const isFormerOwner = formerOwnerId === me;
+  const guardian = ctx.role === "owner" || ctx.role === "security";
+  if (!isFormerOwner && !guardian) return null;
+  const formerPresent = ctx.scoped.memberships.some((m) => m.userId === formerOwnerId);
+  const formerName = formerOwnerId ? ctx.userName(formerOwnerId) : "a former member";
+  const rows = ctx.scoped.historicalCases;
+  const members = ctx.scoped.memberships.map((m) => m.userId);
+  const canAsk = isFormerOwner && formerPresent;
+  const canRecover = ctx.role === "owner" && !formerPresent;
+  const refuse = (caseId: string, code: string) =>
+    setRefusal({ caseId, text: HANDOVER_REFUSALS[code] ?? HANDOVER_REFUSALS.forbidden! });
+  const open = asking ? rows.find((c) => c.id === asking) : undefined;
+
+  return (
+    <Panel aria-labelledby="historical-title">
+      <PanelHeader id="historical-title" title="Cases from the personal workspace" />
+      <PanelBody>
+        <p className="text-sm muted" style={{ margin: 0 }}>
+          {org.name} was {isFormerOwner ? "your" : `${formerName}’s`} personal workspace until{" "}
+          {formatDate(org.convertedAt)}. Cases that reach back into that time are closed to
+          everybody{isFormerOwner ? ", you included," : ""} until a security analyst who did not ask
+          approves a handover. {isFormerOwner ? "" : `Only ${formerName} sees their titles.`}
+        </p>
+        {!formerPresent && formerOwnerId ? (
+          <p className="text-sm muted" style={{ margin: "var(--af-space-2) 0 0" }}>
+            {formerName} is no longer a member, so an owner can ask in their place.
+          </p>
+        ) : null}
+      </PanelBody>
+      {rows.length === 0 ? (
+        <PanelBody>
+          <p className="text-sm subtle" style={{ margin: 0 }}>
+            No case reaches back into that time.
+          </p>
+        </PanelBody>
+      ) : (
+        <ul className="row-list" aria-label="Cases from the personal workspace">
+          {rows.map((c) => {
+            const h = c.handover;
+            const pending = h?.status === "pending";
+            const decider =
+              pending && ctx.role === "security" && h.requestedBy !== me && h.leadId !== me;
+            const status = h ? HANDOVER_STATUS[h.status] : null;
+            return (
+              <li key={c.id} className="list-row">
+                <div className="min-w-0">
+                  <span className="historical-title">
+                    <Lock size={14} aria-hidden="true" className="subtle" />{" "}
+                    <span className="af-mono subtle">{c.id.toUpperCase()}</span>{" "}
+                    {isFormerOwner
+                      ? c.title
+                      : "Title visible only to the person whose workspace it was"}
+                  </span>
+                  <span className="meta-line">
+                    <span>
+                      opened <Time iso={c.createdAt} now={ctx.data.now} />
+                    </span>
+                    {h ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {h.recovery ? "asked in the owner’s place" : "asked"} by{" "}
+                          {ctx.userName(h.requestedBy)}, lead {ctx.userName(h.leadId)}
+                        </span>
+                        {pending ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              expires <Time iso={h.expiresAt} now={ctx.data.now} />
+                            </span>
+                          </>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>No handover asked for</span>
+                      </>
+                    )}
+                  </span>
+                  {h ? <span className="meta-line">Reason: {h.reason}</span> : null}
+                  {h?.status === "rejected" && h.decisionReason ? (
+                    <span className="meta-line">
+                      Rejected by {h.decidedBy ? ctx.userName(h.decidedBy) : "a security analyst"}:{" "}
+                      {h.decisionReason}
+                    </span>
+                  ) : null}
+                  {refusal?.caseId === c.id ? (
+                    <p className="af-error" role="alert">
+                      {refusal.text}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="list-aside historical-aside">
+                  <span className="flex flex-wrap gap-1 justify-end">
+                    {h?.recovery ? <Badge tone="info">Recovery</Badge> : null}
+                    {status ? (
+                      <Badge tone={status.tone}>{status.label}</Badge>
+                    ) : (
+                      <Badge tone="neutral">Closed</Badge>
+                    )}
+                  </span>
+                  <span className="flex flex-wrap gap-2 justify-end">
+                    {canAsk || canRecover ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setRefusal(null);
+                          setLead(canAsk ? me : (members.find((u) => u !== me) ?? me));
+                          setReason("");
+                          setAsking(c.id);
+                        }}
+                      >
+                        {canRecover
+                          ? "Ask in their place…"
+                          : pending
+                            ? "Ask again…"
+                            : "Ask to open…"}
+                        <span className="af-sr-only"> {c.id.toUpperCase()}</span>
+                      </Button>
+                    ) : null}
+                    {decider ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setRefusal(null);
+                            setReason("");
+                            setRejecting(c.id);
+                          }}
+                        >
+                          Reject…<span className="af-sr-only"> {c.id.toUpperCase()}</span>
+                        </Button>
+                        <ApproveHandover caseId={c.id} onRefused={(code) => refuse(c.id, code)} />
+                      </>
+                    ) : null}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <StepUpDialog
+        open={asking !== null}
+        onClose={() => setAsking(null)}
+        title={canRecover ? "Ask to open this case in the owner’s place" : "Ask to open this case"}
+        confirmLabel="Send request"
+        confirmDisabled={!reason.trim() || !lead}
+        action="Asking for a handover"
+        onConfirm={() => {
+          if (!open) return;
+          const r = store.requestCaseHandover(open.id, lead, reason, ctx.role);
+          if (!r.ok) refuse(open.id, r.reason);
+        }}
+      >
+        <p>
+          A security analyst who did not ask decides within 7 days. Until then the case stays closed
+          {open?.handover?.status === "pending"
+            ? ", and this request replaces the pending one"
+            : ""}
+          .
+        </p>
+        <SelectField label="Lead" value={lead} onChange={(e) => setLead(e.target.value)}>
+          {members.map((u) => (
+            <option key={u} value={u}>
+              {ctx.userName(u)}
+              {u === me ? " (you)" : ""}
+            </option>
+          ))}
+        </SelectField>
+        <TextAreaField
+          label="Reason"
+          hint="Recorded with the request and shown to the person who decides."
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          rows={3}
+        />
+      </StepUpDialog>
+      <StepUpDialog
+        open={rejecting !== null}
+        onClose={() => setRejecting(null)}
+        title="Reject this handover?"
+        confirmLabel="Reject"
+        danger
+        confirmDisabled={!reason.trim()}
+        action="Deciding a handover"
+        onConfirm={() => {
+          if (!rejecting) return;
+          const r = store.decideCaseHandover(rejecting, "reject", ctx.role, reason);
+          if (!r.ok) refuse(rejecting, r.reason);
+        }}
+      >
+        <p>The case stays closed. The person who asked sees your reason.</p>
+        <TextAreaField
+          label="Reason"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          rows={3}
+        />
+      </StepUpDialog>
+    </Panel>
+  );
+}
+
+function ApproveHandover({
+  caseId,
+  onRefused,
+}: {
+  caseId: string;
+  onRefused: (code: string) => void;
+}) {
+  const ctx = useOrgContext();
+  const store = useStore();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="primary" onClick={() => setOpen(true)}>
+        Approve…<span className="af-sr-only"> {caseId.toUpperCase()}</span>
+      </Button>
+      <StepUpDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Approve this handover?"
+        confirmLabel="Approve"
+        action="Deciding a handover"
+        onConfirm={() => {
+          const r = store.decideCaseHandover(caseId, "approve", ctx.role);
+          if (!r.ok) onRefused(r.reason);
+        }}
+      >
+        <p>
+          The case opens for its lead, who then adds the people who work on it. Evidence from the
+          personal-workspace time becomes part of it.
+        </p>
+      </StepUpDialog>
+    </>
   );
 }
 
@@ -507,6 +793,7 @@ export function InvestigationDetail({ params }: ScreenProps) {
   const findings = ctx.scoped.findings.filter((f) => inv.findingIds.includes(f.id));
   const evidence = ctx.scoped.evidence.filter((e) => inv.evidenceIds.includes(e.id));
   const missing = evidence.filter((e) => !e.available);
+  const evidenceLocked = inv.status === "closed" || inv.scopeConfirmed === false;
 
   function onAdd(e: FormEvent) {
     e.preventDefault();
@@ -547,7 +834,16 @@ export function InvestigationDetail({ params }: ScreenProps) {
         </span>
         <span>members {inv.caseMemberIds.map((id) => ctx.userName(id)).join(", ")}</span>
       </div>
-      {missing.length ? (
+      {inv.status === "closed" ? <ClosedCase caseId={inv.id} /> : null}
+      {inv.status !== "closed" && inv.scopeConfirmed === false ? (
+        // State S9: until the evidence store confirms the new scope, nothing of the evidence is
+        // shown, neither the old scope's records nor "none".
+        <Alert tone="info" title="The new scope isn’t confirmed yet">
+          The evidence store hasn’t confirmed this case’s latest scope, so its evidence stays
+          unavailable until it does. Open export requests have lapsed.
+        </Alert>
+      ) : null}
+      {missing.length && !evidenceLocked ? (
         <Alert
           tone="warning"
           title={`${missing.length} evidence ${missing.length === 1 ? "record is" : "records are"} missing`}
@@ -674,7 +970,15 @@ export function InvestigationDetail({ params }: ScreenProps) {
                 </Link>
               }
             />
-            {evidence.length ? (
+            {evidenceLocked ? (
+              <PanelBody>
+                <p className="muted" style={{ margin: 0 }}>
+                  {inv.status === "closed"
+                    ? "No evidence can be read, verified or exported while the case is closed."
+                    : "Unavailable until the evidence store confirms the scope. This doesn’t mean there is none."}
+                </p>
+              </PanelBody>
+            ) : evidence.length ? (
               <ul className="row-list">
                 {evidence.map((e) => (
                   <EvidenceRow key={e.id} ev={e} />
@@ -689,6 +993,84 @@ export function InvestigationDetail({ params }: ScreenProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A closed case: its members and the record of custody stay readable; its evidence doesn't. A
+ * security analyst can reopen it with a recent second factor (`reopenCase`), and the plan needs room
+ * for it, since it counts again (state S10).
+ */
+function ClosedCase({ caseId }: { caseId: string }) {
+  const ctx = useOrgContext();
+  const store = useStore();
+  const [open, setOpen] = useState(false);
+  const [refused, setRefused] = useState<ProblemCode | null>(null);
+  const reopener = ctx.role === "security";
+  const view = refused
+    ? describeProblem({
+        type: "about:blank",
+        title: "",
+        status: 403,
+        code: refused,
+        retryable: false,
+        correlation_id: "corr_sample_0003",
+      })
+    : null;
+  return (
+    <>
+      <Alert
+        tone="info"
+        title="This case is closed"
+        actions={
+          reopener ? (
+            <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+              Reopen case…
+            </Button>
+          ) : undefined
+        }
+      >
+        Its members and the record of custody stay readable. Its evidence can’t be read, verified or
+        exported until it is reopened{reopener ? "" : " by a security analyst"}.
+      </Alert>
+      {view ? (
+        <ProblemNotice
+          view={
+            refused === "entitlement.limit_reached"
+              ? { ...view, title: "Your plan has no room for another case" }
+              : view
+          }
+          actions={
+            refused === "entitlement.limit_reached" ? (
+              <Link
+                href={`${ctx.href("")}?settings=usage`}
+                className="af-btn"
+                data-variant="secondary"
+                data-size="sm"
+              >
+                See plan limits
+              </Link>
+            ) : undefined
+          }
+        />
+      ) : null}
+      <StepUpDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Reopen ${caseId.toUpperCase()}?`}
+        confirmLabel="Reopen case"
+        action="Reopening a case"
+        onConfirm={() => {
+          const r = store.reopenCase(caseId, ctx.role);
+          setRefused(r.ok ? null : r.code);
+        }}
+      >
+        <p>
+          Its evidence becomes readable again under the scope the case had, and the case counts
+          toward the plan again.
+        </p>
+      </StepUpDialog>
+    </>
   );
 }
 

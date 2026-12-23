@@ -8,7 +8,7 @@ import {
   type Group,
   type ShotMeta,
 } from "./gallery-lib";
-import { stubVoice } from "./helpers";
+import { navTo, stubVoice } from "./helpers";
 
 /**
  * Captures the private gallery: one sequential test, so every capture lands in one dated folder.
@@ -914,13 +914,24 @@ test("capture private gallery", async ({ browser }) => {
     const base = { viewport: vpLabel(w, h), theme: "dark" as const, group: "New account" as const };
     await attempt(run, `new-account-${w}`, `New account at ${w}`, async () => {
       await open(page, "/");
+      await page.getByRole("heading", { name: "Choose where to work" }).waitFor();
+      await shot(run, page, {
+        ...base,
+        id: `new-account-choose-${w}`,
+        title: `New account: choose a personal workspace or an organization (${w} px)`,
+        state: "no organization",
+      });
+      await page.getByRole("button", { name: /^Create your personal workspace/ }).click();
+      await page.getByRole("heading", { name: "Start with a project" }).waitFor();
+      await settle(page);
       await shot(run, page, {
         ...base,
         id: `new-account-home-${w}`,
-        title: `New account: no projects, tasks or history (${w} px)`,
+        title: `New account: the personal workspace, no projects, tasks or history (${w} px)`,
         state: "empty",
       });
-      await open(page, "/my-org/tasks");
+      await navTo(page, "Task History");
+      await settle(page);
       await shot(run, page, {
         ...base,
         id: `new-account-tasks-${w}`,
