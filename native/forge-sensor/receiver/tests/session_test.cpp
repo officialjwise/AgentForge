@@ -482,7 +482,9 @@ TEST(Session, TheSendTimeIsTakenBeforeTheFrameIsWritten) {
   // One interval has passed since HELLO_ACK was sent, so the heartbeat is due without any
   // further advance of the clock.
   EXPECT_TRUE(as<transport::HeartbeatV1>(harness.client->receive(2000ms)).has_value());
-  EXPECT_EQ(harness.context->counters().heartbeats_sent.load(), 1U);
+  // The session counts a heartbeat after its write returns, so the peer can read the frame
+  // before the counter moves: wait for it instead of reading it at once.
+  EXPECT_TRUE(eventually([&] { return harness.context->counters().heartbeats_sent.load() == 1; }));
 }
 
 TEST(Session, AConnectionWithoutHelloIsClosedAfterTheHelloTimeout) {
