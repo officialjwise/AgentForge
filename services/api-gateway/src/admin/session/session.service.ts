@@ -10,7 +10,7 @@ import type { Sessions } from "../../identity/sessions";
 import type { Tokens } from "../../identity/tokens";
 import type { Desk } from "../authz/desk";
 import { abilities, version } from "../authz/engine";
-import { settings } from "../settings";
+import { setting } from "../settings";
 import type {
   endMySession,
   finishSignIn,
@@ -119,10 +119,13 @@ export class StaffSession {
       };
     });
   }
-  // Only sessions that can still be alive.
+  // Only sessions that can still be alive under the limits of this moment. The longest time counts from
+  // when somebody last said who they are.
   list(call: Call<typeof listMySessions>) {
-    return this.desk.own(call, (d) =>
-      paginate(
+    return this.desk.own(call, async (d) => {
+      const idle = await setting(d.tx, "staff.auth.session_idle"),
+        absolute = await setting(d.tx, "staff.auth.session_absolute");
+      return paginate(
         this.desk.cfg,
         call,
         async (after, limit) =>
@@ -135,15 +138,9 @@ export class StaffSession {
             }>(
               `SELECT id,device,first_seen_at,last_seen_at FROM platform.auth_sessions
  WHERE user_id=$1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR id>$2)
-  AND last_seen_at>now()-$4*interval '1 minute' AND first_seen_at>now()-$5*interval '1 hour'
+  AND last_seen_at>now()-$4*interval '1 minute' AND auth_time>now()-$5*interval '1 hour'
  ORDER BY id LIMIT $3`,
-              [
-                d.actor,
-                after,
-                limit,
-                settings["staff.auth.session_idle"].maximum,
-                settings["staff.auth.session_absolute"].maximum,
-              ],
+              [d.actor, after, limit, idle, absolute],
             )
           ).rows,
         (r) => r.id,
@@ -154,8 +151,8 @@ export class StaffSession {
           last_active_at: r.last_seen_at.toISOString(),
           current: r.id === call.principal.session,
         }),
-      ),
-    );
+      );
+    });
   }
   async end(call: Call<typeof endMySession>) {
     await this.desk.own(call, async (d) => {

@@ -97,6 +97,7 @@ const publish: Handler<Announcement> = {
   kind: "notice.publish",
   title: "Publish an announcement",
   action: "notice.publish",
+  adds: ["notice_id"],
   async prepare(w, p) {
     const from = p.starts_at ? instant(p.starts_at, "/starts_at") : w.now,
       until = p.ends_at && instant(p.ends_at, "/ends_at");

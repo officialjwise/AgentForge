@@ -1,6 +1,7 @@
 // The templates, the check and the creation of .env. The gateway has to be built first.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -148,4 +149,45 @@ test("only a stack that is called a test stack may be deleted", () => {
     "agentforge-test-2",
   ])
     assert.ok(!disposable({ COMPOSE_PROJECT_NAME }));
+});
+
+test("programs that run together end together, and only a failure is an error", async () => {
+  const program = (name, text) => {
+    const file = join(folder, name + ".mjs");
+    writeFileSync(file, text);
+    return file;
+  };
+  // Nobody waits this long: a program that is not asked to end is noticed before.
+  const forgotten = "const t = setTimeout(() => {}, 20000);";
+  const waits = program("waits", `${forgotten} console.log("up");`),
+    // Closes down on its own terms, like the backend's programs.
+    closes = program(
+      "closes",
+      `${forgotten} console.log("up");
+       for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => clearTimeout(t));`,
+    ),
+    fails = program("fails", "setTimeout(() => process.exit(3), 100);"),
+    dies = program("dies", `${forgotten} process.kill(process.pid, "SIGTERM");`);
+  const together = async (scripts, signal) => {
+    const child = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import { together } from ${JSON.stringify(root + "infrastructure/environment/together.mjs")};
+         process.exitCode = await together(${JSON.stringify(scripts)});`,
+      ],
+      { stdio: ["ignore", "pipe", "inherit"], timeout: 10000, killSignal: "SIGKILL" },
+    );
+    let said = "";
+    child.stdout.on("data", (text) => {
+      said += text;
+      if (signal && said === "up\n".repeat(scripts.length)) child.kill(signal);
+    });
+    return (await once(child, "exit"))[0];
+  };
+  assert.equal(await together([waits, closes, waits], "SIGINT"), 0);
+  assert.equal(await together([closes, closes, closes], "SIGTERM"), 0);
+  assert.equal(await together([waits, fails, closes]), 3);
+  assert.equal(await together([waits, dies, closes]), 1);
 });

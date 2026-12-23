@@ -71,6 +71,11 @@ export interface Handler<P extends object = object> {
   // In words, for the list of requests and for emails.
   readonly title: string;
   readonly action: Action;
+  // What the server adds to the parameters by itself, such as the ID of something that exists once the
+  // request is approved. Two requests that differ in nothing else ask for the same.
+  readonly adds?: readonly string[];
+  // It is for the person who asks and nobody else, so two people never ask for the same.
+  readonly personal?: true;
   // Looks at the target and changes nothing. It runs again before a request is carried out.
   prepare(w: Work, p: P): Promise<Plan | Against>;
   apply(w: Work, p: P, plan: Plan): Promise<Applied>;
@@ -208,9 +213,10 @@ export class Governance {
     // A change that waits for a decision.
     const digest = sha256(canonical(parameters));
     const { rows: same } = await d.tx.query(
-      `SELECT 1 FROM platform.approvals WHERE target=$1 AND kind=$2 AND parameters_digest=$3
- AND closed_at IS NULL`,
-      [target.id, kind, digest],
+      `SELECT 1 FROM platform.approvals WHERE closed_at IS NULL
+ AND state=ANY('{proposed,cooling_off,approved}') AND kind=$1
+ AND parameters-$2::text[]=$3::jsonb-$2::text[] AND ($4::uuid IS NULL OR requested_by=$4) LIMIT 1`,
+      [kind, handler.adds ?? [], parameters, handler.personal ? d.actor : null],
     );
     if (same.length) throw refuse("resource.conflict", "already_requested");
     const of = d.decision.class;

@@ -1,6 +1,6 @@
 // The local environment in one place: set it up, check it, run it, test it, stop it. Only the
 // disposable test stack is ever deleted. See docs/setup/local-development.md.
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { relative, resolve } from "node:path";
@@ -11,6 +11,7 @@ import { complete, disposable, paired, personal, read, root } from "./local.mjs"
 import { groups } from "./register.mjs";
 import { tables, templates } from "./render.mjs";
 import { findings } from "./scan.mjs";
+import { together } from "./together.mjs";
 
 const gateway = root + "services/api-gateway";
 const guide = "docs/setup/environment-variables.md";
@@ -177,24 +178,15 @@ function start() {
   compose(".env", ...roles);
   identity("start");
 }
-function dev() {
+async function dev() {
   build();
   const env = values(".env");
-  const children = ["dist/main.js", "dist/admin/main.js", "dist/outbox/relay.main.js"].map(
-    (script) => spawn(process.execPath, [script], { cwd: gateway, stdio: "inherit", env }),
-  );
-  // Whichever ends first takes the others with it.
-  const stop = () => children.forEach((c) => c.exitCode === null && c.kill("SIGTERM"));
-  for (const child of children)
-    child.once("exit", (code) => {
-      process.exitCode ||= code ?? 1;
-      stop();
-    });
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, stop);
   say(
     `Customer API on http://localhost:${env.API_PORT ?? 3001}, administration API on ` +
-      `http://localhost:${env.ADMIN_PORT ?? 3002}, and the relay. Ctrl+C stops all three`,
+      `http://127.0.0.1:${env.ADMIN_PORT ?? 3002}, and the relay. Ctrl+C stops all three`,
   );
+  const programs = ["dist/main.js", "dist/admin/main.js", "dist/outbox/relay.main.js"];
+  process.exitCode = await together(programs, { cwd: gateway, env });
 }
 
 // The two ceremonies of the administration. They ask questions, so they get the terminal, and their exit
@@ -331,7 +323,7 @@ const [name, ...args] = process.argv.slice(2);
 try {
   if (!Object.hasOwn(commands, name ?? ""))
     throw new Stop("Commands: " + Object.keys(commands).join(", "));
-  commands[name](args);
+  await commands[name](args);
 } catch (e) {
   if (!(e instanceof Stop)) throw e;
   console.error("\n" + e.message);
