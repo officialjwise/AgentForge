@@ -47,7 +47,8 @@ export async function migrate(db: Pool, count = files.length) {
 async function run() {
   verify(process.env, "migrate");
   const config = configuration(process.env, "owner");
-  const db = pool(config);
+  // A command can wait longer for a busy computer than a request does.
+  const db = pool({ db: { ...config.db, connectionTimeoutMillis: 30000 } });
   try {
     const cmd = process.argv[2];
     if (cmd === "reset") {
@@ -68,7 +69,13 @@ async function run() {
 }
 if (require.main === module)
   void run().catch((e) => {
+    const silent =
+      "PostgreSQL does not answer. Start it with `pnpm services:start`. If it runs and the computer is busy, wait a moment and run this command again.";
     const known: Readonly<Record<string, string>> = {
+      ECONNREFUSED: silent,
+      ECONNRESET: silent,
+      // cannot_connect_now
+      "57P03": silent,
       "28P01":
         "PostgreSQL refuses PG_OWNER_PASSWORD. Its volume was created with other passwords: use that checkout's .env, or give this one its own COMPOSE_PROJECT_NAME and ports.",
       // undefined_object
@@ -78,11 +85,16 @@ if (require.main === module)
       "57014":
         "A step took longer than TIMEOUT_MS allows, so nothing was changed. Run this command again with a larger value.",
     };
-    const { code = "", migration } = e as { code?: string; migration?: string };
+    const { code, migration, message } = e as Error & { code?: string; migration?: string };
+    const about = [migration, code].filter(Boolean).join(", ");
     console.error(
-      (known[code] ??
-        reason(e, "Migration failed or pending. Check local roles, reset guard and history.")) +
-        (migration ? ` (${migration}, ${code})` : ""),
+      (known[code ?? ""] ??
+        (!code && /timeout|connection/i.test(message)
+          ? silent
+          : reason(
+              e,
+              "Migration failed or pending. Check local roles, reset guard and history.",
+            ))) + (about ? ` (${about})` : ""),
     );
     process.exitCode = 1;
   });
