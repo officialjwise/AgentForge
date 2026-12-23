@@ -97,7 +97,7 @@ export const samples: Readonly<Record<string, Readonly<Record<string, unknown>>>
   "staff.invitation": {
     role: "Support specialist",
     invited_by: "Yaw Darko",
-    link: "https://console.agentforge.test/example?token=" + token,
+    link: "https://console.agentforge.test/auth/invitation#token=" + token,
     expires_at: later,
   },
   "approval.requested": {
