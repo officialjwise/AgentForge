@@ -141,8 +141,10 @@ describe("log entries against their contracts", () => {
       if (body.phase !== null) expect(phases).toContain(body.phase);
       if (rule.access !== "optional") expect(body.access !== null).toBe(rule.access === "required");
       if (rule.reason === "required") expect(body.reason).not.toBeNull();
-      const performed = body.outcome_code === "ok";
-      if (rule.approval === "required" && performed) expect(body.approval_id).not.toBeNull();
+      // The one exception: the record that an action was refused because it named no approval.
+      const missing = body.outcome_code === "approval_missing";
+      if (rule.approval === "required") expect(body.approval_id !== null).toBe(!missing);
+      if (missing) expect(body.approval_id).toBeNull();
     }
   });
 
