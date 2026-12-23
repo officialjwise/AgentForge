@@ -1,5 +1,7 @@
 # 10B: Automations: scheduler, webhooks, templates, integrations
 
+> Phase 5 dependency. Read [5D](05d-connectors-and-plugins.md). Reuse Phase 5 connectors and reminder records. Extend scheduling, webhook triggers and workflows without duplicating sends or grants.
+
 > **Boundaries for this session:** no access of any kind to the existing Hostinger KVM 4 / Coolify production VPS (no webhook receivers, schedulers or integrations there); no paid resources or paid plans for GitHub, Slack, Linear or Notion; no public endpoints or public tunnels for webhook receipt (signed fixtures by default, owner-approved forwarding only as described in section 6); no external messages, merges, deployments or incident containment without the applicable approvals; no real secrets in chat, code, fixtures, logs or Git (webhook secrets and OAuth tokens only in the secret broker or local ignored configuration); no fabricated deliveries, test results, CI results, merges or completion claims.
 
 ## 1. Header
@@ -14,7 +16,7 @@
 | Parent phase | 10, read [10-forgeobserve-automations.md](10-forgeobserve-automations.md) first |
 | Prerequisites | Phase 3 (tenancy, service identities, outbox); 5A (policy and approval binding, MCP gateway); 5B (GitHub App, webhook verification, Git provider evidence mapping); Phase 4 (backends); 6B and 6F (harness tasks, issue to PR); 10A (telemetry conventions). Template-specific: 7B (code-review role), 8A (scanners, alerts), 8B (cases), 9A/9B (deployment plans), 2C (offline verifier) |
 | Estimated sessions | 3 to 4 (session 1: ADR, domain, revisions, scheduler, run lifecycle, idempotency, dead-letter queue, dry-run; session 2: webhook inbox, GitHub triggers and GitHub templates; session 3: internal-event templates, Slack, Linear and Notion adapters, escalation, failure-mode suite; session 4 if needed: hardening and docs) |
-| Environment class | Local macOS (primary); Linux compile-only CI; Cloud only for owner-approved provider test workspaces (GitHub synthetic repository, Slack, Linear, Notion). No lab needed |
+| Environment class | Local macOS (primary); Linux compile-only CI; Cloud only for owner-approved provider test workspaces (GitHub synthetic repository and the 5D connectors' test accounts). No lab needed |
 | Requirement areas | FR-AUT-\*, NFR-AUT-\*, FR-GIT-\* (webhooks), FR-POL-\*, FR-MCP-\* (integration connectors), FR-HAR-\* (task creation), SEC-\*, PRV-\* |
 
 ## 2. Objective and outcome
@@ -22,11 +24,11 @@
 Build AgentForge's own scheduler and event-triggered workflow layer (inspired by publicly documented automation concepts, not copied from any product). When 10B is done:
 
 - Automations are versioned, tenant-scoped records carrying every field CLAUDE.md section 6 requires: owner, tenant, backend, trigger, conditions, task template, model profile, credential scope, allowed tools, limits, approval policy, schedule and timezone, enabled state, idempotency key and execution history, plus revision status, content hash and approvals.
-- Triggers are schedules (with explicit timezone, DST and missed-run behavior), signed webhooks (GitHub first, then Slack, Linear, Notion), manual runs and internal platform events.
+- Triggers are schedules (with explicit timezone, DST and missed-run behavior), signed webhooks (GitHub first, then the 5D providers that offer them, starting with Slack, Linear and Notion), manual runs and internal platform events.
 - Webhooks are verified over raw bytes, checked against replay windows where the provider signs a timestamp, deduplicated by delivery or event ID, persisted before acknowledgment, rate limited, size limited and validated; untrusted content stays isolated.
 - Runs are idempotent across retries and restarts, have bounded retries with a dead-letter queue, support dry-run and test runs, can be enabled, disabled, paused and cancelled, and escalate to humans when they cannot proceed safely.
 - Deterministic code handles polling, filters, routing and fixed API operations; a model is called only for tasks that need judgment.
-- The nine initial templates exist with honest availability; GitHub integration works end to end in a sandbox; Slack, Linear and Notion adapters work through scoped OAuth, webhooks or MCP with fixture tests (live smoke tests only in owner-approved test workspaces).
+- The nine initial templates exist with honest availability; GitHub integration works end to end in a sandbox; automations use the Slack, Linear and Notion connectors delivered in 5D (no second adapter or grant), with their webhook triggers verified by fixture tests (live smoke tests only in owner-approved test workspaces).
 - No agent can grant itself privileges or broaden an automation; widening any scope needs a new revision and human approval; no backend or secret is transferred silently.
 
 ## 3. Dependency graph and repository prerequisites
@@ -93,7 +95,7 @@ Inspect, do not assume, before writing code:
 
 ## 7. Scope and explicit exclusions
 
-In scope: scheduler ADR and webhook ADR; automation domain, revisions and lifecycle; trigger kinds; deterministic condition language; scheduler with timezone, DST, missed-run and overlap policies; run state machine; idempotency keys; bounded retries; dead-letter queue and approved replay; dry-run and test runs; enable, disable, pause, resume and cancel; human escalation; shared webhook inbox with persist-before-ack and dedupe; GitHub reconciliation of failed deliveries; the nine templates; GitHub, Slack, Linear and Notion adapters; privilege-delta checks between revisions; API and CLI; audit and evidence records; metrics under 10A conventions.
+In scope: scheduler ADR and webhook ADR; automation domain, revisions and lifecycle; trigger kinds; deterministic condition language; scheduler with timezone, DST, missed-run and overlap policies; run state machine; idempotency keys; bounded retries; dead-letter queue and approved replay; dry-run and test runs; enable, disable, pause, resume and cancel; human escalation; shared webhook inbox with persist-before-ack and dedupe; GitHub reconciliation of failed deliveries; the nine templates; webhook triggers for GitHub, Slack, Linear and Notion over the 5B and 5D connectors; privilege-delta checks between revisions; API and CLI; audit and evidence records; metrics under 10A conventions.
 
 Excluded: the automation UI (Phase 11 builds draft, review, test-run, enable and history views on this API; 10B ships API and CLI); providers beyond the four listed; arbitrary outbound webhooks to user-supplied URLs (SSRF risk; a later slice with egress allowlists if needed); email or SMS notifications; automatic merges, production deployments or containment actions; template marketplace; agents creating or modifying automations directly (agents may only produce a draft proposal as an artifact for a human, see section 11); paid provider plans.
 
@@ -141,7 +143,7 @@ docs/operations/automations.md
 docs/api/automations.md
 ```
 
-Boundaries: webhook verification code lives in one place (shared with 5B; refactor rather than duplicate). All outbound actions go through the MCP gateway or platform APIs that call 5A policy; the automation service never holds raw provider tokens in memory longer than a call and never passes them to the harness. The harness receives a capability grant, not credentials. Separate MCP servers for Slack, Linear and Notion keep credential scopes independent (a refinement of the CLAUDE.md layout, which lists integrations generally; record in the ADR). Dependency direction: automation depends on policy, harness and gateway contracts; nothing depends on automation internals.
+Boundaries: webhook verification code lives in one place (shared with 5B; refactor rather than duplicate). All outbound actions go through the MCP gateway or platform APIs that call 5A policy; the automation service never holds raw provider tokens in memory longer than a call and never passes them to the harness. The harness receives a capability grant, not credentials. The Slack, Linear and Notion MCP servers or adapters are delivered by 5D with independent credential scopes; 10B reuses them and their grants and adds no parallel connector. Dependency direction: automation depends on policy, harness and gateway contracts; nothing depends on automation internals.
 
 **Scheduler ADR:** if Temporal was introduced in Phase 6, evaluate Temporal schedules (verify their timezone, overlap and catch-up features against section 10); otherwise implement a PostgreSQL scheduler (`schedule_state` rows claimed with `SELECT ... FOR UPDATE SKIP LOCKED`, time-bounded leases, unique run idempotency keys). Either way the contract in section 10 is the same and the conformance suite in section 15 runs against the chosen implementation. Temporal workflow history is not forensic evidence.
 
@@ -166,7 +168,7 @@ Boundaries: webhook verification code lives in one place (shared with 5B; refact
 | 10B-F15 | FR-AUT, SEC | Runs are pinned to the revision's backend and credential scope; no fallback to another backend; the secret broker refuses release to a backend outside the grant |
 | 10B-F16 | FR-AUT | Human escalation path: runs that cannot proceed (approval timeout, ambiguous outcome, policy unavailable for high-risk action) move to `needs_attention` with a notification |
 | 10B-F17 | FR-AUT | Nine templates (section 10) with availability computed from verified prerequisites |
-| 10B-F18 | FR-MCP | Slack, Linear and Notion connectors with minimal scopes, allowlisted destinations, redacted templated content, uninstall and token revocation handling |
+| 10B-F18 | FR-MCP, FR-AUT | Automations over the 5D Slack, Linear and Notion connectors: webhook trigger verification, allowlisted destinations, redacted templated content, and jobs disabled when 5D reports uninstall or revocation (the connectors, scopes and grants themselves are 5D) |
 | 10B-F19 | FR-GIT | GitHub missed-delivery reconciliation using the App's delivery records (verify API) with dedupe |
 | 10B-F20 | FR-AUT | API and CLI for draft, submit, approve (through 5A), enable, disable, pause, resume, dry-run, test-run, runs, cancel, dead-letter list and replay |
 | 10B-F21 | FR-AUT (FR-AUT-006) | Link 7D work items to GitHub and Linear issues as specified in the SRS: per-project field authority, idempotent synchronization with echo suppression, conflict records, outbound updates only through the existing connectors (an `update_issue` tool with the same scoping where outbound field sync is enabled) and the 5A approval policy; tracker content is untrusted input and NFR-SEC-006 applies (Should) |
@@ -383,7 +385,7 @@ Session 2:
 Session 3:
 
 10. Internal-event templates `tmpl.incident_alert_to_case` and `tmpl.deploy_approval_workflow`; optional local Alertmanager bridge through `agentforge_signed`.
-11. Slack, Linear and Notion verifiers, MCP servers and OAuth handling; fixture tests; live smoke tests only in approved test workspaces.
+11. Slack, Linear and Notion webhook verifiers and trigger bindings over the 5D connectors (their MCP servers and OAuth handling come from 5D); fixture tests; live smoke tests only in approved test workspaces.
 12. Escalation notifications; failure-mode suite (section 15); measurements; docs, traceability, changelog; PRs; handoff.
 
 ## 14. Error handling, retry, idempotency, concurrency, performance and recovery
@@ -412,7 +414,7 @@ Inbox processing is at-least-once with idempotent consumers; exactly-once delive
 | Policy service unavailable: high-risk fails closed, low-risk degraded and recorded; approval timeout never auto-approves | Failure | mock |
 | Dry-run produces plan with zero side effects (no MCP write calls, no messages, no model calls unless mocked) | Integration | mock |
 | Each available template end to end (GitHub templates in the synthetic repository; internal-event templates with 8A, 8B, 9A fixtures) | End to end | sandbox or fixture, labeled |
-| Slack, Linear, Notion adapters: verification, scopes, allowlists, uninstall and revocation handling | Integration | fixture; live only with approved workspaces |
+| Slack, Linear, Notion triggers over the 5D connectors: verification, allowlists, reaction to uninstall and revocation | Integration | fixture; live only with approved workspaces |
 | Load: 50 deliveries per second for 5 minutes; acknowledgment latency and loss measured | Performance | local-measured |
 
 Record every result as PASS, FAIL, BLOCKED, NOT RUN or NOT APPLICABLE with the exact command and sanitized output; label mock, fixture, sandbox and live-provider results separately.
@@ -456,7 +458,7 @@ Same change: CI jobs for unit, property, conformance and webhook fixture suites 
 - [ ] Idempotency under retries, restarts and ambiguous outcomes PASS; dead-letter replay requires authorization.
 - [ ] Disable, pause and cancel meet the stated bounds; policy-under-failure tests PASS.
 - [ ] Each template marked `available` passes its end-to-end test with the correct label; others `unavailable` with reasons.
-- [ ] Slack, Linear and Notion adapters pass fixture tests; live smoke tests PASS or NOT RUN with reason.
+- [ ] Slack, Linear and Notion triggers over the 5D connectors pass fixture tests; live smoke tests PASS or NOT RUN with reason.
 - [ ] FR-AUT-006: tracker synchronization fixture tests for GitHub and Linear PASS (single update, echo suppression, conflict record, approval wait), or the requirement is deferred with Daniel's recorded acceptance.
 - [ ] Measured acknowledgment latency, slot latency and load results recorded with methodology.
 - [ ] Docs, traceability and changelog updated; PRs merged with recorded merge SHAs or left open with the blocker.

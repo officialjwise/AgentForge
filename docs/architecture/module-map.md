@@ -82,8 +82,9 @@ MCP client and server registry, permissions, tool discovery, schema validation, 
 | Build and test MCP server | Policy-gated builds and tests with real results | TypeScript | `mcp-servers/build` | 5C | Planned | [05c-build-database-evidence-connectors.md](../../prompts/05c-build-database-evidence-connectors.md) |
 | PostgreSQL MCP server | Read-only queries by default | TypeScript | `mcp-servers/postgres` | 5C | Planned | [05c-build-database-evidence-connectors.md](../../prompts/05c-build-database-evidence-connectors.md) |
 | Evidence and forensics MCP server | Read-only scoped queries and redacted exports; no mutation or deletion | TypeScript | `mcp-servers/forensics` | 5C | Planned | [05c-build-database-evidence-connectors.md](../../prompts/05c-build-database-evidence-connectors.md) |
-| AWS MCP server | Read-only discovery first | TypeScript or Go (decided by ADR) | `mcp-servers/aws` | 9 (scope set in the phase overview) | Planned | [09-forgedeploy-cloud-infrastructure.md](../../prompts/09-forgedeploy-cloud-infrastructure.md) |
-| Kubernetes MCP server | Added only after dedicated tests and policies, when Kubernetes is used | TypeScript or Go (decided by ADR) | `mcp-servers/kubernetes` | 9 or later | Planned | [09-forgedeploy-cloud-infrastructure.md](../../prompts/09-forgedeploy-cloud-infrastructure.md) |
+| AWS MCP server | Read-only inventory and health first; Phase 9 extends it under deployment policy | TypeScript or Go (decided by ADR) | `mcp-servers/aws` | 5D (read-only); 9 (extensions) | Planned | [05d-connectors-and-plugins.md](../../prompts/05d-connectors-and-plugins.md), [09-forgedeploy-cloud-infrastructure.md](../../prompts/09-forgedeploy-cloud-infrastructure.md) |
+| Kubernetes MCP server | Read-only inventory and health in 5D; anything further only after dedicated tests and policies, when Kubernetes is used | TypeScript or Go (decided by ADR) | `mcp-servers/kubernetes` | 5D (read-only); 9 or later | Planned | [09-forgedeploy-cloud-infrastructure.md](../../prompts/09-forgedeploy-cloud-infrastructure.md) |
+| Connector catalogue and Plugins | Versioned catalogue of every 5D provider and local tool; personal and organization installations, multiple accounts, grants and revocation; projects, tasks and persistent reminders; reviewed drafts and sends bound to single-use approvals; operation IDs, redacted receipts and reconciliation of uncertain writes | TypeScript (gateway and typed adapters), supported MCP servers where they exist (decided per provider) | `services/mcp-gateway`, `mcp-servers/*` | 5D | Planned | [05d-connectors-and-plugins.md](../../prompts/05d-connectors-and-plugins.md) |
 | Phase gate | MCP and Git overview and exit gate | | | 5 | Planned | [05-forgemcp-git-infrastructure.md](../../prompts/05-forgemcp-git-infrastructure.md) |
 
 ## 6. ForgeCore and agents
@@ -129,7 +130,7 @@ Build, artifact registry, environment promotions, cloud change plans and rollbac
 | Sub-module | Responsibility | Language | Planned path | Phase | Status | Owning prompt |
 |---|---|---|---|---|---|---|
 | Observability | OpenTelemetry instrumentation, metrics, traces, alerting, dashboards, usage telemetry | OpenTelemetry, Prometheus, Grafana | `infrastructure/monitoring` plus instrumentation in each service | 10A | Planned | [10a-observability.md](../../prompts/10a-observability.md) |
-| Automations | Durable scheduler, signed webhooks, versioned templates, GitHub first, then Slack, Linear and Notion | Decided by ADR in 10B | `services/automation` | 10B | Planned | [10b-automations-integrations.md](../../prompts/10b-automations-integrations.md) |
+| Automations | Durable scheduler, signed webhooks, versioned templates; GitHub first, then the Phase 5D connectors, which it reuses rather than duplicates | Decided by ADR in 10B | `services/automation` | 10B | Planned | [10b-automations-integrations.md](../../prompts/10b-automations-integrations.md) |
 | Phase gate | ForgeObserve and automations overview and exit gate | | | 10 | Planned | [10-forgeobserve-automations.md](../../prompts/10-forgeobserve-automations.md) |
 
 ## 10. Interfaces and commercial surfaces
