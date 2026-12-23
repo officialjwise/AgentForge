@@ -20,7 +20,7 @@ So the exception needs a place of its own, and a way to grow into a team without
 
 1. **A personal workspace is an organization that one person governs alone.** A record in the database says so, and nothing else does: not the number of members, not a plan, not a claim in a token, not a field in a request. An organization without this record is managed. All organizations that existed before are managed, and a managed one can never become personal.
 
-2. **The server creates it.** `PUT /me/personal-workspace` returns the caller's workspace and creates it the first time. It takes no input. The email address has to be confirmed. There is one for each account and one for each confirmed address, so an account that is deleted and created again does not get a second one.
+2. **The server creates it.** `PUT /me/personal-workspace` returns the caller's workspace and creates it the first time. It takes no input. The email address has to be confirmed. There is one for each account and one for each confirmed address, so an account that is deleted and created again does not get a second one. After a conversion (decision 6) the same person can open a new one. It is another organization with nothing in it, and it gives no way back to the former cases.
 
 3. **Nobody else can come in.** Inviting, adding people and giving roles are refused with `policy.denied` and the reason `personal_workspace`, whatever the caller's role is.
 
@@ -52,7 +52,9 @@ So the exception needs a place of its own, and a way to grow into a team without
 
 8. **Late evidence does not slip through.** A machine that was offline can deliver a record from the personal time after the change. A case that was not handed over leaves such records out and says how many. It goes by the record's own times, each less the error that its source states. A record that has none is left out as well.
 
-9. **The database holds the rules too.** Policies on the tables refuse a second member, a role or an invitation in a personal workspace, a scope that reaches back too far, an access to a closed case, a second conversion and a way back. An error in the application cannot undo them.
+9. **No copy of evidence leaves an organization that began as a personal workspace.** Asking for an export and approving one are refused with `resource.conflict` and the reason `historical_evidence`. That holds for every case, also for one that was handed over and for one that was opened later. A bundle would have to leave out the same late records, and the vault cannot do that yet: it knows the times of arrival, not the times that a source states. It cannot recognize such an organization either, so the API and the database refuse. Turning a request down and withdrawing it stay possible. The refusal ends when the vault knows the limit from decision 8.
+
+10. **The database holds the rules too.** Policies on the tables refuse a second member, a role or an invitation in a personal workspace, a scope that reaches back too far, an access to a closed case, an export after a conversion, a second conversion and a way back. An error in the application cannot undo them.
 
 Whether an answer may be shown is checked a second time when the vault has answered, for every organization ([ADR-0045](ADR-0045-cases-and-access-to-evidence.md), decision 3). Somebody who loses the right in between gets nothing.
 
@@ -82,27 +84,28 @@ Whether an answer may be shown is checked a second time when the vault has answe
 - After the change, an owner can remove the former owner and then ask in their place. A second person still has to approve, and both steps are on record.
 - The audit trail of the personal time becomes the trail of the organization. It names cases and actions by ID, no evidence.
 - The time of the change is compared with times that the vault and the sources state. A source whose clock was ahead can date a late record after the change. Where it states how far its times may be off, that counts. Where it states nothing, its time is taken as it is.
-- Exports are not built yet. A bundle has to leave out the same late records, so the vault must know this limit before the first one is released.
+- A team that began as a personal workspace cannot export evidence, not even from a case that has nothing to do with that time. Nobody loses anything today, because no bundle can be created yet. It has to end before exports are offered.
 
 ## Follow-ups
 
 | Item | Where |
 |---|---|
 | Confirm with the vault which sources belong to a tenant | Joint slice of Phases 2B and 3B |
-| Teach the vault the limit for late records, so that pages are full and bundles respect it | Joint slice of Phases 2B and 3B |
+| Teach the vault the limit for late records, so that pages are full and bundles respect it. Then remove the refusal of decision 9 from the API and from the database | Joint slice of Phases 2B and 3B |
 | A digest of the address remains after an account is deleted. Decide for how long | With account deletion, [OD-08](../srs/SRS-AF-001.md#14-open-owner-decisions) |
 
 ## Owner decisions pending
 
 - Acceptance of this record.
 - May a personal owner read raw evidence of their own? Today: no.
-- May they rename and close their own cases? Today: no.
+- May they rename and close their own cases? Today: no. An open case counts towards the plan, so a full plan can only be emptied by converting the workspace.
+- May somebody open a new personal workspace after a conversion? Today: yes, one at a time.
 - A report about their own activity could replace the export that nobody can approve. It is noted as a possible feature and not planned.
 - Who may connect a machine to a personal workspace, and how is that checked?
 - Should the former owner get an email when somebody else asks to open a case from their time? Today: no.
 
 ## References
 
-- [Migration 0015](../../services/api-gateway/migrations/0015_personal_workspaces.sql)
+- [Migration 0015](../../services/api-gateway/migrations/0015_personal_workspaces.sql), [migration 0021](../../services/api-gateway/migrations/0021_exports_after_a_conversion.sql)
 - [`organizations.service.ts`](../../services/api-gateway/src/modules/tenancy/organizations.service.ts), [`handovers.service.ts`](../../services/api-gateway/src/modules/evidence/handovers.service.ts), [`scopes.ts`](../../services/api-gateway/src/modules/evidence/scopes.ts)
 - [Tests](../../services/api-gateway/test/integration/personal.test.ts)

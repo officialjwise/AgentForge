@@ -16,11 +16,13 @@ export const reasons = [
   "current_session",
   "email_unverified",
   "exceeds_restriction",
+  "feature_off",
   "historical_evidence",
   "invitation_account_mismatch",
   "last_owner",
   "lead_left",
   "locked",
+  "maintenance",
   "personal_owner_present",
   "personal_workspace",
   "personal_workspace_exists",
@@ -30,7 +32,37 @@ export const reasons = [
   "scope_not_permitted",
   "sign_in_again",
 ] as const;
-export type Detail = (typeof reasons)[number];
+// The same for the administration API and for support access, which publish contracts of their own.
+export const staffReasons = [
+  "account_disabled",
+  "already_decided",
+  "already_done",
+  "already_invited",
+  "already_requested",
+  "current_session",
+  "feature_off",
+  "grant_ended",
+  "grant_expired",
+  "last_authenticator",
+  "last_owner",
+  "legal_hold_unchecked",
+  "maintenance",
+  "no_consent",
+  "no_independent_approver",
+  "out_of_scope",
+  "owner_decision_pending",
+  "own_action",
+  "own_request",
+  "prohibited",
+  "request_expired",
+  "requester_left",
+  "role_conflict",
+  "self_grant",
+  "single_operator_ended",
+  "target_changed",
+  "unknown_role",
+] as const;
+export type Detail = (typeof reasons)[number] | (typeof staffReasons)[number];
 export interface Extra {
   readonly reason?: Detail;
   readonly retryAfter?: number;
@@ -124,7 +156,8 @@ export function sendProblem(req: FastifyRequest, res: FastifyReply, e: unknown) 
   const { code, fields, failed, extra } = mapped(e);
   const { status, retryable } = registry[code];
   req.problemCode = code;
-  if (status === 429) res.header("Retry-After", String(extra.retryAfter ?? 60));
+  const wait = extra.retryAfter ?? (status === 429 ? 60 : undefined);
+  if (wait !== undefined) res.header("Retry-After", String(wait));
   if (extra.challenge) {
     const { acr, maxAge } = extra.challenge;
     res.header(

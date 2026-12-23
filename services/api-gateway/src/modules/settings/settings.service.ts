@@ -3,7 +3,14 @@ import { paginate } from "../../api/paging";
 import { unchanged, type Access, type Loader, type Scope } from "../../authz/access";
 import { invalidField, refuse } from "../../common/errors/problem";
 import { external } from "../../common/ids";
-import { effective, permitted, settings, type Key } from "../../settings/registry";
+import {
+  definition,
+  effective,
+  permitted,
+  settings,
+  type Bounds,
+  type Key,
+} from "../../settings/registry";
 import type { changeSetting, listSettingChanges, listSettings } from "./operations";
 type Definition = (typeof settings)[number];
 type Value = string | number | null;
@@ -23,9 +30,10 @@ const columns = `r.key,r.revision,r.value,r.reason,r.changed_by,
 const by = (r: Row) => ({ user_id: external("usr", r.changed_by), name: r.changer });
 // A setting nobody has changed has revision 1, so the first change can name what it replaces.
 const untouched = 1;
-function view(d: Definition, r: Row | undefined, may: readonly string[]) {
+function view({ key }: Definition, r: Row | undefined, may: readonly string[], bounds: Bounds) {
+  const d = definition(key, bounds);
   const number = d.type === "integer" ? d : undefined;
-  const chosen = r !== undefined && r.value !== null && permitted(d.key, r.value);
+  const chosen = r !== undefined && r.value !== null && permitted(key, r.value, bounds);
   return {
     key: d.key,
     group: d.group,
@@ -35,7 +43,7 @@ function view(d: Definition, r: Row | undefined, may: readonly string[]) {
     max: number?.max ?? null,
     units: number?.units ?? null,
     allowed_values: d.type === "enum" ? [...d.allowed_values] : null,
-    value: effective(d.key, r?.value),
+    value: effective(key, r?.value, bounds),
     default_value: d.default_value,
     source: chosen ? ("organization" as const) : ("default" as const),
     override: d.override,
@@ -47,10 +55,11 @@ function view(d: Definition, r: Row | undefined, may: readonly string[]) {
   };
 }
 // Too high is a refusal by the platform's policy. Anything else that does not fit is a mistake.
-function allowed(d: Definition, value: string | number) {
+function allowed(key: Key, value: string | number, bounds: Bounds) {
+  const d = definition(key, bounds);
   if (d.type === "integer" && Number.isInteger(value) && (value as number) > d.max)
     throw refuse("policy.denied", "exceeds_restriction");
-  if (!permitted(d.key, value)) throw invalidField("/value");
+  if (!permitted(key, value, bounds)) throw invalidField("/value");
 }
 async function current(s: Scope) {
   const { rows } = await s.tx.query<Row>(
@@ -71,7 +80,7 @@ export class Settings {
       const rows = await current(s),
         may = s.permissions();
       return {
-        data: settings.map((d) => view(d, rows.get(d.key), may)),
+        data: settings.map((d) => view(d, rows.get(d.key), may, s.organization.bounds)),
         page: { next_cursor: null, has_more: false },
       };
     });
@@ -83,9 +92,10 @@ export class Settings {
       call,
       async (s) => {
         const setting = d!,
+          { bounds } = s.organization,
           before = (await current(s)).get(setting.key);
         unchanged(before?.revision ?? untouched, call.revision);
-        if (value !== null) allowed(setting, value);
+        if (value !== null) allowed(setting.key, value, bounds);
         await s.tx.query(
           `INSERT INTO control.setting_revisions
  (tenant_id,organization_id,key,revision,value,changed_by,reason) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -100,11 +110,11 @@ export class Settings {
           ],
         );
         await s.audit("setting.changed", "setting", setting.key, {
-          from: effective(setting.key, before?.value),
-          to: effective(setting.key, value),
+          from: effective(setting.key, before?.value, bounds),
+          to: effective(setting.key, value, bounds),
           source: value === null ? "default" : "organization",
         });
-        return view(setting, (await current(s)).get(setting.key), s.permissions());
+        return view(setting, (await current(s)).get(setting.key), s.permissions(), bounds);
       },
       exists(d),
       d?.write_permission,

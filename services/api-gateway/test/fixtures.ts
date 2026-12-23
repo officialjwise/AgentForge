@@ -19,12 +19,21 @@ export const fixture = {
   OIDC_CLIENT_KEY: key(),
   OIDC_API_KEY: key(),
   OIDC_REGISTRAR_KEY: key(),
+  OIDC_OPERATOR_KEY: key(),
+  STAFF_SESSION_SECRET: secret(),
+  STAFF_CURSOR_SECRET: secret(),
+  STAFF_MAIL_SECRET: secret(),
+  STAFF_OIDC_CLIENT_KEY: key(),
+  STAFF_OIDC_API_KEY: key(),
+  STAFF_OIDC_OPERATOR_KEY: key(),
+  PG_ADMIN_PASSWORD: secret(),
   PG_APP_PASSWORD: secret(),
   NATS_APP_PASSWORD: secret(),
   PG_PORT: "1",
   NATS_PORT: "1",
   // Nobody answers there, whatever runs on this machine.
   OIDC_ISSUER: "http://127.0.0.1:1/realms/none",
+  STAFF_OIDC_ISSUER: "http://127.0.0.1:1/realms/none-of-staff",
   TIMEOUT_MS: "250",
 };
 // The product's logger, writing its lines to a function.

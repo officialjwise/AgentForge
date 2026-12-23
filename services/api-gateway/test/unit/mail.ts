@@ -7,16 +7,36 @@ import { delivery } from "../../src/config/config";
 import { tidy } from "../../src/outbox/housekeeping";
 import { fixture, sink } from "../fixtures";
 
-test("the gateway queues exactly the messages the catalogue says it owns", () => {
-  const used = new Set<string>();
-  for (const file of readdirSync("src", { recursive: true, encoding: "utf8" }))
-    if (file.endsWith(".ts"))
-      for (const [, key] of readFileSync("src/" + file, "utf8").matchAll(
-        /\btemplate(?:: | = )"([a-z_]+(?:\.[a-z_]+)+)"/g,
-      ))
-        used.add(key!);
-  const owned = catalogue.filter((e) => e.owner === "api-gateway" && e.status === "active");
-  assert.deepEqual([...used].sort(), owned.map((e) => e.key).sort());
+test("both processes queue exactly the messages the catalogue says they own", () => {
+  const keysOf = (owner: string) =>
+    catalogue
+      .filter((e) => e.owner === owner && e.status === "active")
+      .map((e) => e.key)
+      .sort();
+  const customers = new Set<string>(),
+    platform = new Set<string>(),
+    named = new Set<string>();
+  for (const file of readdirSync("src", { recursive: true, encoding: "utf8" })) {
+    if (!file.endsWith(".ts")) continue;
+    const administration = file.startsWith("admin/");
+    const source = readFileSync("src/" + file, "utf8");
+    for (const [, key] of source.matchAll(/\btemplate(?:: | = )"([a-z_]+(?:\.[a-z_]+)+)"/g))
+      (administration ? platform : customers).add(key!);
+    if (administration)
+      for (const [, key] of source.matchAll(/"([a-z_]+(?:\.[a-z_]+)+)"/g)) named.add(key!);
+  }
+  // An organization that ends the access of support itself hears of it from the process it did it in.
+  assert.ok(customers.delete("access.privileged"));
+  assert.deepEqual([...customers].sort(), keysOf("api-gateway"));
+  const owned = keysOf("platform-administration");
+  assert.deepEqual(
+    [...platform].filter((key) => !owned.includes(key)),
+    [],
+  );
+  assert.deepEqual(
+    owned.filter((key) => !named.has(key)),
+    [],
+  );
 });
 test("the settings for delivery", () => {
   const settings = (changes: Record<string, string>) =>
@@ -95,31 +115,43 @@ test("housekeeping goes on in steps, past a table that fails, until it is told t
   const lines: string[] = [];
   const log = sink((line) => lines.push(line));
   const answers: Record<string, (number | Error)[]> = {
-    idempotency_keys: [1000, 1000, 3],
-    mail_messages: [Object.assign(Error("deadlock on somebody@example.test"), { code: "40P01" })],
-    outbox_events: [0],
-    web_sessions: [5],
-    auth_sessions: [0],
+    "control.idempotency_keys": [1000, 1000, 3],
+    "control.mail_messages": [
+      Object.assign(Error("deadlock on somebody@example.test"), { code: "40P01" }),
+    ],
+    "control.web_sessions": [5],
+    "platform.provider_jobs": [1000, 0],
   };
+  const visited: string[] = [];
   const db = {
     query: (statement: string) => {
-      const next = answers[/DELETE FROM control\.(\w+)/.exec(statement)![1]!]!.shift();
+      const table = /DELETE FROM ([\w.]+)/.exec(statement)![1]!;
+      visited.push(table);
+      const next = answers[table]?.shift() ?? 0;
       if (next instanceof Error) throw next;
       return Promise.resolve({ rowCount: next });
     },
   } as unknown as Pool;
-  assert.deepEqual(await tidy(db, log), {
-    idempotency_keys: 2003,
-    outbox_events: 0,
-    web_sessions: 5,
-    auth_sessions: 0,
-  });
+  const removed = await tidy(db, log);
+  assert.deepEqual(
+    Object.entries(removed).filter(([, n]) => n),
+    [
+      ["control.idempotency_keys", 2003],
+      ["control.web_sessions", 5],
+      ["platform.provider_jobs", 1000],
+    ],
+  );
+  // A provider session goes after the browser sessions on top of it.
+  for (const schema of ["control", "platform"])
+    assert.ok(
+      visited.indexOf(schema + ".web_sessions") < visited.indexOf(schema + ".auth_sessions"),
+    );
   assert.deepEqual(
     lines
       .map((l) => JSON.parse(l) as Record<string, unknown>)
       .map((l) => [l.event, l.table, l.code]),
     [
-      ["housekeeping.failed", "mail_messages", "40P01"],
+      ["housekeeping.failed", "control.mail_messages", "40P01"],
       ["housekeeping.done", undefined, undefined],
     ],
   );

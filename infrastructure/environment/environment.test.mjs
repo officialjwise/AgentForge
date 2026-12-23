@@ -12,7 +12,7 @@ const folder = mkdtempSync(join(tmpdir(), "agentforge-env-"));
 after(() => rmSync(folder, { recursive: true }));
 // The credential store reads its place when it is loaded.
 process.env.AGENTFORGE_DEV_HOME = folder;
-const { complete, disposable, read, root } = await import("./local.mjs");
+const { complete, disposable, paired, personal, read, root } = await import("./local.mjs");
 const { secrets } = await import("../identity/store.mjs");
 const { problems } = createRequire(import.meta.url)(
   root + "services/api-gateway/dist/config/config.js",
@@ -24,7 +24,7 @@ const cli = (args, env = {}) =>
     // Not this process's own settings: the suites run with TEST_AUTH.
     env: { PATH: process.env.PATH, HOME: process.env.HOME, AGENTFORGE_DEV_HOME: folder, ...env },
   });
-const processes = ["api", "relay", "migrate"];
+const processes = ["api", "admin", "relay", "migrate"];
 const template = (name) => root + `.env${name}.example`;
 
 test("templates and guide are up to date, and every variable in the code is described", () => {
@@ -37,8 +37,8 @@ test("a new .env is complete, private and fits Keycloak", () => {
   assert.equal(statSync(file).mode & 0o777, 0o600);
   const env = read(file);
   for (const process of processes) assert.deepEqual(problems(env, process), []);
-  const keys = Object.keys(env).filter((name) => /^OIDC_\w+_KEY$/.test(name));
-  assert.equal(keys.length, 3);
+  const keys = Object.keys(env).filter((name) => paired.test(name));
+  assert.equal(keys.length, 7);
   for (const name of keys) assert.equal(env[name], secrets()[name]);
   const before = readFileSync(file, "utf8");
   assert.deepEqual(complete(file, template("")), { created: false, missing: [] });
@@ -67,6 +67,37 @@ test("a template that was copied by hand gets its empty values", () => {
   for (const process of processes) assert.deepEqual(problems(env, process), []);
   // Filled in where they were, not added at the end.
   assert.equal(readFileSync(file, "utf8").split("\n").length, copy.split("\n").length + 1);
+});
+test("the owner's values for development come from a private file, and each database has its anchors", () => {
+  const [file, decisions] = [join(folder, "decided"), join(folder, "decisions.env")];
+  const anchors = (project) => join(folder, "anchors", project + ".jsonl");
+  // Without that file nothing is made up.
+  complete(file, template(""), personal(file));
+  assert.equal(read(file).AUDIT_ANCHOR_FILE, anchors("agentforge-dev"));
+  assert.ok(!("COOLING_OFF_MINUTES" in read(file)));
+  assert.equal(statSync(join(folder, "anchors")).mode & 0o777, 0o700);
+  writeFileSync(decisions, "COOLING_OFF_MINUTES=11\nEMERGENCY_ACCESS_MINUTES=22\n");
+  chmodSync(decisions, 0o644);
+  try {
+    // An empty line stays, for trying what happens without the value.
+    writeFileSync(file, readFileSync(file, "utf8") + "EMERGENCY_ACCESS_MINUTES=\n");
+    const { missing } = complete(file, template(""), personal(file));
+    assert.deepEqual(missing, ["COOLING_OFF_MINUTES"]);
+    assert.equal(read(file).EMERGENCY_ACCESS_MINUTES, "");
+    assert.equal(statSync(decisions).mode & 0o777, 0o600);
+    for (const process of processes) assert.deepEqual(problems(read(file), process), []);
+    // What a checkout has already stays.
+    writeFileSync(decisions, "COOLING_OFF_MINUTES=33\n");
+    assert.deepEqual(complete(file, template(""), personal(file)).missing, []);
+    assert.equal(read(file).COOLING_OFF_MINUTES, "11");
+    const second = join(folder, "second");
+    writeFileSync(second, "COMPOSE_PROJECT_NAME=agentforge-second\n");
+    complete(second, template(""), personal(second));
+    assert.equal(read(second).AUDIT_ANCHOR_FILE, anchors("agentforge-second"));
+    assert.equal(read(second).COOLING_OFF_MINUTES, "33");
+  } finally {
+    rmSync(decisions);
+  }
 });
 test("the test stack has a name, ports and passwords of its own, and sends no email", () => {
   const [development, disposable] = ["", ".test"].map((name) => {
@@ -105,10 +136,7 @@ test("the check names what is wrong and never says a value", () => {
   assert.ok(!(stdout + stderr).includes(secret));
   const own = cli(["check", "--environment"], { NODE_ENV: "production" });
   assert.equal(own.status, 1);
-  assert.match(
-    own.stdout,
-    /Migrations +missing or invalid: PG_OWNER_PASSWORD, NATS_OWNER_PASSWORD/,
-  );
+  assert.match(own.stdout, /Commands +missing or invalid: PG_OWNER_PASSWORD, NATS_OWNER_PASSWORD/);
 });
 test("only a stack that is called a test stack may be deleted", () => {
   assert.ok(disposable(parseEnv(readFileSync(template(".test"), "utf8"))));

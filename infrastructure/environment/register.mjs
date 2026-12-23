@@ -46,7 +46,7 @@ export const groups = [
         value: "A folder",
         default: "~/.agentforge",
         about:
-          "Where the credentials of the local identity stack are kept, outside the repository.",
+          "Where a development machine keeps what belongs to no checkout: the credentials of the local identity stack, the owner's values for development and the anchors of the audit chain.",
       },
       KC_PORT: {
         ...local,
@@ -66,23 +66,12 @@ export const groups = [
         default: "http://localhost:3001",
         about: "Where Keycloak may send people back to when a tool calls the API directly.",
       },
-      ADMIN_ORIGIN: {
-        ...local,
-        value: "An origin",
-        default: "http://127.0.0.1:3302",
-        about: "Origin of the staff console, for the staff realm's redirect addresses.",
-      },
-      ADMIN_PORT: {
-        ...local,
-        value: "A port",
-        default: "3002",
-        about: "Loopback port of the administration API (Phase 3C).",
-      },
       ADMIN_API_ORIGIN: {
         ...local,
         value: "An origin",
-        default: "http://localhost:3002",
-        about: "Origin of the administration API, for the staff realm's redirect addresses.",
+        default: "http://127.0.0.1:3002",
+        about:
+          "Where Keycloak may send staff back to when a tool calls the administration API directly. Its host must not be the customers' one.",
       },
       PGADMIN_PORT: {
         ...local,
@@ -118,7 +107,7 @@ export const groups = [
   {
     title: "Credentials of the local identity stack",
     about:
-      "Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm identity:start` creates every value except the last five, which are yours to fill in. The gateway's `OIDC_*_KEY` variables hold the same keys.",
+      "Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm identity:start` creates every value except the last five, which are yours to fill in. The gateway's `OIDC_*_KEY` and `STAFF_OIDC_*_KEY` variables hold the same keys.",
     variables: {
       KC_DB_PASSWORD: { ...made, value: "Random text", about: "Password of Keycloak's database." },
       KC_PROVISIONER_ID: {
@@ -138,16 +127,6 @@ export const groups = [
         ...made,
         value: "28 letters and digits",
         about: "Its password. Read it with `pnpm identity:credentials admin --copy`.",
-      },
-      STAFF_OIDC_CLIENT_KEY: {
-        ...made,
-        value: "EC P-256 private key (PKCS#8, base64url)",
-        about: "Private key of the staff console's client (Phase 3C).",
-      },
-      STAFF_OIDC_API_KEY: {
-        ...made,
-        value: "EC P-256 private key (PKCS#8, base64url)",
-        about: "Private key of the administration API's client (Phase 3C).",
       },
       DEV_SERVICE_KEY: {
         ...made,

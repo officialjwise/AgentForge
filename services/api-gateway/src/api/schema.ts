@@ -7,7 +7,7 @@ export interface Schema {
   readonly [key: string]: unknown;
 }
 type Text = { readonly type: "string" };
-type Plain = { string: string; integer: number };
+type Plain = { string: string; integer: number; boolean: boolean };
 type Flatten<T> = { [K in keyof T]: T[K] };
 export type Infer<S> = S extends { readonly anyOf: readonly [infer A, { readonly type: "null" }] }
   ? Infer<A> | null

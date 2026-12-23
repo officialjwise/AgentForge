@@ -17,7 +17,7 @@ export const staff = {
   key: "STAFF_OIDC_CLIENT_KEY",
   redirect: `${variables.ADMIN_ORIGIN}/admin/v1/auth/callback`,
 };
-const secret = "ABCDEFGHJKLMNPQRSTUV";
+export const secret = "ABCDEFGHJKLMNPQRSTUV";
 // Keycloak accepts a code once. The next one is valid a little early.
 export const code = (value = secret, ahead = 0) => totp(value, Date.now() + ahead * 30000);
 export const run = random()

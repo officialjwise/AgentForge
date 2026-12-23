@@ -10,6 +10,7 @@ import { held, holders } from "../../authz/grants";
 import { Problem, refuse } from "../../common/errors/problem";
 import { external, internal, uuid } from "../../common/ids";
 import { limits } from "../../config/config";
+import { exportable } from "./scopes";
 import type {
   approveExport,
   cancelExport,
@@ -92,6 +93,7 @@ export class Exports {
   request(call: Call<typeof requestExport>) {
     const { evidence_ids, redaction_profile = "standard", reason } = call.body;
     return this.access.run(call, async (s) => {
+      exportable(s);
       if (s.case.status === "closed") throw refuse("resource.conflict", "case_closed");
       const id = uuid();
       const { rowCount } = await s.tx.query(
@@ -161,6 +163,7 @@ export class Exports {
     return this.access.run(
       call,
       async (s) => {
+        exportable(s);
         const row = await this.locked(s, id!);
         standing(row, "pending_approval");
         // An approval must not reach somebody who has left the case in the meantime.

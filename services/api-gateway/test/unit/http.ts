@@ -33,6 +33,7 @@ test("client claims cannot grant provisioning or tenant membership", async (t) =
   const reader = service();
   const app = await createApp(configuration(fixture), identity(fixture), {
     auth: { authenticate: async () => reader },
+    paused: async () => false,
     log,
   });
   t.after(() => app.close());

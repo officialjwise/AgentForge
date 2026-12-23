@@ -32,7 +32,9 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    tmpfs: ["/tmp:size=16m"]
+    # Room for far more than the 500 messages it keeps: it only counts them once a minute, and a full
+    # disk refuses every new message.
+    tmpfs: ["/tmp:size=64m"]
     command:
       - --smtp-allowed-recipients=${MAIL_RECIPIENTS:?run pnpm identity:start}
       - --disable-version-check

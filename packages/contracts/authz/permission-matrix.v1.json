@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "policy_version": "authz-2026.2",
+  "policy_version": "authz-2026.3",
   "roles": {
     "organization": [
       "org_owner",
@@ -288,6 +288,16 @@
       "allow": ["org_owner", "security_admin"],
       "conditions": ["mfa_fresh_15m"],
       "record": "always"
+    },
+    "support_access.decide": {
+      "allow": ["org_owner", "security_admin"],
+      "conditions": ["mfa_fresh_15m"],
+      "record": "always"
+    },
+    "support_access.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "auditor"],
+      "conditions": [],
+      "record": "denied"
     },
     "team.manage": {
       "allow": ["org_owner", "org_admin"],

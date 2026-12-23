@@ -43,7 +43,7 @@ function display(value: unknown) {
 const second = new Set(["otp", "hwk", "swk", "mfa"]);
 export class Tokens {
   constructor(
-    private readonly realm: Pick<Realm, "issuer" | "audience" | "webClient">,
+    private readonly realm: Pick<Realm, "issuer" | "audience" | "webClient" | "resistant">,
     private readonly keys: Pick<KeySet, "find">,
     private readonly now: () => number = Date.now,
   ) {}
@@ -100,15 +100,25 @@ export class Tokens {
       throw e instanceof Problem ? e : refused();
     }
   }
+  // The highest level counts only with a method that the list of this realm names. Everything else
+  // is an ordinary second factor.
+  private graded(amr: readonly string[]) {
+    const { resistant } = this.realm;
+    if (!resistant) return "phr";
+    return resistant.acr.includes("phr") && amr.some((m) => resistant.amr.includes(m))
+      ? "phr"
+      : "mfa";
+  }
   private claims(p: JWTPayload & Record<string, unknown>): Claims {
     const subject = text(p.sub, 255),
       client = text(p.azp, 255) ?? text(p.client_id, 255);
     if (!subject || !client || (p.client_id !== undefined && p.client_id !== client))
       throw refused();
     const authTime = seconds(p.auth_time),
-      acr = text(p.acr, 32);
+      said = text(p.acr, 32);
     const amr = Array.isArray(p.amr) ? p.amr.filter((m): m is string => typeof m === "string") : [];
-    const strong = acr === "mfa" || acr === "phr" || amr.some((m) => second.has(m));
+    const strong = said === "mfa" || said === "phr" || amr.some((m) => second.has(m));
+    const acr = said === "phr" ? this.graded(amr) : said;
     const email = text(p.email, 254);
     return {
       subject,

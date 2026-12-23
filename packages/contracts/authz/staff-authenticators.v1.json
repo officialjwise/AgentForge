@@ -1,0 +1,5 @@
+{
+  "schema_version": "1.0",
+  "revision": "staff-authenticators-2026.1",
+  "phishing_resistant": { "acr": ["phr"], "amr": ["hwk"] }
+}

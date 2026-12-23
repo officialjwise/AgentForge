@@ -40,6 +40,8 @@ test("a message with a link says so, and only then", () => {
     "account.welcome",
     "organization.invitation_accepted",
     "team.member_added",
+    "access.requested",
+    "staff.recovery",
   ]);
   pages.add("project.member_added");
   for (const e of designed)

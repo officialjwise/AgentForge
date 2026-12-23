@@ -12,13 +12,15 @@ const reading = "environment.read project.member.read project.read";
 const seeingCase = "case.member.read case.read evidence.export.read";
 const table: Record<string, string> = {
   org_owner: `${running} case.create case.handover.recover organization.convert
- setting.write.security`,
-  org_admin: running,
+ setting.write.security support_access.decide support_access.read`,
+  org_admin: `${running} support_access.read`,
   security_admin: `${everyone} ${seeingCase} audit.read case.create case.handover.decide
  case.member.manage case.scope.update case.update evidence.export.approve invitation.read project.member.read
- service_identity.disable service_identity.read setting.write.security`,
+ service_identity.disable service_identity.read setting.write.security support_access.decide
+ support_access.read`,
   billing_admin: `${everyone} entitlement.read`,
-  auditor: `${everyone} audit.read invitation.read project.member.read service_identity.read`,
+  auditor: `${everyone} audit.read invitation.read project.member.read service_identity.read
+ support_access.read`,
   member: `${everyone} ${builder}`,
   project_admin: `${reading} environment.manage project.archive project.member.manage project.update`,
   project_maintainer: `${reading} environment.manage project.update`,
@@ -51,6 +53,7 @@ export const conditional: Readonly<Record<string, readonly string[]>> = {
     "organization.convert",
     "service_identity.manage",
     "setting.write.security",
+    "support_access.decide",
   ],
   "recent second factor for a privileged role": ["invitation.manage", "member.manage"],
   "nobody changes their own role or gives more than they may": [

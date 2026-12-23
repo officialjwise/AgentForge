@@ -4,6 +4,7 @@ import type { Config } from "../config/config";
 import type { Broker } from "../messaging/nats";
 import { transaction } from "../db/transaction";
 import { internal } from "../common/ids";
+import { retrySeconds } from "../common/retry";
 import { validate, type DomainEvent } from "./writer";
 interface Row {
   id: string;
@@ -11,9 +12,6 @@ interface Row {
   event: DomainEvent;
   attempts: number;
   occurred_at: Date;
-}
-export function retrySeconds(attempt: number, cap: number) {
-  return Math.min(2 ** attempt, cap) * (0.75 + Math.random() * 0.25);
 }
 export class Relay {
   readonly metrics = { published: 0, retried: 0, dead_lettered: 0, lag_ms: 0 };

@@ -4,13 +4,13 @@ What AgentForge uses or will use outside your own machine, how far each part is,
 
 Local development uses none of these. A missing credential switches off its own feature and nothing else.
 
-## Built, waiting for credentials
+## Built
 
 | Integration | What works today | What switches it on |
 |---|---|---|
-| Google sign-in | Everything up to Google, tested with a simulated provider | [Google sign-in](oauth-google.md) |
-| GitHub sign-in | Everything up to GitHub, tested with a simulated provider | [GitHub sign-in](oauth-github.md) |
-| Email delivery | All messages arrive in a local inbox | [Email](email-configuration.md). Needs a staging server, because development accepts no other mail server |
+| Google sign-in | Everything, tested with a simulated provider and partly with Google itself | Credentials: [Google sign-in](oauth-google.md) |
+| GitHub sign-in | Everything, tested with a simulated provider and partly with GitHub itself | Credentials: [GitHub sign-in](oauth-github.md) |
+| Email delivery | All messages arrive in a local inbox | A staging server, because development accepts no other mail server. The owner chose Resend for it: [Staging configuration](staging-configuration.md#email-through-resend) |
 
 To see their state:
 
@@ -54,7 +54,7 @@ Both work the same way. Keycloak talks to the provider, and AgentForge never see
 | Somebody cancels at the provider | They are back on the sign-in page and can choose another way |
 | The provider is down or refuses | A page explains it and leads back. Password sign-in is not affected |
 
-A signed-in person connects a provider through `GET /api/v1/auth/login?action=link_google` or `link_github`. The browser returns with `action_status` set to `completed`, `cancelled` or `failed`. They get a message about it, also when a connection is removed.
+A signed-in person connects a provider through `GET /api/v1/auth/login?action=link_google` or `link_github`. This is only for people who are signed in. The browser returns with `action_status` set to `completed`, `cancelled` or `failed`. They get a message about it, also when a connection is removed.
 
 Limits:
 
@@ -67,8 +67,8 @@ Limits:
 
 | Part | Checked | Not checked |
 |---|---|---|
-| Google | The whole journey with a simulated provider that behaves like Google's documentation says | Google itself. Keycloak's Google connector has fixed addresses, so its general OpenID Connect connector stood in for it |
-| GitHub | The whole journey with Keycloak's own GitHub connector and a simulated GitHub | GitHub itself |
+| Google | The whole journey with a simulated provider that behaves like Google's documentation says. With Google itself: registering, and connecting it to an account | With Google itself: signing in again, cancelling, signing out and disconnecting. Keycloak's Google connector has fixed addresses, so its general OpenID Connect connector stood in for it in the simulation |
+| GitHub | The whole journey with Keycloak's own GitHub connector and a simulated GitHub. With GitHub itself: registering, and arriving in AgentForge | With GitHub itself: connecting it to an account, signing in again, cancelling, signing out and disconnecting |
 | Email | Content, links and expiry in the local inbox, and delivery over SMTP to a test server | Delivery to a real mailbox, and how Gmail, Outlook and Apple Mail show a message |
 
-The simulated providers exist only while a test runs, in a separate realm that the test creates and deletes. The realms people use never contain them.
+The [evidence](../evidence/phase-3b/README.md#trying-google-and-github-for-real) has the date and the version of each result. The simulated providers exist only while a test runs, in a separate realm that the test creates and deletes. The realms people use never contain them.

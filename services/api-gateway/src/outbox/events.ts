@@ -17,6 +17,8 @@ import roleRevoked from "@agentforge/contracts/events/role.revoked.v1.schema.jso
 import serviceCreated from "@agentforge/contracts/events/service_identity.created.v1.schema.json";
 import serviceDisabled from "@agentforge/contracts/events/service_identity.disabled.v1.schema.json";
 import sessionRevoked from "@agentforge/contracts/events/session.revoked.v1.schema.json";
+import tenantReinstated from "@agentforge/contracts/events/tenant.reinstated.v1.schema.json";
+import tenantSuspended from "@agentforge/contracts/events/tenant.suspended.v1.schema.json";
 // The subject is what the event is about. Events with the same subject arrive in order.
 export const events = {
   "case.created": { subject: "case", data: caseCreated },
@@ -37,5 +39,7 @@ export const events = {
   "service_identity.created": { subject: "service_identity", data: serviceCreated },
   "service_identity.disabled": { subject: "service_identity", data: serviceDisabled },
   "session.revoked": { subject: "user", data: sessionRevoked },
+  "tenant.reinstated": { subject: "tenant", data: tenantReinstated },
+  "tenant.suspended": { subject: "tenant", data: tenantSuspended },
 } as const;
 export type EventType = keyof typeof events;

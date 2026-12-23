@@ -3,6 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Proposed (direction approved by the owner on 2026-12-08, DEC-PAM-31; acceptance of this record is the owner's) |
+| Implementation | 2026-12-23: Phase 3C builds decision 4, typed settings and feature flags with numbered revisions ([ADR-0047](ADR-0047-administration-entry-point.md), decision 17). Nothing exists yet for prompts, models, routing or agents |
 | Date | 2026-12-08 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the platform administration and managed execution planning session |
 | Finalize in | Phase 3C (configuration and flags); Phase 6A (model and routing activation); Phase 7B (agent manifests and the proposal workflow) |

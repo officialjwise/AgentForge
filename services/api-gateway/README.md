@@ -1,19 +1,26 @@
 # API gateway
 
-The backend of AgentForge for customers: sign-in, organizations, people, projects, settings, cases and the way to evidence. It is a NestJS application on Fastify with PostgreSQL and NATS.
+The backend of AgentForge: one code base with an API for customers and another one for our own staff. It is written with NestJS on Fastify, PostgreSQL and NATS.
 
-**State:** 100 operations under `/api/v1` work locally and are tested. It is not deployed anywhere. No evidence store is connected yet, so every question about evidence answers `evidence.store_unavailable`. The administration API is planned for Phase 3C.
+**State:** it works locally and is tested. It is not deployed anywhere. No evidence store is connected yet, so every question about evidence answers `evidence.store_unavailable`.
 
-To run it, follow [Local development](../../docs/setup/local-development.md). What the operations do is in the [API guide](../../docs/api/customer-api.md), and the rules they share are in the [conventions](../../docs/api/conventions.md).
+| API | Operations | For |
+|---|---|---|
+| `/api/v1` | 105 | Customers: sign-in, organizations, people, projects, settings, cases and the way to evidence |
+| `/admin/v1` | 74 | Staff: appointments, approvals, customers, configuration, audit trail |
+| `/support/v1` | 5 | A member of staff who may read something of one customer for a short time |
 
-## Two processes
+To run it, follow [Local development](../../docs/setup/local-development.md). What the customers' operations do is in the [API guide](../../docs/api/customer-api.md), how the administration decides is in the [administration record](../../docs/security/platform-administration.md), and the rules all of them share are in the [conventions](../../docs/api/conventions.md).
+
+## Three processes
 
 | Process | Starts with | Does |
 |---|---|---|
-| API | `dist/main.js` | Answers requests |
-| Relay | `dist/outbox/relay.main.js` | Sends events to NATS and emails to the mail server, and removes old records |
+| Customer API | `dist/main.js` | Answers customers, and support with a ticket |
+| Administration API | `dist/admin/main.js` | Answers staff |
+| Relay | `dist/outbox/relay.main.js` | Everything that can wait: events, emails, copies into the customers' audit trails, anchors, comparisons, work at the identity provider, removing old records |
 
-`pnpm backend:dev` runs both. They have different database users, and neither can do the other's work.
+`pnpm backend:dev` runs all three. Each has its own database user and its own secrets, and none can do another's work. The commands for migrations, the first owner and a recovery run by hand, as the owner of the database. [Running the control plane](../../docs/operations/control-plane-operations.md) is about operating them.
 
 ## Where things are
 
@@ -22,15 +29,23 @@ src/
   api/           the operation type, schemas, request pipeline, pages
   authz/         the permission matrix, the decision, the transaction around it
   modules/       one folder per subject: operations, controllers, services
+  admin/         the administration: the same layers again, for staff
+    authz/       the matrix, the decision, the transaction around it
+    governance   requests that need a second person or a waiting time
+    ports/       the only statements that touch the customers' tables
+    ceremony/    the first owner, and a recovery
+    worker/      what the relay does for the administration
   identity/      tokens, sessions, sign-in at the identity provider
   mail/          the queue and the delivery of emails
   outbox/        the queue and the delivery of events, clean-up
+  settings/      the platform's settings and switches, for both APIs
   common/        errors, encryption, IDs, limits, logging
   config/        settings, checked before anything starts
   app.module.ts  puts everything together; the only file that may import modules
 migrations/      SQL files that never change once they are on main
 test/unit        without services
 test/integration with PostgreSQL and NATS
+test/administration the same, for the administration
 test/live        with Keycloak and the mail catcher as well
 ```
 
@@ -43,6 +58,8 @@ test/live        with Keycloak and the mail catcher as well
 5. Only members that the response schema names leave the process.
 
 If anything fails before the end, the transaction is rolled back. A denial is the exception: its audit entry is kept.
+
+In the administration, `Desk.run` stands in the place of `Access.run`. It does the same with the staff's roles, and it writes an entry for every decision, also for reading.
 
 ## Adding an operation
 
@@ -90,6 +107,8 @@ The compiler checks input and answer against the schemas. Then:
 - Run `pnpm --filter @agentforge/api-gateway contracts:export` and commit the new OpenAPI document and client.
 - `pnpm backend:test unit integration isolation` runs the tests on a database of their own.
 
+An operation for staff is made in the same way in `src/admin/`, with `access: "user"` and a `duty` in the place of `action`: one or more actions of the [platform matrix](../../packages/contracts/authz/platform-matrix.v1.json). The matrix is an owner's decision, so do not add a row to it for an operation. A change that needs a second person or a waiting time is a handler of `governance.ts`: `prepare` says exactly what would happen, and `apply` does it once it is approved.
+
 ### Flags
 
 | Flag | Use it when |
@@ -111,6 +130,10 @@ The compiler checks input and answer against the schemas. Then:
 | Published operations stay compatible, and a migration on `main` never changes | `contracts:check` |
 | An older database can be upgraded, a failed migration changes nothing, a backup brings everything back | `migrations.test.ts` and the suite `restore` ([guide](../../docs/operations/control-plane-restore.md)) |
 | Every operation in an organization has a rule and a test from outside it | Start-up check and `test:isolation` |
+| Every staff operation that can change something names an action of the matrix, and only listed kinds of action may be routine | Start-up check |
+| Every staff operation leaves an entry in the audit trail | The suite `audited`, after `administration` |
+| The administration sees only the columns of the customers' tables that a test names | `boundary.test.ts` |
+| Nothing for customers contains an address, a cookie or an operation of the staff | `separation.test.mjs` |
 | Every statement finds its rows through an index | The integration tests. Their plans are in `coverage/plans/` |
 | Every table names the class of its data, and secrets are encrypted or hashed | `data-classes.test.ts` |
 | Every setting is described | `pnpm env:templates --check` |
@@ -128,7 +151,10 @@ One JSON object per line, without tokens, addresses, names or request bodies. Ev
 | `identity.provider_failed` | The identity provider did not answer or refused us |
 | `evidence.not_released` | A question about evidence got no answer; `reason` says why |
 | `mail.failed`, `relay.dead_lettered` | A message or event was given up |
+| `platform.finding` | The administration's audit trail, its anchors, a copy or an account does not fit. [What to do](../../docs/operations/control-plane-operations.md#findings) |
+| `security.staff_denied`, `security.support_denied` | A member of staff was refused |
+| `anchors.off` | The audit trail of the administration has no anchor outside the database |
 
 ## Decisions behind it
 
-[HTTP](../../docs/adr/ADR-0027-control-plane-http.md) · [PostgreSQL](../../docs/adr/ADR-0028-control-plane-postgres.md) · [sessions](../../docs/adr/ADR-0035-sessions-sign-in-and-online-checks.md) · [roles](../../docs/adr/ADR-0042-organizations-roles-and-permission-matrix.md) · [operations](../../docs/adr/ADR-0043-one-registry-for-operations.md) · [service identities](../../docs/adr/ADR-0044-service-identities.md) · [evidence](../../docs/adr/ADR-0045-cases-and-access-to-evidence.md) · [email and retention](../../docs/adr/ADR-0046-transactional-email-and-operational-retention.md)
+[HTTP](../../docs/adr/ADR-0027-control-plane-http.md) · [PostgreSQL](../../docs/adr/ADR-0028-control-plane-postgres.md) · [sessions](../../docs/adr/ADR-0035-sessions-sign-in-and-online-checks.md) · [roles](../../docs/adr/ADR-0042-organizations-roles-and-permission-matrix.md) · [operations](../../docs/adr/ADR-0043-one-registry-for-operations.md) · [service identities](../../docs/adr/ADR-0044-service-identities.md) · [evidence](../../docs/adr/ADR-0045-cases-and-access-to-evidence.md) · [email and retention](../../docs/adr/ADR-0046-transactional-email-and-operational-retention.md) · [personal workspaces](../../docs/adr/ADR-0048-personal-workspaces.md) · [administration](../../docs/adr/ADR-0047-administration-entry-point.md)

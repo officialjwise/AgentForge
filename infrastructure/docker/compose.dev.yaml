@@ -12,6 +12,7 @@ services:
       PG_OWNER_PASSWORD: ${PG_OWNER_PASSWORD:?required}
       PG_APP_PASSWORD: ${PG_APP_PASSWORD:?required}
       PG_RELAY_PASSWORD: ${PG_RELAY_PASSWORD:?required}
+      PG_ADMIN_PASSWORD: ${PG_ADMIN_PASSWORD:?required. Run pnpm setup:dev}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro

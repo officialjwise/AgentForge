@@ -27,6 +27,11 @@ export interface Started {
   readonly client: string;
   readonly second: boolean;
 }
+// Something that a person did at the provider on their way here, such as registering a passkey.
+export interface Acted {
+  readonly user: string;
+  readonly action: string;
+}
 export interface Ended {
   readonly user: string;
   readonly session: string;
@@ -51,6 +56,7 @@ export interface Observer {
   moved(tx: PoolClient, ctx: Context, m: Moved): Promise<void>;
   started(tx: PoolClient, ctx: Context, s: Started): Promise<void>;
   ended(tx: PoolClient, ctx: Context, s: Ended): Promise<void>;
+  acted?(tx: PoolClient, ctx: Context, a: Acted): Promise<void>;
   lifetimes(tx: PoolClient): Promise<Lifetimes>;
 }
 // The provider still knows this browser, but the person has to prove again who they are.
@@ -144,14 +150,32 @@ export class Sessions {
       webSession: web.id,
     };
   }
+  // Whether this browser is signed in already.
+  async live(value: string | undefined) {
+    if (!value) return false;
+    try {
+      return !!(await this.look(sha256(value)));
+    } catch (e) {
+      if (e instanceof Problem) return false;
+      throw e;
+    }
+  }
   // After a sign-in at the provider. The browser gets a new value every time, so a value planted
   // before a sign-in or a second factor is worth nothing afterwards.
-  async begin(grant: Grant, nonce: string, { agent, ctx }: Visitor, second = false) {
+  async begin(
+    grant: Grant,
+    nonce: string,
+    { agent, ctx }: Visitor,
+    { second = false, did }: { readonly second?: boolean; readonly did?: string | undefined } = {},
+  ) {
     const c = await this.tokens.access(grant.access),
       i = await this.tokens.identity(grant.id ?? "", nonce);
     const { sid, authTime } = c;
     if (!sid || !authTime || sid !== i.sid || c.subject !== i.subject) throw new Refused();
-    if (c.client !== this.realm.webClient || (second && !c.mfaAt)) throw new Refused();
+    const { demand } = this.realm;
+    if (c.client !== this.realm.webClient || ((second || demand) && !c.mfaAt)) throw new Refused();
+    // Whoever added their first passkey on the way has not used it yet.
+    if (demand === "phr" && c.acr !== "phr") throw new Again();
     const value = token(),
       id = uuid();
     const held: Held = { ...grant, sid, subject: c.subject };
@@ -159,10 +183,12 @@ export class Sessions {
       const person = await this.person(tx, c, ctx);
       const { idle, absolute } = await this.observer.lifetimes(tx);
       const { rows } = await tx.query<{ stale: boolean }>(
-        `SELECT (revoked_at IS NOT NULL AND greatest(revoked_at,auth_time)>=to_timestamp($3)) OR
-  (last_seen_at>to_timestamp($3) AND last_seen_at<now()-$4*interval '1 second') AS stale
- FROM auth_sessions WHERE issuer=$1 AND sid_hash=$2`,
-        [this.realm.issuer, sha256(sid), authTime, idle],
+        `SELECT coalesce(u.sessions_from>=to_timestamp($3),false)
+  OR coalesce(s.revoked_at IS NOT NULL AND greatest(s.revoked_at,s.auth_time)>=to_timestamp($3),false)
+  OR coalesce(s.last_seen_at>to_timestamp($3) AND s.last_seen_at<now()-$4*interval '1 second',false)
+  AS stale
+ FROM users u LEFT JOIN auth_sessions s ON s.issuer=$1 AND s.sid_hash=$2 WHERE u.id=$5`,
+        [this.realm.issuer, sha256(sid), authTime, idle, person],
       );
       // The provider's own session can outlive the limits an organization has set.
       if (rows[0]?.stale || authTime + absolute <= this.now() / 1000) throw new Again();
@@ -185,6 +211,7 @@ export class Sessions {
           absolute,
         ],
       );
+      if (did) await this.observer.acted?.(tx, ctx, { user: person, action: did });
       return { person, session };
     });
     return { value, ...made };
@@ -204,13 +231,21 @@ export class Sessions {
   // Ends sessions together with every browser session on top of them. It returns the refresh tokens
   // with which the caller says goodbye to the provider after the commit. Without a list it ends
   // every session that can still be alive: the provider itself ends each one after 12 hours.
+  // all: also those that this side has never seen. The person has to sign in again for the next one.
   async close(
     tx: PoolClient,
     person: string,
-    which: { only?: readonly string[]; except?: string | undefined; before?: number },
+    which: {
+      readonly only?: readonly string[];
+      readonly except?: string | undefined;
+      readonly before?: number;
+      readonly all?: true;
+    },
     reason: Ending,
     ctx: Context,
   ) {
+    if (which.all)
+      await tx.query("UPDATE users SET sessions_from=clock_timestamp() WHERE id=$1", [person]);
     const { rows } = await tx.query<{ id: string; client_id: string }>(
       `UPDATE auth_sessions SET revoked_at=now(),revoke_reason=$2
  WHERE user_id=$1 AND revoked_at IS NULL AND ($3::uuid[] IS NULL OR id=ANY($3))
@@ -305,7 +340,8 @@ export class Sessions {
     return scoped(this.db, this.retry, visible, async (tx) => {
       const { rows } = await tx.query<Known>(
         `SELECT u.id AS person,u.status,s.id AS session,
- s.user_id<>u.id OR (s.revoked_at IS NOT NULL AND greatest(s.revoked_at,s.auth_time)>=to_timestamp($5))
+ coalesce(u.sessions_from>=to_timestamp($5),false) OR s.user_id<>u.id
+  OR (s.revoked_at IS NOT NULL AND greatest(s.revoked_at,s.auth_time)>=to_timestamp($5))
   OR coalesce(s.not_before>to_timestamp($4),false) AS refused,
  s.revoked_at IS NULL AND s.last_seen_at>now()-interval '1 minute' AND $6=ANY(s.clients)
   AND s.auth_time>=to_timestamp($5) AND (u.updated_at>=to_timestamp($4) OR (u.email,u.email_verified,u.name) IS NOT DISTINCT FROM ($7,$8,$9))
@@ -381,9 +417,11 @@ export class Sessions {
         client: c.client,
         second: c.mfaAt !== undefined,
       });
+    // One that began before all of them were ended is not even written down.
     const { rows: made } = await tx.query<{ id: string }>(
       `INSERT INTO auth_sessions (issuer,sid_hash,id,user_id,client_id,clients,device,mfa_at,auth_time)
- VALUES ($1,$2,$3,$4,$5::text,ARRAY[$5::text],$6,to_timestamp($7),to_timestamp($8))
+ SELECT $1::text,$2::bytea,$3::uuid,u.id,$5::text,ARRAY[$5::text],$6::text,to_timestamp($7),to_timestamp($8)
+ FROM users u WHERE u.id=$4 AND (u.sessions_from IS NULL OR u.sessions_from<to_timestamp($8))
  ON CONFLICT (issuer,sid_hash) DO NOTHING RETURNING id`,
       [...key, uuid(), person, c.client, device(agent), c.mfaAt ?? null, c.authTime ?? 0],
     );
@@ -392,11 +430,12 @@ export class Sessions {
       return made[0].id;
     }
     const { rows } = await tx.query<{ id: string; revoked: boolean; refused: boolean }>(
-      `SELECT id,revoked_at IS NOT NULL AS revoked,
- (revoked_at IS NOT NULL AND greatest(revoked_at,auth_time)>=to_timestamp($3))
-  OR coalesce(not_before>to_timestamp($4),false) AS refused
- FROM auth_sessions WHERE issuer=$1 AND sid_hash=$2 FOR UPDATE`,
-      [...key, c.authTime ?? 0, c.issuedAt],
+      `SELECT s.id,s.revoked_at IS NOT NULL AS revoked,
+ s.user_id<>u.id OR (s.revoked_at IS NOT NULL AND greatest(s.revoked_at,s.auth_time)>=to_timestamp($3))
+  OR coalesce(s.not_before>to_timestamp($4),false)
+  OR coalesce(u.sessions_from>=to_timestamp($3),false) AS refused
+ FROM auth_sessions s JOIN users u ON u.id=$5 WHERE s.issuer=$1 AND s.sid_hash=$2 FOR UPDATE OF s`,
+      [...key, c.authTime ?? 0, c.issuedAt, person],
     );
     const found = rows[0];
     if (!found || found.refused) throw revoked();
@@ -426,9 +465,10 @@ export class Sessions {
       const w = rows[0];
       if (!w || w.end_reason) return w;
       const { rows: behind } = await tx.query<{ status: string; revoked: boolean }>(
-        `SELECT u.status,s.revoked_at IS NOT NULL AS revoked
+        `SELECT u.status,
+ s.revoked_at IS NOT NULL OR coalesce(u.sessions_from>=to_timestamp($3),false) AS revoked
  FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2`,
-        [w.person, w.session],
+        [w.person, w.session, w.auth_time],
       );
       if (behind[0]?.status !== "active") return { ...w, end_reason: "account_disabled" };
       if (behind[0].revoked) return { ...w, end_reason: "user_revoked" };
