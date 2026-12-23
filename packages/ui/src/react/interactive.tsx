@@ -171,7 +171,9 @@ export function Dialog({
       ref={ref}
       className={cx("af-dialog", className)}
       aria-labelledby={titleId}
-      onClose={() => {
+      onClose={(event) => {
+        // React passes a nested dialog's close event on to this handler: act only on our own.
+        if (event.target !== event.currentTarget) return;
         if (opener.current instanceof HTMLElement) opener.current.focus();
         onClose();
       }}
