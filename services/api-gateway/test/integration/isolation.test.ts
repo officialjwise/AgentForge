@@ -3,15 +3,20 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import test from "node:test";
+import type { Call } from "../../src/api/http";
 import type { Operation } from "../../src/api/operation";
-import { operations } from "../../src/app.module";
+import { position } from "../../src/api/paging";
+import { delegatedOperations, operations } from "../../src/app.module";
+import { sha256 } from "../../src/common/crypto";
+import { internal, type Prefix } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
 import { service } from "../fixtures";
 import { issuer } from "../issuer";
-import { cfg, parties, setup, type Answer, type Person, type Setup } from "./setup";
+import { cfg, parties, setup, type Answer, type Asker, type Person, type Setup } from "./setup";
 import { syntheticStore } from "./synthetic-evidence";
-import { bodyOf, isId, send, unknownId, world, type World } from "./world";
-const all: readonly Operation[] = operations;
+import { bodyOf, isId, send, ticketFor, unknownId, world, type World } from "./world";
+// What support reads with a ticket has a contract of its own, and the same process answers it.
+const all: readonly Operation[] = [...operations, ...delegatedOperations];
 const inside = all.filter((op) => op.path.includes("{org_id}"));
 const outside = all.filter((op) => !op.path.includes("{org_id}"));
 const counted = new Map<string, number>();
@@ -56,15 +61,21 @@ test("tenant isolation", async (t) => {
   const idp = await issuer(parties);
   const f = await setup({ issuer: idp, named: true, store: syntheticStore() });
   t.after(() => f.close());
-  const pair = async (converted: boolean) => ({
-    theirs: await world(f, { converted }),
-    mine: await world(f, { converted }),
+  const pair = async (state: Parameters<typeof world>[1] = {}) => ({
+    theirs: await world(f, state),
+    mine: await world(f, state),
   });
-  const usual = await pair(false),
-    former = await pair(true);
+  const usual = await pair(),
+    former = await pair({ converted: true }),
+    helped = await pair({ agreed: true });
   // The two organizations between which an operation has something to find.
-  const sides = (op: Operation) => (op.historical ? former : usual);
-  const state = async () => [await rows(f, usual.theirs), await rows(f, former.theirs)];
+  const sides = (op: Operation) =>
+    op.access === "ticket" ? helped : op.historical ? former : usual;
+  const state = async () => {
+    const out = [];
+    for (const { theirs } of [usual, former, helped]) out.push(await rows(f, theirs));
+    return out;
+  };
   const before = await state();
   const robot = service({ client: "svc-" + usual.mine.uuid });
   f.known.set("robot", robot);
@@ -132,7 +143,7 @@ test("tenant isolation", async (t) => {
     for (const op of outside) {
       const check = elsewhere[op.id];
       assert.ok(check, `${op.id} needs a case in elsewhere, in isolation.test.ts`);
-      await check({ op, f, theirs: usual.theirs, stranger });
+      await check({ op, f, ...sides(op), stranger });
       count(op);
     }
     assert.deepEqual(Object.keys(elsewhere).sort(), outside.map((op) => op.id).sort());
@@ -150,7 +161,7 @@ test("tenant isolation", async (t) => {
   });
   const without = all.filter((op) => !counted.get(op.id)).map((op) => op.id);
   assert.deepEqual(without, [], "operations without a case");
-  // scripts/isolation.mjs compares this report with the published contract.
+  // scripts/isolation.mjs compares this report with the published contracts.
   mkdirSync("coverage", { recursive: true });
   writeFileSync("coverage/isolation.json", JSON.stringify(Object.fromEntries(counted), null, 2));
   t.diagnostic(
@@ -161,6 +172,7 @@ test("tenant isolation", async (t) => {
 interface Case {
   readonly op: Operation;
   readonly f: Setup;
+  readonly mine: World;
   readonly theirs: World;
   readonly stranger: Person;
 }
@@ -195,7 +207,71 @@ const redirect = async ({ op, f, theirs }: Case) => {
   assert.equal(a.status, 302);
   silent(op, a, theirs);
 };
+// A ticket opens one organization, whatever the request names. The other one has agreed to an access as
+// well and has something behind every address.
+const reads =
+  (seen: (json: any) => string[], own: (w: World) => string[]) =>
+  async ({ op, f, mine, theirs }: Case) => {
+    const ticket = await ticketFor(f, mine),
+      other = await ticketFor(f, theirs);
+    const visit =
+      (more = ""): Asker =>
+      (method, url, a) =>
+        f.ask(ticket, method, url + more, a);
+    const a = await send(op, visit(), mine.ids);
+    assert.equal(a.status, 200, op.id + " " + JSON.stringify(a.json));
+    assert.deepEqual(seen(a.json), own(mine), op.id);
+    silent(op, a, theirs);
+    if (op.params) {
+      const real = await send(op, visit(), theirs.ids);
+      await hidden(op, theirs, real, await send(op, visit(), unknown(op)));
+    }
+    if (op.paged) {
+      // A place in a list as this API gives it out. It belongs to the ticket that read the list.
+      const from = (pass: string, id: string) => {
+        const call = { op, ticket: sha256(pass), params: {}, query: { limit: 1 } };
+        const key = internal(id.split("_")[0] as Prefix, id)!;
+        return visit("?limit=1&cursor=" + position(cfg, call as unknown as Call).encode(key));
+      };
+      const next = await send(op, from(ticket, own(mine)[0]!), {});
+      assert.deepEqual(next.json.data, [], op.id);
+      const strange = await send(op, from(other, own(theirs)[0]!), {});
+      assert.deepEqual(
+        [strange.status, strange.json.errors],
+        [422, [{ pointer: "/cursor", code: "invalid" }]],
+        op.id,
+      );
+    }
+    // There is no way to name an organization.
+    const named = await send(op, visit("?organization_id=" + theirs.id), mine.ids);
+    assert.deepEqual([named.status, named.code], [400, "request.malformed"], op.id);
+    // The read stands in the trail of the organization it was about, and the other trail is empty.
+    const [entry] = (await f.trail(mine)).filter((e) => e.details.operation === op.id);
+    assert.equal(entry?.outcome, "allowed", op.id);
+    assert.deepEqual(await f.trail(theirs), [], op.id);
+  };
+const idsOf = (list: readonly { id: string }[]) => list.map((x) => x.id);
 const elsewhere: Readonly<Record<string, (c: Case) => Promise<void>>> = {
+  getDelegatedAccess: reads(
+    (a) => [a.organization.id, a.id],
+    (w) => [w.id, w.ids.grant_id!],
+  ),
+  getDelegatedOrganization: reads(
+    (a) => [a.id],
+    (w) => [w.id],
+  ),
+  listDelegatedTeams: reads(
+    (a) => idsOf(a.data),
+    (w) => [w.ids.team_id!],
+  ),
+  listDelegatedProjects: reads(
+    (a) => idsOf(a.data),
+    (w) => [w.ids.project_id!],
+  ),
+  getDelegatedProject: reads(
+    (a) => [a.id, ...idsOf(a.environments)],
+    (w) => [w.ids.project_id!, w.ids.environment_id!],
+  ),
   live: nothing,
   health: nothing,
   ready: nothing,

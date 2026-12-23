@@ -4,11 +4,15 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import file from "@agentforge/contracts/authz/platform-matrix.v1.json";
 import { operations } from "../../src/admin/app.module";
+import { Desk } from "../../src/admin/authz/desk";
 import type { Role, Source, Verb } from "../../src/admin/authz/engine";
+import type { Call } from "../../src/api/http";
 import { unsafe, type Operation } from "../../src/api/operation";
+import { context } from "../../src/common/correlation/context";
 import type { Asker } from "../integration/asking";
+import { quiet } from "../integration/setup";
 import { bodyOf, send, unknownId } from "../integration/world";
-import { bureau } from "./staff";
+import { bureau, id, shared, type Colleague } from "./staff";
 const { roles, rows, actions }: Source = file;
 const governed = (operations as readonly Operation[]).filter((op) => op.duty);
 const changing = governed.filter((op) => unsafe(op.method));
@@ -108,4 +112,27 @@ test("no change is made with a second factor that is too old or too weak", async
     assert.notEqual(a.code, "auth.step_up_required", op.id);
   }
   t.diagnostic(`${changing.length} operations`);
+});
+
+test("a change that does not say what it takes is closed to whoever may only look", async (t) => {
+  const f = await office(t);
+  const desk = new Desk(f.db, { ...shared, cursor: id.cursor }, id.factor, quiet, f.clock.now);
+  // An operation that nobody has written yet.
+  const ask = (who: Colleague, method: string) => {
+    const op = { id: "syntheticOperation", method, duty: "notice.publish" };
+    const call = { op, principal: who.principal, ctx: context({}), params: {}, query: {} };
+    return desk
+      .run(call as unknown as Call, () => Promise.resolve("done"))
+      .then(
+        (reply) => reply.body,
+        (e: { code?: string }) => e.code,
+      );
+  };
+  const auditor = await f.colleague(["platform_auditor"]),
+    infra = await f.colleague(["infrastructure_administrator"]);
+  assert.equal(await ask(auditor, "GET"), "done");
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal(await ask(auditor, method), "auth.forbidden", method);
+    assert.equal(await ask(infra, method), "done", method);
+  }
 });

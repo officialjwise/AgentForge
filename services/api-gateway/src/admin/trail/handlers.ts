@@ -13,6 +13,7 @@ const range: Handler<Export> = {
   kind: "audit.export",
   title: "Export a part of the platform's audit trail",
   action: "audit.export",
+  adds: ["export_id"],
   async prepare(w, p) {
     const { first_sequence: first, last_sequence: last } = p;
     if (last < first || last - first >= longest) throw invalidField("/last_sequence");
