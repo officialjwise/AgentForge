@@ -58,8 +58,13 @@ test("the Add menu works from the keyboard, submenu included", async ({ page }) 
 
 test("filters live in the address, and Back from a plugin keeps them", async ({ page }) => {
   await page.goto(`/${ORG}/plugins/directory`);
-  await main(page).getByRole("radio", { name: "Skills" }).check({ force: true });
+  // The segments follow the address: a click on the visible label changes it, then the state.
+  await main(page)
+    .getByRole("group", { name: "Show" })
+    .getByText("Skills", { exact: true })
+    .click();
   await expect(page).toHaveURL(/type=skill/);
+  await expect(main(page).getByRole("radio", { name: "Skills" })).toBeChecked();
   await main(page).getByLabel("Search plugins").fill("review");
   await expect(page).toHaveURL(/q=review/);
   const list = main(page).getByRole("list", { name: "Plugins" });
@@ -102,7 +107,7 @@ test("a member asks for a connector the workspace has not approved", async ({ pa
   await expect(field).toBeVisible();
   await expect(main(page).getByRole("link", { name: /^Connect/ })).toHaveCount(0);
   await field.fill("Design review for the label printer flow.");
-  await main(page).getByRole("button", { name: "Request access" }).click();
+  await main(page).getByRole("button", { name: "Send request" }).click();
   await expect(main(page).getByText("Access requested").first()).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Request access" })).toHaveCount(0);
 });

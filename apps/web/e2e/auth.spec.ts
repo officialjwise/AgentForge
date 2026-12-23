@@ -139,9 +139,10 @@ test("choose an organization lists invitations apart; create an organization val
   page,
 }) => {
   await page.goto("/auth/select-organization");
-  await expect(
-    page.getByRole("list", { name: "Your organizations" }).getByRole("link"),
-  ).toHaveCount(3);
+  // Two organizations, the personal workspace (owner decision P1) and the new account's own one.
+  const yours = page.getByRole("list", { name: "Your organizations" });
+  await expect(yours.getByRole("link")).toHaveCount(4);
+  await expect(yours.getByRole("link", { name: /Personal workspace/ })).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Invitations" }).getByRole("link", { name: /Orbit Freight/ }),
   ).toBeVisible();

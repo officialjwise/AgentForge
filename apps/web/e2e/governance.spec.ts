@@ -8,7 +8,8 @@ import { ORG, PERSONAL, settingsDialog, watchPage } from "./helpers";
  */
 
 async function confirmStepUp(page: Page, button: RegExp) {
-  const dialog = page.getByRole("dialog").filter({ hasText: "Confirm it’s you" });
+  // Opens over Settings, whose dialog contains it, so it is found by its own name.
+  const dialog = page.getByRole("dialog", { name: "Confirm it’s you" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(/Nothing has changed yet/);
   await expect(dialog).toContainText(/Simulated in this preview/);

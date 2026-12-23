@@ -279,6 +279,11 @@ test.describe("forms and states", () => {
     await expect(page.locator("#form-errors")).toBeFocused();
     await expect(page.getByText(/Enter a project name/i).first()).toBeVisible();
     await page.getByLabel("Project name").fill("Returns processing");
+    // How the repository starts is now a required choice; it is summarised like the name was.
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page.locator("#form-errors")).toBeFocused();
+    await expect(page.locator("#form-errors")).toContainText("Choose how the project starts");
+    await page.getByText("Start without a repository").click();
     await page.getByRole("button", { name: "Create project" }).click();
     await expect(page).toHaveURL(new RegExp(`/${ORG}/projects/returns-processing$`));
     await expect(mainHeading(page)).toHaveText("Returns processing");

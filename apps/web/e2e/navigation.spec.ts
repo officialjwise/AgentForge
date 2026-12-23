@@ -222,15 +222,17 @@ test("URLs survive refresh and back/forward", async ({ page }) => {
   await expect(page).toHaveURL(/tab=tests/);
 });
 
-test("the sidebar has five primary entries, and More groups the rest", async ({ page }) => {
+test("the sidebar has six primary entries, and More groups the rest", async ({ page }) => {
   test.skip(page.viewportSize()!.width < 1024, "desktop sidebar");
   await page.goto(`/${ORG}`);
   const nav = sidebar(page);
-  await expect(nav.getByRole("listitem")).toHaveCount(5);
+  // Plugins joined the persistent sidebar with the plugins design (phase-3d-plugins-and-repositories).
+  await expect(nav.getByRole("listitem")).toHaveCount(6);
   await expect(nav.getByRole("link", { name: "New task" })).toBeVisible();
   await expect(nav.getByRole("button", { name: /^Search/ })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Projects" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Agents" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Plugins" })).toBeVisible();
   await expect(page.getByRole("link", { name: "AgentForge home", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
