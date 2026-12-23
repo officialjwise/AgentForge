@@ -385,6 +385,18 @@ export function ProviderMark({
   );
 }
 
+/**
+ * A visible "Sample" badge at the top of every signed-out screen: the footer's preview note can be
+ * out of view, and these screens must never pass for the real sign-in pages.
+ */
+function SampleBadge() {
+  return (
+    <p className="auth-sample">
+      <Badge tone="warning">Sample</Badge>
+    </p>
+  );
+}
+
 function Heading({
   icon,
   title,
@@ -401,6 +413,7 @@ function Heading({
           {icon}
         </span>
       ) : null}
+      <SampleBadge />
       <h1 className="auth-title">{title}</h1>
       {children ? <p className="auth-lede">{children}</p> : null}
     </div>
@@ -1293,6 +1306,7 @@ function ConnectProvider() {
             <ProviderMark provider={provider} size={26} />
           </span>
         </div>
+        <SampleBadge />
         <h1 className="auth-title">Connect {name}</h1>
         <p className="auth-lede">
           Sign in to AgentForge with {name}, as well as the way you sign in now.
