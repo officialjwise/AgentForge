@@ -33,6 +33,10 @@
     "service_key_changed": {
       "details": "service_key_changed_details",
       "change_ref": "optional"
+    },
+    "recovery": {
+      "details": "recovery_details",
+      "change_ref": "optional"
     }
   }
 }

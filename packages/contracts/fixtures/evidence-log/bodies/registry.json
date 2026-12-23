@@ -223,6 +223,23 @@
           "test_only": true
         }
       }
+    },
+    {
+      "event_type": "recovery",
+      "recorded_at_utc": "2026-03-01T12:17:00Z",
+      "actor": {
+        "type": "vault",
+        "id": "vault-dev-golden",
+        "authentication": "vault_internal"
+      },
+      "reason": null,
+      "change_ref": null,
+      "details": {
+        "kind": "partial_line_moved",
+        "log_id": "registry:vault-dev-golden",
+        "moved_bytes_hash": "sha256:8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+        "moved_bytes": "57"
+      }
     }
   ]
 }
