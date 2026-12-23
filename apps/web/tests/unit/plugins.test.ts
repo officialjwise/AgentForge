@@ -6,7 +6,7 @@ import { filterListings, filtersActive, readFilters } from "@/components/plugins
 import { EMPTY_REPO, validateRepoChoice } from "@/components/plugins/repository";
 import type { PluginView } from "@/preview/plugins";
 import { PluginStore, SEND_DELAY_MS } from "@/preview/plugins";
-import type { MailAction, TasksAction } from "@/preview/plugin-types";
+import { CATEGORY_LABELS, type MailAction, type TasksAction } from "@/preview/plugin-types";
 
 const ORG = "org-northwind";
 const NOW = "2026-12-21T10:00:00Z";
@@ -18,6 +18,45 @@ function mail(store: PluginStore): MailAction {
 function tasks(store: PluginStore): TasksAction {
   return store.slice(ORG).actions.find((a) => a.id === "act-tasks") as TasksAction;
 }
+
+describe("the preview catalogue", () => {
+  const catalogue = new PluginStore().catalogue;
+
+  it("has every group of the Phase 5 catalogue, and unique ids", () => {
+    for (const group of Object.keys(CATEGORY_LABELS))
+      expect(
+        catalogue.some((l) => l.category === group),
+        group,
+      ).toBe(true);
+    expect(new Set(catalogue.map((l) => l.id)).size).toBe(catalogue.length);
+  });
+
+  it("claims nothing for a planned connector: no publisher, verification, endpoint or examples", () => {
+    const planned = catalogue.filter((l) => l.availability === "planned" && l.publisher === null);
+    expect(planned.length).toBeGreaterThan(40);
+    for (const l of planned) {
+      expect(l.verification, l.id).toBeNull();
+      expect(l.endpoint, l.id).toBeNull();
+      expect(l.examples, l.id).toEqual([]);
+      expect(l.featured, l.id).toBe(false);
+    }
+  });
+
+  it("keeps the read-only groups read-only", () => {
+    for (const l of catalogue.filter((x) =>
+      ["data", "infrastructure", "observability", "payments"].includes(x.category),
+    ))
+      expect(
+        l.tools.every((t) => t.access === "read"),
+        l.id,
+      ).toBe(true);
+  });
+
+  it("marks a verified listing only with a named source", () => {
+    for (const l of catalogue.filter((x) => x.verification))
+      expect(l.verification!.source.length, l.id).toBeGreaterThan(0);
+  });
+});
 
 describe("plugin filters", () => {
   it("reads only known values from the address and caps free text", () => {
