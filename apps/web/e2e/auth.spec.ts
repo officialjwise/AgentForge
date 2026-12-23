@@ -365,3 +365,31 @@ test("connecting GitHub or Google: the provider's mark alone, only the realm's s
   expect(watch.external).toEqual([]);
   expect(watch.problems).toEqual([]);
 });
+
+test("every signed-out screen shows a visible Sample badge above its heading", async ({ page }) => {
+  for (const path of [
+    "/auth/sign-in",
+    "/auth/sign-up",
+    "/auth/verify-email",
+    "/auth/recover",
+    "/auth/mfa",
+    "/auth/mfa-recovery",
+    "/auth/invitation",
+    "/auth/select-organization",
+    "/auth/create-organization",
+    "/auth/access-denied",
+    "/auth/session-expired",
+    "/auth/signed-out",
+    "/auth/connect-provider?provider=github",
+    "/auth/connect-provider?provider=google",
+  ]) {
+    await page.goto(path);
+    const heading = page.locator("#main .auth-heading").first();
+    const badge = heading.locator(".auth-sample");
+    await expect(badge, path).toBeVisible();
+    await expect(badge, path).toHaveText("Sample");
+    // Above the title, so it is seen first.
+    const [b, h] = await Promise.all([badge.boundingBox(), heading.locator("h1").boundingBox()]);
+    expect(b!.y, path).toBeLessThan(h!.y);
+  }
+});
