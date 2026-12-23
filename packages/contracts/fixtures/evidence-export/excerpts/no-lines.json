@@ -1,7 +1,7 @@
 {
   "description": "There are no lines.",
   "log": "evidence",
-  "excerpt": {"after_entry_hash":"sha256:e7f0374b3b6277f14da49f7978732aa54f281b75a1e33ffc486cf325af3f9edc","after_position":"2","elided_count":"3","last_entry_hash":"sha256:f0d57f7f2b89e51ea3f90b14c311c2d3636aad064f43d3c60c9b7cc759017081","last_position":"7","ledger_id":"evidence:vault-dev-golden:tnt_01j0000000e008000000000001"},
+  "excerpt": {"after_entry_hash":"sha256:27ecfee10b98961f2f9ef59578159a0b2d9f1fc57755544f9b8c8a016407be7f","after_position":"2","elided_count":"3","last_entry_hash":"sha256:c33be223fdc856e65a320ad416364adccd2cf7c13d3882e5b5caebffa7be88f5","last_position":"7","ledger_id":"evidence:vault-dev-golden:tnt_01j0000000e008000000000001"},
   "expected_finding": "wrong_end",
   "expected_index": 0,
   "lines": []

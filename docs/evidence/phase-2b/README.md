@@ -14,19 +14,24 @@ AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). Linux,
 
 ## 2. Results on this branch
 
-Tested commit: `8d6ff21820abbfc1c80571082475c4ef33e4ea0c`, on 2026-12-23. The commit after it adds only this record.
+Tested commit: `8473d3782143b24138d082f601d875ca38a1fd29`, on 2026-12-23. The checks ran on its content before it was committed; only text of ADR-0040 was added after they started. The commit after it adds only this record.
 
 | Check | Result |
 |---|---|
 | Native build, `dev` preset | PASS |
-| Native tests (`ctest --preset dev`) | 1,017 passed, 2 skipped by design, 0 failed (1,019) |
+| Native tests (`ctest --preset dev`) | 1,021 passed, 2 skipped by design, 0 failed (1,023) |
 | Golden vectors of the access interface, the logs and the export bundle | PASS: the generators reproduce the committed files |
-| Contract tests (Vitest) | 559 passed, 0 failed (14 files) |
+| Contract tests (Vitest) | 631 passed, 0 failed (14 files) |
 | Contract type check; `prettier`; published contracts against `main` (`pnpm contracts:check`) | PASS |
-| API gateway type check, lint and unit tests; SDK type check | PASS (79 unit tests) |
+| Clang 18 syntax pass with the conversion warnings, and `clang-tidy` 18, on the 30 source files the foundation adds or changes | PASS, no finding |
 | Native portability script; `clang-format` 18 | PASS |
-| `clang-tidy` 18 on the 29 changed source files | PASS, no finding |
 | Linux, x86-64, AddressSanitizer, ThreadSanitizer | NOT RUN locally. Hosted CI runs them on the pull request |
+
+**First hosted run**, [51268344344](https://github.com/officialjwise/AgentForge/actions/runs/51268344344), on `0105a30`: FAIL, 13 of 17 jobs passed. AddressSanitizer, ThreadSanitizer, both fuzz jobs and the contract job were among them. The GCC 13, Clang 18, eBPF compile and one lint job stopped at three findings that the compiler on the Mac does not report: two implicit conversions and a missing `[[nodiscard]]`. All three are fixed in `1ba0183`, and the Clang 18 pass above was added to the local checks.
+
+Earlier, on `e46ab4e14bb6a4bb585e7596a10f5026ae474b38`, the same native and contract tests passed with the same counts.
+
+Before the merge of `main`, on `8d6ff21820abbfc1c80571082475c4ef33e4ea0c`: `clang-tidy` 18 on the 29 source files the foundation changes, no finding; the API gateway's type check, lint and 79 unit tests, and the SDK's type check, all passed. The merge changes none of those files.
 
 ## 3. Earlier runs, on the unpublished working branch
 

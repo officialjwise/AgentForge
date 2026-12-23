@@ -30,7 +30,7 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "evidence/released/checkpoint.v1.0.schema.json":
     "730d610a98c80884f5023d09120e7f878f904ad6e3c7b27855ebd8df0210e60a",
   "evidence/released/custody-record.v1.0.schema.json":
-    "ad1990c8095cc01f5af9e118fdf2c3f32ba7ead1d140093c4f9f8e5c55696e51",
+    "7725b533052ea0db9d0f5bc2941f3d429407b4600d3ee471d1340a1c235799dd",
   "evidence/released/elided-entry.v1.0.schema.json":
     "30c6b39b97fa2470ef3b603efe59aa75b63c6425ad2bf33d8fa31fb3f18c29b1",
   "evidence/released/enrollment-record.v1.0.schema.json":
@@ -46,7 +46,7 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "evidence/released/key-record.v1.0.schema.json":
     "d6d1328f4709136dd403905e086b4087c00e8952782a03ca37d566fdb91e4f2c",
   "evidence/released/ledger-entry.v1.0.schema.json":
-    "5098f13d90f98f48e0805a88af39f499440184ca44dce90a0755bbaec5317386",
+    "f7219be2b1ab1e1e28547888ae74dbaf7b6db71f9d12766482982f386168f0bd",
   "evidence/released/registry-event.v1.0.schema.json":
     "7fd8492a50415166facbc392969d368d25fd67b51b2c719b3881992e3159bf5c",
   "evidence/released/rejection-record.v1.0.schema.json":

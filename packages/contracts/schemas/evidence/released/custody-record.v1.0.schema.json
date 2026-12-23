@@ -438,7 +438,7 @@
       }
     },
     "acquisition_details": {
-      "description": "A batch became evidence. Always written before the batch is acknowledged as durable.",
+      "description": "A batch arrived and its bytes were stored. Always written before the batch is acknowledged as durable.",
       "type": "object",
       "required": [
         "batch_id",
@@ -478,7 +478,7 @@
           "pattern": "^[1-9][0-9]{0,19}$"
         },
         "commit_position": {
-          "description": "Position of the batch_commit entry in the evidence ledger.",
+          "description": "Position in the evidence ledger of what the arrival became: the batch_commit entry, or the batch_without_records or range_restated entry when it added no evidence.",
           "type": "string",
           "pattern": "^[1-9][0-9]{0,19}$"
         },

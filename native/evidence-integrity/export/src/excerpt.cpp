@@ -150,7 +150,9 @@ Result<ExcerptFinding> check_excerpt(LogKind kind, const Excerpt& excerpt,
       return Result<ExcerptFinding>::success(ExcerptFinding{next.value().check, index});
     }
     head = next.value().head;
-    elided += next.value().elided ? 1 : 0;
+    if (next.value().elided) {
+      ++elided;
+    }
   }
   auto check = ExcerptCheck::ok;
   if (head != excerpt.last) {
