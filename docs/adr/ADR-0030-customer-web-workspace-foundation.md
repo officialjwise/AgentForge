@@ -6,7 +6,7 @@
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3D-1 session (`feat/3d-customer-web`) |
 | Finalize in | Phase 3D-3 (settings over the 3A registry contract) and Phase 3D-4 (BFF integration, CSP nonces, session handling) |
-| Related | [ADR-0005](ADR-0005-shared-design-tokens.md) (this record is the successor ADR it asks for in section 5); [ADR-0018](ADR-0018-platform-configuration-and-versioned-activation.md) (Proposed; fit recorded below, not declared accepted); [design specification](../design/phase-3-dashboards.md); [prompt 3D](../../prompts/03d-customer-web-workspace.md); [prompt 11A](../../prompts/11a-design-system-forge-web.md) |
+| Related | [ADR-0005](ADR-0005-shared-design-tokens.md) (this record is the successor ADR it asks for in section 5); [ADR-0018](ADR-0018-platform-configuration-and-versioned-activation.md) (Proposed; fit recorded below, not declared accepted); design specification `docs/design/phase-3-dashboards.md` (recorded in coordination records not yet published); prompt 3D `prompts/03d-customer-web-workspace.md` (recorded in coordination records not yet published); [prompt 11A](../../prompts/11a-design-system-forge-web.md) |
 | Records cited | Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published |
 
 ## Context
