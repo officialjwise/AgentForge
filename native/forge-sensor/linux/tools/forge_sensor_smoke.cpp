@@ -80,6 +80,7 @@
 #include "agentforge/sensor/redaction.hpp"
 #include "agentforge/sensor/sender/sender.hpp"
 #include "agentforge/sensor/spool/file_system.hpp"
+#include "agentforge/sensor/spool/spool.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/batcher.hpp"
 #include "agentforge/sensor/workload_resolver.hpp"
@@ -610,11 +611,23 @@ class PrettyHealthReporter final : public HealthReporter {
   std::optional<HealthState> last_state_;
 };
 
-json hooks_json(const std::vector<HookReport>& hooks) {
+// The hooks of the run summary (name, status, detail), or with `state` those of the capability
+// report 1.2, which adds the hook state members (DEC-1D-122 D3).
+enum class HookFields : std::uint8_t { summary, state };
+
+json hooks_json(const std::vector<HookReport>& hooks, HookFields fields = HookFields::summary) {
   json array = json::array();
   for (const auto& hook : hooks) {
-    array.push_back(
-        {{"name", hook.name}, {"status", to_string(hook.status)}, {"detail", hook.detail}});
+    json entry{{"name", hook.name}, {"status", to_string(hook.status)}, {"detail", hook.detail}};
+    if (fields == HookFields::state) {
+      entry["attachment_result"] = to_string(hook.status);
+      entry["current_state"] = to_string(current_state(hook));
+      entry["monitoring_active"] = monitoring_active(hook);
+      entry["detach_reason"] = hook.detach_reason.has_value()
+                                   ? json(std::string{to_string(*hook.detach_reason)})
+                                   : json(nullptr);
+    }
+    array.push_back(std::move(entry));
   }
   return array;
 }
@@ -793,7 +806,7 @@ json map_types_json(const Options& options) {
 
 json capability_report(const StartView& view) {
   return {{"schema", kCapabilityReportSchema},
-          {"schema_version", "1.1"},
+          {"schema_version", "1.2"},
           {"collector_id", view.options->collector_id},
           {"generated_by", "forge_sensor_smoke"},
           {"host_confirmed", true},
@@ -802,7 +815,7 @@ json capability_report(const StartView& view) {
           {"boot_id", view.boot_id.to_string()},
           {"btf_present", ::access("/sys/kernel/btf/vmlinux", R_OK) == 0},
           {"source_kind", to_string(view.source_kind)},
-          {"hooks", hooks_json(view.hooks)},
+          {"hooks", hooks_json(view.hooks, HookFields::state)},
           {"map_types", map_types_json(*view.options)},
           {"ring_buffer_bytes", view.options->ring_bytes},
           {"cgroup_allowlist_size", view.options->cgroups.size()},
@@ -991,9 +1004,10 @@ json run_summary(const StartView& start, const FinalView& view, const std::strin
                  const std::optional<CaptureView>& capture) {
   const StageCounters& stages = view.snapshot.counters;
   // 1.2 (DC-SEN-038): the 64-bit values and loss counts of "delivery" are decimal strings, as
-  // everywhere else in this summary; 1.1 wrote them as JSON numbers.
+  // everywhere else in this summary; 1.1 wrote them as JSON numbers. 1.3 (I-3, DC-SEN-026) adds
+  // "delivery.spool", the spool's commit-state counters; nothing else changes.
   json summary{{"schema", kSummarySchema},
-               {"schema_version", "1.2"},
+               {"schema_version", "1.3"},
                {"result", view.snapshot.error.has_value() ? "pipeline_failed" : "completed"},
                {"stop_reason", stop_reason},
                {"host_confirmed", true},
@@ -1170,6 +1184,22 @@ json optional_decimal(const std::optional<std::uint64_t>& value) {
   return value.has_value() ? json(to_decimal(*value)) : json();
 }
 
+// The summary's "delivery.spool" member (schema 1.3; I-3, P-d, DC-SEN-026): the spool's
+// commit-state counters, cumulative since the spool opened, as decimal strings. Read after the
+// sender stopped and before the spool closes, so every durable acknowledgment and quarantine of the
+// run is in them. Every durable acknowledgment and every quarantine rewrites the whole commit state
+// file with two fsyncs; the out-of-order entries are records settled beyond the contiguous settled
+// pointer.
+json spool_json(const spool::SpoolUsage& usage) {
+  return {{"commit_state_writes", to_decimal(usage.commit_state_writes)},
+          {"commit_state_bytes_written", to_decimal(usage.commit_state_bytes_written)},
+          {"commit_state_write_failures", to_decimal(usage.commit_state_write_failures)},
+          {"commit_state_last_bytes", to_decimal(usage.commit_state_last_bytes)},
+          {"commit_state_out_of_order", to_decimal(usage.commit_state_out_of_order)},
+          {"commit_state_out_of_order_max", to_decimal(usage.commit_state_out_of_order_max)},
+          {"commit_state_reset", usage.commit_state_reset}};
+}
+
 // The summary's "delivery" member: the stream, whether the spool drained, the sender's counters and
 // the loss and degradation the delivery output reports. The stream epoch, the last sequence and
 // the spool and transport loss are decimal strings (schema 1.2, DC-SEN-038); the sender's counters
@@ -1202,7 +1232,8 @@ json delivery_json(const collector::DeliveryRuntime& runtime, const HealthSnapsh
             {"pending_records", status.pending_records}}},
           {"spool_loss", optional_decimal(health.spool_loss())},
           {"transport_loss", optional_decimal(health.transport_loss())},
-          {"degraded_reasons", health.degraded_reasons()}};
+          {"degraded_reasons", health.degraded_reasons()},
+          {"spool", spool_json(runtime.spool_usage())}};
 }
 
 // --delivery-config: opens the delivery mode into `delivery` and the build it reports into
@@ -1252,6 +1283,8 @@ std::optional<PipelineOptions> pipeline_options_for(const Options& options,
     std::cerr << "forge_sensor_smoke: delivery: " << prepared.error().message << "\n";
     return std::nullopt;
   }
+  // Health 1.4 (D4): the pipeline's stop() drains the delivery before the stopped record.
+  prepared.value().stop_drain = delivery->runtime->stop_drain_option(options.drain_timeout);
   return std::move(prepared).value();
 }
 
@@ -1267,15 +1300,19 @@ bool start_delivery(DeliveryMode* delivery) {
   return true;
 }
 
-// After the stop: waits up to --drain-timeout-s for the spool to drain, stops the sender and
-// closes the spool; `view` gets the summary's delivery member. False when records remain in the
-// spool or the spool cannot be closed; true without delivery.
+// After the stop, whose stopped record holds the drain outcome (the pipeline drained for up to
+// --drain-timeout-s): stops the sender and closes the spool; `view` gets the summary's delivery
+// member. False when records remain in the spool or the spool cannot be closed; true without
+// delivery.
 bool finish_delivery(DeliveryMode* delivery, const Options& options, const HealthSnapshot& snapshot,
                      std::optional<json>& view) {
   if (delivery == nullptr) {
     return true;
   }
-  const bool drained = delivery->runtime->drain(options.drain_timeout);
+  // The pipeline's stop() drained already (stop_drain); its outcome is in the stopped record.
+  const bool drained = snapshot.delivery.has_value() &&
+                       snapshot.delivery->drain_outcome.has_value() &&
+                       snapshot.delivery->drain_outcome->result == DrainResult::drained;
   delivery->runtime->stop();
   view = delivery_json(*delivery->runtime, snapshot, drained);
   bool ok = true;

@@ -356,6 +356,8 @@ int run(const Options& options) {
     std::cerr << "forge-sensor-mock-collector: " << pipeline_options.error().message << "\n";
     return kExitSetup;
   }
+  // Health 1.4 (D4): the pipeline's stop() drains the delivery before the stopped record.
+  pipeline_options.value().stop_drain = runtime.stop_drain_option(options.drain_timeout);
 
   sensor::mock::FaultPlan plan;
   plan.repeat = static_cast<std::size_t>(options.repeat);
@@ -392,9 +394,11 @@ int run(const Options& options) {
   }
 
   const bool idle = pipeline.value()->wait_until_idle(kIdleTimeout);
-  pipeline.value()->stop();
+  pipeline.value()->stop();  // drains the delivery (stop_drain) before the stopped record
   const sensor::HealthSnapshot snapshot = pipeline.value()->snapshot();
-  const bool drained = idle && runtime.drain(options.drain_timeout);
+  const bool drained = idle && snapshot.delivery.has_value() &&
+                       snapshot.delivery->drain_outcome.has_value() &&
+                       snapshot.delivery->drain_outcome->result == sensor::DrainResult::drained;
   runtime.stop();
   const Json summary = summary_of(runtime, snapshot, config.collector_id, drained);
   if (auto closed = runtime.close(); !closed.has_value()) {

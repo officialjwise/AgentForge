@@ -23,6 +23,7 @@ std::optional<SpoolUsage> DeliveryHealth::spool_usage() const {
   reported.bytes_used = usage.used_bytes;
   reported.bytes_limit = usage.budget_bytes;
   reported.records = usage.pending_records;
+  reported.previous_run_unclean = usage.previous_run_unclean;
   if (usage.oldest_pending_created_monotonic_ns.has_value()) {
     const std::uint64_t created = *usage.oldest_pending_created_monotonic_ns;
     const std::uint64_t now = clock_.monotonic_ns();
@@ -79,6 +80,7 @@ std::vector<std::string> DeliveryHealth::degraded_reasons() const {
   add(usage.torn_records > 0, kSpoolTornReason);
   add(usage.record_index_gaps > 0, kSpoolIndexGapReason);
   add(usage.commit_state_reset, kSpoolCommitResetReason);
+  add(usage.previous_run_unclean, kSpoolPreviousRunUncleanReason);
   if (transport_ != nullptr) {
     TransportState state = transport_->transport_state();
     for (std::string& reason : state.degraded_reasons) {

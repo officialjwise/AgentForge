@@ -674,6 +674,75 @@ TEST(LabCheckFileNet, AnUnknownFileMinorFails) {
   EXPECT_TRUE(failed_with(check_file_net_run(inputs_for(run)), "every event is a live_kernel"));
 }
 
+// DC-VAL-004: the harness passes --workload-id in every run that produces events, with or without
+// delivery, so the workload object is checked without lifecycle records too.
+constexpr const char* kFileNetWorkload = "lab-file-net";
+
+Synthetic attributed_run() {
+  Synthetic run = complete_run();
+  for (auto& record : run.events) {
+    const bool process = record.value("schema", "") == "agentforge.sensor.process_event";
+    record["schema_version"] = process ? "1.2" : "1.1";
+    record["workload"] = {{"id", kFileNetWorkload},
+                          {"resolution_method", "static_cgroup_map"},
+                          {"attribution_method", "configured_cgroup"},
+                          {"confidence", "high"},
+                          {"workload_class", "synthetic_test"},
+                          {"workspace_id", nullptr},
+                          {"run_id", nullptr},
+                          {"container_id", nullptr}};
+  }
+  return run;
+}
+
+FileNetInputs attributed_inputs(const Synthetic& run, FileNetMode mode = FileNetMode::complete) {
+  FileNetInputs inputs = inputs_for(run, mode);
+  inputs.workload_id = kFileNetWorkload;
+  return inputs;
+}
+
+TEST(LabCheckFileNet, WithoutDeliveryEveryEventMustNameTheWorkload) {
+  const FileNetInputs inputs = attributed_inputs(attributed_run());
+  ASSERT_FALSE(inputs.lifecycle_text.has_value());
+  expect_ok(check_file_net_run(inputs));
+
+  // Each of the five fields, wrong on one network event, fails the line.
+  const std::vector<std::pair<std::string, json>> defects{{"id", "another-workload"},
+                                                          {"resolution_method", "none"},
+                                                          {"attribution_method", "unknown"},
+                                                          {"confidence", "low"},
+                                                          {"workload_class", nullptr}};
+  for (const auto& [field, value] : defects) {
+    Synthetic run = attributed_run();
+    run.events[9]["workload"][field] = value;
+    EXPECT_TRUE(
+        failed_with(check_file_net_run(attributed_inputs(run)), "every event names the workload"))
+        << field;
+  }
+  // A process event without a workload object fails it.
+  Synthetic run = attributed_run();
+  run.events[0].erase("workload");
+  EXPECT_TRUE(
+      failed_with(check_file_net_run(attributed_inputs(run)), "every event names the workload"));
+  // The run of another workload ID fails it.
+  FileNetInputs other = attributed_inputs(attributed_run());
+  other.workload_id = "lab-file-net-overflow";
+  EXPECT_TRUE(failed_with(check_file_net_run(other), "every event names the workload"));
+}
+
+TEST(LabCheckFileNet, AnOverflowRunWithoutDeliveryChecksTheWorkloadToo) {
+  Synthetic run = attributed_run();
+  run.summary["kernel_groups"]["file"]["rb_reserve_failed"] = "4";
+  run.summary["kernel_seq_gaps"] = "3";
+  run.summary["source_counters"]["dropped_at_source"] = "4";
+  run.health =
+      health_line("degraded", {"source_loss"}).dump() + "\n" + health_line("stopped").dump() + "\n";
+  expect_ok(check_file_net_run(attributed_inputs(run, FileNetMode::overflow)));
+  run.events[2]["workload"]["confidence"] = "low";
+  EXPECT_TRUE(failed_with(check_file_net_run(attributed_inputs(run, FileNetMode::overflow)),
+                          "every event names the workload"));
+}
+
 TEST(LabCheckFileNet, AnIncompleteManifestFailsAndASkippedIpv6StepIsNoted) {
   Synthetic run = complete_run();
   run.manifest["done"] = false;

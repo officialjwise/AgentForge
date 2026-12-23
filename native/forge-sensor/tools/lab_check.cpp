@@ -137,9 +137,9 @@ void check_health(Checker& check, const LabInputs& inputs, bool expect_degraded_
   for (const auto line : lines) {
     try {
       const json snapshot = json::parse(line);
-      // Health 1.2 (Phase 1C runs) or 1.3 (Phase 1D additions).
+      // Health 1.2 (Phase 1C runs), 1.3 (Phase 1D additions) or 1.4 (DEC-1D-122, DEC-1D-123).
       const std::string version = snapshot.value("schema_version", "");
-      all_valid = all_valid && (version == "1.2" || version == "1.3") &&
+      all_valid = all_valid && (version == "1.2" || version == "1.3" || version == "1.4") &&
                   snapshot.value("source_kind", "") == "live_kernel";
       any_kernel_counters = any_kernel_counters || snapshot.at("kernel_counters").is_object();
       any_failed = any_failed || snapshot.value("state", "") == "failed";

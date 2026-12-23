@@ -1,5 +1,7 @@
 #include "agentforge/sensor/health.hpp"
 
+#include <array>
+#include <cstddef>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -82,7 +84,7 @@ TEST(Health, JsonMatchesTheSharedFixture) {
 TEST(Health, JsonIsValidAndListsEveryParseErrorCode) {
   const auto json = nlohmann::json::parse(to_json_line(degraded_snapshot()));
   EXPECT_EQ(json.at("schema"), kHealthSchemaId);
-  EXPECT_EQ(json.at("schema_version"), "1.3");
+  EXPECT_EQ(json.at("schema_version"), "1.4");
   EXPECT_TRUE(json.at("kernel_counters").is_null());
   EXPECT_TRUE(json.at("kernel_groups").is_null());
   EXPECT_TRUE(json.at("coverage").is_null());
@@ -95,6 +97,80 @@ TEST(Health, JsonIsValidAndListsEveryParseErrorCode) {
     EXPECT_TRUE(by_code.contains(name)) << name;
   }
   EXPECT_TRUE(json.at("error").is_null());
+}
+
+// Health 1.4 (DEC-1D-122 D3, DC-SEN-048): each hook says whether it is attached now, and why it
+// was detached; status keeps the attachment result for older readers.
+TEST(HealthV14, HookStateMembersAreWrittenForEveryState) {
+  HealthSnapshot snapshot = degraded_snapshot();
+  HookReport active{"hook.active", HookStatus::attached, "a"};
+  HookReport stopped{"hook.stopped", HookStatus::attached, "b"};
+  stopped.detach_reason = HookDetachReason::stop;
+  HookReport required{"hook.required", HookStatus::attached, "c"};
+  required.detach_reason = HookDetachReason::required_hook_failed;
+  HookReport group{"hook.group", HookStatus::failed, "d"};
+  group.detach_reason = HookDetachReason::error;
+  const HookReport failed{"hook.failed", HookStatus::failed, "e"};
+  const HookReport unsupported{"hook.unsupported", HookStatus::unsupported, "f"};
+  const HookReport pending{"hook.pending", HookStatus::not_attempted, "g"};
+  snapshot.hooks = {active, stopped, required, group, failed, unsupported, pending};
+  const auto hooks = nlohmann::json::parse(to_json_line(snapshot)).at("hooks");
+  ASSERT_EQ(hooks.size(), 7U);
+  struct Expected {
+    const char* status;
+    const char* current;
+    bool monitoring;
+    const char* reason;
+  };
+  const std::array<Expected, 7> expected{{{"attached", "active", true, nullptr},
+                                          {"attached", "detached", false, "stop"},
+                                          {"attached", "detached", false, "required_hook_failed"},
+                                          {"failed", "detached", false, "error"},
+                                          {"failed", "never_attached", false, nullptr},
+                                          {"unsupported", "never_attached", false, nullptr},
+                                          {"not_attempted", "never_attached", false, nullptr}}};
+  for (std::size_t index = 0; index < expected.size(); ++index) {
+    const auto& hook = hooks[index];
+    EXPECT_EQ(hook.at("status"), expected[index].status) << index;
+    EXPECT_EQ(hook.at("attachment_result"), hook.at("status")) << index;
+    EXPECT_EQ(hook.at("current_state"), expected[index].current) << index;
+    EXPECT_EQ(hook.at("monitoring_active"), expected[index].monitoring) << index;
+    if (expected[index].reason == nullptr) {
+      EXPECT_TRUE(hook.at("detach_reason").is_null()) << index;
+    } else {
+      EXPECT_EQ(hook.at("detach_reason"), expected[index].reason) << index;
+    }
+  }
+}
+
+TEST(HealthV14, DrainOutcomeAndAnUncleanPreviousRunAreWritten) {
+  HealthSnapshot snapshot = degraded_snapshot();
+  snapshot.state = HealthState::stopped;
+  snapshot.spool->previous_run_unclean = true;
+  snapshot.delivery->drain_outcome = DrainOutcome{DrainResult::timeout, 3, 7};
+  const auto json = nlohmann::json::parse(to_json_line(snapshot));
+  EXPECT_EQ(json.at("spool").at("previous_run_unclean"), true);
+  const auto& outcome = json.at("delivery").at("drain_outcome");
+  EXPECT_EQ(outcome.at("result"), "timeout");
+  EXPECT_EQ(outcome.at("records_pending"), "3");
+  EXPECT_EQ(outcome.at("batches_acknowledged"), "7");
+  EXPECT_EQ(outcome.size(), 3U);
+  const auto without = nlohmann::json::parse(to_json_line(degraded_snapshot()));
+  EXPECT_TRUE(without.at("delivery").at("drain_outcome").is_null());
+  EXPECT_EQ(without.at("spool").at("previous_run_unclean"), false);
+}
+
+TEST(HealthV14, NamesMatchTheirEnums) {
+  EXPECT_EQ(to_string(HookDetachReason::required_hook_failed), "required_hook_failed");
+  EXPECT_EQ(to_string(HookDetachReason::stop), "stop");
+  EXPECT_EQ(to_string(HookDetachReason::error), "error");
+  EXPECT_EQ(to_string(HookCurrentState::active), "active");
+  EXPECT_EQ(to_string(HookCurrentState::detached), "detached");
+  EXPECT_EQ(to_string(HookCurrentState::never_attached), "never_attached");
+  EXPECT_EQ(to_string(DrainResult::drained), "drained");
+  EXPECT_EQ(to_string(DrainResult::timeout), "timeout");
+  EXPECT_EQ(to_string(DrainResult::receiver_unavailable), "receiver_unavailable");
+  EXPECT_EQ(to_string(DrainResult::not_configured), "not_configured");
 }
 
 TEST(Health, V13MembersAreWritten) {

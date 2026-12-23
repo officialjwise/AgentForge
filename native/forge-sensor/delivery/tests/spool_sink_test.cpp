@@ -1,5 +1,6 @@
 #include "agentforge/sensor/delivery/spool_sink.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -312,6 +313,69 @@ TEST(SpoolSink, ABatchTheSpoolCannotWriteIsReplacedByLossMarkers) {
 
   const DeliveryHealth health(*rig.spool, *rig.sink, rig.clock, nullptr);
   EXPECT_EQ(health.spool_loss(), events.size());
+}
+
+TEST(SpoolSink, ABatchWhoseSyncFailedCanReappearBesideItsReplacementAfterARestart) {
+  // W4 (2B wire questions): a conforming sender can hold two different records for one range.
+  // The batch's write succeeds but its sync fails, on the first try and on the retry, so the sink
+  // replaces it with a loss batch under a new ID. The abandoned bytes were written; if the kernel
+  // flushes them anyway, a restart indexes the batch again (spool/FORMAT.md: "it can reappear
+  // after a restart. That gives a duplicate, never a loss"), beside its replacement.
+  Rig rig(batching(2));
+  ASSERT_NE(rig.sink, nullptr);
+  EXPECT_EQ(rig.submit(test_events(1, 2)), 2U);
+  rig.file_system.fail_kind("sync", 2);
+  EXPECT_EQ(rig.submit(test_events(3, 4)), 2U);
+  rig.file_system.stop_failing();
+  const auto counters = rig.sink->counters();
+  EXPECT_EQ(counters.batches_failed, 1U);
+  EXPECT_EQ(counters.replacements_stored, 1U);
+  EXPECT_EQ(counters.losses_unrecorded, 0U);
+  {
+    const auto before = rig.coverage();
+    const auto& stream = before.at(StreamId{test_boot(1), 1});
+    EXPECT_TRUE(covers_exactly_once(stream, 4)) << "before the restart only the replacement counts";
+    EXPECT_EQ(stream.covered_by("spool:spool_write_failed"), 2U);
+  }
+
+  rig.sink.reset();
+  rig.spool.reset();
+  rig.file_system.crash(spool::testing::CrashMode::keep_volatile);
+  auto reopened = test::open_test_spool(rig.file_system, test::test_spool_options());
+  ASSERT_NE(reopened, nullptr);
+  const auto after = test::coverage_of(*reopened);
+  const auto& stream = after.at(StreamId{test_boot(1), 1});
+  // Both records of 3..4 are pending: the original events and the loss statement for them.
+  EXPECT_EQ(stream.covered_by("spool:spool_write_failed"), 2U);
+  std::vector<std::uint64_t> sequences;
+  sequences.reserve(stream.events.size());
+  for (const auto& event : stream.events) {
+    sequences.push_back(event.sequence);
+  }
+  EXPECT_NE(std::find(sequences.begin(), sequences.end(), 3U), sequences.end());
+  EXPECT_NE(std::find(sequences.begin(), sequences.end(), 4U), sequences.end());
+  EXPECT_FALSE(covers_exactly_once(stream, 4)) << "3..4 is covered twice, by different records";
+}
+
+TEST(SpoolSink, ABatchWhoseSyncFailedStaysLostWhenItsBytesWereNotFlushed) {
+  // The control of the test above: when the unsynced bytes are lost, only the replacement remains.
+  Rig rig(batching(2));
+  ASSERT_NE(rig.sink, nullptr);
+  EXPECT_EQ(rig.submit(test_events(1, 2)), 2U);
+  rig.file_system.fail_kind("sync", 2);
+  EXPECT_EQ(rig.submit(test_events(3, 4)), 2U);
+  rig.file_system.stop_failing();
+  EXPECT_EQ(rig.sink->counters().replacements_stored, 1U);
+
+  rig.sink.reset();
+  rig.spool.reset();
+  rig.file_system.crash(spool::testing::CrashMode::lose_volatile);
+  auto reopened = test::open_test_spool(rig.file_system, test::test_spool_options());
+  ASSERT_NE(reopened, nullptr);
+  const auto after = test::coverage_of(*reopened);
+  const auto& stream = after.at(StreamId{test_boot(1), 1});
+  EXPECT_TRUE(covers_exactly_once(stream, 4));
+  EXPECT_EQ(stream.covered_by("spool:spool_write_failed"), 2U);
 }
 
 TEST(SpoolSink, AppendsToAClosedSpoolAreCountedAsUnrecordedLoss) {

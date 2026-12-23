@@ -1,8 +1,10 @@
 # ForgeSensor transport protocol v1.0
 
+Records cited: decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 | | |
 |---|---|
-| Status | Draft (Phase 1D), not yet released: no reader outside this branch exists. Decisions: ADR-0023 (DEC-1D-05 to DEC-1D-07); `stream_nonce` added to the 1.0 draft before release (DC-SEN-034, DEC-1D-16); HELLO_ACK coverage as durable acknowledgement conditionally approved (DC-SEN-027, DEC-1D-20). Wording of sections 1 and 6 on loss corrected on 2026-12-18, documentation only: no message, field, rule or behaviour changed (DEC-1D-55; ADR-0023 addendum of 2026-12-18). |
+| Status | Version 1.0, merged into `main` as `ca951cc` (2026-12-20) and accepted with ADR-0023 for the development, loopback and ARM64-lab scope (DEC-1D-114, 2026-12-21). The only reader is the development test receiver; Phase 2B builds the production endpoint against this text. History: draft (Phase 1D). Decisions: ADR-0023 (DEC-1D-05 to DEC-1D-07); `stream_nonce` added to the 1.0 draft before release (DC-SEN-034, DEC-1D-16); HELLO_ACK coverage as durable acknowledgement conditionally approved (DC-SEN-027, DEC-1D-20). Wording of sections 1 and 6 on loss corrected on 2026-12-18, documentation only: no message, field, rule or behaviour changed (DEC-1D-55; ADR-0023 addendum of 2026-12-18). |
 | Readers | Implementers of the collector's sender (Phase 1D) and of the ingestion endpoint (Phase 2B). |
 | Message schemas | `schemas/transport/{hello,hello-ack,batch,ack,heartbeat,error}.v1.schema.json` |
 | Fixtures | `fixtures/transport/{valid,invalid,reader-only}/` |

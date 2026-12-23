@@ -2,7 +2,7 @@
 # receiver with transport protocol v1. Portable: written against transport::Connector and
 # Connection only; tested with the in-memory network and a scripted receiver.
 
-add_library(agentforge_sensor_sender STATIC src/sender.cpp)
+add_library(agentforge_sensor_sender STATIC src/sender.cpp src/latency_window.cpp)
 add_library(agentforge::sensor_sender ALIAS agentforge_sensor_sender)
 target_include_directories(agentforge_sensor_sender
                            PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
@@ -12,7 +12,7 @@ target_link_libraries(
   PUBLIC agentforge::sensor_transport agentforge::sensor_spool Threads::Threads
   PRIVATE agentforge::warnings agentforge::sanitizers)
 
-add_executable(forge_sensor_sender_tests tests/sender_test.cpp)
+add_executable(forge_sensor_sender_tests tests/sender_test.cpp tests/latency_window_test.cpp)
 target_link_libraries(
   forge_sensor_sender_tests
   PRIVATE agentforge::sensor_sender

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:sensor:capability-report:v1",
-  "title": "AgentForge sensor capability report, contract v1.1 (draft)",
-  "description": "What a kernel collector found it could observe when it started (Phase 1B): the kernel, the hooks and their status, the map types used and the privileges it actually held. Written once per start by native/forge-sensor/linux/tools/forge_sensor_smoke.cpp. It describes the collector and its environment, never the monitored workload, and carries no event data. A report is an observation of one host at one time, not a support guarantee. Version 1.1 (Phase 1C) adds coverage, hook_groups and redaction_policy_version; optional in the schema so that 1.0 reports stay valid, and always sent by a 1.1 writer.",
+  "title": "AgentForge sensor capability report, contract v1.2 (draft)",
+  "description": "What a kernel collector found it could observe when it started (Phase 1B): the kernel, the hooks and their status, the map types used and the privileges it actually held. Written once per start by native/forge-sensor/linux/tools/forge_sensor_smoke.cpp. It describes the collector and its environment, never the monitored workload, and carries no event data. A report is an observation of one host at one time, not a support guarantee. Version 1.1 (Phase 1C) adds coverage, hook_groups and redaction_policy_version; optional in the schema so that 1.0 reports stay valid, and always sent by a 1.1 writer. Version 1.2 (DEC-1D-122) adds the optional hook fields attachment_result, current_state, monitoring_active and detach_reason, with the meaning they have in health 1.4; older reports stay valid.",
   "$comment": "Immutable once merged: a breaking change is a new file (capability-report.v2.schema.json); each released minor is pinned in schemas/sensor/released/.",
   "type": "object",
   "required": [
@@ -92,8 +92,28 @@
           "detail": {
             "type": "string",
             "maxLength": 4096
+          },
+          "attachment_result": {
+            "description": "1.4 (DEC-1D-122): the result of the attempt to attach the hook, the same value as status, which stays for compatibility. It is never changed by a later detach.",
+            "type": "string",
+            "enum": ["attached", "unsupported", "failed", "not_attempted"]
+          },
+          "current_state": {
+            "description": "1.4: whether the hook is attached now. active: attached and observing; detached: it was attached and has been detached since; never_attached: it was never attached.",
+            "type": "string",
+            "enum": ["active", "detached", "never_attached"]
+          },
+          "monitoring_active": {
+            "description": "1.4: true only when current_state is active, so that the hook contributes to coverage now.",
+            "type": "boolean"
+          },
+          "detach_reason": {
+            "description": "1.4: why a detached hook was detached, or null when it is not detached. required_hook_failed: a required hook failed and the source detached everything; stop: the sensor stopped; error: its group failed after it was attached.",
+            "type": ["string", "null"],
+            "enum": ["required_hook_failed", "stop", "error", null]
           }
-        }
+        },
+        "$comment": "1.4 (capability report 1.2): a writer sends the four hook state members together, and they agree: an active hook has monitoring_active true and detach_reason null; a detached one has monitoring_active false and a detach reason; a never attached one has monitoring_active false and detach_reason null. Within major version 1 the schema states this as an annotation only (docs/api/conventions.md section 4.4), so a reader checks it."
       }
     },
     "map_types": {

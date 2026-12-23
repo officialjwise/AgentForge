@@ -1,4 +1,4 @@
-# Classifies one capacity step (capacity-step.json, schema 1.1) for the Phase 1D capacity sweep
+# Classifies one capacity step (capacity-step.json, schema 1.1 to 1.4) for the Phase 1D capacity sweep
 # (DC-SEN-023). Input: the step object. Output: {class, reasons, counters}.
 #
 #   class "invalid"   a counter is missing or is not a decimal string, the sensor's own
@@ -11,6 +11,13 @@
 # The counters are 64-bit decimal strings (DEC-0B-09 conventions) and are compared as numbers
 # only after validation. At 422ac47 the sweep compared the strings with the number 0, which is
 # never equal, and every step was marked lossy.
+#
+# Delivery steps (configuration I2, step schema 1.4): when the step has a "delivery" member, the
+# sink is the encrypted spool, and a step is loss-free only when, in addition, the spool and
+# transport loss are zero, the spool drained, no record is pending, quarantined, unsendable or
+# unsettled, and the receiver's log holds exactly the records the spool accepted. An unknown
+# value (a missing member, or spool or transport loss reported as null) makes the step invalid,
+# never loss-free: the collector reports null when it cannot account for its loss.
 #
 # Trailing kernel loss: sequence gaps are counted per CPU as the highest delivered number minus
 # the records delivered, so a record lost after the last delivered record of its CPU is not a
@@ -54,9 +61,21 @@ def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
 | (if ($rec | type) != "object" or ($rec | length) == 0 then ["reconciliation missing"]
    else [$rec | to_entries[] | select(.value != true) | "reconciliation.\(.key) is not true"]
    end) as $rec_failures
-| if ($malformed | length) > 0 or ($rec_failures | length) > 0 then
+| ($step.delivery // null) as $d
+| (if $d == null then []
+   elif ($d | type) != "object" then ["delivery is not an object"]
+   else
+     [ (if ($d.drained | type) != "boolean" then "delivery.drained is not a boolean" else empty end),
+       (["spool_loss", "transport_loss", "receiver_events"][] as $k
+        | select(($d[$k]) | decimal_ok | not) | "delivery.\($k) missing, unknown or not a decimal string"),
+       (["pending_records", "quarantined_events", "unsendable_records", "settle_failures"][] as $k
+        | select(($d.sender[$k] | type) != "number" or $d.sender[$k] < 0 or $d.sender[$k] != ($d.sender[$k] | floor))
+        | "delivery.sender.\($k) missing or not a count")
+     ]
+   end) as $delivery_malformed
+| if ($malformed | length) > 0 or ($rec_failures | length) > 0 or ($delivery_malformed | length) > 0 then
     {class: "invalid",
-     reasons: ([$malformed[] | "missing or not a decimal string: \(.)"] + $rec_failures),
+     reasons: ([$malformed[] | "missing or not a decimal string: \(.)"] + $rec_failures + $delivery_malformed),
      counters: null}
   else
     ($step.sensor_counters) as $s
@@ -124,7 +143,18 @@ def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
           (if $c.queue_dropped > 0 then "queue drops" else empty end),
           (if $c.sink_rejected > 0 then "sink rejections" else empty end),
           (if $c.sink_accepted != $c.seq_allocated
-           then "sink accepted != records numbered by the kernel" else empty end)
+           then "sink accepted != records numbered by the kernel" else empty end),
+          (if $d == null then empty else
+             (if ($d.spool_loss | tonumber) > 0 then "spool loss" else empty end),
+             (if ($d.transport_loss | tonumber) > 0 then "transport loss" else empty end),
+             (if $d.drained != true then "spool not drained at stop" else empty end),
+             (if $d.sender.pending_records > 0 then "records pending at stop" else empty end),
+             (if $d.sender.quarantined_events > 0 then "quarantined records" else empty end),
+             (if $d.sender.unsendable_records > 0 then "unsendable records" else empty end),
+             (if $d.sender.settle_failures > 0 then "settle failures" else empty end),
+             (if ($d.receiver_events | tonumber) != $c.sink_accepted
+              then "receiver stored != records the spool accepted" else empty end)
+           end)
         ] as $losses
         | {class: (if ($losses | length) == 0 then "loss_free" else "lossy" end),
            reasons: $losses, counters: $c}

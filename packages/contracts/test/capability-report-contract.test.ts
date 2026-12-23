@@ -12,6 +12,7 @@ import {
   HEALTH_V1_SCHEMA_FILE,
   HOOK_GROUP_MODES,
   HOOK_STATUSES,
+  HOOK_V1_4_FIELDS,
   NOT_OBSERVED,
   SOURCE_KINDS,
   type CapabilityReportV1,
@@ -75,6 +76,41 @@ function example(): CapabilityReportV1 {
     redaction_policy_version: "schema-example-policy-1",
   };
 }
+
+describe("capability report 1.2 hook state (DEC-1D-122 D3)", () => {
+  const health = JSON.parse(
+    readFileSync(join(contractsDir, "schemas", "sensor", "health.v1.schema.json"), "utf8"),
+  ) as Schema;
+  const hookItems = (s: Schema) => (s.properties["hooks"]?.["items"] ?? {}) as Schema;
+
+  it("describes the hook state members exactly as the health contract does", () => {
+    for (const name of HOOK_V1_4_FIELDS) {
+      expect(hookItems(schema).properties[name]).toEqual(hookItems(health).properties[name]);
+    }
+    expect(hookItems(schema)["$comment"]).toEqual(hookItems(health)["$comment"]);
+  });
+
+  it("accepts a 1.2 report with the members and keeps 1.1 reports valid", () => {
+    const validate = compile();
+    const report = example() as unknown as Record<string, unknown>;
+    report["schema_version"] = "1.2";
+    report["hooks"] = [
+      {
+        name: "tp_btf/sched_process_exec",
+        status: "attached",
+        detail: "required",
+        attachment_result: "attached",
+        current_state: "active",
+        monitoring_active: true,
+        detach_reason: null,
+      },
+    ];
+    expect(validate(report), JSON.stringify(validate.errors)).toBe(true);
+    expect(validate(example()), JSON.stringify(validate.errors)).toBe(true);
+    (report["hooks"] as Record<string, unknown>[])[0]!["current_state"] = "paused";
+    expect(validate(report)).toBe(false);
+  });
+});
 
 describe("sensor capability report v1 schema", () => {
   it("compiles in strict mode and matches the TypeScript constants", () => {

@@ -1,6 +1,6 @@
 # forge-sensor TLS layer
 
-Status: Phase 1D (ADR-0023 decisions 3 and 8). Library `agentforge_sensor_tls` (CMake alias `agentforge::sensor_tls`, namespace `agentforge::sensor::tls`) and the development tool `forge-dev-pki`. POSIX code for macOS and Linux, so `scripts/check-native-portability.sh` skips this directory. The tests have run on macOS (arm64) only; the Linux build and test run is still to be done in the lab.
+Status: Phase 1D (ADR-0023 decisions 3 and 8). Library `agentforge_sensor_tls` (CMake alias `agentforge::sensor_tls`, namespace `agentforge::sensor::tls`) and the development tool `forge-dev-pki`. POSIX code for macOS and Linux, so `scripts/check-native-portability.sh` skips this directory. The tests run on macOS (arm64), on Linux x86-64 in CI and non-root in the ARM64 lab at `ca951cc`; live mutual handshakes ran in every Phase 1D delivery run and baseline run 5 (updated 2026-12-21).
 
 This is the production implementation of the transport's `Connection`, `Connector` and `Listener` interfaces ([connection.hpp](../transport/include/agentforge/sensor/transport/connection.hpp)): TLS 1.3 with mutual authentication over TCP, through OpenSSL 3.5 (the vcpkg port pinned by ADR-0023 decision 2). The protocol layer never sees a socket, and its tests use the in-memory pair in `transport/testing/`.
 
@@ -133,7 +133,7 @@ build/dev/native/forge-sensor/tls/forge_sensor_tls_tests
 
 ## Limitations
 
-- Linux: compiled and tested in hosted CI on x86-64 (GCC 13 and Clang 18, ASan and UBSan, TSan), which exercises the `MSG_NOSIGNAL` path; the macOS runs exercise `SO_NOSIGPIPE`. In the lab, only a GCC 13 syntax check has run so far. The sanitizer presets do not run on the owner's Mac (DEVELOPMENT.md section 11.3).
+- Linux: compiled and tested in hosted CI on x86-64 (GCC 13 and Clang 18, ASan and UBSan, TSan), which exercises the `MSG_NOSIGNAL` path; the macOS runs exercise `SO_NOSIGPIPE`. In the lab, the full suite ran non-root at `ca951cc` (873 tests, Phase 1 gate evidence (docs/evidence/phase-1, recorded in coordination records not yet published); updated 2026-12-21). The sanitizer presets do not run on the owner's Mac (DEVELOPMENT.md section 11.3).
 - The receiver's name is a DNS name or an IP address. ADR-0023 decision 3 also allows a URI name for the receiver; that is not implemented.
 - No revocation checking (no CRL or OCSP). Development certificates are short-lived instead; production issuance and key custody are outside Phase 1D (decision 13, OD-07 family).
 - The listener runs each handshake inside `accept()`, one at a time. A slow or silent client holds the accept loop for up to `handshake_timeout`. This is acceptable for the loopback test receiver and not for a receiver that serves many collectors.

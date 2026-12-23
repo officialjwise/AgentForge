@@ -37,16 +37,53 @@ inline constexpr std::array<std::string_view, 4> kHookStatusNames{"attached", "u
 
 [[nodiscard]] std::string_view to_string(HookStatus status) noexcept;
 
+/// Why a hook that was attached has been detached since (health 1.4 and capability report 1.2
+/// `detach_reason`, DEC-1D-122 D3). Contract spelling in kHookDetachReasonNames.
+///   required_hook_failed  a required hook failed and the source detached everything
+///   stop                  the source stopped
+///   error                 the hook's group failed after the hook was attached
+enum class HookDetachReason : std::uint8_t { required_hook_failed, stop, error };
+
+inline constexpr std::array<std::string_view, 3> kHookDetachReasonNames{"required_hook_failed",
+                                                                        "stop", "error"};
+
+[[nodiscard]] std::string_view to_string(HookDetachReason reason) noexcept;
+
+/// Whether a hook is attached now (health 1.4 `current_state`). Contract spelling in
+/// kHookCurrentStateNames.
+enum class HookCurrentState : std::uint8_t { active, detached, never_attached };
+
+inline constexpr std::array<std::string_view, 3> kHookCurrentStateNames{"active", "detached",
+                                                                        "never_attached"};
+
+[[nodiscard]] std::string_view to_string(HookCurrentState state) noexcept;
+
 struct HookReport {
   /// Stable hook name, for example "mock.fixture_replay" or (1B)
   /// "tracepoint/sched/sched_process_exec".
   std::string name;
+  /// The result of the attempt to attach the hook (health 1.4 also writes it as
+  /// `attachment_result`). A detach never changes it: see detach_reason.
   HookStatus status{HookStatus::not_attempted};
   /// Short reason for people; never event data.
   std::string detail;
+  /// Set when the hook was attached and has been detached since; nullopt otherwise. A hook whose
+  /// group failed after it attached has status failed and the reason error.
+  // NOLINTBEGIN(readability-redundant-member-init): {} keeps designated and brace initializers
+  // that omit it free of -Wmissing-field-initializers.
+  std::optional<HookDetachReason> detach_reason{};
+  // NOLINTEND(readability-redundant-member-init)
 
   friend bool operator==(const HookReport&, const HookReport&) = default;
 };
+
+/// detached when the hook has a detach reason, active when it is attached and has none, and
+/// never_attached otherwise.
+[[nodiscard]] HookCurrentState current_state(const HookReport& hook) noexcept;
+
+/// True only when the hook observes now (current_state is active): health 1.4
+/// `monitoring_active`.
+[[nodiscard]] bool monitoring_active(const HookReport& hook) noexcept;
 
 /// What a source observes. A hook that is not listed as attached is not observed.
 struct SourceCapabilities {

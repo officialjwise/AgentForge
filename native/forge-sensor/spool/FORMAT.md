@@ -1,5 +1,7 @@
 # ForgeSensor spool on-disk format: segments 2.0, state files 1.0
 
+Records cited: decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 Status: Phase 1D implementation (ADR-0023 decisions 6 to 9 and 11; DC-SEN-034 stream nonce; spool proposals P-1 loss ledger and P-2 quarantine bound, approved by Daniel on 2026-12-17). Code: `src/format.cpp` and `src/spool.cpp`.
 
 All multi-byte integers are big-endian. Every length is checked against a bound before anything is allocated.
@@ -14,11 +16,12 @@ The directory is created with mode `0700`. At open, the spool refuses it if it i
 | `next-segment-id`          | Segment ID counter (below)                                                                     |
 | `commit`                   | Commit state (below)                                                                           |
 | `loss-ledger`              | Loss ledger (below, P-1): loss ranges no marker has recorded yet                               |
+| `run-marker`               | Run marker (below, C2): whether the last run of this directory ended with a clean close        |
 | `segment-NNNNNNNNNN.afs`   | A segment; the ten decimal digits are its segment ID (1 to 4294967295)                         |
 | `quarantine/`              | Mode `0700`: whole unreadable segments, copies of unauthenticated records and of an invalid loss ledger, all bounded together |
 | `*.tmp`                    | Left by an atomic write that a crash interrupted; removed at open                              |
 
-Every small file (key, counter, commit state, loss ledger) is written atomically: write `<name>.tmp`, fsync, close, rename over `<name>`, then fsync the directory. A new directory entry is made durable by an fsync of its parent.
+Every small file (key, counter, commit state, loss ledger, run marker) is written atomically: write `<name>.tmp`, fsync, close, rename over `<name>`, then fsync the directory. A new directory entry is made durable by an fsync of its parent.
 
 ## Segment ID counter (`next-segment-id`)
 
@@ -112,7 +115,7 @@ The following never cause a loss: a commit state that is missing, fails its chec
 
 ## Recovery
 
-At open the spool checks the directory and key permissions, loads the counter and key, removes `*.tmp` files, and scans every segment in ID order:
+At open the spool checks the directory and key permissions, loads the counter and key, removes `*.tmp` files (noting whether one was `run-marker.tmp`), and scans every segment in ID order. It then loads the commit state and the loss ledger, reads the run marker and rewrites it as `open` (below), writes the counter, trims and replays the ledger. The segment scan:
 
 | Finding | Action | Counter |
 | ------- | ------ | ------- |
@@ -161,12 +164,44 @@ The ledger holds loss ranges that no marker has recorded yet, so their exact des
 | 32      | SHA-256 of `"agentforge.sensor.spool.loss-ledger.v1"`, a zero byte, and the bytes above |
 
 - *Entries.* When a closing marker cannot be written, the episode's range becomes an entry. A range that continues the last entry's range in the same stream extends it; anything else is a new entry, so no entry ever covers a sequence that was stored. The ledger holds at most 256 entries (about 18.5 KiB); a range beyond that is counted in `loss_ledger_overflow` and is visible at the receiver only as a gap.
-- *The open episode.* Its unmarked range is also written to the ledger, at most once a second while batches are dropped. A crash loses only the drops since the last write, which remain a gap at the receiver.
+- *The open episode.* Its unmarked range is also written to the ledger, at most once a second while batches are dropped. A crash loses the drops since the last write. They are a gap at the receiver only if later batches of the same stream are delivered. After a crash none are, because the restarted collector opens a new stream epoch, so they leave no trace there (test L12). A replayed range of an episode that was open at a crash is therefore a lower bound of that episode's loss, not its exact extent.
 - *Replay.* At open, before each stored batch and on `flush`, entries are written as ordinary loss markers, oldest first, while the two reserved marker slots stay free. The ledger is then rewritten. A crash between the marker and the rewrite writes the marker again at the next replay; the receiver counts the second copy as a duplicate of a range it already holds.
-- *Failure.* A failed write is counted in `loss_ledger_write_failures` and retried on the next append or flush; the entries stay in memory. A ledger that fails its checksum, has another key ID or an invalid entry is not trusted (`loss_ledger_reset`): a copy goes to `quarantine/` within its bound, and the next write replaces it. A newer major version fails the open.
+- *Failure.* A failed write is counted in `loss_ledger_write_failures` and retried on the next append or flush; the entries stay in memory. When the write would make the ledger the only record of a range, that is, the open episode's range or a range whose closing marker could not be written, a failed write is retried once at once (C1, DEC-1D-123), and each failed attempt is counted. A single transient fault therefore cannot leave the range in memory alone. A failure that outlasts the retry still can, until the next successful write: a crash then loses the range without a record (the L4 window, open and High). Since C2 such a crash is no longer silent: the run marker shows the run ended without a clean close, so the next run reports a possible loss of unknown extent (below). The range itself is still lost, so L4 stays open until its corrected behaviour has passed the required validation. A ledger that fails its checksum, has another key ID or an invalid entry is not trusted (`loss_ledger_reset`): a copy goes to `quarantine/` within its bound, and the next write replaces it. A newer major version fails the open.
 - *Authenticity.* Like the commit state, the ledger is checksummed and bound to the key ID, not authenticated. Someone who can write the state directory can already remove segments; the ledger adds no new capability (threat model D-04).
 
-**Outside the budget.** `budget_bytes` covers segment files only. Also on disk are the key (32 bytes), the counter, the loss ledger (at most about 18.5 KiB), the commit state (at most 96 bytes plus 13 bytes per out-of-order acknowledgment, up to 1,000,000 of them, about 13 MB, briefly twice that while it is replaced), `quarantine/` (record copies and whole quarantined segments together bounded by `max_quarantine_bytes`), temporary files and file-system overhead.
+## Run marker (`run-marker`, C2)
+
+The marker records whether the last run of the state directory ended with a clean close (C2, DEC-1D-123). It detects that a run ended uncleanly. It does not say what, if anything, was lost: a run that ended without a clean close has an unknown tail.
+
+| Bytes | Field                                                                                  |
+| ----- | -------------------------------------------------------------------------------------- |
+| 8     | Magic `AFSPRUN\0`                                                                      |
+| 2, 2  | Major (1), minor (0)                                                                   |
+| 16    | Key ID                                                                                 |
+| 1     | State: 1 open, 2 closed                                                                |
+| 32    | SHA-256 of `"agentforge.sensor.spool.run-marker.v1"`, a zero byte, and the bytes above |
+
+- *Open.* After reading the marker, the open rewrites it as `open` before it writes the counter, trims or replays anything. If that write fails, it is retried once at once; if the retry fails too, the open fails. A run whose crash could not be detected later never starts.
+- *Close.* `close` rewrites the marker as `closed` only when the flush and the segment close succeeded and no loss range is held in memory alone. Otherwise the marker stays `open`. A failed write is counted in `run_marker_write_failures` and `close` returns the error; the marker is then `open` or, after a rename that was not made durable, possibly `closed`, which is the state this run would have written. A marker failure never turns an unclean end into a clean one.
+- *Not removed.* The marker is rewritten as `closed`, not removed at a clean close. A missing marker cannot be told apart from a store written before C2, and such a store must never read as clean.
+
+At open the marker gives one finding, in `SpoolUsage::previous_run`. Every finding but `none` and `closed` sets `previous_run_unclean`, which health reports for the whole run as `spool.previous_run_unclean` and the extended reason `spool_previous_run_unclean` (health 1.4).
+
+| Finding | Meaning |
+| ------- | ------- |
+| `none` | No spool file existed: a new directory. Other files, such as the delivery's stream epoch store, do not count |
+| `closed` | The previous run ended with a clean close |
+| `open` | The previous run ended without a clean close: a crash, a kill, a failed close or a close with loss held in memory alone |
+| `absent` | Spool files exist but no marker: a store written before C2, or a marker removed outside the spool. Unknown, never clean |
+| `interrupted` | `run-marker.tmp` was left by a cut-short write of the marker |
+| `invalid` | Bad checksum, magic, key ID, state, length or major version below 1 |
+| `unreadable` | The marker could not be read |
+
+A newer major version fails the open (`not_supported`). A later minor version is read.
+
+*Limitation.* A build from before C2 that runs between two C2 runs leaves the marker as the earlier C2 run wrote it, so its crash is not detected. Only C2 builds should open a directory after the upgrade. The marker is checksummed and bound to the key ID, not authenticated, like the ledger (threat model D-04): someone who can write the state directory can make a crash read as a clean close.
+
+**Outside the budget.** `budget_bytes` covers segment files only. Also on disk are the key (32 bytes), the counter, the loss ledger (at most about 18.5 KiB), the run marker (61 bytes), the commit state (at most 96 bytes plus 13 bytes per out-of-order acknowledgment, up to 1,000,000 of them, about 13 MB, briefly twice that while it is replaced), `quarantine/` (record copies and whole quarantined segments together bounded by `max_quarantine_bytes`), temporary files and file-system overhead.
 
 ## Concurrency
 
@@ -179,4 +214,4 @@ The spool supports one writer thread (`append`, `flush`) and one reader thread (
 
 ## Versioning
 
-Segments and the small state files are versioned separately. A reader accepts segment major version 2, and state-file major version 1, with any minor version. A minor version may only add meaning to fields that its .0 version requires to be zero, or add new files. Any other change needs a new major version, which earlier readers refuse. Segment format 1.0 (before the stream nonce, DC-SEN-034) was used only by pre-release builds of this branch and is refused, not converted: its records cannot name their stream.
+Segments and the small state files are versioned separately. A reader accepts segment major version 2, and state-file major version 1, with any minor version. A minor version may only add meaning to fields that its .0 version requires to be zero, or add new files (the run marker, C2, is one). Any other change needs a new major version, which earlier readers refuse. Segment format 1.0 (before the stream nonce, DC-SEN-034) was used only by pre-release builds of this branch and is refused, not converted: its records cannot name their stream.

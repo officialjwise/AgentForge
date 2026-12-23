@@ -1,6 +1,6 @@
 # ForgeSensor collector delivery composition (Phase 1D)
 
-Status: Phase 1D implementation, portable and loopback tests only (ADR-0023 decisions 4, 5 and 12; [protocol](../../../packages/contracts/transport/sensor-transport-v1.md)). Library `agentforge::sensor_collector`, namespace `agentforge::sensor::collector`. Nothing in this directory has been run against the live kernel source yet.
+Status: Phase 1D implementation, portable and loopback tests only (ADR-0023 decisions 4, 5 and 12; [protocol](../../../packages/contracts/transport/sensor-transport-v1.md)). Library `agentforge::sensor_collector`, namespace `agentforge::sensor::collector`. Merged as `ca951cc`; run against the live kernel source in the Phase 1D delivery runs and baseline run 5 on the ARM64 lab (loopback test receiver, development PKI), each accepted within its scope (updated 2026-12-21).
 
 The collector is one process (ADR-0023 decision 12: one process now, a split later). `DeliveryRuntime` connects the parts that already exist and each keep their own accounting: the pipeline's [delivery output](../delivery/README.md) (stream epochs, encrypted spool, `SpoolSink`), the [sender](../sender/README.md) that drains the spool, and the [TLS 1.3 connector](../tls/README.md) with mutual authentication. It changes no ring buffer, queue, collection policy or loss handling.
 

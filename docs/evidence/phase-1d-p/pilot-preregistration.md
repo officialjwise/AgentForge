@@ -1,0 +1,145 @@
+# Capacity pilot: pre-registration, procedure and 1D-P.0 reconciliation
+
+| Field | Value |
+| --- | --- |
+| Status | **Pre-registered 2026-12-22, before any pilot or main measurement exists. Not run.** Since 2026-12-23 Session 1 may start, stop and manage the lab VM and run the pilot and lab tests within this pre-registration (DEC-1D-202, recorded in coordination records not yet published, which replaces the limits of DEC-1D-157 (4)); Daniel types the sudo password for every privileged step himself. Sections 2 and 3 are fixed from this commit on: a change after any pilot repetition has been seen is a new pre-registration with its reason, never an edit of this one |
+| Basis | Methodology revision 2, section 7.1 (DEC-1D-124): five repetitions at each of three points, chosen and recorded before the pilot runs; the pilot's results set the final repetition and escalation rules, which are pre-registered here before the main measurements |
+| Decisions | DEC-1D-124 (pilot design, 1,000 ppm pacing, CV 5% provisional), DEC-1D-157 (1) to (4): P0-1 and P0-2 approved, P0-3 pending, P0-4 preparation only; DEC-1D-202 to DEC-1D-204 of 2026-12-23 (recorded in coordination records not yet published): VM and pilot authority, the methodology fixed, P0-3 and the pilot prerequisites authorized |
+| Schedule | After the current frontend (3D) and backend (3A Docker) verification commitments (DEC-1D-157 (4)) and after the prerequisites of section 4 |
+
+## 1. Reconciliation: what 1D-P.0 is, and what belongs to 1D-P.2 and the pilot
+
+The [Phase 1D-P plan](../../planning/phase-1d-p-plan.md) section 5 defines **1D-P.0** as approvals only: the plan, the methodology revision and the P-g decisions. Its output is "Approved plan and methodology revision". The engineering that the earlier coordination records listed under 1D-P.0 (the generators, the ground-truth schema, the per-stage instrumentation I-1 to I-4) is **1D-P.2** work in the plan ("Prerequisites P-a to P-g, plus the amendments' instrumentation"). The consolidated owner decisions of 2026-12-22 (section 3, recorded in coordination records not yet published) described P0-3 with that wider exit; this table separates the two. Nothing here is marked passed by Session 1: acceptance is Daniel's.
+
+| Item | Slice in the plan | Kind | State on `feat/1d-p-0` |
+| --- | --- | --- | --- |
+| Plan approved | 1D-P.0 | Owner approval | Approved (DEC-1D-27, DEC-1D-58) |
+| Methodology revision, A-1 to A-12 applied | 1D-P.0 | Owner approval | Revision 1 approved and revision 2 applied (DEC-1D-124) |
+| P-g: pacing tolerance, repetitions after the pilot, B2 | 1D-P.0 | Owner approval | Decided (DEC-1D-124): 1,000 ppm; at least three, with this pilot; B2 deferred |
+| Instrumentation scope I-1 to I-4 | 1D-P.0 decision, 1D-P.2 work | Owner approval, then engineering | Scope approved (DEC-1D-157 (1)). I-1, I-2 done and tested on the Mac. I-3 and I-4: code and Mac checks done 2026-12-22; hosted Linux CI passed on 2026-12-23 (section 4 rows 1 and 2). Not run in the lab |
+| Generators W-file, W-exec, W-net (P-k) | 1D-P.2 | Engineering, prerequisite | Portable tests pass; lab build of 2026-12-22 accepted within its scope (DEC-1D-157 (2)). Harness integration not written |
+| Ground-truth manifests and reconciliation tool (P-e) | 1D-P.2 | Engineering, prerequisite | Tool format 1.1 done locally; the workloads' manifests come with P-k's harness integration |
+| Release lab build of loader and receiver (P-a) | 1D-P.2 | Engineering, prerequisite, lab non-root | Not built. Needs a lab window |
+| `high_watermark` per step (P-b) | 1D-P.2 | Engineering, prerequisite | Done locally as I-1 in `capacity-health.jq`, wired into `run-file-net.sh` (step schema 1.3) |
+| Delivery latency (P-c, DC-SEN-031) | 1D-P.2 | Engineering, prerequisite | I-4 sender latency done locally; verification open (section 4) |
+| Spool commit-state counters (P-d) | 1D-P.2 | Engineering, prerequisite | Counted in the spool (`106aeb9`); exported to the delivery summary by I-3 (`99231c9`, lab summary schema 1.3, `delivery.spool`), local and Mac-tested; not run in the lab |
+| Delivery mode in the capacity harness (P-f) | 1D-P.2 | Engineering, prerequisite | Written and tested on the Mac (section 4 row 3). **Not run in the lab** |
+| Toolchain baseline (P-h), clock guard (P-i), attribution per mode (P-j) | 1D-P.2 | Engineering, prerequisite | Done locally |
+| A fixed-point, interleaved repetition driver | 1D-P.2 | Engineering, prerequisite of the pilot | Written and tested on the Mac: `run-pilot.sh` (section 4 row 4). **Not run on Linux**: its test script is not among the tests hosted CI runs |
+| **Measured only during the pilot:** the variability of throughput, CPU and latency; the p99 minimum sample count; the latency escalation thresholds; whether loss results agree across repetitions | Pilot (methodology 7.1), before 1D-P.3 | Measurement | Cannot exist before the pilot runs. Never reported as a prerequisite |
+
+**Recommendation for P0-3:** accept 1D-P.0 as complete against the plan's own exit criterion (the three approvals, all given), and track the remaining engineering above as 1D-P.2, against which the pilot's prerequisites are checked. If Daniel prefers the wider exit recorded in the consolidated decisions, P0-3 stays pending until every 1D-P.2 prerequisite row reads done.
+
+**State on 2026-12-23** (revision 2). Of the rows above, three remain open before the pilot can run: the Release lab build with digests (P-a), the first lab run of delivery mode (P-f), and the first Linux run of the driver. All three need the lab, and none needs a new decision. The recommendation is unchanged. Nothing in this section is marked passed by Session 1.
+
+## 2. The three pilot points (pre-registered)
+
+The rule of methodology 7.1 fixes the low point at 1,000 events/s and the high point "just below the highest rate H-0 showed loss-free". H-0's configuration (methodology 2.1: `file-net-capacity`, I1, JSON-lines file output, 4 MiB ring, queue of 4,096 records with `drop_newest`) was searched once in the corrected sweep at `60fb75a` ([Phase 1D evidence](../phase-1d/README.md) section 2): highest loss-free **6,875 events/s** (achieved 6,874.9), lowest lossy 8,750. That is one 30 s step of a Debug build on a loaded host; it is the only measured loss-free bound for this configuration and is used only to place the point.
+
+| Point | Offered rate (open and close pairs per second) | Why |
+| --- | --- | --- |
+| P-low | **1,000** | Fixed by methodology 7.1 |
+| P-mid | **2,500** | The geometric middle of 1,000 and 6,000 (2,449), rounded to a rate the historical sweep also used |
+| P-high | **6,000** | Below H-0's configuration's highest loss-free rate (6,875) by more than the run-to-run variation the 2026-12-08 sweep showed between its steps |
+
+**Known limitation, recorded before the pilot.** The pilot runs the **Release** build (methodology 7, P-a), which the Phase 1D measurements put at 8 to 12 times faster than Debug on the serialization path. P-high is therefore probably not near the Release build's own saturation. The rule is applied as written, because the alternative (placing P-high from a Release measurement) would need a measurement the pilot exists to precede. If the pilot shows P-high loss-free with slack, that is reported, and the main 1D-P.3 grid finds the Release bound; the pilot's variability rules still come from these three points.
+
+## 3. Pilot design (pre-registered)
+
+| Element | Value |
+| --- | --- |
+| Configurations | **I1** (loader, JSON-lines to a file) and **I2** (loader, pipeline, encrypted spool, sender, TLS, development receiver), both on the same Release build. I2 is required: the latency rules of methodology 7.1 can only be set from I2, which is the only configuration with delivery latency |
+| Workload | W-file: paced open and close pairs of one synthetic file in an allowlisted transient cgroup, with W-control running out of scope |
+| Ring, format, queue | 4 MiB, JSON lines, 4,096 records `drop_newest`: H-0's configuration, the shipped defaults otherwise |
+| Repetition length | **60 s** of offered load per repetition, the current harness maximum (`--seconds 1..60`). The main 1D-P.3 sustained steps of minutes need that limit raised; a longer step gets its own variability check under these rules and does not inherit the pilot's |
+| Repetitions | 5 per point and configuration: 3 points × 2 configurations × 5 = **30 repetitions** |
+| Order | Interleaved, fixed now. Round *r* (1 to 5) runs the points in the rotation P-low, P-mid, P-high starting at position *r* mod 3, and within each point I1 then I2 in odd rounds, I2 then I1 in even rounds |
+| Per repetition | A fresh loader run (and, for I2, a fresh spool, PKI and receiver as `run-file-net.sh --delivery` sets them up); the clock and pause guard before and after; toolchain and `dpkg.log` state at the start and end of the series |
+| Host | Quiet host (methodology 7): AC power, sleep prevented, no build, test, Docker, browser or other session's heavy job; every other session idle. Mac load and power sampled; guest steal, PSI and vmstat sampled. An overlapping repetition is `host_limited`, reported and excluded, never adjusted |
+
+**Metrics recorded per repetition**, each kept separate (methodology 8):
+- pacing: achieved against offered rate, valid only within 1,000 ppm;
+- throughput: records accepted by the sink per second (I1) and durably delivered per second (I2);
+- CPU per loader thread and receiver process;
+- loss by stage and category (exact, lower bound, unknown, possible unrecorded), never summed into one figure;
+- queue `high_watermark` (exact) and time at capacity (sampled), from `capacity-health.jq`;
+- per-stage rates, p50 and max;
+- I2 only: acknowledgment latency and spool-append-to-durable-ACK latency (I-4), each p50, p95 and p99 with sample count; spool commit-state counters (I-3).
+
+**How the results set the rules** (computed after the pilot, recorded in a new pre-registration before 1D-P.3):
+1. Throughput and CPU: the CV per point and configuration. The provisional 5% threshold is kept unless a point exceeds it with no host or invalidity explanation; a change is proposed to Daniel with the data, not applied.
+2. Latency: the p99 minimum sample count is set as the smallest count at which every pilot repetition's p99 rests on at least 10 observations above it; the escalation threshold is the largest relative spread of p50, p95 and p99 seen at P-low and P-mid, separately for p99. Both are proposals to Daniel.
+3. Loss: a point whose five repetitions disagree is reported as lossy with its split; no rule changes from it.
+4. Pacing: an invalid repetition is repeated at the end of the series, at most twice per point; a point with three invalid repetitions is reported as generator-limited.
+
+**Pilot acceptance** (whether the pilot itself is usable, not a capacity claim):
+- at least 4 valid, non-`host_limited` repetitions at each point and configuration;
+- every repetition passes the harness's own checks (exit 0: a loss is a result, not a failure) and the clock guard;
+- the toolchain did not change during the series, or the series is restarted;
+- every repetition's raw record is preserved with digests (section 6).
+
+A pilot that misses these is reported as not usable, with the cause, and is repeated in a new window. Its repetitions are never pooled into the 1D-P.3 curves either way.
+
+## 4. Prerequisites before the pilot can run
+
+| # | Prerequisite | State | Needs |
+| --- | --- | --- | --- |
+| 1 | I-3: spool counters exported in the delivery summary (accessor, unit test, smoke-tool member) | **Done locally** (`99231c9`, 2026-12-22): `DeliveryRuntime::spool_usage()`, unit test `ExportsTheSpoolsCommitStateCountersOfARun`, lab summary schema 1.3 with `delivery.spool`, read by `delivery-lib.sh` and carried into the step record by `run-file-net.sh`. Mac: full build rc 0, `ctest -j1` 953 of 953 passed (2 skipped by design), at memory pressure level 2 under the resource rules of 2026-12-22. **Hosted Linux CI on 2026-12-23**, run [51272671298](https://github.com/officialjwise/AgentForge/actions/runs/51272671298) at `68fc12c`: the Linux-only smoke tool compiled (eBPF compile job, x86-64); `ExportsTheSpoolsCommitStateCountersOfARun` and `forge_sensor_lab_delivery_lib_test` passed with GCC 13 and under ASan, 1,069 of 1,069 tests in each. **Not run in the lab** | A lab window runs it on the ARM64 guest with real binaries |
+| 2 | I-4 verification: clang-tidy on the sender files, collector and loopback builds and tests, ASan and UBSan, then the Linux build | Code and fake-clock unit tests done. **Mac checks done** 2026-12-22 on the tree at `0e5eda3`: clang-tidy 18 clean on the sender, collector and delivery files changed; sender 44, collector 17, delivery 69, spool 114 passed; full `ctest -j1` 953 of 953 (2 skipped by design). ASan and UBSan **not run on the Mac** (the Mac sanitizer builds are known blocked). **Hosted Linux CI on 2026-12-23** (run 51272671298 at `68fc12c`): the sender's latency tests (`SamplesSpoolAppendToDurableAckLatency`, `ExcludesRecordsOfAnotherBootFromSpoolAckLatency`) passed with GCC 13, Clang 18, ASan and TSan; clang-tidy 18 passed in both lint shards | Done for hosted CI. Not run in the lab |
+| 3 | P-f: `--delivery` in `file-net-capacity` mode | **Written locally** (step schema 1.4, `configuration` I1 or I2, a `delivery` member, a 120 s drain; the classifier counts spool, transport, sender and receiver losses, and an unknown value makes a step invalid). Mac tests: classifier 20 new checks, 6 of 6 mutations caught. **Not run in the lab.** One assumption to check on the first lab run: the receiver's `records.events` equals the spool's `sink_accepted` when nothing is lost (lifecycle records are counted apart) | A lab window; its first run is a non-privileged dry run of everything before the loader |
+| 4 | A fixed-point interleaved repetition driver implementing section 3's order | **Written locally:** `run-pilot.sh` with its rules in `capacity-pilot-lib.sh`. Mac tests: 46 checks in 6 ledger scenarios (the exact 30-line order, refusals, extras and their cap, the generator-limited boundary at three, stop on a failed repetition and on low disk), mutations caught; `--plan` output equals the library's. **Not run on Linux**: `capacity-pilot.test.sh` is not registered with CTest, so hosted CI did not run it | Its first lab run: `--plan` and the refusals, then the series |
+| 5 | P-a: Release lab build of loader, receiver and tools at the pilot's exact commit, with digests | Not built | A lab window (non-root) |
+| 6 | A VM start, and Daniel present for the privileged loader runs | VM start authorized for Session 1 (DEC-1D-202, 2026-12-23). The privileged loader runs need Daniel to type the sudo password | Daniel, for the series |
+
+## 5. Procedure (guarded; the preflight and the series run only in a window Daniel has picked)
+
+**Resources.** Lab VM: 2 vCPUs, 2,048 MiB, at least 6 GiB free on `/` (each I2 repetition writes a spool and an event file; the 2026-12-08 sweep's 20 steps wrote 201 MiB of event output). Mac: memory pressure at level 1 sustained before the start, no Docker, browser or build, AC power. Expected wall time: about 30 repetitions × (60 s load + about 40 s setup and teardown) ≈ **50 minutes**, plus preflight and evidence transfer.
+
+**A. Session 1: start the VM** (authorized by DEC-1D-202; only when the VM is stopped, never a restart of a running guest):
+
+```bash
+VBoxManage showvminfo agentforge-lab --machinereadable | grep -E '^VMState='
+VBoxManage startvm agentforge-lab --type headless
+```
+
+**B. Session 1, non-root preflight** (each step stops the sequence when it fails; outputs to `<private-evidence-store>/evidence/phase-1d-p/<utc>-pilot/`):
+
+| Step | Check | Pass |
+| --- | --- | --- |
+| B1 | Target: `hostname; uname -m; uname -r; boot_id; df -B1 /` over BatchMode SSH | `agentforge-lab`, `aarch64`, `6.8.0-155-generic`; ≥ 6 GiB free |
+| B2 | Package log and toolchain record, compared with the private baseline record of 2026-12-21 (public template `toolchain-baseline-20261221.template.json`) and with the Release build's own record | Only the expected build-path difference; any other change labels the series |
+| B3 | Unattended-upgrade timer: `systemctl list-timers apt-daily-upgrade.timer` | Next run outside the pilot window, or the window moves |
+| B4 | Historical evidence source check (gate decisions 15.6, phase 1) | Four digests and every item OK |
+| B5 | Release build digests equal those recorded at build time (prerequisite 5) | Equal |
+| B6 | Clock guard snapshot, before | Exit 0 |
+| B7 | Mac: `sysctl kern.memorystatus_vm_pressure_level` = 1 for 60 s; `pmset -g batt` on AC; no Docker or browser process | All hold |
+
+**C. Daniel: the series** (interactive, `ssh -t agentforge-lab`, in the checkout of the pilot's commit). The driver of prerequisite 4 runs the 30 repetitions in section 3's order; for each, it calls `run-file-net.sh --mode file-net-capacity --rate <point> --seconds 60 --ring-bytes 4194304 --format json [--delivery]`, which prints every privileged command (`setpriv` with `CAP_BPF` and `CAP_PERFMON` only, and the `bpftool` checks) before sudo prompts. Daniel types the password at sudo's own prompt; it is never read, stored or logged. The driver exists and its rules pass their portable test; the driver itself has not run on Linux. The command, with the pilot's exact commit and its Release build (prerequisite 5):
+
+```bash
+ssh -t agentforge-lab 'cd ~/src/AgentForge-1dp-<sha12> && bash native/forge-sensor/tests/lab/run-pilot.sh --confirm-host agentforge-lab --build-dir ~/agentforge-lab-builds/1dp-<sha12>-release'
+```
+
+Its defaults are the pre-registered values (rates 1000,2500,6000; 5 rounds; 60 s; 4 MiB ring; at most 2 extras per cell; 1,000 ppm; stop below 2 GiB free). Before the series, `run-pilot.sh --plan` is run in the lab and its output compared with section 3.
+
+**D. Session 1, after the series:** clock guard after and judge; toolchain after, compared with B2; `bpftool` shows no `af_` program, map or link left (the harness's own check, read from its output); evidence transfer (section 6).
+
+**Recovery.**
+- A repetition the harness fails (exit 1): the series stops; the run directory is preserved as is; the cause is diagnosed before any rerun. No repetition is deleted.
+- Interrupted series (SSH loss, VM pause, upgrade): the clock guard result labels every affected repetition; completed repetitions are kept; the series restarts from round 1 in a new run directory, and both series are reported.
+- Probes left attached after an abort: the harness's cleanup check reports them; Daniel removes them with the commands it prints; nothing is detached by Session 1.
+- Disk below 2 GiB during the series: the driver stops before the next repetition; no preserved material is deleted (DEC-1D-154 (7) applies by analogy: report the space needed first).
+
+## 6. Evidence preservation
+
+- Each repetition's run directory stays in `~/agentforge-lab-runs/` on the guest, unmodified.
+- After the series: a SHA-256 manifest of every file in the guest, `rsync -a` to `<private-evidence-store>/evidence/phase-1d-p/<utc>-pilot/` on the Mac, the manifest re-checked there, its own digest recorded.
+- Event output files are preserved privately and never committed. The repository gets only the README summary: commands, exit codes, digests, per-repetition figures, PASS, FAIL, NOT RUN and `host_limited`.
+- The rules derived in section 3 are committed as a new pre-registration before any 1D-P.3 main measurement runs.
+
+## Revision history
+
+| Revision | Date | Change |
+| --- | --- | --- |
+| 1 | 2026-12-22 | Pre-registered: three points, design, prerequisites, procedure and preservation; the 1D-P.0 and 1D-P.2 reconciliation (DEC-1D-157 (3) and (4)) |
+| 2 | 2026-12-23 | Sections 1, 4 and 5 and the header brought up to date: the hosted Linux CI results of run 51272671298, the VM authority of DEC-1D-202, and the three prerequisites still open. Sections 2 and 3 unchanged; no pilot repetition has run |

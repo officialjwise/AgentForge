@@ -42,6 +42,7 @@
 #include "agentforge/sensor/sender/sender.hpp"
 #include "agentforge/sensor/sequence.hpp"
 #include "agentforge/sensor/spool/file_system.hpp"
+#include "agentforge/sensor/spool/spool.hpp"
 #include "agentforge/sensor/tls/tls.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/batcher.hpp"
@@ -199,6 +200,18 @@ class DeliveryRuntime {
   /// collector that stops without draining sends the rest at its next start.
   [[nodiscard]] bool drain(std::chrono::milliseconds timeout) const;
 
+  /// drain(timeout), then the outcome for health 1.4 `delivery.drain_outcome` (DEC-1D-122 D4):
+  /// drained when nothing is pending, receiver_unavailable when records are pending and no session
+  /// is open at the deadline, timeout when records are pending with a session open; not_configured
+  /// before pipeline_options(). Publishes the sender's status to health before it returns. The
+  /// pipeline calls it through PipelineOptions::stop_drain (see stop_drain_option()).
+  [[nodiscard]] DrainOutcome drain_outcome(std::chrono::milliseconds timeout);
+
+  /// A PipelineOptions::stop_drain that calls drain_outcome(timeout). The runtime must outlive the
+  /// pipeline's stop().
+  [[nodiscard]] std::function<std::optional<DrainOutcome>()> stop_drain_option(
+      std::chrono::milliseconds timeout);
+
   /// Stops the bridge thread and the sender (outstanding ACKs are awaited for stop_timeout;
   /// unacknowledged records stay in the spool), then publishes the final status. Call after the
   /// pipeline stopped. Idempotent.
@@ -213,6 +226,11 @@ class DeliveryRuntime {
   [[nodiscard]] const DeliveryMetricsProvider& health() const noexcept { return output_->health(); }
   /// The sender's status; an idle status before pipeline_options().
   [[nodiscard]] sender::SenderStatus sender_status() const;
+  /// The spool's usage (spool::Spool::usage()), from any thread, before or after close(): its
+  /// counters are cumulative since the spool opened. Read after stop(), it holds every durable
+  /// acknowledgment and quarantine of the run, among them the commit-state counters (P-d, I-3,
+  /// DC-SEN-026), which nothing else exports.
+  [[nodiscard]] spool::SpoolUsage spool_usage() const;
   /// The run's stream nonce (DeliveryOutput::stream_nonce(); DC-SEN-034).
   [[nodiscard]] const transport::RandomId& stream_nonce() const noexcept {
     return output_->stream_nonce();

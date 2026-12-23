@@ -27,7 +27,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/capacity-lib-test.XXXXXX")"
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
-ledger_init capacity-lib.test.sh 1 2 3 4 5 6 7 8 9
+ledger_init capacity-lib.test.sh 1 2 3 4 5 6 7 8 9 10
 passed=0
 failed=0
 
@@ -464,6 +464,43 @@ for bad in '{"met":null}' '{"met":"true"}' '{}' 'not json' '{"met":1}'; do
 done
 
 ledger_end 9
+
+ledger_begin 10
+# 10. Delivery steps (I2, step schema 1.4): the spool is the sink, and delivery losses count.
+dl='.schema_version = "1.4" | .configuration = "I2" | .delivery = {
+  drained: true, spool_loss: "0", transport_loss: "0", receiver_events: "30025",
+  sender: {pending_records: 0, quarantined_events: 0, unsendable_records: 0, settle_failures: 0}}'
+expect_class "I2 with every delivery count zero and the receiver complete" loss_free "$(fixture "$dl")"
+expect_class "I1 step without a delivery member is unchanged" loss_free "$(fixture '.schema_version = "1.4" | .configuration = "I1"')"
+expect_class "I2 spool loss" lossy "$(fixture "$dl | .delivery.spool_loss = \"3\"")" "spool loss"
+expect_class "I2 transport loss" lossy "$(fixture "$dl | .delivery.transport_loss = \"1\"")" "transport loss"
+expect_class "I2 spool not drained" lossy "$(fixture "$dl | .delivery.drained = false")" "not drained"
+for k in pending_records quarantined_events unsendable_records settle_failures; do
+  expect_class "I2 sender $k" lossy "$(fixture "$dl | .delivery.sender.$k = 2")"
+done
+expect_class "I2 receiver holds fewer records than the spool accepted" lossy \
+  "$(fixture "$dl | .delivery.receiver_events = \"30024\"")" "receiver stored"
+expect_class "I2 receiver holds more records than the spool accepted" lossy \
+  "$(fixture "$dl | .delivery.receiver_events = \"30026\"")" "receiver stored"
+expect_class "I2 spool loss unknown (null) is invalid, never zero" invalid \
+  "$(fixture "$dl | .delivery.spool_loss = null")" "delivery.spool_loss"
+expect_class "I2 transport loss as a number is invalid" invalid \
+  "$(fixture "$dl | .delivery.transport_loss = 0")" "delivery.transport_loss"
+expect_class "I2 receiver count missing is invalid" invalid \
+  "$(fixture "$dl | del(.delivery.receiver_events)")" "delivery.receiver_events"
+expect_class "I2 drained missing is invalid" invalid "$(fixture "$dl | del(.delivery.drained)")" "drained"
+expect_class "I2 sender counts missing is invalid" invalid "$(fixture "$dl | del(.delivery.sender)")" "delivery.sender"
+expect_class "I2 negative sender count is invalid" invalid \
+  "$(fixture "$dl | .delivery.sender.pending_records = -1")" "pending_records"
+expect_class "I2 fractional sender count is invalid" invalid \
+  "$(fixture "$dl | .delivery.sender.settle_failures = 0.5")" "settle_failures"
+expect_class "I2 delivery member not an object is invalid" invalid "$(fixture '.delivery = "yes"')" "not an object"
+expect_class "I2 kernel loss still counts with delivery complete" lossy \
+  "$(fixture "$dl | $sc.pipeline.queue_dropped = \"5\" | $sc.pipeline.sequenced = \"30030\" |
+     $sc.kernel_groups.seq_allocated = \"30030\" | $sc.source_counters.received = \"30030\" |
+     $sc.pipeline.parser_accepted = \"30030\"")" "queue drops"
+
+ledger_end 10
 
 printf 'capacity-lib tests: %d passed, %d failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

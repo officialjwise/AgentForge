@@ -101,6 +101,32 @@ void write_latency(detail::JsonObjectWriter& delivery, std::string_view name,
   writer.finish();
 }
 
+// The 1.4 hook members (DEC-1D-122 D3), after detail.
+void write_hook_state(detail::JsonObjectWriter& hook, const HookReport& report) {
+  hook.string("attachment_result", to_string(report.status));
+  hook.string("current_state", to_string(current_state(report)));
+  hook.boolean("monitoring_active", monitoring_active(report));
+  if (report.detach_reason.has_value()) {
+    hook.string("detach_reason", to_string(*report.detach_reason));
+  } else {
+    hook.null("detach_reason");
+  }
+}
+
+// The 1.4 delivery member drain_outcome (D4): an object in the stopped record, null otherwise.
+void write_drain_outcome(detail::JsonObjectWriter& delivery,
+                         const std::optional<DrainOutcome>& outcome) {
+  if (!outcome.has_value()) {
+    delivery.null("drain_outcome");
+    return;
+  }
+  detail::JsonObjectWriter writer(delivery.key("drain_outcome"));
+  writer.string("result", to_string(outcome->result));
+  writer.decimal("records_pending", outcome->records_pending);
+  writer.decimal("batches_acknowledged", outcome->batches_acknowledged);
+  writer.finish();
+}
+
 // The 1.3 members, after coverage.
 void write_v13(detail::JsonObjectWriter& record, const HealthSnapshot& snapshot) {
   record.boolean("attach_attempted", snapshot.attach_attempted);
@@ -119,6 +145,7 @@ void write_v13(detail::JsonObjectWriter& record, const HealthSnapshot& snapshot)
     spool.decimal("bytes_limit", snapshot.spool->bytes_limit);
     spool.decimal("records", snapshot.spool->records);
     spool.optional_decimal("oldest_record_age_ms", snapshot.spool->oldest_record_age_ms);
+    spool.boolean("previous_run_unclean", snapshot.spool->previous_run_unclean);
     spool.finish();
   } else {
     record.null("spool");
@@ -133,6 +160,7 @@ void write_v13(detail::JsonObjectWriter& record, const HealthSnapshot& snapshot)
     delivery.optional_decimal("oldest_unacked_age_ms", metrics.oldest_unacked_age_ms);
     write_latency(delivery, "ack_latency", metrics.ack_latency);
     write_latency(delivery, "end_to_end_latency", metrics.end_to_end_latency);
+    write_drain_outcome(delivery, metrics.drain_outcome);
     delivery.finish();
   } else {
     record.null("delivery");
@@ -244,6 +272,30 @@ std::string_view to_string(DegradedReason reason) noexcept {
 
 std::string_view to_string(HookStatus status) noexcept { return name_of(status, kHookStatusNames); }
 
+std::string_view to_string(DrainResult result) noexcept {
+  return name_of(result, kDrainResultNames);
+}
+
+std::string_view to_string(HookDetachReason reason) noexcept {
+  return name_of(reason, kHookDetachReasonNames);
+}
+
+std::string_view to_string(HookCurrentState state) noexcept {
+  return name_of(state, kHookCurrentStateNames);
+}
+
+HookCurrentState current_state(const HookReport& hook) noexcept {
+  if (hook.detach_reason.has_value()) {
+    return HookCurrentState::detached;
+  }
+  return hook.status == HookStatus::attached ? HookCurrentState::active
+                                             : HookCurrentState::never_attached;
+}
+
+bool monitoring_active(const HookReport& hook) noexcept {
+  return current_state(hook) == HookCurrentState::active;
+}
+
 LossByStage loss_by_stage(const HealthSnapshot& snapshot) {
   LossByStage loss;
   if (snapshot.kernel_counters.has_value() || snapshot.kernel_groups.has_value()) {
@@ -305,6 +357,7 @@ std::string to_json_line(const HealthSnapshot& snapshot) {
       hook.string("name", snapshot.hooks[index].name);
       hook.string("status", to_string(snapshot.hooks[index].status));
       hook.string("detail", snapshot.hooks[index].detail);
+      write_hook_state(hook, snapshot.hooks[index]);
       hook.finish();
     }
     hooks.push_back(']');
