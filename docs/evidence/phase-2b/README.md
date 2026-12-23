@@ -79,7 +79,7 @@ The two earlier hosted runs of this pull request: on `ec80296`, four jobs failed
 | 6. Custody for every operation; tampering is found | Local: section 7 |
 | 7. Isolation matrix; a hold blocks a disposition; tombstone | Local: section 8 |
 | 8. Full and redacted bundles that verify with the library of 2A | Local: section 9 |
-| 9. Sanitizers, fuzzing, benchmarks | AddressSanitizer and ThreadSanitizer: the hosted jobs, section 2. Fuzzing: section 11. **Open:** benchmarks |
+| 9. Sanitizers, fuzzing, benchmarks | AddressSanitizer and ThreadSanitizer: the hosted jobs, section 2. Fuzzing: section 11. **Open:** the throughput benchmarks, and the time to open at 10,000 batches. The time to open at 100 and 1,000 batches is in section 10 |
 | 10. Documents updated, pull request merged | Documents: done in this change. **Open:** the pull request of the vault is a draft; it merges only with the owner's authorization, after the independent review |
 
 ## 4. Crash matrix
@@ -255,7 +255,30 @@ Two sample bundles of the end-to-end run in section 2, made from 5 batches with 
 
 ## 10. Benchmarks
 
-**NOT RUN yet.** The program `forge-vault-bench` exists and was tried with 20 batches. The series that the prompt asks for (100, 1,000 and 10,000 batches of 100 records, three times each) follows in a later commit of this pull request, with the time it takes to open a vault of each size.
+**Throughput of ingestion** (100, 1,000 and 10,000 batches of 100 records, three times each, with `forge-vault-bench`): **NOT RUN on the final code.** It follows in a later commit of this pull request.
+
+**Time to open a tenant**, measured on 2026-12-23 between 18:44Z and 18:51Z. Mac (arm64, APFS), Release build of `49daaf88`, whose code of the product is that of `8cbff66b`. One tenant; unsigned batches of 100 records stored through `forge-ingestd` with the full flush; each command a new process; three runs each. **The machine was not idle:** one-minute load average 6 to 11, memory pressure level 2.
+
+| Batches | Size of the vault | `vault status`: the tenant's logs read and verified once | `query`: twice, the path of an access request | `custody verify` | `ledger verify`: every object read |
+|---|---|---|---|---|---|
+| 100 | 35 MB | 0.32 s, 0.34 s, 0.42 s | 0.76 s, 0.73 s, 0.74 s | 0.32 s | 1.2 s |
+| 1,000 | 352 MB | 3.2 s, 3.1 s, 3.2 s | 6.6 s, 8.3 s, 6.3 s | 3.1 s to 3.4 s | 13.1 s |
+| 10,000 | | **Not measured.** Started twice and stopped twice while the vault was being filled, before any timing | | | |
+
+Between the two complete sizes the time grows in step with the number of batches: ten times the batches took about ten times as long. Nothing is claimed here about larger vaults.
+
+**Three queries at the same time for one tenant** (two rounds each):
+
+| Batches | Result |
+|---|---|
+| 100 | All three answered, after 0.8 s, 1.5 s and 2.3 s |
+| 1,000 | One answered, after 7.3 s and 8.3 s. The other two ended after 5.03 s with exit status 4 and no answer |
+
+Exit status 4 is the command line's status for "the vault cannot be opened, read or written now". A command waits at most 5 seconds for the tenant's lock and then ends with `lock_timeout`, which is a refusal code of the access contract. This is read from the code; the run did not record the text of the refusal. No query was answered as a success wrongly.
+
+The measuring script is not part of the repository. It was changed once after a result: the first try at 1,000 batches stopped with an error in the script, because the script treated a query that did not end with status 0 as its own failure, and wrote no result. The script now records such a query, and 1,000 was measured again from its start with a new vault. The first try does not count.
+
+What this means for section 15 of ADR-0040: at 1,000 batches of this size a single query takes 6 to 8 seconds, and a second request for the same tenant within those seconds is refused. The deviation recorded there is measured now; it is not solved.
 
 ## 11. Fuzzing and deliberate mistakes
 
@@ -287,6 +310,8 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | Two certificates from one authority for one collector name | NOT RUN. Tested with two authorities, because the test PKI does not keep the key of its authority |
 | The error path of a certificate whose key cannot be hashed | NOT RUN on the server's side |
 | An independent review of the order of ingestion and of the integrity rules, which the owner asked for | NOT RUN |
+| The throughput benchmarks on the final code; the time to open a tenant of 10,000 batches | NOT RUN. Section 10 has the time to open at 100 and 1,000 batches |
+| Deliberate mistakes in ingestion, recovery and the service | NOT RUN. Section 11 has the two campaigns that were run |
 | One access request reads and verifies every log of its tenant, twice, and the two logs of the vault as a whole. It reads no other tenant's logs | A deviation from the merged access contract, which forbids it (ADR-0040, section 15). The API is not connected to the vault until it is solved. How long it takes: section 10 |
 | The custody records in a bundle, also a redacted one, name actors and reasons as they were given | By design for now, and said in the contract, the command's help and the README. For the independent review |
 
