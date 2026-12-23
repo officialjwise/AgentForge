@@ -568,7 +568,7 @@ export const requestExport = {
   tag: exports_,
   summary: "Ask for a redacted copy of evidence",
   description:
-    "Somebody else has to approve it within 7 days. An approval is bound to this request and to the scope the case has now, and counts for 24 hours. The bundle itself cannot be produced yet, which bundle_status says.",
+    "Somebody else has to approve it within 7 days. An approval is bound to this request and to the scope the case has now, and counts for 24 hours. The bundle itself cannot be produced yet, which bundle_status says. An organization that began as a personal workspace cannot export anything yet: resource.conflict with the reason historical_evidence. The evidence store cannot leave out what was recorded in the personal time and arrived later.",
   access: "user",
   action: "evidence.export.request",
   fresh: true,

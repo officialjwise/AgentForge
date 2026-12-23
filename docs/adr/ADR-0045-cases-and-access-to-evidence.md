@@ -45,7 +45,7 @@ The vault is not on `main` yet. Phase 3B therefore builds everything on the API'
 
 8. **A closed case shows no evidence.** Its custody history stays readable. Reopening needs a reason and a fresh second factor.
 
-9. **An export takes two people.** A lead or investigator asks with a reason. Somebody else approves, with a fresh second factor, within 7 days. The approval counts for this request and this scope, for 24 hours, and ends when the scope changes. A request cannot be approved once its author has left the case. Every open request says whether anybody could approve it now. The bundle itself comes with Phase 2B and is verified in Phase 2C, so its status is `unavailable`.
+9. **An export takes two people.** A lead or investigator asks with a reason. Somebody else approves, with a fresh second factor, within 7 days. The approval counts for this request and this scope, for 24 hours, and ends when the scope changes. A request cannot be approved once its author has left the case. Every open request says whether anybody could approve it now. The bundle itself comes with Phase 2B and is verified in Phase 2C, so its status is `unavailable`. An organization that began as a personal workspace cannot export yet ([ADR-0048](ADR-0048-personal-workspaces.md), decision 9).
 
 10. **A verification is an access like any other.** The vault checks and answers with a verdict, four counts and the digest of its report. The API stores and shows them and draws no conclusion of its own.
 
