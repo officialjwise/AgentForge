@@ -195,6 +195,7 @@ VaultResult<void> LedgerState::apply(const StoredEntry& stored) {
     }
   }
   note_coverage(stored);
+  locations_.push_back(stored.location);
   return VaultResult<void>::success();
 }
 
@@ -867,7 +868,10 @@ VaultResult<LedgerState::Change> LedgerState::check_checkpoint(
   if (checkpoint.position + 1 == entry.position && checkpoint.head_hash != entry.previous) {
     return contradiction<Change>("the checkpoint names another end of the log");
   }
-  return VaultResult<Change>::success([mark](LedgerState& state) { state.checkpoint_ = mark; });
+  return VaultResult<Change>::success([mark](LedgerState& state) {
+    state.checkpoint_ = mark;
+    state.checkpoints_.push_back(mark);
+  });
 }
 
 VaultResult<LedgerState::Change> LedgerState::check_recovery(const LedgerState& /*ledger*/,

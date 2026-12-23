@@ -153,7 +153,7 @@ struct StreamState {
   std::map<StreamRun, RunCoverage> coverage;
 };
 
-/// The last checkpoint the ledger names.
+/// A checkpoint the ledger names.
 struct CheckpointMark {
   /// Entries it covers.
   std::uint64_t position = 0;
@@ -210,9 +210,16 @@ class LedgerState {
 
   /// The highest evidence ID given out, also by aborted batches. Empty before the first.
   [[nodiscard]] const std::string& last_evidence_id() const noexcept { return last_evidence_id_; }
+  /// The last one.
   [[nodiscard]] const std::optional<CheckpointMark>& checkpoint() const noexcept {
     return checkpoint_;
   }
+  /// Every one, the first one first.
+  [[nodiscard]] const std::vector<CheckpointMark>& checkpoints() const noexcept {
+    return checkpoints_;
+  }
+  /// Where each entry is: the one at position n is number n - 1.
+  [[nodiscard]] const std::vector<EntryLocation>& locations() const noexcept { return locations_; }
   /// When the first entry was recorded that no checkpoint covers. Unset: there is none.
   [[nodiscard]] const std::optional<evidence::UtcTime>& uncovered_since() const noexcept {
     return uncovered_since_;
@@ -348,6 +355,8 @@ class LedgerState {
   std::optional<Pending> pending_;
   std::string last_evidence_id_;
   std::optional<CheckpointMark> checkpoint_;
+  std::vector<CheckpointMark> checkpoints_;
+  std::vector<EntryLocation> locations_;
   std::optional<evidence::UtcTime> uncovered_since_;
   /// With their sizes.
   std::map<evidence::Sha256Digest, std::uint64_t> named_objects_;

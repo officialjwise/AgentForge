@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "agentforge/evidence/ids.hpp"
 #include "agentforge/evidence/time.hpp"
@@ -26,6 +27,12 @@ inline constexpr std::string_view kApprovalIdPrefix = "apr";
 
 /// "<prefix>_<26 characters>".
 [[nodiscard]] VaultResult<std::string> new_id(evidence::IdGenerator& ids, std::string_view prefix);
+/// `count` identifiers, each greater than the one before it and all greater than `after`, also when
+/// the clock went back. `after` is empty when there is none.
+[[nodiscard]] VaultResult<std::vector<std::string>> consecutive_ids(evidence::IdGenerator& ids,
+                                                                    std::string_view prefix,
+                                                                    std::string_view after,
+                                                                    std::size_t count);
 /// "apr_<26 characters>". The vault cannot look an approval up: it checks the form and records it.
 [[nodiscard]] bool is_approval_id(std::string_view text);
 /// `bytes` random bytes as lowercase hex. The salt of a ledger body is 16 of them.

@@ -8,9 +8,11 @@ namespace {
 constexpr std::array<EmbeddedSchema, @AGENTFORGE_EVENT_SCHEMA_COUNT@> kEventSchemas{{
 @AGENTFORGE_EVENT_SCHEMAS@}};
 constexpr std::string_view kEnvelopeSchema = R"schema(@AGENTFORGE_ENVELOPE_SCHEMA@)schema";
+constexpr std::string_view kExportRedaction = R"schema(@AGENTFORGE_EXPORT_REDACTION@)schema";
 }  // namespace
 
 std::span<const EmbeddedSchema> embedded_event_schemas() noexcept { return kEventSchemas; }
 std::string_view embedded_envelope_schema() noexcept { return kEnvelopeSchema; }
+std::string_view embedded_export_redaction() noexcept { return kExportRedaction; }
 
 }  // namespace agentforge::forensics::detail

@@ -159,52 +159,6 @@ template <typename T>
       })};
 }
 
-// ---- Evidence identifiers -------------------------------------------------------------------
-
-// One more than the number the identifier encodes. false: there is none.
-[[nodiscard]] bool increment(evidence::Uuid& id) {
-  for (auto& digit : std::views::reverse(id)) {
-    if (digit != 0xFFU) {
-      digit = static_cast<std::uint8_t>(digit + 1U);
-      return true;
-    }
-    digit = 0;
-  }
-  return false;
-}
-
-// Identifiers for `count` records, each greater than every one before it in the ledger, also when
-// the clock went back.
-[[nodiscard]] VaultResult<std::vector<std::string>> evidence_ids(evidence::IdGenerator& ids,
-                                                                 const std::string& last,
-                                                                 std::size_t count) {
-  using Made = VaultResult<std::vector<std::string>>;
-  const auto generated = ids.next();
-  if (!generated) {
-    return Made::failure(
-        vault_error(VaultErrorCode::internal_error, "identifier", generated.error()));
-  }
-  auto next = generated.value();
-  if (!last.empty()) {
-    auto held = evidence::parse_id(evidence::kEvidenceIdPrefix, last);
-    if (!held || !increment(held.value())) {
-      return vault_fail<std::vector<std::string>>(VaultErrorCode::internal_error,
-                                                  "no evidence identifier is left");
-    }
-    next = std::max(next, held.value());
-  }
-  std::vector<std::string> made;
-  made.reserve(count);
-  for (std::size_t index = 0; index < count; ++index) {
-    if (index > 0 && !increment(next)) {
-      return vault_fail<std::vector<std::string>>(VaultErrorCode::internal_error,
-                                                  "no evidence identifier is left");
-    }
-    made.push_back(evidence::format_id(evidence::kEvidenceIdPrefix, next));
-  }
-  return Made::success(std::move(made));
-}
-
 [[nodiscard]] IngestOutcome outcome_of(const TenantStore& store, const CheckedBatch& batch,
                                        IngestStatus status) {
   IngestOutcome outcome;
@@ -426,8 +380,9 @@ VaultResult<IngestOutcome> Ingestor::add_batch(Session& session, CheckedBatch& b
   if (!range.has_value() || batch.envelopes.size() != submission.records.size()) {
     return vault_fail<IngestOutcome>(VaultErrorCode::internal_error, "a batch without records");
   }
-  const auto ids = evidence_ids(*vault_->sources().ids, store.ledger().state().last_evidence_id(),
-                                submission.records.size());
+  const auto ids =
+      consecutive_ids(*vault_->sources().ids, evidence::kEvidenceIdPrefix,
+                      store.ledger().state().last_evidence_id(), submission.records.size());
   if (!ids) {
     return pass_on<IngestOutcome>(ids.error());
   }

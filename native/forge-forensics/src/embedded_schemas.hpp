@@ -4,8 +4,7 @@
 #include <span>
 #include <string_view>
 
-// The contract schemas ingestion checks records against, taken from packages/contracts when the
-// vault is built.
+// Contracts the vault needs when it runs, taken from packages/contracts when it is built.
 namespace agentforge::forensics::detail {
 
 struct EmbeddedSchema {
@@ -17,5 +16,7 @@ struct EmbeddedSchema {
 
 [[nodiscard]] std::span<const EmbeddedSchema> embedded_event_schemas() noexcept;
 [[nodiscard]] std::string_view embedded_envelope_schema() noexcept;
+/// schemas/evidence/export-redaction.json: every redaction policy, the newest last.
+[[nodiscard]] std::string_view embedded_export_redaction() noexcept;
 
 }  // namespace agentforge::forensics::detail

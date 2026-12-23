@@ -27,6 +27,9 @@ endforeach()
 set(envelope_schema "${contract_schemas}/evidence/envelope.v1.schema.json")
 file(READ "${envelope_schema}" AGENTFORGE_ENVELOPE_SCHEMA)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${envelope_schema}")
+set(export_redaction "${contract_schemas}/evidence/export-redaction.json")
+file(READ "${export_redaction}" AGENTFORGE_EXPORT_REDACTION)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${export_redaction}")
 configure_file(cmake/embedded_schemas.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
                @ONLY)
 
@@ -38,13 +41,18 @@ add_library(
   src/actor.cpp
   src/config.cpp
   src/custody.cpp
-    src/custody_state.cpp
+      src/custody_state.cpp
+  src/directories.cpp
   src/disposition.cpp
   src/enrolling.cpp
   src/enrollment.cpp
   src/envelope_builder.cpp
   src/event_validator.cpp
-  src/evidence_ledger.cpp
+    src/evidence_ledger.cpp
+  src/export.cpp
+  src/export_files.cpp
+  src/export_plan.cpp
+  src/export_redaction.cpp
   src/file_system.cpp
   src/ids.cpp
     src/ingestor.cpp
@@ -53,7 +61,8 @@ add_library(
   src/keystore.cpp
     src/layout.cpp
   src/ledger_anchor.cpp
-  src/ledger_state.cpp
+    src/ledger_state.cpp
+  src/merkle_paths.cpp
   src/object_store.cpp
   src/placement.cpp
     src/recovery.cpp
@@ -75,7 +84,7 @@ target_include_directories(agentforge_forge_forensics
                            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(
   agentforge_forge_forensics
-  PUBLIC agentforge::evidence_access agentforge::evidence_ledger agentforge::evidence_integrity
+  PUBLIC agentforge::evidence_access agentforge::evidence_export agentforge::evidence_ledger agentforge::evidence_integrity
          agentforge::event_processing
   PRIVATE OpenSSL::Crypto agentforge::warnings agentforge::sanitizers)
 
@@ -104,7 +113,8 @@ add_executable(
   tests/custody_test.cpp
   tests/disposition_test.cpp
   tests/envelope_builder_test.cpp
-  tests/event_validator_test.cpp
+    tests/event_validator_test.cpp
+  tests/export_test.cpp
   tests/ingestor_test.cpp
   tests/ledger_state_test.cpp
   tests/posix_file_system_test.cpp
