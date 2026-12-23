@@ -58,6 +58,25 @@
       "cacheVariables": { "AGENTFORGE_BUILD_BENCHMARKS": "ON" }
     },
     {
+      "name": "windows-msvc",
+      "displayName": "windows-msvc: Debug, portable core with MSVC (Windows, W-1)",
+      "description": "Run from a Visual Studio x64 developer prompt. Builds the portable core and its tests only; the POSIX components wait for milestone W-2 (ADR-0033).",
+      "inherits": "dev",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static-md"
+      },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "ci-windows",
+      "displayName": "ci-windows: windows-msvc with warnings as errors (Windows)",
+      "inherits": "windows-msvc",
+      "cacheVariables": { "AGENTFORGE_WERROR": "ON" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
       "name": "fuzz",
       "displayName": "fuzz: libFuzzer targets with ASan and UBSan (Linux, Clang)",
       "description": "Needs LLVM Clang with libFuzzer, for example CC=clang-18 CXX=clang++-18. Run fuzzers under setarch -R (DEC-0B-11).",
@@ -77,6 +96,8 @@
     { "name": "ci-linux", "configurePreset": "ci-linux" },
     { "name": "linux-integration", "configurePreset": "linux-integration" },
     { "name": "bench", "configurePreset": "bench" },
+    { "name": "windows-msvc", "configurePreset": "windows-msvc" },
+    { "name": "ci-windows", "configurePreset": "ci-windows" },
     { "name": "fuzz", "configurePreset": "fuzz" }
   ],
   "testPresets": [
@@ -105,6 +126,8 @@
     { "name": "release", "inherits": "base", "configurePreset": "release" },
     { "name": "ci-linux", "inherits": "base", "configurePreset": "ci-linux" },
     { "name": "linux-integration", "inherits": "base", "configurePreset": "linux-integration" },
+    { "name": "windows-msvc", "inherits": "base", "configurePreset": "windows-msvc" },
+    { "name": "ci-windows", "inherits": "base", "configurePreset": "ci-windows" },
     {
       "name": "fuzz",
       "inherits": "base",
