@@ -1,0 +1,68 @@
+{
+  "event": {
+    "actor": {
+      "display_ref": "synthetic-display-0001",
+      "id": "synthetic-agent-0001",
+      "type": "agent"
+    },
+    "approval_id": "synthetic-approval-0001",
+    "attempt_id": "synthetic-attempt-0001",
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "collector_id": "synthetic-harness-0001",
+    "coverage": {
+      "degraded": false,
+      "drop_count_since_last": "0",
+      "hooks": [
+        "tool_call"
+      ],
+      "scope": "synthetic-scope-0001",
+      "unsupported": []
+    },
+    "identity_resolution_method": "authenticated_token",
+    "monotonic_ns": "2000000000",
+    "observed_time_utc": "2026-01-01T00:00:02Z",
+    "policy_decision_id": "synthetic-decision-0001",
+    "resource_refs": {
+      "artifact_digest": "sha256:3097b0a81e2d7d296f02093f73c3bcc3e8e19d8170ee9c69180067f4f17aa842",
+      "build_id": "synthetic-build-0001",
+      "cloud_account_id": "000000000000",
+      "cloud_region": "synthetic-region-1",
+      "cloud_request_id": "synthetic-request-0001",
+      "commit_sha": "00112233445566778899aabbccddeeff00112233",
+      "deployment_id": "synthetic-deployment-0001",
+      "image_digest": "sha256:b23781a37f58f85717b6c59c1b0d2b4d28e49e017eb55336d63fc89c90ee3a0a",
+      "repository": "synthetic/example"
+    },
+    "run_id": "synthetic-run-0001",
+    "schema": "agentforge.synthetic.correlated_step",
+    "schema_version": "1.0",
+    "sequence": "1",
+    "session_id": "synthetic-session-0001",
+    "source_kind": "synthetic_fixture",
+    "span_id": "00f067aa0ba902b7",
+    "step_id": "0",
+    "stream_epoch": "1",
+    "task_id": "synthetic-task-0001",
+    "tool_call_id": "synthetic-tool-call-0001",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+    "workload": {
+      "cgroup_id": "4243",
+      "container_id": "synthetic-container-0001",
+      "id": "wl-synthetic-0002",
+      "pid": 4200,
+      "process_start_time": "1900000000",
+      "type": "container",
+      "uid": 0
+    }
+  },
+  "event_type": "synthetic.correlated_step",
+  "ordering": {
+    "boot_id": "00000000-0000-4000-8000-000000000001",
+    "source_id": "synthetic-harness-0001",
+    "source_sequence": "1",
+    "stream_epoch": "1"
+  },
+  "predecessor_hash": null,
+  "record_version": "1",
+  "salt": "9251b9b426c740521dc00c62744c9852"
+}

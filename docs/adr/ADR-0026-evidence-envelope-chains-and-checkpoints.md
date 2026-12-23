@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 2A, 2026-12-21). Implemented and merged into `main` on 2026-12-22 (PR #21, `cdbef49`), with hosted CI passed ([evidence record](../evidence/phase-2a/README.md), section 10). Phase 2A is not formally accepted. **The clock fields are provisional** (DEC-1D-120; section 3). Amended the same day by the Phase 2A review: sections 1 and 3 corrected, section 4A added, section 5 expanded into a design for review (no wire change). Amended again the same day after the owner's decisions DEC-1D-134 and DEC-1D-135: an unknown observed time and a separate observation-time bound (section 3), stream ends and scoped verdicts (section 4B), C5 accepted as the design direction (section 5). See the review record at the end |
+| Status | Proposed (Phase 2A, 2026-12-21). Implemented and merged into `main` on 2026-12-22 (PR #21, `cdbef49`), with hosted CI passed ([evidence record](../evidence/phase-2a/README.md), section 10). Phase 2A does not have its final acceptance. **The clock fields are provisional** (DEC-1D-120; section 3). Amended the same day by the Phase 2A review: sections 1 and 3 corrected, section 4A added, section 5 expanded into a design for review (no wire change). Amended again the same day after the owner's decisions DEC-1D-134 and DEC-1D-135: an unknown observed time and a separate observation-time bound (section 3), stream ends and scoped verdicts (section 4B), C5 accepted as the design direction (section 5). Amended on 2026-12-23: values refused when a record is accepted (section 1A), no wire change; Phase 2A is accepted as a development baseline, not as final acceptance (DEC-1D-180). See the review record at the end |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 2A Claude Code session |
 | Finalize in | Phase 2A, except the clock fields, which are final only after the sensor clock contract changes of DC-SEN-049 are decided and implemented, and except sections 4A and 5, which are proposals for coordination with the sensor contract. The anchor mechanism for production is an owner decision (OD-07), reviewed in Phase 9B |
@@ -46,6 +46,36 @@ Rules the schema enforces: unknown properties are rejected at every level except
 `metadata` is validated by the schema that the **event type registry** (`schemas/evidence/event-types.json`) names for `event_type`: `sensor.process`, `sensor.file`, `sensor.network` and `sensor.lifecycle` map to the Phase 1 sensor schemas. The registry is open. Adding an event type, or naming a later minor version of a sensor schema, changes only the registry; a frozen envelope and earlier fixtures stay valid (DEC-1C-27). An unregistered type is not rejected by the envelope schema, and a reader reports its metadata as unvalidated, never as valid.
 
 **Ordering consistency for sensor events (rule for 2B).** Sensor events carry their own stream fields (`collector_id`, `boot_id`, `stream_epoch`, `sequence`). Ingestion must check that a sensor record's `ordering` equals them (`source_id` = `collector_id`, `source_sequence` = `sequence`, and so on), and reject the record otherwise, so that the signed chain position and the event's own claim cannot disagree. The 2A library checks the record against the envelope; the event-specific check belongs to 2B, which knows the event schemas.
+
+### 1A. Values refused when a record is accepted (2026-12-23)
+
+Schema 1.0 accepts some values that stand in for "unknown": `1970-01-01T00:00:00Z` as a time, an all-zero `boot_id`, the word `unknown` as a run ID or collector version. FR-EVD-007 says unknown is null and is never filled with a guess or a default. It also accepts a `raw_object_ref` without any statement that raw capture was authorized (FR-EVD-006). Both gaps were found after the merge of Phase 2A (register DC-EVD-014 and DC-EVD-015).
+
+**Decision.** The library has a separate acceptance check, `check_envelope_values`. A receiver runs it before it stores an envelope (2B ingestion). It returns two items:
+
+- `placeholders`: failed (`malformed`) when a field holds one of the values below. The first such field is named, its value never is.
+- `raw_reference`: failed (`malformed`) when `raw_object_ref` is set and the caller has not stated that raw capture is authorized. The default is "not authorized".
+
+| Kind of field | Refused, as the whole value only | Accepted, because it can be true |
+|---|---|---|
+| Times | The zero of a clock format: 1970-01-01, 1900-01-01, 1601-01-01 and 0001-01-01, each at exactly 00:00:00Z. The last second of the year 9999. A date that does not exist | Any other time, also an obviously wrong one: `1970-01-01T00:00:07Z` is what a machine without a set clock really observes |
+| Identifiers, versions, names of resources | `unknown`, `none`, `null`, `nil`, `undefined`, `n/a` and `-`, in any case. A UUID of only 0 or only f. A TypeID whose suffix is only 0. Sixteen or more zeros and nothing else, with or without `sha256:` (Git uses 40 for "no commit") | A longer text that contains such a word (`unknown-worker-7`). `0`, and twelve zeros, which local cloud emulators use as an account number |
+| Process and user IDs | 4294967295, which Linux reserves for "none" | 0 as user ID: it is root |
+| `redaction_policy_version` | As identifiers | `none`: no redaction policy was applied is a statement of its own |
+| Fields whose contract lists `unknown` or `none` | Not read by this check: `clock_source`, `clock_sync_state`, `actor.type`, `identity_resolution_method`, `ingest_authentication`, `provenance_confidence` | |
+| `metadata` | Not read: it is the source's signed statement and has the schema of its event type | |
+
+**Compatibility assessment.**
+
+| Question | Answer |
+|---|---|
+| Does the published contract change? | No. `envelope.v1.schema.json` and its released snapshot 1.0 are byte-identical. No reason code is added or gets another meaning. The check name is new; the verification report allows any name |
+| Does an earlier record become invalid? | No. Decoding, hashing, signature, chain and report code do not call the check, so a signed or stored record reads and verifies as before, also one that holds such a value (test `EnvelopeValues.ARecordSignedEarlierStaysReadable`). All golden envelopes of 2026-12-21 pass the check |
+| Is there stored evidence that ingestion would now refuse? | No evidence store exists yet. Should records signed before this change ever be ingested, this check decides about them like about any other record. A refusal keeps its own record; it does not alter the source's copy |
+| Does a present source produce such values? | ForgeSensor states null when it has no UTC time and turns cgroup 0 into null. No sensor fixture in the repository holds a refused value. Live output of other sources does not exist |
+| Would a schema 1.1 be better? | A pattern that forbids these values would make documents invalid that are valid under 1.0. That is a breaking change (a new major version) and gains nothing here. A 2.0 can take the rules over |
+
+**What the check does not do.** It cannot tell that a plausible value is invented. And it does not compare `actor`, `workload`, the correlation IDs, `resource_refs`, `payload_classification`, `coverage` or `errors` with the signed event. No library check does that today (register DC-EVD-016). 2B must derive these fields from the signed event only, and the 2C verifier should derive them again and compare.
 
 ### 2. Chains, manifests, checkpoints and anchors
 
@@ -306,7 +336,8 @@ A verified envelope establishes that its content is the content its source signe
 - Daniel: whether a stream with no end statement should stay an ordinary warning (section 4B); OD-07, the production anchor, with the evidence account, Object Lock and any timestamp authority, at the Phase 9B review.
 - Session 1 and the receiver owner: the wire level of C5 (lifecycle 1.1 `stream_end`, the current hook state, the spool's finding in health, `batch-manifest` 1.1 `previous_stream_end`); DC-SEN-049 for the sensor's time bound and the event-time question.
 - Coordinator: conventions sections 5, 6 and 9 (`signed_batch_leaf_index`, decimal strings, lowercase evidence IDs, collector ID format, `synthetic_fixture` clock source); ADR-0007's chain and checkpoint rows; traceability rows.
-- 2B: the ordering-consistency check for sensor events; ledger entries under the `envelope` and `ledger-entry` tags; existence proofs from anchored checkpoints.
+- 2B: run `check_envelope_values` before an envelope is stored, and derive the correlation fields from the signed event only (section 1A);
+- 2B: the ordering-consistency check for sensor events (register DC-EVD-017); ledger entries under the `envelope` and `ledger-entry` tags; existence proofs from anchored checkpoints.
 
 ## Implementation record (Phase 2A)
 
