@@ -32,11 +32,11 @@ import {
 } from "@/preview/settings-nav";
 import { PreviewStore } from "@/preview/store";
 
-describe("the 37 workspace entries", () => {
-  it("numbers 37 entries once each, in seven groups", () => {
-    expect(ENTRIES).toHaveLength(37);
-    expect(new Set(ENTRIES.map((e) => e.number)).size).toBe(37);
-    expect(new Set(ENTRIES.map((e) => e.id)).size).toBe(37);
+describe("the 38 workspace entries", () => {
+  it("numbers 38 entries once each, in seven groups", () => {
+    expect(ENTRIES).toHaveLength(38);
+    expect(new Set(ENTRIES.map((e) => e.number)).size).toBe(38);
+    expect(new Set(ENTRIES.map((e) => e.id)).size).toBe(38);
     expect(GROUPS).toHaveLength(7);
     for (const g of GROUPS) expect(ENTRIES.some((e) => e.group === g.id)).toBe(true);
   });
