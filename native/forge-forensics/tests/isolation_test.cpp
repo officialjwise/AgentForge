@@ -158,7 +158,7 @@ TEST_F(IsolationTest, NoCollectorWritesAsAnother) {
           if (name == other_name) {
             continue;
           }
-          SCOPED_TRACE(name + " as " + other_name);
+          SCOPED_TRACE(::testing::Message() << name << " as " << other_name);
           ++pairs;
           const auto refused = [&](Submission submission, std::string_view reason) {
             const auto refusals = bodies(layout(own.tenant).rejections).size();

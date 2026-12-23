@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <ranges>
 #include <string>
 #include <utility>
+#include <variant>
 
 #include "agentforge/evidence/encoding.hpp"
 #include "agentforge/evidence/envelope.hpp"

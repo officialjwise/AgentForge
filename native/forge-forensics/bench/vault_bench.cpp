@@ -22,6 +22,7 @@
 #include <iterator>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -388,7 +389,7 @@ class Bench {
 }
 
 void print(const JsonValue& value) {
-  std::cout << evidence::canonicalize(value).value() << std::endl;
+  std::cout << evidence::canonicalize(value).value() << '\n' << std::flush;
 }
 
 void run(const BenchOptions& options) {

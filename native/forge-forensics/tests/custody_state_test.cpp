@@ -95,8 +95,8 @@ class CustodyStateTest : public ::testing::Test {
     });
     return made;
   }
-  [[nodiscard]] CustodyEntry reported(std::string phase, const Attempt& own,
-                                      const Attempt& target) const {
+  [[nodiscard]] static CustodyEntry reported(std::string phase, const Attempt& own,
+                                             const Attempt& target) {
     auto made = access(std::move(phase), own);
     made.details.set("stated_by", "control_plane");
     made.details.set("target_access_id", numbered("acc", target.access));

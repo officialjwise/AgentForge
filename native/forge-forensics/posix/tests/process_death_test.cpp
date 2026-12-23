@@ -214,7 +214,7 @@ class ProcessDeathTest : public ::testing::Test {
     std::unique_ptr<Ingestor> ingestor;
   };
   struct Sent {
-    std::uint32_t number;
+    std::uint32_t number = 0;
     SequenceRange range;
   };
 
@@ -336,13 +336,13 @@ class ProcessDeathTest : public ::testing::Test {
       } else {
         std::string area;
         lines >> word >> area;
-        heard.stopped_at = word + " " + area;
+        heard.stopped_at = word.append(" ").append(area);
       }
     }
   }
 
   /// Everything that was answered is there once and unchanged, and every log verifies.
-  void expect_answers_are_held(const Heard& heard, const Opened& opened) const {
+  static void expect_answers_are_held(const Heard& heard, const Opened& opened) {
     ASSERT_NE(opened.ingestor, nullptr);
     ASSERT_TRUE(opened.ingestor->blocked().empty())
         << opened.ingestor->blocked().begin()->second.detail;

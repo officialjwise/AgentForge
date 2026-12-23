@@ -367,7 +367,7 @@ TEST_P(RecoveryPartsTest, ACommitCutAnywhereAbortsItsBatchOrCompletesIt) {
   const auto first_entry_end = whole.find('\n', before) + 1;
   ASSERT_GT(last_line, before);
   std::size_t number = 0;
-  for (auto size = before; size <= whole.size(); size += size < last_line ? 29 : 1) {
+  for (auto size = before; size <= whole.size(); size += size < last_line ? 29U : 1U) {
     if (number++ % kParts != GetParam()) {
       continue;
     }
