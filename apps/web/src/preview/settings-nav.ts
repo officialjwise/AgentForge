@@ -155,7 +155,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
       {
         id: "security",
         label: "Security policy",
-        keywords: ["mfa required", "sso", "single sign-on", "idle sign-out", "session timeout"],
+        keywords: ["second factor", "mfa", "idle sign-out", "session length", "step-up"],
       },
       {
         id: "always-on",

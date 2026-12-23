@@ -369,8 +369,9 @@ export function LoginPanel() {
   const [all, setAll] = useState(false);
   const sessions = ctx.data.sessions;
   const others = sessions.filter((s) => !s.current && !s.revoked);
-  const orgRequiresMfa = ctx.org
-    ? ctx.data.orgSettings[ctx.org.id]?.["security.mfa.required"] === true
+  // `auth.mfa.requirement`: privileged roles always need a second factor; "everyone" extends it.
+  const mfaForEveryone = ctx.org
+    ? ctx.data.orgSettings[ctx.org.id]?.["auth.mfa.requirement"] === "everyone"
     : false;
   return (
     <>
@@ -385,8 +386,9 @@ export function LoginPanel() {
           hint="Security keys, passkeys and authenticator apps are registered at your identity provider."
           status={
             <>
-              {ctx.org?.name} {orgRequiresMfa ? "requires" : "does not require"} multi-factor
-              authentication.
+              {mfaForEveryone
+                ? `${ctx.org?.name} requires a second factor from everyone.`
+                : `${ctx.org?.name} requires a second factor from privileged roles before they change anything.`}
             </>
           }
         >

@@ -408,7 +408,7 @@ test.describe("forms and states", () => {
   test("settings: a stale revision is caught and can be resolved", async ({ page }) => {
     await page.goto(`/${ORG}?settings=general`);
     const dialog = settingsDialog(page);
-    await dialog.getByLabel("Invitation expiry").fill("10");
+    await dialog.getByLabel("Invitation expiry").fill("5");
     await dialog.getByRole("button", { name: "Simulate another admin's save" }).click();
     await dialog.getByRole("button", { name: "Save changes" }).first().click();
     await expect(dialog.getByText(/changed since you opened them/)).toBeVisible();
@@ -423,7 +423,7 @@ test.describe("forms and states", () => {
     const dialog = settingsDialog(page);
     await dialog.getByLabel("Invitation expiry").fill("20");
     await dialog.getByRole("button", { name: "Save changes" }).first().click();
-    await expect(dialog.getByText(/at most 14 days/).first()).toBeVisible();
+    await expect(dialog.getByText(/at most 7 days/).first()).toBeVisible();
   });
 
   test("API keys: the form validates, and a new key shows only its prefix", async ({ page }) => {

@@ -590,9 +590,7 @@ function InvitationsGroup() {
   const manage = ctx.can("invitations.manage");
   const all = ctx.scoped.invitations;
   const rows = all.filter((i) => status === "all" || i.status === "pending");
-  const days = Number(
-    (ctx.org && ctx.data.orgSettings[ctx.org.id]?.["org.invitations.expiryDays"]) ?? 7,
-  );
+  const days = Number((ctx.org && ctx.data.orgSettings[ctx.org.id]?.["invitation.expiry"]) ?? 7);
 
   function invite(): boolean {
     const v = email.trim().toLowerCase();

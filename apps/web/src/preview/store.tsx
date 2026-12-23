@@ -922,7 +922,7 @@ export class PreviewStore {
   invite(orgId: string, email: string, role: PreviewRole): void {
     this.mutate(
       (d) => {
-        const days = Number(d.orgSettings[orgId]?.["org.invitations.expiryDays"] ?? 7);
+        const days = Number(d.orgSettings[orgId]?.["invitation.expiry"] ?? 7);
         d.invitations.unshift({
           id: this.nextId("inv"),
           orgId,

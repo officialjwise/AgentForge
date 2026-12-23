@@ -282,26 +282,20 @@ describe("preview store", () => {
   });
 
   it("rejects a settings save made against a stale revision", () => {
-    expect(
-      store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 10, "owner", 7),
-    ).toEqual({ ok: true });
+    expect(store.writeOrgSetting("org-northwind", "invitation.expiry", 5, "owner", 7)).toEqual({
+      ok: true,
+    });
     expect(store.get().data.orgSettingsRevision["org-northwind"]).toBe(8);
-    const stale = store.writeOrgSetting(
-      "org-northwind",
-      "org.invitations.expiryDays",
-      12,
-      "owner",
-      7,
-    );
+    const stale = store.writeOrgSetting("org-northwind", "invitation.expiry", 12, "owner", 7);
     expect(stale).toMatchObject({ ok: false, code: "stale_revision" });
   });
 
   it("applies the same rules as the settings API: roles and limits", () => {
     expect(
-      store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 10, "member", 7),
+      store.writeOrgSetting("org-northwind", "invitation.expiry", 10, "member", 7),
     ).toMatchObject({ ok: false, code: "forbidden" });
     expect(
-      store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 20, "owner", 7),
+      store.writeOrgSetting("org-northwind", "invitation.expiry", 20, "owner", 7),
     ).toMatchObject({ ok: false, code: "exceeds_restriction" });
   });
 
