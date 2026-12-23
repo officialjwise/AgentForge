@@ -2,7 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted (2026-12-08, DEC-PAM-38) within the scope stated under "Acceptance scope". The access mechanism and the hosting of the staff realm stay open (OD-20). Nothing in this record is implemented |
+| Status | Accepted (2026-12-08, DEC-PAM-38) within the scope stated under "Acceptance scope". The access mechanism and the hosting of the staff realm stay open (OD-20) |
+| Implementation | 2026-12-23: Phase 3C builds the API of decisions 3 to 8 for local development ([ADR-0047](ADR-0047-administration-entry-point.md)). Decision 2 has no mechanism yet, so nothing may be deployed. The console of decision 1 exists as a preview on example data ([ADR-0036](ADR-0036-staff-console-foundation-and-preview-isolation.md)) |
 | Approval basis | The owner's final approval of the planning amendment, 2026-12-08, recorded as DEC-PAM-38 in [decisions.md](../planning/decisions.md), after a review that mapped every numbered decision to DEC-PAM-01 to DEC-PAM-24 (REC-PAM-09) |
 | Date | 2026-12-08 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the platform administration and managed execution planning session |

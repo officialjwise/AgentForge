@@ -10,7 +10,7 @@
 
 ## Context
 
-Phase 3A had six operations. Phase 3B brings the API to 100, and Phase 3C adds more. Each one needs a route, input checks, an authorization rule, a published schema, documented errors, a client method, tests for foreign tenants and an entry in the Postman collection. Kept in separate places, these drift apart, and the place that is forgotten is a security hole: a route without a check, or an operation nobody tests across tenants.
+Phase 3A had six operations. Phase 3B brings the API to 100, and Phase 3C adds 5 for customers, 74 for staff and 5 for support access. Each one needs a route, input checks, an authorization rule, a published schema, documented errors, a client method, tests for foreign tenants and an entry in the Postman collection. Kept in separate places, these drift apart, and the place that is forgotten is a security hole: a route without a check, or an operation nobody tests across tenants.
 
 ## Decision
 
@@ -27,7 +27,7 @@ Phase 3A had six operations. Phase 3B brings the API to 100, and Phase 3C adds m
    | Tests across tenants | Generated for every operation that names an organization; CI fails when one is missing |
    | Postman collections | Generated in the last part of Phase 3 |
 
-3. **It refuses to start.** The process checks the list before it serves anything: duplicate routes, an operation inside an organization without an action, a public operation with one, a `GET` with effects.
+3. **It refuses to start.** The process checks the list before it serves anything: duplicate routes, an operation inside an organization without an action, a public operation with one, a `GET` with effects, or a staff operation that changes something without a label from the platform matrix.
 
 4. **Published operations stay compatible.** CI compares the document with the one on `main`. Removing or narrowing something fails; adding optional members does not. An operation that nothing can fill yet, such as the evidence timeline, is marked `x-agentforge-provisional` and may still change. A stable one never becomes provisional again.
 
@@ -57,7 +57,7 @@ Phase 3A had six operations. Phase 3B brings the API to 100, and Phase 3C adds m
 
 | Item | Where |
 |---|---|
-| The administration API uses the same registry with its own list | Phase 3C |
+| The administration API uses the same registry with its own list | Done in Phase 3C ([ADR-0047](ADR-0047-administration-entry-point.md)) |
 | Postman collections and a comparison of routes, documents and collections | End of Phase 3 |
 
 ## Owner decisions pending

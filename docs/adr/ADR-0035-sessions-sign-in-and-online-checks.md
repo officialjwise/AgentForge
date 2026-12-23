@@ -23,7 +23,7 @@ The owner's instruction for the customer application is binding here: no passwor
 
 1. **The API signs the browser in, not the web application.** The browser holds one random value in a cookie named `__Host-af_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, no domain. The database keeps only its SHA-256 digest. The provider's tokens are stored encrypted (AES-256-GCM, bound to their row) and never reach the browser. A request that changes something also needs the CSRF token of its session.
 
-2. **One sealed cookie per attempt.** Sign-in is the authorization code flow with PKCE `S256`, state, nonce and the `iss` check of RFC 9207. What an attempt has to remember travels in an encrypted cookie of its own, so two open tabs do not disturb each other. An attempt lasts 60 minutes, as long as the link in a verification email, and a browser keeps at most four. Afterwards the browser can go only to a path of the web application, never to another origin or to the API.
+2. **One sealed cookie per attempt.** Sign-in is the authorization code flow with PKCE `S256`, state, nonce and the `iss` check of RFC 9207. What an attempt has to remember travels in an encrypted cookie of its own, so two open tabs do not disturb each other. An attempt lasts 60 minutes, as long as the link in a verification email, and a browser keeps at most four. Afterwards the browser can go only to a path of the web application, never to another origin or to the API. An answer to an attempt that is over, for example from a tab that was left open, never starts or changes a session: somebody who is signed in arrives at the application's start page, anybody else at the sign-in page with `error=expired`.
 
 3. **A new value after every sign-in and step-up.** The former session of that browser ends at once.
 
@@ -34,7 +34,7 @@ The owner's instruction for the customer application is binding here: no passwor
    | Is the account active, was the session ended in AgentForge, is a limit exceeded | Database | Read on every request |
    | Does the provider still honour the token | Introspection | "Yes" 30 seconds. "No" for ever. "Cannot be asked" 5 seconds |
 
-   Raw evidence and exports never use a remembered answer. While the provider cannot be asked, everything else goes on with the database's answer, at most until the access token expires. The logout notice is still processed and is usually faster than either check.
+   Raw evidence and exports never use a remembered answer. While the provider cannot be asked, everything else goes on with the database's answer, at most until the access token expires. A new sign-in is then refused at once with `error=unavailable`, and `/readyz` reports `degraded: ["identity"]`. Both end by themselves when the provider answers again. The logout notice is still processed and is usually faster than either check.
 
 5. **Limits.** A browser session ends after 30 minutes without activity and 12 hours after the person signed in. Each organization can set lower values, never higher ones. The 12 hours count from the moment the provider saw the password or passkey, so a new session on top of an old sign-in at the provider does not extend them.
 
@@ -76,16 +76,16 @@ The owner's instruction for the customer application is binding here: no passwor
 - After somebody disconnects AgentForge in their Google or GitHub account, existing sessions go on until they end for another reason. Disconnecting is possible on Keycloak's account page only, because our tokens are not valid there.
 - The page that connects a Google or GitHub account tells that an account with this address exists. Whoever controls such an address at the provider can start the connection, but the account's owner has to confirm it.
 - A compromised identity provider can sign in as anybody. Separate realms, audit entries and the rule that roles never come from tokens limit what follows from that. They do not prevent it.
-- Google and GitHub were tested with simulated providers only. The first attempt with real credentials is still open ([evidence](../evidence/phase-3b/README.md)).
+- Google and GitHub are tested with simulated providers in the suites. The owner tried both with real credentials on 2026-12-23; not every step has a result yet ([evidence](../evidence/phase-3b/README.md)).
 
 ## Follow-ups
 
 | Item | Where |
 |---|---|
-| Staff instance, with passkeys required for administrative actions | Phase 3C |
+| Staff instance, with passkeys required for administrative actions | Done in Phase 3C ([ADR-0047](ADR-0047-administration-entry-point.md)) |
 | Command line: end the provider session on `auth.session_revoked`, then sign in again | Phase 6F |
 | Sign-in through a customer's own identity provider | Prepared, not built: [identity federation](../architecture/identity-federation.md) |
-| First sign-in with real Google and GitHub credentials | [Owner checklist](../setup/owner-credentials-checklist.md) |
+| The remaining steps with real Google and GitHub credentials | [Owner checklist](../setup/owner-credentials-checklist.md) |
 
 ## Owner decisions pending
 
