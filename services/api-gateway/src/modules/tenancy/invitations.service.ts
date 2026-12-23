@@ -38,6 +38,8 @@ interface Row {
   inviter: string | null;
   created_at: Date;
   sent_at: Date;
+  // How many seconds ago that was.
+  sent_ago: number;
   send_count: number;
   expires_at: Date;
   revision: number;
@@ -48,7 +50,8 @@ type Offered = Omit<Row, "inviter" | "delivery">;
 const state =
   "CASE WHEN i.status='pending' AND i.expires_at<=now() THEN 'expired' ELSE i.status END";
 const own = `i.id,i.tenant_id,i.organization_id,i.email,i.role,${state} AS status,i.created_by,
- i.created_at,i.sent_at,i.send_count,i.expires_at,i.revision,i.mail_id`;
+ i.created_at,i.sent_at,extract(epoch FROM now()-i.sent_at)::float8 AS sent_ago,i.send_count,
+ i.expires_at,i.revision,i.mail_id`;
 const columns = `${own},coalesce(u.display_name,u.name) AS inviter,m.status AS delivery
  FROM control.invitations i JOIN control.users u ON u.id=i.created_by
  LEFT JOIN control.mail_messages m ON m.id=i.mail_id WHERE i.organization_id=$1`;
@@ -165,7 +168,7 @@ export class Invitations {
       async (s) => {
         if (row!.status !== "pending" && row!.status !== "expired")
           throw new Problem("resource.conflict");
-        const early = 60 - (Date.now() - row!.sent_at.getTime()) / 1000;
+        const early = 60 - row!.sent_ago;
         if (early > 0) throw slowDown(Math.ceil(early));
         if (row!.status === "expired") await this.seat(s);
         const count = row!.send_count + 1;

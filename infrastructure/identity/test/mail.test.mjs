@@ -150,19 +150,20 @@ describe("messages of the identity provider", { concurrency: true }, () => {
     const changed = await kc.get(who.path);
     assert.deepEqual([changed.email, changed.emailVerified], [next, true]);
   });
-  for (const [client, audience] of [
-    [customer, "customer"],
-    [staff, "staff"],
+  for (const [client, audience, subject] of [
+    [customer, "customer", "Finish securing your AgentForge account"],
+    [staff, "staff", "Set up your AgentForge staff account"],
   ])
     it(`names the steps an administrator asks for (${audience})`, async () => {
       const who = await account("asked", { client });
       await kc.put(who.path + "/execute-actions-email", ["CONFIGURE_TOTP", "UPDATE_PASSWORD"]);
       const [letter] = await exactly(who.email, 1);
       looks(letter, audience);
-      assert.equal(letter.subject, "Finish securing your AgentForge account");
+      assert.equal(letter.subject, subject);
       assert.match(letter.text, /Steps: Set up an authenticator app, Choose a new password\n/);
       assert.match(letter.text, /expires after 4 hours\./);
-      assert.equal(/platform administration/.test(letter.text), audience === "staff");
+      for (const own of [/platform administration/, /Staff accounts have no recovery codes\./])
+        assert.equal(own.test(letter.text), audience === "staff");
     });
   it("speaks to staff in their own words", async () => {
     const who = await account("staffapp", { client: staff });

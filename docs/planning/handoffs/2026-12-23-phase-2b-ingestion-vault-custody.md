@@ -47,7 +47,7 @@ The [evidence record](../../evidence/phase-2b/README.md) has every result with i
 
 ## 5. Security, privacy and evidence impact
 
-New trust boundaries: the TLS listener of `forge-ingestd` on the loopback address, the vault's directories, its keystore and anchors, and the signed access request. [Threat model](../../security/threat-model.md), section 10H, threats V-01 to V-15.
+New trust boundaries: the TLS listener of `forge-ingestd` on the loopback address, the vault's directories, its keystore and anchors, and the signed access request. [Threat model](../../security/threat-model.md), section 10I, threats V-01 to V-15.
 
 - The vault takes the tenant from the enrollment and applies its own case scope to every read and export. What the caller states about its rights never widens it.
 - Nothing is deleted by itself. A disposition needs an expired period, no hold, a reason and an approval reference, and it is not erasure.

@@ -12,13 +12,23 @@ interface Statement {
 }
 interface Node {
   readonly "Node Type": string;
+  readonly Schema?: string;
   readonly "Relation Name"?: string;
   readonly "Index Name"?: string;
   readonly "Index Cond"?: string;
+  readonly Filter?: string;
   readonly Plans?: readonly Node[];
 }
 // Read whole on purpose: the readiness check compares the complete history of migrations.
-const whole = new Set(["migrations"]);
+const whole = new Set(["control.migrations"]);
+// So does what counts everything for the overview of the platform. It says so itself.
+const census = /^\s*SELECT \/\* census \*\//;
+// The process of each role, by the schema that its tables are in when a statement does not say so.
+const paths: Readonly<Record<string, string>> = {
+  af_app: "control",
+  af_relay: "control",
+  af_admin: "platform",
+};
 const seen = new Map<string, Statement>(),
   report = new Set<string>(),
   ours = new WeakSet<object>();
@@ -28,7 +38,8 @@ Client.prototype.query = function (this: Client, ...args: unknown[]) {
   if (
     !ours.has(this) &&
     typeof text === "string" &&
-    /^\s*(SELECT|WITH|INSERT|UPDATE|DELETE)/.test(text)
+    /^\s*(SELECT|WITH|INSERT|UPDATE|DELETE)/.test(text) &&
+    !census.test(text)
   ) {
     // A parameter that is null switches its condition off, which is another plan.
     const key = text + values.map((v) => (v === null || v === undefined ? "-" : "+")).join("");
@@ -39,40 +50,51 @@ Client.prototype.query = function (this: Client, ...args: unknown[]) {
 // Statements of the tests themselves do not count.
 export const uncounted = (db: Pool) => db.on("connect", (client) => void ours.add(client));
 interface Read {
+  // With its schema: both have a table for sessions.
   readonly table: string;
   readonly index: string | undefined;
   readonly condition: string | undefined;
+  // The first or the last entries of an index, and nothing after them.
+  readonly ends: boolean;
 }
 // How each table is reached. A bitmap scan names its condition further down, without the table.
-function* reads(node: Node, from?: string): Generator<Read> {
-  const { "Node Type": type, "Index Cond": condition, "Index Name": index } = node;
-  const table = node["Relation Name"] ?? from;
-  if (table && /Scan/.test(type) && type !== "Bitmap Heap Scan") yield { table, index, condition };
+function* reads(node: Node, from?: string, limited = false): Generator<Read> {
+  const { "Node Type": type, "Index Cond": condition, "Index Name": name, Schema: schema } = node;
+  const table = node["Relation Name"] ? schema + "." + node["Relation Name"] : from;
+  const index = name && table && table.split(".")[0] + "." + name;
+  const ends = limited && !!index && !node.Filter;
+  if (table && /Scan/.test(type) && type !== "Bitmap Heap Scan")
+    yield { table, index, condition, ends };
   for (const next of node.Plans ?? [])
-    yield* reads(next, type.startsWith("Bitmap") ? table : undefined);
+    yield* reads(next, type.startsWith("Bitmap") ? table : undefined, type === "Limit");
 }
+// A condition names the table before each column, and the definition of an index does not.
+const plainly = (condition = "") => condition.replace(/\b\w+\.(?=\w)/g, "");
 // How the statement would be run by its own role. An index that it reads whole is hidden from the
 // planner and the question asked again. What is left is a lookup, or no index at all.
 async function explain(tx: PoolClient, { text, values, user }: Statement, first: Indexes) {
   await tx.query("SAVEPOINT explained");
   try {
     for (;;) {
-      await tx.query("SELECT set_config('role',$1,true)", [user]);
+      await tx.query("SELECT set_config('role',$1,true),set_config('search_path',$2,true)", [
+        user,
+        paths[user],
+      ]);
       const { rows } = await tx.query<{ "QUERY PLAN": { Plan: Node }[] }>(
-        "EXPLAIN (FORMAT JSON) " + text,
+        "EXPLAIN (FORMAT JSON,VERBOSE) " + text,
         values,
       );
       await tx.query("RESET ROLE");
       const found = [...reads(rows[0]!["QUERY PLAN"][0]!.Plan)].map((r) => ({
         ...r,
         // A condition on a later column alone still walks through the whole index.
-        selective: !!r.index && !!r.condition?.includes(first.get(r.index)!),
+        selective: r.ends || (!!r.index && plainly(r.condition).includes(first.get(r.index)!)),
       }));
       const useless = found.flatMap((r) => (r.selective || !r.index ? [] : [r.index]));
       if (!useless.length) return found;
       await tx.query(
         `UPDATE pg_index SET indisvalid=false FROM pg_class c
- WHERE c.oid=indexrelid AND c.relnamespace='control'::regnamespace AND c.relname=ANY($1)`,
+ WHERE c.oid=indexrelid AND c.relnamespace::regnamespace||'.'||c.relname=ANY($1)`,
         [useless],
       );
     }
@@ -84,14 +106,15 @@ type Indexes = ReadonlyMap<string, string>;
 // Explains what has run since the last time. It takes the administrator of the server to do so. The
 // report stays in coverage/ for whoever wants to read the plans.
 export async function indexed(administrator: Pool) {
-  const statements = [...seen.values()].filter((s) => /^af_(app|relay)$/.test(s.user));
+  const statements = [...seen.values()].filter((s) => s.user in paths);
   seen.clear();
   const missing: string[] = [];
   await transaction(administrator, async (tx) => {
-    // Two suites that hide the same indexes would block each other.
+    // Two suites that hide the same indexes would block each other, so one waits for the other, however
+    // long that takes on a busy machine.
+    await tx.query("SET LOCAL statement_timeout=0");
     await tx.query("SELECT pg_advisory_xact_lock(hashtext('explain'))");
     await tx.query("SAVEPOINT large");
-    await tx.query("SET LOCAL search_path=control");
     // The other joins read one side from end to end, which says nothing about a lookup.
     for (const way of ["seqscan", "mergejoin", "hashjoin"])
       await tx.query("SELECT set_config($1,'off',true)", ["enable_" + way]);
@@ -102,21 +125,22 @@ export async function indexed(administrator: Pool) {
       `UPDATE pg_class SET (reltuples,relpages)=
  (SELECT CASE WHEN pages>0 THEN 1e6 ELSE -1 END,pages
   FROM (SELECT pg_relation_size(pg_class.oid)/current_setting('block_size')::int AS pages) s)
- WHERE relkind='r' AND relnamespace='control'::regnamespace`,
+ WHERE relkind='r' AND relnamespace=ANY('{control,platform}'::regnamespace[])`,
     );
     await tx.query(
       `DELETE FROM pg_statistic USING pg_class c
- WHERE c.oid=starelid AND c.relnamespace='control'::regnamespace`,
+ WHERE c.oid=starelid AND c.relnamespace=ANY('{control,platform}'::regnamespace[])`,
     );
     const { rows } = await tx.query<{ name: string; first: string }>(
-      `SELECT c.relname AS name,pg_get_indexdef(i.indexrelid,1,true) AS first
- FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE c.relnamespace='control'::regnamespace`,
+      `SELECT c.relnamespace::regnamespace||'.'||c.relname AS name,
+ pg_get_indexdef(i.indexrelid,1,true) AS first FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
+ WHERE c.relnamespace=ANY('{control,platform}'::regnamespace[])`,
     );
     const first = new Map(rows.map((r) => [r.name, r.first]));
     for (const s of statements) {
       const lines = (await explain(tx, s, first)).map(({ table, index, condition, selective }) => {
         if (!selective && !whole.has(table)) missing.push(table + " in " + s.text);
-        return `--   ${table}: ${selective ? index + " " + condition : "whole table"}`;
+        return `--   ${table}: ${selective ? index + " " + (condition ?? "in order") : "whole table"}`;
       });
       report.add(s.text + "\n" + lines.join("\n") + "\n");
     }

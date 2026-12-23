@@ -1,10 +1,15 @@
+-- The database roles of the control plane. This runs when a volume is created and again whenever the
+-- services start, so a volume from before a role was added gets it as well. A role that exists keeps
+-- its password.
 \getenv owner_pass PG_OWNER_PASSWORD
 \getenv app_pass PG_APP_PASSWORD
 \getenv relay_pass PG_RELAY_PASSWORD
-CREATE ROLE af_owner LOGIN PASSWORD :'owner_pass';
-CREATE ROLE af_app LOGIN PASSWORD :'app_pass';
-CREATE ROLE af_relay LOGIN PASSWORD :'relay_pass';
+\getenv admin_pass PG_ADMIN_PASSWORD
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L',r.name,r.password)
+FROM (VALUES ('af_owner',:'owner_pass'),('af_app',:'app_pass'),('af_relay',:'relay_pass'),
+ ('af_admin',:'admin_pass')) AS r(name,password)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=r.name) \gexec
 REVOKE ALL ON DATABASE agentforge FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT CONNECT, CREATE ON DATABASE agentforge TO af_owner;
-GRANT CONNECT ON DATABASE agentforge TO af_app, af_relay;
+GRANT CONNECT ON DATABASE agentforge TO af_app, af_relay, af_admin;

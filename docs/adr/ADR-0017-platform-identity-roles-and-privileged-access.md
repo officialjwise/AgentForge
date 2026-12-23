@@ -2,7 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted (2026-12-08, DEC-PAM-38) within the scope stated under "Acceptance scope". Durations, the class B list, authenticator policy, recovery custody, the legal-delay procedure and financial thresholds stay open (OD-17 to OD-19, OD-21). Nothing in this record is implemented |
+| Status | Accepted (2026-12-08, DEC-PAM-38) within the scope stated under "Acceptance scope". Durations, the class B list, authenticator policy, recovery custody, the legal-delay procedure and financial thresholds stay open (OD-17 to OD-19, OD-21) |
+| Implementation | 2026-12-23: Phase 3C builds it for local development, with synthetic staff and test keys only ([ADR-0047](ADR-0047-administration-entry-point.md)). Actions that belong to later phases are in the matrix, and no operation carries them out yet |
 | Approval basis | The owner's final approval of the planning amendment, 2026-12-08, recorded as DEC-PAM-38 in [decisions.md](../planning/decisions.md), after a review that mapped every numbered decision to DEC-PAM-01 to DEC-PAM-24 (REC-PAM-09) |
 | Date | 2026-12-08 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the platform administration and managed execution planning session |
@@ -31,6 +32,13 @@ Phase 3B defines tenant roles and service identities. Nothing defined the people
 6. **Single-operator mode is a temporary compensating control.** It is not equivalent to dual control and is reported as such. It applies to class B only. It ends for good when a second eligible approver exists and is **not** restored automatically if the number of approvers later falls; restoring it requires the governed recovery procedure. Reversal of a protective action is never class A.
 7. **One-time bootstrap.** The first Platform Owner is created by a ceremony that can run once, is recorded in the audit chain and declares an initial set of operational roles. That declared set is the only way a sole founder obtains operational roles; it is a recorded exception to the no-self-grant rule, not a silent one. No unrestricted master credential exists after bootstrap.
 8. **Governed recovery.** Recovery uses a trust anchor held outside the application and outside the cloud account it recovers. A recovery request starts a waiting period of an owner-approved, configurable duration (OD-18) with out-of-band notification and can be cancelled during it. Recovery can restore an owner grant or single-operator mode; it cannot read tenant data. The custody arrangement is approved by the owner before production (OD-18) and is not described in this repository.
+
+   **Amendment, 2026-12-23**, on the owner's written decision, 2026-12-23 (DEC-1D-187, recorded in coordination records not yet published). An owner alone can leave the platform stuck: in the permission matrix an owner approves appointments, and only a Super Administrator proposes them (row 7). Recovery can therefore also restore the Super Administrator role for one person, under these rules:
+
+   - It is a procedure of its own, never a part of the owner's recovery. It takes its own signed request, waiting period, notification and chance to cancel, and it ends with one grant for one identity. The request counts only when it was signed after the last owner recovery was completed. The time of signing is the key holder's own statement: the rule stops two roles from being restored by one decision, and it does not protect against a dishonest key holder.
+   - It is refused unless an active owner exists and no eligible member of staff can propose an appointment. Both are checked at the request and again at the end of the wait.
+   - Super Administrator is the smallest grant that ends this state, because no other role may propose an appointment. No other role can be asked for. The rules about roles that one person may not hold together stay in force, and the restored role ends after the longest time allowed for elevated roles.
+   - The person may be the only active owner. The grant is still recorded as the exception `recovery` and creates no dual control: nobody approves their own request in any role, class C stays refused without a second person, and single-operator mode is not restored with it. It gives no access to tenant content.
 9. **Two invariants hold through bootstrap and recovery.** Nobody changes their own grants through the API, and at least one active Platform Owner grant exists.
 10. **Delegated access for support.** Support reads tenant content only under a consent grant issued by the tenant: purpose, resource scope, expiry, revocable at any time, read-only. The tenant-data path serves the request under the staff principal's own identity and validates consent, scope and expiry on every request. No customer credential is issued to staff and no customer is impersonated.
 11. **Break-glass.** Access to tenant content without consent is a class C grant on the same delegated-access path: narrowly scoped, time-limited to an owner-approved, configurable maximum duration (OD-19), never renewed automatically, and notified to the customer at once unless a documented legal obligation requires delay; a delay has an expiry, an authorized justification and a later review. It never gives general database access, unrestricted credentials, evidence modification or unscoped content. Emergency containment of infrastructure is a different thing (class A) and gives no data access.
@@ -92,9 +100,9 @@ Acceptance sets no duration, authenticator product, custody arrangement, list of
 
 ## Owner decisions pending
 
-- OD-17: the final cooling-off period, the list of class B actions eligible in single-operator mode, the staff authenticator policy and any hardware.
-- OD-18: recovery-anchor custody, redundant owner authenticators, offline arrangements and the final waiting period.
-- OD-19: the final break-glass duration, the legal-delay procedure and legal review of customer notification.
+- OD-17: the final cooling-off period for production (the development value was decided on 2026-12-23), the list of class B actions eligible in single-operator mode, the staff authenticator policy and any hardware.
+- OD-18: recovery-anchor custody, redundant owner authenticators, offline arrangements and the final waiting period for production (the development value was decided on 2026-12-23).
+- OD-19: the final break-glass duration for production (the development value was decided on 2026-12-23), the legal-delay procedure and legal review of customer notification.
 - OD-21: financial approval thresholds, which decide the high-risk financial adjustments in class C.
 - None for acceptance: accepted on 2026-12-08 (DEC-PAM-38).
 

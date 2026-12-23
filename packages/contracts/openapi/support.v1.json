@@ -1,0 +1,935 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AgentForge support access",
+    "version": "1.0.0",
+    "description": "What a member of the platform's staff can read of one customer who agreed to it, or in an emergency that two people decided about. The customer API serves it, never the administration. Nothing here changes anything, every request stands in the customer's audit trail, and there is no address for a case, evidence, a member list, a secret or an audit trail. Every failure is a Problem with a stable code; branch on the code and never on the title. Retry only retryable failures, after Retry-After, with the original Idempotency-Key. Requests are counted by the minute: 600 for one ticket."
+  },
+  "tags": [{ "name": "Support access" }],
+  "paths": {
+    "/support/v1/access": {
+      "get": {
+        "operationId": "getDelegatedAccess",
+        "tags": ["Support access"],
+        "summary": "What this ticket opens",
+        "description": "And until when. Every request with a ticket stands in the customer's audit trail.",
+        "security": [{ "ticket": [] }],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DelegatedAccess" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "approval.invalid, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/support/v1/organization": {
+      "get": {
+        "operationId": "getDelegatedOrganization",
+        "tags": ["Support access"],
+        "summary": "Read the organization and its settings",
+        "description": "Refused as approval.invalid with reason out_of_scope if the access is for one project.",
+        "security": [{ "ticket": [] }],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DelegatedOrganization" }
+              }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "approval.invalid, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/support/v1/teams": {
+      "get": {
+        "operationId": "listDelegatedTeams",
+        "tags": ["Support access"],
+        "summary": "List the teams of the organization",
+        "description": "Without their members. Refused as approval.invalid with reason out_of_scope if the access is for one project.",
+        "security": [{ "ticket": [] }],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+          },
+          { "in": "query", "name": "cursor", "schema": { "type": "string", "maxLength": 512 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DelegatedTeamPage" } }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "approval.invalid, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/support/v1/projects": {
+      "get": {
+        "operationId": "listDelegatedProjects",
+        "tags": ["Support access"],
+        "summary": "List the projects that the access covers",
+        "security": [{ "ticket": [] }],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+          },
+          { "in": "query", "name": "cursor", "schema": { "type": "string", "maxLength": 512 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DelegatedProjectPage" }
+              }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "approval.invalid, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    },
+    "/support/v1/projects/{project_id}": {
+      "get": {
+        "operationId": "getDelegatedProject",
+        "tags": ["Support access"],
+        "summary": "Read one project and its environments",
+        "description": "With an access for one project every other ID is out_of_scope, whether such a project exists or not.",
+        "security": [{ "ticket": [] }],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^prj_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "maxLength": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DelegatedProjectDetail" }
+              }
+            }
+          },
+          "400": {
+            "description": "request.malformed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "401": {
+            "description": "auth.session_revoked, auth.unauthenticated",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "WWW-Authenticate": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "403": {
+            "description": "approval.invalid, tenant.suspended",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "404": {
+            "description": "resource.not_found",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "422": {
+            "description": "request.validation_failed",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "429": {
+            "description": "rate_limit.exceeded",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "500": {
+            "description": "internal.error",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "502": {
+            "description": "dependency.unavailable",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          },
+          "default": {
+            "description": "Typed failure",
+            "headers": {
+              "X-Request-Id": { "schema": { "type": "string" } },
+              "traceparent": { "schema": { "type": "string" } },
+              "Retry-After": { "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ticket": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The ticket of issueSupportTicket in the administration API. It is shown once, opens one customer's content for a few minutes and ends with the access it belongs to."
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": ["type", "title", "status", "code", "retryable", "correlation_id"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "code": {
+            "type": "string",
+            "enum": [
+              "request.malformed",
+              "request.validation_failed",
+              "request.too_large",
+              "request.unsupported_media_type",
+              "auth.unauthenticated",
+              "auth.forbidden",
+              "auth.session_revoked",
+              "auth.step_up_required",
+              "auth.csrf_invalid",
+              "tenant.suspended",
+              "resource.not_found",
+              "resource.conflict",
+              "precondition.required",
+              "precondition.failed",
+              "idempotency.key_reused",
+              "idempotency.in_progress",
+              "rate_limit.exceeded",
+              "quota.exceeded",
+              "spend_limit.reached",
+              "entitlement.required",
+              "entitlement.limit_reached",
+              "policy.denied",
+              "policy.separation_of_duties",
+              "policy.self_elevation",
+              "approval.required",
+              "approval.invalid",
+              "backend.unavailable",
+              "evidence.store_unavailable",
+              "dependency.unavailable",
+              "dependency.timeout",
+              "service.unavailable",
+              "internal.error"
+            ]
+          },
+          "retryable": { "type": "boolean" },
+          "correlation_id": { "type": "string" },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "account_disabled",
+              "already_decided",
+              "already_done",
+              "already_invited",
+              "already_requested",
+              "current_session",
+              "feature_off",
+              "grant_ended",
+              "grant_expired",
+              "last_authenticator",
+              "last_owner",
+              "legal_hold_unchecked",
+              "maintenance",
+              "no_consent",
+              "no_independent_approver",
+              "out_of_scope",
+              "owner_decision_pending",
+              "own_action",
+              "own_request",
+              "prohibited",
+              "request_expired",
+              "requester_left",
+              "role_conflict",
+              "self_grant",
+              "single_operator_ended",
+              "target_changed",
+              "unknown_role"
+            ],
+            "description": "Detail for the wording of a message. Expect values that are not listed here."
+          },
+          "failed": { "type": "array", "items": { "type": "string" } },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["pointer", "code"],
+              "properties": { "pointer": { "type": "string" }, "code": { "type": "string" } }
+            }
+          }
+        }
+      },
+      "DelegatedAccess": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "organization",
+          "project_id",
+          "resource",
+          "purpose",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^sup_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "maxLength": 30
+          },
+          "kind": { "type": "string", "enum": ["consent", "emergency"] },
+          "organization": {
+            "type": "object",
+            "required": ["id", "name", "slug"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+                "maxLength": 30
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "slug": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]+$",
+                "minLength": 2,
+                "maxLength": 63
+              }
+            }
+          },
+          "project_id": {
+            "anyOf": [
+              { "type": "string", "pattern": "^prj_[0-7][0-9a-hjkmnp-tv-z]{25}$", "maxLength": 30 },
+              { "type": "null" }
+            ]
+          },
+          "resource": {
+            "anyOf": [
+              { "type": "string", "enum": ["organization", "teams", "projects"] },
+              { "type": "null" }
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "expires_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "DelegatedOrganization": {
+        "type": "object",
+        "required": ["id", "name", "slug", "governance", "created_at", "updated_at", "settings"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^org_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]+$",
+            "minLength": 2,
+            "maxLength": 63
+          },
+          "governance": { "type": "string", "enum": ["personal", "managed"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "settings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["key", "value", "source"],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "value": { "type": ["integer", "string"], "maxLength": 40 },
+                "source": { "type": "string", "enum": ["default", "organization"] }
+              }
+            },
+            "maxItems": 40
+          }
+        }
+      },
+      "DelegatedTeamPage": {
+        "type": "object",
+        "required": ["data", "page"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/DelegatedTeam" },
+            "maxItems": 100
+          },
+          "page": {
+            "type": "object",
+            "required": ["next_cursor", "has_more"],
+            "properties": {
+              "next_cursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "has_more": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "DelegatedTeam": {
+        "type": "object",
+        "required": ["id", "name", "description", "member_count", "created_at"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^team_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "maxLength": 31
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "pattern": "^(\\n|[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])*$",
+            "maxLength": 500
+          },
+          "member_count": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "DelegatedProjectPage": {
+        "type": "object",
+        "required": ["data", "page"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/DelegatedProject" },
+            "maxItems": 100
+          },
+          "page": {
+            "type": "object",
+            "required": ["next_cursor", "has_more"],
+            "properties": {
+              "next_cursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "has_more": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "DelegatedProject": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "visibility",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^prj_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "maxLength": 30
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]+$",
+            "minLength": 2,
+            "maxLength": 63
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "pattern": "^(\\n|[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])*$",
+            "maxLength": 2000
+          },
+          "visibility": { "type": "string", "enum": ["organization", "private"] },
+          "status": { "type": "string", "enum": ["active", "archived"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "DelegatedProjectDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "visibility",
+          "status",
+          "created_at",
+          "updated_at",
+          "environments"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^prj_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "maxLength": 30
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]+$",
+            "minLength": 2,
+            "maxLength": 63
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "pattern": "^(\\n|[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])*$",
+            "maxLength": 2000
+          },
+          "visibility": { "type": "string", "enum": ["organization", "private"] },
+          "status": { "type": "string", "enum": ["active", "archived"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "environments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "class", "created_at", "updated_at"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^env_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+                  "maxLength": 30
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069])\\S.*$",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "class": {
+                  "type": "string",
+                  "enum": ["development", "test", "staging", "production"]
+                },
+                "created_at": { "type": "string", "format": "date-time" },
+                "updated_at": { "type": "string", "format": "date-time" }
+              }
+            },
+            "maxItems": 50
+          }
+        }
+      }
+    }
+  }
+}

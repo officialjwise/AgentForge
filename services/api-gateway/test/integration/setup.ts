@@ -2,13 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { PoolClient } from "pg";
-import Ajv from "ajv/dist/2020";
-import formats from "ajv-formats";
 import { active, document } from "@agentforge/email";
-import type { Inspect } from "../../src/api/http";
-import { closed } from "../../src/api/schema";
-import { createApp, operations } from "../../src/app.module";
-import { codesOf } from "../../src/api/operation";
+import { createApp, delegatedOperations, operations } from "../../src/app.module";
 import type { Principal } from "../../src/common/auth";
 import { Vault } from "../../src/common/crypto";
 import { external, internal, uuid } from "../../src/common/ids";
@@ -20,6 +15,7 @@ import { Broker } from "../../src/messaging/nats";
 import type { ControlEvent } from "../../src/outbox/writer";
 import { authenticator, now, service, sink, user } from "../fixtures";
 import type { Clock, Issuer } from "../issuer";
+import { asking, type Answer, type Ask, type Asker } from "./asking";
 import { indexed, uncounted } from "./plans";
 import type { SyntheticStore } from "./synthetic-evidence";
 export const cfg = configuration(process.env),
@@ -36,40 +32,8 @@ export const parties = {
   registrar: { id: id.registrarClient, key: id.registrarKey },
 };
 export { quiet, sink } from "../fixtures";
-// Every answer must match its published schema with all objects closed: a member that nobody
-// documented is a failure even though the gateway would remove it.
-const ajv = formats(new Ajv({ allErrors: true, strictTypes: false }));
-const validators = new Map<string, ReturnType<typeof ajv.compile>>();
-const inspect: Inspect = (op, body) => {
-  let valid = validators.get(op.id);
-  if (!valid) validators.set(op.id, (valid = ajv.compile(closed(op.response) as object)));
-  if (!valid(JSON.parse(JSON.stringify(body))))
-    throw Error("Undocumented answer of " + op.id + ": " + ajv.errorsText(valid.errors));
-};
-const routes = operations.map((op) => ({
-  op,
-  match: new RegExp("^" + op.path.replace(/\{\w+\}/g, "[^/]+") + "$"),
-}));
-const operationAt = (method: string, url: string) => {
-  const path = url.split("?")[0]!;
-  // A fixed segment wins over a parameter, as it does in the router.
-  return routes
-    .filter((r) => r.op.method === method && r.match.test(path))
-    .sort((a, b) => a.op.path.split("{").length - b.op.path.split("{").length)[0]?.op;
-};
-export interface Ask {
-  readonly body?: unknown;
-  readonly key?: string | null;
-  readonly revision?: number;
-  readonly headers?: Record<string, string>;
-}
-export interface Answer {
-  readonly status: number;
-  readonly json: any;
-  readonly code: string;
-  readonly headers: Readonly<Record<string, unknown>>;
-}
-export type Asker = (method: string, url: string, a?: Ask) => Promise<Answer>;
+export type { Answer, Ask, Asker } from "./asking";
+const { inspect, through } = asking([...operations, ...delegatedOperations]);
 export interface Person {
   readonly id: string;
   readonly wire: string;
@@ -140,31 +104,7 @@ export async function setup(options: Options = {}) {
     root = uncounted(pool({ ...owner, db: { ...owner.db, ...superuser } }));
   const broker = new Broker(worker),
     monitor = new Broker(owner);
-  // One request through the whole pipeline. Every failure must be one that the contract lists.
-  async function ask(
-    token: string | undefined,
-    method: string,
-    url: string,
-    a: Ask = {},
-  ): Promise<Answer> {
-    const op = operationAt(method, url);
-    const response = await app.inject({
-      method: method as "GET",
-      url,
-      headers: {
-        ...(token ? { authorization: "Bearer " + token } : {}),
-        ...(op?.idempotent && a.key !== null ? { "idempotency-key": a.key ?? randomUUID() } : {}),
-        ...(a.revision ? { "if-match": '"' + a.revision + '"' } : {}),
-        ...a.headers,
-      },
-      ...(a.body === undefined ? {} : { payload: a.body as object }),
-    });
-    const { statusCode: status } = response;
-    const json = response.body ? response.json() : undefined;
-    if (status >= 400 && op)
-      assert.ok(codesOf(op).includes(json.code), op.id + " does not document " + json.code);
-    return { status, json, code: json?.code as string, headers: response.headers };
-  }
+  const ask = through(app);
   // A person as the first sign-in creates one, holding a fresh second factor unless told otherwise.
   async function person(
     name = "Ama Mensah",

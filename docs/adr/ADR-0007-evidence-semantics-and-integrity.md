@@ -7,7 +7,7 @@
 | Updated | 2026-12-07: Phase 0B record (semantic rules, sensor contract); Phase 1A addendum (sequence semantics), accepted by the owner at the start of Phase 1B (DEC-1B-01); the ADR as a whole stays Proposed until 2A fixes the integrity mechanism |
 | Deciders | Daniel Amoako Kodua (product owner); proposed by the Claude Code initialization session |
 | Finalize in | Phase 0B (semantics and draft contract), Phase 2A (canonicalization, hashing, signing) |
-| Related | [`CLAUDE.md`](../../CLAUDE.md) section 8; [API conventions, section 9](../api/conventions.md#9-evidence-contract-v1-draft-field-list); [threat model](../security/threat-model.md); [SRS-AF-001](../srs/SRS-AF-001.md) FR-EVD-*, FR-FOR-*, FR-INV-*, NFR-FOR-* |
+| Related | [`CLAUDE.md`](../../CLAUDE.md) section 8; [API conventions, section 9](../api/conventions.md#9-evidence-contract-v1-field-list); [threat model](../security/threat-model.md); [SRS-AF-001](../srs/SRS-AF-001.md) FR-EVD-*, FR-FOR-*, FR-INV-*, NFR-FOR-* |
 
 ## Context
 
@@ -24,7 +24,7 @@ Forces:
 
 ### 1. Evidence is a distinct record type
 
-Evidence records follow the evidence contract (draft in [API conventions section 9](../api/conventions.md#9-evidence-contract-v1-draft-field-list)). They are not domain events, not diagnostic telemetry and not workflow history. Domain events may reference evidence IDs. Telemetry sampling never applies to evidence (FR-OBS-002).
+Evidence records follow the evidence contract (draft in [API conventions section 9](../api/conventions.md#9-evidence-contract-v1-field-list)). They are not domain events, not diagnostic telemetry and not workflow history. Domain events may reference evidence IDs. Telemetry sampling never applies to evidence (FR-OBS-002).
 
 ### 2. Semantics
 

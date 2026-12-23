@@ -24,11 +24,11 @@ Phase 3A isolated tenants and refused every request that named one. Phase 3B dec
    | Project | `project_admin`, `project_maintainer`, `project_developer`, `project_viewer` |
    | Case | `case_lead`, `case_investigator`, `case_viewer`; and `case_personal`, which only the owner of a personal workspace has ([ADR-0048](ADR-0048-personal-workspaces.md)) |
 
-   A person has one role per organization, project or case. Platform roles are a separate scope with its own matrix (Phase 3C).
+   A person has one role per organization, project or case. Platform roles are a separate scope with its own matrix ([ADR-0047](ADR-0047-administration-entry-point.md)).
 
-3. **One matrix, as data.** [`permission-matrix.v1.json`](../../packages/contracts/authz/permission-matrix.v1.json) says for each action which roles may perform it, under which conditions and what is recorded. It is JSON and not YAML, as the phase prompt had suggested: every language in this repository reads JSON without another parser. Its version, `authz-2026.2`, is part of every decision and audit entry. An unknown role, action or condition stops the process at start.
+3. **One matrix, as data.** [`permission-matrix.v1.json`](../../packages/contracts/authz/permission-matrix.v1.json) says for each action which roles may perform it, under which conditions and what is recorded. It is JSON and not YAML, as the phase prompt had suggested: every language in this repository reads JSON without another parser. Its version is part of every decision and audit entry. It is `authz-2026.3` since Phase 3C added the two actions about support access. An unknown role, action or condition stops the process at start.
 
-4. **The decision is a pure function.** The facts (roles, second factor, project, case) are read in the same transaction as the work, and roles come from our database only. Roles or organizations in a token are not even read. For changes that depend on who else has a role, the organization's row is locked first, so two requests cannot both remove the last but one owner.
+4. **The decision is a pure function.** The facts (roles, second factor, project, case) are read in the same transaction as the work, and roles come from our database only. Roles or organizations in a token are not even read. The time comes from the database as well: its clock wrote when a role begins and ends, so it also says whether one counts. Two machines never agree exactly, and judged by the API's own clock an organization that somebody has just created would not exist for them yet. For changes that depend on who else has a role, the organization's row is locked first, so two requests cannot both remove the last but one owner.
 
 5. **Outsiders learn nothing.** Whoever has no role in an organization gets the same 404 for it as for one that does not exist. The same holds for a project or a case the caller may not see. 403 goes only to somebody who may know that the thing exists.
 
@@ -57,7 +57,7 @@ Phase 3A isolated tenants and refused every request that named one. Phase 3B dec
 
 ### Positive
 
-- The matrix is tested against a second one written by hand: 85,061 combinations. A guard fails the build when an operation has no cross-tenant test; there are 530 such cases now.
+- The matrix is tested against a second one written by hand: 86,161 combinations. A guard fails the build when an operation has no cross-tenant test; there are 556 such cases now.
 - A decision takes about a thousandth of a millisecond (p95), so it can run on every request.
 - Clients receive the caller's `permissions` with each organization and project and need no rules of their own.
 
@@ -71,7 +71,7 @@ Phase 3A isolated tenants and refused every request that named one. Phase 3B dec
 
 | Item | Where |
 |---|---|
-| Platform roles with a matrix of their own | Phase 3C |
+| Platform roles with a matrix of their own | Done in Phase 3C ([ADR-0047](ADR-0047-administration-entry-point.md)) |
 | `require_approval` as a third effect | Phase 5A |
 | Roles for runs, deployments and automations | With the phases that build them |
 

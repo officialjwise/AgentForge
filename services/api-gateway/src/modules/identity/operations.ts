@@ -140,6 +140,7 @@ export const receiveLogout = {
     properties: { logout_token: { type: "string", minLength: 1, maxLength: 8192 } },
   },
   errors: ["dependency.unavailable"],
+  always: true,
 } as const satisfies Operation;
 export const signOut = {
   id: "signOut",
@@ -156,6 +157,7 @@ export const signOut = {
     "SignedOut",
     record({ end_session_url: nullable({ type: "string", maxLength: 2048 } as const) }),
   ),
+  always: true,
 } as const satisfies Operation;
 
 const profile = {
@@ -248,6 +250,7 @@ export const endMySession = {
   recent: true,
   params: { session_id: id("ses") },
   errors: ["resource.not_found", "resource.conflict"],
+  always: true,
 } as const satisfies Operation;
 export const endOtherSessions = {
   id: "endOtherSessions",
@@ -258,6 +261,7 @@ export const endOtherSessions = {
   access: "user",
   status: 204,
   recent: true,
+  always: true,
 } as const satisfies Operation;
 export const identityOperations = [
   startSignIn,

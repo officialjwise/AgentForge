@@ -15,7 +15,8 @@ export interface Entry {
 // nothing writes them any more.
 export interface Decided extends Entry {
   format: 2;
-  actor_type: "user" | "service" | "system";
+  // platform: a member of staff, by a decision of the platform or with support access.
+  actor_type: "user" | "service" | "system" | "platform";
   client_id: string | null;
   session_ref: string | null;
   outcome: "allowed" | "denied";

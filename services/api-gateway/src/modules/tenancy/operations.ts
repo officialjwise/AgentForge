@@ -151,7 +151,8 @@ export const createOrganization = {
   body: named("CreateOrganization", body({ name: text(limits.name), slug })),
   response: organization,
   idempotent: true,
-  errors: ["resource.conflict", "quota.exceeded"],
+  // feature_off: the platform does not offer it at this moment.
+  errors: ["resource.conflict", "quota.exceeded", "policy.denied"],
 } as const satisfies Operation;
 export const ensurePersonalWorkspace = {
   id: "ensurePersonalWorkspace",
@@ -164,7 +165,7 @@ export const ensurePersonalWorkspace = {
   access: "user",
   status: 200,
   response: organization,
-  errors: ["resource.conflict", "quota.exceeded"],
+  errors: ["resource.conflict", "quota.exceeded", "policy.denied"],
 } as const satisfies Operation;
 export const getOrganization = {
   id: "getOrganization",
@@ -801,6 +802,7 @@ export const lookupInvitation = {
   response: invitationOffer,
   cookies: true,
   errors: ["resource.not_found"],
+  always: true,
 } as const satisfies Operation;
 export const pendingInvitation = {
   id: "pendingInvitation",

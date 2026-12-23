@@ -11,6 +11,7 @@ To set up a machine, you need none of this: `pnpm setup:dev` creates every value
 | `.env` | The control plane, its database and its message broker | `pnpm setup:dev` |
 | `~/.agentforge/identity/identity.env` | Keycloak, the mail catcher and your administrator account | `pnpm setup:dev`, or `pnpm identity:start` alone |
 | `.env.test` | The disposable stack for tests | `pnpm backend:test` |
+| `~/.agentforge/decisions.env` | Values that the owner has decided for development machines and that are not public. `pnpm setup:dev` adds them to `.env` | You, with the values from the owner |
 | `.env.pgadmin`, `.env.pgpass` | The optional database viewer | `node infrastructure/docker/pgadmin.mjs` |
 
 Git ignores all of them, and only your user account can read them. The commands add what is missing and never replace a value that exists. A variable that is set in the shell wins over the file, except in `pnpm backend:test`.
@@ -45,6 +46,22 @@ It refuses:
 
 `pnpm env:check` tells you the same without starting anything, and whether Google sign-in, GitHub sign-in and email delivery are ready. `pnpm env:check --file <path>` checks another file, and `pnpm env:check --environment` checks the variables that are already set, for example in a container.
 
+## Owner decisions
+
+A variable whose source is "Owner decision" has no built-in value on any stage. Without it, the process starts and refuses what depends on it, with the reason `owner_decision_pending`. `pnpm env:check` lists the ones that are missing.
+
+The three durations have a value for development. It is not in this repository, because the values for production are still open and nobody should take one for the other. The owner hands it out in a file. Save it as `~/.agentforge/decisions.env`, readable by you only, and run `pnpm setup:dev`:
+
+```text
+COOLING_OFF_MINUTES=<minutes>
+EMERGENCY_ACCESS_MINUTES=<minutes>
+RECOVERY_WAIT_MINUTES=<minutes>
+```
+
+Changing the file later does not change an existing `.env`. To try what happens without a value, leave its line in `.env` empty.
+
+Every value that a process relies on is also written to the database, with a revision and the time, and to the administration's audit trail. The administration console shows it.
+
 ## Stages
 
 | Stage | `NODE_ENV` | `AF_STAGE` |
@@ -77,49 +94,50 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
-| `NODE_ENV` | Node.js mode. Staging and production both run with production. | development, test, production | `development` | API, Relay, Migrations | On a server | You, for each server |
-| `AF_STAGE` | Deployment stage. It selects the event subjects and the safety rules. Defaults to NODE_ENV. | development, test, staging, production |  | API, Relay, Migrations | No | You, for each server |
+| `NODE_ENV` | Node.js mode. Staging and production both run with production. | development, test, production | `development` | API, Administration, Relay, Commands | On a server | You, for each server |
+| `AF_STAGE` | Deployment stage. It selects the event subjects and the safety rules. Defaults to NODE_ENV. | development, test, staging, production |  | API, Administration, Relay, Commands | No | You, for each server |
 
 ### HTTP
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
 | `API_PORT` | Loopback port of the customer API. | 1 to 65535 | `3001` | API | No | Built in |
-| `WEB_ORIGIN` | Origin of the customer web application, which proxies /api to this service. It decides the sign-in callback address, the accepted Origin header and the links in emails. | Scheme, host and port, without a path. `https` on a server | `http://localhost:3200` | API | On a server | You, for each server |
-| `BODY_BYTES` | Largest accepted request body, in bytes. | 1 to 1048576 | `1048576` | API | No | Built in |
-| `RATE_PER_MINUTE` | Requests per minute for the whole process. | 1 to 1000000 | `6000` | API | No | Built in |
-| `CALLER_RATE_PER_MINUTE` | Requests per minute for one signed-in caller. | 1 to 100000 | `600` | API | No | Built in |
-| `VISITOR_RATE_PER_MINUTE` | Requests per minute from one address to the routes that work without a session. | 1 to 100000 | `60` | API | No | Built in |
-| `TRUST_PROXY` | Whether X-Forwarded-For is believed when the request comes from this machine. Set loopback only when the web server is the only process that can reach the API port. | none, loopback | `none` | API | No | Built in |
+| `WEB_ORIGIN` | Origin of the customer web application, which proxies /api to the customer API. It decides the sign-in callback address, the accepted Origin header and the links in emails to customers. | Scheme, host and port, without a path. `https` on a server | `http://localhost:3200` | API, Administration | On a server | You, for each server |
+| `BODY_BYTES` | Largest accepted request body, in bytes. | 1 to 1048576 | `1048576` | API, Administration | No | Built in |
+| `RATE_PER_MINUTE` | Requests per minute for the whole process. | 1 to 1000000 | `6000` | API, Administration | No | Built in |
+| `CALLER_RATE_PER_MINUTE` | Requests per minute for one signed-in caller. | 1 to 100000 | `600` | API, Administration | No | Built in |
+| `VISITOR_RATE_PER_MINUTE` | Requests per minute from one address to the routes that work without a session. | 1 to 100000 | `60` | API, Administration | No | Built in |
+| `TRUST_PROXY` | Whether X-Forwarded-For is believed when the request comes from this machine. Set loopback only when the web server is the only process that can reach the API port. | none, loopback | `none` | API, Administration | No | Built in |
 
 ### Database
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
-| `PG_PORT` | Loopback port of PostgreSQL. | 1 to 65535 | `55432` | API, Relay, Migrations, Containers | No | Built in |
+| `PG_PORT` | Loopback port of PostgreSQL. | 1 to 65535 | `55432` | API, Administration, Relay, Commands, Containers | No | Built in |
 | `PG_BOOTSTRAP_PASSWORD` | Superuser password of the local container. The container start-up and the integration tests use it, the gateway never does. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
-| `PG_OWNER_PASSWORD` | Password of af_owner, which owns the schema and runs migrations. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Migrations, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `PG_OWNER_PASSWORD` | Password of af_owner, which owns the schema and runs migrations. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Commands, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `PG_APP_PASSWORD` | Password of af_app, the customer API's database role. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `PG_RELAY_PASSWORD` | Password of af_relay, the event relay's database role. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Relay, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
-| `DB_POOL` | Database connections per process. | 1 to 50 | `5` | API, Relay, Migrations | No | Built in |
-| `DB_RETRIES` | Retries after a serialization failure or deadlock. | 1 to 3 | `3` | API, Relay, Migrations | No | Built in |
-| `RETRY_BASE_MS` | First retry delay, in milliseconds. | 1 to 100 | `20` | API, Relay, Migrations | No | Built in |
+| `PG_ADMIN_PASSWORD` | Password of af_admin, the administration API's database role. It cannot read customers' content. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Administration, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `DB_POOL` | Database connections per process. | 1 to 50 | `5` | API, Administration, Relay, Commands | No | Built in |
+| `DB_RETRIES` | Retries after a serialization failure or deadlock. | 1 to 3 | `3` | API, Administration, Relay, Commands | No | Built in |
+| `RETRY_BASE_MS` | First retry delay, in milliseconds. | 1 to 100 | `20` | API, Administration, Relay, Commands | No | Built in |
 
 ### Messaging
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
-| `NATS_PORT` | Loopback port of NATS. | 1 to 65535 | `54222` | API, Relay, Migrations, Containers | No | Built in |
-| `NATS_OWNER_PASSWORD` | Password of the NATS user that creates the event stream. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Migrations, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `NATS_PORT` | Loopback port of NATS. | 1 to 65535 | `54222` | API, Administration, Relay, Commands, Containers | No | Built in |
+| `NATS_OWNER_PASSWORD` | Password of the NATS user that creates the event stream. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Commands, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `NATS_APP_PASSWORD` | Password of the NATS user that only checks readiness. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `NATS_RELAY_PASSWORD` | Password of the NATS user that publishes events. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Relay, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `RELAY_POLL_MS` | Pause between polls of an empty outbox, in milliseconds. | 1 to 60000 | `250` | Relay | No | Built in |
 | `RELAY_BATCH` | Events published before the relay pauses. | 1 to 500 | `50` | Relay | No | Built in |
 | `RELAY_ATTEMPTS` | Publish attempts before an event is dead-lettered. | 1 to 100 | `10` | Relay | No | Built in |
 | `RETRY_CAP_S` | Longest pause between publish attempts, in seconds. | 1 to 86400 | `300` | Relay | No | Built in |
-| `DUPLICATE_WINDOW_S` | JetStream duplicate window, in seconds. | 1 to 86400 | `120` | Migrations | No | Built in |
-| `STREAM_BYTES` | Largest size of the event stream, in bytes. | 1 to 512000000 | `268435456` | Migrations | No | Built in |
-| `STREAM_AGE_S` | How long the event stream keeps an event, in seconds. A consumer that was away for longer has to read the current state from the API. | 1 to 2592000 | `1209600` | Migrations | No | Built in |
+| `DUPLICATE_WINDOW_S` | JetStream duplicate window, in seconds. | 1 to 86400 | `120` | Commands | No | Built in |
+| `STREAM_BYTES` | Largest size of the event stream, in bytes. | 1 to 512000000 | `268435456` | Commands | No | Built in |
+| `STREAM_AGE_S` | How long the event stream keeps an event, in seconds. A consumer that was away for longer has to read the current state from the API. | 1 to 2592000 | `1209600` | Commands | No | Built in |
 
 ### Email
 
@@ -138,10 +156,10 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
-| `TIMEOUT_MS` | Limit for one database, broker or identity-provider call, in milliseconds. | 1 to 5000 | `2000` | API, Relay, Migrations | No | Built in |
-| `SHUTDOWN_MS` | Time a stopping process gives open requests, in milliseconds. | 1 to 10000 | `10000` | API, Relay, Migrations | No | Built in |
-| `CURSOR_TTL_S` | Lifetime of a pagination cursor, in seconds. | 1 to 86400 | `900` | API | No | Built in |
-| `IDEMPOTENCY_TTL_S` | How long a repeated request returns the stored answer, in seconds. | 1 to 604800 | `86400` | API | No | Built in |
+| `TIMEOUT_MS` | Limit for one database, broker or identity-provider call, in milliseconds. | 1 to 5000 | `2000` | API, Administration, Relay, Commands | No | Built in |
+| `SHUTDOWN_MS` | Time a stopping process gives open requests, in milliseconds. | 1 to 10000 | `10000` | API, Administration, Relay, Commands | No | Built in |
+| `CURSOR_TTL_S` | Lifetime of a pagination cursor, in seconds. | 1 to 86400 | `900` | API, Administration | No | Built in |
+| `IDEMPOTENCY_TTL_S` | How long a repeated request returns the stored answer, in seconds. | 1 to 604800 | `86400` | API, Administration | No | Built in |
 
 ### Secrets
 
@@ -157,7 +175,7 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
-| `OIDC_ISSUER` | Issuer of the customer realm. Tokens from any other issuer are refused. | Address of the realm. `https` on a server | `http://localhost:58080/realms/agentforge-customer` | API | On a server | You, for each server |
+| `OIDC_ISSUER` | Issuer of the customer realm. The customer API refuses tokens from any other issuer, and the administration API refuses to start with the same one. | Address of the realm. `https` on a server | `http://localhost:58080/realms/agentforge-customer` | API, Administration, Relay | On a server | You, for each server |
 | `OIDC_AUDIENCE` | Audience every access token must carry. It is also the client that asks whether a token is still active. | Lowercase letters, digits and `-` | `forge-api` | API | No | Built in |
 | `OIDC_WEB_CLIENT_ID` | Client the API uses to sign people in from the web application. | Lowercase letters, digits and `-` | `forge-web` | API | No | Built in |
 | `OIDC_USER_CLIENTS` | Clients whose tokens may act for a person. | Such names, separated by commas | `forge-web,forge-cli` | API | No | Built in |
@@ -167,7 +185,37 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 | `OIDC_REGISTRAR_KEY` | Private key of the registrar client. | Secret. EC P-256 private key (PKCS#8, base64url) |  | API | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `AUTH_PROVIDERS` | Sign-in methods the application offers. Add google or github only after that provider is configured in the identity provider. | One or more of password, google, github, separated by commas | `password` | API | No | Built in |
 | `AUTH_SELF_REGISTRATION` | Whether the application offers registration. The identity provider has its own switch. | true or false | `true` | API | No | Built in |
+| `OIDC_OPERATOR_CLIENT_ID` | Client with which the relay process carries out approved work on customers' accounts at the identity provider: ending sessions, disabling, resetting second factors. | Lowercase letters, digits and `-` | `forge-identity-operator` | Relay | No | Built in |
+| `OIDC_OPERATOR_KEY` | Private key of the client in OIDC_OPERATOR_CLIENT_ID. | Secret. EC P-256 private key (PKCS#8, base64url) |  | Relay | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `PROVISIONER_CLIENT_ID` | Service client that may create an empty tenant through POST /api/v1/tenants. Unset means nobody can. | Lowercase letters, digits and `-` |  | API | No | Built in |
+
+### Administration
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `ADMIN_PORT` | Loopback port of the administration API. | 1 to 65535 | `3002` | Administration | No | Built in |
+| `ADMIN_ORIGIN` | Origin of the staff console, which proxies /admin/v1 to the administration API. It decides the sign-in callback address, the accepted Origin header and the links in emails to staff. Its host must not be the customers' one, because a browser sends its cookies to every port of a host. | Scheme, host and port, without a path. `https` on a server | `http://127.0.0.1:3302` | Administration, Relay, Commands | On a server | You, for each server |
+| `STAFF_OIDC_ISSUER` | Issuer of the staff realm. It has to be another one than the customers'. | Address of the realm. `https` on a server | `http://localhost:58080/realms/agentforge-staff` | Administration, Relay, Commands | On a server | You, for each server |
+| `STAFF_OIDC_AUDIENCE` | Audience every staff token must carry, and the client that asks about their state. | Lowercase letters, digits and `-` | `forge-admin-api` | Administration, Commands | No | Built in |
+| `STAFF_OIDC_CLIENT_ID` | Client the administration API uses to sign staff in from the console. A link with which somebody sets up their account leads there in the end. | Lowercase letters, digits and `-` | `forge-admin-console` | Administration, Relay | No | Built in |
+| `STAFF_OIDC_CLIENT_KEY` | Private key of the staff console's client (EC P-256, PKCS#8, base64url). | Secret. EC P-256 private key (PKCS#8, base64url) |  | Administration | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `STAFF_OIDC_API_KEY` | Private key of the administration API's own client, used to ask whether a token is still active. | Secret. EC P-256 private key (PKCS#8, base64url) |  | Administration | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `STAFF_OIDC_CEREMONY_CLIENT_ID` | Public client with which somebody proves who they are in a ceremony on the command line. | Lowercase letters, digits and `-` | `forge-admin-ceremony` | Commands | No | Built in |
+| `STAFF_OIDC_OPERATOR_CLIENT_ID` | Client with which the relay process carries out approved work on staff accounts at the identity provider. | Lowercase letters, digits and `-` | `forge-staff-operator` | Relay | No | Built in |
+| `STAFF_OIDC_OPERATOR_KEY` | Private key of the client in STAFF_OIDC_OPERATOR_CLIENT_ID. | Secret. EC P-256 private key (PKCS#8, base64url) |  | Relay | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `STAFF_FACTOR` | What staff need to sign in and to confirm a change. phishing_resistant: a passkey or a security key. second_factor also takes a code from an authenticator app, and only development and test accept it. | phishing_resistant, second_factor | `phishing_resistant` | Administration | No | Built in |
+| `STAFF_SESSION_SECRET` | Protects the browser sessions of staff, as SESSION_SECRET does for customers. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Administration | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `STAFF_SESSION_SECRET_PREVIOUS` | The former STAFF_SESSION_SECRET during a rotation. Values sealed with it can still be opened. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Administration | No | Built in |
+| `STAFF_CURSOR_SECRET` | Signs pagination cursors of the administration API. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Administration | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `STAFF_MAIL_SECRET` | Seals the emails that the administration API queues. The customer API cannot open them. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Administration, Relay, Commands | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `STAFF_MAIL_SECRET_PREVIOUS` | The former STAFF_MAIL_SECRET during a rotation. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Administration, Relay, Commands | No | Built in |
+| `AUDIT_ANCHOR_FILE` | File outside the database to which the relay process adds the head of the platform's audit chain. Without it nothing is anchored, and the console says so. Where production keeps its anchors is open (OD-07). | Absolute path of a file |  | Relay | No | Owner decision |
+| `RECOVERY_ANCHOR` | Public key of whoever may ask for a recovery (Ed25519, SPKI, base64url). The private key never comes near this system. Who holds it is open (OD-18). | Ed25519 public key (SPKI, base64url) |  | Commands | No | Owner decision |
+| `BOOTSTRAP_MINUTES` | How long the token of the owner bootstrap can be used, in minutes. | 1 to 1440 | `30` | Commands | No | Built in |
+| `COOLING_OFF_MINUTES` | How long a request waits that its own requester may carry out because nobody else could approve it, in minutes. Without a value such a request is refused. The value for production is open (OD-17). | Whole minutes, set by the owner |  | Administration | No | Owner decision |
+| `EMERGENCY_ACCESS_MINUTES` | Longest emergency access to a customer's content, in minutes. Without a value there is none. The value for production is open (OD-19). | Whole minutes, set by the owner |  | Administration | No | Owner decision |
+| `RECOVERY_WAIT_MINUTES` | How long a recovery of the platform's administration waits before it takes effect, in minutes. Without a value no recovery can start. The value for production is open (OD-18). | Whole minutes, set by the owner |  | Commands | No | Owner decision |
+| `RECOVERY_CONTACTS` | People outside of the staff who hear of every recovery besides them, so nobody who holds a staff account can keep it quiet. Who they are is open (OD-18). Without one no recovery can start. | Up to 20 email addresses, separated by commas |  | Commands | No | Owner decision |
 
 ### Local services
 
@@ -179,13 +227,11 @@ Read by the `pnpm services:*` and `pnpm identity:*` commands and the Compose fil
 | `PG_MEMORY` | Memory limit of the PostgreSQL container. 256m is enough for development. | A size such as 512m | `512m` | Development | Built in |
 | `NATS_MEMORY` | Memory limit of the NATS container. 128m is enough for development. | A size such as 256m | `256m` | Development | Built in |
 | `AF_IDENTITY_PROJECT` | Name of the Keycloak and mail catcher containers and their volume. | A Compose project name | `agentforge-identity` | Development | Built in |
-| `AGENTFORGE_DEV_HOME` | Where the credentials of the local identity stack are kept, outside the repository. | A folder | `~/.agentforge` | Development | Built in |
+| `AGENTFORGE_DEV_HOME` | Where a development machine keeps what belongs to no checkout: the credentials of the local identity stack, the owner's values for development and the anchors of the audit chain. | A folder | `~/.agentforge` | Development | Built in |
 | `KC_PORT` | Loopback port of Keycloak: its sign-in pages and its administration console. | A port | `58080` | Development | Built in |
 | `MAIL_UI_PORT` | Loopback port of the mail catcher's inbox. | A port | `58025` | Development | Built in |
 | `API_ORIGIN` | Where Keycloak may send people back to when a tool calls the API directly. | An origin | `http://localhost:3001` | Development | Built in |
-| `ADMIN_ORIGIN` | Origin of the staff console, for the staff realm's redirect addresses. | An origin | `http://127.0.0.1:3302` | Development | Built in |
-| `ADMIN_PORT` | Loopback port of the administration API (Phase 3C). | A port | `3002` | Development | Built in |
-| `ADMIN_API_ORIGIN` | Origin of the administration API, for the staff realm's redirect addresses. | An origin | `http://localhost:3002` | Development | Built in |
+| `ADMIN_API_ORIGIN` | Where Keycloak may send staff back to when a tool calls the administration API directly. Its host must not be the customers' one. | An origin | `http://127.0.0.1:3002` | Development | Built in |
 | `PGADMIN_PORT` | Loopback port of the optional database viewer. | A port | `55050` | Development | Built in |
 | `PGADMIN_DEFAULT_EMAIL` | Sign-in name of the database viewer, in `.env.pgadmin`. | An email address |  | Development | The setup commands |
 | `PGADMIN_DEFAULT_PASSWORD` | Password of the database viewer, in `.env.pgadmin`. | Secret. 64 hexadecimal digits |  | Development | The setup commands |
@@ -194,7 +240,7 @@ Read by the `pnpm services:*` and `pnpm identity:*` commands and the Compose fil
 
 ### Credentials of the local identity stack
 
-Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm identity:start` creates every value except the last five, which are yours to fill in. The gateway's `OIDC_*_KEY` variables hold the same keys.
+Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm identity:start` creates every value except the last five, which are yours to fill in. The gateway's `OIDC_*_KEY` and `STAFF_OIDC_*_KEY` variables hold the same keys.
 
 | Variable | What it is for | Value | Default | Needed for | From |
 |---|---|---|---|---|---|
@@ -203,8 +249,6 @@ Kept in `~/.agentforge/identity/identity.env`, readable by you only. `pnpm ident
 | `KC_PROVISIONER_SECRET` | Its secret. | Secret. Random text |  | Development | The setup commands |
 | `KC_ADMIN_USERNAME` | Your account in the Keycloak administration console. | A user name |  | Development | The setup commands |
 | `KC_ADMIN_PASSWORD` | Its password. Read it with `pnpm identity:credentials admin --copy`. | Secret. 28 letters and digits |  | Development | The setup commands |
-| `STAFF_OIDC_CLIENT_KEY` | Private key of the staff console's client (Phase 3C). | Secret. EC P-256 private key (PKCS#8, base64url) |  | Development | The setup commands |
-| `STAFF_OIDC_API_KEY` | Private key of the administration API's client (Phase 3C). | Secret. EC P-256 private key (PKCS#8, base64url) |  | Development | The setup commands |
 | `DEV_SERVICE_KEY` | Private key of a synthetic service account, for tests. | Secret. EC P-256 private key (PKCS#8, base64url) |  | Development | The setup commands |
 | `DEV_PROVISIONER_KEY` | Private key of the synthetic client that may create empty tenants, for tests. | Secret. EC P-256 private key (PKCS#8, base64url) |  | Development | The setup commands |
 | `KC_GOOGLE_CLIENT_ID` | Client ID of the Google OAuth client. See [Google sign-in](oauth-google.md). | From Google Cloud |  | Google sign-in | Daniel |

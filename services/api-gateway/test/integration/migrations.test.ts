@@ -45,17 +45,21 @@ async function scratch(t: TestContext) {
 // Every table, column, right, rule and function, as the server lists them.
 async function shape(db: Pool) {
   const { rows } = await db.query<{ line: string }>(
-    `SELECT concat_ws(' ',relkind,relname,relacl,relrowsecurity,relforcerowsecurity) AS line
- FROM pg_class WHERE relnamespace='control'::regnamespace
+    `WITH ours AS (SELECT oid FROM pg_namespace WHERE nspname IN ('control','platform'))
+ SELECT concat_ws(' ',nspname,nspacl) AS line FROM pg_namespace WHERE oid IN (SELECT oid FROM ours)
+ UNION ALL SELECT concat_ws(' ',relkind,oid::regclass,relacl,relrowsecurity,relforcerowsecurity)
+ FROM pg_class WHERE relnamespace IN (SELECT oid FROM ours)
  UNION ALL SELECT concat_ws(' ',attrelid::regclass,attname,atttypid::regtype,attnotnull,attacl)
  FROM pg_attribute JOIN pg_class c ON c.oid=attrelid
- WHERE relnamespace='control'::regnamespace AND relkind='r' AND attnum>0 AND NOT attisdropped
+ WHERE relnamespace IN (SELECT oid FROM ours) AND relkind='r' AND attnum>0 AND NOT attisdropped
  UNION ALL SELECT concat_ws(' ',conrelid::regclass,conname,pg_get_constraintdef(oid))
- FROM pg_constraint WHERE connamespace='control'::regnamespace
- UNION ALL SELECT concat_ws(' ',tablename,policyname,roles,cmd,qual,with_check)
- FROM pg_policies WHERE schemaname='control'
- UNION ALL SELECT concat_ws(' ',proname,proacl,prosrc)
- FROM pg_proc WHERE pronamespace='control'::regnamespace
+ FROM pg_constraint WHERE connamespace IN (SELECT oid FROM ours)
+ UNION ALL SELECT concat_ws(' ',schemaname,tablename,policyname,roles,cmd,qual,with_check)
+ FROM pg_policies WHERE schemaname IN ('control','platform')
+ UNION ALL SELECT concat_ws(' ',oid::regprocedure,proacl,prosrc)
+ FROM pg_proc WHERE pronamespace IN (SELECT oid FROM ours)
+ UNION ALL SELECT pg_get_triggerdef(oid) FROM pg_trigger
+ WHERE NOT tgisinternal AND tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace IN (SELECT oid FROM ours))
  ORDER BY 1`,
   );
   return rows.map((r) => r.line);
@@ -212,6 +216,16 @@ test("organizations from before personal workspaces stay managed", async (t) => 
     ),
     /row-level security policy/,
   );
+});
+
+// Whoever installs the platform gets no account and no role by doing so (FR-ADM-001).
+test("the administration starts with nobody in it", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin);
+  for (const table of ["users", "role_grants", "bootstrap_tokens", "recoveries", "audit_events"]) {
+    const { rows } = await root.query("SELECT count(*)::int AS n FROM platform." + table);
+    assert.deepEqual(rows, [{ n: 0 }], table);
+  }
 });
 
 test("a migration that fails halfway changes nothing, and the next run completes it", async (t) => {

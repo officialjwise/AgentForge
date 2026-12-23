@@ -12,10 +12,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const home = join(
-  process.env.AGENTFORGE_DEV_HOME ?? join(homedir(), ".agentforge"),
-  "identity",
-);
+// Everything a development machine keeps that belongs to no checkout.
+export const place = process.env.AGENTFORGE_DEV_HOME ?? join(homedir(), ".agentforge");
+export const home = join(place, "identity");
 const envFile = join(home, "identity.env");
 const usersFile = join(home, "users.json");
 
@@ -44,6 +43,8 @@ const generated = {
   OIDC_REGISTRAR_KEY: signingKey,
   STAFF_OIDC_CLIENT_KEY: signingKey,
   STAFF_OIDC_API_KEY: signingKey,
+  OIDC_OPERATOR_KEY: signingKey,
+  STAFF_OIDC_OPERATOR_KEY: signingKey,
   DEV_SERVICE_KEY: signingKey,
   DEV_PROVISIONER_KEY: signingKey,
   KC_GOOGLE_CLIENT_ID: () => "",

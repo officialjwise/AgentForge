@@ -1,12 +1,17 @@
-import { createPrivateKey, type KeyObject } from "node:crypto";
+import { createPrivateKey, createPublicKey, type KeyObject } from "node:crypto";
 import { isIP } from "node:net";
+import { isAbsolute } from "node:path";
 import { mailbox } from "@agentforge/email";
 import { variables, stages, type Name, type Service, type Stage, type Variable } from "./variables";
 type Integers = {
-  [K in Name as (typeof variables)[K] extends { kind: "integer" } ? K : never]: number;
+  [
+    K in Name as (typeof variables)[K] extends { kind: "integer"; default: number } ? K : never
+  ]: number;
 };
 export const defaults = Object.fromEntries(
-  Object.entries(variables).flatMap(([k, v]) => (v.kind === "integer" ? [[k, v.default]] : [])),
+  Object.entries(variables).flatMap(([k, v]) =>
+    v.kind === "integer" && "default" in v ? [[k, v.default]] : [],
+  ),
 ) as unknown as Integers;
 // Technical bounds. None of them is a commercial limit: those come from the entitlements.
 export const limits = {
@@ -42,13 +47,13 @@ type Value<V> = V extends { kind: "integer" }
   ? number
   : V extends { kind: "flag" }
     ? boolean
-    : V extends { kind: "key" }
+    : V extends { kind: "key" | "verifier" }
       ? KeyObject
       : V extends { kind: "choice"; values: readonly (infer E)[] }
         ? E
         : V extends { kind: "choices"; values: readonly (infer E)[] }
           ? readonly E[]
-          : V extends { kind: "names" }
+          : V extends { kind: "names" | "addresses" }
             ? readonly string[]
             : string;
 export const deployed = (stage: Stage) => stage === "staging" || stage === "production";
@@ -66,7 +71,8 @@ const host = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[
 function parse(v: Variable, value: string, stage: Stage): unknown {
   switch (v.kind) {
     case "integer":
-      if (!/^[1-9]\d{0,9}$/.test(value) || Number(value) > v.max) throw Error();
+      if (!/^[1-9]\d{0,9}$/.test(value) || Number(value) > v.max || Number(value) < (v.min ?? 1))
+        throw Error();
       return Number(value);
     case "secret":
       if (!/^[A-Za-z0-9_-]{32,128}$/.test(value)) throw Error();
@@ -80,6 +86,13 @@ function parse(v: Variable, value: string, stage: Stage): unknown {
     case "address":
       if (mailbox(value) !== value) throw Error();
       return value;
+    case "addresses": {
+      const list = value.split(",");
+      const once = new Set(list.map((x) => x.toLowerCase()));
+      if (list.length > 20 || once.size !== list.length || !list.every((x) => mailbox(x) === x))
+        throw Error();
+      return list;
+    }
     case "key": {
       if (!/^[A-Za-z0-9_-]{64,512}$/.test(value)) throw Error();
       const key = createPrivateKey({
@@ -90,6 +103,19 @@ function parse(v: Variable, value: string, stage: Stage): unknown {
       if (key.asymmetricKeyDetails?.namedCurve !== "prime256v1") throw Error();
       return key;
     }
+    case "verifier": {
+      if (!/^[A-Za-z0-9_-]{32,512}$/.test(value)) throw Error();
+      const key = createPublicKey({
+        key: Buffer.from(value, "base64url"),
+        format: "der",
+        type: "spki",
+      });
+      if (key.asymmetricKeyType !== "ed25519") throw Error();
+      return key;
+    }
+    case "path":
+      if (!isAbsolute(value) || value.length > 1024) throw Error();
+      return value;
     case "origin":
       if (url(value, stage).origin !== value) throw Error();
       return value;
@@ -151,56 +177,87 @@ export function stageOf(env: Environment): Stage {
   if (deployed(stage) !== (mode === "production")) invalid("AF_STAGE");
   return stage;
 }
-const services = { app: "api", relay: "relay", owner: "migrate" } as const;
-export function configuration(env: Environment, role: "app" | "relay" | "owner" = "app") {
-  const stage = stageOf(env);
-  const service: Service = services[role];
-  const get = <K extends Name>(name: K) => {
+const services = { app: "api", relay: "relay", owner: "migrate", admin: "admin" } as const;
+export type Role = keyof typeof services;
+const databasePasswords = {
+  app: "PG_APP_PASSWORD",
+  relay: "PG_RELAY_PASSWORD",
+  owner: "PG_OWNER_PASSWORD",
+  admin: "PG_ADMIN_PASSWORD",
+} as const;
+const brokerPasswords = {
+  app: "NATS_APP_PASSWORD",
+  relay: "NATS_RELAY_PASSWORD",
+  owner: "NATS_OWNER_PASSWORD",
+} as const;
+// Reads only what the table lists for this process.
+function reader(env: Environment, stage: Stage, service: Service) {
+  return <K extends Name>(name: K) => {
     if (!(variables[name].services as readonly Service[]).includes(service))
       throw Error("The configuration table does not list " + name + " for " + service);
     return read(env, name, stage);
   };
+}
+// What every process of the control plane has, whatever it does.
+function common(env: Environment, role: Role) {
+  const stage = stageOf(env);
+  const get = reader(env, stage, services[role]);
   const tuning = (name: keyof Integers) => read(env, name, stage) as number;
   const timeout = get("TIMEOUT_MS"),
     shutdown = get("SHUTDOWN_MS");
-  const passwords = {
-    app: ["PG_APP_PASSWORD", "NATS_APP_PASSWORD"],
-    relay: ["PG_RELAY_PASSWORD", "NATS_RELAY_PASSWORD"],
-    owner: ["PG_OWNER_PASSWORD", "NATS_OWNER_PASSWORD"],
-  } as const;
-  const [pgPassword, natsPassword] = passwords[role];
-  const former = role === "owner" ? undefined : get("MAIL_SECRET_PREVIOUS");
-  const db = {
-    host: "127.0.0.1",
-    port: get("PG_PORT"),
-    database: "agentforge",
-    user: "af_" + role,
-    password: get(pgPassword) as string,
-    max: get("DB_POOL"),
-    connectionTimeoutMillis: timeout,
-    statement_timeout: timeout,
-    idle_in_transaction_session_timeout: shutdown,
-    options: "-c search_path=control",
-  };
   return {
-    db,
+    db: {
+      host: "127.0.0.1",
+      port: get("PG_PORT"),
+      database: "agentforge",
+      user: "af_" + role,
+      password: get(databasePasswords[role]) as string,
+      max: get("DB_POOL"),
+      connectionTimeoutMillis: timeout,
+      statement_timeout: timeout,
+      idle_in_transaction_session_timeout: shutdown,
+      // Whose sessions, keys and people the shared code means.
+      options: "-c search_path=" + (role === "admin" ? "platform" : "control"),
+    },
     stage,
     role,
-    port: tuning("API_PORT"),
     body: tuning("BODY_BYTES"),
     timeout,
     shutdown,
     rate: tuning("RATE_PER_MINUTE"),
     callerRate: tuning("CALLER_RATE_PER_MINUTE"),
     visitorRate: tuning("VISITOR_RATE_PER_MINUTE"),
-    cursor: role === "app" ? get("CURSOR_SECRET") : "",
     cursorTtl: tuning("CURSOR_TTL_S"),
-    mailSecrets: role === "owner" ? [] : [get("MAIL_SECRET"), ...(former ? [former] : [])],
     retention: tuning("IDEMPOTENCY_TTL_S"),
+    retries: get("DB_RETRIES"),
+    retryBase: get("RETRY_BASE_MS"),
+  };
+}
+const some = (...values: (string | undefined)[]) => values.filter((v) => v !== undefined);
+export function configuration(env: Environment, role: Exclude<Role, "admin"> = "app") {
+  const shared = common(env, role);
+  const { stage, timeout } = shared;
+  const get = reader(env, stage, services[role]);
+  const tuning = (name: keyof Integers) => read(env, name, stage) as number;
+  return {
+    ...shared,
+    port: tuning("API_PORT"),
+    cursor: role === "app" ? get("CURSOR_SECRET") : "",
+    // The first one seals. The relay process also opens what the administration API queued.
+    mailSecrets:
+      role === "owner"
+        ? []
+        : some(
+            get("MAIL_SECRET"),
+            get("MAIL_SECRET_PREVIOUS"),
+            ...(role === "relay"
+              ? [get("STAFF_MAIL_SECRET"), get("STAFF_MAIL_SECRET_PREVIOUS")]
+              : []),
+          ),
     nats: {
       servers: "nats://127.0.0.1:" + get("NATS_PORT"),
       user: role,
-      pass: get(natsPassword) as string,
+      pass: get(brokerPasswords[role]) as string,
       timeout,
       ignoreClusterUpdates: true,
     },
@@ -211,8 +268,6 @@ export function configuration(env: Environment, role: "app" | "relay" | "owner" 
     duplicateWindow: tuning("DUPLICATE_WINDOW_S"),
     streamBytes: tuning("STREAM_BYTES"),
     streamAge: tuning("STREAM_AGE_S"),
-    retries: get("DB_RETRIES"),
-    retryBase: get("RETRY_BASE_MS"),
   };
 }
 export type Config = ReturnType<typeof configuration>;
@@ -281,7 +336,11 @@ export function problems(env: Environment, service: Exclude<Service, "compose">)
     if (value) seen.add(value);
   }
   // Rules that concern more than one of them.
-  if (service === "relay") attempt(() => delivery(env));
+  if (service === "relay") {
+    attempt(() => delivery(env));
+    attempt(() => operations(env));
+  }
+  if (service === "admin") attempt(() => staff(env));
   return [...found];
 }
 export function verify(env: Environment, service: Exclude<Service, "compose">) {
@@ -312,3 +371,92 @@ export function identity(env: Environment) {
   };
 }
 export type Identity = ReturnType<typeof identity>;
+// What the administration API needs: a realm, keys and secrets of its own, and the durations that the
+// owner has decided on so far.
+export function staff(env: Environment) {
+  const stage = stageOf(env);
+  const get = reader(env, stage, "admin");
+  const factor = get("STAFF_FACTOR"),
+    issuer = get("STAFF_OIDC_ISSUER"),
+    webOrigin = get("ADMIN_ORIGIN"),
+    customerOrigin = get("WEB_ORIGIN");
+  // A code can be typed into a page that only looks like ours.
+  if (factor === "second_factor" && deployed(stage)) invalid("STAFF_FACTOR");
+  if (issuer === get("OIDC_ISSUER")) invalid("STAFF_OIDC_ISSUER");
+  // Cookies belong to a host, whatever its port.
+  if (new URL(webOrigin).hostname === new URL(customerOrigin).hostname) invalid("ADMIN_ORIGIN");
+  return {
+    port: get("ADMIN_PORT"),
+    webOrigin,
+    // Only for links in messages to customers.
+    customerOrigin,
+    trustProxy: get("TRUST_PROXY") === "loopback",
+    secrets: some(get("STAFF_SESSION_SECRET"), get("STAFF_SESSION_SECRET_PREVIOUS")),
+    cursor: get("STAFF_CURSOR_SECRET"),
+    mailSecrets: some(get("STAFF_MAIL_SECRET"), get("STAFF_MAIL_SECRET_PREVIOUS")),
+    issuer,
+    audience: get("STAFF_OIDC_AUDIENCE"),
+    webClient: get("STAFF_OIDC_CLIENT_ID"),
+    clientKey: get("STAFF_OIDC_CLIENT_KEY"),
+    apiKey: get("STAFF_OIDC_API_KEY"),
+    factor,
+    timeout: get("TIMEOUT_MS"),
+    // Minutes, or nothing while the owner has not decided.
+    decided: {
+      cooling_off: get("COOLING_OFF_MINUTES"),
+      emergency_access: get("EMERGENCY_ACCESS_MINUTES"),
+    },
+  };
+}
+export type Staff = ReturnType<typeof staff>;
+// What the relay process needs to carry out decisions of the administration: a client of its own in each
+// realm, and the secret with which the administration seals its messages.
+export function operations(env: Environment) {
+  const stage = stageOf(env);
+  const get = reader(env, stage, "relay");
+  const issuer = get("STAFF_OIDC_ISSUER"),
+    customers = get("OIDC_ISSUER");
+  if (issuer === customers) invalid("STAFF_OIDC_ISSUER");
+  return {
+    timeout: get("TIMEOUT_MS"),
+    webOrigin: get("ADMIN_ORIGIN"),
+    mailSecrets: some(get("STAFF_MAIL_SECRET"), get("STAFF_MAIL_SECRET_PREVIOUS")),
+    // Nothing while the owner has not decided where the anchors are kept.
+    anchors: get("AUDIT_ANCHOR_FILE"),
+    staff: {
+      issuer,
+      operator: {
+        id: get("STAFF_OIDC_OPERATOR_CLIENT_ID"),
+        key: get("STAFF_OIDC_OPERATOR_KEY"),
+      },
+      console: get("STAFF_OIDC_CLIENT_ID"),
+    },
+    customers: {
+      issuer: customers,
+      operator: { id: get("OIDC_OPERATOR_CLIENT_ID"), key: get("OIDC_OPERATOR_KEY") },
+    },
+  };
+}
+export type Operations = ReturnType<typeof operations>;
+// What a ceremony on the command line needs besides the database of the owner.
+export function ceremonies(env: Environment) {
+  const stage = stageOf(env);
+  const get = reader(env, stage, "migrate");
+  return {
+    issuer: get("STAFF_OIDC_ISSUER"),
+    audience: get("STAFF_OIDC_AUDIENCE"),
+    client: get("STAFF_OIDC_CEREMONY_CLIENT_ID"),
+    webOrigin: get("ADMIN_ORIGIN"),
+    mailSecrets: some(get("STAFF_MAIL_SECRET"), get("STAFF_MAIL_SECRET_PREVIOUS")),
+    timeout: get("TIMEOUT_MS"),
+    // Minutes.
+    token: get("BOOTSTRAP_MINUTES"),
+    // Nothing while the owner has not decided.
+    wait: get("RECOVERY_WAIT_MINUTES"),
+    anchor: get("RECOVERY_ANCHOR"),
+    contacts: get("RECOVERY_CONTACTS"),
+  };
+}
+export type Ceremonies = ReturnType<typeof ceremonies>;
+export const administration = (env: Environment) => common(env, "admin");
+export type Shared = ReturnType<typeof administration>;

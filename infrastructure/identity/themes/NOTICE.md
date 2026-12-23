@@ -5,7 +5,7 @@ J-Wise Tech Solutions.
 
 ## Keycloak
 
-The 21 FreeMarker templates listed in `upstream.json` were adapted from the `keycloak.v2` and `base`
+The 22 FreeMarker templates listed in `upstream.json` were adapted from the `keycloak.v2` and `base`
 themes of Keycloak 26.8.4, copyright Red Hat, Inc. and the Keycloak contributors, and **modified by
 AgentForge**. Each file says so in its first lines. They are used under the Apache License 2.0; the full
 text is in [LICENSE-keycloak-apache-2.0.txt](LICENSE-keycloak-apache-2.0.txt), copied unchanged from the
@@ -17,12 +17,26 @@ pinned Keycloak image.
   [inter-LICENSE.txt](agentforge/login/resources/fonts/inter-LICENSE.txt).
 - JetBrains Mono, from `@fontsource-variable/jetbrains-mono` 5.3.1, unmodified. SIL Open Font License 1.1:
   [jetbrains-mono-LICENSE.txt](agentforge/login/resources/fonts/jetbrains-mono-LICENSE.txt).
+- Google Sans, weight 500, the Latin part as Google Fonts delivers it (version 77, downloaded on 2026-12-23),
+  unmodified. SIL Open Font License 1.1:
+  [google-sans-LICENSE.txt](agentforge/login/resources/fonts/google-sans-LICENSE.txt). It is used only for the
+  label of Google's button, because Google's guidelines name this font.
 
 ## Provider marks
 
 `github-invertocat-black.svg`, `github-invertocat-white.svg` and `google-g.svg` are trademarks of GitHub, Inc.
-and Google LLC. They are used unmodified, only on the buttons that sign in with those providers, under each
-owner's brand guidelines. They are not licensed components.
+and Google LLC. They are not licensed components. They are used unmodified, only inside the buttons that sign
+in with or connect those providers, always beside the words, and never together with AgentForge's own mark.
+
+- **Google:** the colours, the font, the spacing and the "G" of its button follow the
+  [Sign in with Google branding guidelines](https://developers.google.com/identity/branding-guidelines), read on
+  2026-12-23. The "G" is cut out of a button file that Google offers there; its shapes and colours are
+  unchanged.
+- **GitHub:** the black mark stands on light surfaces and the white one on dark surfaces, as the
+  [logo guidelines](https://brand.github.com/foundations/logo) ask, read on 2026-12-23.
+
+Read both again before the buttons are used in production. Whether they need a permission beyond these
+guidelines is part of the owner's legal review.
 
 ## Lucide icons
 

@@ -38,17 +38,23 @@ export class KeySet {
     }
   };
   // Whether the last fetch worked. It fetches when the last attempt is a while ago, so a health
-  // check notices an outage before a person does.
+  // check notices an outage before a person does. A fetch that is under way is no failure: whoever
+  // asks meanwhile waits for it.
   async healthy() {
-    if (this.now() - this.tried > lifetimes.pause) await this.refresh();
+    if (this.loading || this.now() - this.tried > lifetimes.pause) await this.refresh();
+    return this.fetched >= this.tried;
+  }
+  // For somebody who wants to sign in, which nobody can while the provider is away. After a failed
+  // fetch it tries again at once, so they are not turned away for longer than the outage lasts.
+  async reachable() {
+    if (this.loading || this.fetched < this.tried) await this.refresh(lifetimes.retry);
     return this.fetched >= this.tried;
   }
   private get age() {
     return this.now() - this.fetched;
   }
-  private refresh() {
+  private refresh(pause = this.age > lifetimes.usable ? lifetimes.retry : lifetimes.pause) {
     if (this.loading) return this.loading;
-    const pause = this.age > lifetimes.usable ? lifetimes.retry : lifetimes.pause;
     if (this.now() - this.tried < pause) return Promise.resolve(false);
     this.tried = this.now();
     this.loading = this.load()

@@ -81,7 +81,7 @@ The queues that deliver mail and events also fill the database with rows that no
 
 | Item | Where |
 |---|---|
-| Ten messages for staff events | Phase 3C |
+| Messages for staff events | Done in Phase 3C |
 | Preferences for optional messages, notifications inside the product | With the features that need them |
 | Provider, sending domain, SPF, DKIM and DMARC | [Email configuration](../setup/email-configuration.md) |
 | Retention of audit entries and access records | OD-08 |
@@ -89,7 +89,7 @@ The queues that deliver mail and events also fill the database with rows that no
 ## Owner decisions pending
 
 - OD-08: retention, including audit entries and access records.
-- OD-03: the domain that messages come from. The provider is open as well.
+- OD-03: the domain that messages come from. For staging the owner chose Resend and a temporary domain on 2026-12-23. The provider for production is open.
 
 ## References
 

@@ -14,7 +14,7 @@ import {
 } from "../../identity/sessions";
 import type { Mailer } from "../../mail/queue";
 import { emit } from "../../outbox/writer";
-import { effective } from "../../settings/registry";
+import { boundKeys, effective, type Bounds } from "../../settings/registry";
 const idle = "auth.session.idle_timeout",
   absolute = "auth.session.absolute_lifetime";
 export class Accounts implements Observer {
@@ -61,7 +61,7 @@ export class Accounts implements Observer {
       reason,
     });
   }
-  // The strictest rule among the person's organizations. The platform's own rule is the default.
+  // The strictest rule among the person's organizations, and never looser than the platform's.
   async lifetimes(tx: PoolClient) {
     const { rows } = await tx.query<{ key: string; value: unknown }>(
       `SELECT DISTINCT ON (r.organization_id,r.key) r.key,r.value
@@ -70,10 +70,15 @@ export class Accounts implements Observer {
   AND r.key IN ($1,$2) ORDER BY r.organization_id,r.key,r.revision DESC`,
       [idle, absolute],
     );
+    const { rows: limits } = await tx.query<{ bounds: Bounds }>(
+      `SELECT jsonb_object_agg(key,value) AS bounds FROM control.platform_settings WHERE key=ANY($1)`,
+      [boundKeys],
+    );
+    const { bounds } = limits[0]!;
     const least = (key: typeof idle | typeof absolute) =>
       Math.min(
         ...[undefined, ...rows.filter((r) => r.key === key).map((r) => r.value)].map((v) =>
-          effective(key, v),
+          effective(key, v, bounds),
         ),
       );
     return { idle: least(idle) * 60, absolute: least(absolute) * 3600 };

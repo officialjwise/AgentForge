@@ -3,8 +3,9 @@ import type { Code } from "../common/errors/problem";
 import { limits } from "../config/config";
 import { type Infer, type Schema } from "./schema";
 // Who may call an operation before any resource is looked at:
-// public: no credential; user: a signed-in person; principal: a person or a service identity.
-export type Access = "public" | "user" | "principal";
+// public: no credential; user: a signed-in person; principal: a person or a service identity;
+// ticket: a member of staff of the platform, with an access to one customer's content.
+export type Access = "public" | "user" | "principal" | "ticket";
 export interface Operation {
   readonly id: string;
   readonly method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -15,6 +16,9 @@ export interface Operation {
   readonly access: Access;
   // An action of the permission matrix. Without one the operation concerns only the caller.
   readonly action?: string;
+  // Actions of the platform matrix, any of which opens the operation. Only the administration API has
+  // them. Which one applies can depend on what is asked for.
+  readonly duty?: string | readonly string[];
   readonly status: 200 | 201 | 202 | 204 | 302;
   readonly params?: Readonly<Record<string, Schema>>;
   readonly query?: Readonly<Record<string, Schema>>;
@@ -47,6 +51,8 @@ export interface Operation {
   readonly historical?: boolean;
   // Skips query members it does not know. OAuth asks this of a callback address.
   readonly tolerant?: boolean;
+  // Also works while the platform has paused changes: it ends an access, or changes nothing.
+  readonly always?: boolean;
   // Nothing can fill the answer yet, so its members may still change.
   readonly provisional?: boolean;
   readonly errors?: readonly Code[];
@@ -93,6 +99,20 @@ export function codesOf(op: Operation) {
   add(asked.includes("managed_organization"), "policy.denied");
   add(asked.includes("personal_owner_gone"), "policy.denied");
   add(op.recent, "auth.step_up_required");
+  if (op.duty) {
+    const { params = {} } = op;
+    add(true, "auth.forbidden");
+    add(Object.keys(params).length, "resource.not_found");
+    // Whatever changes something is governed: it needs a recent second factor and can be refused by
+    // a rule that has nothing to do with the caller's roles.
+    add(unsafe(op.method), "auth.step_up_required", "policy.denied", "resource.not_found");
+    add(unsafe(op.method), "policy.self_elevation", "policy.separation_of_duties");
+    add(unsafe(op.method), "resource.conflict");
+  }
+  // The administration has no pause: somebody has to end it.
+  add(unsafe(op.method) && !op.always && !op.path.startsWith("/admin/"), "service.unavailable");
+  add(op.access === "ticket", "approval.invalid", "tenant.suspended");
+  add(op.access === "ticket" && op.params, "resource.not_found");
   add(op.idempotent, "precondition.required", "idempotency.key_reused", "idempotency.in_progress");
   add(op.revision, "precondition.required", "precondition.failed");
   add(!op.unmetered, "dependency.unavailable");
@@ -116,7 +136,7 @@ export function check(operations: readonly Operation[]) {
     if (o.revision && !["PATCH", "PUT", "DELETE", "POST"].includes(o.method))
       throw Error(at + "revision");
     if (o.status === 204 && o.response) throw Error(at + "204 has no body");
-    if (o.path.includes("{org_id}") && !o.action) throw Error(at + "needs an action");
+    if (o.path.includes("{org_id}") && !o.action && !o.duty) throw Error(at + "needs an action");
     if (o.access === "public" && o.action) throw Error(at + "a public operation has no action");
     if (o.method === "GET" && (o.idempotent || o.body)) throw Error(at + "GET has no effects");
     if (o.exclusive && !o.path.includes("{org_id}")) throw Error(at + "exclusive in what");
@@ -125,6 +145,10 @@ export function check(operations: readonly Operation[]) {
     if (o.historical !== (o.path.includes("/historical-cases") || undefined))
       throw Error(at + "historical cases");
     if (o.fresh && o.access === "public") throw Error(at + "a public operation has no session");
+    if (o.duty && (o.action || o.access !== "user")) throw Error(at + "a duty belongs to staff");
+    if ((o.access === "ticket") !== o.path.startsWith("/support/v1/"))
+      throw Error(at + "a ticket opens the addresses under /support/v1, and nothing else does");
+    if (o.access === "ticket" && o.method !== "GET") throw Error(at + "support only reads");
   }
   return operations;
 }

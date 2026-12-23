@@ -17,6 +17,10 @@
       "from": "base/login/info.ftl",
       "sha256": "77019d077436cdcacf88c67ac809381b6cb0257d1223f2882ad1eef75f4ef457"
     },
+    "login/link-idp-action.ftl": {
+      "from": "keycloak.v2/login/link-idp-action.ftl",
+      "sha256": "299c794ce119c9c596a8abd3701fa01b52c167cc82b58a901a10969501a6764f"
+    },
     "login/login-config-totp.ftl": {
       "from": "keycloak.v2/login/login-config-totp.ftl",
       "sha256": "182a0e44f35be72d5cca2446c275c722f4bd60dc0cb21b08314aa9bd5338be1d"
@@ -89,6 +93,8 @@
   "assets": {
     "css/tokens.css": "3591b88df1cc21ecc37e92d5fb187872f02a3972b3efa619f5e1d57eea5ae281",
     "css/workspace.css": "90d96217437178a3dccdf9846b844a7160b2231591a3cfd54b72a280cf6c87cf",
+    "fonts/google-sans-LICENSE.txt": "2b75ef20f13d83a7514aee452c4782c20cdc9ff2dee17600f44d37a06d4fb958",
+    "fonts/google-sans-latin-500.woff2": "aa67606be3dafd79607ee181ff8bd43c1ee6de2f07d436e3859cca104028b0d7",
     "fonts/inter-LICENSE.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
     "fonts/inter-latin-opsz-normal.woff2": "2c295d99e26dcf357d4d01bcf270fd6924b600c9a13dd8c363ef114f4c6976fa",
     "fonts/jetbrains-mono-LICENSE.txt": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b",

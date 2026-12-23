@@ -202,6 +202,19 @@ test("signing in with Google and GitHub", async (t) => {
 
     await begin(connect, at.b, at.page);
     assert.equal(at.page.id, "link-idp-action");
+    assert.equal(at.page.title, "Connect GitHub");
+    for (const words of [
+      "Your GitHub profile",
+      "no access to your repositories",
+      "Continue with GitHub",
+    ])
+      assert.ok(at.page.text.includes(words), at.page.text);
+    // The mark stands inside the button and nowhere else.
+    assert.match(
+      at.page.html,
+      /<button [^>]+id="kc-continue"[^>]+>\s*<span class="provider-mark"[^>]*><img [^>]+github-/,
+    );
+    assert.equal(at.page.html.split('class="provider-mark"').length, 2);
     await at.page.submit(undefined, { "cancel-aia": "Cancel" });
     assert.equal((await arrive(at)).to, answer + "cancelled");
     assert.deepEqual(await connected(esi), []);

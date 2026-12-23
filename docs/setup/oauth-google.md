@@ -1,6 +1,6 @@
 # Google sign-in
 
-**State:** built, switched off, and tested with a simulated provider. It has not been tried with Google itself, because only the owner can create the credentials. Until then the Google button is not shown and every other way to sign in works.
+**State:** built, and switched off until somebody enters credentials. Without them the Google button is not shown and every other way to sign in works. Everything is tested with a simulated provider. The owner has tried registration and connecting with Google itself, and [some steps are still open](../evidence/phase-3b/README.md#trying-google-and-github-for-real).
 
 Google's pages were read on 22 December 2026. Their wording may have changed since.
 
@@ -74,12 +74,14 @@ Start the backend so that the browser returns to it, as the web application is n
 WEB_ORIGIN=http://localhost:3001 pnpm backend:dev
 ```
 
+Use a new private window for every row that starts at Google. In a window where somebody is still signed in, AgentForge just goes on with that person and asks Google nothing.
+
 | Do this | This has to happen |
 |---|---|
-| Open <http://localhost:3001/api/v1/auth/login?return=/livez&provider=google> and choose your Google account | "Check your inbox" appears |
-| Open the message in the [local inbox](http://localhost:58025) and follow its link in the same browser | A page says `{"status":"ok"}`, and <http://localhost:3001/api/v1/auth/session> shows your name and address |
-| Open the first address again in a private window | You are signed in without another message |
-| Open it once more in a new private window and cancel at Google | The sign-in page says that Google didn't confirm the sign-in |
+| Open <http://localhost:3001/api/v1/auth/login?return=/livez&provider=google> and choose your Google account | "Check your inbox" appears. If the address already has an account, "You already have an account" appears instead |
+| Open the message in the [local inbox](http://localhost:58025) and follow its link in the same browser window | A page says `{"status":"ok"}`, and <http://localhost:3001/api/v1/auth/session> shows your name and address |
+| Open the first address again | You are signed in without another message. An account with an authenticator app is asked for its code |
+| Remove AgentForge from the [connections of your Google account](https://myaccount.google.com/connections), open the address once more and cancel at Google. Without removing it first, Google offers no way to cancel | The sign-in page says that Google didn't confirm the sign-in |
 
 Note the date and the result of each row in [Phase 3B evidence](../evidence/phase-3b/README.md). Only then may anything say that Google sign-in works with Google.
 
@@ -111,7 +113,11 @@ So the domain (OD-03) and the reviewed legal texts (OD-04) come first.
 | Google says `redirect_uri_mismatch` | The address in Google's console differs from the one above. `http`, `localhost`, the port and the ending all count. A change takes five minutes to a few hours to work. |
 | There is no Google button | Run `pnpm env:check`. It says whether credentials are missing or `AUTH_PROVIDERS` does not name Google. Restart `pnpm backend:dev` after a change. |
 | "We couldn't finish signing you in with that account" | Usually a wrong client secret. Correct the file, run `pnpm identity:start` and try again. |
-| "We couldn't send the email" | Your address is not in `DEV_MAIL_ADDRESSES`. |
+| "We couldn't send the email" | Your address is not in `DEV_MAIL_ADDRESSES`. Add it, run `pnpm identity:start` and try again. |
+| `{"status":"ok"}` appears although Google asked nothing | The window was still signed in. Use a new private window. |
+| `request.malformed` with status 400 after connecting Google or setting up a second factor | The result is in the address bar, as `action_status`. This test ends on a health check, which refuses the extra words in its address. The web application has a page for it. |
+| `auth.unauthenticated` with status 401 on the session page | Nobody is signed in to AgentForge in this window. Start with the first row. |
+| A second message asks you to confirm the address again | You connected Google while you were not signed in, so an account was made and connected in one go. Follow the newer link. |
 | It worked before, and now Google does not know the client | Google deletes a client that was not used for six months. Create a new one. |
 
 Keycloak logs the reason for a failure:

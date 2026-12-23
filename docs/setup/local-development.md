@@ -1,6 +1,6 @@
 # Local development
 
-How to run the AgentForge backend on your own machine: the customer API, the relay that delivers events and emails, PostgreSQL, NATS, Keycloak and a mail catcher.
+How to run the AgentForge backend on your own machine: the customer API, the administration API for our own staff, the relay that delivers events and emails, PostgreSQL, NATS, Keycloak and a mail catcher.
 
 You need no account with Google, GitHub, a cloud or a payment provider. Every service listens on this machine only, and no email leaves it.
 
@@ -19,7 +19,7 @@ From the repository root:
 ```bash
 pnpm setup:dev      # packages, passwords, containers and database
 pnpm db:seed        # two example organizations (optional)
-pnpm backend:dev    # customer API and relay; Ctrl+C stops both
+pnpm backend:dev    # both APIs and the relay; Ctrl+C stops all three
 ```
 
 When <http://localhost:3001/readyz> answers `{"status":"ok"}`, everything works.
@@ -33,7 +33,7 @@ The first run downloads the container images, so it takes a few minutes. You can
 | `pnpm services:start` | Starts the containers. Needed after Docker or the machine was restarted |
 | `pnpm services:stop` | Stops them and keeps all data |
 | `pnpm services:status` | Shows their state and memory use |
-| `pnpm backend:dev` | Builds and runs the API and the relay. Start it again after changing code |
+| `pnpm backend:dev` | Builds and runs both APIs and the relay. Start it again after changing code |
 | `pnpm db:migrate` | Applies new database migrations |
 | `pnpm db:seed` | Adds the example organizations. Existing data stays |
 | `pnpm env:check` | Says which settings are missing or wrong, and which optional parts are ready |
@@ -46,6 +46,7 @@ The next sections introduce the commands that start with `identity:` and `mail:`
 | What | Address |
 |---|---|
 | Customer API | <http://localhost:3001> |
+| Administration API | <http://127.0.0.1:3002> |
 | Every email that was sent | <http://localhost:58025> |
 | Keycloak administration console | <http://localhost:58080/admin/> |
 | Issuer for customers | `http://localhost:58080/realms/agentforge-customer` |
@@ -86,6 +87,32 @@ Both lead to the AgentForge sign-in pages and end on a page that says `{"status"
 
 This was tested in Chromium. Safari may refuse the session cookie, because it is marked secure and this address has no HTTPS.
 
+## The administration API
+
+AgentForge's own staff use it. It has a realm, a session and a database user of its own, and `pnpm backend:dev` starts it as well. The staff console does not use it yet.
+
+The example staff have accounts and no roles, because a role is always given by somebody. The first owner is made with two commands:
+
+```bash
+pnpm admin:bootstrap prepare --reason "Owner of my development machine" --roles super_administrator
+pnpm admin:bootstrap complete
+```
+
+The second one asks for the token that the first one printed. Then it shows an address and a code. Open the address in a browser that can keep a passkey, and sign in as `petra.owner@staff.agentforge.test`. Keycloak asks for the password, for an authenticator code and then for a new passkey. A new passkey counts once it has been used, so the command refuses this first attempt. Wait a minute, run it again with the same token and use the passkey. All of this works once for each database. Add `--dry-run` to try it and change nothing. [Running the control plane](../operations/control-plane-operations.md#the-first-owner) explains what happens.
+
+To look at the API in a browser, let it receive the browser itself:
+
+```bash
+ADMIN_ORIGIN=http://127.0.0.1:3002 pnpm backend:dev
+```
+
+- Sign in: <http://127.0.0.1:3002/admin/v1/auth/login?return=/livez>
+- <http://127.0.0.1:3002/admin/v1/me> shows who you are, your roles and what they allow.
+
+Use `127.0.0.1` and not `localhost`. A browser sends the cookies of a host to all of its ports, so staff and customers never share one, and the API refuses to start if they do.
+
+On a developer's machine an authenticator app is enough to sign in (`STAFF_FACTOR=second_factor`). Everywhere else staff need a passkey or a security key. The commands above always do.
+
 ## Keycloak
 
 Keycloak knows who people are: addresses, passwords and second factors. What someone may do in AgentForge is stored and decided by AgentForge. Changing a role or a group in Keycloak therefore changes nothing in AgentForge.
@@ -123,9 +150,11 @@ pnpm backend:test                     # everything
 pnpm backend:test unit integration    # only some suites
 ```
 
-The suites are `environment`, `unit`, `integration`, `isolation`, `crash`, `outages`, `identity`, `journeys`, `live`, `seed` and `restore`. The command creates its own PostgreSQL and NATS and removes them at the end, so your data is never touched. `--keep` leaves them running for a closer look.
+The suites are `environment`, `unit`, `integration`, `administration`, `audited`, `isolation`, `crash`, `outages`, `identity`, `journeys`, `live`, `seed` and `restore`. The command creates its own PostgreSQL and NATS and removes them at the end, so your data is never touched. `--keep` leaves them running for a closer look.
 
-`journeys`, `live` and `seed` also use the local Keycloak. For `live`, port 3001 has to be free, so stop `pnpm backend:dev` first.
+`audited` runs after `administration`. It fails when a staff operation was never seen to leave an entry in the audit trail.
+
+`journeys`, `live` and `seed` also use the local Keycloak. For `live`, the ports 3001 and 3002 have to be free, so stop `pnpm backend:dev` first. It also stops Keycloak for about half a minute, to see what the APIs do without it.
 
 ## Your data
 
@@ -133,7 +162,9 @@ The suites are `environment`, `unit`, `integration`, `isolation`, `crash`, `outa
 |---|---|
 | Passwords and keys of the backend | `.env` |
 | Passwords and keys of Keycloak, and the example accounts | `~/.agentforge/identity/` |
+| The owner's values for development, if you have them | `~/.agentforge/decisions.env`, see [Owner decisions](environment-variables.md#owner-decisions) |
 | Organizations, events and queued emails | Docker volumes `agentforge-dev_postgres_data` and `agentforge-dev_nats_data` |
+| Anchors of the administration's audit trail | `~/.agentforge/anchors/`, one file for each database |
 | Accounts in Keycloak | Docker volume `agentforge-identity_identity_data` |
 
 Git ignores `.env`, and the other places are outside the repository. Stopping or restarting anything keeps all of this.
@@ -142,8 +173,11 @@ To start over with an empty backend, delete its data for good and set it up agai
 
 ```bash
 docker compose -p agentforge-dev down --volumes
+rm -f ~/.agentforge/anchors/agentforge-dev.jsonl
 pnpm setup:dev
 ```
+
+The second line belongs to the first. The anchors prove that nobody replaced the audit trail, so the administration would report the new, empty one as a finding.
 
 If you want a new Keycloak as well, also run `docker compose -p agentforge-identity down --volumes` before `pnpm setup:dev`. Never remove Keycloak's data alone. It creates the accounts anew, and AgentForge would take them for different people who happen to have the same addresses.
 
@@ -156,7 +190,7 @@ Two checkouts can keep separate databases. Do this in the second one before its 
 3. Add a line `COMPOSE_PROJECT_NAME=agentforge-second`.
 4. Run `pnpm setup:dev`.
 
-Both use the same Keycloak, with the sign-in pages of the checkout that started it last. Only one API can run at a time, because Keycloak sends its sign-out notices to port 3001.
+Both use the same Keycloak, with the sign-in pages of the checkout that started it last. Only one of them can run its APIs at a time, because Keycloak sends its sign-out notices to the ports 3001 and 3002.
 
 ## When something does not work
 

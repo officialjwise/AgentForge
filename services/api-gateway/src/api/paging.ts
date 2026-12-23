@@ -7,7 +7,7 @@ type Signing = Pick<Config, "cursor" | "cursorTtl">;
 // a cursor from another list or another person is refused.
 export function position(
   config: Signing,
-  call: Pick<Call, "op" | "principal" | "params" | "query">,
+  call: Pick<Call, "op" | "principal" | "ticket" | "params" | "query">,
 ) {
   const {
     limit,
@@ -19,7 +19,7 @@ export function position(
   };
   return cursor(
     config,
-    canonical([call.principal?.id ?? null, call.params, filters]),
+    canonical([call.principal?.id ?? call.ticket?.toString("hex") ?? null, call.params, filters]),
     limit,
     call.op.id,
   );
@@ -28,7 +28,7 @@ export function position(
 // page holds, which tells whether another page follows.
 export async function paginate<R, W>(
   config: Signing,
-  call: Pick<Call, "op" | "principal" | "params" | "query" | "after">,
+  call: Pick<Call, "op" | "principal" | "ticket" | "params" | "query" | "after">,
   fetch: (after: string | undefined, limit: number) => Promise<R[]>,
   key: (row: R) => string,
   wire: (row: R) => W | Promise<W>,

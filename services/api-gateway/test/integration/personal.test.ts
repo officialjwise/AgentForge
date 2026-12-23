@@ -89,16 +89,20 @@ function tools(f: Setup, store: SyntheticStore) {
  sources_verified_revision=scope_revision WHERE id=$1`,
       [internal("case", case_id)],
     );
-  // A record that arrives now.
-  const arrive = (org: Place, changes: object = {}) =>
-    store.add(org.tenant_id, { ingest_time_utc: moment(), ...changes }).evidence_id;
+  // A record that arrives now. The database says when that is, as it does for the moments that a scope
+  // and a workspace begin and end: two clocks never agree.
+  const arrive = async (org: Place, changes: object = {}) => {
+    const { rows } = await f.db.query<{ now: Date }>("SELECT clock_timestamp() AS now");
+    return store.add(org.tenant_id, { ingest_time_utc: moment(rows[0]!.now), ...changes })
+      .evidence_id;
+  };
   // A workspace with a case and a record that belongs to it.
   async function working(name = "Ama Mensah") {
     const who = await f.person(name),
       org = await workspace(who),
       { id } = await open(who, org);
     await ready(id);
-    return { who, org, case_id: id as string, url: at(org, id), evidence_id: arrive(org) };
+    return { who, org, case_id: id as string, url: at(org, id), evidence_id: await arrive(org) };
   }
   const convert = async (who: Person, org: Place) =>
     ok(await who.as("POST", org.url + "/convert")).governance;
@@ -241,7 +245,7 @@ test("a personal workspace", async (t) => {
         org = await workspace(who),
         { id } = await open(who, org);
       await ready(id);
-      return { who, org, case_id: id as string, evidence_id: arrive(org) };
+      return { who, org, case_id: id as string, evidence_id: await arrive(org) };
     })();
     // The same address in another account. It might be the same person after deleting the first one.
     const again = await f.person("Ama Mensah", { email: email.toLowerCase() });
@@ -428,7 +432,7 @@ test("a personal workspace", async (t) => {
       org = await workspace(ama),
       { id } = await open(ama, org),
       url = at(org, id),
-      evidence_id = arrive(org);
+      evidence_id = await arrive(org);
     const refusedFor = async (code: string) => {
       const n = store.asked.length;
       for (const [operation, method, where] of questions(url, evidence_id)) {
@@ -460,9 +464,9 @@ test("a personal workspace", async (t) => {
     const { who, org, url, evidence_id } = await working();
     // What arrived before the workspace, from another source or for somebody else is not theirs.
     const elsewhere = [
-      arrive(org, { ingest_time_utc: "2020-01-01T00:00:00Z" }),
-      arrive(org, { source_id: "synthetic-collector-0002" }),
-      arrive((await working()).org),
+      await arrive(org, { ingest_time_utc: "2020-01-01T00:00:00Z" }),
+      await arrive(org, { source_id: "synthetic-collector-0002" }),
+      await arrive((await working()).org),
     ];
     const listed = ok(await who.as("GET", url + "/evidence")).data;
     assert.deepEqual(
@@ -790,7 +794,7 @@ test("an answer is compared before anybody sees it", async (t) => {
     await ready(id);
     return {
       ...{ who: lead, owner, guard, org, case_id: id as string },
-      ...{ url: at(org, id), evidence_id: arrive(org) },
+      ...{ url: at(org, id), evidence_id: await arrive(org) },
     };
   }
   const kinds = { personal: working, managed } as const;
@@ -1671,10 +1675,16 @@ test("opening a case from the personal time", async (t) => {
         observed_time_uncertainty_ms: offObserved,
       });
     };
-    const later = [from(0, 0), from(null, 0), from(0, null), from(5, 5, 5, 5)];
+    const later = [
+      await from(0, 0),
+      await from(null, 0),
+      await from(0, null),
+      await from(5, 5, 5, 5),
+    ];
     const early = [
-      ...[from(-1, 0), from(0, -1), from(-1, null), from(null, -1), from(null, null)],
-      ...[from(5, 5, 6, 5), from(5, 5, 5, 6), from(0, 0, 1)],
+      ...[await from(-1, 0), await from(0, -1), await from(-1, null), await from(null, -1)],
+      ...[await from(null, null), await from(5, 5, 6, 5), await from(5, 5, 5, 6)],
+      ...[await from(0, 0, 1)],
     ];
     // An ordinary case with nothing said about its beginning, so it begins with the change.
     const { id } = await open(w.guard, w.org),
@@ -1714,6 +1724,71 @@ test("opening a case from the personal time", async (t) => {
     const page = ok(await w.lead.as("GET", w.url + "/evidence"));
     assert.deepEqual([ids(page), page.withheld], [[w.evidence_id, ...later, ...early], 0]);
   });
+  // A bundle would have to leave out the same records, and the evidence store cannot do that yet. It
+  // does not know either which organization was a personal workspace. So the refusal is here.
+  await t.test("no copy of evidence leaves it, whoever asks and whoever agrees", async () => {
+    const w = await converted();
+    ok(await w.decide(w.guard.as, ok(await w.ask(w.who.as), 201).id));
+    // A case from afterwards as well: a late record can arrive in the time that it covers.
+    const later = (await open(w.guard, w.org)).id as string;
+    const lead = `${at(w.org, later)}/members/${w.lead.wire}`;
+    ok(await w.guard.as("PUT", lead, { body: { role: "case_lead" } }));
+    const no = conflict("historical_evidence"),
+      ask = { evidence_ids: null, reason: "For the auditor" };
+    const inPlace = (who: Person, statement: string, values: unknown[]) =>
+      scoped(f.db, cfg, { tenant: w.org.tenant, actor: who.id }, (tx) =>
+        tx.query(statement, values),
+      );
+    for (const case_id of [w.case_id, later]) {
+      const url = at(w.org, case_id) + "/exports",
+        which = internal("case", case_id);
+      const trail = (await f.trail(w.org)).length;
+      for (const evidence_ids of [null, [w.evidence_id]])
+        assert.deepEqual(why(await w.lead.as("POST", url, { body: { ...ask, evidence_ids } })), no);
+      assert.deepEqual(ok(await w.lead.as("GET", url)).data, []);
+      assert.equal((await f.events(w.org, "evidence.export.requested")).length, 0);
+      const said = (await f.trail(w.org)).slice(trail).map((e) => e.action);
+      assert.ok(!said.includes("evidence.export_requested"));
+      // The database refuses the request on its own, and the approval of one that is there anyway.
+      const asked = `INSERT INTO control.evidence_export_requests (id,tenant_id,case_id,scope_revision,
+ redaction_profile,reason,requested_by,expires_at)
+ VALUES ($1,$2,$3,1,'standard','Mine',$4,now()+interval '1 day')`;
+      const id = uuid(),
+        values = [id, w.org.tenant, which, w.lead.id];
+      await assert.rejects(inPlace(w.lead, asked, values), /row-level security policy/);
+      await f.beyond(asked + " RETURNING id", values);
+      const one = `${url}/${external("exp", id)}`;
+      assert.deepEqual(why(await w.guard.as("POST", one + "/approve")), no);
+      await assert.rejects(
+        inPlace(
+          w.guard,
+          `UPDATE control.evidence_export_requests SET status='approved',decided_by=$2,
+ decided_at=now(),approval_id=$3 WHERE id=$1`,
+          [id, w.guard.id, uuid()],
+        ),
+        /row-level security policy/,
+      );
+      const seen = ok(await w.lead.as("GET", one));
+      assert.deepEqual([seen.status, seen.bundle_status], ["pending_approval", "unavailable"]);
+      // What nobody can approve can still be refused or taken back.
+      if (case_id === later)
+        assert.equal(ok(await w.lead.as("POST", one + "/cancel")).status, "cancelled");
+      else {
+        const refused = await w.guard.as("POST", one + "/reject", { body: { reason: "No" } });
+        assert.equal(ok(refused).status, "rejected");
+      }
+    }
+    // An organization that never was a personal workspace is not concerned.
+    const org = await f.organization(w.guard);
+    const other = place({ id: org.id, tenant_id: external("tnt", org.tenant) });
+    const keeper = await join(other, "security_admin"),
+      colleague = await join(other, "member", "Kofi Boateng");
+    const plain = (await open(keeper, other)).id as string;
+    const role = `${at(other, plain)}/members/${colleague.wire}`;
+    ok(await keeper.as("PUT", role, { body: { role: "case_investigator" } }));
+    const copy = ok(await colleague.as("POST", at(other, plain) + "/exports", { body: ask }), 201);
+    assert.equal(copy.status, "pending_approval");
+  });
   await t.test("without a recent second factor nobody asks or decides", async () => {
     const w = await converted();
     const stale = { mfaAt: Math.floor(Date.now() / 1000) - 901 };
@@ -1748,7 +1823,7 @@ test("accounts, sessions and the workspace behind them", async (t) => {
       201,
     );
     await ready(made.id);
-    const evidence_id = arrive(org);
+    const evidence_id = await arrive(org);
     return { b, who, session, org, url: at(org, made.id), evidence_id };
   }
   await t.test("the same account finds the same workspace, however it signs in", async () => {
