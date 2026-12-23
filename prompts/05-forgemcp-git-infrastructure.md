@@ -34,6 +34,8 @@ Phase 5 delivers ForgeMCP: our own deterministic policy and approval service, a 
 - The GitHub App also creates repositories (private by default, public only after a separate disclosure confirmation) and issues, each after review (FR-GIT-006, FR-GIT-007).
 - Every provider and local tool of the [5D catalogue](05d-connectors-and-plugins.md) works through the gateway and policy, with personal and organization Plugins, scoped multi-account grants and revocation, projects, tasks and persistent reminders, reviewed drafts and sends, and reconciliation of uncertain writes (FR-MCP-006 to FR-MCP-010; owner amendment DEC-1D-196).
 
+Foundational observability only ([DEC-1D-201](../docs/planning/decisions.md)): the 3A structured-logging and correlation-ID conventions, trace context on gateway and connector invocations, and plain counters for decisions, approvals, denials and connector outcomes. No OpenTelemetry collector, dashboards or alerting; those stay with 10A, which is deferred.
+
 ## 2. Phase dependency graph and repository prerequisites
 
 ```mermaid
