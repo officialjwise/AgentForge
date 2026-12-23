@@ -16,30 +16,42 @@ branding.
 
 ## Logos shown
 
-| Provider | Where | File | Owner's rule |
-|---|---|---|---|
-| GitHub | Sign-in button, connect page, GitHub connector | `public/brand/github-invertocat-black.svg` (light theme) and `github-invertocat-white.svg` (dark theme), from GitHub's logo pack, unmodified | <https://brand.github.com/foundations/logo>: a permitted GitHub logo may "inform others that your project integrates with GitHub", unmodified, in black or white, less prominently than our own name or mark |
-| Figma | Figma connector | `Figma Icon (Full-color).svg` from Figma's brand assets, unmodified, embedded in `src/components/plugins/brand-marks.ts` | <https://www.figma.com/using-the-figma-brand/>: the marks may identify Figma and show compatibility, truthfully and unmodified, with our own branding more prominent |
+Owner decision DEC-1D-232 (recorded in coordination records not yet published): GitHub's and
+Figma's published brand rules count as permission established when the logo is the owner's own
+file, unmodified, used only to identify the product, and never suggests a partnership or a working
+connector that does not exist yet.
+
+| Provider | Where | What sits beside it | File | Owner's rule |
+|---|---|---|---|---|
+| GitHub | Sign-in and create-account buttons (`src/components/screens/auth.tsx`, the social buttons) and the page for connecting GitHub as another sign-in method (`/auth/connect-provider`) | "Continue with GitHub"; "Connect GitHub". Sign-in with GitHub is an identity-provider method in the merged 3B realm; in the preview every button runs a sample hand-off and says so | `public/brand/github-invertocat-black.svg` (light theme) and `github-invertocat-white.svg` (dark theme), from GitHub's logo pack, unmodified | <https://brand.github.com/foundations/logo>: a permitted GitHub logo may "inform others that your project integrates with GitHub", unmodified, in black or white, less prominently than our own name or mark |
 
 | File | Source | SHA-256 |
 |---|---|---|
 | `github-invertocat-black.svg` | `https://brand.github.com/GitHub_Logos.zip` (SHA-256 `05273b4e3255e68c82fabe1343c42fc4f8233c38f67a785422959f6d2c47bbcf` at download, 2026-12-21), `GitHub Logos/SVG/GitHub_Invertocat_Black.svg` | `693d7abe6f899646cc2e96856723b45e95f71885a54910b2749f6decdf7e1ee1` |
 | `github-invertocat-white.svg` | Same archive, `GitHub Logos/SVG/GitHub_Invertocat_White.svg` | `ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b` |
-| `Figma Icon (Full-color).svg` | "Download brand assets" on Figma's brand page, `https://cdn.sanity.io/files/599r6htc/regionalized/9200bce6d92988205ab756696d291c8adcf1ff5b.zip` (SHA-256 `20bf518e6901634e613d6bfbe53ab8534e795157c0f11b1f68c86dd984c291b2`, fetched 2026-12-23), `Figma Brand Assets/Figma Icon (Full-color)/` | `9798b710e015c7f3fa6101779e323568d6a5a022651d427021262ce850467b07` |
 
-The archives are not kept in the repository. `brand-marks.ts` embeds the GitHub and Figma files byte
-for byte as SVG data URIs; a unit test checks that each one is an SVG with nothing that could run.
-Figma's file keeps the clear space Figma draws around the icon, so the icon looks smaller than a
-tightly cropped mark. It is not cropped.
+Not shown, by the same decision:
 
-Use: decorative images (`alt=""`); the provider's name is always written beside its logo. The
-connect page shows the provider's mark alone. AgentForge's mark is never paired with a third-party
-logo (`docs/design/brand-guidelines.md`), so no lockup or arrow joins the two.
+- **The plugins directory, its details, connect, manage and actions pages show no provider logo,
+  GitHub's and Figma's included.** Their sample states ("Connected", "Connect", "Disconnect")
+  would suggest a working connector, and none exists yet (Phases 5 and 5A). Every connector has a
+  neutral monogram there. A provider's own logo may return to its listing once that connector
+  works and the owner's rule allows it.
+- **The sample provider page** of the sign-in hand-off ("Not a real GitHub page") shows the
+  provider's name only, so that it never looks like the provider's own page.
+- Figma's file (`Figma Icon (Full-color).svg` from Figma's brand assets,
+  `https://cdn.sanity.io/files/599r6htc/regionalized/9200bce6d92988205ab756696d291c8adcf1ff5b.zip`,
+  file SHA-256 `9798b710e015c7f3fa6101779e323568d6a5a022651d427021262ce850467b07`; rule
+  <https://www.figma.com/using-the-figma-brand/>) is therefore not in the repository.
+
+Use: decorative images (`alt=""`); the button text names the provider. The connect page shows the
+provider's mark alone. AgentForge's mark is never paired with a third-party logo
+(`docs/design/brand-guidelines.md`), so no lockup or arrow joins the two.
 
 ## Placeholders
 
-These providers show a neutral grey monogram tile in the plugins directory (no brand colour) until
-permission is established. The links are the owner rules the owner instruction names; where none is
+Every connector shows a neutral grey monogram tile in the plugins directory (no brand colour), GitHub
+and Figma included (see above). The links are the owner rules the owner instruction names; where none is
 recorded yet, the provider stays a placeholder.
 
 | Provider (connector) | Owner's rule | Note |
@@ -72,10 +84,11 @@ or a custom button built to its specification.
 
 ## Removed on 2026-12-23
 
-Removed from Forge Web by the owner instruction of 2026-12-23. The removed files never enter main
-through the clean design pull request.
+Removed from Forge Web by the owner instruction of 2026-12-23. The disputed files never enter main:
+the clean design pull request starts from main without them.
 
-- Plugin directory: every logo except GitHub and Figma. These were the Iconify "logos" set 1.2.21
+- Plugin directory: every logo, with GitHub's and Figma's removed later the same day under
+  DEC-1D-232. These were the Iconify "logos" set 1.2.21
   and Simple Icons 16.41.0 drawings (CC0), and the files Microsoft (Fluent `outlook_48x1.svg`),
   Canva (`Canva Icon logo.svg`), Stripe (newsroom `favicon.svg`) and Paystack
   (`PaystackHQ/nigerialogos`, MIT) publish.

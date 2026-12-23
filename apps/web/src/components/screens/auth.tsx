@@ -159,10 +159,8 @@ function HandoffPanel({
         <p className="provider-label">
           <Badge tone="warning">Sample</Badge> Not a real {name} page
         </p>
+        {/* No provider logo on a sample of the provider's own page: it must not look like one. */}
         <h2 id="provider-title" className="provider-title">
-          {providerDef(handoff.provider) ? (
-            <ProviderMark provider={providerDef(handoff.provider)!} size={22} />
-          ) : null}
           {name}
         </h2>
         <p className="text-sm muted">{providerText}</p>
@@ -356,8 +354,6 @@ function ProviderChoices({
     </div>
   );
 }
-
-const providerDef = (label: string | null) => IDENTITY_PROVIDERS.find((p) => p.label === label);
 
 /**
  * The provider's own mark, in the variant its guidelines give for the current theme, or a neutral
