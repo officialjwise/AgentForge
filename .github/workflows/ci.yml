@@ -347,7 +347,7 @@ jobs:
       - name: Test
         run: |
           setarch "$(uname -m)" -R ctest --preset "$PRESET" -LE '^crash-matrix$' \
-            --output-junit "$PWD/ctest-junit.xml"
+            --no-tests=error --output-junit "$PWD/ctest-junit.xml"
           python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
 
   # Phase 2B: the development vault stopped at every file operation, by the end of the process and
@@ -385,7 +385,8 @@ jobs:
       # setarch -R as for the sanitizers above. The tests share nothing, so they run side by side.
       - name: Test
         run: |
-          setarch "$(uname -m)" -R ctest --preset asan -L '^crash-matrix$' --parallel "$(nproc)"
+          setarch "$(uname -m)" -R ctest --preset asan -L '^crash-matrix$' --no-tests=error \
+            --parallel "$(nproc)"
 
   native-fuzz-smoke:
     name: Native fuzz smoke (libFuzzer, 60 s per harness)
