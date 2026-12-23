@@ -128,7 +128,7 @@ None of these exists in the code yet. Do not create accounts for them now.
 | Signing of builds and the private package registry | 9A | OD-13 |
 | AWS access through short-lived roles | 9B | OD-09. No long-lived keys |
 | Paid environments for managed execution | 9C | OD-22. Each one needs its own approval |
-| Slack, Linear and Notion | 10B | |
+| Test accounts or sandboxes for the 5D connector catalogue, one provider at a time | 5D, reused by 10B | Each needs its own authorization naming account, scope and any cost. None is needed until 5D starts. The existing Coolify production host is never a test target |
 | Apple Developer ID and Windows code signing | 12C | OD-12 |
 | Payment provider, prices, currencies and taxes | 14C | OD-11 |
 | Hosting of the public documentation | 14B | OD-14 |

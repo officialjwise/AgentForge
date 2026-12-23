@@ -282,7 +282,7 @@ AgentForge has its own scheduler and event-triggered workflow layer. Automations
 - Schedules state their timezone, DST behavior and missed-run policy.
 - Deterministic code handles polling, filters, routing and fixed API calls. A model is called only for tasks that need judgment.
 - Initial templates: issue-to-PR, PR review assistant, repository event monitor, scheduled dependency review, CI failure triage, scheduled security posture review, cloud deployment approval, incident alert-to-case and evidence integrity verification.
-- Integrations: GitHub first; Slack, Linear and Notion later through scoped OAuth, webhooks or MCP.
+- Integrations: GitHub first; automations reuse the connectors of the Phase 5D catalogue through scoped OAuth, webhooks or MCP.
 - No external message, merge, deployment or incident containment happens without the applicable approval. No agent can grant itself privileges or silently broaden a schedule.
 
 ## 🔌 Secure MCP and Git workflow
@@ -298,7 +298,7 @@ AgentForge builds its own MCP gateway and first-party MCP servers on the officia
 | 5 | Evidence and forensics | Read-only scoped queries and redacted exports; no evidence mutation or deletion tool for any AI agent |
 | 6 | AWS | Read-only discovery first |
 | 7 | Kubernetes | Added after dedicated tests and policies |
-| 8 | Integrations (Slack, Linear, Notion) | Scoped OAuth and webhooks |
+| 8 | Integrations: the [Phase 5D catalogue](prompts/05d-connectors-and-plugins.md) (source control, project work, mail, calendar, messaging, documents, data, infrastructure, hosting, design, diagrams, observability, payments) | Scoped OAuth, typed adapters or supported MCP servers; read-only where the catalogue says so; every external write reviewed and approved |
 
 - Approvals bind to the exact action, tool schema and version, normalized arguments, tenant, resource, environment, expiry and a one-time nonce. Policy is re-evaluated immediately before execution.
 - Arbitrary bearer tokens are never forwarded. Tool metadata, schema and version are validated; unauthorized tool changes are rejected. Server responses are treated as data, including any embedded instructions.

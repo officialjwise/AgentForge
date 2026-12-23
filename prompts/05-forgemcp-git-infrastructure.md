@@ -31,6 +31,8 @@ Phase 5 delivers ForgeMCP: our own deterministic policy and approval service, a 
 - The gateway supports stdio and Streamable HTTP transports, negotiated capabilities, tool/resource/prompt discovery, structured schemas, error normalization, timeouts and cancellation; it pins trusted servers and tool schemas, quarantines drift, validates OAuth audience for remote authorization and never forwards bearer tokens.
 - A GitHub App with repository-specific permissions and short-lived installation tokens supports isolated worktrees, task branches, reviewable commits, PR creation and updates with requirement IDs, test results, risk notes and provenance, review comments, status checks, merges bound to the expected head SHA and required checks, branch cleanup, verified webhooks with delivery ID deduplication, and provenance of pre-squash commits; no force-push and no protection bypass.
 - Filesystem/workspace, build/test, read-only PostgreSQL and read-only evidence connectors exist with the protections listed in their subphases.
+- The GitHub App also creates repositories (private by default, public only after a separate disclosure confirmation) and issues, each after review (FR-GIT-006, FR-GIT-007).
+- Every provider and local tool of the [5D catalogue](05d-connectors-and-plugins.md) works through the gateway and policy, with personal and organization Plugins, scoped multi-account grants and revocation, projects, tasks and persistent reminders, reviewed drafts and sends, and reconciliation of uncertain writes (FR-MCP-006 to FR-MCP-010; owner amendment DEC-1D-196).
 
 ## 2. Phase dependency graph and repository prerequisites
 
@@ -193,7 +195,7 @@ CI adds jobs for the policy engine, gateway and each server (mocked GitHub only;
 
 ## 16. Phase 5 EXIT GATE (from CLAUDE.md section 11, verbatim in substance)
 
-Phase 5 builds the policy/approval service, filesystem and Git MCP, GitHub App, build/test connector, and read-only DB and evidence interfaces. The exit gate is:
+Phase 5 builds the policy/approval service, filesystem and Git MCP, GitHub App, build/test connector, and read-only DB and evidence interfaces, and (5D, owner amendment DEC-1D-196) the full connector catalogue, Plugins, projects, tasks, reminders and reviewed actions. The exit gate is:
 
 - [ ] **Mocked and sandbox integration of branch/PR/checks**: task branch, commits, PR creation and update, check status reading, and merge flow pass against the mocked GitHub API and, separately labeled, against the owner-provided GitHub sandbox (or Blocked with reason).
 - [ ] **Denied tool calls** tested (policy deny, mode scope, unpinned or quarantined tools, cross-tenant).
@@ -203,6 +205,12 @@ Phase 5 builds the policy/approval service, filesystem and Git MCP, GitHub App, 
 - [ ] **Webhook tests** pass (signature, dedupe, persist before acknowledge, malformed and oversize payloads).
 - [ ] **No merge bypass**: merge requires the approved head SHA and required checks; agent identity cannot approve its own PR; no force-push; protected branches respected; races reconciled and resulting merge SHA recorded.
 - [ ] Master prompt row 5 satisfied: secure MCP gateway, first-party Git/filesystem/build/DB/evidence adapters, GitHub App, scoped approvals and authorized branch/PR/check/merge/squash operations; replay, path escape, schema change, webhook and policy tests.
+- [ ] **Repository and issue creation (5B)**: all three project starts (create, connect existing, start without a repository, with later linking); private default and separate public confirmation; issue creation after review (FR-GIT-006, FR-GIT-007).
+- [ ] **5D catalogue**: every provider and local tool in [prompts/05d](05d-connectors-and-plugins.md) has its capability matrix, contract tests and authorized isolated integration evidence, or is recorded Blocked with the reason; nothing is counted as covered by a generic HTTP client, mock or directory entry (FR-MCP-006).
+- [ ] **Plugins and grants**: personal and organization installations, multiple accounts, access requests, reconnect and revocation; cross-tenant denial; skills confer no grants (FR-MCP-007).
+- [ ] **Projects, tasks and reminders**: persisted without a repository; the ClickUp end-to-end scenario of 5D; recurrence, time zones, daylight changes, restart, missed occurrences and deduplication; a reminder never authorizes a change (FR-MCP-008).
+- [ ] **Reviewed actions**: Gmail and Outlook drafts edited, cancelled and sent once after review; approvals bound to exact content and invalidated by edits or expiry; calendar and messaging changes reviewed (FR-MCP-009).
+- [ ] **Uncertain writes**: operation ID before dispatch, redacted receipts, reconciliation before retry, no duplicate side effect (FR-MCP-010).
 - [ ] Evidence records link invocation, decision, approval and Git provenance; docs and traceability updated; owner review requested.
 
 ## 17. Acceptance and definition of done (phase)

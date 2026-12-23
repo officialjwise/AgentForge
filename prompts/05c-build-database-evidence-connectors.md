@@ -83,7 +83,7 @@ Verify before starting:
 
 In scope: the four servers, their tool schemas, risk classes and registry pins; project manifest format for build targets; read-only role verification; masking; delegated evidence access; tests and fixtures.
 
-Excluded: write tools for databases (needs explicit schema, scope, transaction and authorization design plus ADR; not in this phase); evidence mutation, deletion or direct export (never for agents); AWS, Kubernetes, Slack, Linear and Notion servers (Phases 9 and 10); parsing of test reports into structured results (6D ForgeTest consumes the artifacts produced here); semantic code search (6C ForgeIndex).
+Excluded: write tools for databases (needs explicit schema, scope, transaction and authorization design plus ADR; not in this phase); evidence mutation, deletion or direct export (never for agents); AWS, Kubernetes and the integration catalogue ([5D](05d-connectors-and-plugins.md)); parsing of test reports into structured results (6D ForgeTest consumes the artifacts produced here); semantic code search (6C ForgeIndex).
 
 ## 7. Architecture and module boundaries
 

@@ -161,6 +161,8 @@ Functional:
 | 5B-F15 | Webhooks: endpoint reads the raw body (size cap per GitHub's documented maximum), verifies `X-Hub-Signature-256` (HMAC-SHA256, constant-time comparison) before parsing; rejects missing or invalid signatures with 401 without processing; persists delivery (delivery ID, event, hook ID, installation, received time, payload digest, minimized payload) before returning 2xx; unique constraint on delivery ID makes duplicates a no-op; processing happens asynchronously through the outbox and inbox; respond well within GitHub's delivery timeout. |
 | 5B-F16 | Webhook payload content (issue bodies, comments) is untrusted data; never executed or treated as instructions. |
 | 5B-F17 | Rate limits: honour GitHub rate-limit headers; back off; surface `RATE_LIMITED` with reset time. |
+| 5B-F18 | Repository creation (`github.repo.create`, FR-GIT-006): owner (personal or organization) the installation or a dedicated narrowly scoped grant may create under, name, description, visibility private by default; public only after a separate disclosure confirmation; approval and reconciliation as in 5D; no code is uploaded by creation; installation access rechecked afterwards. |
+| 5B-F19 | Issue creation (`github.issue.create`, FR-GIT-007): exact destination, title, body, labels and assignees reviewed and approved; permission checked before dispatch; the issue URL returned; duplicate submission reconciled, never repeated. |
 
 Nonfunctional:
 
@@ -270,7 +272,7 @@ CI: mocked suites and security suites required; sandbox suite excluded from host
 - **FR-GIT-007.** Preview the exact issue destination, title, body, assignees and labels. Check permissions and return the issue URL on success. Both creation tools enforce [5D](05d-connectors-and-plugins.md) approval and reconciliation. Test replay, denied access, wrong tenant, collision, lost reply and partial connection. Use mocks until a separate sandbox authorization covers the specific write and visibility.
 
 
-- [ ] 5B-F01 to 5B-F17 implemented with tests; 5B-N01 to 5B-N05 measured.
+- [ ] 5B-F01 to 5B-F19 implemented with tests; 5B-N01 to 5B-N05 measured.
 - [ ] Mocked end-to-end flow passes including bound merge and provenance.
 - [ ] Merge binding and webhook suites 100 percent as specified.
 - [ ] Sandbox suite PASS with recorded actual URLs and SHAs, or NOT RUN or BLOCKED with reason.

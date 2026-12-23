@@ -1,5 +1,27 @@
 # Phase 5D · Plugins, projects and reviewed actions
 
+| Field | Value |
+|---|---|
+| ID | 5D |
+| Title | Plugins catalogue, projects, tasks, reminders and reviewed actions |
+| Status | **Planned** (owner scope amendment of 2026-12-23, DEC-1D-196; inside the Phase 5 gate; not started) |
+| Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
+| Revision | 1.0, 2026-12-23 |
+| Parent phase | [Phase 5 overview and exit gate](05-forgemcp-git-infrastructure.md) |
+| Prerequisites | 5A merged (gateway, policy, approval binding); 5B merged (repository and issue creation, GitHub Issues); 5C merged (connector conventions, the PostgreSQL restrictions the data group preserves); 3B and 3C (personal and organization workspaces, roles) |
+| Requirements | FR-MCP-006 to FR-MCP-010; consumed by FR-GIT-006 and FR-GIT-007 (5B) and FR-AUT-005 and FR-AUT-006 (10B) |
+| Estimated sessions | Re-estimated per provider group before execution |
+| Environment class | Local macOS; hosted CI; mocked providers and recorded fixtures by default. No Linux lab |
+| Model and effort | See [MODEL-STRATEGY.md](MODEL-STRATEGY.md) section 7 |
+
+## Binding boundaries
+
+- No access of any kind to the existing Hostinger KVM 4 / Coolify production VPS. The Coolify connector of the hosting group is tested only against a separately approved test instance, never that host (CLAUDE.md section 4).
+- Each live provider account, sandbox, paid plan, OAuth application or live write needs Daniel's separate authorization naming the account, scope and any cost. Without it the test is recorded Blocked, never passed.
+- Payment providers run in test mode only: no live keys, collection, refunds or payouts.
+- No real secrets in chat, code, fixtures, logs or Git. Provider tokens stay server-side in the secret broker or local ignored configuration.
+- No fabricated deliveries, receipts, test results or coverage.
+
 Owner scope amendment, 23 December 2026. Status **Planned**. Read the [phase gate](05-forgemcp-git-infrastructure.md), 5A through 5C and the [Session 4 design brief](../docs/planning/handoffs/phase-3d-plugins-and-repositories.md). Preserve all existing restrictions and approval rules. This amendment moves adapter delivery into Phase 5. Phases 7, 9 and 10 consume the tested capabilities. Later deployment and automation privileges remain separate.
 
 ## Required catalogue
