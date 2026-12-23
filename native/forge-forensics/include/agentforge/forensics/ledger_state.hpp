@@ -66,11 +66,16 @@ struct HeldBatch {
   evidence::Sha256Digest first_record_hash;
   evidence::Sha256Digest last_record_hash;
   bool signature_verified = false;
+  /// The rules the batch was checked under when it arrived.
+  std::string verification_policy_version;
   evidence::UtcTime accepted_at_utc;
   evidence::UtcTime retention_basis_utc;
   std::uint64_t retention_policy_version = 0;
-  /// The original was removed by an explicit disposition. Everything else about it remains.
-  bool disposed = false;
+  /// The entry that says the original was removed by an explicit disposition. 0: it was not.
+  /// Everything else about the batch remains.
+  std::uint64_t tombstone_position = 0;
+
+  [[nodiscard]] bool disposed() const noexcept { return tombstone_position > 0; }
 };
 
 /// An unsigned batch that held only statements about lost records.

@@ -130,7 +130,25 @@ VaultResult<RecoveryArea::Listing> RecoveryArea::list() const {
     end->bytes = status.value().size;
     listing.ends.push_back(*end);
   }
+  std::ranges::sort(listing.ends, {}, &KeptEnd::position);
   return VaultResult<Listing>::success(std::move(listing));
+}
+
+VaultResult<std::optional<std::string>> RecoveryArea::find(
+    const evidence::Sha256Digest& hash) const {
+  using Name = std::optional<std::string>;
+  const auto listing = list();
+  if (!listing) {
+    return pass_on<Name>(listing.error());
+  }
+  const auto& ends = listing.value().ends;
+  const auto found = std::ranges::find(ends, hash, &KeptEnd::hash);
+  return VaultResult<Name>::success(found == ends.end() ? Name() : Name(name_of(*found)));
+}
+
+VaultResult<void> RecoveryArea::remove(const std::string& name) const {
+  auto removed = files_->remove(directory_ + "/" + name);
+  return removed ? files_->sync_directory(directory_) : removed;
 }
 
 }  // namespace agentforge::forensics

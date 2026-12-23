@@ -64,6 +64,8 @@ class TenantStore {
   }
   /// Reads what other processes wrote since: the registry with its policies, and the three logs.
   [[nodiscard]] VaultResult<void> refresh();
+  /// lock() and refresh() together: how every operation on a tenant begins.
+  [[nodiscard]] VaultResult<std::unique_ptr<FileLock>> lock_current();
 
   [[nodiscard]] EvidenceLedger& ledger() noexcept { return *ledger_; }
   [[nodiscard]] CustodyLedger& custody() noexcept { return *custody_; }
@@ -72,11 +74,18 @@ class TenantStore {
   [[nodiscard]] ObjectStore& derived() noexcept { return derived_; }
   [[nodiscard]] ObjectStore& quarantine() noexcept { return quarantine_; }
   [[nodiscard]] const TenantPolicies& policies() const noexcept { return policies_; }
+  /// The tenant's policy in force, as a custody record names it.
+  [[nodiscard]] PolicyReference policy_reference() const {
+    return {.version = policies_.tenant_version.version, .hash = policies_.tenant_version.hash};
+  }
 
   /// Compares the object stores with the ledger, by name and size. log_corrupt when an object is
   /// missing that a batch needs and no disposition removed. What no entry counts is remembered as
   /// orphan bytes.
   [[nodiscard]] VaultResult<void> check_objects();
+  /// A disposition, with its batch, that the custody ledger holds and the evidence ledger does not
+  /// name yet: a crash came between the two.
+  [[nodiscard]] std::optional<std::pair<std::string, Disposition>> pending_disposition() const;
   /// What arrived and has no custody record yet.
   [[nodiscard]] std::vector<Acquisition> unrecorded_acquisitions();
 
@@ -133,6 +142,7 @@ class TenantStore {
   [[nodiscard]] bool has_unrecorded_checkpoint() const;
   /// Each log contains what the others name of it.
   [[nodiscard]] VaultResult<void> check_references() const;
+  [[nodiscard]] VaultResult<void> check_dispositions() const;
   [[nodiscard]] VaultResult<void> check_complete();
   [[nodiscard]] VaultResult<void> offer_and_record(const evidence::SignedCheckpoint& checkpoint,
                                                    const evidence::UtcTime& now);
@@ -153,6 +163,8 @@ class TenantStore {
   std::optional<VaultError> anchor_problem_;
   evidence::UtcTime anchor_failed_at_;
   std::uint64_t orphan_bytes_ = 0;
+  /// Originals that a disposition removed and that check_objects() still found.
+  std::uint64_t disposed_and_present_ = 0;
   std::uint64_t quarantine_bytes_ = 0;
   /// Every acquisition before this one is known to have its custody record.
   std::size_t acquisitions_checked_ = 0;

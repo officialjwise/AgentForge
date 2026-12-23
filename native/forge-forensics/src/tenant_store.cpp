@@ -72,6 +72,10 @@ VaultResult<std::unique_ptr<TenantStore>> TenantStore::open(Vault& vault,
   if (auto checked = store.check_objects(); !checked) {
     return pass_on<Opened>(checked.error());
   }
+  if (store.disposed_and_present_ > 0) {
+    return vault_fail<Opened>(VaultErrorCode::recovery_needed,
+                              "an original that was disposed of is still stored");
+  }
   return opened;
 }
 
@@ -178,7 +182,55 @@ VaultResult<void> TenantStore::check_references() const {
   }
   const auto refused = ledger_->state().last_rejection_position();
   return refused > rejections_->log().head().position ? missing(rejections_->log(), refused)
-                                                      : VaultResult<void>::success();
+                                                      : check_dispositions();
+}
+
+// The custody record of a disposition is durable before its tombstone is written, and names the
+// tombstone's position. At most the last one can lack its tombstone, as the next entry.
+VaultResult<void> TenantStore::check_dispositions() const {
+  const auto& log = ledger_->log();
+  const auto head = log.head().position;
+  const auto& dispositions = custody_->state().dispositions();
+  std::size_t tombstones = 0;
+  for (const auto& batch : ledger_->state().batches()) {
+    if (!batch.disposed()) {
+      continue;
+    }
+    ++tombstones;
+    const auto found = dispositions.find(batch.batch_id);
+    if (found == dispositions.end() ||
+        found->second.tombstone_position != batch.tombstone_position) {
+      return vault_fail<void>(VaultErrorCode::log_corrupt,
+                              log.options().log_id + ": a tombstone without its custody record");
+    }
+  }
+  for (const auto& [batch_id, disposition] : dispositions) {
+    const auto* batch = ledger_->state().batch(batch_id);
+    if (disposition.tombstone_position > head + 1) {
+      return vault_fail<void>(VaultErrorCode::log_truncated,
+                              log.options().log_id + ": ends at entry " + std::to_string(head) +
+                                  ", and a disposition names " +
+                                  std::to_string(disposition.tombstone_position));
+    }
+    if (batch == nullptr || (disposition.tombstone_position <= head && !batch->disposed())) {
+      return vault_fail<void>(VaultErrorCode::log_corrupt,
+                              log.options().log_id + ": a disposition names an entry that is none");
+    }
+  }
+  return dispositions.size() <= tombstones + 1
+             ? VaultResult<void>::success()
+             : vault_fail<void>(VaultErrorCode::log_corrupt,
+                                log.options().log_id + ": two dispositions without a tombstone");
+}
+
+std::optional<std::pair<std::string, Disposition>> TenantStore::pending_disposition() const {
+  const auto& dispositions = custody_->state().dispositions();
+  const auto head = ledger_->log().head().position;
+  const auto found = std::ranges::find_if(dispositions, [head](const auto& disposition) {
+    return disposition.second.tombstone_position > head;
+  });
+  return found == dispositions.end() ? std::nullopt
+                                     : std::optional(std::pair(found->first, found->second));
 }
 
 bool TenantStore::has_unrecorded_checkpoint() const {
@@ -198,6 +250,9 @@ VaultResult<void> TenantStore::check_complete() {
   }
   if (has_unrecorded_checkpoint()) {
     return vault_fail<void>(VaultErrorCode::recovery_needed, "a checkpoint without its entry");
+  }
+  if (pending_disposition().has_value()) {
+    return vault_fail<void>(VaultErrorCode::recovery_needed, "a disposition without its tombstone");
   }
   return unrecorded_acquisitions().empty() ? VaultResult<void>::success()
                                            : vault_fail<void>(VaultErrorCode::recovery_needed,
@@ -269,6 +324,13 @@ VaultResult<void> TenantStore::read_policies() {
 VaultResult<void> TenantStore::check_objects() {
   const auto& named = ledger_->state().named_objects();
   std::set<Sha256Digest> present;
+  std::set<Sha256Digest> disposed;
+  for (const auto& batch : ledger_->state().batches()) {
+    if (batch.disposed()) {
+      disposed.insert(batch.acquired.hash);
+    }
+  }
+  disposed_and_present_ = 0;
   orphan_bytes_ = 0;
   for (const auto* objects : {&acquired_, &derived_}) {
     const auto listing = objects->list();
@@ -279,6 +341,9 @@ VaultResult<void> TenantStore::check_objects() {
       const auto found = named.find(object.hash);
       if (found == named.end() || found->second == 0) {
         orphan_bytes_ += object.bytes;
+        if (objects == &acquired_ && disposed.contains(object.hash)) {
+          ++disposed_and_present_;
+        }
       } else if (found->second == object.bytes) {
         present.insert(object.hash);
       }
@@ -300,6 +365,15 @@ VaultResult<void> TenantStore::check_objects() {
     quarantine_bytes_ += object.bytes;
   }
   return VaultResult<void>::success();
+}
+
+VaultResult<std::unique_ptr<FileLock>> TenantStore::lock_current() {
+  auto taken = lock();
+  if (!taken) {
+    return taken;
+  }
+  auto current = refresh();
+  return current ? std::move(taken) : pass_on<std::unique_ptr<FileLock>>(current.error());
 }
 
 VaultResult<void> TenantStore::refresh() {

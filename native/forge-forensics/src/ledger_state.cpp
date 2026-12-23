@@ -329,7 +329,7 @@ VaultResult<LedgerState::Change> LedgerState::check_accepted(const LedgerState& 
                                 .bytes = body.positive("acquired_object_bytes")};
   const auto key = body.nullable_string("signing_key_id");
   const auto authenticity = body.string("source_authenticity");
-  static_cast<void>(body.string("verification_policy_version"));
+  batch.verification_policy_version = body.string("verification_policy_version");
   batch.retention_policy_version = body.positive("retention_policy_version");
   batch.retention_basis_utc = body.time("retention_basis_utc");
   const auto sync_mode = body.string("sync_mode");
@@ -934,17 +934,18 @@ VaultResult<LedgerState::Change> LedgerState::check_tombstone(const LedgerState&
     return body.failure<Change>();
   }
   const auto found = ledger.by_id_.find(batch_id);
-  if (found == ledger.by_id_.end() || ledger.batches_[found->second].disposed ||
+  if (found == ledger.by_id_.end() || ledger.batches_[found->second].disposed() ||
       ledger.batches_[found->second].acquired != object) {
     return contradiction<Change>("disposition_tombstone names no stored original");
   }
-  return VaultResult<Change>::success([index = found->second](LedgerState& state) {
-    auto& batch = state.batches_[index];
-    batch.disposed = true;
-    auto& bytes = state.named_objects_[batch.acquired.hash];
-    state.object_bytes_ -= bytes;
-    bytes = 0;
-  });
+  return VaultResult<Change>::success(
+      [index = found->second, position = entry.position](LedgerState& state) {
+        auto& batch = state.batches_[index];
+        batch.tombstone_position = position;
+        auto& bytes = state.named_objects_[batch.acquired.hash];
+        state.object_bytes_ -= bytes;
+        bytes = 0;
+      });
 }
 
 void LedgerState::name_object(const StoredObject& object) {

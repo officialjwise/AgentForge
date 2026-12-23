@@ -32,11 +32,14 @@ configure_file(cmake/embedded_schemas.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/embedd
 
 add_library(
   agentforge_forge_forensics STATIC
-  "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
+    "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
+  src/access.cpp
+  src/access_reads.cpp
   src/actor.cpp
   src/config.cpp
   src/custody.cpp
-  src/custody_state.cpp
+    src/custody_state.cpp
+  src/disposition.cpp
   src/enrolling.cpp
   src/enrollment.cpp
   src/envelope_builder.cpp
@@ -56,7 +59,9 @@ add_library(
     src/recovery.cpp
   src/recovery_area.cpp
   src/registry.cpp
-  src/rejection_log.cpp
+    src/rejection_log.cpp
+  src/release.cpp
+  src/retention.cpp
   src/retention_policy.cpp
   src/segmented_log.cpp
   src/service_key.cpp
@@ -93,9 +98,11 @@ target_link_libraries(
 
 add_executable(
   forge_forensics_tests
-    tests/checkpoint_test.cpp
+  tests/access_test.cpp
+  tests/checkpoint_test.cpp
   tests/custody_state_test.cpp
   tests/custody_test.cpp
+  tests/disposition_test.cpp
   tests/envelope_builder_test.cpp
   tests/event_validator_test.cpp
   tests/ingestor_test.cpp
@@ -104,6 +111,7 @@ add_executable(
     tests/recovery_test.cpp
   tests/registry_test.cpp
   tests/rejection_log_test.cpp
+  tests/retention_test.cpp
   tests/segmented_log_test.cpp
   tests/submission_test.cpp
   tests/vault_test.cpp)

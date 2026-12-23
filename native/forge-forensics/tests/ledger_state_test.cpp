@@ -574,7 +574,7 @@ TEST_F(LedgerStateTest, EntriesThatNameNothingAreContradictions) {
   expect_contradiction({tombstone(1, "999", false)}, "names no stored original");
   expect_contradiction({tombstone(2, "1000", false)}, "names no stored original");
   append({tombstone(1, "1000", false)});
-  EXPECT_TRUE(state_.batch(batch_id(1))->disposed);
+  EXPECT_TRUE(state_.batch(batch_id(1))->disposed());
   EXPECT_EQ(state_.object_bytes(), 500U);
   expect_contradiction({tombstone(1, "1000", false)}, "names no stored original");
 }

@@ -13,6 +13,8 @@
 #include "agentforge/evidence/encoding.hpp"
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/evidence/ledger/log_entry.hpp"
+#include "agentforge/forensics/disposition.hpp"
+#include "agentforge/forensics/release.hpp"
 #include "recovery_area.hpp"
 
 namespace agentforge::forensics {
@@ -40,14 +42,23 @@ template <typename T>
 using RecordedEnds = std::map<MovedEndKey, std::uint64_t>;
 
 // The files of the recovery area that no log entry mentions yet: those moved just now, and those of
-// a recovery that was stopped before it could say so.
+// a recovery that was stopped before it could say so. A file that was removed by command is still
+// mentioned, so `custody`, which counts the removals, says how many mentions have no file. A
+// removal that was recorded and then interrupted leaves its file, which is then mentioned again.
 [[nodiscard]] VaultResult<std::vector<MovedEnd>> unrecorded_ends(
     const RecoveryArea& area, const Vault& vault, std::optional<std::string_view> tenant_id,
-    RecordedEnds recorded) {
+    RecordedEnds recorded, const CustodyState* custody) {
   using Ends = std::vector<MovedEnd>;
   const auto listing = area.list();
   if (!listing) {
     return pass_on<Ends>(listing.error());
+  }
+  std::map<Sha256Digest, std::uint64_t> still_there;
+  for (const auto& [end, count] : recorded) {
+    still_there[end.second] += count;
+  }
+  for (auto& [hash, count] : still_there) {
+    count -= custody == nullptr ? 0 : std::min(count, custody->removed_ends(hash));
   }
   Ends ends;
   for (const auto& kept : listing.value().ends) {
@@ -56,8 +67,11 @@ using RecordedEnds = std::map<MovedEndKey, std::uint64_t>;
       return VaultResult<Ends>::failure(
           vault_error(VaultErrorCode::internal_error, "recovery area", log_id.error()));
     }
-    if (auto& known = recorded[{log_id.value(), kept.hash}]; known > 0) {
+    auto& known = recorded[{log_id.value(), kept.hash}];
+    auto& present = still_there[kept.hash];
+    if (known > 0 && present > 0) {
       --known;
+      --present;
       continue;
     }
     ends.push_back({.log_id = std::move(log_id).value(),
@@ -158,15 +172,18 @@ class TenantRepair {
     using Step = VaultResult<void> (TenantRepair::*)();
     // The order matters. Every step rests on what the steps before it made durable, and after a
     // stop between two of them the next run finds what is left to do.
-    constexpr std::array<Step, 9> kSteps{&TenantRepair::open,
-                                         &TenantRepair::move_damaged_ends,
-                                         &TenantRepair::flush,
-                                         &TenantRepair::record_ends_and_abort,
-                                         &TenantRepair::check_objects,
-                                         &TenantRepair::list_orphans,
-                                         &TenantRepair::record_custody,
-                                         &TenantRepair::record_checkpoint,
-                                         &TenantRepair::count_temporary_files};
+    constexpr std::array<Step, 12> kSteps{&TenantRepair::open,
+                                          &TenantRepair::move_damaged_ends,
+                                          &TenantRepair::flush,
+                                          &TenantRepair::finish_disposition,
+                                          &TenantRepair::record_ends_and_abort,
+                                          &TenantRepair::check_objects,
+                                          &TenantRepair::remove_disposed,
+                                          &TenantRepair::list_orphans,
+                                          &TenantRepair::record_custody,
+                                          &TenantRepair::close_releases,
+                                          &TenantRepair::record_checkpoint,
+                                          &TenantRepair::count_temporary_files};
     for (const auto step : kSteps) {
       if (auto done = (this->*step)(); !done) {
         return pass_on<TenantRecovery>(done.error());
@@ -218,6 +235,34 @@ class TenantRepair {
     return store_->rejections().sync();
   }
 
+  // Before any other entry: the custody record names the position of the tombstone.
+  [[nodiscard]] VaultResult<void> finish_disposition() {
+    const auto completed = complete_disposition(*store_);
+    if (!completed) {
+      return pass_on<void>(completed.error());
+    }
+    report_.dispositions_completed = completed.value();
+    return VaultResult<void>::success();
+  }
+  // Someone decided it and both ledgers say so. Only the file is left.
+  [[nodiscard]] VaultResult<void> remove_disposed() {
+    const auto removed = remove_disposed_originals(*store_);
+    if (!removed) {
+      return pass_on<void>(removed.error());
+    }
+    report_.disposed_originals_removed = removed.value();
+    return VaultResult<void>::success();
+  }
+  // Another program may still be at one that is younger. Its deadline passes, or it finishes.
+  [[nodiscard]] VaultResult<void> close_releases() {
+    const auto closed = close_abandoned_releases(*store_, vault_->sources().clock->now_utc());
+    if (!closed) {
+      return pass_on<void>(closed.error());
+    }
+    report_.releases_closed = closed.value();
+    return VaultResult<void>::success();
+  }
+
   [[nodiscard]] VaultResult<void> append(const std::vector<LedgerDraft>& drafts) {
     if (drafts.empty()) {
       return VaultResult<void>::success();
@@ -228,7 +273,8 @@ class TenantRepair {
 
   [[nodiscard]] VaultResult<void> record_ends_and_abort() {
     const auto& state = store_->ledger().state();
-    auto ends = unrecorded_ends(area_, *vault_, tenant_id_, state.moved_ends());
+    auto ends =
+        unrecorded_ends(area_, *vault_, tenant_id_, state.moved_ends(), &store_->custody().state());
     if (!ends) {
       return pass_on<void>(ends.error());
     }
@@ -444,7 +490,8 @@ VaultResult<RecoveredVault> recover_vault(VaultFileSystem& files, const std::str
   if (auto repaired = repair_unattributed(vault, area); !repaired) {
     return pass_on<RecoveredVault>(repaired.error());
   }
-  auto ends = unrecorded_ends(area, vault, std::nullopt, vault.registry().state().moved_ends());
+  auto ends =
+      unrecorded_ends(area, vault, std::nullopt, vault.registry().state().moved_ends(), nullptr);
   if (!ends) {
     return pass_on<RecoveredVault>(ends.error());
   }

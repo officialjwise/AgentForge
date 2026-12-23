@@ -89,6 +89,8 @@ class Vault {
       std::string_view tenant_id, std::vector<LogHead> known_heads = {}) const;
   [[nodiscard]] VaultResult<std::unique_ptr<FileLock>> lock_tenant(
       std::string_view tenant_id) const;
+  /// The lock for new case identifiers (VaultLayout::cases_lock_file).
+  [[nodiscard]] VaultResult<std::unique_ptr<FileLock>> lock_cases() const;
   /// The lock of the log for submissions without a tenant.
   [[nodiscard]] VaultResult<std::unique_ptr<FileLock>> lock_unattributed() const;
 

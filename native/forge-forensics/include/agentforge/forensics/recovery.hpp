@@ -55,6 +55,11 @@ struct TenantRecovery {
   std::uint64_t acquisitions_recorded = 0;
   /// The same for enrollments and key changes in the registry log.
   std::uint64_t changes_recorded = 0;
+  /// A disposition that was recorded and not finished: its tombstone, and its original.
+  std::uint64_t dispositions_completed = 0;
+  std::uint64_t disposed_originals_removed = 0;
+  /// Releases that nobody finished. How they ended is not known, and the custody ledger says so.
+  std::uint64_t releases_closed = 0;
   /// Stored objects no entry named. They are listed in the ledger and stay where they are.
   std::uint64_t orphans_listed = 0;
   /// Left in the directories for temporary files, including those of earlier stops. Only an
@@ -65,7 +70,8 @@ struct TenantRecovery {
   /// False when the last writer had finished everything.
   [[nodiscard]] bool changed_something() const noexcept {
     return !moved.empty() || !aborted_batch.empty() || checkpoint_recorded ||
-           acquisitions_recorded > 0 || changes_recorded > 0 || orphans_listed > 0;
+           acquisitions_recorded > 0 || changes_recorded > 0 || orphans_listed > 0 ||
+           dispositions_completed > 0 || disposed_originals_removed > 0 || releases_closed > 0;
   }
 };
 

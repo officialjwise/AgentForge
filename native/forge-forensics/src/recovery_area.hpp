@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,6 +42,13 @@ class RecoveryArea {
     std::vector<std::string> strays;
   };
   [[nodiscard]] VaultResult<Listing> list() const;
+
+  /// The name of a kept end with this hash, the one with the lowest position first. nullopt: there
+  /// is none.
+  [[nodiscard]] VaultResult<std::optional<std::string>> find(
+      const evidence::Sha256Digest& hash) const;
+  /// Removes one file. Only an explicit, custody-recorded command does (disposition.hpp).
+  [[nodiscard]] VaultResult<void> remove(const std::string& name) const;
 
  private:
   /// The file is there from an interrupted recovery: the same bytes, perhaps not flushed.

@@ -80,6 +80,7 @@ inline constexpr std::string_view kApprovalMissing = "approval_missing";
 inline constexpr std::string_view kEvidenceHeld = "evidence_held";
 inline constexpr std::string_view kWithinRetention = "within_retention";
 inline constexpr std::string_view kAlreadyDisposed = "already_disposed";
+inline constexpr std::string_view kBatchNotFound = "batch_not_found";
 
 /// The body of a custody record. invalid_argument when the action is unknown or a rule of
 /// custody-actions.json is broken, for example a hold without a reason.
@@ -87,6 +88,9 @@ inline constexpr std::string_view kAlreadyDisposed = "already_disposed";
                                                             std::string_view custody_id,
                                                             const evidence::UtcTime& now,
                                                             const Tool& tool);
+
+/// The custody_id of a record in the log.
+[[nodiscard]] std::string custody_id_of(const LogEntry& entry);
 
 /// Why an acquisition record exists: written before the acknowledgement, or at start-up for a batch
 /// that had been committed without it.

@@ -21,9 +21,13 @@ struct Sources {
 inline constexpr std::string_view kCustodyIdPrefix = "cus";
 inline constexpr std::string_view kExportIdPrefix = "exp";
 inline constexpr std::string_view kConflictIdPrefix = "cfl";
+inline constexpr std::string_view kAccessIdPrefix = "acc";
+inline constexpr std::string_view kApprovalIdPrefix = "apr";
 
 /// "<prefix>_<26 characters>".
 [[nodiscard]] VaultResult<std::string> new_id(evidence::IdGenerator& ids, std::string_view prefix);
+/// "apr_<26 characters>". The vault cannot look an approval up: it checks the form and records it.
+[[nodiscard]] bool is_approval_id(std::string_view text);
 /// `bytes` random bytes as lowercase hex. The salt of a ledger body is 16 of them.
 [[nodiscard]] VaultResult<std::string> random_hex(evidence::RandomSource& random,
                                                   std::size_t bytes);

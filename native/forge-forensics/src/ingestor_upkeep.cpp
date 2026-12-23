@@ -11,6 +11,7 @@
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/evidence/time.hpp"
 #include "agentforge/forensics/ingestor.hpp"
+#include "agentforge/forensics/release.hpp"
 
 namespace agentforge::forensics {
 namespace {
@@ -67,6 +68,28 @@ VaultResult<void> Ingestor::checkpoint(bool all) {
     }
   }
   keep_first(result, note_unattributed_end(all));
+  return result;
+}
+
+VaultResult<void> Ingestor::close_releases() {
+  auto result = VaultResult<void>::success();
+  std::vector<std::string> tenants;
+  for (const auto& [tenant_id, store] : stores_) {
+    tenants.push_back(tenant_id);
+  }
+  // Another process releases evidence, so each custody ledger is read anew.
+  for (const auto& tenant_id : tenants) {
+    const auto session = begin(tenant_id);
+    if (!session) {
+      keep_first(result, VaultResult<void>::failure(session.error()));
+      continue;
+    }
+    if (const auto closed = close_abandoned_releases(*session.value().store, session.value().now);
+        !closed) {
+      stop_tenant(tenant_id, closed.error());
+      keep_first(result, VaultResult<void>::failure(closed.error()));
+    }
+  }
   return result;
 }
 

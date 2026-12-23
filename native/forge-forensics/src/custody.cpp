@@ -100,6 +100,12 @@ VaultResult<JsonValue> custody_body(const CustodyEntry& entry, std::string_view 
   }));
 }
 
+std::string custody_id_of(const LogEntry& entry) {
+  const auto* member = entry.body.find("custody_id");
+  const auto* text = member == nullptr ? nullptr : member->if_string();
+  return text == nullptr ? std::string() : *text;
+}
+
 JsonValue acquisition_details(const Acquisition& acquisition) {
   return JsonValue::object({
       {"batch_id", acquisition.batch_id},

@@ -53,7 +53,7 @@ struct Record {
   std::string approval_id;
   std::optional<std::int64_t> evidence_count;
   std::vector<Sha256Digest> objects;
-  bool has_policy = false;
+  std::optional<std::uint64_t> policy_version;
   const JsonValue* access = nullptr;
   const JsonValue* details = nullptr;
 };
@@ -92,11 +92,20 @@ struct Record {
                 .approval_id = object.nullable_string("approval_id").value_or(""),
                 .evidence_count = std::nullopt,
                 .objects = {},
-                .has_policy = !object.member("retention_policy").is_null(),
+                .policy_version = std::nullopt,
                 .access = &object.member("access"),
                 .details = &object.member("details")};
   if (!object.member("evidence_count").is_null()) {
     record.evidence_count = object.integer("evidence_count", 0, kMaxCount);
+  }
+  if (const auto& policy = object.member("retention_policy"); !policy.is_null()) {
+    detail::StrictObject reference(policy, "custody record: retention_policy", kCorrupt,
+                                   {"policy_version", "policy_hash"});
+    record.policy_version = reference.decimal("policy_version");
+    static_cast<void>(reference.digest("policy_hash"));
+    if (!reference.ok()) {
+      return reference.failure<Record>();
+    }
   }
   if (!object.ok()) {
     return object.failure<Record>();
@@ -190,11 +199,11 @@ struct CustodyRules {
   using Place = CustodyState::Place;
   using Outcome = VaultResult<Change>;
 
-  const CustodyState& state;
-  const Record& record;
+  const CustodyState* state;
+  const Record* record;
 
   [[nodiscard]] Outcome wrong(std::string_view what) const {
-    return vault_fail<Change>(kCorrupt, record.action + ": " + std::string(what));
+    return vault_fail<Change>(kCorrupt, record->action + ": " + std::string(what));
   }
   template <typename T>
   [[nodiscard]] static Outcome pass_on(const VaultResult<T>& failed) {
@@ -204,14 +213,14 @@ struct CustodyRules {
   // ---- Records without an access ---------------------------------------------------------------
 
   [[nodiscard]] Outcome acquisition() const {
-    detail::StrictObject details(*record.details, "acquisition", kCorrupt,
+    detail::StrictObject details(*record->details, "acquisition", kCorrupt,
                                  {"batch_id", "collector_id", "source_id", "stream_epoch",
                                   "first_sequence", "last_sequence", "commit_position", "basis"});
     const auto position = details.decimal("commit_position");
     if (!details.ok()) {
       return details.failure<Change>();
     }
-    if (state.acquired_commits_.contains(position)) {
+    if (state->acquired_commits_.contains(position)) {
       return wrong("two records for one commit");
     }
     return Outcome::success([position](CustodyState& changed, const Place&) {
@@ -219,11 +228,11 @@ struct CustodyRules {
     });
   }
   [[nodiscard]] Outcome registry_change() const {
-    auto details =
-        record.action == "key_change"
-            ? detail::StrictObject(*record.details, record.action, kCorrupt,
-                                   {"registry_position", "key_id"})
-            : detail::StrictObject(*record.details, record.action, kCorrupt, {"registry_position"});
+    auto details = record->action == "key_change"
+                       ? detail::StrictObject(*record->details, record->action, kCorrupt,
+                                              {"registry_position", "key_id"})
+                       : detail::StrictObject(*record->details, record->action, kCorrupt,
+                                              {"registry_position"});
     const auto position = details.decimal("registry_position");
     if (!details.ok()) {
       return details.failure<Change>();
@@ -232,44 +241,60 @@ struct CustodyRules {
       changed.registry_positions_.insert(position);
     });
   }
-  [[nodiscard]] Outcome listed_only() const { return Outcome::success({}); }
+  [[nodiscard]] static Outcome listed_only() { return Outcome::success({}); }
+
+  [[nodiscard]] Outcome verification() const {
+    detail::StrictObject details(*record->details, "verification", kCorrupt,
+                                 {"report_hash", "verdict"});
+    static_cast<void>(details.digest("report_hash"));
+    static_cast<void>(details.string("verdict"));
+    return details.ok() ? listed_only() : details.failure<Change>();
+  }
+  [[nodiscard]] Outcome derivative_creation() const {
+    const detail::StrictObject details(*record->details, "derivative_creation", kCorrupt,
+                                       {"transformation", "export_id"});
+    return details.ok() ? listed_only() : details.failure<Change>();
+  }
 
   [[nodiscard]] Outcome hold_placed() const {
-    const detail::StrictObject details(*record.details, "hold_placed", kCorrupt, {});
+    const detail::StrictObject details(*record->details, "hold_placed", kCorrupt, {});
     if (!details.ok()) {
       return details.failure<Change>();
     }
-    const auto* held = state.find_case(record.case_id);
-    if (held == nullptr || record.reason.empty()) {
+    const auto* held = state->find_case(record->case_id);
+    if (held == nullptr || record->reason.empty()) {
       return wrong("without a registered case or a reason");
     }
-    Hold hold{.custody_id = record.custody_id,
-              .case_id = record.case_id,
+    Hold hold{.custody_id = record->custody_id,
+              .case_id = record->case_id,
               .first_version = held->versions.size() - 1};
-    return Outcome::success([hold = std::move(hold)](CustodyState& changed, const Place&) {
+    return Outcome::success([hold = std::move(hold)](CustodyState& changed, const Place& place) {
       changed.holds_.push_back(hold);
+      changed.holds_.back().records = {place.position};
     });
   }
   [[nodiscard]] Outcome hold_released() const {
-    detail::StrictObject details(*record.details, "hold_released", kCorrupt, {"hold_custody_id"});
+    detail::StrictObject details(*record->details, "hold_released", kCorrupt, {"hold_custody_id"});
     const auto hold_id = details.string("hold_custody_id");
     if (!details.ok()) {
       return details.failure<Change>();
     }
-    const auto* hold = state.hold(hold_id);
-    if (hold == nullptr || hold->released || hold->case_id != record.case_id) {
+    const auto* hold = state->hold(hold_id);
+    if (hold == nullptr || hold->released || hold->case_id != record->case_id) {
       return wrong("not an active hold of this case");
     }
-    if (record.reason.empty() || record.approval_id.empty()) {
+    if (record->reason.empty() || record->approval_id.empty()) {
       return wrong("without a reason or an approval");
     }
-    const auto index = static_cast<std::size_t>(hold - state.holds_.data());
-    return Outcome::success(
-        [index](CustodyState& changed, const Place&) { changed.holds_[index].released = true; });
+    const auto index = static_cast<std::size_t>(hold - state->holds_.data());
+    return Outcome::success([index](CustodyState& changed, const Place& place) {
+      changed.holds_[index].released = true;
+      changed.holds_[index].records.push_back(place.position);
+    });
   }
 
   [[nodiscard]] Outcome disposition() const {
-    detail::StrictObject details(*record.details, "disposition", kCorrupt,
+    detail::StrictObject details(*record->details, "disposition", kCorrupt,
                                  {"batch_id", "tombstone_position"});
     auto batch_id = details.string("batch_id");
     const auto position = details.nullable_decimal("tombstone_position");
@@ -279,21 +304,23 @@ struct CustodyRules {
     if (!position.has_value()) {
       return listed_only();  // Refused. The record says why.
     }
-    if (record.reason.empty() || record.approval_id.empty() || !record.has_policy ||
-        record.objects.size() != 1) {
+    if (record->reason.empty() || record->approval_id.empty() ||
+        !record->policy_version.has_value() || record->objects.size() != 1) {
       return wrong("without a reason, an approval, a policy or its original");
     }
-    if (state.dispositions_.contains(batch_id)) {
+    if (state->dispositions_.contains(batch_id)) {
       return wrong("two dispositions of one batch");
     }
-    Disposition disposition{.custody_id = record.custody_id, .tombstone_position = *position};
+    Disposition disposition{.custody_id = record->custody_id,
+                            .tombstone_position = *position,
+                            .policy_version = *record->policy_version};
     return Outcome::success([batch_id = std::move(batch_id), disposition = std::move(disposition)](
                                 CustodyState& changed, const Place&) {
       changed.dispositions_[batch_id] = disposition;
     });
   }
   [[nodiscard]] Outcome retained_copy_removed() const {
-    detail::StrictObject details(*record.details, "retained_copy_removed", kCorrupt, {"kind"});
+    detail::StrictObject details(*record->details, "retained_copy_removed", kCorrupt, {"kind"});
     const auto kind = details.string("kind");
     if (!details.ok()) {
       return details.failure<Change>();
@@ -301,7 +328,7 @@ struct CustodyRules {
     if (kind != "recovered_bytes") {
       return listed_only();
     }
-    return Outcome::success([hashes = record.objects](CustodyState& changed, const Place&) {
+    return Outcome::success([hashes = record->objects](CustodyState& changed, const Place&) {
       for (const auto& hash : hashes) {
         ++changed.removed_ends_[hash];
       }
@@ -312,15 +339,15 @@ struct CustodyRules {
 
   /// The first record about an attempt. `open`: its outcome is still to come.
   [[nodiscard]] Outcome new_attempt(bool open, std::vector<std::string> evidence_ids) const {
-    auto read = read_access(record);
+    auto read = read_access(*record);
     if (!read) {
       return pass_on(read);
     }
-    if (!state.admits(read.value().attempt, read.value().mark)) {
+    if (!state->admits(read.value().attempt, read.value().mark)) {
       return wrong("the attempt or its idempotency key was used before");
     }
     return Outcome::success(
-        [access = std::move(read).value(), open, at = record.at, custody_id = record.custody_id,
+        [access = std::move(read).value(), open, at = record->at, custody_id = record->custody_id,
          evidence_ids = std::move(evidence_ids)](CustodyState& changed, const Place& place) {
           const auto& mark = access.mark;
           changed.accesses_.insert_or_assign(access.attempt.first, mark);
@@ -345,7 +372,7 @@ struct CustodyRules {
   }
 
   [[nodiscard]] Outcome access() const {
-    detail::StrictObject details(*record.details, "access", kCorrupt,
+    detail::StrictObject details(*record->details, "access", kCorrupt,
                                  {"target_access_id", "target_attempt", "stated_by", "access_kind",
                                   "occurred_at_utc", "evidence_ids"});
     const bool reported = details.string("stated_by") == kControlPlane;
@@ -364,13 +391,13 @@ struct CustodyRules {
     if (!evidence_ids) {
       return pass_on(evidence_ids);
     }
-    if (record.phase == kAttempted || record.phase == kRefused || record.phase == kRecorded) {
-      if (target.has_value() || reported != (record.phase == kRecorded)) {
+    if (record->phase == kAttempted || record->phase == kRefused || record->phase == kRecorded) {
+      if (target.has_value() || reported != (record->phase == kRecorded)) {
         return wrong("a target, or stated by the wrong side");
       }
-      return new_attempt(record.phase == kAttempted, std::move(evidence_ids).value());
+      return new_attempt(record->phase == kAttempted, std::move(evidence_ids).value());
     }
-    if (!states_an_outcome(record.phase)) {
+    if (!states_an_outcome(record->phase)) {
       return wrong("unknown phase");
     }
     if (reported != target.has_value()) {
@@ -381,18 +408,18 @@ struct CustodyRules {
 
   /// The vault states how its own release ended, in the name of the same attempt.
   [[nodiscard]] Outcome own_outcome() const {
-    const auto read = read_access(record);
+    const auto read = read_access(*record);
     if (!read) {
       return pass_on(read);
     }
     const auto& attempt = read.value().attempt;
-    const auto* release = state.attempt(attempt);
-    const auto* mark = state.access(attempt.first);
+    const auto* release = state->attempt(attempt);
+    const auto* mark = state->access(attempt.first);
     if (release == nullptr || !release->outcome_custody_id.empty() || mark == nullptr ||
         *mark != read.value().mark) {
       return wrong("no release that waits for this outcome");
     }
-    return Outcome::success([attempt = attempt, custody_id = record.custody_id](
+    return Outcome::success([attempt = attempt, custody_id = record->custody_id](
                                 CustodyState& changed, const Place& place) {
       auto& found = changed.attempts_[attempt];
       close(changed, found.release, custody_id);
@@ -401,21 +428,21 @@ struct CustodyRules {
   }
   /// The control plane states it later, in an access of its own.
   [[nodiscard]] Outcome reported_outcome(const AttemptKey& target) const {
-    const auto read = read_access(record);
+    const auto read = read_access(*record);
     if (!read) {
       return pass_on(read);
     }
-    const auto* release = state.attempt(target);
-    const auto* mark = state.access(target.first);
+    const auto* release = state->attempt(target);
+    const auto* mark = state->access(target.first);
     if (release == nullptr || !release->outcome_custody_id.empty() || mark == nullptr ||
-        mark->service_id != read.value().mark.service_id || mark->case_id != record.case_id) {
+        mark->service_id != read.value().mark.service_id || mark->case_id != record->case_id) {
       return wrong("no release of this service and case that waits for an outcome");
     }
-    const auto own = new_attempt(false, {});
+    auto own = new_attempt(false, {});
     if (!own) {
       return own;
     }
-    return Outcome::success([target = target, custody_id = record.custody_id,
+    return Outcome::success([target = target, custody_id = record->custody_id,
                              add_own = own.value()](CustodyState& changed, const Place& place) {
       auto& found = changed.attempts_[target];
       close(changed, found.release, custody_id);
@@ -427,7 +454,7 @@ struct CustodyRules {
   // ---- Cases -----------------------------------------------------------------------------------
 
   [[nodiscard]] Outcome case_scope_registered() const {
-    detail::StrictObject details(*record.details, "case_scope_registered", kCorrupt,
+    detail::StrictObject details(*record->details, "case_scope_registered", kCorrupt,
                                  {"scope_digest", "case_scope", "resolution"});
     const auto stated = details.digest("scope_digest");
     if (!details.ok()) {
@@ -438,28 +465,28 @@ struct CustodyRules {
     if (!resolution) {
       return pass_on(resolution);
     }
-    if (!scope || scope.value().case_id != record.case_id) {
+    if (!scope || scope.value().case_id != record->case_id) {
       return wrong("not a scope of its case");
     }
     const auto digest = access::case_scope_digest(scope.value());
     if (!digest || digest.value() != stated) {
       return wrong("another digest than the scope's");
     }
-    const auto* existing = state.find_case(record.case_id);
+    const auto* existing = state->find_case(record->case_id);
     const auto* registered = existing == nullptr ? nullptr : &existing->registered;
     if (access::decide_registration(registered, scope.value(), stated, resolution.value()).action !=
         access::RegistrationAction::append) {
       return wrong("not the next version of its case");
     }
     Change attempt;
-    if (!record.access->is_null()) {
+    if (!record->access->is_null()) {
       auto marked = new_attempt(false, {});
       if (!marked) {
         return marked;
       }
       attempt = std::move(marked).value();
     }
-    ScopeVersion version{.scope = scope.value(), .registered_at_utc = record.at};
+    ScopeVersion version{.scope = scope.value(), .registered_at_utc = record->at};
     return Outcome::success(
         [registered = access::with_version(registered, scope.value(), stated, resolution.value()),
          version = std::move(version),
@@ -476,17 +503,17 @@ struct CustodyRules {
   /// The refusal of the request that met the conflict is a record of its own.
   [[nodiscard]] Outcome case_scope_conflict() const {
     detail::StrictObject details(
-        *record.details, "case_scope_conflict", kCorrupt,
+        *record->details, "case_scope_conflict", kCorrupt,
         {"conflict_id", "scope_version", "registered_digest", "offered_digest"});
     ScopeConflict conflict{.conflict_id = details.string("conflict_id"),
                            .scope_version = details.decimal("scope_version"),
                            .registered_digest = details.digest("registered_digest"),
                            .offered_digest = details.digest("offered_digest"),
-                           .recorded_at_utc = record.at};
+                           .recorded_at_utc = record->at};
     if (!details.ok()) {
       return details.failure<Change>();
     }
-    const auto* existing = state.find_case(record.case_id);
+    const auto* existing = state->find_case(record->case_id);
     if (existing == nullptr || existing->conflict.has_value()) {
       return wrong("no case, or its conflict is open already");
     }
@@ -495,7 +522,7 @@ struct CustodyRules {
         last.digest == conflict.offered_digest) {
       return wrong("not about the registered version");
     }
-    return Outcome::success([case_id = record.case_id, conflict = std::move(conflict)](
+    return Outcome::success([case_id = record->case_id, conflict = std::move(conflict)](
                                 CustodyState& changed, const Place&) {
       auto& found = changed.cases_[case_id];
       found.registered = access::with_conflict(std::move(found.registered), conflict.conflict_id);
@@ -506,42 +533,43 @@ struct CustodyRules {
   // ---- Exports ---------------------------------------------------------------------------------
 
   [[nodiscard]] Outcome export_bundle() const {
-    detail::StrictObject details(*record.details, "export", kCorrupt,
+    detail::StrictObject details(*record->details, "export", kCorrupt,
                                  {"export_id", "mode", "manifest_hash"});
     auto export_id = details.string("export_id");
     const auto manifest = details.nullable_digest("manifest_hash");
     if (!details.ok()) {
       return details.failure<Change>();
     }
-    const auto* known = find_in(state.exports_, export_id);
-    if (record.phase == kRefused) {
+    const auto* known = find_in(state->exports_, export_id);
+    if (record->phase == kRefused) {
       return known == nullptr && !manifest.has_value() ? listed_only()
                                                        : wrong("a refusal of an existing export");
     }
-    if (record.case_id.empty() || !manifest.has_value()) {
+    if (record->case_id.empty() || !manifest.has_value()) {
       return wrong("without its case or its manifest");
     }
-    if (record.phase == kAttempted) {
-      if (known != nullptr || !record.evidence_count.has_value()) {
+    if (record->phase == kAttempted) {
+      if (known != nullptr || !record->evidence_count.has_value()) {
         return wrong("an export that exists, or without its count");
       }
-      ExportMark mark{.case_id = record.case_id,
-                      .evidence_count = static_cast<std::uint64_t>(*record.evidence_count),
-                      .originals = record.objects,
+      ExportMark mark{.case_id = record->case_id,
+                      .evidence_count = static_cast<std::uint64_t>(*record->evidence_count),
+                      .originals = record->objects,
                       .manifest_hash = *manifest,
-                      .release = {.position = 0, .custody_id = record.custody_id}};
+                      .release = {.position = 0, .custody_id = record->custody_id}};
       return Outcome::success([export_id = std::move(export_id), mark = std::move(mark),
-                               at = record.at](CustodyState& changed, const Place& place) {
+                               at = record->at](CustodyState& changed, const Place& place) {
         auto& added = changed.exports_[export_id] = mark;
         added.release.position = place.position;
         changed.open_releases_.emplace(place.position, at);
       });
     }
-    if (!states_an_outcome(record.phase) || known == nullptr || known->case_id != record.case_id ||
-        known->manifest_hash != *manifest || !known->release.outcome_custody_id.empty()) {
+    if (!states_an_outcome(record->phase) || known == nullptr ||
+        known->case_id != record->case_id || known->manifest_hash != *manifest ||
+        !known->release.outcome_custody_id.empty()) {
       return wrong("no export that waits for this outcome");
     }
-    return Outcome::success([export_id = std::move(export_id), custody_id = record.custody_id](
+    return Outcome::success([export_id = std::move(export_id), custody_id = record->custody_id](
                                 CustodyState& changed, const Place&) {
       close(changed, changed.exports_[export_id].release, custody_id);
     });
@@ -551,7 +579,7 @@ struct CustodyRules {
     using Rule = Outcome (CustodyRules::*)() const;
     constexpr std::array<std::pair<std::string_view, Rule>, 13> kRules{{
         {"acquisition", &CustodyRules::acquisition},
-        {"verification", &CustodyRules::listed_only},
+        {"verification", &CustodyRules::verification},
         {"access", &CustodyRules::access},
         {"case_scope_registered", &CustodyRules::case_scope_registered},
         {"case_scope_conflict", &CustodyRules::case_scope_conflict},
@@ -562,10 +590,10 @@ struct CustodyRules {
         {"enrollment_change", &CustodyRules::registry_change},
         {"key_change", &CustodyRules::registry_change},
         {"export", &CustodyRules::export_bundle},
-        {"derivative_creation", &CustodyRules::listed_only},
+        {"derivative_creation", &CustodyRules::derivative_creation},
     }};
     const auto* rule =
-        std::ranges::find(kRules, record.action, &std::pair<std::string_view, Rule>::first);
+        std::ranges::find(kRules, record->action, &std::pair<std::string_view, Rule>::first);
     return rule == kRules.end() ? listed_only() : (this->*(rule->second))();
   }
 };
@@ -580,7 +608,7 @@ VaultResult<CustodyState::Change> CustodyState::change_of(const JsonValue& body)
       record.action != "case_scope_registered") {
     return vault_fail<Change>(kCorrupt, record.action + ": of a case that is not registered");
   }
-  auto change = CustodyRules{.state = *this, .record = record}.change();
+  auto change = CustodyRules{.state = this, .record = &record}.change();
   if (!change) {
     return change;
   }

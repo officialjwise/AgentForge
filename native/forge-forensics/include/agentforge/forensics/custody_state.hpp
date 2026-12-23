@@ -61,6 +61,8 @@ struct Hold {
   /// covers is held: a narrower scope never takes evidence out of a hold.
   std::size_t first_version = 0;
   bool released = false;
+  /// Positions of the records that placed and released it.
+  std::vector<std::uint64_t> records;
 };
 
 /// The access and the number of its attempt.
@@ -102,6 +104,8 @@ struct Disposition {
   std::string custody_id;
   /// Where the evidence ledger says so. After a crash this entry may still be missing.
   std::uint64_t tombstone_position = 0;
+  /// The version of the tenant's retention policy it was decided under.
+  std::uint64_t policy_version = 0;
 };
 
 class CustodyState {

@@ -85,6 +85,9 @@ class Ingestor {
   /// The first error is returned after every tenant had its turn. anchor_failed stops nothing.
   [[nodiscard]] VaultResult<void> checkpoint(bool all);
 
+  /// Records of each release that nobody finished in time that its outcome is not known.
+  [[nodiscard]] VaultResult<void> close_releases();
+
   /// Something arrived from a connected collector that belongs to this stream: its first frame, a
   /// batch or a transport heartbeat. `interval_ms` is what the two sides agreed on.
   [[nodiscard]] VaultResult<void> heard(const Submitter& submitter,

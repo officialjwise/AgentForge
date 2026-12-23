@@ -520,6 +520,10 @@ VaultResult<std::unique_ptr<FileLock>> Vault::lock_tenant(std::string_view tenan
   return files_->lock(tenant.value().lock_file, kLockTimeout, tool_.name);
 }
 
+VaultResult<std::unique_ptr<FileLock>> Vault::lock_cases() const {
+  return files_->lock(layout_.cases_lock_file(), kLockTimeout, tool_.name);
+}
+
 VaultResult<std::unique_ptr<FileLock>> Vault::lock_unattributed() const {
   return files_->lock(layout_.unattributed_lock_file(), kLockTimeout, tool_.name);
 }

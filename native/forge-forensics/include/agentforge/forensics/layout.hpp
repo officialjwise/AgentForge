@@ -41,6 +41,9 @@ class VaultLayout {
   /// Policy documents, each under the hash the registry names. Kept for the life of the vault.
   [[nodiscard]] std::string policies() const { return root_ + "/policies"; }
   [[nodiscard]] std::string tenants() const { return root_ + "/tenants"; }
+  /// Held while a case identifier is registered for the first time: it belongs to one tenant of
+  /// the vault. Whoever takes it holds the lock of the tenant already.
+  [[nodiscard]] std::string cases_lock_file() const { return root_ + "/cases.lock"; }
   /// Submissions refused before a tenant was known.
   [[nodiscard]] std::string unattributed() const { return root_ + "/_unattributed"; }
   [[nodiscard]] std::string unattributed_rejections() const {
