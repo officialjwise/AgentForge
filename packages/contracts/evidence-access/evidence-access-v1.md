@@ -176,7 +176,7 @@ The caller MUST NOT state an outcome while its call may still be running: it wai
 
 ## 7. The development command boundary
 
-The contract for the command that Phase 2B will provide. **It does not exist yet.**
+The contract of the command that the vault of Phase 2B provides ([README](../../../native/forge-forensics/README.md)). It does not meet one rule yet: opening the vault for a request still verifies every log ([ADR-0040](../../../docs/adr/ADR-0040-development-evidence-vault.md), section 15).
 
 ```text
 forge-evidence access --root <vault> --keystore <directory>
@@ -202,7 +202,7 @@ Any other exit, a signal or a time limit counts as 1. The caller cannot tell how
 | Limit | Set by | At the limit |
 |---|---|---|
 | The request's lifetime | The control plane, within the vault's maximum | Checked once, at receipt. A call that has started is not stopped by it |
-| The vault's call deadline | A typed setting of the vault, fixed in a later slice | Before the first byte: refused with `limit_exceeded`, exit code 4. After it: `release_failed` is recorded and the exit code is 1 |
+| The vault's call deadline | A typed setting of the vault, 30 seconds by default | Before the first byte: refused with `limit_exceeded`, exit code 4. After it: `release_failed` is recorded and the exit code is 1 |
 | The caller's limit on the process | The control plane | The process is ended. How far it came is not known |
 
 The caller's limit must be longer than the vault's deadline. Otherwise a slow call ends as an unknown outcome instead of a recorded one.

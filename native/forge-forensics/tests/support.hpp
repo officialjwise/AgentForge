@@ -30,7 +30,13 @@ class FailingCall {
   void fail_at_call(std::size_t number) noexcept { calls_left_ = number; }
 
  protected:
-  [[nodiscard]] bool fails_now() noexcept { return calls_left_ > 0 && --calls_left_ == 0; }
+  [[nodiscard]] bool fails_now() noexcept {
+    if (calls_left_ == 0) {
+      return false;
+    }
+    --calls_left_;
+    return calls_left_ == 0;
+  }
   [[nodiscard]] static evidence::Error failure() {
     return {.code = evidence::ErrorCode::randomness_unavailable, .detail = "a test"};
   }

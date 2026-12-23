@@ -121,6 +121,7 @@ add_executable(
   tests/export_test.cpp
   tests/ids_test.cpp
   tests/ingestor_test.cpp
+  tests/isolation_test.cpp
   tests/ledger_state_test.cpp
   tests/posix_file_system_test.cpp
   tests/recovery_test.cpp
@@ -130,7 +131,8 @@ add_executable(
   tests/segmented_log_test.cpp
   tests/submission_test.cpp
   tests/vault_test.cpp
-  tests/verification_test.cpp)
+  tests/verification_test.cpp
+  posix/tests/process_death_test.cpp)
 target_include_directories(forge_forensics_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests"
                                                          "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(
@@ -147,7 +149,7 @@ target_compile_definitions(
 # Their label lets CI run them under AddressSanitizer in a job of their own and leave them out of
 # ThreadSanitizer.
 set(_crash_matrix
-    "*RecoveryPartsTest*:*StopAnywhereTest*:*AStoppedRecovery*:*StoppedExportTest*:*StoppedDispositionTest*")
+    "*RecoveryPartsTest*:*StopAnywhereTest*:*AStoppedRecovery*:*StoppedExportTest*:*StoppedDispositionTest*:*ProcessDeathTest*")
 gtest_discover_tests(
   forge_forensics_tests
   TEST_PREFIX "Forensics."

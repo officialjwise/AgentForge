@@ -278,7 +278,10 @@ void MemoryFileSystem::describe(std::size_t node, const std::string& path, std::
   }
   out.append(described.data.begin(), described.data.end());
   for (const auto& [name, child] : described.entries) {
-    describe(child, path + '/' + name, out);
+    auto inner = path;
+    inner += '/';
+    inner += name;
+    describe(child, inner, out);
   }
 }
 

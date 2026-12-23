@@ -167,9 +167,10 @@ jobs:
       - name: Portable sources include no operating-system headers (NFR-SEN-007)
         run: bash scripts/check-native-portability.sh
 
-  # Two shards (DC-VAL-008, recorded in coordination records not yet published): one job
-  # linting every source took 23 to 30 minutes against a 30-minute timeout. Together the
-  # shards lint the same files with the same checks.
+  # Four shards. One job linting every source took 23 to 30 minutes against a 30-minute timeout
+  # (DC-VAL-008, recorded in coordination records not yet published), and with two shards the
+  # evidence vault would bring them to that limit again. Together the shards lint the same files
+  # with the same checks.
   native-lint:
     name: Native lint (clang-tidy 18, shard ${{ matrix.shard }} of 4)
     runs-on: ubuntu-24.04

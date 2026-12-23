@@ -79,8 +79,8 @@ class CustodyStateTest : public ::testing::Test {
     made.details = JsonValue::object({});
     return made;
   }
-  [[nodiscard]] CustodyEntry access(std::string phase, const Attempt& attempt,
-                                    std::vector<std::string_view> evidence = {}) const {
+  [[nodiscard]] static CustodyEntry access(std::string phase, const Attempt& attempt,
+                                           std::vector<std::string_view> evidence = {}) {
     auto made = entry("access", attempt.case_id);
     made.phase = std::move(phase);
     made.access = access_object(attempt);
@@ -114,8 +114,8 @@ class CustodyStateTest : public ::testing::Test {
             .ingest_until_utc = std::nullopt,
             .evidence_ranges = {}};
   }
-  [[nodiscard]] CustodyEntry registration(const access::CaseScope& scope,
-                                          JsonValue resolution = nullptr) const {
+  [[nodiscard]] static CustodyEntry registration(const access::CaseScope& scope,
+                                                 JsonValue resolution = nullptr) {
     auto made = entry("case_scope_registered", scope.case_id);
     made.details =
         JsonValue::object({{"scope_digest", access::case_scope_digest(scope).value().to_string()},
@@ -123,7 +123,7 @@ class CustodyStateTest : public ::testing::Test {
                            {"resolution", std::move(resolution)}});
     return made;
   }
-  [[nodiscard]] CustodyEntry conflict(const access::CaseScope& registered) const {
+  [[nodiscard]] static CustodyEntry conflict(const access::CaseScope& registered) {
     auto made = entry("case_scope_conflict", registered.case_id);
     made.details = JsonValue::object(
         {{"conflict_id", kConflict},
@@ -132,7 +132,7 @@ class CustodyStateTest : public ::testing::Test {
          {"offered_digest", hash('9').to_string()}});
     return made;
   }
-  [[nodiscard]] CustodyEntry exported(std::string phase) const {
+  [[nodiscard]] static CustodyEntry exported(std::string phase) {
     auto made = entry("export", kCaseA);
     made.phase = std::move(phase);
     made.reason = "for the lab";

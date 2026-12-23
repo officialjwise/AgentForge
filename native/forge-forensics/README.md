@@ -96,10 +96,10 @@ A vault on disk:
 
 ```bash
 ctest --preset dev -R 'Forensics|Ingest'            # everything of this component
-ctest --preset dev -R 'Forensics.*(StopAnywhere|RecoveryParts|AStoppedRecovery|StoppedExport)'   # the crash matrix alone
+ctest --preset dev -L '^crash-matrix$'              # the crash matrix alone
 ```
 
-The crash matrix stops the vault at every single file operation of a scenario, starts it again and sends everything again. It takes several minutes of processor time in a debug build.
+The crash matrix stops the vault at every single file operation of a scenario, starts it again and sends everything again: in a model of the file system that also knows a loss of power, and with real processes and files (`posix/tests/`). It takes several minutes of processor time in a debug build.
 
 The seeds of the fuzz harness are written by a program and checked by a test. After an intended change of the batch formats:
 

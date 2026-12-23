@@ -30,6 +30,12 @@ using evidence::JsonValue;
 
 constexpr std::string_view kAccess = "access";
 constexpr std::string_view kDeadlineExceeded = "call_deadline_exceeded";
+constexpr std::string_view kOtherTenant = "the request was signed for another tenant";
+
+/// What the development tool asks is for the tenant whose store it opened.
+[[nodiscard]] bool is_for(const TenantStore& store, const AccessContext& context) {
+  return !context.caller.has_value() || context.caller->tenant_id == store.tenant_id();
+}
 
 [[nodiscard]] JsonValue text_or_null(const std::optional<std::string>& text) {
   return text.has_value() && !text->empty() ? JsonValue(*text) : JsonValue(nullptr);
@@ -536,6 +542,7 @@ VaultResult<AccessCall> attested_call(const access::VerifiedAccessRequest& verif
                    .reason = request.reason.value_or(""),
                    .query_hash = request.query_hash,
                    .caller = AttestedCaller{.service_id = request.service_id,
+                                            .tenant_id = request.tenant_id,
                                             .session_ref = principal.session_ref,
                                             .client_id = principal.client_id,
                                             .auth_time_utc = principal.auth_time_utc,
@@ -643,6 +650,9 @@ AccessAnswer EvidenceAccess::serve(const AccessCall& call) {
   const auto unavailable = [](const VaultError& error) {
     return AccessAnswer{.refusal = refusal_of(error)};
   };
+  if (!is_for(*store_, call.context)) {
+    return {.refusal = refusal(AccessErrorCode::internal_error, std::string(kOtherTenant))};
+  }
   const auto lock = store_->lock_current();
   if (!lock) {
     return unavailable(lock.error());
@@ -666,6 +676,9 @@ VaultResult<bool> EvidenceAccess::finish(const AccessContext& context, const Acc
                                          std::string_view failure) {
   if (!answer.release_until.has_value()) {
     return VaultResult<bool>::success(!answer.refusal.has_value() && failure.empty());
+  }
+  if (!is_for(*store_, context)) {
+    return vault_fail<bool>(VaultErrorCode::invalid_argument, std::string(kOtherTenant));
   }
   const auto lock = store_->lock_current();
   if (!lock) {

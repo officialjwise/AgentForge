@@ -25,6 +25,8 @@ namespace agentforge::forensics {
 /// What the calling service states about a request it signed.
 struct AttestedCaller {
   std::string service_id;
+  /// The tenant the request was signed for. No other tenant's store serves it.
+  std::string tenant_id;
   std::optional<std::string> session_ref;
   std::string client_id;
   std::optional<evidence::UtcTime> auth_time_utc;
@@ -120,13 +122,14 @@ class EvidenceAccess {
 
   /// Checks the call against the vault's own state and records it. When the answer has data, its
   /// custody record is durable. The registered scope decides what is in scope: what the caller
-  /// states about its rights never widens it.
+  /// states about its rights never widens it. internal_error, and nothing is recorded: the request
+  /// was signed for another tenant than the store's, which is a mistake of the program around this.
   [[nodiscard]] AccessAnswer serve(const AccessCall& call);
 
   /// Records how a release ended: completed, when all of the response was written and flushed to
   /// the caller's channel, or failed with a snake_case code. true: it is recorded as completed.
   /// false: as failed, also because it took too long. An error: nothing was recorded, and the
-  /// caller must not be told of a success.
+  /// caller must not be told of a success. invalid_argument: the store is another tenant's.
   [[nodiscard]] VaultResult<bool> finish(const AccessContext& context, const AccessAnswer& answer,
                                          std::string_view failure = {});
 

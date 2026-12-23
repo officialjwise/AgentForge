@@ -87,6 +87,8 @@ One primitive serves the evidence ledger, the custody ledger and the registry lo
 
 **Recovery.** The tail rule of section 6 applies: a damaged last line is moved to the recovery area with its hash, and a recovery record says so. A rejection is never the reason ingestion stops: if the rejection log itself cannot be written, the submission is still refused, a counter increases and health reports it.
 
+**Mistakes of the vault's own program.** If ingestion fails because of the program itself before anything of the batch is in the ledger (for example, no identifier could be made), the refusal is recorded with the reason `internal_error`. The collector is told to keep the batch. If the custody record of a batch that is already in the ledger cannot be made, for whatever reason, the tenant is closed until recovery has run: the batch is evidence, and recovery writes the missing record.
+
 **Privacy.** A rejection record holds the time, the collector and tenant if authenticated, the typed reason, the SHA-256 and size of the received bytes, the session identifier and a bounded detail (printable ASCII, at most 256 bytes, never payload content). A copy of the rejected bytes is kept only where the bytes are themselves evidence of contradiction or alteration:
 
 | Reason group | Quarantine copy |
@@ -138,7 +140,7 @@ The order of prompt 02b requirement 10 is the rule, with no other path to a dura
   | `F_FULLFSYNC` | 12.1 to 13.0 | 15.0 to 17.2 | 17.0 to 25.3 | 70.8 | 75 to 81 |
 
   The ranges are over the three repetitions. It is a development figure and no capacity commitment (DEC-1D-35).
-- **Recovery implications.** The crash-point tests kill the process. They show the ordering against process death. They do not show durability against power loss or a kernel panic; that rests on the platform's documented flush and is stated as **not demonstrated** in every record.
+- **Recovery implications.** The crash-point tests end the program at every file operation, once in a model of the file system that also knows a loss of power, and once as real processes with real files. They show the ordering against process death. They do not show durability against power loss or a kernel panic; that rests on the platform's documented flush and is stated as **not demonstrated** in every record.
 - **Platform assumptions.** Local APFS on macOS; local ext4 or XFS on Linux, with file and directory sync. Unsupported: network file systems, user-space file systems, removable media and devices that ignore flush requests. A memory-backed temporary directory in CI can show ordering and nothing about durability, and results from it are labelled so.
 - **No silent weakening.** At start the vault probes the required operation on its own volume. If it is unavailable the ingestion service refuses to start with a typed error. An explicit development setting (`durability.sync_mode`, values `full` and `process_crash_only`) allows the weaker mode for test file systems; it is recorded in the configuration, in every `batch_accepted` entry, in health and in every benchmark, so no acknowledgement was ever made under a mode the record does not name.
 - The grouping of syncs is not changed before the measurement, and no change may weaken the order above.
@@ -513,6 +515,8 @@ Reads for an unregistered case are unavailable. Holds stay the vault's; who may 
 - From S2: every fixture validated in C++ and TypeScript with equal results; the Phase 3B fixture client against the same fixtures.
 - From S9, with the development actor: one `release_attempted` per read and exactly one outcome; a read refused when the custody append is made to fail; a crash between attempt and completion recovered as `outcome_indeterminate`; a cursor that stays stable across an append.
 - In the joint slice (the owner's list): authorization failures at the control plane and at the vault; cross-tenant access refused on both sides; unavailable custody storage with no data released; interrupted releases that end as failed or indeterminate and never as completed; duplicates and retries under one idempotency key with every attempt visible; partial failures in both directions; recovery after a crash at each step; stale, revoked and unregistered case scopes refused; a scope version ahead of and behind the vault's; the same version with another digest, after which every read of the case is refused until a resolving version; a skipped version number; a resolving version that skips numbers with and without the named conflict and range; a case identifier registered a second time under another tenant, answered `not_found` with the first tenant's reads unaffected; a narrowing after which a request signed under the old version is refused before its expiry; a request whose lifetime exceeds the maximum; a replayed nonce; reconciliation that finds a record on one side only and only appends.
+
+**The tenant of a request.** The tenant that a signed request names is part of the call. The store of another tenant answers it with `internal_error` and records nothing: only a mistake of the program around the vault can cause it, and the program that opens the wrong store must not be the only thing that prevents it.
 
 ### 13. Bounds
 

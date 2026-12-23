@@ -517,8 +517,8 @@ class IngestAnswerRulesTest : public IngestServiceTest,
     settings_.session.answers = GetParam();
   }
   /// The vault refuses `batch`, and a good one follows it at once.
-  void refuse_and_go_on(WireClient& client, const transport::BatchV1& batch,
-                        const transport::BatchV1& next, AckReason wider) {
+  static void refuse_and_go_on(WireClient& client, const transport::BatchV1& batch,
+                               const transport::BatchV1& next, AckReason wider) {
     ASSERT_TRUE(client.send(batch));
     // The session may be over before this one leaves.
     const bool sent = client.send(next);
@@ -532,7 +532,7 @@ class IngestAnswerRulesTest : public IngestServiceTest,
     EXPECT_EQ(refused.reason, wider);
     EXPECT_EQ(expect<transport::AckV1>(client).status, AckStatus::accepted);
   }
-  [[nodiscard]] std::size_t held_after(std::size_t before) const {
+  [[nodiscard]] static std::size_t held_after(std::size_t before) {
     return GetParam() == AnswerRules::published ? before : before + 1;
   }
 };
