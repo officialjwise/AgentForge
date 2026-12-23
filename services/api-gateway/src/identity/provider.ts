@@ -25,6 +25,8 @@ export interface Client {
   readonly id: string;
   readonly auth: oidc.ClientAuth;
 }
+// Finding the endpoints and the public keys takes no client. The library wants a name for one.
+const nobody: Client = { id: "nobody", auth: oidc.None() };
 const largest = 1024 * 1024;
 // The provider stores the public half of a key under its RFC 7638 name.
 export const thumbprint = (key: { crv?: string; kty?: string; x?: string; y?: string }) => {
@@ -54,31 +56,24 @@ async function bounded(response: Response) {
   const { status, headers } = response;
   return new Response(size ? Buffer.concat(parts) : null, { status, headers });
 }
-export class Provider {
-  private readonly web: Client;
-  private readonly api: Client;
+// One client or several of one issuer: where its endpoints are, how it is asked, and its public keys.
+export class Connection {
   private readonly known = new Map<string, oidc.Configuration>();
   private server: Promise<oidc.ServerMetadata> | undefined;
   constructor(
-    private readonly realm: Realm,
-    private readonly log: Logger,
-  ) {
-    this.web = clientOf(realm.webClient, realm.clientKey);
-    this.api = clientOf(realm.audience, realm.apiKey);
-  }
+    protected readonly realm: Pick<Realm, "issuer" | "timeout">,
+    protected readonly log: Logger,
+  ) {}
   // Keys and tokens travel encrypted, whatever address the provider names for them. The one
   // exception is an issuer on this machine, which the configuration allows in development only.
-  private readonly request: oidc.CustomFetch = async (url, options) => {
+  protected readonly request: oidc.CustomFetch = async (url, options) => {
     const { protocol, origin } = new URL(url);
     if (protocol !== "https:" && origin !== new URL(this.realm.issuer).origin)
       throw Error("Not encrypted");
     return bounded(await fetch(url, options as RequestInit));
   };
-  get callback() {
-    return this.realm.webOrigin + this.realm.paths.callback;
-  }
   readonly keys = () =>
-    this.ask(this.web, async (c) => {
+    this.ask(nobody, async (c) => {
       const { jwks_uri } = c.serverMetadata();
       const response = await this.request(jwks_uri!, {
         method: "GET",
@@ -90,6 +85,84 @@ export class Provider {
       if (response.status !== 200) throw Error("No keys");
       return (await response.json()) as JSONWebKeySet;
     });
+  private discover() {
+    const { issuer, timeout } = this.realm;
+    this.server ??= oidc
+      .discovery(new URL(issuer), nobody.id, undefined, nobody.auth, {
+        timeout: timeout / 1000,
+        [oidc.customFetch]: this.request,
+        ...(this.plain ? { execute: [oidc.allowInsecureRequests] } : {}),
+      })
+      .then((c) => c.serverMetadata())
+      .catch((e: unknown) => {
+        this.server = undefined;
+        throw e;
+      });
+    return this.server;
+  }
+  // The configuration allows HTTP only for an issuer on this machine, and never when deployed.
+  private get plain() {
+    return this.realm.issuer.startsWith("http://");
+  }
+  async configuration(client: Client) {
+    let c = this.known.get(client.id);
+    if (!c) {
+      c = new oidc.Configuration(
+        await this.discover(),
+        client.id,
+        { [oidc.clockTolerance]: 60 },
+        client.auth,
+      );
+      c.timeout = this.realm.timeout / 1000;
+      c[oidc.customFetch] = this.request;
+      if (this.plain) oidc.allowInsecureRequests(c);
+      this.known.set(client.id, c);
+    }
+    return c;
+  }
+  async ask<T>(client: Client, fn: (c: oidc.Configuration) => Promise<T>): Promise<T> {
+    try {
+      return await fn(await this.configuration(client));
+    } catch (e) {
+      const { error, error_description } = e as { error?: unknown; error_description?: unknown };
+      if (e instanceof oidc.AuthorizationResponseError) {
+        // Keycloak's answer when its own sign-in page was open for too long.
+        if (error_description === "authentication_expired") throw new Expired();
+        if (error === "access_denied") throw new Cancelled();
+        if (error !== "server_error" && error !== "temporarily_unavailable") throw new Refused();
+      } else if (e instanceof oidc.ResponseBodyError) {
+        if (error === "invalid_grant") throw new Refused();
+        // The two ends of a sign-in on another device (RFC 8628, section 3.5).
+        if (error === "access_denied") throw new Cancelled();
+        if (error === "expired_token") throw new Expired();
+      } else if (e instanceof oidc.ClientError && e.code === "OAUTH_INVALID_RESPONSE") {
+        throw new Refused();
+      }
+      this.log.warn({
+        event: "identity.provider_failed",
+        client: client.id,
+        // A standard error code, never the description, which can contain input.
+        answer: typeof error === "string" && /^[a-z_]{1,40}$/.test(error) ? error : undefined,
+        ...trace(e),
+      });
+      throw new Problem("dependency.unavailable");
+    }
+  }
+}
+export class Provider extends Connection {
+  private readonly web: Client;
+  private readonly api: Client;
+  constructor(
+    protected override readonly realm: Realm,
+    log: Logger,
+  ) {
+    super(realm, log);
+    this.web = clientOf(realm.webClient, realm.clientKey);
+    this.api = clientOf(realm.audience, realm.apiKey);
+  }
+  get callback() {
+    return this.realm.webOrigin + this.realm.paths.callback;
+  }
   // Where to send the browser. The verifier stays here and only its digest travels.
   authorize(checks: Checks, parameters: Record<string, string>) {
     return this.ask(this.web, async (c) =>
@@ -156,66 +229,6 @@ export class Provider {
           post_logout_redirect_uri: this.realm.webOrigin + this.realm.paths.signedOut,
         }).href,
     );
-  }
-  private discover() {
-    const { issuer, timeout } = this.realm;
-    this.server ??= oidc
-      .discovery(new URL(issuer), this.web.id, undefined, this.web.auth, {
-        timeout: timeout / 1000,
-        [oidc.customFetch]: this.request,
-        ...(this.plain ? { execute: [oidc.allowInsecureRequests] } : {}),
-      })
-      .then((c) => c.serverMetadata())
-      .catch((e: unknown) => {
-        this.server = undefined;
-        throw e;
-      });
-    return this.server;
-  }
-  // The configuration allows HTTP only for an issuer on this machine, and never when deployed.
-  private get plain() {
-    return this.realm.issuer.startsWith("http://");
-  }
-  async configuration(client: Client) {
-    let c = this.known.get(client.id);
-    if (!c) {
-      c = new oidc.Configuration(
-        await this.discover(),
-        client.id,
-        { [oidc.clockTolerance]: 60 },
-        client.auth,
-      );
-      c.timeout = this.realm.timeout / 1000;
-      c[oidc.customFetch] = this.request;
-      if (this.plain) oidc.allowInsecureRequests(c);
-      this.known.set(client.id, c);
-    }
-    return c;
-  }
-  async ask<T>(client: Client, fn: (c: oidc.Configuration) => Promise<T>): Promise<T> {
-    try {
-      return await fn(await this.configuration(client));
-    } catch (e) {
-      const { error, error_description } = e as { error?: unknown; error_description?: unknown };
-      if (e instanceof oidc.AuthorizationResponseError) {
-        // Keycloak's answer when its own sign-in page was open for too long.
-        if (error_description === "authentication_expired") throw new Expired();
-        if (error === "access_denied") throw new Cancelled();
-        if (error !== "server_error" && error !== "temporarily_unavailable") throw new Refused();
-      } else if (e instanceof oidc.ResponseBodyError && error === "invalid_grant") {
-        throw new Refused();
-      } else if (e instanceof oidc.ClientError && e.code === "OAUTH_INVALID_RESPONSE") {
-        throw new Refused();
-      }
-      this.log.warn({
-        event: "identity.provider_failed",
-        client: client.id,
-        // A standard error code, never the description, which can contain input.
-        answer: typeof error === "string" && /^[a-z_]{1,40}$/.test(error) ? error : undefined,
-        ...trace(e),
-      });
-      throw new Problem("dependency.unavailable");
-    }
   }
 }
 function grantOf(r: { access_token: string; refresh_token?: string; id_token?: string }): Grant {

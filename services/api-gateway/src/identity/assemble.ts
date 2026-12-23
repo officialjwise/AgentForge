@@ -25,6 +25,6 @@ export function assemble(realm: Realm, { db, retry, vault, observer, log, now }:
   const tokens = new Tokens(realm, keys, now);
   const online = new Online((token) => provider.active(token), now);
   const sessions = new Sessions(db, retry, realm, vault, provider, tokens, online, observer, now);
-  const login = new Login(realm, provider, sessions, vault, log, now);
+  const login = new Login(realm, provider, keys, sessions, vault, log, now);
   return { provider, keys, tokens, sessions, login };
 }
