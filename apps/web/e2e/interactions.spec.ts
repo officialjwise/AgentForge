@@ -279,6 +279,11 @@ test.describe("forms and states", () => {
     await expect(page.locator("#form-errors")).toBeFocused();
     await expect(page.getByText(/Enter a project name/i).first()).toBeVisible();
     await page.getByLabel("Project name").fill("Returns processing");
+    // How the repository starts is now a required choice; it is summarised like the name was.
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page.locator("#form-errors")).toBeFocused();
+    await expect(page.locator("#form-errors")).toContainText("Choose how the project starts");
+    await page.getByText("Start without a repository").click();
     await page.getByRole("button", { name: "Create project" }).click();
     await expect(page).toHaveURL(new RegExp(`/${ORG}/projects/returns-processing$`));
     await expect(mainHeading(page)).toHaveText("Returns processing");
@@ -408,7 +413,7 @@ test.describe("forms and states", () => {
   test("settings: a stale revision is caught and can be resolved", async ({ page }) => {
     await page.goto(`/${ORG}?settings=general`);
     const dialog = settingsDialog(page);
-    await dialog.getByLabel("Invitation expiry").fill("10");
+    await dialog.getByLabel("Invitation expiry").fill("5");
     await dialog.getByRole("button", { name: "Simulate another admin's save" }).click();
     await dialog.getByRole("button", { name: "Save changes" }).first().click();
     await expect(dialog.getByText(/changed since you opened them/)).toBeVisible();
@@ -423,7 +428,7 @@ test.describe("forms and states", () => {
     const dialog = settingsDialog(page);
     await dialog.getByLabel("Invitation expiry").fill("20");
     await dialog.getByRole("button", { name: "Save changes" }).first().click();
-    await expect(dialog.getByText(/at most 14 days/).first()).toBeVisible();
+    await expect(dialog.getByText(/at most 7 days/).first()).toBeVisible();
   });
 
   test("API keys: the form validates, and a new key shows only its prefix", async ({ page }) => {
@@ -506,6 +511,17 @@ test.describe("forms and states", () => {
     await expect(page.locator("[aria-busy='true']").first()).toBeVisible();
     await page.goto(`/${ORG}/projects?state=error`);
     await expect(page.getByRole("link", { name: "Try again" }).first()).toBeVisible();
+    // Evidence that can't be reached is never shown as no evidence (S9).
+    await page.goto(`/${ORG}/evidence?state=error`);
+    await expect(page.getByText(/The evidence store isn.t available/)).toBeVisible();
+    await expect(page.getByText(/doesn.t mean there is none/)).toBeVisible();
+    await expect(page.getByText("No evidence records")).toHaveCount(0);
+    // The same for one record and for a case: unavailable, never an empty case.
+    await page.goto(`/${ORG}/evidence/ev-1001?state=error`);
+    await expect(page.getByText(/The evidence store isn.t available/)).toBeVisible();
+    await page.goto(`/${ORG}/investigations/inv-4?state=error`);
+    await expect(page.getByRole("link", { name: "Try again" }).first()).toBeVisible();
+    await expect(page.getByText("No evidence linked.")).toHaveCount(0);
     await page.goto(`/${ORG}/projects?state=stress`);
     const first = page.locator(".list-title").first();
     await expect(first).toBeVisible();

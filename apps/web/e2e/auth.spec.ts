@@ -29,38 +29,34 @@ test("providers come from configuration, GitHub and Google first, two columns on
   expect(form!.x).toBeGreaterThan(1440 / 3);
 });
 
-test("GitHub and Google only, each with its official mark, which loads and follows the theme", async ({
+test("GitHub and Google only: GitHub's own mark follows the theme, Google's is a neutral placeholder", async ({
   page,
 }) => {
   await page.goto("/auth/sign-in");
   const group = page.getByRole("group", { name: "Continue with a provider" });
   await expect(group.getByRole("button")).toHaveCount(2);
   await expect(page.getByRole("button", { name: /Apple|Microsoft/ })).toHaveCount(0);
-  for (const id of ["github", "google"]) {
-    const button = group.locator(`button[data-provider="${id}"]`);
-    const shown = button.locator("img:visible");
-    await expect(shown).toHaveCount(1);
-    // Decorative: the button's text names the provider.
-    await expect(shown).toHaveAttribute("alt", "");
-    const loaded = await shown.evaluate(
-      (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
-    );
-    expect(loaded, `${id} mark loaded`).toBe(true);
-  }
-  // Dark theme: the white Invertocat; light theme: the black one. Google's G is the same in both.
-  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute(
-    "src",
-    /github-invertocat-white\.svg$/,
-  );
+  const github = group.locator('button[data-provider="github"]');
+  const shown = github.locator("img:visible");
+  await expect(shown).toHaveCount(1);
+  // Decorative: the button's text names the provider.
+  await expect(shown).toHaveAttribute("alt", "");
+  expect(
+    await shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0),
+    "GitHub mark loaded",
+  ).toBe(true);
+  // Dark theme: the white Invertocat; light theme: the black one (GitHub's own files).
+  await expect(shown).toHaveAttribute("src", /github-invertocat-white\.svg$/);
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
-  await expect(group.locator('button[data-provider="github"] img:visible')).toHaveAttribute(
+  await expect(github.locator("img:visible")).toHaveAttribute(
     "src",
     /github-invertocat-black\.svg$/,
   );
-  await expect(group.locator('button[data-provider="google"] img:visible')).toHaveAttribute(
-    "src",
-    /google-g\.svg$/,
-  );
+  // Google's rules allow its G only in a button built to Google's specification: no image here.
+  const google = group.locator('button[data-provider="google"]');
+  await expect(google).toHaveAccessibleName(/Continue with Google/);
+  await expect(google.locator("img")).toHaveCount(0);
+  await expect(google.locator(".provider-placeholder")).toBeVisible();
 });
 
 test("phone: compact header, form first, brand panel hidden", async ({ page }) => {
@@ -139,9 +135,10 @@ test("choose an organization lists invitations apart; create an organization val
   page,
 }) => {
   await page.goto("/auth/select-organization");
-  await expect(
-    page.getByRole("list", { name: "Your organizations" }).getByRole("link"),
-  ).toHaveCount(3);
+  // Two organizations, the personal workspace (owner decision P1) and the new account's own one.
+  const yours = page.getByRole("list", { name: "Your organizations" });
+  await expect(yours.getByRole("link")).toHaveCount(4);
+  await expect(yours.getByRole("link", { name: /Personal workspace/ })).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Invitations" }).getByRole("link", { name: /Orbit Freight/ }),
   ).toBeVisible();
@@ -304,5 +301,95 @@ test("email and Google hand-offs can be cancelled and can fail, without a sessio
     await expect(page.getByText(new RegExp(`${name} didn.t finish`))).toBeVisible();
     await page.getByRole("button", { name: "Choose another method" }).click();
     await expect(page.getByRole("button", { name: button })).toBeFocused();
+  }
+});
+
+test("connecting GitHub or Google: the provider's mark alone, only the realm's scopes named, a sample hand-off", async ({
+  page,
+  baseURL,
+}) => {
+  const watch = watchPage(page, baseURL!);
+  for (const [query, name, shared, notShared] of [
+    ["", "GitHub", "Your GitHub profile and email addresses", "your repositories"],
+    [
+      "?provider=google",
+      "Google",
+      "Your name, email address and profile picture",
+      "your Gmail, Drive or Calendar",
+    ],
+  ] as const) {
+    await page.goto(`/auth/connect-provider${query}`);
+    await expect(mainHeading(page)).toHaveText(`Connect ${name}`);
+    // The provider's mark alone, never paired with AgentForge's; decorative, the heading names it.
+    const marks = page.locator(".link-marks");
+    await expect(marks).toHaveAttribute("aria-hidden", "true");
+    await expect(marks.locator(".link-mark")).toHaveCount(1);
+    // AgentForge's mark is an inline SVG; the provider's mark is an image or a placeholder.
+    await expect(marks.locator("svg")).toHaveCount(0);
+    const logos = marks.locator(".provider-mark img");
+    if (name === "GitHub") {
+      // GitHub's own white and black files, one shown per theme.
+      await expect(logos).toHaveCount(2);
+      const shown = marks.locator(".provider-mark img:visible");
+      await expect(shown).toHaveCount(1);
+      expect(await shown.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    } else {
+      await expect(logos).toHaveCount(0);
+      await expect(marks.locator(".provider-placeholder")).toBeVisible();
+    }
+    const summary = page.locator(".link-summary");
+    await expect(summary).toContainText(`${name} account`);
+    await expect(summary).toContainText(shared);
+    await expect(
+      page.getByText(`AgentForge gets no access to ${notShared} this way.`),
+    ).toBeVisible();
+    await expect(page.locator("main input")).toHaveCount(0);
+
+    // Cancelled at the provider: nothing connected, and it can be tried again.
+    await page.getByRole("button", { name: `Continue to ${name}` }).click();
+    const sample = page.getByRole("group", { name });
+    await expect(sample.getByText(`Not a real ${name} page`)).toBeVisible();
+    await sample.getByRole("button", { name: "Cancel at the provider" }).click();
+    await expect(page.getByText("Nothing was connected.", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Try again" }).click();
+
+    // A provider error says so; a retry can then succeed.
+    await page.getByRole("button", { name: "Simulate a provider error" }).click();
+    await expect(page.getByText(new RegExp(`${name} didn.t finish`))).toBeVisible();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("button", { name: "Allow (sample)" }).click();
+    await expect(page.getByText(`${name} connected (sample)`)).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page).toHaveURL(/\/auth\/select-organization$/);
+  expect(watch.external).toEqual([]);
+  expect(watch.problems).toEqual([]);
+});
+
+test("every signed-out screen shows a visible Sample badge above its heading", async ({ page }) => {
+  for (const path of [
+    "/auth/sign-in",
+    "/auth/sign-up",
+    "/auth/verify-email",
+    "/auth/recover",
+    "/auth/mfa",
+    "/auth/mfa-recovery",
+    "/auth/invitation",
+    "/auth/select-organization",
+    "/auth/create-organization",
+    "/auth/access-denied",
+    "/auth/session-expired",
+    "/auth/signed-out",
+    "/auth/connect-provider?provider=github",
+    "/auth/connect-provider?provider=google",
+  ]) {
+    await page.goto(path);
+    const heading = page.locator("#main .auth-heading").first();
+    const badge = heading.locator(".auth-sample");
+    await expect(badge, path).toBeVisible();
+    await expect(badge, path).toHaveText("Sample");
+    // Above the title, so it is seen first.
+    const [b, h] = await Promise.all([badge.boundingBox(), heading.locator("h1").boundingBox()]);
+    expect(b!.y, path).toBeLessThan(h!.y);
   }
 });

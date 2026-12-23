@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PanelHeader,
@@ -301,6 +302,49 @@ describe("Dialog focus wrap (regression: Tab left a modal dialog in Chromium)", 
     dialog.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(del);
+  });
+});
+
+describe("nested Dialog (regression: closing an inner dialog closed the outer one too)", () => {
+  // React passes a nested <dialog>'s close event on to the outer dialog's onClose handler.
+  function Nested({ onOuterClose }: { onOuterClose: () => void }) {
+    const [inner, setInner] = useState(false);
+    return (
+      <Dialog open titleId="outer" onClose={onOuterClose}>
+        <h2 id="outer">Settings</h2>
+        <button type="button" onClick={() => setInner(true)}>
+          Change e-mail
+        </button>
+        <Dialog open={inner} titleId="inner" onClose={() => setInner(false)}>
+          <h2 id="inner">Confirm it is you</h2>
+          <button type="button" onClick={() => setInner(false)}>
+            Cancel
+          </button>
+        </Dialog>
+      </Dialog>
+    );
+  }
+  it("leaves the outer dialog open and returns focus to the inner dialog's opener", () => {
+    const onOuterClose = vi.fn();
+    render(<Nested onOuterClose={onOuterClose} />);
+    const [outer, inner] = Array.from(document.querySelectorAll("dialog"));
+    const opener = screen.getByText("Change e-mail");
+    opener.focus();
+    fireEvent.click(opener);
+    expect(inner!.hasAttribute("open")).toBe(true);
+    screen.getByText("Cancel").focus();
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(inner!.hasAttribute("open")).toBe(false);
+    expect(onOuterClose).not.toHaveBeenCalled();
+    expect(outer!.hasAttribute("open")).toBe(true);
+    expect(document.activeElement).toBe(opener);
+  });
+  it("still closes the outer dialog when the outer one itself closes", () => {
+    const onOuterClose = vi.fn();
+    render(<Nested onOuterClose={onOuterClose} />);
+    const outer = document.querySelector("dialog")!;
+    outer.close();
+    expect(onOuterClose).toHaveBeenCalledTimes(1);
   });
 });
 

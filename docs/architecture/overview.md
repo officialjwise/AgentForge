@@ -304,6 +304,6 @@ Rules carried by this flow (detailed in [ADR-0007](../adr/ADR-0007-evidence-sema
 | AWS testbed | EC2 through a reviewed Terraform plan, budget alerts, idle teardown | Planned (Phase 9, owner approval) |
 | AWS enterprise target | CloudFront and WAF, load balancer, private subnets, EKS (after validated isolation) or EC2 pools, ECR, RDS PostgreSQL, Redis as needed, NATS, Secrets Manager, workload IAM roles, CloudTrail, KMS, separate evidence account | Planned |
 | Managed execution fleet | One ephemeral provider VM per active run in an execution account separate from control, production and evidence; ARM64 first; warm capacity zero at the start; region open (OD-09) | Planned (Phase 9C; no environment exists or is approved, OD-22) |
-| Administration plane | Privileged entry point and `apps/admin` on a separate origin behind a private network or identity-aware access path (OD-20) | Planned (3C API, 11C console) |
+| Administration plane | Privileged entry point and `apps/admin` on a separate origin behind a private network or identity-aware access path (OD-20) | 3C API Implemented (PR #45, `8bb78c7`; not formally accepted); 11C console: first screens as a preview on example data (3E) |
 
 The existing Hostinger KVM 4 (Coolify) production server is not part of any deployment view. It is excluded from AgentForge.

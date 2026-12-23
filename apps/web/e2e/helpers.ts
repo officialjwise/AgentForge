@@ -3,8 +3,10 @@ import { AUTH_STEPS } from "../src/preview/auth-steps";
 import { ENTRIES, GROUPS, orgHref, type EntryDef } from "../src/preview/routes";
 
 export const ORG = "northwind";
-/** Your own organization: the only one in a new account, and empty there. */
+/** Your own organization in the sample data: empty, and the preview's entry address. */
 export const OWN_ORG = "my-org";
+/** The personal workspace's address once a new account creates it (`personal-<id>` in the API). */
+export const PERSONAL = "personal-7k2m";
 
 /**
  * Storage for a test about the new account: the projects in playwright.config.ts start with the
@@ -21,7 +23,7 @@ export function entryUrl(e: EntryDef, org = ORG): string {
   return e.scope === "account" ? e.path : orgHref(org, e.path);
 }
 
-/** Every page entry (36 of the 37; the 37th, Sign out, is an action tested in the journeys). */
+/** Every page entry (37 of the 38; Sign out, number 37, is an action tested in the journeys). */
 export const PAGE_ENTRIES = ENTRIES.filter((e) => e.kind === "page");
 /** Entries that are workspace pages (not the Settings dialog). */
 export const WORK_ENTRIES = PAGE_ENTRIES.filter((e) => e.settings === undefined);
@@ -50,6 +52,18 @@ export const DETAIL_PATHS = [
   "investigations/inv-5",
   "evidence/ev-1001",
   "deployments/d-77",
+  "artifacts",
+  "plugins/directory",
+  "plugins/manage",
+  "plugins/actions",
+  "plugins/actions/act-mail",
+  "plugins/actions/act-event",
+  "plugins/actions/act-tasks",
+  "plugins/actions/act-reminder",
+  "plugins/slack",
+  "plugins/local-test-runner",
+  "plugins/figma/connect",
+  "repositories/r-inv/issues/new",
 ] as const;
 
 /** Dialog locations behind the older detail routes, with sample ids. */
@@ -145,7 +159,11 @@ export async function openSettings(page: Page) {
 
 /** Opens a primary entry directly, or another page through More. */
 export async function navTo(page: Page, label: string) {
-  const nav = sidebar(page);
+  // On a narrow screen the sidebar sits in the navigation drawer, opened from the top bar.
+  const menu = page.getByRole("button", { name: "Open navigation menu" });
+  const narrow = await menu.isVisible();
+  if (narrow) await menu.click();
+  const nav = narrow ? page.getByRole("dialog", { name: "Navigation" }) : sidebar(page);
   // Entry labels are title case ("New Task"); the sidebar writes them in sentence case ("New task").
   const direct = nav.getByRole("link", {
     name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
