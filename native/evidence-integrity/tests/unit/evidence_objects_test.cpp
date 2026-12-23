@@ -1,8 +1,11 @@
 // Source records, record and manifest chains, batch manifests, checkpoints and envelope checks.
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -960,6 +963,112 @@ TEST(Envelope, TimeChecksReadOnlyWhatTheyKnow) {
   const auto record = sensor_record("2026-01-01T00:00:01Z", nullptr);
   EXPECT_EQ(check_envelope_times(envelope_for(record), record).error().code,
             ErrorCode::invalid_record);
+}
+
+// ---- Envelope values a receiver refuses (ADR-0026 section 1A)
+// ------------------------------------
+
+// Every member the value checks read, unknown where the contract allows null. The value cases in
+// fixtures/evidence/envelope/value-cases.json cover the values; these tests cover the interface.
+JsonValue envelope_with_all_members() {
+  JsonValue envelope = JsonValue::object({
+      {"evidence_id", "evd_01h455vb4pex5vsknk084sn02q"},
+      {"tenant_id", "tnt_01h455vb4pex5vsknk084sn02q"},
+      {"source_id", "sensor-1"},
+      {"source_type", "synthetic_fixture"},
+      {"ingest_time_utc", "2026-01-01T00:00:05Z"},
+      {"redaction_policy_version", "synthetic-policy-1"},
+  });
+  for (const std::string_view name : {"collector_id",
+                                      "collector_version",
+                                      "collector_binary_digest",
+                                      "boot_id",
+                                      "event_time_utc",
+                                      "observed_time_utc",
+                                      "actor",
+                                      "workload",
+                                      "session_id",
+                                      "task_id",
+                                      "run_id",
+                                      "step_id",
+                                      "attempt_id",
+                                      "tool_call_id",
+                                      "policy_decision_id",
+                                      "approval_id",
+                                      "resource_refs",
+                                      "raw_object_ref",
+                                      "derived_from",
+                                      "transformation",
+                                      "signed_batch_ref",
+                                      "coverage"}) {
+    envelope.set(name, nullptr);
+  }
+  return envelope;
+}
+
+const VerificationItem& item_of(const std::vector<VerificationItem>& items,
+                                std::string_view check) {
+  const auto found = std::ranges::find(items, check, &VerificationItem::check);
+  EXPECT_NE(found, items.end()) << check;
+  return found == items.end() ? items.front() : *found;
+}
+
+TEST(EnvelopeValues, UnknownIsNullAndNeverAWord) {
+  const auto envelope = envelope_with_all_members();
+  EXPECT_EQ(decide_verdict(check_envelope_values(envelope).value(), false), Verdict::pass);
+
+  auto guessed = envelope;
+  guessed.set("run_id", "Unknown");
+  guessed.set("approval_id", "none");
+  const auto items = check_envelope_values(guessed).value();
+  EXPECT_EQ(decide_verdict(items, false), Verdict::fail);
+  const auto& item = item_of(items, "placeholders");
+  EXPECT_EQ(item.reason, ReasonCode::malformed);
+  // The first field is named; the value itself is never repeated.
+  EXPECT_NE(item.detail.find("run_id"), std::string::npos) << item.detail;
+  EXPECT_EQ(item.detail.find("Unknown"), std::string::npos) << item.detail;
+}
+
+TEST(EnvelopeValues, ARawReferenceNeedsAuthorization) {
+  auto envelope = envelope_with_all_members();
+  envelope.set("raw_object_ref", "synthetic-raw-object-0001");
+  // The default is the strict answer: a caller that says nothing has not authorized anything.
+  const auto refused = check_envelope_values(envelope).value();
+  EXPECT_EQ(item_of(refused, "raw_reference").status, Status::failed);
+  EXPECT_EQ(item_of(refused, "placeholders").status, Status::verified);
+  const auto allowed =
+      check_envelope_values(envelope, EnvelopeValuePolicy{.raw_capture_authorized = true}).value();
+  EXPECT_EQ(decide_verdict(allowed, false), Verdict::pass) << test::dump(allowed);
+}
+
+TEST(EnvelopeValues, AMissingMemberIsNotReadAsUnknown) {
+  const auto complete = envelope_with_all_members();
+  for (const auto& member : *complete.if_object()) {
+    JsonObject members = *complete.if_object();
+    std::erase_if(members, [&member](const JsonMember& m) { return m.name == member.name; });
+    const auto checked = check_envelope_values(JsonValue(std::move(members)));
+    ASSERT_FALSE(checked.has_value()) << member.name;
+    EXPECT_EQ(checked.error().code, ErrorCode::invalid_record) << member.name;
+  }
+  auto nested = complete;
+  nested.set("actor", JsonValue::object({{"type", "agent"}, {"id", "synthetic-agent-0001"}}));
+  EXPECT_FALSE(check_envelope_values(nested).has_value());  // display_ref is absent
+}
+
+// The checks decide what is accepted from now on, never what can be read: a record signed earlier
+// with such a value still decodes, keeps its hash and verifies in its chain.
+TEST(EnvelopeValues, ARecordSignedEarlierStaysReadable) {
+  testing::DeterministicRandom random("historical");
+  RecordChainBuilder builder("sensor-1", 1, std::string("00000000-0000-0000-0000-000000000000"));
+  const auto record = builder.append(1, "sensor.process", test::process_event(1), random).value();
+  const auto decoded = decode_source_record(source_record_to_json(record));
+  ASSERT_TRUE(decoded.has_value());
+  EXPECT_EQ(source_record_hash(decoded.value()).value(), source_record_hash(record).value());
+
+  auto envelope = envelope_with_all_members();
+  envelope.set("boot_id", *record.ordering.boot_id);
+  EXPECT_EQ(item_of(check_envelope_values(envelope).value(), "placeholders").status,
+            Status::failed);
 }
 
 }  // namespace

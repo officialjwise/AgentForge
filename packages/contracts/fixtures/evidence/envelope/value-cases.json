@@ -1,0 +1,712 @@
+{
+  "base": "envelope/correlation/all-fields.envelope.json",
+  "cases": [
+    {
+      "name": "ingest-time-unix-zero",
+      "path": [
+        "ingest_time_utc"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the zero of the Unix clock",
+      "value": "1970-01-01T00:00:00Z"
+    },
+    {
+      "name": "observed-time-unix-zero",
+      "path": [
+        "observed_time_utc"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the zero of the Unix clock",
+      "value": "1970-01-01T00:00:00Z"
+    },
+    {
+      "name": "event-time-unix-zero",
+      "path": [
+        "event_time_utc"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the zero of the Unix clock",
+      "value": "1970-01-01T00:00:00Z"
+    },
+    {
+      "name": "observed-time-ntp-zero",
+      "path": [
+        "observed_time_utc"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the zero of the NTP clock",
+      "value": "1900-01-01T00:00:00Z"
+    },
+    {
+      "name": "observed-time-filetime-zero",
+      "path": [
+        "observed_time_utc"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the zero of the Windows file time",
+      "value": "1601-01-01T00:00:00Z"
+    },
+    {
+      "name": "observed-time-year-one",
+      "path": [
+        "observed_time_utc"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the zero value of several date types",
+      "value": "0001-01-01T00:00:00Z"
+    },
+    {
+      "name": "observed-time-maximum",
+      "path": [
+        "observed_time_utc"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the last second a date type can hold",
+      "value": "9999-12-31T23:59:59.9999999Z"
+    },
+    {
+      "name": "ingest-time-no-such-date",
+      "path": [
+        "ingest_time_utc"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the pattern allows a date that does not exist",
+      "value": "2026-02-30T00:00:00Z"
+    },
+    {
+      "name": "boot-id-all-zero",
+      "path": [
+        "boot_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a UUID of zeros",
+      "value": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "boot-id-all-f",
+      "path": [
+        "boot_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a UUID of f",
+      "value": "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    },
+    {
+      "name": "evidence-id-empty-suffix",
+      "path": [
+        "evidence_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a TypeID of zeros",
+      "value": "evd_00000000000000000000000000"
+    },
+    {
+      "name": "tenant-id-empty-suffix",
+      "path": [
+        "tenant_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a TypeID of zeros",
+      "value": "tnt_00000000000000000000000000"
+    },
+    {
+      "name": "batch-ref-empty-suffix",
+      "path": [
+        "signed_batch_ref"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a TypeID of zeros",
+      "value": "bat_00000000000000000000000000"
+    },
+    {
+      "name": "derived-from-empty-suffix",
+      "path": [
+        "derived_from"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a TypeID of zeros",
+      "value": [
+        "evd_00000000000000000000000000"
+      ]
+    },
+    {
+      "name": "source-id-unknown",
+      "path": [
+        "source_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "source-type-unknown",
+      "path": [
+        "source_type"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "collector-id-none",
+      "path": [
+        "collector_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "none"
+    },
+    {
+      "name": "collector-version-unknown",
+      "path": [
+        "collector_version"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "collector-digest-zero",
+      "path": [
+        "collector_binary_digest"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a digest of zeros",
+      "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "session-id-null-word",
+      "path": [
+        "session_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "null"
+    },
+    {
+      "name": "task-id-nil",
+      "path": [
+        "task_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "nil"
+    },
+    {
+      "name": "run-id-unknown",
+      "path": [
+        "run_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "run-id-unknown-upper-case",
+      "path": [
+        "run_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown in another case",
+      "value": "UNKNOWN"
+    },
+    {
+      "name": "run-id-empty-uuid",
+      "path": [
+        "run_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a UUID of zeros",
+      "value": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "step-id-dash",
+      "path": [
+        "step_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a dash for unknown",
+      "value": "-"
+    },
+    {
+      "name": "attempt-id-undefined",
+      "path": [
+        "attempt_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "undefined"
+    },
+    {
+      "name": "tool-call-id-zeros",
+      "path": [
+        "tool_call_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "16 zeros and nothing else",
+      "value": "0000000000000000"
+    },
+    {
+      "name": "decision-id-none",
+      "path": [
+        "policy_decision_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "None"
+    },
+    {
+      "name": "approval-id-none",
+      "path": [
+        "approval_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "none"
+    },
+    {
+      "name": "actor-id-unknown",
+      "path": [
+        "actor",
+        "id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "actor-display-unknown",
+      "path": [
+        "actor",
+        "display_ref"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "workload-type-unknown",
+      "path": [
+        "workload",
+        "type"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "workload-id-unknown",
+      "path": [
+        "workload",
+        "id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "container-id-none",
+      "path": [
+        "workload",
+        "container_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "none"
+    },
+    {
+      "name": "pid-reserved",
+      "path": [
+        "workload",
+        "pid"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the process ID that stands for none",
+      "value": 4294967295
+    },
+    {
+      "name": "uid-reserved",
+      "path": [
+        "workload",
+        "uid"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the user ID that stands for none",
+      "value": 4294967295
+    },
+    {
+      "name": "repository-not-applicable",
+      "path": [
+        "resource_refs",
+        "repository"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "N/A"
+    },
+    {
+      "name": "commit-all-zero",
+      "path": [
+        "resource_refs",
+        "commit_sha"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the commit ID Git uses for no commit",
+      "value": "0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "build-id-unknown",
+      "path": [
+        "resource_refs",
+        "build_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "artifact-digest-zero",
+      "path": [
+        "resource_refs",
+        "artifact_digest"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a digest of zeros",
+      "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "image-digest-zero",
+      "path": [
+        "resource_refs",
+        "image_digest"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a digest of zeros",
+      "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "deployment-id-unknown",
+      "path": [
+        "resource_refs",
+        "deployment_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "cloud-account-unknown",
+      "path": [
+        "resource_refs",
+        "cloud_account_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "cloud-region-unknown",
+      "path": [
+        "resource_refs",
+        "cloud_region"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "cloud-request-unknown",
+      "path": [
+        "resource_refs",
+        "cloud_request_id"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "redaction-policy-unknown",
+      "path": [
+        "redaction_policy_version"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "transformation-version-unknown",
+      "path": [
+        "transformation"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": {
+        "name": "synthetic_transformation",
+        "version": "unknown"
+      }
+    },
+    {
+      "name": "coverage-scope-unknown",
+      "path": [
+        "coverage",
+        "scope"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word for unknown",
+      "value": "unknown"
+    },
+    {
+      "name": "unchanged",
+      "path": [
+        "run_id"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "every field populated with real values",
+      "value": "synthetic-run-0001"
+    },
+    {
+      "name": "clock-not-yet-set",
+      "path": [
+        "observed_time_utc"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a wrong but running clock is what the source observed",
+      "value": "1970-01-01T00:00:07Z"
+    },
+    {
+      "name": "clock-one-nanosecond-after-zero",
+      "path": [
+        "observed_time_utc"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "only the exact zero is a placeholder",
+      "value": "1970-01-01T00:00:00.000000001Z"
+    },
+    {
+      "name": "run-id-contains-the-word",
+      "path": [
+        "run_id"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "a word inside a longer identifier",
+      "value": "unknown-worker-7"
+    },
+    {
+      "name": "run-id-zero",
+      "path": [
+        "run_id"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "0 can be a number that a source counts from",
+      "value": "0"
+    },
+    {
+      "name": "run-id-null",
+      "path": [
+        "run_id"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "null is how unknown is stated",
+      "value": null
+    },
+    {
+      "name": "redaction-policy-none",
+      "path": [
+        "redaction_policy_version"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "no redaction policy is a statement of its own",
+      "value": "none"
+    },
+    {
+      "name": "identity-method-unknown",
+      "path": [
+        "identity_resolution_method"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the contract lists this value",
+      "value": "unknown"
+    },
+    {
+      "name": "actor-type-unknown",
+      "path": [
+        "actor",
+        "type"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the contract lists this value",
+      "value": "unknown"
+    },
+    {
+      "name": "clock-source-unknown",
+      "path": [
+        "clock_source"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "verified",
+      "reason": "the contract lists this value",
+      "value": "unknown"
+    },
+    {
+      "name": "raw-reference-without-authorization",
+      "path": [
+        "raw_object_ref"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": false,
+      "raw_reference": "failed",
+      "reason": "a raw reference needs authorized raw capture (FR-EVD-006)",
+      "value": "synthetic-raw-object-0001"
+    },
+    {
+      "name": "raw-reference-with-authorization",
+      "path": [
+        "raw_object_ref"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": true,
+      "raw_reference": "verified",
+      "reason": "raw capture is authorized",
+      "value": "synthetic-raw-object-0001"
+    },
+    {
+      "name": "no-raw-reference-although-authorized",
+      "path": [
+        "raw_object_ref"
+      ],
+      "placeholders": "verified",
+      "raw_capture_authorized": true,
+      "raw_reference": "verified",
+      "reason": "authorization does not require a raw reference",
+      "value": null
+    },
+    {
+      "name": "raw-reference-placeholder",
+      "path": [
+        "raw_object_ref"
+      ],
+      "placeholders": "failed",
+      "raw_capture_authorized": true,
+      "raw_reference": "verified",
+      "reason": "authorization does not make a placeholder a reference",
+      "value": "unknown"
+    }
+  ],
+  "note": "Each case replaces one member of the base envelope. Schema 1.0 accepts most of these values; check_envelope_values decides (ADR-0026 section 1A).",
+  "vector_version": "1"
+}
