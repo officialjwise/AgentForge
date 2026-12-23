@@ -1,0 +1,73 @@
+# Phase 2B evidence: foundation only, no vault yet
+
+What was run for the Phase 2B foundation, where, and with which result. Last updated 2026-12-23.
+
+**This is a foundation. It is not a completed phase, it is not accepted, and it stores no evidence.** It contains the transport codec in a library of its own, and the contracts and pure rules of the vault: its access interface, its four chained logs, and its export manifest with ledger excerpts. Ingestion, storage, custody, cases, holds, retention, disposition, export and recovery do not exist here. The design is [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), adopted for development only.
+
+The wire protocol is unchanged: transport 1.0, with the same messages, fields and limits as before.
+
+## 1. Environment
+
+MacBook Pro M2, 8 GiB, macOS 26.5.1, `arm64`. Apple clang 17 for the build, Clang 18 for `clang-format`, `clang-tidy` and libFuzzer. Node 22.23.5, pnpm 10.28.0. One build job. All keys are test keys, and all data is synthetic.
+
+AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). Linux, x86-64 and both sanitizers are covered by hosted CI only.
+
+## 2. Results on this branch
+
+Tested commit: `8d6ff21820abbfc1c80571082475c4ef33e4ea0c`, on 2026-12-23. The commit after it adds only this record.
+
+| Check | Result |
+|---|---|
+| Native build, `dev` preset | PASS |
+| Native tests (`ctest --preset dev`) | 1,017 passed, 2 skipped by design, 0 failed (1,019) |
+| Golden vectors of the access interface, the logs and the export bundle | PASS: the generators reproduce the committed files |
+| Contract tests (Vitest) | 559 passed, 0 failed (14 files) |
+| Contract type check; `prettier`; published contracts against `main` (`pnpm contracts:check`) | PASS |
+| API gateway type check, lint and unit tests; SDK type check | PASS (79 unit tests) |
+| Native portability script; `clang-format` 18 | PASS |
+| `clang-tidy` 18 on the 29 changed source files | PASS, no finding |
+| Linux, x86-64, AddressSanitizer, ThreadSanitizer | NOT RUN locally. Hosted CI runs them on the pull request |
+
+## 3. Earlier runs, on the unpublished working branch
+
+The code was developed on a local branch that is not published, and the runs below were made there. The harnesses and the C++ rules of the access, log and export libraries were the same files as here, with two exceptions: the first two 120 s runs came before the export rules, the elided entries and the random value of a ledger body existed.
+
+**Fuzzing**, libFuzzer with UndefinedBehaviorSanitizer on the Mac, without UBSan's `function` check, which reports a call inside libc++ there:
+
+| Harness | Time | Inputs | Findings |
+|---|---|---|---|
+| `fuzz_access_request` | 120 s | 210,215 | 0 |
+| `fuzz_log_entry` | 120 s, and 56 s with another build | 170,105 and 1,196,415 | 0 |
+| `fuzz_export_bundle` | 56 s | 1,109,462 | 0 |
+
+The two runs of `fuzz_log_entry` differ by a factor of seven in inputs; the reason was not examined.
+
+**Deliberate mistakes.** 92 single mistakes were put into the access, log and export rules, one at a time, in a throwaway copy, each with the test that should notice it named beforehand. 85 were noticed. Six were missed because a test was missing; those tests were added, and a repeat noticed all six. One has no effect, because a second check refuses the same line. These are 92 chosen mistakes, not all possible ones, and only in the C++ library.
+
+**Recovery premises.** On synthetic log lines, a line cut at any byte is never read as an entry, and a changed byte is always found. Recovery itself does not exist.
+
+**Disk flush cost.** Measured with synthetic bytes and without vault code: [ADR-0040, section 5](../../adr/ADR-0040-development-evidence-vault.md). There is no ingestion benchmark, because there is no ingestion.
+
+## 4. Acceptance criteria of prompt 02b, section 18
+
+| Criterion | State |
+|---|---|
+| Codec extraction with unchanged behaviour | Implemented. Tests: section 2 |
+| Durable acknowledgements, byte-identical acquired objects, envelopes that reference them | NOT RUN: not built |
+| Every rejection reason with a typed reason and an audit record | NOT RUN: the 24 reasons and the record format are defined, nothing rejects a submission |
+| Duplicates, conflicts, equivocation, gaps, late fills, epoch links, heartbeat absence | NOT RUN: the entries are defined, nothing writes them |
+| Crash-point matrix | NOT RUN: not built |
+| Custody for every operation; tampering detected | NOT RUN: no operation exists. In a golden evidence ledger, altered, removed, repeated and reordered entries are detected; entries removed or rewritten at the end are not, without a signed checkpoint kept elsewhere |
+| Isolation matrix; hold blocks disposition; tombstone | NOT RUN: not built |
+| Full and redacted export bundles | NOT RUN: the manifest and the ledger excerpts exist as contract and rules, tested with golden vectors; nothing writes a bundle |
+| Sanitizers, fuzz smoke, benchmarks | Partly: sections 2 and 3. No benchmark |
+| Documents, pull request merged | Open |
+
+## 5. How to repeat it
+
+```bash
+cmake --preset dev && cmake --build --preset dev --parallel 1
+ctest --preset dev -R '^(EvidenceAccess|EvidenceLedger|EvidenceExport)\.'
+ctest --preset dev
+pnpm --filter @agentforge/contracts exec vitest run --maxWorkers=2
+```

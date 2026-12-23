@@ -421,9 +421,9 @@ External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, im
 - **Structured logs:** JSON lines with `timestamp`, `level`, `service`, `version`, `request_id`, `trace_id`, `tenant_id` (where applicable), `event` and bounded attributes. Log volume and attribute cardinality are bounded (NFR-OBS-001).
 - **Errors:** stack traces stay in server logs under the request ID and never reach clients.
 
-## 9. Evidence contract v1 draft field list
+## 9. Evidence contract v1 field list
 
-> **Draft.** This list restates the required fields from `CLAUDE.md` section 8 with proposed names and types. It is formalized, with canonicalization and signing rules, in Phase 2A ([ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md)); a draft JSON Schema and synthetic fixture are produced in Phase 2A together with the canonicalization rules (FR-EVD-001; moved from Phase 0B by REC-0B-01, because a fixture's `content_hash` depends on the canonical form). A null value always means unknown, never a guess (FR-EVD-007).
+> The contract is the JSON Schema [`envelope.v1.schema.json`](../../packages/contracts/schemas/evidence/envelope.v1.schema.json) (Phase 2A, [ADR-0026](../adr/ADR-0026-evidence-envelope-chains-and-checkpoints.md)); its released minor 1.0 does not change. This list is a summary for readers, and a test compares its field names and its "Null allowed" column with the schema (FR-EVD-001). The clock fields are provisional (ADR-0026 section 3). A null value always means unknown, never a guess, and a stand-in for unknown is refused when a record is accepted (FR-EVD-007; ADR-0026 section 1A).
 
 | Group | Field | Type | Null allowed | Notes |
 |---|---|---|---|---|
@@ -432,21 +432,24 @@ External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, im
 | Identity | `tenant_id` | string (`tnt_` ID) | No | Derived from the authenticated source (section 7), never from payload |
 | Source | `source_id` | string | No | Stable ID of the source (collector, connector, provider account) |
 | Source | `source_type` | enum | No | For example `forge_sensor`, `forge_harness`, `mcp_gateway`, `git_provider`, `ci_provider`, `cloud_audit`, `deploy`, `synthetic_fixture` |
-| Source | `collector_id` | string (`col_` ID) | Yes | Null when the source is not a collector |
+| Source | `collector_id` | string, simple identifier | Yes | The identity the collector was enrolled under; null when the source is not a collector. Not a `col_` ID: sources that existed before the envelope keep the identifier they sign with |
 | Source | `collector_version` | string | Yes | Build version |
 | Source | `collector_binary_digest` | string `sha256:...` | Yes | Digest of the collector binary, where known |
-| Source | `event_type` | string | No | Versioned event type, for example `process.exec` |
+| Source | `event_type` | string | No | Dotted event type with at least two parts, for example `sensor.process`; the event type registry names the schema of its `metadata` |
 | Ordering | `source_sequence` | string, decimal unsigned 64-bit | No | Monotonic per source stream |
 | Ordering | `boot_id` | string | Yes | Host boot identifier for host sources |
 | Ordering | `stream_epoch` | string, decimal unsigned 64-bit | No | Increments when a source restarts a stream |
 | Ordering | `predecessor_hash` | string `sha256:...` | Yes | Hash of the previous record in the per-source chain; null only for the first record of an epoch |
 | Ordering | `checkpoint_ref` | string | Yes | Reference to the latest anchored checkpoint |
 | Time | `event_time_utc` | RFC 3339 | Yes | Section 6 |
-| Time | `observed_time_utc` | RFC 3339 | No | Section 6 |
+| Time | `observed_time_utc` | RFC 3339 | Yes | Section 6. Null when the source could not establish UTC; never filled from another time |
 | Time | `ingest_time_utc` | RFC 3339 | No | Set by ingestion |
 | Time | `monotonic_time_ns` | string, decimal unsigned 64-bit | Yes | Comparable only within `boot_id` |
 | Time | `clock_source`, `clock_sync_state` | enum | No | Section 6; `unknown` is a valid value |
-| Time | `time_uncertainty_ms` | integer | Yes | With `time_uncertainty_reason` when null |
+| Time | `time_uncertainty_ms` | integer | Yes | Bound on the error of `event_time_utc` only, at least 1 |
+| Time | `time_uncertainty_reason` | enum | Yes | Why `time_uncertainty_ms` is null; null when it is set |
+| Time | `observed_time_uncertainty_ms` | integer | Yes | Bound on the error of `observed_time_utc` only, at least 1; a source's finer bound is rounded up |
+| Time | `observed_time_uncertainty_reason` | enum | Yes | Why `observed_time_uncertainty_ms` is null; null when it is set |
 | Actor | `actor` | object `{type, id, display_ref}` | Yes | Human, service, agent or unknown; `display_ref` is a reference, not personal data |
 | Actor | `workload` | object `{type, id, cgroup_id, container_id, pid, process_start_time, uid}` | Yes | Fields individually nullable; `cgroup_id` and `process_start_time` follow the 64-bit decimal-string rule (section 3.2) |
 | Actor | `identity_resolution_method` | enum | No | For example `authenticated_token`, `enrolled_workload_mapping`, `cgroup_lookup`, `inferred`, `unknown` |
@@ -458,10 +461,12 @@ External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, im
 | Content | `metadata` | object | No | Redacted, normalized, schema-validated per `event_type` |
 | Content | `redaction_policy_version` | string | No | Policy applied before storage |
 | Content | `raw_object_ref` | string | Yes | Present only when raw capture is authorized |
-| Content | `derived_from` | array of `evidence_id` | Yes | For derived records, with `transformation` `{name, version}` |
+| Content | `derived_from` | array of evidence IDs | Yes | For derived records, always together with the transformation |
+| Content | `transformation` | object `{name, version}` | Yes | What produced a derived record; null for an original record |
 | Integrity | `content_hash` | string `sha256:...` | No | Domain-separated hash of the canonical form (ADR-0007) |
 | Integrity | `signature` | object `{alg, key_id, value}` | Yes | Null when covered by a signed batch |
 | Integrity | `signed_batch_ref` | string (`bat_` ID) | Yes | Exactly one of `signature` or `signed_batch_ref` is present once integrity is applied |
+| Integrity | `signed_batch_leaf_index` | string, decimal unsigned 64-bit | Yes | Position of the record in the signed batch; locates its inclusion proof. Only with `signed_batch_ref` |
 | Integrity | `ingest_authentication` | enum | No | How the submitting source was authenticated at ingestion (for example `mtls_enrolled_collector`, `service_token`, `provider_signature`, `none`) |
 | Integrity | `source_authenticity` | enum | No | Whether the content is attributable to the source (`signature_verified`, `batch_signature_verified`, `unverified`) |
 | Assessment | `provenance_confidence` | enum | No | `observed`, `corroborated`, `inferred`, `unknown` |

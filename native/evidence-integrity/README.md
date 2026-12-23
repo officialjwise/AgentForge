@@ -46,7 +46,7 @@ What the library does not do:
 | `merkle.hpp` | Roots, inclusion proofs and their verification (RFC 9162 shape) |
 | `signature.hpp`, `keys.hpp` | Ed25519 signing over framed messages; key records; key IDs; verification policy v1. `retire_key` takes its grace explicitly; 24 hours is a development-only constant |
 | `ids.hpp`, `time.hpp` | TypeID evidence, batch and tenant IDs; UTC time text |
-| `source_record.hpp`, `envelope.hpp` | Signed source records; checking an envelope against its record. `check_envelope_times` checks that the time fields of a sensor envelope state what the signed event states and nothing more; `uncertainty_ms_from_ns` converts a source bound without narrowing it |
+| `source_record.hpp`, `envelope.hpp` | Signed source records; checking an envelope against its record. `check_envelope_times` checks that the time fields of a sensor envelope state what the signed event states and nothing more; `uncertainty_ms_from_ns` converts a source bound without narrowing it. `check_envelope_values` is for a receiver: it refuses values that stand in for unknown, and a raw reference without authorization (ADR-0026 section 1A); decoding and verification never call it |
 | `manifest.hpp`, `chain.hpp`, `checkpoint.hpp` | Batch manifests, per-stream chains, checkpoint ledgers. `verify_stream_ends` judges how a stream ended from a typed statement (`clean`, `unclean`, `unknown`, `not_reported`); `verify_streams` runs chains, links and ends together and gives a verdict per scope |
 | `verification.hpp` | Verification items, reports, verdicts and per-scope verdicts. An unclean end with an unknown tail and any gap give `incomplete` under every policy; a failure is never downgraded |
 
