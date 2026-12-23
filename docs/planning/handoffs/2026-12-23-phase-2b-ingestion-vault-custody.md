@@ -8,7 +8,7 @@
 | Branch | `feat/2b-vault` (the vault). The contracts and rules came with `feat/2b-foundation`, which is merged |
 | Starting `main` SHA | `116a943` is merged in |
 | Ending state | See section 8. Not complete and not accepted |
-| Model and effort used | `opus` up to `339cb87`; `fable` from `294e73e1` on, after the owner switched the session. The owner's allocation also asks for an independent review by a `fable` session that wrote none of this, which has not taken place |
+| Model and effort used | Opus 5.6 up to `339cb87b`; Fable 5.2 from `294e73e1` on, after the owner switched the session on 2026-12-23 at 16:17:50 UTC. Section 10 lists every commit made after the change. The owner's allocation also asks for an independent review by a fresh Fable session that wrote none of this, which has not taken place |
 
 ## 1. Scope executed and scope not executed
 
@@ -90,7 +90,31 @@ Decided since: the defaults of the export, **for controlled development only and
 
 ## 10. Model and effort
 
-`opus`. The independent review named in section 6 is planned for `fable`.
+The session that wrote Phase 2B changed its model during the work. The times are UTC and come from the session's own record; the co-author line of every commit of this branch agrees with them.
+
+| From | Model | What was written with it |
+|---|---|---|
+| 2026-12-21 18:32 | Fable 5.2 | The review round of Phase 2A, which is merged. Before 2026-12-22 12:30 also planning notes for 2B and the first draft of ADR-0040, which was revised afterwards. No commit of this branch falls into that time |
+| 2026-12-22 12:30 | Opus 5.6 | The contracts and rules of the foundation (merged with #34), the adoption of ADR-0040, and the vault up to `339cb87b`: every commit of this branch before the change below |
+| 2026-12-23 16:17:50 | Fable 5.2. The owner switched the session | Every commit of this branch from `294e73e1` on |
+
+**Commits made after the change of 2026-12-23 16:17:50 UTC**, oldest first:
+
+| Commit | Time | Kind | What it changes |
+|---|---|---|---|
+| `294e73e1` | 16:41 | Code of the product, tests | The time limit of an access call counts from the receipt of the request (`access.hpp`, `access.cpp`, `access_door.cpp`) |
+| `8cbff66b` | 16:41 | Documents | ADR-0040, evidence record, handoff, threat model, and one passage in the text of the access contract |
+| `72637d40`, `0f8004dd`, `110f4b34` | 17:07 to 17:26 | Test tooling | The kill test of the real service, `tests/kill/kill_points.py`, in three versions |
+| `4244b614`, `49daaf88`, `d64e20fe` | 18:11 to 18:54 | Documents | Evidence record and handoff: hosted results, the kill test, the time to open a tenant |
+| `804006f0` | 19:16 | Code of the product, tests | The option `--time-limit-seconds` of `forge-evidence access`; the wait for a lock is part of the limit (`access_command.cpp`, `vault.hpp`, `vault.cpp`) |
+| `054e9404` | 19:18 | Code of the product, test | A second entry point of the command-line tool that takes its sources from the caller (`evidence_tool.hpp`, `evidence_tool.cpp`), and the test that uses it |
+| `ba81fd85` | 19:35 | Tests, one sentence of ADR-0040 | A third test of the wait for a lock |
+| `e54fa6cf` | 21:54 | Merge | `main` at `8bb78c72`; three documents resolved by hand |
+| `7d95dbee`, `b59787fe`, `c755b9f7` | 21:57 to 22:26 | Documents | Evidence record, ADR-0040, the module's README, and the entry DC-EVD-018 in the register of deferred capabilities |
+
+The commit that adds this section and every later commit of this branch are made with Fable 5.2 as well, unless a later handoff says otherwise. So are the runs dated after the change: the kill test of section 4A of the evidence record, the times to open a tenant, the results on `ba81fd85` and the run of the real programs with a held lock.
+
+**This is not the independent review.** The owner's allocation asks for a review by a fresh, read-only Fable session that wrote none of the vault. It has not taken place. The reviewer shares its model with the author of the parts listed above, and should know that when it weighs them: three changes to the code of the product, the kill test and its five runs, and the documents since `8cbff66b`.
 
 ## 11. Recommended next model and effort
 
