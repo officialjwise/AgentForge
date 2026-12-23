@@ -30,7 +30,9 @@ Checked one by one against the schemas, not the prose (private script; summary h
   `reason` with 17 values: `account_disabled`, `already_decided`, `already_invited`,
   `already_member`, `archived`, `case_closed`, `current_session`, `email_unverified`,
   `exceeds_restriction`, `invitation_account_mismatch`, `last_owner`, `locked`, `request_expired`,
-  `requester_left`, `scope_changed`, `scope_not_permitted`, `sign_in_again`.
+  `requester_left`, `scope_changed`, `scope_not_permitted`, `sign_in_again`. On `main` there are
+  22: these and `historical_evidence`, `lead_left`, `personal_owner_present`, `personal_workspace`,
+  `personal_workspace_exists` (section 6).
 - Every code the ledger relies on exists, including `auth.step_up_required`, `auth.session_revoked`,
   `auth.csrf_invalid`, `tenant.suspended`, `entitlement.limit_reached`, `policy.self_elevation`,
   `policy.separation_of_duties` and `evidence.store_unavailable`. There is no `invitation.invalid`.
@@ -49,6 +51,12 @@ Checked one by one against the schemas, not the prose (private script; summary h
   `revision`, service identities, audit events and every case, evidence, verification and export
   shape described in ledger items 13 to 15.
 - Cursor pages (`{ data, page }`, `limit` 1 to 100, default 25) on every list.
+
+- The generated client is `@agentforge/sdk-typescript` on `main`: `controlPlane({ baseUrl })` over
+  `openapi-fetch` 0.17.0, typed for all 100 operations, exported as TypeScript source. It types
+  `Idempotency-Key` and `If-Match` per operation; `X-CSRF-Token` is a security scheme, not a
+  parameter, so one request middleware adds it. apps/web does not depend on it yet (section 1 of
+  `3d4-migration-plan.md`).
 
 ## 2. Differences the committed contract adds (new since the ledger's last comparison)
 
@@ -151,6 +159,17 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | `GET .../timeline`, `GET .../custody` | Timeline, custody (provisional) | partial |
 | `POST/GET .../verifications`, `GET .../verifications/{id}` | Request and read verifications | not drawn |
 | `POST/GET .../exports`, `GET .../exports/{id}`, `POST .../approve`, `/reject`, `/cancel` | Export requests and their decisions | not drawn |
+
+### Personal workspaces and old cases (on `main` since `8525a15`)
+
+| Operation | Forge Web use | Status |
+|---|---|---|
+| `PUT /api/v1/me/personal-workspace` (`ensurePersonalWorkspace`) | Open or create the caller's personal workspace from Select organization | not drawn (owner decision P1 in the migration plan) |
+| `POST /orgs/{org_id}/convert` (`convertOrganization`) | Make a personal workspace a managed organization, after a confirmation that names both consequences | not drawn |
+| `GET /orgs/{org_id}/historical-cases` (`listHistoricalCases`) | "Old cases" list, shown when `case.handover.read` is in the organization's permissions | not drawn |
+| `POST .../historical-cases/{case_id}/handovers` (`requestCaseHandover`) | Former owner asks to open one, with a lead and a reason | not drawn |
+| `POST .../historical-cases/{case_id}/recovery` (`requestCaseRecovery`) | An owner asks in the former owner's place; 403 `personal_owner_present` while they are still there | not drawn |
+| `POST .../handovers/{handover_id}/approve`, `/reject` (`approveCaseHandover`, `rejectCaseHandover`) | A security administrator who neither asked nor leads decides within 7 days | not drawn |
 
 ## 4. Operations the screens need that 3B does not provide
 
