@@ -8,6 +8,8 @@ What was checked for identity, organizations, personal workspaces, authorization
 
 At commit `f37b015` on an Apple M2 with 8 GiB. `pnpm backend:test` runs every suite but the last and needs only Docker and Node.js. Hosted CI runs all of them again, and the checks of the pull request show how that went.
 
+In the first hosted run, every test passed and one job still ran out of time. `test/live/bridge.ts` passes Keycloak's notices on to the gateway, and only Linux needs it. It left connections open that Keycloak keeps for 15 minutes, so the finished tests waited for them. It closes them now. The live suite passed again afterwards: 21 of 21.
+
 | Suite | What it checks | With | Result |
 |---|---|---|---|
 | `environment` | Settings, their templates and the checks at start | | 11 tests passed |

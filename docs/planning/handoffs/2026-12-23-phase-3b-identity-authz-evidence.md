@@ -39,7 +39,7 @@
 
 ## 4. Commands and results
 
-All on the Mac at `f37b015`, on 2026-12-23. Later commits change documents only. Counts, measurements and the list of tests for each requirement are in the [Phase 3B evidence](../../evidence/phase-3b/README.md).
+All on the Mac at `f37b015`, on 2026-12-23. Later commits change documents, and one test helper that only Linux uses (`test/live/bridge.ts`). Counts, measurements and the list of tests for each requirement are in the [Phase 3B evidence](../../evidence/phase-3b/README.md).
 
 | Check | Environment | Command | Exit | Result | Notes |
 |---|---|---|---|---|---|
