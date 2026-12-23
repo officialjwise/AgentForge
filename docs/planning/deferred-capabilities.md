@@ -130,7 +130,7 @@ Every entry except five: no implementation, no pull request, no test that closes
 
 ### 3.3 Platform administration (DC-ADM)
 
-Added in version 0.6 from the planning amendment of 2026-12-08. Nothing in Phase 3C or 11C is implemented; these entries record what the amendment deliberately leaves open. The tracking keys are not SRS requirement IDs; the requirements are FR-ADM-001 to FR-ADM-030 and NFR-ADM-001 to NFR-ADM-006. The register authorizes nothing.
+Added in version 0.6 from the planning amendment of 2026-12-08, when nothing in Phase 3C or 11C was implemented. Phase 3C is now merged (PR #45, `8bb78c7`); the entries stay open until their own dispositions say otherwise. They record what the amendment deliberately leaves open. The tracking keys are not SRS requirement IDs; the requirements are FR-ADM-001 to FR-ADM-030 and NFR-ADM-001 to NFR-ADM-006. The register authorizes nothing.
 
 | ID | Deferred capability, gap, blocked item or postponed decision | Origin | Reason and dependency | Review target (proposed) | Disposition |
 |---|---|---|---|---|---|

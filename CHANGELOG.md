@@ -6,6 +6,22 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3C: platform administration foundation, API only (2026-12-23; PR #45, merge `8bb78c7`)
+
+Merged, not formally accepted. The staff side of the control plane: its own entry point, realm,
+database role and contract, with no graphical interface.
+
+- Nine platform roles and one matrix that decides every staff request; action classes A to D with
+  approvals, cooling-off and the end of single-operator mode; a fresh second factor for every change.
+- One-time bootstrap of the first owner and a recovery signed outside the platform.
+- Consent-based support access and emergency access, each scoped, expiring and recorded in the
+  customer's trail; no standing access to customer content.
+- Versioned platform configuration, notices and maintenance, and a hash-chained administrative audit
+  trail with anchors.
+- Results and limits: [the Phase 3C evidence record](docs/evidence/phase-3c/README.md).
+- **Phase 3 exit gate** run on `8bb78c7`: hosted CI 17 of 17, local complete run 26 of 26 steps
+  exit 0. Not passed: the evidence part is Blocked until the evidence vault (2B) is merged.
+
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
 
 There is no vault yet: nothing here stores, ingests or releases evidence.
