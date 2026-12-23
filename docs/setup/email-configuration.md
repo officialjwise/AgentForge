@@ -1,13 +1,13 @@
 # Email
 
-**State:** every message AgentForge needs for Phase 3 customers is written, sent and tested in the local inbox. No message has ever been sent to a real mailbox. That needs a mail provider and a domain, which only the owner can choose.
+**State:** every message AgentForge needs for Phase 3 customers is written, sent and tested in the local inbox. So is every message to staff. No message has ever been sent to a real mailbox. The owner chose Resend for staging, and [Staging configuration](staging-configuration.md#email-through-resend) has its settings. Nothing is chosen for production.
 
 ## Two senders
 
 | Sender | Messages | Mail server is set in |
 |---|---|---|
 | Keycloak | Everything about signing in: confirming an address, a new password, second factors, a locked account, connected providers | The `smtpServer` settings of each realm |
-| The relay of the control plane | Everything about AgentForge: welcome, a changed address, ended sessions, invitations, teams, projects and roles | The variables in the table below |
+| The relay of the control plane | Everything about AgentForge: welcome, a changed address, ended sessions, invitations, teams, projects and roles. For staff: approvals, roles, recoveries and access to a customer's organization | The variables in the table below |
 
 Each message has exactly one sender, so no event produces two. The [email package](../../packages/email/README.md) lists all of them and explains how delivery, repeats and failures work.
 
@@ -20,13 +20,13 @@ pnpm mail:gallery            # sends one example of every message to the inbox
 pnpm mail:preview <folder>   # writes the same examples as HTML and text files
 ```
 
-The examples are marked as previews. They include ten messages for Phase 3C and four more that nothing sends yet.
+The examples are marked as previews. They include four messages that nothing sends yet.
 
 The relay refuses to start in development when `SMTP_HOST` is not this machine. This is why a real provider can only be tried on a staging server.
 
 ## On a server
 
-Any provider with an SMTP server works without a change to the code. For AWS, the planned cloud, Amazon SES is the obvious one to look at first. That is a suggestion, not a decision.
+Any provider with an SMTP server works without a change to the code. Staging uses Resend, and its values are in [Staging configuration](staging-configuration.md#email-through-resend). For production nothing is decided. For AWS, the planned cloud, Amazon SES is the obvious one to look at first.
 
 ### 1. Before the technical part
 

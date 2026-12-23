@@ -204,6 +204,45 @@ test("organizations", async (t) => {
   );
 });
 
+// The database and this process can be on two machines, and two clocks never agree exactly. An hour
+// is far more than they differ, so a slow computer cannot make up for it.
+test("a role counts by the clock that wrote when it begins and ends", async (t) => {
+  const real = Date.now;
+  for (const [title, hours] of [
+    ["behind", -1],
+    ["ahead", 1],
+  ] as const)
+    await t.test(`this process is an hour ${title}`, async (t) => {
+      t.mock.method(Date, "now", () => real() + hours * 3600000);
+      const f = await setup();
+      t.after(f.close);
+      const fresh = { mfaAt: Math.floor(real() / 1000) };
+      const olivia = await f.person("Olivia Owner", fresh);
+      const org = await f.organization(olivia);
+      assert.equal((await olivia.as("GET", org.url)).status, 200, "Its owner at once");
+
+      const guest = await f.join(org, await f.person("Ben Boateng", fresh), "member");
+      const until = (at: string) =>
+        f.beyond(`UPDATE control.role_grants SET valid_until=${at} WHERE principal_id=$1`, [
+          guest.id,
+        ]);
+      const look = async () => (await guest.as("GET", org.url)).status;
+      await until("now()+interval '30 minutes'");
+      assert.equal(await look(), 200, "A role that has not ended");
+      await until("now()-interval '1 second'");
+      assert.equal(await look(), 404, "A role that has ended");
+
+      const url = org.url + "/invitations";
+      const email = uuid() + "@example.test";
+      const made = await olivia.as("POST", url, { body: { email, role: "member" } });
+      assert.equal(made.status, 201, JSON.stringify(made.json));
+      const again = await olivia.as("POST", `${url}/${made.json.id}/resend`);
+      const wait = Number(again.headers["retry-after"]);
+      assert.equal(again.status, 429, "A minute between two messages");
+      assert.ok(wait > 0 && wait <= 60, String(wait));
+    });
+});
+
 test("people", async (t) => {
   const f = await setup();
   t.after(f.close);

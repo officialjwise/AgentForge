@@ -434,13 +434,15 @@ test("housekeeping", async (t) => {
   });
   await t.test("what is old enough goes, and only that", async () => {
     const removed = await tidy(f.relay, quiet);
-    assert.deepEqual(Object.keys(removed), [
-      "idempotency_keys",
-      "mail_messages",
-      "outbox_events",
-      "web_sessions",
-      "auth_sessions",
-    ]);
+    // Whatever this role may remove has a statement here, and nothing else has one.
+    const mine = await f.beyond(
+      `SELECT table_schema||'.'||table_name AS name FROM information_schema.table_privileges
+ WHERE grantee='af_relay' AND privilege_type='DELETE' ORDER BY 1`,
+    );
+    assert.deepEqual(
+      Object.keys(removed).sort(),
+      mine.map((r) => r.name),
+    );
     for (const [from, key] of old) assert.equal(await count(from, key), 0, from);
     for (const [from, key] of young) assert.ok((await count(from, key)) > 0, from);
   });

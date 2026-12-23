@@ -22,7 +22,7 @@ const LOGIN = "/api/v1/auth/login",
   SESSIONS = "/api/v1/me/sessions";
 
 test("the gateway with Keycloak", async (t) => {
-  const { Page, post, pkce } = await tool("pages.mjs");
+  const { Page, post, pkce, arrive } = await tool("pages.mjs");
   const people = await tool("test/people.mjs");
   const clock = new Clock();
   const f: Setup = await setup({ clock });
@@ -104,6 +104,17 @@ test("the gateway with Keycloak", async (t) => {
     assert.equal(next.to, id.webOrigin + "/members");
     assert.notEqual(b.session, former);
     assert.ok(next.session.json.second_factor_at);
+  });
+  await t.test("a token of the staff realm opens nothing here", async () => {
+    const who = await people.account("colleague", { client: people.staff, app: true });
+    const page = await people.signIn(who, people.staff);
+    await page.submit("kc-otp-login-form", { otp: people.code() });
+    const { access_token } = await arrive(people.staff, page);
+    assert.match(access_token, /^eyJ/);
+    for (const url of [SESSION, SESSIONS, "/api/v1/me/organizations"]) {
+      const a = await f.ask(access_token, "GET", url);
+      assert.deepEqual([a.status, a.code], [401, "auth.unauthenticated"], url);
+    }
   });
   await t.test("changing the password at the provider", async () => {
     const who = await people.account("change");

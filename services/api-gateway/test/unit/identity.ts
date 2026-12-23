@@ -270,6 +270,29 @@ test("signing keys", async (t) => {
     for (let i = 0; i < 20; i++) await keys.healthy();
     assert.equal(state.asked, asked);
   });
+  await t.test("a sign-in finds the provider again as soon as it is back", async () => {
+    const { clock, keys } = fresh();
+    // Nobody has asked yet, so nothing speaks against it.
+    assert.deepEqual([await keys.reachable(), state.asked], [true, 0]);
+    await keys.healthy();
+    state.down = true;
+    clock.pass(31);
+    assert.deepEqual([await keys.healthy(), state.asked], [false, 2]);
+    for (let i = 0; i < 20; i++) assert.equal(await keys.reachable(), false);
+    assert.equal(state.asked, 2);
+    clock.pass(1);
+    assert.deepEqual([await keys.reachable(), state.asked], [false, 3]);
+    state.down = false;
+    clock.pass(1);
+    assert.deepEqual([await keys.reachable(), state.asked], [true, 4]);
+    assert.deepEqual([await keys.healthy(), state.asked], [true, 4]);
+  });
+  await t.test("health checks at the same moment wait for one fetch", async () => {
+    const { keys } = fresh();
+    const answers = await Promise.all(Array.from({ length: 5 }, () => keys.healthy()));
+    assert.deepEqual(answers, Array(5).fill(true));
+    assert.equal(state.asked, 1);
+  });
 });
 
 test("nothing goes to the provider unencrypted, even where its own document says so", async (t) => {

@@ -12,6 +12,7 @@ import { migrate } from "../../src/db/migrate";
 import { Courier } from "../../src/mail/courier";
 import { Relay } from "../../src/outbox/relay";
 import type { Published } from "../../src/outbox/writer";
+import { administration } from "../administration/drill";
 import { account, issuer } from "../issuer";
 import { Browser } from "./browser";
 import { cfg, id, parties, quiet, setup, waitFor, worker, type Setup } from "./setup";
@@ -52,11 +53,14 @@ async function complete(f: Setup, tenant: string) {
  ${record},'pass','{}','sha256:'||repeat('0',64) ${records} RETURNING 1`,
   ])
     await f.beyond(statement, [tenant]);
-  const tables = await f.beyond("SELECT tablename FROM pg_tables WHERE schemaname='control'");
+  const tables = await f.beyond(
+    `SELECT schemaname||'.'||tablename AS name FROM pg_tables
+ WHERE schemaname IN ('control','platform')`,
+  );
   let rows = 0;
-  for (const { tablename } of tables) {
-    const [counted] = await f.beyond("SELECT count(*)::int AS n FROM control." + tablename);
-    assert.ok(counted!.n, tablename + " is empty, so restoring it would prove nothing");
+  for (const { name } of tables) {
+    const [counted] = await f.beyond("SELECT count(*)::int AS n FROM " + name);
+    assert.ok(counted!.n, name + " is empty, so restoring it would prove nothing");
     rows += counted!.n;
   }
   return { tables: tables.length, rows };
@@ -74,8 +78,13 @@ async function main() {
   const idp = await issuer(parties);
   const f = await setup({ issuer: idp });
   const readiness = () => f.app.inject({ url: "/readyz" });
+  let staff: Awaited<ReturnType<typeof administration>> | undefined;
   try {
     const other = await world(f);
+    // One that began as a personal workspace, for the tables that only such an organization fills.
+    await world(f, { converted: true });
+    staff = await administration(f, other);
+    await staff.before();
     const browser = new Browser(f, idp),
       ama = account({ name: "Ama Mensah" });
     await browser.signIn(ama, {}, { second: true });
@@ -101,6 +110,7 @@ async function main() {
       former = kofi.copy();
     const out = await kofi.ask("POST", "/api/v1/sessions/current/revoke");
     assert.deepEqual([out.status, out.json.end_session_url], [200, null]);
+    await staff.after();
     compose(["rm", "--stop", "--force", "postgres"]);
     docker(["volume", "rm", project + "_postgres_data"]);
     start("postgres");
@@ -140,6 +150,7 @@ async function main() {
     });
     assert.equal(created.status, 201, JSON.stringify(created.json));
     assert.ok((await f.trail(org)).length > chain);
+    await staff.restored();
     // What was waiting goes out.
     const events: Published[] = [],
       letters: Letter[] = [];
@@ -168,6 +179,7 @@ async function main() {
     console.error(e);
     process.exitCode = 1;
   } finally {
+    await staff?.close();
     await f.close();
   }
 }

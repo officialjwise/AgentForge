@@ -89,13 +89,15 @@ The [index](adr/README.md) lists every record with its status. The table below s
 | [setup/oauth-google.md](setup/oauth-google.md) | Google sign-in: create the credentials, switch it on, try it | Living |
 | [setup/oauth-github.md](setup/oauth-github.md) | GitHub sign-in: create the credentials, switch it on, try it | Living |
 | [setup/email-configuration.md](setup/email-configuration.md) | Who sends which message, the local inbox, and what a real mail provider needs | Living |
+| [setup/staging-configuration.md](setup/staging-configuration.md) | Addresses, callbacks, settings, email and credentials for a staging environment. Prepared, nothing is running | Living |
 | [setup/owner-credentials-checklist.md](setup/owner-credentials-checklist.md) | Everything around credentials and accounts that only the owner can do | Living |
 
 ## Operations
 
 | Document | Description | Status |
 |---|---|---|
-| [operations/control-plane-restore.md](operations/control-plane-restore.md) | Saving and restoring the database of the customer API, what a restore brings back, and what is tested | Living |
+| [operations/control-plane-operations.md](operations/control-plane-operations.md) | Making the first owner, recovering a lost one, the anchors of the audit trail, what each finding means, and work, events and emails that were given up | Living |
+| [operations/control-plane-restore.md](operations/control-plane-restore.md) | Saving and restoring the database of the control plane, what a restore brings back, and what is tested | Living |
 | [operations/linux-validation.md](operations/linux-validation.md) | Local Linux lab baseline, binding SSH workflow, planned verification script, BTF rules, privilege minimization, evidence reporting, reference smoke tests, cleanup and production-host protection | Living |
 | [operations/environment-matrix.md](operations/environment-matrix.md) | Environments against capabilities (build, compile, eBPF attach, privileged tests, deployments, secrets) with evidence labels | Living |
 
@@ -139,6 +141,7 @@ The [index](adr/README.md) lists every record with its status. The table below s
 |---|---|---|
 | [evidence/phase-0a/README.md](evidence/phase-0a/README.md) | Phase 0A validation evidence: commands, results and screenshots | In progress |
 | [evidence/phase-3b/README.md](evidence/phase-3b/README.md) | Phase 3B: identity, organizations, authorization, cases, evidence access and email | In progress |
+| [evidence/phase-3c/README.md](evidence/phase-3c/README.md) | Phase 3C: administration for staff, approvals, audit trail, support access and the first owner | In progress |
 | [public/README.md](public/README.md) | Reviewed customer-facing content only; empty projection for now | Placeholder |
 
 ## Implementation prompts

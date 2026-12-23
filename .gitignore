@@ -70,5 +70,9 @@ __pycache__/
 npm-debug.log*
 pnpm-debug.log*
 
+# Files of API clients that hold signed-in sessions or the results of runs: private to this computer
+/postman/private/
+/postman/results/
+
 # Local scratch (never committed)
 .scratch/

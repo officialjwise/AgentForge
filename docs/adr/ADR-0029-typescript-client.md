@@ -47,6 +47,7 @@ CLAUDE.md asks for OpenAPI with generated typed clients. The CLI, Forge Web, the
 
 - Before any consumer outside this repository: an owner decision on package scope, registry and access (CLAUDE.md section 4), and verification of scope ownership.
 - Phase 3B: regenerate the client for identity routes. Authenticated requests are tested through a consumer-supplied `fetch`.
+- Phase 3C (2026-12-23): the clients for staff are a package of their own, `packages/sdk-administration`, generated in the same way, so customer code cannot contain them ([ADR-0047](ADR-0047-administration-entry-point.md)).
 
 ## Owner decisions pending
 

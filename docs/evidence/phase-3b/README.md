@@ -2,7 +2,7 @@
 
 What was checked for identity, organizations, personal workspaces, authorization, cases, evidence access and email, with which result, and what was not checked. How to run the backend and its tests is in [Local development](../../setup/local-development.md).
 
-**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. It is not formally accepted. No evidence vault is connected yet, and nothing was tried with a real Google, GitHub or mail account.
+**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. It is not formally accepted. No evidence vault is connected yet, and no message went to a real mailbox. The owner tried GitHub and Google afterwards, on the same day: [what passed and what is open](#trying-google-and-github-for-real).
 
 ## Results
 
@@ -120,12 +120,20 @@ This was done on 2026-12-22 and 2026-12-23 while the branch was being finished. 
 
 gitleaks 8.30.1 reports one finding in the commits of this phase, and it is a false alarm: the checksum of a stylesheet in `infrastructure/identity/themes/upstream.json`.
 
+## Found afterwards
+
+The complete run for Phase 3C found a mistake in the code of this phase on 2026-12-23. That code had been merged and was not yet accepted.
+
+- **What happened.** A role begins at the time of the database, and the customer API judged it by its own clock. While the database's clock was ahead, even by a few milliseconds, somebody who had just created or joined an organization got 404 for it. In the run, one test of the administration met this once.
+- **What it could do.** It refused too much and let nobody in. In the other direction, a role that ends would have counted for as long as the clocks differ; no operation gives a role an end. The minute between two messages for the same invitation was judged in the same way.
+- **What changed.** The database's clock decides now, as it already did in the administration ([ADR-0042](../../adr/ADR-0042-organizations-roles-and-permission-matrix.md), decision 4).
+- **How it is tested.** `tenancy.test.ts`, "a role counts by the clock that wrote when it begins and ends", runs the API with a clock that is an hour behind and one that is an hour ahead. It fails on the former code.
+
 ## Not checked
 
 | What | State | What is missing |
 |---|---|---|
-| Google sign-in with Google | NOT RUN | Credentials, see [Google sign-in](../../setup/oauth-google.md) |
-| GitHub sign-in with GitHub | NOT RUN | Credentials, see [GitHub sign-in](../../setup/oauth-github.md) |
+| Google and GitHub themselves | Partly | The steps marked NOT RUN [below](#trying-google-and-github-for-real) |
 | Email to a real mailbox | NOT RUN | A mail provider and a staging server, see [Email](../../setup/email-configuration.md) |
 | Reading evidence from the real vault | BLOCKED | Phase 2B is not merged. The gateway side is tested with a synthetic store |
 | Whether a source belongs to the organization whose case names it | BLOCKED | The same. Until the vault confirms it, a personal workspace shows no evidence |
@@ -133,12 +141,18 @@ gitleaks 8.30.1 reports one finding in the commits of this phase, and it is a fa
 
 ## Trying Google and GitHub for real
 
-Fill in a row after each attempt. Enter no address, name or credential.
+The owner tried both on 2026-12-23 with accounts of their own, on one Mac: the API at commit `cd71fc8`, Keycloak 26.8.4 and the local inbox. The results are what Keycloak's events and AgentForge's audit entries say about each step. No address, name or credential is kept here.
 
-| Date | Provider | First sign-in | Sign-in again | Cancelled | Same address, second provider |
-|---|---|---|---|---|---|
-| | Google | | | | |
-| | GitHub | | | | |
+| Step | GitHub | Google |
+|---|---|---|
+| Somebody new signs in at the provider, confirms the address through the message, and arrives in AgentForge | PASS | PASS as far as Keycloak: the account exists, its address is confirmed, and it signed in on Keycloak's own account page. Arriving in AgentForge with it: NOT RUN |
+| Setting up an authenticator app | PASS | NOT RUN |
+| Connecting it to an account that already uses the same address | NOT RUN | PASS: "You already have an account", a message, the code of the authenticator app, and then signed in to AgentForge |
+| Signing in again later | NOT RUN | NOT RUN |
+| Turning back at the provider | NOT RUN | NOT RUN |
+| Signing out, and disconnecting the provider | NOT RUN | NOT RUN |
+
+What is NOT RUN here passes with the simulated providers of `test/live/providers.test.ts`. The staff realm has no provider at all, which was looked up in the running Keycloak that day, and `identity.test.mjs` keeps it so.
 
 ## Event subjects
 

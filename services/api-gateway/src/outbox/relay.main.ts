@@ -1,11 +1,13 @@
-// The second process of the control plane: it publishes events, delivers email and removes what has
-// expired. The three do not wait for each other.
+// The second process of the control plane. It publishes events, delivers email, removes what has expired
+// and does the administration's work in the background. None of these waits for the others.
 import { setTimeout as delay } from "node:timers/promises";
 import { Smtp } from "@agentforge/email";
+import { workers } from "../admin/worker/workers";
 import { Vault } from "../common/crypto";
 import { logger } from "../common/logging";
-import { configuration, delivery, reason, verify } from "../config/config";
+import { configuration, delivery, operations, reason, verify } from "../config/config";
 import { pool } from "../db/transaction";
+import { Signs } from "../health/signs";
 import { Courier } from "../mail/courier";
 import { Broker } from "../messaging/nats";
 import { tidy } from "./housekeeping";
@@ -45,7 +47,12 @@ async function main() {
       await pause(hour);
     }
   }
+  const signs = new Signs(db, "relay", log);
+  // Nothing waits for it: a database that does not answer yet is asked again by everything here.
+  void signs.start();
   const work = [run("relay", new Relay(db, cfg, broker, log)), clean()];
+  for (const [name, worker] of Object.entries(workers(db, cfg, operations(process.env), log)))
+    work.push(run(name, worker));
   if (post) {
     const vault = new Vault(cfg.mailSecrets);
     work.push(run("mail", new Courier(db, vault, new Smtp(post.server), post.sender, log)));
@@ -53,6 +60,7 @@ async function main() {
   try {
     await Promise.all(work);
   } finally {
+    await signs.stop();
     await Promise.all([broker.close(), db.end()]);
   }
 }

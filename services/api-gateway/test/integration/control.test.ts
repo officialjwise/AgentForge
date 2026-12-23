@@ -146,10 +146,15 @@ test("control plane with disposable dependencies", async (t) => {
     ]);
     // Every table, including ones added later, is closed to its own owner as well.
     const { rows: open } = await f.admin.query(
-      `SELECT relname FROM pg_class WHERE relnamespace='control'::regnamespace AND relkind IN ('r','p')
- AND NOT (relrowsecurity AND relforcerowsecurity) ORDER BY relname`,
+      `SELECT relnamespace::regnamespace||'.'||relname AS name FROM pg_class
+ WHERE relnamespace=ANY('{control,platform}'::regnamespace[]) AND relkind IN ('r','p')
+  AND NOT (relrowsecurity AND relforcerowsecurity) ORDER BY 1`,
     );
-    assert.deepEqual(open, [{ relname: "migrations" }]);
+    // Two hold what every customer may know: announcements, and the limits and switches of the platform.
+    assert.deepEqual(
+      open.map((r) => r.name),
+      ["control.migrations", "control.notices", "control.platform_settings"],
+    );
   });
   await t.test("expired keys can be reused within the same caller scope", async () => {
     const run = (value: string) =>
@@ -167,6 +172,7 @@ test("control plane with disposable dependencies", async (t) => {
  array_position(c.conkey,a.attnum)=array_position(c.confkey,b.attnum) AS tied
  FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attname='tenant_id'
  JOIN pg_attribute b ON b.attrelid=c.confrelid AND b.attname='tenant_id'
+ JOIN pg_class r ON r.oid=c.confrelid AND r.relnamespace='control'::regnamespace
  WHERE c.contype='f' AND c.connamespace='control'::regnamespace ORDER BY 1`,
     );
     assert.ok(rows.length >= 18);

@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.3 (owner approval pending). The REST sections describe what the customer API does since Phase 3B; evidence is finalized in Phase 2A. |
-| Date | 2026-12-22 (Phase 3B: sessions, second factors, errors, limits, provisional operations) |
+| Status | Draft v0.4 (owner approval pending). The REST sections describe what the customer API does since Phase 3B and what the administration API and the support path do since Phase 3C; evidence is finalized in Phase 2A. |
+| Date | 2026-12-22 (Phase 3B: sessions, second factors, errors, limits, provisional operations); 2026-12-23 (Phase 3C: three contracts, staff sign-in, labels of staff actions, support tickets) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
 | Applies to | Every AgentForge HTTP API, event stream, webhook and shared contract in `packages/contracts` and `packages/protobuf` |
 | Requirements | [SRS-AF-001](../srs/SRS-AF-001.md): FR-IDN-001, FR-IDN-003, FR-IDN-006, FR-EVD-*, FR-AUT-003, FR-COM-003, NFR-EVD-001, NFR-IDN-001 |
 
-> The customer API ([OpenAPI document](../../packages/contracts/openapi/control-plane.v1.json), [guide](customer-api.md)) follows sections 2 to 8. It runs locally only. Webhooks, live streams and long-running operations are not built yet, so sections 3.13 and 3.15 are still a plan. Where a choice is marked **Proposed**, the owning phase confirms or replaces it through an ADR.
+> Three APIs follow sections 2 to 8, each with its own document: the customer API ([OpenAPI](../../packages/contracts/openapi/control-plane.v1.json), [guide](customer-api.md)), the administration API for platform staff ([OpenAPI](../../packages/contracts/openapi/administration.v1.json), [ADR-0047](../adr/ADR-0047-administration-entry-point.md)) and the support path ([OpenAPI](../../packages/contracts/openapi/support.v1.json)). They run locally only. Webhooks, live streams and long-running operations are not built yet, so sections 3.13 and 3.15 are still a plan. Where a choice is marked **Proposed**, the owning phase confirms or replaces it through an ADR.
 
 ## 1. Scope and precedence
 
@@ -31,7 +31,7 @@
 
 | Rule | Convention |
 |---|---|
-| Base path | `/api/v{major}/...`, for example `/api/v1/projects`. Health endpoints are unversioned (section 3.14). |
+| Base path | `/api/v{major}/...` for customers, for example `/api/v1/projects`. The administration API uses `/admin/v{major}/...` and is served by a process of its own. `/support/v{major}/...` is what a member of staff may read inside one organization with a support ticket (section 3.12). Health endpoints are unversioned (section 3.14). |
 | Version scope | The major version covers the whole API surface of a service. Additive changes (new endpoints, new optional fields, new enum values documented as extensible) do not change the major version. |
 | Breaking change | Removing or renaming a field, changing a type, tightening validation, or changing semantics requires a new major version served in parallel during a deprecation period (section 3.16). |
 | Resource names | Plural nouns in kebab-case: `/api/v1/agent-runs/{run_id}/steps`. Nesting is at most two levels; deeper relations use filters. |
@@ -61,7 +61,7 @@
 | POST | Create or trigger an action; requires `Idempotency-Key` when it has side effects (section 3.9) | 201 with `Location` for creation, 202 for accepted long-running work, 200 for synchronous actions |
 | PATCH | Partial update with JSON Merge Patch (RFC 7396); requires `If-Match` (section 3.10) | 200 |
 | PUT | Full replacement only where the resource is client-owned configuration; requires `If-Match` | 200 |
-| DELETE | Delete or end something; idempotent, without `Idempotency-Key` | 204, or 202 when deletion is asynchronous |
+| DELETE | Delete or end something; idempotent, without `Idempotency-Key`. One staff operation takes a key: removing an authenticator writes to the audit trail and sends a message | 204, or 202 when deletion is asynchronous |
 
 | Status | Meaning | Typical `code` |
 |---|---|---|
@@ -125,7 +125,7 @@ Codes are `<domain>.<reason>` in lowercase `snake_case`. Codes are added, never 
 | `request.unsupported_media_type` | 415 | No | Content type not accepted |
 | `auth.unauthenticated` | 401 | No (sign in) | No valid credentials |
 | `auth.forbidden` | 403 | No | Authenticated, but not permitted |
-| `auth.session_revoked` | 401 | No (sign in) | The session existed and was ended. `reason` can be `account_disabled` |
+| `auth.session_revoked` | 401 | No (sign in) | The session existed and was ended, or a support ticket is over. `reason` can be `account_disabled` |
 | `auth.step_up_required` | 401 | No (sign in again) | A second factor or a recent sign-in is missing. `WWW-Authenticate` says which (section 3.12) |
 | `auth.csrf_invalid` | 403 | No (read the session again) | The browser's request has no valid CSRF token or comes from another origin |
 | `tenant.suspended` | 403 | No | The organization is suspended; nothing in it can be read or changed |
@@ -140,16 +140,16 @@ Codes are `<domain>.<reason>` in lowercase `snake_case`. Codes are added, never 
 | `spend_limit.reached` | 403 | No | Hard spending limit would be exceeded (FR-COM-007) |
 | `entitlement.required` | 403 | No | The plan does not include the feature |
 | `entitlement.limit_reached` | 403 | No | The plan includes it, and its number is used up, for example seats |
-| `policy.denied` | 403 | No | Deterministic policy denied the action (FR-POL-001). `reason` can be `last_owner`, `exceeds_restriction`, `personal_workspace` or `personal_owner_present` |
-| `policy.separation_of_duties` | 403 | No | Somebody else has to do this, for example approve one's own request |
-| `policy.self_elevation` | 403 | No | Nobody changes their own role or gives more than they may |
+| `policy.denied` | 403 | No | Deterministic policy denied the action (FR-POL-001). For customers `reason` can be `last_owner`, `exceeds_restriction`, `feature_off`, `personal_workspace` or `personal_owner_present`; for staff `no_independent_approver`, `single_operator_ended`, `owner_decision_pending`, `prohibited`, `role_conflict`, `last_owner`, `last_authenticator` or `feature_off` |
+| `policy.separation_of_duties` | 403 | No | Somebody else has to do this, for example approve one's own request. For staff `reason` is `own_request` or `own_action` |
+| `policy.self_elevation` | 403 | No | Nobody changes their own role or gives more than they may. For staff `reason` is `self_grant` |
 | `approval.required` | 409 | No (obtain approval) | Action is suspended pending approval |
-| `approval.invalid` | 403 | No | Approval expired, replayed or bound to different arguments (FR-POL-002) |
+| `approval.invalid` | 403 | No | Approval expired, replayed or bound to different arguments (FR-POL-002). For staff `reason` can be `request_expired`, `no_consent`, `out_of_scope`, `grant_expired` or `grant_ended` |
 | `backend.unavailable` | 503 | Yes | Selected execution backend not reachable or not healthy |
 | `evidence.store_unavailable` | 503 | Yes | Nothing can be said about the evidence now. Never shown as an empty list ([ADR-0045](../adr/ADR-0045-cases-and-access-to-evidence.md)) |
 | `dependency.unavailable` | 502 | Yes | Upstream dependency error |
 | `dependency.timeout` | 504 | Yes | Upstream timeout |
-| `service.unavailable` | 503 | Yes | Service not ready or shedding load |
+| `service.unavailable` | 503 | Yes | Service not ready or shedding load. With the reason `maintenance`, platform staff have paused changes: reading works, and `Retry-After` says when to try again |
 | `internal.error` | 500 | Yes (bounded) | Unexpected failure; details only in server logs under the correlation ID |
 
 ### 3.7 Correlation and trace context
@@ -183,6 +183,7 @@ Every endpoint that returns an unbounded collection uses cursor pagination. Offs
   - Same key while the original is executing: 409 `idempotency.in_progress`.
   - Same key and different fingerprint: 422 `idempotency.key_reused`.
 - Retention window: 24 hours. Afterwards the key counts as new.
+- A request that was refused leaves its key free. After a second factor, the same request is sent again with the same key.
 - Something that is shown once, such as a client secret, is not stored with the answer. A repeated request gets null in its place.
 - The idempotency record is written in the same transaction as the state change and the outbox row (section 4.5). For operations with external side effects (model calls, cloud calls, Git pushes, payment provider calls) the harness rules apply: persist intent first, reconcile unknown outcomes before any retry, and never blindly replay a consequential operation (FR-HAR-003).
 
@@ -194,13 +195,13 @@ Every endpoint that returns an unbounded collection uses cursor pagination. Offs
 ### 3.11 Rate limits, quotas and retries
 
 - Each endpoint class documents in OpenAPI its rate limit, the scope it applies to (principal, tenant, IP for unauthenticated endpoints), required OAuth scopes, and retry semantics (NFR-IDN-001).
-- 429 responses include `Retry-After`. The customer API allows 600 requests per minute for one caller, 60 per minute from one address to each route that works without a session, and 6,000 per minute for the whole process. All three can be set ([environment variables](../setup/environment-variables.md)). They are counted in each process, so several processes allow a multiple. The `RateLimit` headers of the IETF draft are not sent.
+- 429 responses include `Retry-After`. Each API allows 600 requests per minute for one caller, 60 per minute from one address to each route that works without a session, and 6,000 per minute for the whole process. All three can be set ([environment variables](../setup/environment-variables.md)). They are counted in each process, so several processes allow a multiple. The `RateLimit` headers of the IETF draft are not sent.
 - Quota exhaustion (plan or tenant limits) is distinguished from short-term rate limiting by `code`.
 - Clients retry only when `retryable` is true, with exponential backoff and full jitter, a bounded number of attempts, and the same idempotency key. Non-idempotent requests without an idempotency key are never retried automatically.
 
 ### 3.12 Authentication and authorization
 
-Decided in [ADR-0035](../adr/ADR-0035-sessions-sign-in-and-online-checks.md) (sessions), [ADR-0042](../adr/ADR-0042-organizations-roles-and-permission-matrix.md) (permissions) and [ADR-0044](../adr/ADR-0044-service-identities.md) (service identities).
+Decided in [ADR-0035](../adr/ADR-0035-sessions-sign-in-and-online-checks.md) (sessions), [ADR-0042](../adr/ADR-0042-organizations-roles-and-permission-matrix.md) (permissions), [ADR-0044](../adr/ADR-0044-service-identities.md) (service identities) and [ADR-0047](../adr/ADR-0047-administration-entry-point.md) (platform staff). The table and the four rules after it are about the customer API.
 
 | Caller | Credential |
 |---|---|
@@ -219,6 +220,14 @@ Decided in [ADR-0035](../adr/ADR-0035-sessions-sign-in-and-online-checks.md) (se
   A browser is sent to `/api/v1/auth/login?acr=mfa&return=<path>` and repeats its request afterwards. A CLI signs in again with the same `acr_values`. Without `acr_values`, signing in again is enough; `reason` is then `sign_in_again`.
 - **Permissions.** Every operation inside an organization names an action of the [permission matrix](../../packages/contracts/authz/permission-matrix.v1.json) in `x-agentforge-action`. It is decided on the server for every request (FR-IDN-006). Answers that describe an organization or project carry the caller's `permissions`, so that a screen can hide what would be refused. They are a hint for display, never a proof.
 - Internal services use workload identities (short-lived tokens or mTLS), never shared static keys.
+
+**The administration API** has one kind of caller, a member of staff in a browser. The credential is the cookie `__Host-af_staff_session`, set by the staff sign-in endpoints of that API; a bearer token opens nothing there. The rules above apply with these differences:
+
+- A change needs a second factor used within the step-up window, five minutes by default. Only ending one's own sign-in does not. Outside development that is a passkey or a security key, so the challenge asks for `acr_values="phr"`. The console sends the browser to `/admin/v1/auth/login?return=<path>`, which always asks for the factor, and repeats the request with the same `Idempotency-Key`.
+- An operation names its actions of the [platform matrix](../../packages/contracts/authz/platform-matrix.v1.json) in `x-agentforge-duty`, each with its class: `read`, `routine`, `A`, `B`, `C`, `consent` or `request` ([section 6 of the administration record](../security/platform-administration.md#6-permission-matrix)). The process does not start with a changing operation that names none.
+- A governed operation answers 200 with an `outcome`: `executed`, `proposed` (somebody else has to approve it) or `held` (it is carried out at `held_until` unless somebody stops it). A client says what happened, never more.
+
+**The support path** takes a ticket, `Authorization: Bearer afs_…`, that the administration API gives to one member of staff for one support access. It lasts minutes, reads only, and works only while the customer's consent, or an approved emergency access, is in force. Each use is looked up again and written down before the answer leaves.
 
 ### 3.13 Long-running operations and live activity
 
@@ -326,6 +335,7 @@ Events carry references (IDs, digests, object URIs) instead of large or sensitiv
 - Consumers retry transient failures with bounded exponential backoff and jitter; the maximum attempt count is configured per consumer.
 - After the maximum attempts, the message moves to a dead-letter stream with the original envelope and payload, the consumer name, attempt count, last error `code` and timestamps. Dead-letter messages are classified like the original data.
 - Replay from a dead-letter stream or from retained stream history is an authorized, audited operation that names the consumer, the range and the reason. Replay tests are part of each consumer's test suite.
+- Built so far: an event that the control plane cannot deliver is set aside in its outbox with the last error, and other aggregates go on. An operator releases it with the statement in the [runbook](../operations/control-plane-operations.md). A command that does this with an audit entry is still to be built.
 - Poison messages never block other aggregates.
 
 ### 4.7 Delivery guarantees
@@ -381,6 +391,12 @@ Implemented in the control plane without a library; evidence IDs follow in Phase
 | `evt` | Domain event | `req` | Request (correlation) |
 | `acc` | Evidence access, one per API request or list page (Phase 2B) | `cfl` | Case scope conflict record (Phase 2B) |
 | `cus` | Custody record (Phase 2B) | | |
+| `stf` | Member of platform staff (Phase 3C) | `sga` | Role of a member of staff (Phase 3C) |
+| `atr` | Authenticator of a member of staff (Phase 3C) | `rvw` | Review after an action (Phase 3C) |
+| `pae` | Entry of the platform audit trail (Phase 3C) | `aex` | Export of the platform audit trail (Phase 3C) |
+| `fnd` | Finding about the platform audit trail (Phase 3C) | `ntc` | Notice to customers (Phase 3C) |
+| `sup` | Support access to one organization (Phase 3C) | `dsr` | Request to export or delete a customer's data (Phase 3C) |
+| `rcv` | Recovery of the platform's administration (Phase 3C) | | |
 
 External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, image digests, kernel boot IDs) are stored verbatim with a field naming their source; they are never re-encoded into AgentForge IDs.
 
@@ -408,7 +424,8 @@ External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, im
 4. **Events.** Producers set `tenant_id` from the authenticated context of the originating operation. Broker permissions restrict which subjects each producer and consumer may use. Consumers verify `tenant_id` against their own scope before acting.
 5. **Storage.** Every tenant-owned table includes `tenant_id` in its primary access paths, and every query filters by it. PostgreSQL row-level security is forced on every such table as a second layer ([ADR-0028](../adr/ADR-0028-control-plane-postgres.md)). Object storage keys are prefixed by tenant and access is mediated by the service, not by client-provided keys.
 6. **Caches and queues.** Cache keys include the tenant ID; queue consumers and work items carry and re-check it.
-7. **Webhooks from providers.** The tenant is resolved from AgentForge's own mapping of provider installation or customer IDs (for example a GitHub App installation ID or a payment provider customer ID), never from free-form payload fields.
+7. **Platform staff.** A member of staff belongs to no tenant, and no staff role gives access to one. In the administration API an organization in the path is the object of an action, and its database role sees metadata only. On the support path the tenant, and the project if there is one, come from the access behind the ticket, never from the request.
+8. **Webhooks from providers.** The tenant is resolved from AgentForge's own mapping of provider installation or customer IDs (for example a GitHub App installation ID or a payment provider customer ID), never from free-form payload fields.
 
 ## 8. Redaction and logging
 

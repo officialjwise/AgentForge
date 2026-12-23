@@ -20,7 +20,8 @@ test("only explicit synthetic test mode permits the fixture; the standalone entr
     const result = spawnSync(process.execPath, ["coverage/src/main.js"], {
       env: { ...fixture, NODE_ENV: mode },
       encoding: "utf8",
-      timeout: 5000,
+      // Starting a program takes its time on a busy computer.
+      timeout: 20000,
     });
     assert.equal(result.status, 1);
     assert.match(
@@ -81,7 +82,7 @@ test(
 
 test(
   "relay stops on SIGTERM even while waiting after a database error",
-  { timeout: 12000 },
+  { timeout: 30000 },
   async () => {
     const child = spawn(process.execPath, ["coverage/src/outbox/relay.main.js"], {
       env: {
@@ -96,11 +97,9 @@ test(
     });
     const exit = once(child, "exit");
     try {
-      const [line] = await Promise.race([
-        once(child.stdout, "data", { signal: AbortSignal.timeout(5000) }),
-        exit,
-      ]);
-      assert.match(String(line), /relay.db_failure/);
+      const signal = AbortSignal.timeout(20000);
+      for (let said = ""; !said.includes("relay.db_failure");)
+        said += String((await once(child.stdout, "data", { signal }))[0]);
       const start = performance.now();
       // Twice, as a terminal and a package manager do together.
       child.kill("SIGTERM");

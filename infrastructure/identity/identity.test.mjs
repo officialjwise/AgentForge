@@ -5,6 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, rmSync
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { differences } from "./themes/sync.mjs";
 import { base32, totp } from "./totp.mjs";
 const dir = mkdtempSync(join(tmpdir(), "af-identity-"));
@@ -224,6 +225,18 @@ test("theme files load nothing from elsewhere and print no unchecked markup", ()
       assert.match(line, /kcSanitize\(|\$\{heading\b/, file + ": " + line.trim());
   }
 });
+test("a provider's mark stands on its button only, and Google's button follows Google's rules", () => {
+  const where = files.filter((f) => /github-invertocat|google-g\.svg/.test(read(f)));
+  assert.deepEqual(where, ["agentforge/login/social-providers.ftl"]);
+  const css = read("agentforge/login/resources/css/agentforge.css");
+  const rule = (selector) => css.split(selector + " {")[1]?.split("}")[0] ?? "";
+  const button = '.provider-btn[data-provider="google"]';
+  const [dark, light] = [button, 'html[data-theme="light"] ' + button].map(rule);
+  for (const value of ["#8e918f", "#131314", "#e3e3e3", '"Google Sans"', "500", "10px", "0 12px"])
+    assert.ok(dark.includes(value), "dark: " + value);
+  for (const value of ["#747775", "#ffffff", "#1f1f1f"])
+    assert.ok(light.includes(value), "light: " + value);
+});
 test("messages never tell whether an account exists or is locked", () => {
   const all = { ...properties("agentforge/login/messages/messages_en.properties") };
   const same = (...keys) =>
@@ -250,6 +263,102 @@ test("messages never tell whether an account exists or is locked", () => {
   for (const file of files.filter((f) => f.includes("messages_")))
     for (const [key, value] of Object.entries(properties(file)))
       assert.doesNotMatch(value.replaceAll("''", ""), /'/, `${file}: ${key}`);
+});
+test("what the connect page says a provider shares belongs to the scopes it is asked for", () => {
+  // Whoever changes a scope in customer-realm.json changes the words of that page as well.
+  const asked = { google: "openid email profile", github: "read:user user:email" };
+  const [customer] = realms();
+  assert.deepEqual(
+    Object.fromEntries(
+      customer.identityProviders.map((p) => [p.providerId, p.config.defaultScope]),
+    ),
+    asked,
+  );
+  const words = properties("agentforge/login/messages/messages_en.properties");
+  for (const kind of Object.keys(asked))
+    for (const key of ["afConnectShared", "afConnectNotShared"])
+      assert.ok(words[`${key}.${kind}`], `${key}.${kind}`);
+});
+test("the wait for another email counts down and then gives the link back", () => {
+  let now = 0;
+  let jobs = [];
+  const heard = [];
+  const listeners = {};
+  const element = (attributes = {}) => ({
+    attributes,
+    textContent: "",
+    getAttribute: (name) => attributes[name] ?? null,
+    setAttribute: (name, value) => (attributes[name] = value),
+    removeAttribute: (name) => delete attributes[name],
+    classList: { toggle: (name, on) => (attributes[name] = on) },
+  });
+  const words = element();
+  const box = {
+    ...element({ role: "status" }),
+    dataset: {
+      afCooldown: "3",
+      afMany: "Wait # seconds.",
+      afOne: "Wait 1 second.",
+      afOver: "Now.",
+    },
+    querySelector: () => words,
+    after: () => undefined,
+  };
+  const link = element({ href: "/again" });
+  const start = () =>
+    runInNewContext(read("agentforge/login/resources/js/cooldown.js"), {
+      performance: { now: () => now },
+      setTimeout: (run, ms) => jobs[jobs.push({ run, at: now + ms }) - 1],
+      clearTimeout: (job) => (jobs = jobs.filter((j) => j !== job)),
+      document: {
+        addEventListener: (name, listener) => (listeners[name] = listener),
+        removeEventListener: (name) => delete listeners[name],
+        querySelector: () => box,
+        getElementById: () => link,
+        // The text a screen reader hears.
+        createElement: () => ({
+          ...element(),
+          set textContent(text) {
+            if (text) heard.push(text);
+          },
+        }),
+      },
+    });
+  const pass = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const [next] = jobs.filter((j) => j.at <= until).sort((a, b) => a.at - b.at);
+      if (!next) break;
+      jobs = jobs.filter((j) => j !== next);
+      now = next.at;
+      next.run();
+    }
+    now = until;
+  };
+  const shown = () => [words.textContent, link.attributes.href, link.attributes["aria-disabled"]];
+
+  start();
+  listeners.DOMContentLoaded();
+  assert.deepEqual(shown(), ["Wait 3 seconds.", undefined, "true"]);
+  pass(999);
+  assert.equal(words.textContent, "Wait 3 seconds.");
+  pass(2);
+  assert.equal(words.textContent, "Wait 2 seconds.");
+  pass(1000);
+  assert.deepEqual(shown(), ["Wait 1 second.", undefined, "true"]);
+  pass(1000);
+  assert.deepEqual(shown(), ["Now.", "/again", undefined]);
+  // The seconds in between are to be seen, not to be read out.
+  assert.deepEqual(heard, ["Wait 3 seconds.", "Now."]);
+
+  // A tab in the background, where timers are late, is right as soon as somebody looks at it.
+  jobs = [];
+  start();
+  listeners.DOMContentLoaded();
+  now += 60_000;
+  listeners.visibilitychange();
+  assert.deepEqual(shown(), ["Now.", "/again", undefined]);
+  assert.equal(listeners.visibilitychange, undefined);
 });
 test("every adapted template says where it comes from", () => {
   const recorded = Object.keys(JSON.parse(read("upstream.json")).templates);

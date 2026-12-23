@@ -5,7 +5,7 @@ import { invalidField, Problem, refuse } from "../../common/errors/problem";
 import { external, internal } from "../../common/ids";
 import type { Sessions } from "../../identity/sessions";
 import type { Mailer } from "../../mail/queue";
-import { definition } from "../../settings/registry";
+import { ceiling } from "../../settings/registry";
 import type { endMySession, endOtherSessions, getMe, listMySessions, updateMe } from "./operations";
 interface Row {
   id: string;
@@ -118,8 +118,8 @@ export class Me {
                 s.actor,
                 after,
                 limit,
-                definition("auth.session.idle_timeout").max,
-                definition("auth.session.absolute_lifetime").max,
+                ceiling("auth.session.idle_timeout"),
+                ceiling("auth.session.absolute_lifetime"),
               ],
             )
           ).rows,

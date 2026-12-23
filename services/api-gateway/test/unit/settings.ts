@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import test from "node:test";
-import { problems, reason, verify } from "../../src/config/config";
+import { ceremonies, problems, reason, staff, verify } from "../../src/config/config";
 import { variables, type Name, type Variable } from "../../src/config/variables";
 const key = () =>
   generateKeyPairSync("ec", { namedCurve: "P-256" })
@@ -12,6 +12,8 @@ const live: Record<string, string> = {
   NODE_ENV: "production",
   WEB_ORIGIN: "https://app.example.com",
   OIDC_ISSUER: "https://id.example.com/realms/customers",
+  ADMIN_ORIGIN: "https://admin.example.com",
+  STAFF_OIDC_ISSUER: "https://id.example.com/realms/staff",
   SMTP_HOST: "smtp.example.com",
   SMTP_PORT: "587",
   SMTP_SECURITY: "starttls",
@@ -35,16 +37,41 @@ test("a server needs its own settings, and says at once which ones are missing",
   ]);
   const sender = ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY", "MAIL_FROM"];
   const passwords = ["PG_RELAY_PASSWORD", "NATS_RELAY_PASSWORD"];
-  assert.deepEqual(problems(bare, "relay"), [...passwords, ...sender, "MAIL_SECRET"]);
+  const staff = ["ADMIN_ORIGIN", "STAFF_OIDC_ISSUER"];
+  const operators = [
+    "MAIL_SECRET",
+    "OIDC_ISSUER",
+    "OIDC_OPERATOR_KEY",
+    ...staff,
+    "STAFF_OIDC_OPERATOR_KEY",
+    "STAFF_MAIL_SECRET",
+  ];
+  assert.deepEqual(problems(bare, "relay"), [...passwords, ...sender, ...operators]);
   assert.deepEqual(problems({ ...bare, MAIL_DELIVERY: "off" }, "relay"), [
     ...passwords,
-    "MAIL_SECRET",
+    ...operators,
   ]);
-  assert.deepEqual(problems(bare, "migrate"), ["PG_OWNER_PASSWORD", "NATS_OWNER_PASSWORD"]);
-  for (const service of ["api", "relay", "migrate"] as const) verify(live, service);
+  assert.deepEqual(problems(bare, "admin"), [
+    "WEB_ORIGIN",
+    "PG_ADMIN_PASSWORD",
+    "OIDC_ISSUER",
+    ...staff,
+    "STAFF_OIDC_CLIENT_KEY",
+    "STAFF_OIDC_API_KEY",
+    "STAFF_SESSION_SECRET",
+    "STAFF_CURSOR_SECRET",
+    "STAFF_MAIL_SECRET",
+  ]);
+  assert.deepEqual(problems(bare, "migrate"), [
+    "PG_OWNER_PASSWORD",
+    "NATS_OWNER_PASSWORD",
+    ...staff,
+    "STAFF_MAIL_SECRET",
+  ]);
+  for (const service of ["api", "admin", "relay", "migrate"] as const) verify(live, service);
 });
 test("what is wrong is named, whatever it is, and its value never is", () => {
-  const wrong: [Name, string, ("api" | "relay" | "migrate")?][] = [
+  const wrong: [Name, string, ("api" | "admin" | "relay" | "migrate")?][] = [
     ["AF_STAGE", "qa"],
     ["AF_STAGE", "development"],
     ["API_PORT", "0"],
@@ -64,6 +91,32 @@ test("what is wrong is named, whatever it is, and its value never is", () => {
     ["TRUST_PROXY", "all"],
     ["SMTP_PORT", "smtp", "relay"],
     ["STREAM_AGE_S", "2592001", "migrate"],
+    ["ADMIN_PORT", "0", "admin"],
+    ["ADMIN_ORIGIN", "http://admin.example.com", "admin"],
+    // An authenticator app can be talked out of somebody, so a server accepts a passkey only.
+    ["STAFF_FACTOR", "second_factor", "admin"],
+    ["STAFF_FACTOR", "password", "admin"],
+    ["COOLING_OFF_MINUTES", "0", "admin"],
+    ["EMERGENCY_ACCESS_MINUTES", "soon", "admin"],
+    ["RECOVERY_WAIT_MINUTES", "-1", "migrate"],
+    ["COOLING_OFF_MINUTES", "7.5", "admin"],
+    ["EMERGENCY_ACCESS_MINUTES", "0", "admin"],
+    ["RECOVERY_WAIT_MINUTES", "0", "migrate"],
+    // More than the column in the database can hold, which is the same for all three.
+    ["COOLING_OFF_MINUTES", "32768", "admin"],
+    ["EMERGENCY_ACCESS_MINUTES", "32768", "admin"],
+    ["RECOVERY_WAIT_MINUTES", "32768", "migrate"],
+    ["RECOVERY_CONTACTS", "ada", "migrate"],
+    ["RECOVERY_CONTACTS", "ada@contacts.example.test;kofi@contacts.example.test", "migrate"],
+    ["RECOVERY_CONTACTS", "ada@contacts.example.test,ADA@contacts.example.test", "migrate"],
+    ["RECOVERY_CONTACTS", "Ada <ada@contacts.example.test>", "migrate"],
+    [
+      "RECOVERY_CONTACTS",
+      Array.from({ length: 21 }, (_, i) => `p${i}@contacts.example.test`).join(","),
+      "migrate",
+    ],
+    ["RECOVERY_ANCHOR", "A".repeat(60), "migrate"],
+    ["AUDIT_ANCHOR_FILE", "anchors.jsonl", "relay"],
   ];
   for (const [name, value, service = "api"] of wrong) {
     const env = { ...live, [name]: value };
@@ -79,6 +132,43 @@ test("no two secrets are the same", () => {
   assert.deepEqual(problems(twice, "api"), ["MAIL_SECRET"]);
   assert.deepEqual(problems({ ...live, OIDC_API_KEY: live.OIDC_CLIENT_KEY }, "api"), [
     "OIDC_API_KEY",
+  ]);
+});
+test("customers and staff share neither a realm nor a host", () => {
+  const realm = { ...live, STAFF_OIDC_ISSUER: live.OIDC_ISSUER };
+  assert.deepEqual(problems(realm, "admin"), ["STAFF_OIDC_ISSUER"]);
+  // A browser sends a cookie to every port of its host.
+  const host = { ...live, ADMIN_ORIGIN: live.WEB_ORIGIN + ":8443" };
+  assert.deepEqual(problems(host, "admin"), ["ADMIN_ORIGIN"]);
+});
+test("what the owner has not decided is no mistake, and has no value either", () => {
+  const open = [
+    "COOLING_OFF_MINUTES",
+    "EMERGENCY_ACCESS_MINUTES",
+    "RECOVERY_WAIT_MINUTES",
+    "RECOVERY_ANCHOR",
+    "RECOVERY_CONTACTS",
+  ];
+  for (const name of open) assert.equal(variables[name as Name].source, "decision");
+  // Not in production, and not in development either.
+  for (const stage of [
+    { NODE_ENV: "development", AF_STAGE: "development" },
+    { AF_STAGE: "staging" },
+    { AF_STAGE: "production" },
+  ]) {
+    const env = { ...live, ...stage };
+    assert.deepEqual(staff(env).decided, { cooling_off: undefined, emergency_access: undefined });
+    const { wait, anchor, contacts } = ceremonies(env);
+    assert.deepEqual([wait, anchor, contacts], [undefined, undefined, undefined], stage.AF_STAGE);
+  }
+  assert.equal(staff({ ...live, COOLING_OFF_MINUTES: "7" }).decided.cooling_off, 7);
+  const named = {
+    ...live,
+    RECOVERY_CONTACTS: "ada@contacts.example.test,b@contacts.example.test",
+  };
+  assert.deepEqual(ceremonies(named).contacts, [
+    "ada@contacts.example.test",
+    "b@contacts.example.test",
   ]);
 });
 test("other errors are not printed, because they could repeat a secret", () => {

@@ -36,7 +36,12 @@ test("roles over HTTP", async (t) => {
     return who;
   }
   // The world in which an operation can succeed at all.
-  const scene = (op: Operation) => world(f, { gone: op.id === "requestCaseRecovery" });
+  const scene = (op: Operation) =>
+    world(f, {
+      converted: op.historical,
+      gone: op.id === "requestCaseRecovery",
+      agreed: op.id === "revokeSupportAccess",
+    });
   async function attempt(op: Operation, w: World, who: Person, as = who.as) {
     cases++;
     // Only one's own request can be taken back.
@@ -142,7 +147,7 @@ test("roles over HTTP", async (t) => {
     for (const op of inside) {
       const place = address.exec(op.path)?.[1] as "case" | "project" | undefined;
       if (!place) continue;
-      const w = await world(f),
+      const w = await scene(op),
         ids = await another(w, place, op.historical);
       // Somebody with every right in both. Only one's own request can be taken back, and nobody
       // decides about their own.
