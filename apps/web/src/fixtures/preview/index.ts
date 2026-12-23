@@ -29,6 +29,7 @@ import {
   entitlements,
   evidence,
   findings,
+  historicalCases,
   investigations,
   invoices,
   logs,
@@ -65,6 +66,7 @@ export const previewSeed: PreviewData = {
   environments,
   findings,
   investigations,
+  historicalCases,
   evidence,
   timeline,
   deployments,
@@ -84,7 +86,7 @@ export const previewSeed: PreviewData = {
     "org-northwind": {
       "tables.defaultPageSize": 25,
       "org.defaultProjectVisibility": "organization",
-      "org.invitations.expiryDays": 7,
+      "invitation.expiry": 7,
       "models.default.profile": "anthropic-balanced",
       "models.default.effort": "medium",
       // Explicit false: fallback is switched off, not merely unset.
@@ -93,14 +95,16 @@ export const previewSeed: PreviewData = {
       "notifications.approvals.enabled": true,
       // Explicit zero: midnight UTC, a valid value.
       "notifications.digest.hourUtc": 0,
-      "security.mfa.required": true,
+      "auth.mfa.requirement": "everyone",
+      // Stricter than the platform's 30 minutes.
+      "auth.session.idle_timeout": 20,
       "api.keys.maxLifetimeDays": 90,
       // Explicitly unset: inherits the default.
       "notifications.findings.minSeverity": null,
     },
     "org-harbor": { "models.default.effort": "low", "agents.maxConcurrentRuns": 2 },
     "org-mine": {},
-    "org-orbit": { "security.mfa.required": true },
+    "org-orbit": { "auth.mfa.requirement": "everyone" },
   },
   orgSettingsRevision: { "org-northwind": 7, "org-harbor": 2, "org-mine": 1, "org-orbit": 4 },
   stressProject,

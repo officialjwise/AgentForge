@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -25,6 +26,8 @@ import {
 import { Alert, Badge, Button, TextField } from "@agentforge/ui/react";
 import { offersSignUp, signInOptions, signUpOptions } from "@/lib/auth-providers";
 import { takeInvitationToken } from "@/lib/invitation-link";
+import { orgStatusNote } from "@/lib/org-status";
+import { describeProblem } from "@/lib/problems";
 import { slugify } from "@/lib/project-form";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import {
@@ -356,7 +359,10 @@ function ProviderChoices({
 
 const providerDef = (label: string | null) => IDENTITY_PROVIDERS.find((p) => p.label === label);
 
-/** The provider's own mark, in the variant its guidelines give for the current theme. Decorative: the button text names it. */
+/**
+ * The provider's own mark, in the variant its guidelines give for the current theme, or a neutral
+ * placeholder where the provider's rules do not allow the mark here. Decorative: the text names it.
+ */
 export function ProviderMark({
   provider,
   size = 18,
@@ -364,6 +370,15 @@ export function ProviderMark({
   provider: IdentityProviderDef;
   size?: number;
 }) {
+  if (!provider.mark)
+    return (
+      <span
+        className="provider-mark provider-placeholder"
+        aria-hidden="true"
+        data-placeholder=""
+        style={{ width: size, height: size }}
+      />
+    );
   return (
     <span className="provider-mark" aria-hidden="true" style={{ width: size, height: size }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a fixed-size local SVG; next/image adds nothing here */}
@@ -442,6 +457,8 @@ function Screen({ step, token }: { step: AuthStep; token?: string }) {
       return <SessionExpired />;
     case "signed-out":
       return <SignedOut />;
+    case "connect-provider":
+      return <ConnectProvider />;
   }
 }
 
@@ -843,30 +860,64 @@ function InvitationScreen({ token, returnPath }: { token: string; returnPath: st
           No need to accept again.
         </Alert>
       ) : (
-        <div className="auth-actions">
-          <Button
-            variant="primary"
-            onClick={() => {
-              const slug = store.acceptInvitation(inv.id);
-              store.holdInvitationToken(null);
-              if (slug) {
-                store.setLastOrg(slug);
-                router.push(`/${slug}`);
+        <>
+          {!data.profile.emailVerified ? (
+            // State S4: the API refuses to accept with `auth.forbidden`, reason `email_unverified`;
+            // `Me.email_verified` says so before the person tries.
+            <Alert
+              tone="warning"
+              title="Confirm your email address first"
+              actions={
+                <Link
+                  className="af-btn"
+                  data-variant="secondary"
+                  data-size="sm"
+                  href="/auth/verify-email"
+                >
+                  How to confirm it
+                </Link>
               }
-            }}
-          >
-            Accept and join (simulated)
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              store.declineInvitation(inv.id);
-              store.holdInvitationToken(null);
-            }}
-          >
-            Decline
-          </Button>
-        </div>
+            >
+              {
+                describeProblem({
+                  type: "about:blank",
+                  title: "",
+                  status: 403,
+                  code: "auth.forbidden",
+                  retryable: false,
+                  correlation_id: "",
+                  reason: "email_unverified",
+                }).message
+              }{" "}
+              The invitation stays valid until it expires.
+            </Alert>
+          ) : null}
+          <div className="auth-actions">
+            <Button
+              variant="primary"
+              disabled={!data.profile.emailVerified}
+              onClick={() => {
+                const slug = store.acceptInvitation(inv.id);
+                store.holdInvitationToken(null);
+                if (slug) {
+                  store.setLastOrg(slug);
+                  router.push(`/${slug}`);
+                }
+              }}
+            >
+              Accept and join (simulated)
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                store.declineInvitation(inv.id);
+                store.holdInvitationToken(null);
+              }}
+            >
+              Decline
+            </Button>
+          </div>
+        </>
       )}
     </>
   );
@@ -890,7 +941,9 @@ function SignInFirst({ ret }: { ret: string | null }) {
 function SelectOrganization() {
   const { data, session } = usePreviewState();
   const store = useStore();
+  const router = useRouter();
   const { ret } = useReturn();
+  const [refused, setRefused] = useState(false);
   if (!session.signedIn) return <SignInFirst ret={ret} />;
   const mine = data.memberships.flatMap((m) => {
     if (m.userId !== data.currentUserId) return [];
@@ -900,11 +953,28 @@ function SelectOrganization() {
   const invites = data.invitations.filter(
     (i) => i.email === data.profile.email && i.status === "pending",
   );
+  const none = mine.length === 0;
+  const hasPersonal = mine.some(({ org }) => org.governance === "personal");
+  const verified = data.profile.emailVerified;
+
+  // An explicit choice only: the personal workspace is created when this button is pressed, never
+  // on the person's behalf (owner decision P1, recorded in coordination records not yet published).
+  function openPersonal() {
+    const r = store.ensurePersonalWorkspace();
+    if (!r.ok) {
+      setRefused(true);
+      return;
+    }
+    store.setLastOrg(r.slug);
+    router.push(destinationFor(r.slug, ret));
+  }
 
   return (
     <>
-      <Heading title="Choose an organization">
-        Each organization keeps its own projects, members and billing. You can switch at any time.
+      <Heading title={none ? "Choose where to work" : "Choose an organization"}>
+        {none
+          ? "Start with a personal workspace of your own, or create an organization for a team. Nothing is created until you choose."
+          : "Each organization keeps its own projects, members and billing. You can switch at any time."}
       </Heading>
       {mine.length ? (
         <ul className="org-rows" aria-label="Your organizations">
@@ -915,14 +985,19 @@ function SelectOrganization() {
                 className="org-row"
                 onClick={() => store.setLastOrg(org.slug)}
               >
-                <span className="org-avatar" aria-hidden="true">
-                  {org.name.slice(0, 1)}
+                <span
+                  className="org-avatar"
+                  data-kind={org.governance === "personal" ? "personal" : undefined}
+                  aria-hidden="true"
+                >
+                  {org.governance === "personal" ? <UserRound size={16} /> : org.name.slice(0, 1)}
                 </span>
                 <span className="org-row-text">
                   <span className="org-row-name">{org.name}</span>
                   <span className="org-row-meta">
-                    {ROLE_LABELS[m.role]} ·{" "}
+                    {org.governance === "personal" ? "Personal · only you" : ROLE_LABELS[m.role]} ·{" "}
                     {data.plans.find((p) => p.id === org.planId)?.name ?? "Unknown"} plan
+                    {orgStatusNote(org.status)}
                   </span>
                 </span>
                 <ChevronRight size={16} aria-hidden="true" className="org-row-chevron" />
@@ -930,11 +1005,7 @@ function SelectOrganization() {
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="auth-note">
-          You’re not a member of any organization yet. Create one, or accept an invitation below.
-        </p>
-      )}
+      ) : null}
       {invites.length ? (
         <section className="org-section" aria-labelledby="org-invites">
           <h2 id="org-invites" className="org-section-title">
@@ -963,15 +1034,57 @@ function SelectOrganization() {
           </ul>
         </section>
       ) : null}
-      <div className="auth-actions">
-        <Link
-          className="af-btn"
-          data-variant={mine.length ? "secondary" : "primary"}
-          href={withReturn("/auth/create-organization", ret)}
-        >
-          Create an organization
-        </Link>
-      </div>
+      <section className="org-section" aria-labelledby="org-start">
+        <h2 id="org-start" className="org-section-title">
+          {none ? "Start" : "Start something new"}
+        </h2>
+        <ul className="org-rows">
+          {!hasPersonal ? (
+            <li>
+              <button
+                type="button"
+                className="org-row"
+                onClick={openPersonal}
+                disabled={!verified}
+                aria-describedby="org-personal-meta"
+              >
+                <span className="org-avatar" data-kind="personal" aria-hidden="true">
+                  <UserRound size={16} />
+                </span>
+                <span className="org-row-text">
+                  <span className="org-row-name">Create your personal workspace</span>
+                  <span id="org-personal-meta" className="org-row-meta">
+                    {verified
+                      ? "Only you work there; nobody can be invited. You can turn it into an organization later, for good."
+                      : "Confirm your email address first. The link is in the message we sent you."}
+                  </span>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" className="org-row-chevron" />
+              </button>
+            </li>
+          ) : null}
+          <li>
+            <Link href={withReturn("/auth/create-organization", ret)} className="org-row">
+              <span className="org-avatar" data-kind="organization" aria-hidden="true">
+                <Building2 size={16} />
+              </span>
+              <span className="org-row-text">
+                <span className="org-row-name">Create an organization</span>
+                <span className="org-row-meta">
+                  For a team: invite people, give them roles, share projects.
+                </span>
+              </span>
+              <ChevronRight size={16} aria-hidden="true" className="org-row-chevron" />
+            </Link>
+          </li>
+        </ul>
+        {refused ? (
+          <Alert tone="warning" title="Confirm your email address first">
+            A personal workspace needs a confirmed address. Open the link in the message we sent
+            you, then try again.
+          </Alert>
+        ) : null}
+      </section>
     </>
   );
 }
@@ -1127,6 +1240,151 @@ function SignedOut() {
           Sign in again
         </Link>
       </div>
+    </>
+  );
+}
+
+/* Connect a sign-in method -------------------------------------------------------------------- */
+
+/**
+ * What the realm asks each provider for (customer-realm.json defaultScope): GitHub `read:user
+ * user:email`, Google `openid email profile`. Neither gives access to the provider's other data.
+ */
+const CONNECT_COPY: Record<IdentityProviderDef["id"], { shared: string; notShared: string }> = {
+  github: {
+    shared: "Your GitHub profile and email addresses",
+    notShared: "AgentForge gets no access to your repositories this way.",
+  },
+  google: {
+    shared: "Your name, email address and profile picture",
+    notShared: "AgentForge gets no access to your Gmail, Drive or Calendar this way.",
+  },
+};
+
+/**
+ * Adding GitHub or Google as another way to sign in, for someone already signed in. The identity
+ * provider shows this page in the product (Keycloak's link-idp-action, which is given neither the
+ * username nor the address, so the summary names neither); the preview's hand-off is a labelled
+ * sample that contacts no provider.
+ */
+function ConnectProvider() {
+  const router = useRouter();
+  const { ret } = useReturn();
+  const asked = useSearchParams().get("provider");
+  const provider = IDENTITY_PROVIDERS.find((p) => p.id === asked) ?? IDENTITY_PROVIDERS[0]!;
+  const name = provider.label;
+  const copy = CONNECT_COPY[provider.id];
+  const [outcome, setOutcome] = useState<"idle" | "connected" | "cancelled" | "failed">("idle");
+  const handoff = useHandoff(() => setOutcome("connected"));
+  const back = ret ?? "/auth/select-organization";
+  const atProvider = handoff.phase === "redirecting" || handoff.phase === "at-provider";
+
+  if (handoff.phase === "returning" && outcome === "idle") {
+    return (
+      <div className="handoff" role="status" aria-live="polite">
+        <span className="spinner" aria-hidden="true" />
+        <p>Back from {name}. Checking the response…</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="auth-heading">
+        {/* The provider's mark alone: AgentForge's mark is never paired with a third-party logo
+            (docs/design/brand-guidelines.md). */}
+        <div className="link-marks" aria-hidden="true">
+          <span className="link-mark">
+            <ProviderMark provider={provider} size={26} />
+          </span>
+        </div>
+        <h1 className="auth-title">Connect {name}</h1>
+        <p className="auth-lede">
+          Sign in to AgentForge with {name}, as well as the way you sign in now.
+        </p>
+      </div>
+
+      {outcome === "connected" ? (
+        <Alert
+          tone="success"
+          title={`${name} connected (sample)`}
+          actions={
+            <Button variant="primary" size="sm" autoFocus onClick={() => router.push(back)}>
+              Continue
+            </Button>
+          }
+        >
+          Next time you can sign in with {name} or with your current method.
+        </Alert>
+      ) : outcome === "cancelled" || outcome === "failed" ? (
+        <Alert
+          tone={outcome === "failed" ? "danger" : "warning"}
+          title={outcome === "failed" ? `${name} didn’t finish` : "Not connected"}
+          actions={
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                autoFocus
+                onClick={() => {
+                  setOutcome("idle");
+                  handoff.start(name);
+                }}
+              >
+                Try again
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => router.push(back)}>
+                Back
+              </Button>
+            </>
+          }
+        >
+          {outcome === "failed"
+            ? "The provider returned an error (simulated). Nothing was connected."
+            : "Nothing was connected. You still sign in the way you did before."}
+        </Alert>
+      ) : atProvider ? (
+        <HandoffPanel
+          handoff={{
+            ...handoff,
+            cancel() {
+              handoff.reset();
+              setOutcome("cancelled");
+            },
+            fail() {
+              handoff.reset();
+              setOutcome("failed");
+            },
+          }}
+          action="connect it to AgentForge"
+          providerText={`${name} would ask you to sign in, then to let AgentForge see ${copy.shared.replace(/^Your/, "your")}.`}
+          approveLabel="Allow (sample)"
+        />
+      ) : (
+        <>
+          <dl className="link-summary">
+            <div>
+              <dt>{name} account</dt>
+              <dd>You choose it on {name}’s own page</dd>
+            </div>
+            <div>
+              <dt>Shared with AgentForge</dt>
+              <dd>{copy.shared}</dd>
+            </div>
+          </dl>
+          <p className="link-note">
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span>{copy.notShared}</span>
+          </p>
+          <div className="auth-actions">
+            <Button variant="primary" onClick={() => handoff.start(name)}>
+              Continue to {name}
+            </Button>
+            <Button variant="ghost" onClick={() => router.push(back)}>
+              Cancel
+            </Button>
+          </div>
+        </>
+      )}
     </>
   );
 }

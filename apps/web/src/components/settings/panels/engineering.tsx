@@ -3,6 +3,8 @@
 import { KeyRound, Plus } from "lucide-react";
 import { useState } from "react";
 import { Alert, Button, SelectField, TextField } from "@agentforge/ui/react";
+import { CredentialResult } from "@/components/CredentialResult";
+import { StepUpDialog } from "@/components/workspace/StepUpDialog";
 import { settingRegistry } from "@/data/preview";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
@@ -106,7 +108,10 @@ function ApiKeys() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [created, setCreated] = useState<string | null>(null);
   const [revoke, setRevoke] = useState<string | null>(null);
+  const [rotating, setRotating] = useState<string | null>(null);
+  const [rotated, setRotated] = useState<{ name: string; prefix: string } | null>(null);
   const keys = ctx.scoped.apiKeys;
+  const rotatingKey = rotating ? keys.find((k) => k.id === rotating) : undefined;
 
   const reset = () => {
     setCreating(false);
@@ -164,6 +169,19 @@ function ApiKeys() {
         ) : undefined
       }
     >
+      {rotated ? (
+        <CredentialResult
+          name={rotated.name}
+          rotated
+          issued={{
+            client_id: rotated.prefix,
+            credential: "client_secret",
+            client_secret: "sample-value-not-a-secret",
+            issuer: "https://identity.example.test",
+          }}
+          note="Sample values: the preview generates no secret, and nothing here can sign in."
+        />
+      ) : null}
       {created ? (
         <Alert tone="success" title="Key recorded (simulated)">
           In the product the full secret is shown once, here, and never again. The preview generates
@@ -278,9 +296,14 @@ function ApiKeys() {
               <div className="sd-list-actions">
                 <Status value={k.status} />
                 {manage && k.status === "active" ? (
-                  <Button size="sm" variant="ghost" onClick={() => setRevoke(k.id)}>
-                    Revoke<span className="af-sr-only"> {k.name}</span>
-                  </Button>
+                  <>
+                    <Button size="sm" variant="ghost" onClick={() => setRotating(k.id)}>
+                      Rotate…<span className="af-sr-only"> {k.name}</span>
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setRevoke(k.id)}>
+                      Revoke<span className="af-sr-only"> {k.name}</span>
+                    </Button>
+                  </>
                 ) : null}
               </div>
               {revoke === k.id ? (
@@ -302,6 +325,27 @@ function ApiKeys() {
           ))}
         </ul>
       )}
+      <StepUpDialog
+        open={rotating !== null}
+        onClose={() => setRotating(null)}
+        title={`Rotate ${rotatingKey?.name ?? "this key"}?`}
+        confirmLabel="Rotate"
+        danger
+        action="Rotating a credential"
+        onConfirm={() => {
+          if (!rotating) return;
+          const k = store.rotateApiKey(rotating);
+          if (k) {
+            setCreated(null);
+            setRotated({ name: k.name, prefix: k.prefix });
+          }
+        }}
+      >
+        <p>
+          It gets a new identifier and, unless it signs with its own key, a new secret shown once.
+          The current credential and its tokens stop working at once.
+        </p>
+      </StepUpDialog>
       {!manage ? (
         <p className="sd-readonly">
           Read-only for {ROLE_LABELS[ctx.role]}. Owners and admins manage API keys.

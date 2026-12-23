@@ -12,6 +12,7 @@ export const AUTH_STEPS = [
   "access-denied",
   "session-expired",
   "signed-out",
+  "connect-provider",
 ] as const;
 export type AuthStep = (typeof AUTH_STEPS)[number];
 
@@ -28,4 +29,5 @@ export const AUTH_TITLES: Record<AuthStep, string> = {
   "access-denied": "Access denied",
   "session-expired": "Session expired",
   "signed-out": "Signed out",
+  "connect-provider": "Connect a sign-in method",
 };

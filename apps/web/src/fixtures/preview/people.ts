@@ -21,6 +21,10 @@ export const organizations: Organization[] = [
     region: "Sample region A",
     createdAt: ago(400 * D),
     isNew: false,
+    governance: "managed",
+    // Ada's personal workspace until she turned it into an organization for her team.
+    convertedAt: ago(390 * D),
+    formerOwnerId: "u-ada",
   },
   {
     id: "org-harbor",
@@ -30,6 +34,10 @@ export const organizations: Organization[] = [
     region: "Sample region B",
     createdAt: ago(210 * D),
     isNew: false,
+    governance: "managed",
+    // Lena's personal workspace; she has left since, so an owner asks in her place.
+    convertedAt: ago(200 * D),
+    formerOwnerId: "u-lena",
   },
   {
     id: "org-mine",
@@ -39,6 +47,18 @@ export const organizations: Organization[] = [
     region: "Sample region A",
     createdAt: ago(2 * H),
     isNew: true,
+    governance: "managed",
+  },
+  // Ada's own personal workspace, which she created herself. Nobody can be invited to it.
+  {
+    id: "org-personal",
+    slug: "personal-7k2m",
+    name: "Personal workspace",
+    planId: "free",
+    region: "Sample region A",
+    createdAt: ago(30 * D),
+    isNew: true,
+    governance: "personal",
   },
   // The preview user is not a member of Orbit Freight until they accept its sample invitation.
   {
@@ -49,6 +69,7 @@ export const organizations: Organization[] = [
     region: "Sample region C",
     createdAt: ago(300 * D),
     isNew: false,
+    governance: "managed",
   },
 ];
 
@@ -123,6 +144,14 @@ export const users: User[] = [
     title: "Operations manager",
     timezone: "UTC",
   },
+  // Harbor's former owner. She left; she is a member of no organization in the sample.
+  {
+    id: "u-lena",
+    name: "Lena Fischer",
+    email: "lena@example.test",
+    title: "Founder",
+    timezone: "UTC+01:00",
+  },
 ];
 
 export const memberships: Membership[] = [
@@ -188,6 +217,13 @@ export const memberships: Membership[] = [
     role: "admin",
     joinedAt: ago(200 * D),
     lastActiveAt: ago(1 * D),
+  },
+  {
+    orgId: "org-personal",
+    userId: "u-ada",
+    role: "owner",
+    joinedAt: ago(30 * D),
+    lastActiveAt: ago(2 * D),
   },
   {
     orgId: "org-mine",
@@ -406,6 +442,7 @@ export const profile: Profile = {
   email: "ada@example.test",
   timezone: "UTC",
   title: "Engineering lead",
+  emailVerified: true,
 };
 
 export const sessions: UserSession[] = [

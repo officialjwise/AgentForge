@@ -1536,6 +1536,37 @@ html[data-theme="light"] .palette::backdrop {
 .dialog-content p {
   margin: 0;
 }
+.credential-list {
+  display: grid;
+  gap: var(--af-space-1);
+  margin: var(--af-space-2) 0 0;
+}
+.credential-list > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr;
+  gap: var(--af-space-2);
+}
+.credential-list dt {
+  color: var(--af-color-text-muted);
+}
+.credential-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 479.98px) {
+  .credential-list > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+.dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--af-space-2);
+  margin: 0;
+  padding-inline-start: var(--af-space-5);
+  list-style: disc;
+}
 .no-results {
   display: flex;
   flex-direction: column;
@@ -1572,6 +1603,23 @@ html[data-theme="light"] .palette::backdrop {
 }
 .list-body {
   margin-top: var(--af-space-1);
+}
+/* A row that opens nothing: cases from a personal workspace stay closed until a handover. */
+.historical-title {
+  color: var(--af-color-text);
+  font-weight: var(--af-weight-medium);
+  overflow-wrap: anywhere;
+}
+.historical-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--af-space-2);
+}
+@media (max-width: 479.98px) {
+  .historical-aside {
+    align-items: flex-start;
+  }
 }
 .list-aside {
   flex: none;
@@ -1901,6 +1949,28 @@ html[data-theme="light"] .palette::backdrop {
   transform: translateX(-50%);
   pointer-events: none;
 }
+/* On a phone the Tools chip keeps only its icon; its words stay for screen readers. */
+@media (max-width: 479.98px) {
+  .composer-tools {
+    padding: 0 0.625rem;
+  }
+  .composer-tools-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .composer-tools-chevron {
+    display: none;
+  }
+  /* The bar's menus open below the whole composer, from its left edge, so none runs off a phone. */
+  .composer-bar .menu-anchor {
+    position: static;
+  }
+}
 .composer-send {
   width: 2.5rem;
   min-width: 2.5rem;
@@ -2199,6 +2269,7 @@ html[data-theme="light"] .inbox-drawer::backdrop {
 }
 .inbox-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--af-space-1);
   padding: 0 var(--af-space-4) var(--af-space-3);
   border-bottom: 1px solid var(--af-color-border);
@@ -2277,6 +2348,68 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   margin: 0.375rem 0 0;
   font-size: var(--af-text-xs);
   color: var(--af-color-text-subtle);
+}
+/* Updates (design draft): grouped by day, unread marked by a dot and by text for screen readers. */
+.inbox-dot {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--af-color-bg);
+  border-radius: var(--af-radius-full);
+  background: var(--af-color-accent-fill);
+}
+.inbox-updates {
+  flex: 1;
+  overflow-y: auto;
+}
+.inbox-updates .inbox-list {
+  flex: none;
+  overflow: visible;
+  padding-top: 0;
+}
+.inbox-updates-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--af-space-3) var(--af-space-5) 0;
+  font-size: var(--af-text-xs);
+  color: var(--af-color-text-subtle);
+}
+.inbox-link-button {
+  min-height: 2rem;
+  padding: 0 var(--af-space-2);
+  border: 0;
+  border-radius: var(--af-radius-sm);
+  background: transparent;
+  color: var(--af-color-accent-strong);
+  font: inherit;
+  cursor: pointer;
+}
+.inbox-link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.inbox-link-button:disabled {
+  color: var(--af-color-text-subtle);
+  cursor: default;
+}
+.inbox-group-title {
+  margin: var(--af-space-3) var(--af-space-5) var(--af-space-1);
+  font-size: var(--af-text-xs);
+  font-weight: var(--af-weight-semibold);
+  letter-spacing: var(--af-tracking-caps);
+  text-transform: uppercase;
+  color: var(--af-color-text-subtle);
+}
+.inbox-unread-mark {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--af-radius-full);
+}
+.inbox-item[data-unread] .inbox-unread-mark {
+  background: var(--af-color-accent-fill);
 }
 .inbox-empty {
   flex: 1;
@@ -4357,6 +4490,80 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   line-height: 1.5;
   color: var(--af-color-text-muted);
 }
+/* Connect a sign-in method: AgentForge's mark and the provider's, joined by a dashed arrow. */
+.link-marks {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--af-space-3);
+  margin-bottom: var(--af-space-3);
+}
+.link-marks::before {
+  content: "";
+  position: absolute;
+  inset: -1.5rem -2.5rem;
+  z-index: 0;
+  background: radial-gradient(closest-side, var(--af-color-accent-soft), transparent);
+  pointer-events: none;
+}
+.link-mark {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--af-color-border-strong);
+  border-radius: var(--af-radius-lg);
+  background: linear-gradient(180deg, var(--af-color-surface-2), var(--af-color-surface-1));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+.link-summary {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--af-color-border);
+  border-radius: var(--af-radius-lg);
+  background: var(--af-color-surface-1);
+}
+.link-summary > div {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: var(--af-space-3);
+  padding: 0.625rem var(--af-space-4);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.link-summary > div + div {
+  border-top: 1px solid var(--af-color-border);
+}
+.link-summary dt {
+  color: var(--af-color-text-muted);
+}
+.link-summary dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--af-color-text);
+}
+@media (max-width: 479.98px) {
+  .link-summary > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+}
+.link-note {
+  display: flex;
+  gap: var(--af-space-2);
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--af-color-text-muted);
+}
+.link-note svg {
+  flex: none;
+  margin-top: 0.15rem;
+  color: var(--af-color-success);
+}
 .auth-back {
   display: inline-flex;
   align-items: center;
@@ -4463,6 +4670,14 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   display: block;
   width: 100%;
   height: 100%;
+}
+/* A provider whose rules do not allow its mark here: a neutral dashed ring, no letter or colour. */
+.provider-placeholder::before {
+  content: "";
+  width: 80%;
+  height: 80%;
+  border: 1.5px dashed var(--af-color-text-muted);
+  border-radius: 50%;
 }
 /* GitHub's guidelines: the white mark on dark surfaces, the black mark on light ones. */
 html[data-theme="light"] .provider-mark .mark-on-dark,
@@ -4590,6 +4805,26 @@ html:not([data-theme="light"]) .provider-mark .mark-on-light {
   color: var(--af-color-accent);
   font-weight: var(--af-weight-semibold);
   font-size: 0.875rem;
+}
+button.org-row {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+button.org-row:disabled {
+  cursor: not-allowed;
+  background: var(--af-color-surface-1);
+}
+button.org-row:disabled .org-row-name,
+button.org-row:disabled .org-avatar {
+  color: var(--af-color-text-muted);
+}
+.org-avatar[data-kind="personal"],
+.org-avatar[data-kind="organization"] {
+  background: var(--af-color-surface-2);
+  color: var(--af-color-text);
 }
 .org-avatar[data-invite] {
   background: var(--af-color-surface-2);

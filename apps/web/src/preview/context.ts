@@ -28,6 +28,7 @@ export interface Scoped {
   environments: PreviewData["environments"];
   findings: PreviewData["findings"];
   investigations: PreviewData["investigations"];
+  historicalCases: PreviewData["historicalCases"];
   evidence: PreviewData["evidence"];
   timeline: PreviewData["timeline"];
   deployments: PreviewData["deployments"];
@@ -65,6 +66,7 @@ export function scope(data: PreviewData, orgId: string, state: DataState): Scope
     environments: f(data.environments),
     findings: f(data.findings),
     investigations: f(data.investigations),
+    historicalCases: f(data.historicalCases),
     evidence: f(data.evidence),
     timeline: f(data.timeline),
     deployments: f(data.deployments),
@@ -104,6 +106,24 @@ export interface OrgContext {
  * The organization in the URL, the preview role and the data state. The role comes from `?as=` when
  * present (so a link reproduces a role), otherwise from the preview store.
  */
+const PERSONAL_REFUSES: ReadonlySet<Capability> = new Set(["members.manage", "invitations.manage"]);
+
+/**
+ * What the preview role may do in this organization. A personal workspace has its owner only: the
+ * API refuses member and invitation changes there (`managed_organization`, reason
+ * `personal_workspace`); teams are not restricted.
+ */
+export function orgCan(
+  role: PreviewRole,
+  org: Pick<Organization, "governance"> | null,
+  capability: Capability,
+): boolean {
+  return (
+    roleCan(role, capability) &&
+    !(org?.governance === "personal" && PERSONAL_REFUSES.has(capability))
+  );
+}
+
 export function useOrgContext(): OrgContext {
   const params = useParams<{ org?: string }>();
   const search = useSearchParams();
@@ -129,7 +149,7 @@ export function useOrgContext(): OrgContext {
       state,
       data,
       scoped,
-      can: (capability: Capability) => roleCan(role, capability),
+      can: (capability: Capability) => orgCan(role, org, capability),
       href: (path: string) => orgHref(slug, path),
       userName: (userId: string | null) =>
         userId ? (data.users.find((u) => u.id === userId)?.name ?? "Unknown person") : "Unassigned",
