@@ -13,13 +13,13 @@
 ## 1. Scope executed and scope not executed
 
 - Executed: the transport codec in a library of its own; the contracts of the vault; storage, enrollment, ledgers, ingestion, checkpoints, custody, cases, holds, retention, disposition, queries, signed access requests, export bundles and recovery; `forge-ingestd`, `forge-evidence` and a synthetic test client; the crash matrix, a fuzz harness and a benchmark.
-- Deliberately not executed: transport 1.1, which stays unpublished; everything of Phase 2C; a real loss of power; any work in the lab.
+- Deliberately not executed: any change of the wire protocol; everything of Phase 2C; a real loss of power; any work in the lab.
 
 ## 2. Starting state and discrepancies
 
 | Expected (prompt) | Actual | Reconciliation |
 |---|---|---|
-| Collectors send signed batches over transport 1.1 | Transport 1.0 carries no signature, and 1.1 is not published | Signed batches arrive as files with `forge-evidence ingest`. Over TLS only unsigned batches arrive, and only if the vault allows them |
+| Collectors send signed batches over the network | Transport 1.0 carries no signature | Signed batches arrive as files with `forge-evidence ingest`. Over TLS only unsigned batches arrive, and only if the vault allows them |
 | A copy of every refused batch in the quarantine | A copy only for the six reasons in which the bytes are evidence of a contradiction or an alteration | [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), section 3A |
 | `derived_from` and `checkpoint_ref` on original records | Null | The released envelope keeps them for derived records: ADR-0040, section 5 |
 | Opening the vault for one request must not verify all of it | It does | ADR-0040, section 15. To be solved where a reader process keeps the vault open |

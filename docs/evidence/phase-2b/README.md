@@ -194,7 +194,7 @@ Seven of these were missed at first because a test was missing or too weak. The 
 
 With the published rules the collector keeps a batch that it cannot be told about, and the batch holds up its stream until a person looks at it. In one case the collector gives its copy up after all: when the batch contradicts numbers that the vault already holds. The vault then has the contradiction in its ledger and a copy in the quarantine, while the quota of the quarantine lasts.
 
-A later collector that knows the wider meanings is not published and was not tested here.
+No collector in this repository knows the wider meanings, so none was tested with them.
 
 ## 13. Not run, and known limits
 
