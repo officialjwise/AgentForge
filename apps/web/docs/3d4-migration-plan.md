@@ -3,8 +3,12 @@
 **Records cited.** Decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
 
 Status: preparation only. Nothing here is connected, and writing this plan starts no integration:
-3D-4 begins only with the owner's separate integration instruction. The plan is read from `main`
-at `0e791f4` (3B merged as `8525a15`): the contract `packages/contracts/openapi/control-plane.v1.json`
+3D-4 begins only with the owner's separate integration instruction (the owner instruction of
+2026-12-23 keeps live integration unauthorized). The plan was first read from `main` at `0e791f4`
+(3B merged as `8525a15`) and checked again against `main` at `116a943`: the customer contract and
+the generated client are unchanged between the two (100 operations); what `116a943` adds for these
+screens is Phase 2B's evidence-access contracts, which are a vault's service interface, not a
+browser one (section 7). Sources: the contract `packages/contracts/openapi/control-plane.v1.json`
 (100 operations), the generated client `packages/sdk-typescript`, Session 2's guides
 `docs/api/customer-api.md` and `docs/api/conventions.md`, `docs/setup/local-development.md`,
 `docs/setup/environment-variables.md`, the realm file `infrastructure/identity/customer-realm.json`
@@ -172,3 +176,44 @@ security controls (recorded in coordination records not yet published). They are
 design branch: P1 in Select organization, P2 in the organization lists, Settings → General and
 Investigations, P3 as the inventory's section 5 lists, P4 in the Security policy panel. Visual
 acceptance is still Daniel's, and live integration still waits for its own instruction.
+
+## 7. Readiness by screen at `main` `116a943`
+
+Each screen is in one of four groups. **Ready on merged APIs**: every operation it needs is in the
+customer contract on `main` (3B). **Waiting for 3C**: it depends on work in Session 2's 3C branch,
+which is not merged. **Waiting for the vault**: its operations are in the contract, but the evidence
+store behind them (Phase 2B's vault) is not merged, so the API answers 503
+`evidence.store_unavailable`. `main` now holds the contract between the control plane and a vault
+(`packages/contracts/schemas/evidence-access/`: `evidence.list`, `evidence.get`, `custody.history`,
+case-scope registration and custody records, with its own error codes). Forge Web never calls it: the
+browser reads evidence only through the customer API, so those codes reach the screens only as the
+customer API's problems. **Without a backend**: no merged or branch API provides it; the
+integrated build shows what will provide it, with no sample values and no working control.
+
+| Screen | Group | Sign-in and permissions | Loading, empty, error | Preview data removed at 3D-4 |
+|---|---|---|---|---|
+| Sign in, create account, signed out, sign-in errors | Ready on merged APIs (`auth/providers`, `auth/login`, `auth/session`) | navigation to the identity provider; only the methods the server names; `?error=` words | discovery unavailable: no method, "try again" (never a guess) | simulated second step, recovery, verify-email and connect steps (they happen at the identity provider); the sample hand-off |
+| The identity provider's own pages (sign-in theme, inbox countdown, connect a provider) | Waiting for 3C (Session 2's theme) | not Forge Web's | not Forge Web's | none: Forge Web's preview pages are designs for that theme |
+| Select organization, organization switcher, create organization, personal workspace | Ready | `GET /me/organizations` with `permissions`; no organization: the start state (P1) | empty: the start state, never a sample organization; S3 for suspended or deleting | `OWN_ORG_SLUG`, `loadNewAccountSeed`, the sample organizations |
+| Account: profile, security and login, sessions | Ready | step-up S1; 412 S6; account actions S2 | loading skeleton; errors through S7 with the correlation ID | `updateProfile`, `revokeSession`, `revokeOtherSessions`; sample sessions |
+| Members, teams, invitations, invitation page | Ready | controls follow `permissions`; 403 `personal_workspace`; S4 | empty: "No invitations"; errors S7 | the people store actions (step 6) and the sample people |
+| Projects, project detail, project access, archive and restore | Ready | S5 archived; S10 plan refusal | empty: "No projects yet" (the real empty state); errors S7 | `createProject`, sample projects |
+| Environments | Ready for the list; health, URL, region, protection and variables without a backend | as projects | the missing fields say "not available yet", never sample values (C5) | `setAutoDeploy` and every sample environment field |
+| Settings: organization settings, security policy | Ready for the server's five settings (section 4) | `can_write` per item; 412 S6; step-up S1 | the panel renders only the server's items | the preview registry's keys the server does not have |
+| API access, usage, audit | Ready (service identities, entitlements, audit and its chain check) | S8 for secrets; step-up S1 | unknown is never 0 | `createApiKey`, `revokeApiKey`, sample activity |
+| Cases: list, detail, members, scope, old cases and handovers | Ready on merged APIs for the case records | case roles; S1 for privileged reads and reopening; S10 | empty case list is real only when the API returns it; errors S7 | `requestCaseAccess`, `addInvestigationNote` (no endpoint; Phase 8), sample cases |
+| Evidence: list, record, raw, timeline, custody, verifications, exports | Waiting for the vault | case scope; S1 for raw reads | 503 `evidence.store_unavailable` is shown as "The evidence store isn't available", never as an empty list or an empty case (owner instruction of 2026-12-23; S9); `scope_confirmed: false` and `withheld` drawn | sample evidence records, timelines and custody |
+| Inbox Updates, notification categories, Settings → Notifications | Waiting for 3C (the shared notification catalogue) and without a backend (no notification feed; Phase 10) | per-category preferences stay on the device and say so | no feed: the inbox says Updates are not available yet | sample notifications |
+| Plugins and connectors: directory, detail, connect, manage, actions, artifacts | Without a backend (Phases 5 and 5A) | not drawn against permissions until the connector API exists | each page says "Planned"; no install, request or connect control works | the whole plugin store and its sample catalogue |
+| Repositories, tasks, conversations, agents, changes, reviews, tests | Without a backend (Phases 5, 5A, 6) | | "Planned", no sample rows | the store actions in step 11 |
+| Findings, deployments, logs, monitoring | Without a backend (Phases 8, 9, 10) | | "Planned" | sample rows |
+| Subscription and billing | Without a backend (14C) | | "Planned"; no payment control | `schedulePlanChange`, `cancelPlanChange`, payment-method actions |
+| Preview controls (role, sample data, states, Preview indicator) | Removed | | | `setRole`, `setSampleData`, `resetData`, the simulations, `?as=`, `?state=`, `af-web-preview-sample`, the fixture modules |
+
+Checks carried from section 3: `test:isolation` grows to show that the integrated bundle holds no
+fixture name, no preview control and no `af-web-preview-sample`; each "Ready" screen runs against the
+local backend with synthetic accounts; each "Waiting" or "Without a backend" screen is checked to
+show its unavailable state, with no sample value and no working control.
+
+Before live use, the sign-in buttons are checked again against GitHub's and Google's current
+sign-in branding rules (`brand-assets.md`).

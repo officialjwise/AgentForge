@@ -7,7 +7,10 @@ customer preview (apps/web, synthetic data only) with Session 2's committed 3B c
 `packages/contracts/openapi/control-plane.v1.json` and `packages/contracts/errors/error-codes.v1.json`
 at revision `fe08cb2` of the 3B branch (93 operations, 84 schemas, 32 error codes). 3B is now on
 `main` (merge `8525a15`, PR #30: 100 operations, 89 schemas, 32 error codes, 22 reasons). Sections 1
-to 5 were re-checked against `main`; what changed since `fe08cb2` is in section 6. Session 2's guide
+to 5 were re-checked against `main`; what changed since `fe08cb2` is in section 6. Checked again
+against `main` at `116a943` (2026-12-23): the customer contract, the error registry and the
+generated client are unchanged since `0e791f4`; readiness by screen is in
+`3d4-migration-plan.md` section 7. Session 2's guide
 for client authors is `docs/api/customer-api.md`, with the general rules in `docs/api/conventions.md`.
 The route and action ledger (`3d4-route-action-ledger.md`) stays the working agreement; this file
 adds what the committed contract settles, what it does not provide, and which screen states are
