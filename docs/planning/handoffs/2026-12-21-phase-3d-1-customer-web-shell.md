@@ -63,7 +63,7 @@ All run on the macOS worktree, serialized, after `pgrep` showed none of my own h
 | Website e2e | | | | | NOT RUN | The website was not edited; see section 6 |
 | Manual screen-reader, WebKit, Firefox, 400 % zoom, high-contrast | | | | | NOT RUN | See the evidence README |
 
-Evidence file: [docs/evidence/phase-3d/README.md](../evidence/phase-3d/README.md).
+Evidence file: [docs/evidence/phase-3d/README.md](../../evidence/phase-3d/README.md).
 
 The e2e suite found real defects over three full runs, and all were fixed and re-verified. Details are in the evidence README. A fixture is not an integration test: none of these results says anything about the real API.
 
