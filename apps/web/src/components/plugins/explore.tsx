@@ -109,7 +109,7 @@ export function filterListings(
     if (f.scope === "read" && l.tools.some((t) => t.access === "write")) return false;
     if (
       q &&
-      ![l.name, l.summary, l.publisher, l.provider, CATEGORY_LABELS[l.category]].some((t) =>
+      ![l.name, l.summary, l.publisher ?? "", l.provider, CATEGORY_LABELS[l.category]].some((t) =>
         t.toLowerCase().includes(q),
       )
     )

@@ -9,16 +9,32 @@ export type IsoTime = string;
 
 export type PluginKind = "connector" | "skill";
 
+/** The groups of the Phase 5 catalogue (prompts/05d-connectors-and-plugins.md). */
 export type PluginCategory =
-  "development" | "messages" | "planning" | "design" | "documents" | "calendar";
+  | "development"
+  | "planning"
+  | "mail"
+  | "calendar"
+  | "messaging"
+  | "documents"
+  | "data"
+  | "infrastructure"
+  | "design"
+  | "observability"
+  | "payments";
 
 export const CATEGORY_LABELS: Record<PluginCategory, string> = {
-  development: "Development",
-  messages: "Email and messages",
-  planning: "Tasks and projects",
-  design: "Design",
-  documents: "Files and documents",
+  development: "Source control and development",
+  planning: "Project work",
+  mail: "Mail",
   calendar: "Calendar and reminders",
+  messaging: "Team messages",
+  documents: "Documents",
+  data: "Data",
+  infrastructure: "Infrastructure and hosting",
+  design: "Design and diagrams",
+  observability: "Observability",
+  payments: "Payments (test mode)",
 };
 
 export interface PluginTool {
@@ -47,7 +63,8 @@ export interface PluginListing {
   name: string;
   kind: PluginKind;
   /** Who publishes it, as the listing states it. */
-  publisher: string;
+  /** Null while it is not decided whether a first-party adapter or the provider's own server is used. */
+  publisher: string | null;
   /** Short monogram drawn in place of a brand mark: no vendor mark is licensed for the preview. */
   monogram: string;
   /** Hue of the monogram tile, from the design tokens' neutral ramp (0 means neutral). */

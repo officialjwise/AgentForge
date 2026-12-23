@@ -11,12 +11,287 @@ import { ago, D, H } from "./time";
  * here describes a released connector. Every connector is planned for Phase 5 (MCP gateway and
  * first-party connectors); the preview draws the screens, not a working integration. No provider
  * mark is used: each listing has a neutral monogram. Endpoints use the reserved example.test domain.
+ * The groups and the planned rows follow the required catalogue in prompts/05d-connectors-and-plugins.md.
  */
 
 const AGENTFORGE = { source: "Built and reviewed by AgentForge (sample)" } as const;
 const NO_LINKS = { docs: null, support: null, privacy: null } as const;
 
 export const PLUGIN_CATALOGUE_MARK = "Preview plugin catalogue";
+
+/* The rest of the Phase 5 catalogue ------------------------------------------------------- */
+
+type Group = PluginListing["category"];
+type PlannedRow = [id: string, name: string, monogram: string, group: Group, summary: string];
+
+/** What each group of the Phase 5 catalogue is planned to do, in the words of its minimum capability. */
+const GROUP_TOOLS: Record<
+  Group,
+  { tools: PluginListing["tools"]; scopes: PluginListing["scopes"]; note: string }
+> = {
+  development: {
+    tools: [
+      {
+        name: "repositories_list",
+        access: "read",
+        description: "Find the repositories you authorize",
+      },
+      { name: "changes_read", access: "read", description: "Inspect changes" },
+      {
+        name: "merge_request_propose",
+        access: "write",
+        description: "Propose a reviewed merge request or pull request",
+      },
+    ],
+    scopes: [{ id: "repo:read", label: "Read repositories you choose", access: "read" }],
+    note: "Planned, not available yet.",
+  },
+  planning: {
+    tools: [
+      { name: "tasks_search", access: "read", description: "Find projects and tasks" },
+      {
+        name: "tasks_change",
+        access: "write",
+        description:
+          "Create and update tasks, subtasks, assignees, dates, status and comments after review",
+      },
+      {
+        name: "reminders_set",
+        access: "write",
+        description: "Set reminders, using the provider's own where it has them",
+      },
+    ],
+    scopes: [{ id: "tasks:write", label: "Create and update tasks you review", access: "write" }],
+    note: "Planned, not available yet.",
+  },
+  mail: {
+    tools: [
+      { name: "threads_search", access: "read", description: "Search the threads you authorize" },
+      { name: "draft_edit", access: "write", description: "Draft, edit and reply" },
+      {
+        name: "send",
+        access: "write",
+        description: "Send from the account you choose, only when you press Send",
+      },
+    ],
+    scopes: [{ id: "mail:send", label: "Draft and send mail you review", access: "write" }],
+    note: "Planned, not available yet.",
+  },
+  calendar: {
+    tools: [
+      { name: "availability_read", access: "read", description: "Find free time" },
+      {
+        name: "events_change",
+        access: "write",
+        description: "Create, move and cancel events, invite attendees, set reminders",
+      },
+    ],
+    scopes: [{ id: "calendar:write", label: "Change events you review", access: "write" }],
+    note: "Planned, not available yet.",
+  },
+  messaging: {
+    tools: [
+      {
+        name: "conversations_list",
+        access: "read",
+        description: "List the conversations you permit",
+      },
+      { name: "update_send", access: "write", description: "Send a team update you review" },
+    ],
+    scopes: [{ id: "chat:write", label: "Post updates you review", access: "write" }],
+    note: "Planned, not available yet.",
+  },
+  documents: {
+    tools: [
+      { name: "files_search", access: "read", description: "Search the files and pages you share" },
+      { name: "file_read", access: "read", description: "Read a file or page" },
+      {
+        name: "file_update",
+        access: "write",
+        description: "Create or update a chosen file, with a revision check",
+      },
+    ],
+    scopes: [{ id: "files:read", label: "Read files you share", access: "read" }],
+    note: "Planned, not available yet.",
+  },
+  data: {
+    tools: [
+      { name: "schema_read", access: "read", description: "Discover the schema in scope" },
+      {
+        name: "query_read",
+        access: "read",
+        description: "Run a limited read-only query, masked, with time and row limits",
+      },
+    ],
+    scopes: [{ id: "data:read", label: "Read-only, masked queries", access: "read" }],
+    note: "Read-only. Planned, not available yet.",
+  },
+  infrastructure: {
+    tools: [
+      { name: "inventory_read", access: "read", description: "List resources" },
+      { name: "health_read", access: "read", description: "Read health and deployment status" },
+    ],
+    scopes: [{ id: "inventory:read", label: "Read inventory and health", access: "read" }],
+    note: "Read-only, in approved test environments. Planned, not available yet.",
+  },
+  design: {
+    tools: [
+      { name: "design_import", access: "read", description: "Import the designs you authorize" },
+      {
+        name: "diagram_publish",
+        access: "write",
+        description: "Publish an editable diagram after review, where supported",
+      },
+    ],
+    scopes: [{ id: "design:read", label: "Read designs you share", access: "read" }],
+    note: "Planned, not available yet.",
+  },
+  observability: {
+    tools: [
+      { name: "incidents_read", access: "read", description: "Read incidents in scope, redacted" },
+      { name: "metrics_read", access: "read", description: "Read dashboards and metrics" },
+    ],
+    scopes: [{ id: "observe:read", label: "Read incidents and metrics", access: "read" }],
+    note: "Read-only. Planned, not available yet.",
+  },
+  payments: {
+    tools: [
+      {
+        name: "transaction_status",
+        access: "read",
+        description: "Read a transaction's status in test mode",
+      },
+    ],
+    scopes: [{ id: "payments:read", label: "Read test-mode transaction status", access: "read" }],
+    note: "Test mode and read-only: no collection, refunds or payouts. Planned, not available yet.",
+  },
+};
+
+const PLANNED: PlannedRow[] = [
+  [
+    "gitlab",
+    "GitLab",
+    "GL",
+    "development",
+    "Connect repositories and propose reviewed merge requests",
+  ],
+  [
+    "bitbucket",
+    "Bitbucket",
+    "BB",
+    "development",
+    "Connect repositories and propose reviewed pull requests",
+  ],
+  ["clickup", "ClickUp", "CU", "planning", "Plan projects, tasks and reminders"],
+  ["jira", "Jira", "JI", "planning", "Plan issues, subtasks and sprints"],
+  ["asana", "Asana", "AS", "planning", "Plan projects and tasks"],
+  ["trello", "Trello", "TR", "planning", "Move cards and checklists"],
+  ["monday", "monday.com", "MO", "planning", "Plan boards and items"],
+  ["outlook-mail", "Outlook Mail", "OM", "mail", "Draft and send reviewed mail"],
+  ["outlook-calendar", "Outlook Calendar", "OC", "calendar", "Find time and change events"],
+  ["teams", "Microsoft Teams", "MT", "messaging", "Post reviewed updates to a team"],
+  ["discord", "Discord", "DI", "messaging", "Post reviewed updates to a channel"],
+  ["telegram", "Telegram", "TG", "messaging", "Post reviewed updates to a chat"],
+  ["google-docs", "Google Docs", "GD", "documents", "Read and update documents"],
+  ["google-sheets", "Google Sheets", "GS", "documents", "Read and update spreadsheets"],
+  ["google-slides", "Google Slides", "SL", "documents", "Read and update presentations"],
+  ["confluence", "Confluence", "CF", "documents", "Read and update pages"],
+  ["supabase", "Supabase", "SB", "data", "Read schemas and run limited queries"],
+  ["neon", "Neon", "NE", "data", "Read schemas and run limited queries"],
+  ["mongodb", "MongoDB", "MG", "data", "Read collections and run limited queries"],
+  ["redis", "Redis", "RD", "data", "Read keys in scope, masked"],
+  ["firebase", "Firebase", "FB", "data", "Read data in scope, masked"],
+  ["aws", "AWS", "AW", "infrastructure", "Read inventory and health"],
+  ["kubernetes", "Kubernetes", "K8", "infrastructure", "Read workloads and health"],
+  ["google-cloud", "Google Cloud", "GC", "infrastructure", "Read inventory and health"],
+  ["azure", "Azure", "AZ", "infrastructure", "Read inventory and health"],
+  ["digitalocean", "DigitalOcean", "DO", "infrastructure", "Read inventory and health"],
+  ["vercel", "Vercel", "VE", "infrastructure", "Read projects and deployment status"],
+  ["netlify", "Netlify", "NL", "infrastructure", "Read sites and deployment status"],
+  ["render", "Render", "RE", "infrastructure", "Read services and deployment status"],
+  [
+    "coolify",
+    "Coolify",
+    "CO",
+    "infrastructure",
+    "Read deployment status on an approved test instance",
+  ],
+  ["railway", "Railway", "RW", "infrastructure", "Read projects and deployment status"],
+  ["canva", "Canva", "CA", "design", "Import designs and export supported assets"],
+  ["penpot", "Penpot", "PP", "design", "Import designs and export supported assets"],
+  ["drawio", "draw.io", "DR", "design", "Create editable diagrams"],
+  ["excalidraw", "Excalidraw", "EX", "design", "Create editable sketches and diagrams"],
+  ["miro", "Miro", "MI", "design", "Create editable boards and diagrams"],
+  ["lucidchart", "Lucidchart", "LU", "design", "Create editable diagrams"],
+  ["mermaid", "Mermaid", "ME", "design", "Diagrams as versioned source, previewed locally"],
+  ["plantuml", "PlantUML", "PU", "design", "Diagrams as versioned source, previewed locally"],
+  ["graphviz", "Graphviz", "GV", "design", "Graphs as versioned source, previewed locally"],
+  ["sentry", "Sentry", "SE", "observability", "Read incidents, redacted"],
+  ["datadog", "Datadog", "DD", "observability", "Read incidents and metrics, redacted"],
+  ["grafana", "Grafana", "GR", "observability", "Read dashboards and metrics"],
+  ["stripe", "Stripe", "ST", "payments", "Read transaction status in test mode"],
+  ["paystack", "Paystack", "PS", "payments", "Read transaction status in test mode"],
+];
+
+/** Runs on the session's own machine with network access and external includes turned off. */
+const LOCAL_TOOLS = new Set(["mermaid", "plantuml", "graphviz"]);
+
+/**
+ * A listing for a provider that Phase 5 must cover and the preview does not draw in detail. It says
+ * what is planned and nothing more: no publisher, no verification, no endpoint and no examples,
+ * because none of them is decided yet.
+ */
+function planned([id, name, monogram, group, summary]: PlannedRow): PluginListing {
+  const local = LOCAL_TOOLS.has(id);
+  const g = GROUP_TOOLS[group];
+  return {
+    id,
+    provider: name,
+    name,
+    kind: "connector",
+    publisher: null,
+    monogram,
+    hue: 0,
+    category: group,
+    summary,
+    description: [
+      local
+        ? `${name} source is generated and kept with the project. Previews render locally, with network access and external includes turned off.`
+        : `${summary}. What it can do, and the accounts it works with, are confirmed when the connector is built.`,
+    ],
+    tools: local
+      ? [
+          {
+            name: "source_generate",
+            access: "read",
+            description: "Write the diagram as versioned source",
+          },
+          {
+            name: "preview_render",
+            access: "read",
+            description: "Render a preview locally, offline",
+          },
+        ]
+      : g.tools,
+    features: [],
+    examples: [],
+    tryIt: [],
+    scopes: local ? [] : g.scopes,
+    destinations: local ? ["Nowhere: it runs locally"] : [name],
+    endpoint: null,
+    signIn: local ? "none" : "required",
+    verification: null,
+    featured: false,
+    listedAt: ago(2 * D),
+    links: NO_LINKS,
+    availability: "planned",
+    plannedNote: local ? "Local only. Planned, not available yet." : g.note,
+    related: PLANNED.filter((r) => r[3] === group && r[0] !== id)
+      .slice(0, 3)
+      .map((r) => r[0]),
+    multiAccount: !local && (group === "mail" || group === "calendar" || group === "messaging"),
+  };
+}
 
 export const pluginCatalogue: PluginListing[] = [
   {
@@ -96,7 +371,7 @@ export const pluginCatalogue: PluginListing[] = [
     publisher: "AgentForge",
     monogram: "SL",
     hue: 300,
-    category: "messages",
+    category: "messaging",
     summary: "Send messages, find threads and share run summaries",
     description: [
       "Send approval requests and run summaries to a channel, and let agents search the channels you pick for context.",
@@ -159,7 +434,7 @@ export const pluginCatalogue: PluginListing[] = [
     publisher: "AgentForge",
     monogram: "GM",
     hue: 25,
-    category: "messages",
+    category: "mail",
     summary: "Draft, review and send email from the accounts you connect",
     description: [
       "Agents draft email from a task: release notes, a reply to a bug report, an update to a customer.",
@@ -574,6 +849,7 @@ export const pluginCatalogue: PluginListing[] = [
     related: ["code-review"],
     multiAccount: false,
   },
+  ...PLANNED.map(planned),
 ];
 
 /* Repository owners --------------------------------------------------------------------- */

@@ -58,3 +58,8 @@ export function VerifiedMark({ source }: { source: string }) {
 }
 
 export const KIND_LABELS = { connector: "Connector", skill: "Skill" } as const;
+
+/** "By AgentForge", or a plain statement that the publisher is not decided yet. */
+export function byPublisher(listing: { publisher: string | null }): string {
+  return listing.publisher ? `By ${listing.publisher}` : "Publisher not decided yet";
+}

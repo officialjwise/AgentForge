@@ -594,7 +594,7 @@ export function IssueComposer({ params }: { params: Record<string, string> }) {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [labels, setLabels] = useState("");
-  const [assignee, setAssignee] = useState("");
+  const [assignees, setAssignees] = useState<string[]>([]);
   const [reviewed, setReviewed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
@@ -690,24 +690,23 @@ export function IssueComposer({ params }: { params: Record<string, string> }) {
           value={labels}
           onChange={(e) => change(setLabels)(e.target.value)}
         />
-        <div className="af-field">
-          <label htmlFor="issue-assignee" className="af-label">
-            Assignee
-          </label>
-          <select
-            id="issue-assignee"
-            className="af-select"
-            value={assignee}
-            onChange={(e) => change(setAssignee)(e.target.value)}
-          >
-            <option value="">Nobody</option>
-            {members.map((id) => (
-              <option key={id} value={id}>
-                {ctx.userName(id)}
-              </option>
-            ))}
-          </select>
-        </div>
+        <fieldset className="connection-scopes">
+          <legend className="af-label">Assignees</legend>
+          {members.map((id) => (
+            <label key={id} className="connection-scope">
+              <input
+                type="checkbox"
+                checked={assignees.includes(id)}
+                onChange={(e) =>
+                  change(setAssignees)(
+                    e.target.checked ? [...assignees, id] : assignees.filter((x) => x !== id),
+                  )
+                }
+              />
+              <span>{ctx.userName(id)}</span>
+            </label>
+          ))}
+        </fieldset>
         <div className="publication-review">
           <p className="font-medium">What will be published</p>
           <ul className="dialog-list">
@@ -720,8 +719,8 @@ export function IssueComposer({ params }: { params: Record<string, string> }) {
             <li>Title: {title.trim() || "(none yet)"}</li>
             <li>Description: {body.trim() ? `${body.trim().length} characters` : "empty"}</li>
             <li>
-              Labels: {labels.trim() || "none"} · Assignee:{" "}
-              {assignee ? ctx.userName(assignee) : "nobody"}
+              Labels: {labels.trim() || "none"} · Assignees:{" "}
+              {assignees.length ? assignees.map((id) => ctx.userName(id)).join(", ") : "nobody"}
             </li>
           </ul>
           <label className="connection-scope" htmlFor={reviewId}>

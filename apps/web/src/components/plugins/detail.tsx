@@ -20,7 +20,7 @@ import { useOrgContext } from "@/preview/context";
 import { usePlugins, type PluginView } from "@/preview/plugins";
 import { useStore } from "@/preview/store";
 import { CATEGORY_LABELS, type PluginConnection, type PluginListing } from "@/preview/plugin-types";
-import { PluginMark, VerifiedMark } from "./PluginMark";
+import { PluginMark, VerifiedMark, byPublisher } from "./PluginMark";
 import {
   CONNECTION_LABELS,
   DirectoryRow,
@@ -62,7 +62,7 @@ function Detail({ listing }: { listing: PluginListing }) {
 
   function share() {
     // The listing, never the workspace: no organization address, account or connection state.
-    const text = `${listing.name}: ${listing.summary}. An AgentForge plugin by ${listing.publisher}.`;
+    const text = `${listing.name}: ${listing.summary}. An AgentForge plugin${listing.publisher ? ` by ${listing.publisher}` : ""}.`;
     void navigator.clipboard?.writeText(text).catch(() => undefined);
     store.notify(
       "Copied the listing's name and description. It contains no account or workspace details.",
@@ -125,7 +125,7 @@ function Detail({ listing }: { listing: PluginListing }) {
             {listing.verification ? <VerifiedMark source={listing.verification.source} /> : null}
           </h1>
           <p className="plugin-detail-sub">
-            By {listing.publisher}
+            {byPublisher(listing)}
             <span aria-hidden="true"> · </span>
             {listing.summary}
           </p>
@@ -355,7 +355,8 @@ function Rail({ listing }: { listing: PluginListing }) {
         <div>
           <dt>Publisher</dt>
           <dd>
-            {listing.publisher}
+            {listing.publisher ??
+              "Not decided yet: a first-party adapter or the provider's own supported server"}
             {listing.verification ? (
               <span className="block subtle text-xs">{listing.verification.source}</span>
             ) : (

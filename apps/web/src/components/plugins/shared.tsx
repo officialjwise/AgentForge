@@ -9,7 +9,7 @@ import { MenuButton, type MenuItem } from "@/components/workspace/Menu";
 import { useOrgContext } from "@/preview/context";
 import { usePlugins, type PluginView } from "@/preview/plugins";
 import type { ConnectionStatus, PluginConnection, PluginListing } from "@/preview/plugin-types";
-import { KIND_LABELS, PluginMark, VerifiedMark } from "./PluginMark";
+import { KIND_LABELS, PluginMark, VerifiedMark, byPublisher } from "./PluginMark";
 
 /* Where to come back to ----------------------------------------------------------------- */
 
@@ -144,7 +144,7 @@ export function ProviderLine({ listing }: { listing: PluginListing }) {
     <span className="plugin-provider">
       {KIND_LABELS[listing.kind]}
       <span aria-hidden="true"> · </span>
-      By {listing.publisher}
+      {byPublisher(listing)}
     </span>
   );
 }
