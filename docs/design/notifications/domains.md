@@ -34,12 +34,12 @@ this folder's README.
 | Account security | EM-009 to EM-016 (10) | 10 | security_alert, authentication | identity and e-mail, 3B |
 | Organizations and people | EM-017 to EM-024 (9) | 6 | welcome, activity, security_alert | identity and e-mail, 3B; platform administration |
 | Platform administration (staff) | EM-025 to EM-032 (8) | 8 | authentication, approval_forensic, security_alert | platform administration, 3C |
-| Billing and subscriptions | EM-033 to EM-050 (18) | 2 | billing, security_alert, activity | billing, 14C |
+| Billing and subscriptions | EM-033 to EM-050 (18) | 2 | billing, security_alert, activity | undecided (a billing module or service, by ADR), 14C |
 | Agent execution | EM-051 to EM-065 (15) | 0 | activity, approval_forensic, security_alert | agent orchestrator, 6 |
 | Development and Git | EM-066 to EM-077 (12) | 0 | activity, security_alert | MCP gateway, 5 |
 | Deployments and operations | EM-078 to EM-088 (11) | 0 | activity, security_alert, approval_forensic | deployment, 4, 9, 10 |
 | Security and forensics | EM-089 to EM-098 (10) | 3 | security_alert, approval_forensic | investigation, 8 |
-| Summaries | EM-099 to EM-100 (2) | 0 | activity | observability, 10 |
+| Summaries | EM-099 to EM-100 (2) | 0 | activity | undecided, 10 |
 
 ### Authentication and account security (EM-001 to EM-016)
 

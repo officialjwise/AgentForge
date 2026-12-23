@@ -6,6 +6,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Notification catalogue: EM-033 to EM-100 in the registry, as designs (not sent)
+
+- The e-mail registry (`packages/email/src/catalogue.v1.json`, version 1.1.0) now lists the 68 designed
+  messages for billing, agent runs, code and tests, deployments, security and forensics, and summaries
+  with status `design_only`. Nothing sends them, queues them or renders them: no template or example
+  was added, and the runtime ignores the status.
+- Where no approved document names the sending service, the owner is `undecided` (billing and
+  summaries). Previews name no amount and no time limit. Each entry says which phase it waits for.
+- `packages/notification-design/catalogue.v1.json` keeps the design fields; a test keeps its shared
+  fields equal to the registry's.
+
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
 
 There is no vault yet: nothing here stores, ingests or releases evidence.
