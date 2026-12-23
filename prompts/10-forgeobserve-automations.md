@@ -15,7 +15,7 @@
 | Prerequisites | Phase 3 (control plane, identity, outbox); Phase 5 (policy and approvals, GitHub App, webhooks); Phase 6 (harness and agents for agent-driven templates); Phase 4 (backends); 8A/8B (alerts and cases, for the incident template); 9A/9B (deployment plans and testbed, for the deployment approval template and testbed telemetry) |
 | Subphase files | [10a-observability.md](10a-observability.md), [10b-automations-integrations.md](10b-automations-integrations.md) |
 | Estimated sessions | 10A: 2; 10B: 3 to 4; gate review: 1 |
-| Environment class | Local macOS (primary); Linux compile-only CI; Cloud only for the Phase 9 testbed if still approved and running, and for provider sandboxes (GitHub test repository, Slack, Linear, Notion test workspaces) only with owner approval |
+| Environment class | Local macOS (primary); Linux compile-only CI; Cloud only for the Phase 9 testbed if still approved and running, and for provider sandboxes (GitHub test repository and the test accounts of the 5D connectors it reuses) only with owner approval |
 | Requirement areas | FR-OBS-\*, NFR-OBS-\*, FR-AUT-\*, NFR-AUT-\*, FR-GIT-\* (webhooks), FR-POL-\*, FR-MCP-\* (integration connectors), SEC-\*, PRV-\* |
 
 ## 2. Objective and outcome
@@ -68,16 +68,16 @@ Start with `claude --model sonnet --effort high` or `claude --model opus --effor
 | Instrumentation, collector, Prometheus, Grafana | Local macOS, Docker Compose `observability` profile | Images pinned by digest; licenses recorded; memory limits set for the 8 GiB Mac |
 | Scheduler, webhook receiver, automation service, adapters | Local macOS | Disposable PostgreSQL and event transport from earlier phases |
 | GitHub webhook live test | Synthetic test repository with signed fixture deliveries by default; live forwarding only with owner approval and without exposing the control plane publicly | See 10B |
-| Slack, Linear, Notion | Recorded or synthetic fixtures by default; owner-approved test workspaces and scoped OAuth apps for live smoke tests | Tokens only in secret manager or local ignored config |
+| Phase 5D connectors (Slack, Linear, Notion and the rest of the catalogue) | Built and tested in 5D; 10 adds only triggers and workflows over them. Recorded or synthetic fixtures by default; owner-approved test workspaces for live smoke tests | Tokens only in secret manager or local ignored config |
 | Testbed telemetry | Phase 9 testbed only if still approved and running | Otherwise NOT RUN |
 | CI | Linux compile-only hosted runners | Unit and integration tests with fixtures |
 | Coolify VPS | Never | Excluded |
 
 ## 7. Phase scope and exclusions
 
-In scope: 10A OpenTelemetry SDK setup and propagation, metrics and traces for core services and workers, collector pipeline with redaction and attribute allowlists, Prometheus scraping and alert rules, Grafana dashboards as code, structured diagnostics, cardinality budgets and checks, readiness endpoints, SLI definitions and measurement plan; 10B automation records and lifecycle, triggers, scheduler, timezone and DST and missed-run policies, webhooks (GitHub first, then Slack, Linear, Notion), persist-before-ack inbox, dedupe and replay windows, rate limits, retries and dead-letter queue, dry-run, test runs, human escalation, initial templates, integration adapters through scoped OAuth, webhooks or MCP, audit and evidence.
+In scope: 10A OpenTelemetry SDK setup and propagation, metrics and traces for core services and workers, collector pipeline with redaction and attribute allowlists, Prometheus scraping and alert rules, Grafana dashboards as code, structured diagnostics, cardinality budgets and checks, readiness endpoints, SLI definitions and measurement plan; 10B automation records and lifecycle, triggers, scheduler, timezone and DST and missed-run policies, webhooks (GitHub first, then the 5D providers that offer them), persist-before-ack inbox, dedupe and replay windows, rate limits, retries and dead-letter queue, dry-run, test runs, human escalation, initial templates, reuse of the 5D connectors through scoped OAuth, webhooks or MCP (no second adapter or grant), audit and evidence.
 
-Excluded: paid SaaS observability; customer-facing status page (Phase 14B, which must report real monitored health); billing-grade metering and entitlements (Phase 14C; Phase 10 telemetry is not billing data); Forge Web automation and dashboard UI (Phase 11, which embeds or links these views); production on-call and SLAs (Phase 13); integrations beyond GitHub, Slack, Linear and Notion.
+Excluded: paid SaaS observability; customer-facing status page (Phase 14B, which must report real monitored health); billing-grade metering and entitlements (Phase 14C; Phase 10 telemetry is not billing data); Forge Web automation and dashboard UI (Phase 11, which embeds or links these views); production on-call and SLAs (Phase 13); building connectors (they come from 5D; owner amendment DEC-1D-196).
 
 ## 8. Phase-wide architecture and contracts
 
@@ -87,7 +87,7 @@ flowchart TD
   COL --> PROM["Prometheus (metrics)"]
   COL --> TR["Trace backend (license-reviewed)"]
   PROM --> GRAF["Grafana dashboards and alerts"]
-  WH["Webhook receivers (GitHub, Slack, Linear, Notion)"] --> INB[("Inbox: persist before ack, dedupe")]
+  WH["Webhook receivers (GitHub, then 5D providers)"] --> INB[("Inbox: persist before ack, dedupe")]
   SCH["Durable scheduler"] --> RUNQ["Automation run queue"]
   INB --> RT["Deterministic routing and conditions"]
   RT --> RUNQ
@@ -111,7 +111,7 @@ Every automation run records the actor (service identity), trigger and its deliv
 
 ## 11. Phase exit gate (CLAUDE.md section 11, verbatim in substance)
 
-**Build and deliver:** dashboards, traces/metrics, alerts, durable scheduler/webhook events, issue-to-PR, PR review, repository monitor and incident workflow; Slack/Linear/Notion adapters.
+**Build and deliver:** dashboards, traces/metrics, alerts, durable scheduler/webhook events, issue-to-PR, PR review, repository monitor and incident workflow; reuses the Phase 5D adapters.
 
 **Exit gate:** dedupe/replay/authorization, schedules/disable/cancel, idempotency, audit and policy gates under failure; no silent backend or secret transfer.
 
@@ -126,7 +126,7 @@ Gate checklist (real evidence with PASS, FAIL, BLOCKED, NOT RUN or NOT APPLICABL
 - [ ] Idempotency keys prevent duplicate side effects across retries and restarts; dead-letter handling and replay require approval.
 - [ ] Policy gates hold under failure: provider outage, policy service unavailable (fail closed for high-risk actions), approval timeout, model failure.
 - [ ] No silent backend or secret transfer: changing an automation's backend or credential scope requires a new approved revision; tests prove secrets are never copied between backends.
-- [ ] Issue-to-PR, PR review, repository monitor and incident alert-to-case templates run end to end in sandbox; Slack, Linear and Notion adapters pass fixture tests (live smoke tests only if approved).
+- [ ] Issue-to-PR, PR review, repository monitor and incident alert-to-case templates run end to end in sandbox; automations over the 5D Slack, Linear and Notion connectors pass fixture tests without duplicating sends or grants (live smoke tests only if approved).
 - [ ] Docs, ADRs, traceability and changelog updated; owner review recorded.
 
 ## 12. Ordered implementation across subphases
@@ -134,7 +134,7 @@ Gate checklist (real evidence with PASS, FAIL, BLOCKED, NOT RUN or NOT APPLICABL
 1. 10A: semantic conventions, SDK setup, propagation, collector with redaction, Prometheus, Grafana dashboards as code, alert rules, readiness endpoints, cardinality checks, SLI measurement plan.
 2. 10B (session 1): automation contracts, records and revisions, scheduler with timezone and missed-run policies, run lifecycle, idempotency, dead-letter queue, dry-run.
 3. 10B (session 2): webhook inbox, GitHub triggers, templates issue-to-PR, PR review, repository monitor, CI failure triage, dependency and security posture reviews, evidence integrity verification.
-4. 10B (session 3): incident alert-to-case and deployment approval templates (if 8 and 9 verified), Slack, Linear and Notion adapters, escalation, failure-mode suite.
+4. 10B (session 3): incident alert-to-case and deployment approval templates (if 8 and 9 verified), triggers and templates over the 5D Slack, Linear and Notion connectors, escalation, failure-mode suite.
 5. Gate review session.
 
 ## 13. Phase-wide failure handling
