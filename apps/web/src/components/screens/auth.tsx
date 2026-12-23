@@ -1242,20 +1242,19 @@ function SignedOut() {
 const CONNECT_COPY: Record<IdentityProviderDef["id"], { shared: string; notShared: string }> = {
   github: {
     shared: "Your GitHub profile and email addresses",
-    notShared:
-      "AgentForge gets no access to your repositories this way. Repository access is a separate connection, made under Plugins.",
+    notShared: "AgentForge gets no access to your repositories this way.",
   },
   google: {
     shared: "Your name, email address and profile picture",
-    notShared:
-      "AgentForge gets no access to your Gmail, Drive or Calendar this way. Those are separate connections, made under Plugins.",
+    notShared: "AgentForge gets no access to your Gmail, Drive or Calendar this way.",
   },
 };
 
 /**
  * Adding GitHub or Google as another way to sign in, for someone already signed in. The identity
- * provider shows this page in the product (Keycloak's link-idp-action); the preview's hand-off is a
- * labelled sample that contacts no provider.
+ * provider shows this page in the product (Keycloak's link-idp-action, which is given neither the
+ * username nor the address, so the summary names neither); the preview's hand-off is a labelled
+ * sample that contacts no provider.
  */
 function ConnectProvider() {
   const router = useRouter();
@@ -1354,10 +1353,6 @@ function ConnectProvider() {
       ) : (
         <>
           <dl className="link-summary">
-            <div>
-              <dt>AgentForge account</dt>
-              <dd>ada@example.test</dd>
-            </div>
             <div>
               <dt>{name} account</dt>
               <dd>You choose it on {name}’s own page</dd>
