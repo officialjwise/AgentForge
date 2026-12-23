@@ -22,7 +22,17 @@ pnpm --filter @agentforge/web dev            # http://localhost:3200 → /my-org
 pnpm --filter @agentforge/web build:preview && pnpm --filter @agentforge/web start:preview   # 127.0.0.1:3201
 # production build without it (what ships until 3D-4):
 pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web start:integrated   # 127.0.0.1:3202
+# the live app against the local API (3D-4, in progress): no preview, /api proxied to the API
+AF_WEB_API_ORIGIN=http://localhost:3001 pnpm --filter @agentforge/web dev:integrated   # http://localhost:3200
 ```
+
+`dev` is always the sample preview and never reaches a backend. `dev:integrated` is the live app: it
+compiles no preview route and passes every request under `/api` on to the API named by the
+server-side `AF_WEB_API_ORIGIN` (an origin only; plain http only for a loopback host). Without that
+variable there is no proxy; an invalid value stops the server or build. The rule lives in
+`config/api-proxy.ts`. A production build fixes the target when it is built. The backend runs with
+`pnpm backend:dev` from the repository root (API on 3001); it expects the app at
+`http://localhost:3200`.
 
 Useful entry points: `/my-org` (your own organization, empty in a new account), `/auth/sign-in`,
 `/auth/select-organization`. With **Sample data** on: `/northwind` (Home), `/northwind?settings=account`
