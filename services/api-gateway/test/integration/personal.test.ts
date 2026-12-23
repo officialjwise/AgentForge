@@ -67,6 +67,8 @@ const questions = (url: string, id: string): readonly (readonly [string, string,
   ["evidence.verify", "POST", url + "/verifications"],
 ];
 
+// The digest of an address that nobody else has.
+const digest = () => Buffer.alloc(32, uuid());
 // A time the way the evidence contract writes it: without zeros at the end.
 const moment = (at = new Date()) => at.toISOString().replace(/\.?0+Z$/, "Z");
 
@@ -639,7 +641,6 @@ test("a personal workspace", async (t) => {
     ) => assert.rejects(tried, by, what);
     const personal = `INSERT INTO control.personal_workspaces
  (organization_id,tenant_id,owner_id,address_hash) VALUES ($1,$2,$3,$4)`;
-    const digest = () => Buffer.alloc(32, uuid());
     await refuses(
       "an organization that exists becomes personal",
       as(theirs.tenant, other.id, personal, [theirs.uuid, theirs.tenant, other.id, digest()]),
@@ -894,7 +895,8 @@ test("an answer is compared before anybody sees it", async (t) => {
     f.beyond(`UPDATE control.role_grants SET ${change} WHERE scope_id=$1`, [
       internal("case", w.case_id),
     ]);
-  const losing: Readonly<Record<string, (w: Working) => Promise<unknown>>> = {
+  type Losing = Readonly<Record<string, (w: Working) => Promise<unknown>>>;
+  const losing: Losing = {
     "the account is disabled": (w) => status(w.who, "disabled"),
     "the organization is suspended": (w) =>
       f.beyond("UPDATE control.organizations SET status='suspended' WHERE id=$1", [w.org.uuid]),
@@ -905,8 +907,27 @@ test("an answer is compared before anybody sees it", async (t) => {
       inCase(w, "valid_from=now()-interval '2 hours',valid_until=now()-interval '1 second'"),
     "the membership ends": (w) => leave(w.org, w.who),
   };
+  // The change to a managed organization ends the limited role, makes it count for nothing and closes
+  // the case. The last two are enough by themselves.
+  const single: Readonly<Record<string, Losing>> = {
+    personal: {
+      "the limited role counts for nothing": (w) =>
+        f.beyond(
+          "UPDATE control.personal_workspaces SET ended_at=provisioned_at,ended_by=owner_id WHERE tenant_id=$1",
+          [w.org.tenant],
+        ),
+    },
+    managed: {
+      "the case is one from a personal time": (w) =>
+        f.beyond(
+          `INSERT INTO control.personal_workspaces
+ (organization_id,tenant_id,owner_id,address_hash,ended_at,ended_by) VALUES ($1,$2,$3,$4,now(),$3)`,
+          [w.org.uuid, w.org.tenant, w.who.id, digest()],
+        ),
+    },
+  };
   for (const [kind, make] of Object.entries(kinds))
-    for (const [what, lose] of Object.entries(losing))
+    for (const [what, lose] of Object.entries({ ...losing, ...single[kind] }))
       await t.test(`${what} while the store answers: ${kind}`, async () => {
         const { who, org, case_id, url, evidence_id } = await make();
         store.state.during = () => lose({ who, org, case_id });
@@ -1639,14 +1660,22 @@ test("opening a case from the personal time", async (t) => {
   await t.test("what was recorded then and arrives now stays closed as well", async () => {
     const w = await converted(),
       { ended_at } = await times(w.org);
-    const from = (event: number | null, observed: number | null) => {
-      const time = (ms: number | null) =>
-        ms === null ? null : moment(new Date(ended_at.getTime() + ms));
-      const own = { event_time_utc: time(event), observed_time_utc: time(observed) };
-      return arrive(w.org, own);
+    // Milliseconds after the change, and how far the source says each time may be off.
+    type Known = number | null;
+    const from = (event: Known, observed: Known, off: Known = null, offObserved: Known = null) => {
+      const time = (ms: Known) => (ms === null ? null : moment(new Date(ended_at.getTime() + ms)));
+      return arrive(w.org, {
+        event_time_utc: time(event),
+        observed_time_utc: time(observed),
+        time_uncertainty_ms: off,
+        observed_time_uncertainty_ms: offObserved,
+      });
     };
-    const later = [from(0, 0), from(null, 0), from(0, null)];
-    const early = [from(-1, 0), from(0, -1), from(-1, null), from(null, -1), from(null, null)];
+    const later = [from(0, 0), from(null, 0), from(0, null), from(5, 5, 5, 5)];
+    const early = [
+      ...[from(-1, 0), from(0, -1), from(-1, null), from(null, -1), from(null, null)],
+      ...[from(5, 5, 6, 5), from(5, 5, 5, 6), from(0, 0, 1)],
+    ];
     // An ordinary case with nothing said about its beginning, so it begins with the change.
     const { id } = await open(w.guard, w.org),
       url = at(w.org, id);
@@ -1655,9 +1684,13 @@ test("opening a case from the personal time", async (t) => {
     const ids = (page: any) => page.data.map((e: any) => e.evidence_id);
     for (const what of ["/evidence", "/timeline"]) {
       const page = ok(await w.lead.as("GET", url + what));
-      if (what === "/evidence") assert.deepEqual([ids(page), page.withheld], [later, 5]);
-      // A timeline knows one time for each record.
-      else assert.ok(page.withheld >= 3 && ids(page).length + page.withheld === 8);
+      if (what === "/evidence") assert.deepEqual([ids(page), page.withheld], [later, early.length]);
+      // A timeline knows one time for each record: when it happened, or else when it was noticed.
+      else {
+        const unseen = [early[1]!, early[6]!];
+        assert.deepEqual(new Set(ids(page)), new Set([...later, ...unseen]));
+        assert.equal(page.withheld, early.length - unseen.length);
+      }
       const [entry] = (await f.trail(w.org)).slice(-1);
       assert.equal(entry!.details.withheld_count, page.withheld);
       assert.equal(entry!.details.record_count, ids(page).length);

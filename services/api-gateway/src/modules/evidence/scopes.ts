@@ -81,15 +81,16 @@ export interface Shown {
   readonly tenant_id?: string | null | undefined;
   readonly source_id?: string | null | undefined;
   readonly ingest_time_utc?: string | null | undefined;
-  // When it happened and when it was noticed, as its source says. Null: the source does not know.
-  readonly own_times: readonly (string | null)[];
+  // The earliest moments at which it can have happened and been noticed, by what its source says.
+  // Null: the source does not know.
+  readonly own_times: readonly (number | null)[];
 }
 // The records that may be from before a moment. A source that was offline delivers them later, so
 // the time of arrival does not tell. One that does not know any time of its own counts as well.
 export function earlier(moment: Date, shown: readonly Shown[]) {
   const early = shown.filter(({ own_times }) => {
     const known = own_times.filter((t) => t !== null);
-    return !known.length || !known.every((t) => Date.parse(t) >= moment.getTime());
+    return !known.length || !known.every((t) => t >= moment.getTime());
   });
   return new Set(early.map((r) => r.evidence_id));
 }

@@ -25,12 +25,21 @@ const moment = (value: string | undefined, pointer: string) =>
   value === undefined ? null : instant(value, pointer).toISOString();
 const unreported = { completeness: "not_reported" } as const;
 const said = (value: unknown) => (typeof value === "string" ? value : null);
+// The earliest moment that a time allows, together with the error its source admits. A source that
+// states no error is taken at its word.
+const since = (time: unknown, error: unknown) => {
+  const at = Date.parse(said(time) ?? "");
+  return Number.isNaN(at) ? null : at - (typeof error === "number" ? error : 0);
+};
 const origin = (e: Envelope): Shown => ({
   evidence_id: e.evidence_id,
   tenant_id: said(e.tenant_id),
   source_id: said(e.source_id),
   ingest_time_utc: said(e.ingest_time_utc),
-  own_times: [said(e.event_time_utc), said(e.observed_time_utc)],
+  own_times: [
+    since(e.event_time_utc, e.time_uncertainty_ms),
+    since(e.observed_time_utc, e.observed_time_uncertainty_ms),
+  ],
 });
 interface Row {
   access_id: string;
@@ -149,7 +158,7 @@ export class Evidence {
         items.flatMap(({ evidence_id, source_id, earliest }) =>
           evidence_id === null
             ? []
-            : [{ evidence_id, source_id: source_id ?? undefined, own_times: [earliest] }],
+            : [{ evidence_id, source_id: source_id ?? undefined, own_times: [since(earliest, 0)] }],
         ),
       ({ value }, _, without) => ({
         data: value.items.filter((e) => e.evidence_id === null || !without.has(e.evidence_id)),

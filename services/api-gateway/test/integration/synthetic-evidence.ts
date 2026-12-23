@@ -26,6 +26,9 @@ const examples = ["process", "file", "network", "lifecycle", "process-bounded-ti
     ) as Envelope,
 );
 export const source = "synthetic-collector-0001";
+// The beginning of the time span that a time and its error describe.
+const first = (time: unknown, error: unknown) =>
+  time === null ? null : new Date(Date.parse(String(time)) - Number(error ?? 0)).toISOString();
 export interface Asked {
   readonly operation: keyof ForensicStore;
   readonly at: Attested;
@@ -125,7 +128,9 @@ export function syntheticStore() {
         source_id: String(e.source_id),
         event_type: String(e.event_type),
         lane: String(e.source_id),
-        earliest: (e.event_time_utc ?? e.observed_time_utc) as string | null,
+        earliest:
+          first(e.event_time_utc, e.time_uncertainty_ms) ??
+          first(e.observed_time_utc, e.observed_time_uncertainty_ms),
         latest: null,
         time_basis: "observed",
         order_basis: "sequence",

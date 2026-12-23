@@ -35,7 +35,7 @@ So the exception needs a place of its own, and a way to grow into a team without
 
    All of it needs a second factor. Metadata, timelines, custody records and verifications also need the evidence vault, which is not connected yet.
 
-5. **Only their own evidence.** A case covers whole sources and begins no earlier than the workspace. Until the vault has confirmed that every named source belongs to this tenant, no evidence can be read.
+5. **Only their own evidence.** A case covers whole sources and begins no earlier than the workspace. Until the vault has confirmed that every named source belongs to this tenant, no evidence can be read. A source belongs to it once it was enrolled there, also after its enrollment was suspended or revoked. What a stolen machine recorded before is still needed.
 
 6. **It can become a managed organization, once and for good.** `POST /orgs/{org_id}/convert` needs a recent second factor. In the same transaction the personal case roles end and open export requests are withdrawn. Only afterwards can somebody be invited. Cases, scopes, access records and custody history stay as they are.
 
@@ -50,7 +50,7 @@ So the exception needs a place of its own, and a way to grow into a team without
 
    Until then, `GET /orgs/{org_id}/historical-cases` lists the closed cases for the former owner, the owners and the security administrators. Title and scope are visible to the former owner, and while a request is open to those who have to decide.
 
-8. **Late evidence does not slip through.** A machine that was offline can deliver a record from the personal time after the change. A case that was not handed over leaves such records out and says how many. It goes by the record's own times. A record that has none is left out as well.
+8. **Late evidence does not slip through.** A machine that was offline can deliver a record from the personal time after the change. A case that was not handed over leaves such records out and says how many. It goes by the record's own times, each less the error that its source states. A record that has none is left out as well.
 
 9. **The database holds the rules too.** Policies on the tables refuse a second member, a role or an invitation in a personal workspace, a scope that reaches back too far, an access to a closed case, a second conversion and a way back. An error in the application cannot undo them.
 
@@ -81,7 +81,7 @@ Whether an answer may be shown is checked a second time when the vault has answe
 - An address that one person gives up and another takes over cannot get a workspace again as long as the first one exists.
 - After the change, an owner can remove the former owner and then ask in their place. A second person still has to approve, and both steps are on record.
 - The audit trail of the personal time becomes the trail of the organization. It names cases and actions by ID, no evidence.
-- The time of the change is compared with times that the vault and the sources state. A source whose clock was ahead can date a late record after the change.
+- The time of the change is compared with times that the vault and the sources state. A source whose clock was ahead can date a late record after the change. Where it states how far its times may be off, that counts. Where it states nothing, its time is taken as it is.
 - Exports are not built yet. A bundle has to leave out the same late records, so the vault must know this limit before the first one is released.
 
 ## Follow-ups

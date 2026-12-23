@@ -765,7 +765,7 @@ All of it runs on development machines and in CI only: loopback addresses, synth
 - **Audit chains are not anchored.** Somebody with the database owner's rights can rewrite a chain from any entry on. A reader who kept an earlier hash finds out (R-18).
 - **Evidence access is tested against a synthetic store.** The signed request to the vault, its confirmation of the scope and the reconciliation after a crash follow with Phase 2B.
 - **Two accounts are not proof of two people.** Every approval by a second person can be faked by somebody who controls two accounts with two addresses. The record shows both accounts and not who is behind them.
-- **Late records are judged by times that their source states.** A source whose clock was ahead can date a record from the personal time after the change of a workspace, and an ordinary case then shows it ([ADR-0048](../adr/ADR-0048-personal-workspaces.md)).
+- **Late records are judged by times that their source states.** A source whose clock was ahead can date a record from the personal time after the change of a workspace, and an ordinary case then shows it ([ADR-0048](../adr/ADR-0048-personal-workspaces.md)). Where the source states how far its times may be off, that is taken into account.
 - **Not tried:** real Google and GitHub sign-in, real mailboxes, Safari.
 
 ## 11. Maintenance
