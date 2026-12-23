@@ -15,6 +15,13 @@
 namespace agentforge::sensor::transport {
 namespace {
 
+// Two names of one object. Compared through references, because GCC takes a direct comparison of
+// the two addresses for a mistake.
+template <typename T>
+[[nodiscard]] consteval bool same_object(const T& left, const T& right) {
+  return &left == &right;
+}
+
 // Result is the sensor's alias, whose default error type is the sensor's Error.
 static_assert(std::is_same_v<Result<int>, agentforge::transport::Result<int, sensor::Error>>);
 static_assert(
@@ -26,7 +33,7 @@ static_assert(std::is_same_v<LossMarker, agentforge::transport::LossMarker>);
 static_assert(!std::is_same_v<LossMarker, sensor::LossMarker>);
 static_assert(std::is_same_v<LossStage, agentforge::transport::LossStage>);
 static_assert(!std::is_same_v<LossStage, sensor::LossStage>);
-static_assert(&kLossStageNames == &agentforge::transport::kLossStageNames);
+static_assert(same_object(kLossStageNames, agentforge::transport::kLossStageNames));
 
 // connection.hpp declares a to_string here; the codec's overloads stay visible beside it.
 static_assert(std::is_same_v<decltype(transport::to_string(MessageType::hello)), std::string_view>);

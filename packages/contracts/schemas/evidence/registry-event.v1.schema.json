@@ -236,6 +236,34 @@
         }
       }
     },
+    "recovery_details": {
+      "description": "What start-up recovery moved from the end of a log that has no evidence ledger beside it: the registry log itself, or the rejection log of submissions without a tenant. Nothing was discarded. What it moved from the end of a tenant's log is a recovery entry of that tenant's evidence ledger.",
+      "type": "object",
+      "required": ["kind", "log_id", "moved_bytes_hash", "moved_bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "partial_line_moved: the last line had no end. invalid_line_moved: the last line was complete and wrong, and no later durable record rested on it. Open set.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "log_id": {
+          "description": "The log whose last line was moved.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "moved_bytes_hash": {
+          "description": "H(agentforge/evidence/v1/raw-object, the bytes moved to the recovery area).",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "moved_bytes": {
+          "description": "Their number.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      }
+    },
     "service_key_registered_details": {
       "description": "A public key that signs access requests became known to the vault. Refused when the key_id is already registered, as a service key or in a key record.",
       "type": "object",

@@ -53,6 +53,7 @@ The layout of prompt 02b section 8 is adopted: a vault root outside the reposito
 - `VAULT_FORMAT` holds `agentforge-dev-vault/1`. A binary refuses a vault whose major version is newer than its own. An older major needs an explicit, tested migration that only appends.
 - The marker and `config/vault.json` carry `data_class: synthetic_development`. Disposition (section 10) is refused in a vault without that mark.
 - Objects are addressed by the tagged SHA-256 of their bytes, in two directory levels.
+- A second recovery area at the vault root takes what recovery moves from the two logs that belong to no tenant (section 6, addition 9).
 
 ### 3. Chained logs
 
@@ -171,6 +172,14 @@ Recovery never deletes silently and never rewrites history.
 6. **An object that is already there.** After an abort, a resend finds its acquired object under the same address. The bytes are compared and synced again before step 2, because the earlier run may have stopped before its sync. Temporary files left behind count as orphans.
 7. **A failed append or sync while running.** The tenant stops accepting. Its logs go through recovery before anything is appended. A failed sync is never repeated and then trusted: the system may have dropped the data and reported the next sync as good.
 
+**Additions of 2026-12-23, made while the vault was written.**
+
+8. **Two damaged ends.** One crash harms only the log that was being written. If the evidence ledger and the custody ledger of a tenant both end in a damaged line, a crash does not explain it, and the tenant is blocked and reported. The rejection log is left out of this rule, because its trouble never stops ingestion.
+9. **Logs with no evidence ledger beside them.** These are the registry log and the rejection log of submissions without a tenant. Their moved bytes go to a recovery area at the vault root, and a signed `recovery` event of the registry log takes the place of the ledger's `recovery` entry. A damaged end of the registry log is moved only if no tenant's custody ledger names the position it would have had.
+10. **Temporary files** are counted and reported at the start. Only an explicit command, recorded in custody, removes them.
+11. **References between the logs are checked at every start.** A custody record that names a commit or a registry event the other log does not have, or a conflict that names a missing rejection, means that entries were removed. The tenant is blocked. The same holds when a committed batch has lost its stored original or its envelopes without a recorded disposition.
+12. **What a start cannot see.** After a failed flush, the system may still serve the unwritten bytes from memory. If only the program is started again, recovery reads them and takes them for durable. After a failed flush the machine is therefore restarted before the vault is opened again. The error names the failed flush.
+
 ### 7. Stream state and annotations
 
 Per tenant, source and stream epoch the vault holds the contiguous sequence, the last record hash, the set of held intervals and the last heartbeat. Gaps, late fills, epoch links, duplicates, conflicts, equivocation and missing heartbeats are ledger annotations as prompt 02b requirements 7 to 9 and ADR-0026 define them. Stored entries never change. This contiguous sequence describes the evidence stream and is never sent to a collector; the acknowledged coverage of section 5 is kept per transport stream.
@@ -191,6 +200,13 @@ A typed stream-end statement is carried from the first version and says `not_rep
 ### 8. Checkpoints and anchors
 
 Every configured number of entries or interval of activity (prompt defaults: 1,000 entries, 60 seconds) the vault signs a checkpoint with its checkpoint key, passes it to the `AnchorSink` of ADR-0026 and appends `checkpoint_written` with the receipt. A receipt from the local file sink is never called independent.
+
+Additions of 2026-12-23:
+
+- **Order.** The evidence ledger, the custody ledger and the rejection log are flushed first. Then the vault signs the head, anchors it, and appends `checkpoint_written`. A checkpoint therefore never covers an entry that a power failure could still remove.
+- **A position is anchored once.** The anchor directory holds one checkpoint and one receipt per position and tenant. If the anchor cannot be written, nothing is recorded, ingestion goes on, and the same checkpoint is offered again later.
+- **What the anchor is used for at a start.** A log that ends before the position of its newest anchored checkpoint, or has another hash there, is refused. The heads of the custody ledger and the rejection log in the last `checkpoint_written` entry are used in the same way.
+- **An anchored checkpoint that the ledger does not record** is what a crash between the two steps leaves. Recovery adds the entry.
 
 ### 9. Retention and lifecycle
 
