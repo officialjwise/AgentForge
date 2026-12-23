@@ -199,10 +199,10 @@ TEST(Lifecycle, RecordsAreSequencedInTheSameStream) {
       continue;
     }
     const auto json = nlohmann::json::parse(to_json_line(event));
-    // As a string: MSVC finds json == string_view ambiguous under C++20's rewritten comparisons.
+    // As strings: MSVC finds json == string_view ambiguous under C++20's rewritten comparisons.
     EXPECT_EQ(json.at("schema").get<std::string>(), kLifecycleEventSchemaId);
     EXPECT_EQ(json.at("schema_version"), "1.0");
-    EXPECT_EQ(json.at("collector_id"), test::kCollector);
+    EXPECT_EQ(json.at("collector_id").get<std::string>(), test::kCollector);
     EXPECT_EQ(json.at("config_version"), "test-config-1");
     EXPECT_FALSE(json.contains("process"));
     EXPECT_FALSE(json.contains("workload"));
