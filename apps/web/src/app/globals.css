@@ -4471,6 +4471,10 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   background: var(--af-color-accent-soft);
   color: var(--af-color-accent);
 }
+.auth-sample {
+  margin: 0;
+  display: flex;
+}
 .auth-title {
   margin: 0;
   font-size: 1.625rem;
