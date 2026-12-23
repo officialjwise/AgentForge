@@ -1,0 +1,199 @@
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "agentforge/evidence/source_record.hpp"
+#include "agentforge/evidence/time.hpp"
+#include "agentforge/forensics/error.hpp"
+#include "agentforge/forensics/event_validator.hpp"
+#include "agentforge/forensics/placement.hpp"
+#include "agentforge/forensics/recovery.hpp"
+#include "agentforge/forensics/rejection_log.hpp"
+#include "agentforge/forensics/submission.hpp"
+#include "agentforge/forensics/tenant_store.hpp"
+#include "agentforge/forensics/vault.hpp"
+
+/// The one way into the vault (FR-FOR-001, ADR-0040 section 5): a submission becomes durable
+/// evidence or a recorded refusal before anyone hears of the outcome.
+namespace agentforge::forensics {
+
+enum class IngestStatus : std::uint8_t {
+  accepted,
+  /// The vault holds this batch already. Nothing new was stored.
+  duplicate,
+  /// The vault holds the whole range already, in other batches and without a contradiction.
+  restated,
+  refused,
+};
+[[nodiscard]] std::string_view to_string(IngestStatus status) noexcept;
+
+/// What the submitter may be told. Except for `refused`, everything it names is durable.
+struct IngestOutcome {
+  IngestStatus status = IngestStatus::refused;
+  /// refused: a reason of rejection-reasons.json, and a detail without content of the submission.
+  std::string reason;
+  std::string detail;
+
+  std::string tenant_id;
+  std::string batch_id;
+  /// Where the evidence ledger says it: the batch_commit, the batch_without_records or the
+  /// range_restated entry; for a duplicate the entry of the batch held. 0 when refused.
+  std::uint64_t ledger_position = 0;
+  /// Of a newly accepted batch. Empty when it added no evidence.
+  std::string first_evidence_id;
+  std::string last_evidence_id;
+  /// LedgerState::coverage of the submission's run, after this submission.
+  std::optional<std::uint64_t> coverage;
+};
+
+/// Takes submissions for every tenant of a vault. Not thread-safe: the ingestion service calls it
+/// from one writer thread. Other processes may write to the vault between two calls.
+class Ingestor {
+ public:
+  /// Recovers and opens the store of every registered tenant. A tenant that recovery cannot repair
+  /// is blocked and does not stop the others: see blocked(). `vault` comes from recover_vault().
+  [[nodiscard]] static VaultResult<std::unique_ptr<Ingestor>> open(Vault& vault,
+                                                                   RejectionLimits limits = {});
+
+  /// Checks a submission and commits it. An error means that nothing may be acknowledged: the
+  /// submitter keeps its copy and sends it again. A refusal is a result, not an error, and stands
+  /// even when it could not be written to the rejection log.
+  [[nodiscard]] VaultResult<IngestOutcome> ingest(const Submitter& submitter,
+                                                  Submission submission);
+
+  /// Records the refusal of something that never became a Submission: a frame that is too large, a
+  /// payload that is no batch. `received` is empty when the bytes were not read to the end.
+  [[nodiscard]] VaultResult<IngestOutcome> refuse(const Submitter& submitter, Refused refused,
+                                                  std::optional<std::string_view> received);
+
+  /// How far a run is held, for a collector that connects. It may delete its copies up to this
+  /// number, so everything the answer rests on is made durable first.
+  [[nodiscard]] VaultResult<std::optional<std::uint64_t>> coverage(
+      const Submitter& submitter, const evidence::StreamKey& stream, const std::string& nonce);
+
+  /// Writes the summaries of refusals whose interval is over, or all of them before closing.
+  [[nodiscard]] VaultResult<void> summarize(bool all);
+  /// Writes the checkpoints that are due, or one for every ledger with an entry that no checkpoint
+  /// covers yet, before closing. It also records the end of the log of refusals without a tenant.
+  /// The first error is returned after every tenant had its turn. anchor_failed stops nothing.
+  [[nodiscard]] VaultResult<void> checkpoint(bool all);
+
+  /// Something arrived from a connected collector that belongs to this stream: its first frame, a
+  /// batch or a transport heartbeat. `interval_ms` is what the two sides agreed on.
+  [[nodiscard]] VaultResult<void> heard(const Submitter& submitter,
+                                        const evidence::StreamKey& stream,
+                                        std::uint32_t interval_ms);
+  /// Records each stream that was silent for more than three intervals. After a start, the newest
+  /// epoch of every source is waited for, counted from the start.
+  [[nodiscard]] VaultResult<void> check_heartbeats();
+
+  /// What recovery did, for each tenant where the last writer had not finished.
+  [[nodiscard]] const std::map<std::string, TenantRecovery, std::less<>>& recovered()
+      const noexcept {
+    return recovered_;
+  }
+  /// Tenants that take nothing until this program is started again, with the reason. After
+  /// flush_failed the machine is restarted first: see recovery.hpp.
+  [[nodiscard]] const std::map<std::string, VaultError, std::less<>>& blocked() const noexcept {
+    return blocked_;
+  }
+  [[nodiscard]] TenantStore* store(std::string_view tenant_id);
+  /// Refusals no tenant could be assigned to.
+  [[nodiscard]] RejectionLog& unattributed() noexcept { return *unattributed_; }
+  /// Why a refusal could last not be written there. The refusals are counted all the same.
+  [[nodiscard]] const std::optional<VaultError>& unattributed_problem() const noexcept {
+    return unattributed_problem_;
+  }
+  /// Bytes that count against the vault's quota: of every open tenant, and of one that was blocked
+  /// while it was open. Of a tenant blocked from the start nothing is known.
+  [[nodiscard]] std::uint64_t vault_bytes() const;
+  [[nodiscard]] Vault& vault() const noexcept { return *vault_; }
+
+ private:
+  Ingestor(Vault& vault, EventValidator validator, RejectionLimits limits)
+      : vault_(&vault), validator_(std::move(validator)), limits_(limits) {}
+
+  /// A stream the vault expects to hear from. Kept in memory only.
+  struct Watch {
+    evidence::UtcTime last_heard;
+    /// The silence is counted from here: last_heard, or the start of this process.
+    evidence::UtcTime counted_from;
+    std::uint32_t interval_ms = 0;
+  };
+  using Watches = std::map<evidence::StreamKey, Watch>;
+  void expect_held_streams(const std::string& tenant_id, const LedgerState& state);
+  [[nodiscard]] VaultResult<void> note_unattributed_end(bool all);
+
+  /// Recovery, then the store itself.
+  [[nodiscard]] VaultResult<void> open_tenant(const std::string& tenant_id);
+  /// The tenant's store under its lock and up to date. Everything a call does happens inside.
+  struct Session {
+    TenantStore* store = nullptr;
+    std::unique_ptr<FileLock> lock;
+    evidence::UtcTime now;
+  };
+  [[nodiscard]] VaultResult<Session> begin(const std::string& tenant_id);
+  [[nodiscard]] VaultResult<IngestOutcome> commit(Session& session, const Submitter& submitter,
+                                                  Submission& submission);
+  [[nodiscard]] VaultResult<IngestOutcome> add_batch(Session& session, CheckedBatch& batch,
+                                                     const Placement& placement);
+  [[nodiscard]] VaultResult<IngestOutcome> add_without_records(Session& session,
+                                                               const CheckedBatch& batch,
+                                                               const Placement& placement);
+  [[nodiscard]] VaultResult<IngestOutcome> add_restated(Session& session, const CheckedBatch& batch,
+                                                        const Placement& placement);
+  [[nodiscard]] VaultResult<IngestOutcome> note_duplicate(Session& session,
+                                                          const CheckedBatch& batch,
+                                                          const Placement& placement);
+  [[nodiscard]] static VaultResult<StoredObject> put(ObjectStore& objects, const TenantStore& store,
+                                                     std::string_view bytes);
+  /// Appends the entries, then the custody record. Both are durable when it returns an outcome.
+  [[nodiscard]] VaultResult<IngestOutcome> finish(Session& session, const CheckedBatch& batch,
+                                                  const std::vector<LedgerDraft>& drafts,
+                                                  IngestOutcome outcome);
+  /// A refusal when this many more bytes go past the tenant's quota or the vault's.
+  [[nodiscard]] std::optional<Refused> refuse_without_room(const TenantStore& store,
+                                                           std::uint64_t bytes) const;
+  /// One ledger entry for each quota whose level changed.
+  void note_capacity(Session& session);
+  [[nodiscard]] static Refusal describe(const Submitter& submitter, const Refused& refused,
+                                        std::optional<std::string_view> received);
+  [[nodiscard]] VaultResult<IngestOutcome> record_refusal(Session& session,
+                                                          const Submitter& submitter,
+                                                          const Refused& refused,
+                                                          std::optional<std::string_view> received,
+                                                          const CheckedBatch* batch,
+                                                          const std::optional<Conflict>& conflict);
+  [[nodiscard]] VaultResult<IngestOutcome> refuse_unattributed(
+      const Submitter& submitter, const Refused& refused, std::optional<std::string_view> received);
+
+  /// After an error of a write or a read, the state in memory is no longer known to be what is on
+  /// disk. The tenant is closed until recovery has looked at it.
+  void stop_tenant(const std::string& tenant_id, const VaultError& error);
+  template <typename T>
+  [[nodiscard]] VaultResult<T> stop(const std::string& tenant_id, VaultError error) {
+    stop_tenant(tenant_id, error);
+    return VaultResult<T>::failure(std::move(error));
+  }
+
+  Vault* vault_;
+  EventValidator validator_;
+  RejectionLimits limits_;
+  std::map<std::string, std::unique_ptr<TenantStore>, std::less<>> stores_;
+  std::map<std::string, VaultError, std::less<>> blocked_;
+  std::map<std::string, TenantRecovery, std::less<>> recovered_;
+  std::uint64_t blocked_bytes_ = 0;
+  std::unique_ptr<RejectionLog> unattributed_;
+  std::optional<VaultError> unattributed_problem_;
+  evidence::UtcTime unattributed_noted_at_;
+  std::map<std::string, Watches, std::less<>> watches_;
+};
+
+}  // namespace agentforge::forensics

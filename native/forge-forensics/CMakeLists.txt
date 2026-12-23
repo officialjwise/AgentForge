@@ -1,0 +1,127 @@
+# ForgeForensics development evidence vault (Phase 2B, ADR-0040): storage, custody and registry on top
+# of the pure rules in evidence-integrity. The vault reaches the disk only through VaultFileSystem;
+# posix/ is the one directory with operating-system headers.
+
+find_package(GTest CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
+
+# The schemas records are checked against are the contract files themselves, taken in when CMake
+# runs: every released minor of each sensor event, and the envelope.
+set(contract_schemas "${PROJECT_SOURCE_DIR}/packages/contracts/schemas")
+set(AGENTFORGE_EVENT_SCHEMAS "")
+set(AGENTFORGE_EVENT_SCHEMA_COUNT 0)
+foreach(event file lifecycle network process)
+  file(GLOB released CONFIGURE_DEPENDS
+       "${contract_schemas}/sensor/released/${event}-event.v1.*.schema.json")
+    list(SORT released COMPARE NATURAL)
+  foreach(schema IN LISTS released)
+    string(REGEX MATCH "v1\\.([0-9]+)\\.schema" version "${schema}")
+    set(minor "${CMAKE_MATCH_1}")
+    file(READ "${schema}" document)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${schema}")
+    string(APPEND AGENTFORGE_EVENT_SCHEMAS
+           "    {\"sensor.${event}\", ${minor}, R\"schema(${document})schema\"},\n")
+    math(EXPR AGENTFORGE_EVENT_SCHEMA_COUNT "${AGENTFORGE_EVENT_SCHEMA_COUNT} + 1")
+  endforeach()
+endforeach()
+set(envelope_schema "${contract_schemas}/evidence/envelope.v1.schema.json")
+file(READ "${envelope_schema}" AGENTFORGE_ENVELOPE_SCHEMA)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${envelope_schema}")
+configure_file(cmake/embedded_schemas.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
+               @ONLY)
+
+add_library(
+  agentforge_forge_forensics STATIC
+  "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
+  src/actor.cpp
+  src/config.cpp
+  src/custody.cpp
+  src/custody_state.cpp
+  src/enrolling.cpp
+  src/enrollment.cpp
+  src/envelope_builder.cpp
+  src/event_validator.cpp
+  src/evidence_ledger.cpp
+  src/file_system.cpp
+  src/ids.cpp
+    src/ingestor.cpp
+  src/ingestor_upkeep.cpp
+  src/json_schema.cpp
+  src/keystore.cpp
+    src/layout.cpp
+  src/ledger_anchor.cpp
+  src/ledger_state.cpp
+  src/object_store.cpp
+  src/placement.cpp
+    src/recovery.cpp
+  src/recovery_area.cpp
+  src/registry.cpp
+  src/rejection_log.cpp
+  src/retention_policy.cpp
+  src/segmented_log.cpp
+  src/service_key.cpp
+    src/submission.cpp
+  src/tenant_checkpoint.cpp
+  src/tenant_store.cpp
+  src/vault.cpp)
+add_library(agentforge::forge_forensics ALIAS agentforge_forge_forensics)
+target_include_directories(agentforge_forge_forensics
+                           PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+                           PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(
+  agentforge_forge_forensics
+  PUBLIC agentforge::evidence_access agentforge::evidence_ledger agentforge::evidence_integrity
+         agentforge::event_processing
+  PRIVATE OpenSSL::Crypto agentforge::warnings agentforge::sanitizers)
+
+add_library(agentforge_forge_forensics_posix STATIC posix/src/posix_file_system.cpp)
+add_library(agentforge::forge_forensics_posix ALIAS agentforge_forge_forensics_posix)
+target_link_libraries(
+  agentforge_forge_forensics_posix
+  PUBLIC agentforge::forge_forensics
+  PRIVATE agentforge::warnings agentforge::sanitizers)
+
+# Test support: a file system in memory that knows what a flush made durable. Linked only by tests.
+add_library(agentforge_forge_forensics_testing STATIC testing/src/memory_file_system.cpp)
+add_library(agentforge::forge_forensics_testing ALIAS agentforge_forge_forensics_testing)
+target_include_directories(agentforge_forge_forensics_testing
+                           PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/testing/include>")
+target_link_libraries(
+  agentforge_forge_forensics_testing
+  PUBLIC agentforge::forge_forensics
+  PRIVATE agentforge::warnings agentforge::sanitizers)
+
+add_executable(
+  forge_forensics_tests
+    tests/checkpoint_test.cpp
+  tests/custody_state_test.cpp
+  tests/custody_test.cpp
+  tests/envelope_builder_test.cpp
+  tests/event_validator_test.cpp
+  tests/ingestor_test.cpp
+  tests/ledger_state_test.cpp
+  tests/posix_file_system_test.cpp
+    tests/recovery_test.cpp
+  tests/registry_test.cpp
+  tests/rejection_log_test.cpp
+  tests/segmented_log_test.cpp
+  tests/submission_test.cpp
+  tests/vault_test.cpp)
+target_include_directories(forge_forensics_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests"
+                                                         "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(
+  forge_forensics_tests
+  PRIVATE agentforge::forge_forensics_posix
+          agentforge::forge_forensics_testing
+          agentforge::evidence_testing
+          GTest::gtest_main
+          agentforge::warnings
+          agentforge::sanitizers)
+target_compile_definitions(
+  forge_forensics_tests PRIVATE AGENTFORGE_CONTRACTS_DIR="${PROJECT_SOURCE_DIR}/packages/contracts")
+gtest_discover_tests(
+  forge_forensics_tests
+  TEST_PREFIX "Forensics."
+  DISCOVERY_MODE PRE_TEST
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES LABELS portable TIMEOUT 300)

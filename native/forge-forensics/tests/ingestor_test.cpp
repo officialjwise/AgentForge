@@ -1,0 +1,680 @@
+#include "agentforge/forensics/ingestor.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "agentforge/evidence/canonical.hpp"
+#include "agentforge/evidence/encoding.hpp"
+#include "agentforge/evidence/envelope.hpp"
+#include "agentforge/evidence/ledger/log_entry.hpp"
+#include "simulated_source.hpp"
+#include "support.hpp"
+#include "vault_fixture.hpp"
+
+namespace agentforge::forensics {
+namespace {
+
+using evidence::JsonValue;
+using testing::because;
+using testing::enrollment_request;
+using testing::Fault;
+using testing::kRoot;
+using testing::kTenantA;
+using testing::kTenantB;
+using testing::MemoryFileSystem;
+using testing::Operation;
+using testing::OperationKind;
+using testing::SimulatedSource;
+using testing::TestSources;
+using testing::why;
+
+class IngestorTest : public testing::VaultFixture {};
+
+// ---- What an accepted batch leaves ----------------------------------------------------------
+
+TEST_F(IngestorTest, AnAcceptedBatchIsStoredAsItArrived) {
+  SimulatedSource source;
+  source.produce(3);
+  auto submission = source.batch(1, 3, 1);
+  const auto received = submission.received;
+  const auto outcome = ingest(source, std::move(submission));
+  EXPECT_EQ(outcome.status, IngestStatus::accepted);
+  EXPECT_EQ(outcome.tenant_id, kTenantA);
+  EXPECT_EQ(outcome.coverage, 3U);
+
+  const auto* batch = ledger().batch(SimulatedSource::batch_id(1));
+  ASSERT_NE(batch, nullptr);
+  EXPECT_EQ(batch->commit_position, outcome.ledger_position);
+  EXPECT_TRUE(batch->signature_verified);
+  EXPECT_EQ(files_->content(store().acquired().path_of(batch->acquired.hash)), received);
+}
+
+TEST_F(IngestorTest, EveryRecordHasOneEnvelopeThatLeadsBackToIt) {
+  SimulatedSource source;
+  source.produce(3);
+  const auto outcome = ingest(source, source.batch(1, 3, 1));
+  const auto* batch = ledger().batch(SimulatedSource::batch_id(1));
+  ASSERT_NE(batch, nullptr);
+  const auto stored = read_held(store().derived(), *batch);
+  ASSERT_TRUE(stored) << why(stored);
+  const auto references = entries("envelope_ref");
+  ASSERT_EQ(stored.value().records.size(), 3U);
+  ASSERT_EQ(references.size(), 3U);
+  const auto validator = EventValidator::create();
+  ASSERT_TRUE(validator);
+  for (std::size_t index = 0; index < 3; ++index) {
+    const auto& envelope = stored.value().records[index].envelope;
+    EXPECT_EQ(validator.value().check_envelope(envelope), "");
+    EXPECT_EQ(text(envelope, "evidence_id"), text(references[index], "evidence_id"));
+    EXPECT_EQ(text(envelope, "tenant_id"), kTenantA);
+    EXPECT_EQ(text(envelope, "ingest_time_utc"), "2026-03-01T12:00:00Z");
+    EXPECT_EQ(evidence::envelope_hash(envelope).value().to_string(),
+              text(references[index], "envelope_hash"));
+    // The source record follows from the envelope and its salt, without the acquired object.
+    const auto record = source_record_of(stored.value().records[index]);
+    ASSERT_TRUE(record) << why(record);
+    EXPECT_EQ(evidence::source_record_hash(record.value()).value().to_string(),
+              text(references[index], "content_hash"));
+    EXPECT_EQ(evidence::source_record_hash(source.records()[index]).value().to_string(),
+              text(references[index], "content_hash"));
+  }
+  EXPECT_EQ(outcome.first_evidence_id, text(references.front(), "evidence_id"));
+  EXPECT_EQ(outcome.last_evidence_id, text(references.back(), "evidence_id"));
+}
+
+TEST_F(IngestorTest, EveryStoredArrivalHasOneCustodyRecord) {
+  SimulatedSource source;
+  source.produce(4);
+  const auto first = ingest(source, source.batch(1, 4, 1));
+  const auto second = ingest(source, source.batch(1, 2, 2));
+  EXPECT_EQ(second.status, IngestStatus::restated);
+  const auto records = acquisitions();
+  ASSERT_EQ(records.size(), 2U);
+  EXPECT_EQ(text(*records[0].find("details"), "commit_position"),
+            evidence::to_decimal(first.ledger_position));
+  EXPECT_EQ(text(*records[0].find("details"), "basis"), "ingestion");
+  EXPECT_EQ(*records[0].find("evidence_count"), JsonValue(4));
+  EXPECT_EQ(text(*records[0].find("actor"), "type"), "vault");
+  EXPECT_EQ(text(*records[1].find("details"), "commit_position"),
+            evidence::to_decimal(second.ledger_position));
+  EXPECT_EQ(*records[1].find("evidence_count"), JsonValue(0));
+}
+
+TEST_F(IngestorTest, EvidenceIdentifiersIncreaseWhenTheClockGoesBack) {
+  SimulatedSource source;
+  source.produce(4);
+  sources_->advance(7'200);
+  const auto first = ingest(source, source.batch(1, 2, 1));
+  // A generator that starts again gives lower numbers than the vault has used.
+  ingestor_.reset();
+  vault_.reset();
+  TestSources restarted("a new process");
+  restarted.clock.set(evidence::testing::utc("2026-03-01T13:00:00Z"));
+  auto vault = Vault::open(*files_, kRoot, restarted.get(), testing::test_tool());
+  ASSERT_TRUE(vault) << why(vault);
+  vault_ = std::move(vault).value();
+  open_ingestor();
+  const auto second = ingest(source, source.batch(3, 4, 2));
+  EXPECT_EQ(second.status, IngestStatus::accepted);
+  EXPECT_GT(second.first_evidence_id, first.last_evidence_id);
+  EXPECT_GT(second.last_evidence_id, second.first_evidence_id);
+}
+
+// ---- Durable before the answer --------------------------------------------------------------
+
+TEST_F(IngestorTest, WhatWasAnsweredSurvivesALossOfPower) {
+  SimulatedSource source;
+  source.produce(6);
+  expect_accepted(source, source.batch(1, 3, 1));
+  expect_accepted(source, source.batch(4, 6, 2));
+  restart_on(files_->after_power_loss());
+  ASSERT_TRUE(ingestor_->blocked().empty());
+  EXPECT_EQ(ledger().batches().size(), 2U);
+  EXPECT_EQ(acquisitions().size(), 2U);
+  for (const auto& batch : ledger().batches()) {
+    EXPECT_TRUE(store().acquired().get(batch.acquired.hash, batch.acquired.bytes));
+    EXPECT_TRUE(read_held(store().derived(), batch));
+  }
+  // A collector that never saw the answer sends the batch again.
+  EXPECT_EQ(ingest(source, source.batch(4, 6, 2)).status, IngestStatus::duplicate);
+}
+
+TEST_F(IngestorTest, TheOrderIsObjectsThenLedgerThenCustody) {
+  SimulatedSource source;
+  source.produce(1);
+  auto submission = source.batch(1, 1, 1);
+  files_->clear_operations();
+  expect_accepted(source, std::move(submission));
+  const auto tenant = layout();
+  const auto position = [&](OperationKind kind, const std::string& directory, bool last) {
+    const auto& operations = files_->operations();
+    std::ptrdiff_t found = -1;
+    for (std::size_t index = 0; index < operations.size(); ++index) {
+      if (operations[index].kind == kind && operations[index].path.starts_with(directory) &&
+          (last || found < 0)) {
+        found = static_cast<std::ptrdiff_t>(index);
+      }
+    }
+    EXPECT_GE(found, 0) << testing::to_string(kind) << " " << directory;
+    return found;
+  };
+  const auto acquired_done = position(OperationKind::sync_directory, tenant.acquired, true);
+  const auto derived_done = position(OperationKind::sync_directory, tenant.derived, true);
+  const auto ledger_written = position(OperationKind::append, tenant.ledger, false);
+  const auto ledger_flushed = position(OperationKind::sync_file, tenant.ledger, true);
+  const auto custody_written = position(OperationKind::append, tenant.custody, false);
+  const auto custody_flushed = position(OperationKind::sync_file, tenant.custody, true);
+  EXPECT_LT(acquired_done, ledger_written);
+  EXPECT_LT(derived_done, ledger_written);
+  EXPECT_LT(ledger_written, ledger_flushed);
+  EXPECT_LT(ledger_flushed, custody_written);
+  EXPECT_LT(custody_written, custody_flushed);
+}
+
+// Every operation of one ingestion fails once. Nothing may then be reported as stored, and a vault
+// opened after a loss of power never holds half of it as evidence.
+TEST_F(IngestorTest, AFailureAnywhereIsNeverAnsweredAsSuccess) {
+  SimulatedSource source;
+  source.produce(4);
+  expect_accepted(source, source.batch(1, 2, 1));
+  files_->clear_operations();
+  expect_accepted(source, source.batch(3, 4, 2));
+  const auto operations = files_->operations().size();
+  ASSERT_GT(operations, 8U);
+  for (std::size_t failing = 0; failing < operations; ++failing) {
+    SCOPED_TRACE(failing);
+    build(testing::init_request());
+    expect_accepted(source, source.batch(1, 2, 1));
+    std::size_t number = 0;
+    files_->set_fault_plan([&](std::size_t, const Operation&) {
+      return Fault{.kind = number++ == failing ? Fault::Kind::fail : Fault::Kind::none};
+    });
+    const auto outcome = ingestor_->ingest(source.submitter(), source.batch(3, 4, 2));
+    files_->set_fault_plan({});
+    EXPECT_FALSE(outcome) << to_string(outcome.value().status);
+    // The tenant either is closed until recovery, or nothing had been written.
+    const auto again = ingestor_->ingest(source.submitter(), source.batch(3, 4, 2));
+    if (ingestor_->blocked().empty()) {
+      ASSERT_TRUE(again) << why(again);
+      EXPECT_EQ(again.value().status, IngestStatus::accepted);
+    } else {
+      EXPECT_FALSE(again);
+    }
+  }
+}
+
+// ---- Again, and in contradiction ------------------------------------------------------------
+
+TEST_F(IngestorTest, ABatchSentAgainIsADuplicateAndStoresNothing) {
+  SimulatedSource source;
+  source.produce(2);
+  const auto first = ingest(source, source.batch(1, 2, 1));
+  const auto objects = files_->files_under(layout().acquired);
+  const auto again = ingest(source, source.batch(1, 2, 1));
+  EXPECT_EQ(again.status, IngestStatus::duplicate);
+  EXPECT_EQ(again.ledger_position, first.ledger_position);
+  EXPECT_EQ(again.coverage, 2U);
+  EXPECT_EQ(files_->files_under(layout().acquired), objects);
+  EXPECT_EQ(entries("duplicate_received").size(), 1U);
+  EXPECT_EQ(acquisitions().size(), 1U);
+}
+
+TEST_F(IngestorTest, OneIdentifierWithOtherContentIsAConflictWithACopy) {
+  SimulatedSource source;
+  source.produce(4);
+  expect_accepted(source, source.batch(1, 2, 1));
+  auto other = source.batch(3, 4, 1);
+  const auto received = other.received;
+  expect_refused(source, std::move(other), "batch_conflict");
+  const auto conflicts = entries("conflict_detected");
+  ASSERT_EQ(conflicts.size(), 1U);
+  EXPECT_EQ(text(conflicts.front(), "kind"), "batch_conflict");
+  const auto copies = files_->files_under(layout().quarantine);
+  ASSERT_EQ(copies.size(), 1U);
+  EXPECT_EQ(files_->content(copies.front()), received);
+  EXPECT_EQ(ledger().batches().size(), 1U);
+}
+
+TEST_F(IngestorTest, TwoRecordsForOneSequenceAreEquivocation) {
+  SimulatedSource source;
+  source.produce(3);
+  expect_accepted(source, source.batch(1, 3, 1));
+  auto changed = source.part(1, 3);
+  changed[2].event.set("monotonic_ns", "1999999999");
+  expect_refused(source, source.batch(changed, 2), "equivocation");
+  const auto conflicts = entries("conflict_detected");
+  ASSERT_EQ(conflicts.size(), 1U);
+  EXPECT_EQ(text(conflicts.front(), "kind"), "equivocation");
+  EXPECT_EQ(text(conflicts.front(), "sequence"), "3");
+}
+
+TEST_F(IngestorTest, ARecordThatNamesAnotherPredecessorIsEquivocation) {
+  SimulatedSource source;
+  source.produce(4);
+  expect_accepted(source, source.batch(1, 2, 1));
+  SimulatedSource fork({.nonce_digit = 'b'});  // Other salts, so other hashes.
+  fork.produce(4);
+  expect_refused(source, fork.batch(3, 4, 2), "equivocation");
+  EXPECT_EQ(text(entries("conflict_detected").at(0), "sequence"), "2");
+}
+
+TEST_F(IngestorTest, AHeldRangeInAnotherBatchIsRestated) {
+  SimulatedSource source;
+  source.produce(6);
+  const auto first = ingest(source, source.batch(1, 3, 1));
+  const auto second = ingest(source, source.batch(4, 6, 2));
+  const auto outcome = ingest(source, source.batch(2, 5, 3));
+  EXPECT_EQ(outcome.status, IngestStatus::restated);
+  const auto restated = entries("range_restated");
+  ASSERT_EQ(restated.size(), 1U);
+  EXPECT_EQ(*restated.front().find("held_commit_positions"),
+            JsonValue::array({evidence::to_decimal(first.ledger_position),
+                              evidence::to_decimal(second.ledger_position)}));
+  EXPECT_EQ(ledger().batches().size(), 2U);
+}
+
+TEST_F(IngestorTest, ARangeHeldOnlyInPartIsRefused) {
+  SimulatedSource source;
+  source.produce(6);
+  expect_accepted(source, source.batch(1, 3, 1));
+  expect_refused(source, source.batch(3, 6, 2), "sequence_range_mismatch");
+}
+
+// ---- Gaps -----------------------------------------------------------------------------------
+
+TEST_F(IngestorTest, AGapIsRecordedAndALateBatchFillsIt) {
+  SimulatedSource source;
+  source.produce(9);
+  expect_accepted(source, source.batch(1, 3, 1));
+  const auto ahead = ingest(source, source.batch(7, 9, 2));
+  EXPECT_EQ(ahead.coverage, 3U);
+  auto gaps = entries("gap_detected");
+  ASSERT_EQ(gaps.size(), 1U);
+  EXPECT_EQ(text(gaps.front(), "first_sequence"), "4");
+  EXPECT_EQ(text(gaps.front(), "last_sequence"), "6");
+  EXPECT_EQ(*gaps.front().find("declared"), JsonValue(false));
+
+  const auto late = ingest(source, source.batch(4, 6, 3));
+  EXPECT_EQ(late.status, IngestStatus::accepted);
+  EXPECT_EQ(late.coverage, 9U);
+  const auto fills = entries("gap_filled");
+  ASSERT_EQ(fills.size(), 1U);
+  EXPECT_EQ(*fills.front().find("links_verified"), JsonValue(true));
+  EXPECT_TRUE(ledger().stream(source.stream())->open_gaps.empty());
+}
+
+TEST_F(IngestorTest, AFillThatCoversPartOfAGapLeavesTheRest) {
+  SimulatedSource source;
+  source.produce(9);
+  expect_accepted(source, source.batch(8, 9, 1));
+  expect_accepted(source, source.batch(3, 5, 2));
+  const auto& gaps = ledger().stream(source.stream())->open_gaps;
+  ASSERT_EQ(gaps.size(), 2U);
+  EXPECT_EQ(gaps.at(1).range, (SequenceRange{.first = 1, .last = 2}));
+  EXPECT_EQ(gaps.at(6).range, (SequenceRange{.first = 6, .last = 7}));
+  EXPECT_EQ(*entries("gap_filled").at(0).find("links_verified"), JsonValue(false));
+}
+
+TEST_F(IngestorTest, ALateBatchWithAnotherChainIsAConflict) {
+  SimulatedSource source;
+  source.produce(9);
+  expect_accepted(source, source.batch(1, 3, 1));
+  expect_accepted(source, source.batch(7, 9, 2));
+  auto forged = source.part(4, 6);
+  forged.back().event.set("monotonic_ns", "1999999999");
+  expect_refused(source, source.batch(forged, 3), "equivocation");
+  EXPECT_EQ(ledger().stream(source.stream())->open_gaps.size(), 1U);
+}
+
+TEST_F(IngestorTest, ASignedStatementExplainsAGapAndDoesNotFillIt) {
+  SimulatedSource source;
+  source.produce(2);
+  source.lose(3);
+  source.state_loss(SequenceRange{.first = 3, .last = 5}, 3);
+  expect_accepted(source, source.batch(1, 6, 1));
+  const auto gaps = entries("gap_detected");
+  ASSERT_EQ(gaps.size(), 1U);
+  EXPECT_EQ(*gaps.front().find("declared"), JsonValue(true));
+  const auto losses = entries("loss_declared");
+  ASSERT_EQ(losses.size(), 1U);
+  EXPECT_EQ(text(losses.front(), "source_authenticity"), "batch_signature_verified");
+  EXPECT_EQ(text(losses.front(), "from_sequence"), "3");
+  EXPECT_EQ(text(losses.front(), "marker_evidence_id"),
+            text(entries("envelope_ref").back(), "evidence_id"));
+  EXPECT_EQ(ledger().stream(source.stream())->open_gaps.size(), 1U);
+}
+
+TEST_F(IngestorTest, AStatementThatCoversPartOfAGapDoesNotExplainIt) {
+  SimulatedSource source;
+  source.produce(2);
+  source.lose(3);
+  source.state_loss(SequenceRange{.first = 3, .last = 4}, 2);
+  expect_accepted(source, source.batch(1, 6, 1));
+  EXPECT_EQ(*entries("gap_detected").at(0).find("declared"), JsonValue(false));
+}
+
+TEST_F(IngestorTest, AnUnsignedStatementExplainsNothing) {
+  SimulatedSource source({.source_id = "col-1"});
+  source.produce(2);
+  source.lose(3);
+  source.state_loss(SequenceRange{.first = 3, .last = 5}, 3);
+  expect_accepted(source, source.unsigned_batch(1, 6, 1));
+  EXPECT_EQ(*entries("gap_detected").at(0).find("declared"), JsonValue(false));
+  EXPECT_EQ(text(entries("loss_declared").at(0), "source_authenticity"), "unverified");
+}
+
+// ---- Unsigned batches -----------------------------------------------------------------------
+
+TEST_F(IngestorTest, AnUnsignedBatchIsMarkedInEveryEnvelope) {
+  SimulatedSource source({.source_id = "col-1"});
+  source.produce(3);
+  expect_accepted(source, source.unsigned_batch(1, 3, 1));
+  const auto stored = read_held(store().derived(), ledger().batches().front());
+  ASSERT_TRUE(stored) << why(stored);
+  EXPECT_FALSE(stored.value().manifest.has_value());
+  for (const auto& record : stored.value().records) {
+    EXPECT_EQ(text(record.envelope, "source_authenticity"), "unverified");
+    EXPECT_EQ(text(record.envelope, "provenance_confidence"), "unknown");
+    EXPECT_EQ(*record.envelope.find("signed_batch_ref"), JsonValue());
+    EXPECT_EQ(*record.envelope.find("predecessor_hash"), JsonValue());
+  }
+  EXPECT_EQ(text(entries("batch_accepted").at(0), "source_authenticity"), "unverified");
+  EXPECT_EQ(ingest(source, source.unsigned_batch(1, 3, 1)).status, IngestStatus::duplicate);
+}
+
+TEST_F(IngestorTest, AnUnsignedBatchWithoutRecordsIsKeptAndIsNoEvidence) {
+  SimulatedSource source({.source_id = "col-1"});
+  source.produce(1);
+  const auto outcome =
+      ingest(source, source.unsigned_batch(9, 9, 1, SequenceRange{.first = 1, .last = 4}));
+  EXPECT_EQ(outcome.status, IngestStatus::accepted);
+  EXPECT_EQ(outcome.first_evidence_id, "");
+  EXPECT_EQ(outcome.coverage, 4U);
+  EXPECT_TRUE(ledger().batches().empty());
+  EXPECT_EQ(entries("batch_without_records").size(), 1U);
+  EXPECT_EQ(acquisitions().size(), 1U);
+  EXPECT_EQ(files_->files_under(layout().acquired).size(), 1U);
+}
+
+TEST_F(IngestorTest, UnsignedBatchesAreRefusedUnlessTheVaultAllowsThem) {
+  auto request = testing::init_request();
+  request.config.accept_unsigned = false;
+  build(std::move(request));
+  SimulatedSource source({.source_id = "col-1"});
+  source.produce(1);
+  expect_refused(source, source.unsigned_batch(1, 1, 1), "unsigned_batch_rejected");
+}
+
+TEST_F(IngestorTest, ASecondRunUnderOneEpochIsRecordedAndGetsNoCoverage) {
+  SimulatedSource first;
+  first.produce(2);
+  expect_accepted(first, first.batch(1, 2, 1));
+  SimulatedSource second({.nonce_digit = 'b'});
+  second.produce(4);
+  const auto coverage = ingestor_->coverage(second.submitter(), second.stream(), second.nonce());
+  ASSERT_TRUE(coverage) << why(coverage);
+  EXPECT_FALSE(coverage.value().has_value());
+  // Its records contradict the first run's.
+  expect_refused(second, second.batch(1, 4, 2), "equivocation");
+}
+
+// ---- Epochs ---------------------------------------------------------------------------------
+
+TEST_F(IngestorTest, AnEpochThatNamesTheHeldEndIsLinked) {
+  SimulatedSource first;
+  first.produce(3);
+  expect_accepted(first, first.batch(1, 3, 1));
+  SimulatedSource second({.epoch = 2, .nonce_digit = 'b'});
+  second.follows(first.end());
+  second.produce(1);
+  expect_accepted(second, second.batch(1, 1, 2));
+  EXPECT_EQ(entries("epoch_linked").size(), 1U);
+  EXPECT_TRUE(ledger().stream(second.stream())->link->linked);
+}
+
+TEST_F(IngestorTest, AnEpochIsLinkedLateWhenTheEndArrivesLate) {
+  SimulatedSource first;
+  first.produce(3);
+  SimulatedSource second({.epoch = 2, .nonce_digit = 'b'});
+  second.follows(first.end());
+  second.produce(1);
+  expect_accepted(second, second.batch(1, 1, 2));
+  EXPECT_EQ(text(entries("epoch_link_missing").at(0), "reason"), kLinkNotHeld);
+  expect_accepted(first, first.batch(1, 3, 1));
+  EXPECT_EQ(entries("epoch_linked").size(), 1U);
+}
+
+TEST_F(IngestorTest, AnEpochWithoutAUsableLinkSaysWhy) {
+  SimulatedSource first;
+  first.produce(3);
+  expect_accepted(first, first.batch(1, 3, 1));
+  SimulatedSource lost({.epoch = 2, .nonce_digit = 'b'});
+  lost.lost_its_state();
+  lost.produce(1);
+  expect_accepted(lost, lost.batch(1, 1, 2));
+  SimulatedSource claims_first({.epoch = 3, .nonce_digit = 'c'});
+  claims_first.produce(1);
+  expect_accepted(claims_first, claims_first.batch(1, 1, 3));
+  SimulatedSource differs({.epoch = 4, .nonce_digit = 'd'});
+  auto end = claims_first.end();
+  end.last_record_hash = first.end().last_record_hash;
+  differs.follows(end);
+  differs.produce(1);
+  expect_accepted(differs, differs.batch(1, 1, 4));
+  std::vector<std::string> reasons;
+  for (const auto& entry : entries("epoch_link_missing")) {
+    reasons.push_back(text(entry, "reason"));
+  }
+  EXPECT_EQ(reasons, (std::vector<std::string>{std::string(kLinkStateLost),
+                                               std::string(kLinkEarlierEpochHeld),
+                                               std::string(kLinkEndDiffers)}));
+}
+
+// ---- Who may submit -------------------------------------------------------------------------
+
+TEST_F(IngestorTest, AnUnknownCollectorIsRecordedWithoutItsClaim) {
+  SimulatedSource stranger({.collector_id = "col-9", .key_label = "key-9"});
+  stranger.produce(1);
+  expect_refused(stranger, stranger.batch(1, 1, 1), "unknown_collector");
+  const auto records = bodies(vault_->layout().unattributed_rejections());
+  ASSERT_EQ(records.size(), 1U);
+  EXPECT_EQ(*records.front().find("submitter_id"), JsonValue());
+  EXPECT_TRUE(bodies(layout().rejections).empty());
+}
+
+TEST_F(IngestorTest, ASuspendedCollectorIsRefusedAtOnceByARunningVault) {
+  SimulatedSource source;
+  source.produce(2);
+  expect_accepted(source, source.batch(1, 1, 1));
+  ASSERT_TRUE(set_enrollment_status(*vault_, SubmitterType::collector, "col-1",
+                                    EnrollmentStatus::suspended, actor(), because("a test")));
+  expect_refused(source, source.batch(2, 2, 2), "collector_suspended");
+  ASSERT_TRUE(set_enrollment_status(*vault_, SubmitterType::collector, "col-1",
+                                    EnrollmentStatus::active, actor(), because("a test")));
+  expect_accepted(source, source.batch(2, 2, 2));
+}
+
+TEST_F(IngestorTest, ACollectorCannotUseASourceOrAKeyOfAnother) {
+  SimulatedSource foreign_source({.source_id = "src-z"});
+  foreign_source.produce(1);
+  expect_refused(foreign_source, foreign_source.batch(1, 1, 1), "source_not_owned");
+  SimulatedSource foreign_key({.key_label = "key-2"});
+  foreign_key.produce(1);
+  expect_refused(foreign_key, foreign_key.batch(1, 1, 2), "key_not_owned");
+  SimulatedSource unknown_key({.key_label = "key-7"});
+  unknown_key.produce(1);
+  expect_refused(unknown_key, unknown_key.batch(1, 1, 3), "key_unknown");
+  EXPECT_TRUE(ledger().batches().empty());
+  EXPECT_TRUE(ledger(kTenantB).batches().empty());
+}
+
+TEST_F(IngestorTest, ACollectorCannotSubmitUnderAnothersName) {
+  SimulatedSource other({.collector_id = "col-2", .key_label = "key-2"});
+  other.produce(1);
+  SimulatedSource self;
+  const auto outcome = ingestor_->ingest(self.submitter(), other.batch(1, 1, 1));
+  ASSERT_TRUE(outcome) << why(outcome);
+  EXPECT_EQ(outcome.value().reason, "collector_id_mismatch");
+  // The record goes to the tenant of the collector that was authenticated.
+  EXPECT_EQ(outcome.value().tenant_id, kTenantA);
+  EXPECT_TRUE(bodies(layout(kTenantB).rejections).empty());
+}
+
+TEST_F(IngestorTest, TenantsWithEqualNamesStayApart) {
+  SimulatedSource one;
+  one.produce(2);
+  SimulatedSource two({.collector_id = "col-2", .key_label = "key-2"});
+  two.produce(3);
+  // The same source name, epoch and batch identifier in both tenants.
+  expect_accepted(one, one.batch(1, 2, 1));
+  expect_accepted(two, two.batch(1, 3, 1));
+  EXPECT_EQ(ledger(kTenantA).batches().front().range.last, 2U);
+  EXPECT_EQ(ledger(kTenantB).batches().front().range.last, 3U);
+  EXPECT_TRUE(entries("conflict_detected").empty());
+}
+
+// ---- Altered on the way ---------------------------------------------------------------------
+
+TEST_F(IngestorTest, EveryAlterationHasItsReason) {
+  SimulatedSource source;
+  source.produce(3);
+  const auto manifest = source.sign(source.part(1, 3), 1);
+
+  auto forged = manifest;
+  forged.manifest.config_version = "another";
+  expect_refused(source, source.submit(forged, source.part(1, 3)), "signature_invalid");
+
+  auto changed = source.part(1, 3);
+  changed[1].event.set("monotonic_ns", "1999999999");
+  expect_refused(source, source.submit(manifest, changed), "merkle_mismatch");
+
+  auto unchained = source.part(1, 3);
+  unchained[1].predecessor_hash = evidence::source_record_hash(unchained[1]).value();
+  expect_refused(source, source.batch(unchained, 2), "chain_break_in_batch");
+
+  auto no_start = source.part(1, 3);
+  no_start[0].predecessor_hash = evidence::source_record_hash(no_start[1]).value();
+  no_start[1].predecessor_hash = evidence::source_record_hash(no_start[0]).value();
+  no_start[2].predecessor_hash = evidence::source_record_hash(no_start[1]).value();
+  expect_refused(source, source.batch(no_start, 3), "chain_break_in_batch");
+
+  auto wrong_event = source.part(1, 1);
+  wrong_event[0].event.set("sequence", "2");
+  expect_refused(source, source.batch(wrong_event, 4), "schema_invalid");
+
+  EXPECT_TRUE(ledger().batches().empty());
+  EXPECT_EQ(files_->files_under(layout().acquired).size(), 0U);
+  EXPECT_EQ(store().rejections().counts().listed.size(), 4U);
+}
+
+// ---- Floods and quotas ----------------------------------------------------------------------
+
+TEST_F(IngestorTest, AFloodOfRefusalsIsCountedAndSummarized) {
+  SimulatedSource source;
+  source.produce(1);
+  auto forged = source.sign(source.part(1, 1), 1);
+  forged.manifest.config_version = "another";
+  for (int count = 0; count < 25; ++count) {
+    expect_refused(source, source.submit(forged, source.part(1, 1)), "signature_invalid");
+  }
+  EXPECT_EQ(bodies(layout().rejections).size(), 10U);
+  EXPECT_EQ(store().rejections().waiting(), 15U);
+  sources_->advance(61);
+  ASSERT_TRUE(ingestor_->summarize(false));
+  const auto records = bodies(layout().rejections);
+  ASSERT_EQ(records.size(), 11U);
+  EXPECT_EQ(text(records.back(), "record_type"), "summary");
+  EXPECT_EQ(text(records.back().find("counts")->if_array()->front(), "count"), "15");
+  EXPECT_EQ(store().rejections().waiting(), 0U);
+}
+
+TEST_F(IngestorTest, AFullTenantIsRefusedAndTheOtherGoesOn) {
+  auto policy = default_tenant_policy(kTenantA);
+  policy.tenant_bytes = 150'000;
+  ASSERT_TRUE(vault_->set_policy(policy, actor(), because("a small quota", "CHG-1")));
+  SimulatedSource source;
+  source.produce(40);
+  std::uint32_t number = 1;
+  IngestOutcome outcome;
+  for (; number <= 40; ++number) {
+    outcome = ingest(source, source.batch(number, number, number));
+    if (outcome.status == IngestStatus::refused) {
+      break;
+    }
+  }
+  EXPECT_EQ(outcome.reason, "vault_full");
+  EXPECT_LE(store().evidence_bytes(), 150'000U);
+  EXPECT_GT(number, 2U);
+  std::vector<std::string> levels;
+  for (const auto& entry : entries("capacity_crossed")) {
+    EXPECT_EQ(text(entry, "quota"), "tenant");
+    levels.push_back(text(entry, "level"));
+  }
+  EXPECT_FALSE(levels.empty());
+  // Nothing was removed, what is held is still answered, and the other tenant has room.
+  EXPECT_EQ(ledger().batches().size(), number - 1);
+  EXPECT_EQ(ingest(source, source.batch(1, 1, 1)).status, IngestStatus::duplicate);
+  SimulatedSource other({.collector_id = "col-2", .key_label = "key-2"});
+  other.produce(1);
+  expect_accepted(other, other.batch(1, 1, 1));
+  // More room: the same batch is taken.
+  policy.tenant_bytes = 4'000'000;
+  ASSERT_TRUE(vault_->set_policy(policy, actor(), because("more room", "CHG-2")));
+  expect_accepted(source, source.batch(number, number, number));
+}
+
+TEST_F(IngestorTest, ARefusalStandsWhenItCannotBeWritten) {
+  SimulatedSource source;
+  source.produce(2);
+  auto forged = source.sign(source.part(1, 1), 1);
+  forged.manifest.config_version = "another";
+  const auto rejections = layout().rejections;
+  files_->set_fault_plan([&](std::size_t, const Operation& operation) {
+    const bool hit =
+        operation.kind == OperationKind::append && operation.path.starts_with(rejections);
+    return Fault{.kind = hit ? Fault::Kind::fail : Fault::Kind::none};
+  });
+  expect_refused(source, source.submit(forged, source.part(1, 1)), "signature_invalid");
+  EXPECT_EQ(store().rejections().unrecorded(), 1U);
+  EXPECT_TRUE(store().rejections_problem().has_value());
+  // Ingestion goes on.
+  expect_accepted(source, source.batch(1, 2, 2));
+}
+
+TEST_F(IngestorTest, AnotherProcessCanWriteBetweenTwoSubmissions) {
+  SimulatedSource source;
+  source.produce(4);
+  expect_accepted(source, source.batch(1, 2, 1));
+  TestSources tool_sources("the tool");
+  auto tool_vault = Vault::open(*files_, kRoot, tool_sources.get(), testing::test_tool());
+  ASSERT_TRUE(tool_vault) << why(tool_vault);
+  auto tool = Ingestor::open(*tool_vault.value());
+  ASSERT_TRUE(tool) << why(tool);
+  const auto by_tool = tool.value()->ingest(source.submitter(), source.batch(3, 4, 2));
+  ASSERT_TRUE(by_tool) << why(by_tool);
+  EXPECT_EQ(by_tool.value().status, IngestStatus::accepted);
+  EXPECT_EQ(ingest(source, source.batch(3, 4, 2)).status, IngestStatus::duplicate);
+  const auto coverage = ingestor_->coverage(source.submitter(), source.stream(), source.nonce());
+  ASSERT_TRUE(coverage);
+  EXPECT_EQ(coverage.value(), 4U);
+}
+
+TEST_F(IngestorTest, ATenantEnrolledLaterIsServed) {
+  enroll("tnt_01j0000000e008000000000003", "col-3", "key-3");
+  SimulatedSource source({.collector_id = "col-3", .key_label = "key-3"});
+  source.produce(1);
+  expect_accepted(source, source.batch(1, 1, 1));
+}
+
+}  // namespace
+}  // namespace agentforge::forensics
