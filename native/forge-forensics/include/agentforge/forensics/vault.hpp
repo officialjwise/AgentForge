@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -94,6 +95,13 @@ class Vault {
   [[nodiscard]] VaultResult<std::unique_ptr<FileLock>> lock_cases() const;
   /// The lock of the log for submissions without a tenant.
   [[nodiscard]] VaultResult<std::unique_ptr<FileLock>> lock_unattributed() const;
+  /// For a call with a time limit: from now on these three locks are waited for until `until` at
+  /// most, and never longer than the usual wait. After `until` a lock is tried once. The wait for
+  /// a lock is part of the call, so it must not outlast it. The registry's own lock is held only
+  /// while the registry is read or written, and keeps its usual wait.
+  void wait_for_locks_until(std::chrono::steady_clock::time_point until) noexcept {
+    lock_wait_until_ = until;
+  }
 
  private:
   Vault(VaultFileSystem& files, VaultLayout layout, VaultConfig config, Keystore keys,
@@ -109,6 +117,7 @@ class Vault {
       VaultFileSystem& files, const std::string& root, Sources sources, Tool tool);
   [[nodiscard]] Registry::Options registry_options() const;
   [[nodiscard]] VaultResult<void> open_registry();
+  [[nodiscard]] std::chrono::milliseconds lock_wait() const;
 
   VaultFileSystem* files_;
   VaultLayout layout_;
@@ -117,6 +126,7 @@ class Vault {
   Sources sources_;
   Tool tool_;
   std::unique_ptr<Registry> registry_;
+  std::optional<std::chrono::steady_clock::time_point> lock_wait_until_;
 };
 
 /// A collector that may submit for one tenant. Each change is the next version of its enrollment.

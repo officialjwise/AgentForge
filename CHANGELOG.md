@@ -21,7 +21,8 @@ releasable artifacts exist; until then entries are grouped by phase.
   disposition with a tombstone, and queries and signed access requests that release nothing without a
   custody record.
   The time limit of an access call counts from the receipt of the request, so it includes the time to
-  open the tenant's logs.
+  open the tenant's logs. `forge-evidence access --time-limit-seconds` sets it, from 1 to 30 seconds;
+  another value is refused and never adjusted. The wait for a lock ends with the limit.
 - **Export.** Signed bundles of a case, redacted by default, that verify with the Phase 2A library.
   The defaults are approved for controlled development only. The custody records in a bundle are not
   redacted.

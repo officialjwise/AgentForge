@@ -25,6 +25,7 @@
 #include "agentforge/evidence/keys.hpp"
 #include "agentforge/evidence/testing.hpp"
 #include "agentforge/evidence/time.hpp"
+#include "agentforge/forensics/file_system.hpp"
 #include "agentforge/forensics/retention_policy.hpp"
 #include "agentforge/sensor/tls/dev_pki.hpp"
 #include "opened_vault.hpp"
@@ -730,6 +731,13 @@ class AccessCommandTest : public EvidenceToolTest {
   [[nodiscard]] Result ask(const std::string& document) {
     return give({"access", "--keystore", scratch_.at("keys")}, document);
   }
+  [[nodiscard]] Result ask_within(const std::string& seconds, const std::string& document) {
+    return give({"access", "--keystore", scratch_.at("keys"), "--time-limit-seconds", seconds},
+                document);
+  }
+  [[nodiscard]] fs::path of_tenant(const std::string& name) const {
+    return fs::path(scratch_.at("vault")) / "tenants" / tenant_ / name;
+  }
 
   std::string tenant_;
   access::CaseScope scope_;
@@ -806,6 +814,58 @@ TEST_F(AccessCommandTest, AWrongPathIsUsageAndADamagedVaultIsAnAnswer) {
   const auto expired = ask(listing());
   EXPECT_EQ(expired.status, ToolStatus::refused);
   EXPECT_EQ(text(expired.document(), "error.code"), "request_expired");
+}
+
+TEST_F(AccessCommandTest, ATimeLimitOutsideItsRangeIsRefusedAndNeverAdjusted) {
+  ASSERT_EQ(ask(registration()).status, ToolStatus::ok);
+  const auto question = listing();
+  for (const std::string value : {"0", "31", "300", "-1", "6.5", "six"}) {
+    const auto refused = ask_within(value, question);
+    EXPECT_EQ(refused.status, ToolStatus::usage) << value;
+    EXPECT_EQ(refused.out, "") << value;
+  }
+  // Nothing was read, so the same request can still be asked: once.
+  EXPECT_EQ(ask_within("30", question).status, ToolStatus::ok);
+  EXPECT_EQ(text(ask_within("30", question).document(), "error.code"), "request_replayed");
+  // The shortest limit is a limit, not a wrong argument. A slow machine may need longer.
+  const auto shortest = ask_within("1", listing());
+  EXPECT_TRUE(shortest.status == ToolStatus::ok || shortest.status == ToolStatus::vault)
+      << shortest.out << shortest.err;
+}
+
+// The usual wait for a lock is five seconds. A call with a shorter limit must not wait that long.
+TEST_F(AccessCommandTest, TheWaitForTheTenantsLockIsPartOfTheTimeLimit) {
+  ASSERT_EQ(ask(registration()).status, ToolStatus::ok);
+  const auto custody_before = content(of_tenant("custody/segment-000001.jsonl"));
+  const auto files = make_posix_file_system(SyncMode::process_crash_only);
+  auto held = files->lock(of_tenant("lock").string(), std::chrono::milliseconds(0), "a test");
+  ASSERT_TRUE(held);
+
+  const auto began = std::chrono::steady_clock::now();
+  const auto refused = ask_within("1", listing());
+  const auto waited = std::chrono::steady_clock::now() - began;
+
+  EXPECT_EQ(refused.status, ToolStatus::vault);
+  const auto document = refused.document();
+  EXPECT_EQ(text(document, "status"), "refused");
+  EXPECT_EQ(text(document, "error.code"), "lock_timeout");
+  EXPECT_TRUE(document.find("result")->is_null());
+  EXPECT_EQ(refused.out.find("evd_"), std::string::npos);
+  EXPECT_GE(waited, std::chrono::milliseconds(900));
+  EXPECT_LT(waited, std::chrono::milliseconds(4'000)) << "it waited as if it had no limit";
+  // Whoever does not get the lock cannot write the tenant's custody ledger, and wrote nothing.
+  EXPECT_EQ(content(of_tenant("custody/segment-000001.jsonl")), custody_before);
+
+  // A lock that is released within the limit is waited for, and the call is served.
+  std::thread releases([&held] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    held.value().reset();
+  });
+  const auto served = ask_within("3", listing());
+  releases.join();
+  EXPECT_EQ(served.status, ToolStatus::ok) << served.out << served.err;
+  // The command left the lock free.
+  EXPECT_TRUE(files->lock(of_tenant("lock").string(), std::chrono::milliseconds(0), "a test"));
 }
 
 TEST_F(AccessCommandTest, ARevokedServiceKeyEndsItsAccess) {

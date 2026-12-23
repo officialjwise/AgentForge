@@ -1,5 +1,6 @@
 #include "agentforge/forensics/vault.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -471,15 +472,24 @@ VaultResult<std::unique_ptr<FileLock>> Vault::lock_tenant(std::string_view tenan
   if (!tenant) {
     return pass_on<std::unique_ptr<FileLock>>(tenant.error());
   }
-  return files_->lock(tenant.value().lock_file, kLockTimeout, tool_.name);
+  return files_->lock(tenant.value().lock_file, lock_wait(), tool_.name);
 }
 
 VaultResult<std::unique_ptr<FileLock>> Vault::lock_cases() const {
-  return files_->lock(layout_.cases_lock_file(), kLockTimeout, tool_.name);
+  return files_->lock(layout_.cases_lock_file(), lock_wait(), tool_.name);
 }
 
 VaultResult<std::unique_ptr<FileLock>> Vault::lock_unattributed() const {
-  return files_->lock(layout_.unattributed_lock_file(), kLockTimeout, tool_.name);
+  return files_->lock(layout_.unattributed_lock_file(), lock_wait(), tool_.name);
+}
+
+std::chrono::milliseconds Vault::lock_wait() const {
+  if (!lock_wait_until_.has_value()) {
+    return kLockTimeout;
+  }
+  const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+      *lock_wait_until_ - std::chrono::steady_clock::now());
+  return std::clamp(left, std::chrono::milliseconds{0}, kLockTimeout);
 }
 
 }  // namespace agentforge::forensics

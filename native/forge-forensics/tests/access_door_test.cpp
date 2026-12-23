@@ -1,7 +1,9 @@
 #include "agentforge/forensics/access_door.hpp"
 
+#include <chrono>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -95,6 +97,66 @@ TEST_F(AccessDoorTest, TheDeadlineOfACallCountsFromItsReceipt) {
   sources_->advance(1);
   EXPECT_EQ(serve(*late.call).code(), "limit_exceeded");
   EXPECT_EQ(this->text(custody("access").back(), "phase"), "release_refused");
+}
+
+// The limit that `access --time-limit-seconds` sets. What passed before the logs were open, the
+// wait for the lock included, is part of it.
+TEST_F(AccessDoorTest, AShorterLimitRefusesRecordsAndReleasesNothing) {
+  enroll_service_with({public_key()});
+  register_scope(scope_of());
+  options_.deadline_seconds = 6;
+  const auto received_at = sources_->clock.now_utc();
+  const auto in_time = receive_request(*vault_, question());
+  const auto late = receive_request(*vault_, question());
+  ASSERT_TRUE(in_time.call.has_value() && late.call.has_value());
+
+  sources_->advance(5);
+  const auto served = serve(*in_time.call);
+  EXPECT_EQ(served.code(), "");
+  EXPECT_EQ(served.answer.release_until, evidence::add_seconds(received_at, 6));
+  ASSERT_TRUE(finish(served));
+
+  sources_->advance(1);
+  const auto records = custody("access").size();
+  const auto refused = serve(*late.call);
+  EXPECT_EQ(refused.code(), "limit_exceeded");
+  EXPECT_TRUE(refused.answer.result.is_null());
+  EXPECT_FALSE(refused.answer.release_until.has_value());
+  // One record, and it is the refusal: no release was begun.
+  ASSERT_EQ(custody("access").size(), records + 1);
+  EXPECT_EQ(this->text(custody("access").back(), "phase"), "release_refused");
+  EXPECT_EQ(this->text(custody("access").back(), "outcome_code"), "limit_exceeded");
+  EXPECT_TRUE(store().custody().state().open_releases().empty());
+
+  // The tenant's lock is free, and the next call in time is served.
+  EXPECT_TRUE(vault_->lock_tenant(kTenantA));
+  const auto next = receive_request(*vault_, question());
+  ASSERT_TRUE(next.call.has_value());
+  EXPECT_EQ(serve(*next.call).code(), "");
+}
+
+// Two programs and one tenant: the second waits for the lock of the first.
+TEST_F(AccessDoorTest, ALockIsNotWaitedForBeyondTheEndOfACall) {
+  auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+  vault_->wait_for_locks_until(std::chrono::steady_clock::now() + std::chrono::milliseconds(200));
+  VaultErrorCode first = VaultErrorCode::internal_error;
+  std::chrono::steady_clock::duration waited{};
+  bool second = false;
+  std::thread other([&] {
+    const auto began = std::chrono::steady_clock::now();
+    const auto refused = vault_->lock_tenant(kTenantA);
+    waited = std::chrono::steady_clock::now() - began;
+    first = refused ? VaultErrorCode::internal_error : refused.error().code;
+    held.value().reset();
+    // The end has passed: a free lock is still taken, at the first try.
+    second = static_cast<bool>(vault_->lock_tenant(kTenantA));
+  });
+  other.join();
+  EXPECT_EQ(first, VaultErrorCode::lock_timeout);
+  EXPECT_GE(waited, std::chrono::milliseconds(150));
+  EXPECT_LT(waited, std::chrono::milliseconds(3'000)) << "the usual wait is five seconds";
+  EXPECT_TRUE(second);
 }
 
 TEST_F(AccessDoorTest, WhoDidNotAuthenticateIsOnRecordWithoutATenant) {

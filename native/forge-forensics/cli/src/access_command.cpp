@@ -1,5 +1,7 @@
 // The process boundary for a service that signs its requests: evidence-access-v1 section 7.
 
+#include <chrono>
+#include <cstdint>
 #include <iterator>
 
 #include "agentforge/forensics/access_door.hpp"
@@ -14,6 +16,10 @@ using evidence::access::AccessRefusal;
 
 constexpr std::string_view kDeadlineExceeded = "call_deadline_exceeded";
 constexpr std::string_view kWriteFailed = "response_write_failed";
+constexpr std::string_view kTimeLimit = "--time-limit-seconds";
+/// A call may not be allowed longer than the time after which a release without an outcome counts
+/// as not known.
+constexpr auto kLongestTimeLimitSeconds = static_cast<std::uint64_t>(kReleaseDeadlineSeconds);
 
 void explain(const AccessRefusal& refusal, std::ostream& err) {
   err << kEvidenceToolName << ": " << to_string(refusal.code) << ": " << refusal.detail << '\n';
@@ -68,6 +74,12 @@ void explain(const AccessRefusal& refusal, std::ostream& err) {
   if (!keystore) {
     return fail(keystore);
   }
+  // A value outside the range is refused before anything is read. It is never adjusted.
+  const auto limit =
+      run.arguments->number(kTimeLimit, kLongestTimeLimitSeconds, 1, kLongestTimeLimitSeconds);
+  if (!limit) {
+    return fail(limit);
+  }
   auto opened = open_root(run);
   if (!opened) {
     if (is_wrong_usage(opened.error())) {
@@ -79,7 +91,11 @@ void explain(const AccessRefusal& refusal, std::ostream& err) {
   if (const auto checked = check_keystore(vault, keystore.value()); !checked) {
     return fail(checked);
   }
-  const auto received = receive_request(vault, read_request(*run.in));
+  const auto document = read_request(*run.in);
+  // The limit counts from the receipt of the request, and the wait for a lock is part of it.
+  vault.wait_for_locks_until(std::chrono::steady_clock::now() +
+                             std::chrono::seconds(limit.value()));
+  const auto received = receive_request(vault, document);
   if (received.refusal.has_value()) {
     return ended(refuse_to(*received.refusal, *run.out, *run.err));
   }
@@ -95,7 +111,8 @@ void explain(const AccessRefusal& refusal, std::ostream& err) {
                              : refusal_of(store.error());
     return ended(write_refusal(call.context, {.refusal = refusal}, *run.out, *run.err));
   }
-  EvidenceAccess access(*store.value());
+  EvidenceAccess access(*store.value(),
+                        {.deadline_seconds = static_cast<std::int64_t>(limit.value())});
   return ended(serve_to(access, call, *run.sources.clock, *run.out, *run.err));
 }
 
@@ -161,9 +178,9 @@ ToolStatus serve_to(EvidenceAccess& access, const AccessCall& call, evidence::Cl
 
 Command access_command() {
   return {.name = "access",
-          .known = {.options = {"--keystore"}, .repeated = {}, .flags = {}},
+          .known = {.options = {"--keystore", "--time-limit-seconds"}, .repeated = {}, .flags = {}},
           .run = access_run,
-          .options = "--keystore DIR",
+          .options = "--keystore DIR [--time-limit-seconds 1..30]",
           .purpose =
               "Serves one signed access request from standard input "
               "(evidence-access-v1). For a service,\n      not for a person: see query."};
