@@ -6,6 +6,7 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+<<<<<<< HEAD
 ### Phase 2B: the development evidence vault (not accepted, for synthetic data only)
 
 `native/forge-forensics` stores evidence on one development machine. Its limits come first in its
@@ -38,6 +39,38 @@ releasable artifacts exist; until then entries are grouped by phase.
   enrolled one.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault
+=======
+### Phase 3D design work on preview data (2026-12-23; PR #42, merge `d2fb32c`)
+
+Merged, not formally accepted. The owner gave visual acceptance of the design that the review gallery
+shows; live 3D-4 integration is not authorized, and nothing here connects to a backend.
+
+- Notifications (design draft): the catalogue v1 (EM-001 to EM-100), e-mail design tokens, the inbox
+  Updates view and categories, and a development-only review gallery in `packages/notification-design`.
+- Personal workspaces and old cases, states S1 to S10, plugins and connectors (connectors with no
+  backend are labelled planned), and a sign-in design for connecting GitHub or Google.
+- `packages/ui` Dialog acts only on its own `close` event, so closing a nested dialog no longer closes
+  the outer one (regression test included).
+
+### Phase 3C: platform administration foundation, API only (2026-12-23; PR #45, merge `8bb78c7`)
+
+Merged, not formally accepted. The staff side of the control plane: its own entry point, realm,
+database role and contract, with no graphical interface.
+
+- Nine platform roles and one matrix that decides every staff request; action classes A to D with
+  approvals, cooling-off and the end of single-operator mode; a fresh second factor for every change.
+- One-time bootstrap of the first owner and a recovery signed outside the platform.
+- Consent-based support access and emergency access, each scoped, expiring and recorded in the
+  customer's trail; no standing access to customer content.
+- Versioned platform configuration, notices and maintenance, and a hash-chained administrative audit
+  trail with anchors.
+- Results and limits: [the Phase 3C evidence record](docs/evidence/phase-3c/README.md).
+- **Phase 3 exit gate** run on `8bb78c7`: hosted CI 17 of 17, local complete run 26 of 26 steps
+  exit 0. Not passed: the five operations of the support contract have no per-operation
+  cross-tenant test yet, and the evidence part is Blocked until the evidence vault (2B) is merged.
+
+### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
+>>>>>>> origin/main
 
 
 - **ADR-0040** is accepted for the development implementation of the evidence vault, under the

@@ -509,7 +509,7 @@ Every phase delivers a working vertical slice with reproducible evidence, update
 | 0B | Engineering foundation (SRS, ADRs, threat model, CMake, vcpkg, CI, event schema, mock fixture, Linux preflight script) | **Implemented** |
 | 1 | ForgeSensor (portable core, Linux eBPF exec/exit, file and network metadata, transport, spool, health, extended file and network telemetry) | 1A to 1D **Implemented**, 1A to 1C accepted by the owner; 1D-P (performance) and 1E Planned |
 | 2 | ForgeForensics foundation (envelope, integrity, ingestion, vault, custody, provenance, timeline, offline verifier) | 2A **Implemented**; 2B and 2C not merged |
-| 3 | Identity and control plane (TypeScript API, PostgreSQL, OIDC, tenancy, authorization, evidence API) | 3A and 3B **Implemented**; previews of 3D and 3E merged; 3C Planned |
+| 3 | Identity and control plane (TypeScript API, PostgreSQL, OIDC, tenancy, authorization, evidence API) | 3A, 3B and 3C **Implemented** (merged, not formally accepted); previews of 3D and 3E merged; exit gate run on `8bb78c7`: not passed (cross-tenant tests missing for the support contract's operations; the evidence part Blocked until the vault, 2B, is merged) |
 | 4 | ForgeRuntime (BackendAdapter, workspaces, ForgeTerminal, isolation, egress, backend switching) | Planned |
 | 5 | ForgeMCP and Git (policy and approval, MCP gateway, GitHub App, build, DB and evidence connectors) | Planned |
 | 6 | ForgeCore and initial AI coding agent (model gateway, ForgeHarness, ForgeMemory, ForgeIndex, ForgeTest, ForgeBrowser, CLI alpha) | Planned |

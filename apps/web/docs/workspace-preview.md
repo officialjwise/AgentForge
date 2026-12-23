@@ -79,10 +79,11 @@ an illustrative task → changes → tests → review figure) and a 400 to 440 p
 form comes first under a compact header.
 
 Providers come from typed configuration (`src/preview/identity-providers.ts`): **GitHub** and
-**Google** only, side by side on desktop, each with its official mark from the owner's brand
-resources (provenance, checksums and usage notes in [brand-assets.md](brand-assets.md)). GitHub's
-Invertocat is white on the dark theme and black on the light theme; Google's G is the full-colour
-mark in both. Neither provider is configured for live authentication: every button runs the sample
+**Google** only, side by side on desktop. GitHub's button shows GitHub's own Invertocat, white on the
+dark theme and black on the light theme. Google's button shows a neutral placeholder: Google's rules
+allow its "G" only in a button drawn to Google's specification, and these buttons use AgentForge's
+style (rules, links and checksums in [brand-assets.md](brand-assets.md)). Neither provider is
+configured for live authentication: every button runs the sample
 hand-off, which collects nothing, contacts no provider and says so ("Not a real GitHub page").
 
 ### Auth states

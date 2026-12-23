@@ -63,6 +63,9 @@ test("the built client code contains no fixture or preview control", () => {
     "Simulate a provider error",
     "afk_sample_",
     "Orbit Freight",
+    "Preview: choose how",
+    "Built and reviewed by AgentForge (sample)",
+    "mcp.example.test",
   ];
   for (const f of files) {
     const text = readFileSync(f, "utf8");

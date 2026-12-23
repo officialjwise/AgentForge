@@ -190,12 +190,15 @@ export function SettingsDialog() {
       aria-labelledby="settings-title"
       data-narrow={narrow || undefined}
       onCancel={(e) => {
+        // React passes a nested dialog's cancel and close up to this one; only its own count here.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         if (nav.guard) nav.guard.keep();
         else if (document.activeElement === searchRef.current && query) setQuery("");
         else nav.close();
       }}
-      onClose={() => {
+      onClose={(e) => {
+        if (e.target !== e.currentTarget) return;
         // A second Escape can close a native dialog without a cancelable event: reopen and ask.
         if (nav.raw !== null) {
           ref.current?.showModal();

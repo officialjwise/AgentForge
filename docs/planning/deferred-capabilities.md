@@ -130,7 +130,7 @@ Every entry except five: no implementation, no pull request, no test that closes
 
 ### 3.3 Platform administration (DC-ADM)
 
-Added in version 0.6 from the planning amendment of 2026-12-08. Nothing in Phase 3C or 11C is implemented; these entries record what the amendment deliberately leaves open. The tracking keys are not SRS requirement IDs; the requirements are FR-ADM-001 to FR-ADM-030 and NFR-ADM-001 to NFR-ADM-006. The register authorizes nothing.
+Added in version 0.6 from the planning amendment of 2026-12-08, when nothing in Phase 3C or 11C was implemented. Phase 3C is now merged (PR #45, `8bb78c7`); the entries stay open until their own dispositions say otherwise. They record what the amendment deliberately leaves open. The tracking keys are not SRS requirement IDs; the requirements are FR-ADM-001 to FR-ADM-030 and NFR-ADM-001 to NFR-ADM-006. The register authorizes nothing.
 
 | ID | Deferred capability, gap, blocked item or postponed decision | Origin | Reason and dependency | Review target (proposed) | Disposition |
 |---|---|---|---|---|---|
@@ -351,4 +351,5 @@ Daniel approved the addition of Phase 1E on 2026-12-08 (DEC-1C-27). It is in the
 | 0.25 | 2026-12-19 | Clean publication candidate (DEC-1D-78): DC-SEN-045 added (the sender's counters as JSON numbers in the diagnostic summaries; no contract violation or precision defect shown), registered for the Phase 2A serialization review. No entry removed, closed or marked verified; 74 entries |
 | 0.26 | 2026-12-20 | After the publication of `3b531c8` and CI run 50598207631 (DEC-1D-92 to DEC-1D-95; evidence section 21): DC-VAL-002 added (the ShellCheck version difference between the Mac and CI, with a recommendation) and DC-VAL-003 added (the lab's EFI partition after the unexpected stop, a maintenance item). No entry removed, closed or marked implemented or verified; 76 entries |
 | 0.27 | 2026-12-23 | Section 3.6 added: DC-EVD-010 to DC-EVD-017, the gaps found in Phase 2A after its merge and what the corrective change does about each (DEC-1D-180, recorded in coordination records not yet published). No entry removed, closed or marked verified |
+| 0.28 | 2026-12-23 | Section 3.3's introduction updated: Phase 3C is merged (PR #45, `8bb78c7`); the DC-ADM entries stay open until their own dispositions say otherwise. No entry added, removed, closed or marked verified |
 | 0.29 | 2026-12-23 | Section 3.7 added with DC-EVD-018: an access call that never gets its lock leaves no custody record in the development vault. The owner accepted it for development only; production needs a new decision of his (DEC-1D-258 and DEC-1D-260, recorded in coordination records not yet published). No entry removed, closed or marked verified |
