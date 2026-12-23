@@ -264,7 +264,8 @@ test("the same is not asked for twice, also when the server names what it is abo
       sven,
       chief,
       "/admin/v1/notices",
-      { kind: "announcement", title: "Database work", message: "No changes on Sunday." },
+      // A request of an earlier run may still be open.
+      { kind: "announcement", title: "Database work", message: "On Sunday: " + randomUUID() },
       { title: "Network work" },
     ],
   ];
@@ -290,19 +291,20 @@ test("the same is not asked for twice, also when the server names what it is abo
 test("the tables ask for the approval of a role as well, whatever the code thinks", async (t) => {
   const f = await office(t);
   const [asker, decider, person, other] = await Promise.all([1, 2, 3, 4].map(() => f.colleague()));
-  const db = await f.db.connect();
-  t.after(() => db.release());
-  // A decision and the role that rests on it, written as the administration writes them.
+  type Decision = { kind?: string; of?: string; state?: string; role?: string; about?: string };
+  // A decision and the role that rests on it, written as the administration writes them. Others may
+  // have been decided before.
   const tried = async (
-    decision: { kind?: string; of?: string; state?: string; role?: string; about?: string } = {},
+    last: Decision = {},
     grant: { role?: Role; by?: string; agreed?: string; times?: number } = {},
+    before: readonly Decision[] = [],
   ) => {
     const { role = "release_manager", by = asker!.id, agreed = decider!.id, times = 1 } = grant;
-    const approval = randomUUID(),
-      state = decision.state ?? "approved",
-      decided = state === "approved" || state === "executed";
-    await db.query("BEGIN");
-    try {
+    const db = await f.db.connect();
+    const decide = async (decision: Decision) => {
+      const approval = randomUUID(),
+        state = decision.state ?? "approved",
+        decided = state === "approved" || state === "executed";
       await db.query(
         `INSERT INTO platform.approvals (id,kind,action,class,state,parameters,parameters_digest,target_type,
  target,target_state,subject_id,reason,requested_by,requested_role,requested_at,expires_at,decided_by,
@@ -323,6 +325,12 @@ test("the tables ask for the approval of a role as well, whatever the code think
           state === "executed" ? new Date() : null,
         ],
       );
+      return approval;
+    };
+    await db.query("BEGIN");
+    try {
+      for (const decision of before) await decide(decision);
+      const approval = await decide(last);
       for (let i = 0; i < times; i++)
         await db.query(
           `INSERT INTO platform.role_grants (id,user_id,role,origin,granted_by,approved_by,approval_id,reason,
@@ -337,6 +345,7 @@ test("the tables ask for the approval of a role as well, whatever the code think
       return (e as { code?: string }).code;
     } finally {
       await db.query("ROLLBACK");
+      db.release();
     }
   };
   for (const kind of ["staff.grant", "staff.invite"])
@@ -352,6 +361,8 @@ test("the tables ask for the approval of a role as well, whatever the code think
   assert.equal(await tried({}, { by: other!.id }), "AF005");
   assert.equal(await tried({}, { agreed: other!.id }), "AF005");
   assert.equal(await tried({}, { times: 2 }), "23505", "One decision, one role");
+  // Another request that would fit does not help. The role has to name it.
+  assert.equal(await tried({ state: "proposed" }, {}, [{}]), "AF005");
   // What somebody may decide alone in single-operator mode is of class B, and that never makes anybody
   // powerful. The approved matrix says which roles those are.
   for (const role of Object.keys(matrix.roles) as Role[])

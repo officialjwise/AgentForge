@@ -737,31 +737,30 @@ test("the tables ask for the approval of an emergency as well, whatever the code
     owner = await f.colleague(["platform_owner"], "Petra Owner");
   const k = await customer(c),
     { org: elsewhere } = await customer(c);
-  const db = await f.db.connect();
-  t.after(() => db.release());
-  // A decision and the access that rests on it, written as the administration writes them.
-  const tried = async (decision: object = {}) => {
-    const a = {
-      kind: "support.emergency",
-      of: "C",
-      state: "approved",
-      by: guard.id,
-      tenant: k.org.tenant,
-      resource: "projects",
-      minutes: 60,
-      project: undefined as string | undefined,
-      ...decision,
-    };
-    const approval = uuid(),
-      decided = a.state === "approved";
-    await db.query("BEGIN");
-    try {
+  // A decision and the access that rests on it, written as the administration writes them. Others may
+  // have been decided before.
+  const tried = async (last: object = {}, before: readonly object[] = []) => {
+    const db = await f.db.connect();
+    const decide = async (decision: object) => {
+      const a = {
+        kind: "support.emergency",
+        of: "C",
+        state: "approved",
+        by: guard.id,
+        tenant: k.org.tenant,
+        resource: "projects",
+        minutes: 60,
+        project: undefined as string | undefined,
+        ...decision,
+      };
+      const approval = uuid(),
+        decided = a.state !== "proposed";
       await db.query(
         `INSERT INTO platform.approvals (id,kind,action,class,state,parameters,parameters_digest,target_type,
  target,target_state,tenant_id,reason,requested_by,requested_role,requested_at,expires_at,decided_by,
- decided_role,decided_at,correlation_id)
+ decided_role,decided_at,closed_at,executed_at,correlation_id)
  VALUES ($1,$2,'support.access.emergency',$3,$4,$5,sha256(''),'organization','org_x','{}',$6,$7,$8,
- 'security_administrator',now(),now()+interval '1 day',$9,'platform_owner',$10,'req_x')`,
+ 'security_administrator',now(),now()+interval '1 day',$9,'platform_owner',$10,$11,$11,'req_x')`,
         [
           approval,
           a.kind,
@@ -773,8 +772,15 @@ test("the tables ask for the approval of an emergency as well, whatever the code
           a.by,
           decided ? owner.id : null,
           decided ? new Date() : null,
+          a.state === "executed" ? new Date() : null,
         ],
       );
+      return approval;
+    };
+    await db.query("BEGIN");
+    try {
+      for (const decision of before) await decide(decision);
+      const approval = await decide(last);
       await db.query(
         `INSERT INTO control.support_grants (id,tenant_id,organization_id,kind,state,scope_type,resource,
  staff_id,staff_name,purpose,minutes,requested_at,lapses_at,expires_at,approval_id,tell_at)
@@ -787,6 +793,7 @@ test("the tables ask for the approval of an emergency as well, whatever the code
       return (e as { code?: string }).code;
     } finally {
       await db.query("ROLLBACK");
+      db.release();
     }
   };
   assert.equal(await tried(), "allowed");
@@ -795,6 +802,7 @@ test("the tables ask for the approval of an emergency as well, whatever the code
     { kind: "support.end" },
     { of: "B" },
     { state: "proposed" },
+    { state: "executed" },
     { by: other.id },
     { tenant: elsewhere.tenant },
     { resource: "teams" },
@@ -802,6 +810,8 @@ test("the tables ask for the approval of an emergency as well, whatever the code
     { project: external("prj") },
   ])
     assert.equal(await tried(decision), "AF005", JSON.stringify(decision));
+  // Another request that would fit does not help. The access has to name it.
+  assert.equal(await tried({ state: "proposed" }, [{}]), "AF005");
   // One that was opened for real can only end.
   const asked = await guard.as("POST", emergency, {
     body: { organization_id: k.org.id, resource: "projects", minutes: 60, reason: danger },
@@ -810,7 +820,10 @@ test("the tables ask for the approval of an emergency as well, whatever the code
   const opened = internal("apr", asked.json.approval_id);
   for (const state of ["requested", "declined", "withdrawn"])
     await assert.rejects(
-      db.query("UPDATE control.support_grants SET state=$2 WHERE approval_id=$1", [opened, state]),
+      f.db.query("UPDATE control.support_grants SET state=$2 WHERE approval_id=$1", [
+        opened,
+        state,
+      ]),
       { code: "23514" },
       state,
     );
