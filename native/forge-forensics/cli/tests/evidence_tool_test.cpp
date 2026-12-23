@@ -865,7 +865,9 @@ TEST_F(AccessCommandTest, ACallOverItsTimeLimitIsRefusedRecordedAndReleasesNothi
     std::thread releases([&] {
       std::this_thread::sleep_for(std::chrono::milliseconds(1'500));  // It has the request by now.
       clock.put_ahead(21);
-      held.value().reset();
+      if (held) {
+        held.value().reset();
+      }
     });
     const std::vector<std::string> arguments{
         "access", "--keystore", scratch_.at("keys"), "--time-limit-seconds",
@@ -890,8 +892,8 @@ TEST_F(AccessCommandTest, ACallOverItsTimeLimitIsRefusedRecordedAndReleasesNothi
     }
     return found;
   };
-  const auto refusals = count("release_refused");
-  const auto releases = count("release_attempted");
+  const auto refused_before = count("release_refused");
+  const auto begun_before = count("release_attempted");
 
   const auto late = ask_late("20");
 
@@ -902,8 +904,8 @@ TEST_F(AccessCommandTest, ACallOverItsTimeLimitIsRefusedRecordedAndReleasesNothi
   EXPECT_TRUE(document.find("result")->is_null());
   EXPECT_FALSE(document.find("custody_id")->is_null());
   EXPECT_EQ(late.out.find("evd_"), std::string::npos);
-  EXPECT_EQ(count("release_refused"), refusals + 1);
-  EXPECT_EQ(count("release_attempted"), releases) << "no release was begun";
+  EXPECT_EQ(count("release_refused"), refused_before + 1);
+  EXPECT_EQ(count("release_attempted"), begun_before) << "no release was begun";
   const auto log = content(of_tenant("custody/segment-000001.jsonl"));
   EXPECT_NE(log.rfind(R"("outcome_code":"limit_exceeded")"), std::string::npos);
   EXPECT_TRUE(files->lock(of_tenant("lock").string(), std::chrono::milliseconds(0), "a test"))
@@ -912,7 +914,7 @@ TEST_F(AccessCommandTest, ACallOverItsTimeLimitIsRefusedRecordedAndReleasesNothi
   // The same wait under a longer limit is served: the option is what decides.
   const auto in_time = ask_late("30");
   EXPECT_EQ(in_time.status, ToolStatus::ok) << in_time.out << in_time.err;
-  EXPECT_EQ(count("release_attempted"), releases + 1);
+  EXPECT_EQ(count("release_attempted"), begun_before + 1);
 }
 
 // The usual wait for a lock is five seconds. A call with a shorter limit must not wait that long.

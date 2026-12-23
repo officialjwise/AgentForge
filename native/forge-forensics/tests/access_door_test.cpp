@@ -159,6 +159,25 @@ TEST_F(AccessDoorTest, ALockIsNotWaitedForBeyondTheEndOfACall) {
   EXPECT_TRUE(second);
 }
 
+// A long limit does not make a lock wait longer than it always did.
+TEST_F(AccessDoorTest, ALongLimitDoesNotLengthenTheWaitForALock) {
+  const auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+  vault_->wait_for_locks_until(std::chrono::steady_clock::now() + std::chrono::seconds(30));
+  VaultErrorCode code = VaultErrorCode::internal_error;
+  std::chrono::steady_clock::duration waited{};
+  std::thread other([&] {
+    const auto began = std::chrono::steady_clock::now();
+    const auto refused = vault_->lock_tenant(kTenantA);
+    waited = std::chrono::steady_clock::now() - began;
+    code = refused ? VaultErrorCode::internal_error : refused.error().code;
+  });
+  other.join();
+  EXPECT_EQ(code, VaultErrorCode::lock_timeout);
+  EXPECT_GE(waited, std::chrono::milliseconds(4'500));
+  EXPECT_LT(waited, std::chrono::milliseconds(10'000));
+}
+
 TEST_F(AccessDoorTest, WhoDidNotAuthenticateIsOnRecordWithoutATenant) {
   const auto unknown = question();
   EXPECT_EQ(answer_to(unknown), "caller_not_authenticated");
