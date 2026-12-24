@@ -12,11 +12,15 @@ const net = vi.hoisted(() => {
     }) as (request: Request) => Response | Promise<Response>,
     seen: [] as Request[],
     bodies: [] as string[],
+    /** The invitations list, which People shows below the members; null sends it to `route`. */
+    invitations: null as (() => Response) | null,
   };
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
     state.seen.push(request);
     state.bodies.push(await request.clone().text());
+    if (state.invitations && new URL(request.url).pathname.endsWith("/invitations"))
+      return state.invitations();
     return state.route(request);
   }) as typeof fetch;
   return state;
@@ -272,6 +276,8 @@ describe("the live People panel", () => {
   beforeEach(() => {
     net.seen = [];
     net.bodies = [];
+    // The invitations group has its own tests (live-invitations-org.test.tsx); here it lists none.
+    net.invitations = () => page([]);
     nav.replaced = [];
     nav.pathname = "/team-1";
     nav.search = new URLSearchParams();
@@ -284,6 +290,7 @@ describe("the live People panel", () => {
     root = null;
     host.remove();
     vi.useRealTimers();
+    net.invitations = null;
   });
 
   const settle = () =>
@@ -327,7 +334,8 @@ describe("the live People panel", () => {
     expect(link?.textContent).toContain("Person 2");
     expect(host.textContent).toContain("Teams");
     expect(host.textContent).toContain("Invitations");
-    expect((host.textContent ?? "").match(/Planned/g)).toHaveLength(2);
+    // Teams is the one group still planned.
+    expect((host.textContent ?? "").match(/Planned/g)).toHaveLength(1);
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview|Northwind/i);
   });
 
