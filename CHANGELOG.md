@@ -6,6 +6,16 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Addresses that AgentForge uses itself (2026-12-24)
+
+- The API refuses `account`, `api` and `auth` as the address of an organization and `new` as the
+  address of a project, with 409 `resource.conflict` and the new reason `address_reserved`. The web
+  app has pages of its own there.
+- The list is [one file in the contracts](packages/contracts/addresses/reserved.v1.json).
+- An organization or project that already has such an address keeps it. The
+  [operations page](docs/operations/control-plane-operations.md#addresses-that-agentforge-uses-itself)
+  says how to find one. No migration.
+
 ### Corrections after the security review of the platform administration (2026-12-24)
 
 An independent review of Phase 3C named fourteen points. They and what became of each are in the

@@ -145,7 +145,7 @@ export const createOrganization = {
   tag: tenancy,
   summary: "Create an organization",
   description:
-    "Creates the tenant, the organization, your owner role and the development entitlements together. The address (slug) is unique across AgentForge.",
+    "Creates the tenant, the organization, your owner role and the development entitlements together. The address (slug) is unique across AgentForge. One that AgentForge uses for its own pages is refused with the reason address_reserved.",
   access: "user",
   status: 201,
   body: named("CreateOrganization", body({ name: text(limits.name), slug })),
@@ -185,6 +185,8 @@ export const updateOrganization = {
   path: "/api/v1/orgs/{org_id}",
   tag: tenancy,
   summary: "Rename an organization or change its address",
+  description:
+    "An address that AgentForge uses for its own pages is refused with the reason address_reserved. An organization that already has one keeps it until you change it.",
   access: "user",
   action: "organization.update",
   status: 200,
@@ -567,7 +569,8 @@ export const createProject = {
   path: "/api/v1/orgs/{org_id}/projects",
   tag: projects,
   summary: "Create a project",
-  description: "A person who creates a project becomes its admin.",
+  description:
+    "A person who creates a project becomes its admin. An address (slug) that AgentForge uses for its own pages is refused with the reason address_reserved.",
   access: "principal",
   action: "project.create",
   status: 201,
@@ -601,6 +604,8 @@ export const updateProject = {
   path: "/api/v1/orgs/{org_id}/projects/{project_id}",
   tag: projects,
   summary: "Change a project",
+  description:
+    "An address that AgentForge uses for its own pages is refused with the reason address_reserved. A project that already has one keeps it until you change it.",
   access: "principal",
   action: "project.update",
   status: 200,

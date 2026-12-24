@@ -216,6 +216,21 @@ An event that went out in the meantime is not released again. Write down who rel
 
 `mail.staff_limit` says that a member of staff already got 30 messages of the same kind within an hour, so another one was not sent. Messages about requests that wait for their own requester, about roles and ways to sign in, and about recoveries are always sent.
 
+## Addresses that AgentForge uses itself
+
+The web app has pages of its own under `/account`, `/api` and `/auth`, and under `projects/new` in every organization. So no organization and no project can take these addresses. [One file](../../packages/contracts/addresses/reserved.v1.json) lists them for the API and for the web app. A request for one gets 409 `resource.conflict` with the reason `address_reserved`.
+
+An organization or project from before this rule keeps its address. Nothing renames or locks it. Its people can use the API as before, but the web app cannot open it, because its own page is there. This shows whether there are any, and changes nothing:
+
+```sql
+SELECT 'organization' AS kind, id, slug FROM control.organizations
+ WHERE slug IN ('account', 'api', 'auth')
+UNION ALL
+SELECT 'project', id, slug FROM control.projects WHERE slug = 'new';
+```
+
+Somebody who may change it gives it another address with `updateOrganization` or `updateProject`. After that the old address is refused for them too. Run the statement again before an address is added to the list.
+
 ## After a restore
 
 The page about [restoring](control-plane-restore.md#after-restoring-an-older-state) says what else to do. For the administration:
