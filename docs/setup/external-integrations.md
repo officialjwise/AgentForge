@@ -59,6 +59,7 @@ A signed-in person connects a provider through `GET /api/v1/auth/login?action=li
 Limits:
 
 - Disconnecting is only possible on Keycloak's own account page, under "Linked accounts". The API's tokens may not change an account.
+- Somebody whose only way to sign in is one connected account cannot disconnect it. The page says: "This is your only way to sign in. Add a password or connect another account first." Everybody reads the same words, and they name no account.
 - Removing AgentForge in the settings of Google or GitHub does not end AgentForge sessions. Signing out does.
 - The page "You already have an account" tells whoever controls a provider account with an address that this address has an AgentForge account.
 - Staff cannot sign in with Google or GitHub.

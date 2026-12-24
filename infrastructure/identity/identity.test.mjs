@@ -274,6 +274,18 @@ test("each realm selects its own theme, built on the shared one", () => {
   for (const name of chosen)
     assert.equal(properties(name + "/login/theme.properties").parent, "agentforge");
   assert.equal(properties("agentforge/login/theme.properties").parent, "keycloak.v2");
+  // Staff have no account page. The one of the customers stays Keycloak's, except for what it says to
+  // somebody who would lose their only way to sign in.
+  assert.deepEqual(
+    realms().map(({ settings }) => settings.accountTheme),
+    ["agentforge-customer", undefined],
+  );
+  assert.equal(properties("agentforge-customer/account/theme.properties").parent, "keycloak.v3");
+  assert.deepEqual(properties("agentforge-customer/account/messages/messages_en.properties"), {
+    federatedIdentityRemovingLastProviderMessage:
+      "This is your only way to sign in. Add a password or connect another account first.",
+    unLinkError: "{{error}}",
+  });
 });
 test("a sign-in never adds a way to sign in for staff, and says what to do instead", () => {
   // A step that asks for a factor lets whoever has none set one up on the spot, unless a condition

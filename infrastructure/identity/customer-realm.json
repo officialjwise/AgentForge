@@ -3,6 +3,7 @@
   "settings": {
     "displayName": "AgentForge",
     "loginTheme": "agentforge-customer",
+    "accountTheme": "agentforge-customer",
     "emailTheme": "agentforge-customer",
     "enabled": true,
     "sslRequired": "external",
