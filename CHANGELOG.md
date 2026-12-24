@@ -29,6 +29,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 - **Contract.** `export-manifest` 1.1: a full export names each batch whose original it withholds
   (`batch_ids`, optional). Version 1.0 only counted them, and its snapshot is unchanged. A manifest
   that names withheld batches needs a 1.1 reader: the released 1.0 schema does not pass it.
+  `export-manifest` 1.2, after the independent review: a manifest says which parts of the bundle no
+  redaction touched (`not_redacted`: the custody records and the manifest's own names) and which
+  minor version it was written to (`schema_minor`). Both are optional, the snapshots of 1.0 and 1.1
+  are unchanged, and their vectors keep their bytes. The vault writes both into every manifest, so a
+  bundle written from now on needs a 1.2 reader; the released 1.0 and 1.1 schemas do not pass it.
+  `forge-evidence export` warns at every export that these parts are not redacted. For development
+  with synthetic data only.
 - **After the independent review (2026-12-24).** The ingestion service no longer waits 5 seconds for
   the lock of a tenant that another program holds: a batch or a HELLO waits a quarter of a second
   and is then told to come back, and the upkeep between batches tries once. Before, one held lock
@@ -36,7 +43,12 @@ releasable artifacts exist; until then entries are grouped by phase.
   is no longer blocked until the next start: it is opened by its next batch or the next round of
   upkeep. ADR-0040 was corrected in three places: what a late access call leaves on record, which
   reader a 1.1 manifest needs, and that registering a new case reads the custody ledger of every
-  tenant.
+  tenant. `forge-ingestd` refuses to serve a vault that was made with `--process-crash-only` unless
+  it is started with `--serve-process-crash-only`: such a vault does not flush against a loss of
+  power, and a collector deletes what the service calls durable. A hold keeps every batch it
+  protects when its case is narrowed, closed or revoked; a test now shows it. The service's log
+  says once that a vault or a tenant is full, and once that it is over: a collector is only told
+  `storage_unavailable`.
 - **Tools.** `forge-evidence` with 22 commands, a synthetic test client, a benchmark and a fuzz harness.
 - **Kill test.** `native/forge-forensics/tests/kill/kill_points.py` ends the real ingestion service with
   SIGKILL at seeded random points and follows every answered batch in the ledger file. It shows what

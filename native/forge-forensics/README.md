@@ -55,7 +55,7 @@ $FE export --root "$V/vault" --tenant <tenant_id> --case <case_id> --output "$V/
 
 `forge-evidence export` writes a redacted bundle, or a full one with `--mode full`. Its defaults are approved for controlled development only, not for production.
 
-- **"Redacted" speaks of the evidence records alone.** The custody records in a bundle, redacted or full, are as they were written: they name the people and services that acted, and the reasons in the words that were given. A bundle of a whole case holds every custody record of the case. Read them before you pass a bundle on.
+- **"Redacted" speaks of the evidence records alone.** The custody records in a bundle, redacted or full, are as they were written: they name the people and services that acted, and the reasons in the words that were given. A bundle of a whole case holds every custody record of the case. The manifest says so in `not_redacted`, together with its own actor, purpose, reason and approval, and `forge-evidence export` warns of it at every export. Read them before you pass a bundle on. Removing these names is required before any use other than development with synthetic data.
 - **The identifiers that the proofs need stay**, among them those of the source and the collector.
 - **`export-manifest.json` names what is left out.** In a full bundle, `withheld` lists each batch whose original is not there, with the reason: `partly_outside_export` when the batch also holds records outside the case, `original_disposed` when the original was disposed of. A redacted bundle never holds an original, so its list is empty.
 - The bundle shows how many other ledger entries exist, and nothing of what they say.
