@@ -89,6 +89,7 @@ Once a minute the relay appends the newest digest of the platform's audit trail 
 - Keep the file where only the relay can append to it, and copy it to another place regularly. On a developer's machine it lies next to the database, which proves nothing against somebody who controls that machine.
 - Never edit, shorten or replace the file. When its last line does not agree with the trail, the relay writes no further line, because that would confirm the wrong trail.
 - Entries that are newer than the last anchor have no protection from outside. That is up to a minute, or longer while the file cannot be written.
+- Each line confirms the line before it. So the digest in the last line is compared with the trail, but its time is confirmed only by the next line.
 
 To check an export without the database, for example on another machine:
 

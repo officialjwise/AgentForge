@@ -114,6 +114,16 @@ export async function indexed(administrator: Pool) {
     // long that takes on a busy machine.
     await tx.query("SET LOCAL statement_timeout=0");
     await tx.query("SELECT pg_advisory_xact_lock(hashtext('explain'))");
+    // PostgreSQL gathers statistics on its own and writes both catalogs below in the other order, so
+    // the two could wait for each other. It stays away from a table that is locked like this. What the
+    // other suites read and write goes on.
+    const { rows: tables } = await tx.query<{ name: string }>(
+      `SELECT oid::regclass::text AS name FROM pg_class
+ WHERE relkind='r' AND relnamespace=ANY('{control,platform}'::regnamespace[]) ORDER BY oid`,
+    );
+    await tx.query(
+      `LOCK TABLE ${tables.map((t) => t.name).join(",")} IN SHARE UPDATE EXCLUSIVE MODE`,
+    );
     await tx.query("SAVEPOINT large");
     // The other joins read one side from end to end, which says nothing about a lookup.
     for (const way of ["seqscan", "mergejoin", "hashjoin"])
