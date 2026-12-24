@@ -6,6 +6,20 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, eighth slice: People, invitations, in the live app
+
+- People › Invitations lists the organization's invitations from
+  `GET /api/v1/orgs/{org_id}/invitations`, the pending ones or all of them, with further pages by
+  cursor. Each shows the address, role, who invited, when a pending one expires as the API gives
+  it, its status and what the API knows of the email (queued, sent, not delivered). A failed read
+  shows the API's refusal, never an empty list.
+- With `invitation.manage`, an address and a role send an invitation (`POST`, with an
+  `Idempotency-Key` kept only while the API says the same request may be tried again). Resend, on a
+  pending or expired invitation, issues a new link and the former one stops working; Revoke asks
+  first. The API sends every email and decides seats, members and duplicates; the page says what it
+  answered.
+- Without `invitation.read` the group says the role doesn't include invitations.
+
 ### Phase 3D-4, seventh slice: People, members, in the live app
 
 - On an organization's page, Settings sits in that organization once the membership is read and

@@ -23,6 +23,7 @@ import { allows } from "@/lib/live-sections";
 import { describeProblem, type Problem } from "@/lib/problems";
 import { ORG_ROLE_SUMMARIES } from "@/lib/role-summaries";
 import { ORG_ROLES, ORG_ROLE_LABELS, type OrgRole } from "@/lib/roles";
+import { LiveInvitationsGroup } from "./invitations";
 import { useLiveOrganization } from "./organization";
 import { Loading, LiveProblem, useNow, useRead } from "./shared";
 
@@ -30,9 +31,9 @@ import { Loading, LiveProblem, useNow, useRead } from "./shared";
 export const MEMBER_SEARCH_DELAY_MS = 300;
 
 /**
- * People in the live app: the organization's members, and one member's role and removal. Teams and
- * invitations are planned here. What the person may do comes from the membership's `permissions`;
- * the API refuses anything else and says why.
+ * People in the live app: the organization's members, one member's role and removal, and the
+ * invitations. Teams are planned here. What the person may do comes from the membership's
+ * `permissions`; the API refuses anything else and says why.
  */
 export function LivePeoplePanel({ item }: { item: readonly string[] }) {
   const org = useLiveOrganization();
@@ -53,11 +54,7 @@ export function LivePeoplePanel({ item }: { item: readonly string[] }) {
           Teams group members for projects and reviews. They give no rights of their own.
         </Alert>
       </SettingsGroup>
-      <SettingsGroup id="invitations" title="Invitations">
-        <Alert tone="info" title="Planned">
-          Inviting people by email, and resending or withdrawing an invitation, open here next.
-        </Alert>
-      </SettingsGroup>
+      <LiveInvitationsGroup />
     </>
   );
 }
