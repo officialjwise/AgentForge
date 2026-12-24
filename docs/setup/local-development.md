@@ -96,7 +96,7 @@ AgentForge's own staff use it. It has a realm, a session and a database user of 
 
 The example staff have accounts and no roles, because a role is always given by somebody. There are two ways to change that, and each database can go only one of them:
 
-- `pnpm db:seed staff` gives all eleven their roles. The two owners and the super administrator get theirs directly in your local database, which no program of the platform can do. The others are appointed as in real life: the super administrator asks and an owner agrees.
+- `pnpm db:seed staff` gives all eleven their roles. The two owners and the super administrator get theirs directly in your local database, which no program of the platform can do. The others are appointed as in real life: the super administrator asks and an owner agrees. It writes only into a database that `pnpm services:start` has marked as a local one.
 - You make the first owner yourself, like the first owner of a real platform. From then on everything takes a role that somebody has.
 
 For the second way the owner needs a passkey, and only a link adds somebody's first one. This sends it:
@@ -108,7 +108,7 @@ pnpm identity:setup-link petra.owner@staff.agentforge.test
 Open the link in the [local inbox](http://localhost:58025) with a browser that can keep a passkey, and add one. Then there are two commands:
 
 ```bash
-pnpm admin:bootstrap prepare --reason "Owner of my development machine" --roles super_administrator
+pnpm admin:bootstrap prepare --person petra.owner@staff.agentforge.test --reason "Owner of my development machine" --roles super_administrator
 pnpm admin:bootstrap complete
 ```
 

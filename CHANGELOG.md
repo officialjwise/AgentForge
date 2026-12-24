@@ -6,6 +6,33 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Corrections after the security review of the platform administration (2026-12-24)
+
+An independent review of Phase 3C named fourteen points. They and what became of each are in the
+[evidence](docs/evidence/phase-3c/README.md#the-security-review). In short:
+
+- Staff: only a link adds a first passkey, and without a passkey a password opens nothing. Keycloak's
+  own applications are switched off for them, and they cannot change the name that a customer sees.
+  Nobody has two links that work, and a passkey that no link and no visit from the console explains
+  is reported.
+- First owner: the setup token is for one named person (`pnpm admin:bootstrap prepare --person`).
+- Recovery: one contact at least is somebody outside of the staff. Another key or other contacts are
+  written down, and the staff and the former contacts get an email.
+- Support: a ticket ends with an idle session. The database compares an emergency access with every
+  part of its approval, and a customer whom no message can reach is a finding.
+- Nobody closes a finding about themselves, and a warning gets through however many messages were
+  sent before it.
+- The administration's contract has one more kind of finding, `customer_not_told`. The customers'
+  contract did not change. Migration 0023, two more emails.
+- After updating, run `pnpm setup:dev` once. Setup tokens for a first owner that were not used yet
+  are worthless afterwards. For a first passkey on your machine there is
+  `pnpm identity:setup-link <address>`; an authenticator app is still enough to sign in there.
+- Required before staging: a recovery waits until somebody was told
+  ([DC-ADM-011](docs/planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+
+Beyond the review: Keycloak's account page says what to do when somebody disconnects their only way
+to sign in, and Keycloak's applications for administrators are off in the customers' realm as well.
+
 ### Phase 3D-4, fifth slice: choosing and creating an organization in the live app
 
 - `/auth/select-organization` lists the person's organizations from `GET /api/v1/me/organizations`
