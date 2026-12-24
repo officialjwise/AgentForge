@@ -1,6 +1,7 @@
 import type { components } from "@agentforge/sdk-typescript";
 import { getMe, listMyOrganizations, type Me, type Membership, type Organization } from "./account";
 import { call, newIdempotencyKey, type ApiClient, type ApiResult } from "./client";
+import { pendingInvitation } from "./invitations";
 
 /**
  * Organizations (docs/api/customer-web-integration.md, "select-organization" and
@@ -74,6 +75,8 @@ export async function findMembership(
 
 export const SELECT_ORGANIZATION = "/auth/select-organization";
 
+export const INVITATION_PAGE = "/auth/invitation";
+
 /**
  * Where the root opens: the organization chosen last, when the person still belongs to it, and
  * otherwise the page for choosing one. Only the first 100 memberships are looked at.
@@ -85,7 +88,13 @@ export function firstDestination(me: Me, memberships: readonly Membership[]): st
   return last ? `/${last.slug}` : SELECT_ORGANIZATION;
 }
 
+/**
+ * Where the root opens. An invitation opened from its link before signing in comes first, so
+ * somebody who signed in to accept it returns to it; a failure to read it hides nothing else.
+ */
 export async function openFirst(client: ApiClient): Promise<ApiResult<string>> {
+  const pending = await pendingInvitation(client);
+  if (pending.ok) return { ok: true, data: INVITATION_PAGE, response: pending.response };
   const me = await getMe(client);
   if (!me.ok) return me;
   if (!me.data.last_organization_id)

@@ -6,6 +6,19 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, sixth slice: the invitation link in the live app
+
+- `/auth/invitation` is the page an invitation's email links to (`#token=…`). The token is read
+  from the fragment, removed from the address bar at once, kept in memory for the page load and
+  sent once, in the body of `POST /api/v1/invitations/lookup`. Every link that can't be used shows
+  the same state, without a reason.
+- Signed out, the page offers "Sign in to accept" and creating an account. The API remembers the
+  invitation in a short-lived cookie, and the root opens `/auth/invitation` again when
+  `GET /api/v1/invitations/pending` finds it, so the person returns to it after signing in.
+- Signed in, it says when the invitation is for another address or the person is already a
+  member, asks for a confirmed address, and accepts or declines by the invitation's ID. Accepting
+  remembers the organization and opens it.
+
 ### Phase 3D-4, fifth slice: choosing and creating an organization in the live app
 
 - `/auth/select-organization` lists the person's organizations from `GET /api/v1/me/organizations`
