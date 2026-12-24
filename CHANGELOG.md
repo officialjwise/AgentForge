@@ -32,6 +32,11 @@ releasable artifacts exist; until then entries are grouped by phase.
 - **Kill test.** `native/forge-forensics/tests/kill/kill_points.py` ends the real ingestion service with
   SIGKILL at seeded random points and follows every answered batch in the ledger file. It shows what
   survives the kill of a process, not a loss of power.
+- **Tests after deliberate mistakes.** 83 chosen mistakes were put into ingestion, the object store,
+  the logs, recovery, placement and the service, one at a time in a throwaway copy. The suite did not
+  notice 2 in a first pass and 16 in the whole campaign. Fifteen tests were added, for all but one of
+  these; none showed a defect of the product. The test file system can now leave a file usable after
+  a failed flush, as a real disk does.
 - `forge-ingestd` answers only in the published meaning of transport 1.0. Three wider answers exist
   behind an option, for compatibility tests only (ADR-0040, section 14).
 - The sensor's TLS layer can name the key of a peer's certificate, which the vault compares with the

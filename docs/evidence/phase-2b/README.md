@@ -14,29 +14,31 @@ AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). They r
 
 ## 2. Results
 
-Tested commit: `ba81fd85ea766a6c94c774ef777f673dbb6ff333`, the last one that changes code of the product. Later commits change documents only; one of them, `e54fa6cf`, merges `main`, which brought no change to native code.
+Tested commit: `efe728c036e5b5a9ba5f469a1348c42b9a488ace`. Its code of the product is that of `ba81fd85ea766a6c94c774ef777f673dbb6ff333`, the last commit that changes it. The commits between the two change documents, tests and test tooling; three of them merge `main`, which brought no change to native code.
 
 **On the Mac**, Debug build, `dev` preset:
 
 | Check | Result | On commit |
 |---|---|---|
-| Vault library, without the crash matrix (`forge_forensics_tests`) | 341 passed, 0 failed | `ba81fd85` |
-| Command line (`forge_evidence_tool_tests`) | 31 passed, 0 failed | `ba81fd85` |
-| Ingestion service in memory (`forge_ingestion_tests`) | 39 passed, 0 failed | `ba81fd85` |
-| Ingestion service over TLS on the loopback address (`forge_ingestion_loopback_tests`) | 12 passed, 0 failed | `ba81fd85` |
-| Shared tooling (`forge_forensics_tooling_tests`) | 6 passed, 0 failed | `ba81fd85` |
+| Vault library, without the crash matrix (`forge_forensics_tests`) | 354 passed, 0 failed | `efe728c0` |
+| Command line (`forge_evidence_tool_tests`) | 31 passed, 0 failed | `efe728c0` |
+| Ingestion service in memory (`forge_ingestion_tests`) | 41 passed, 0 failed | `efe728c0` |
+| Ingestion service over TLS on the loopback address (`forge_ingestion_loopback_tests`) | 12 passed, 0 failed | `efe728c0` |
+| Shared tooling (`forge_forensics_tooling_tests`) | 6 passed, 0 failed | `efe728c0` |
 | Golden vectors of the envelope, the access interface, the logs and the export bundle | 4 of 4: the generators reproduce the committed files | `ba81fd85` |
-| `clang-tidy` 18 | No finding on the five source files that the commits `804006f0` to `ba81fd85` change. The others were read after their last change, in several passes | `ba81fd85` |
-| `clang-format` 18; native portability script | PASS | `ba81fd85` |
-| Kills of the real service at random points | Section 4A | programs of `8cbff66b` |
-| Crash matrix (label `crash-matrix`) | 31 passed, 0 failed | `ba81fd85` |
-| All native tests of the repository, with the crash matrix (`ctest`, two at a time) | 1,489 tests: 1,487 passed, 2 skipped by design, 0 failed | `ba81fd85` |
+| `clang-tidy` 18 | No finding on the five source files that the commits `804006f0` to `ba81fd85` change, nor on the five test and tooling sources that `a9fd917a` and `efe728c0` change. The others were read after their last change, in several passes | `ba81fd85`, `efe728c0` |
+| `clang-format` 18; native portability script | PASS | `efe728c0` |
+| Kills of the real service at random points | Section 4A | programs of `8cbff66b` (run 5) and of `ba81fd85` (run 6) |
+| Crash matrix (label `crash-matrix`) | 31 passed, 0 failed | `efe728c0` |
+| All native tests of the repository, with the crash matrix (`ctest`, two at a time) | 1,489 tests: 1,487 passed, 2 skipped by design, 0 failed. Not run again on the Mac after the 15 tests of `a9fd917a` and `efe728c0` were added; those are in the rows above, and the hosted jobs run everything | `ba81fd85` |
 | Seeds of the fuzz harness: written again and compared; replayed | PASS: 13 seeds, no difference | `e343411` |
 | libFuzzer with UBSan on the batch readers, 120 s | PASS: section 11 | `e343411` |
 
 Between `e343411` and `8cbff66b` the code of the product changed in these ways: default values for members that Linux compilers asked for, a lock in a test double, a contract version of the export manifest, and the time limit of an access call, which now counts from the receipt of the request.
 
-Between `8cbff66b` and `ba81fd85` it changed in two ways: the access command takes its time limit at its start (`--time-limit-seconds`, 1 to 30), and the wait for a lock is part of that limit (ADR-0040, section 13); and the command line has a second entry point that takes its clock and its other sources from the caller, which one test uses. The Mac results above were run on 2026-12-23 between 21:05Z and 21:17Z.
+Between `8cbff66b` and `ba81fd85` it changed in two ways: the access command takes its time limit at its start (`--time-limit-seconds`, 1 to 30), and the wait for a lock is part of that limit (ADR-0040, section 13); and the command line has a second entry point that takes its clock and its other sources from the caller, which one test uses. The Mac results on `ba81fd85` were run on 2026-12-23 between 21:05Z and 21:17Z.
+
+Since `ba81fd85` the code of the product has not changed. `a9fd917a` and `efe728c0` add 15 tests and one option of the test file system, after the deliberate mistakes of section 11. The Mac results on `efe728c0` were run on 2026-12-24 between 01:42Z and 01:51Z.
 
 **Hosted**, run 51453304575 on `c755b9f7`, whose code of the product is that of `ba81fd85`, on 2026-12-23 from 22:28Z: **20 of 20 jobs passed, one of them only on its second attempt.** GitHub tested the merge of that commit with `main` at `d2fb32c`.
 
@@ -132,7 +134,7 @@ What is checked:
 
 Check 6 is the one that cannot be talked round. The others rest on what the service says and on counts, and the client goes on from the number the service names. A batch that was lost and then sent again would look the same to them as a batch that stayed. An entry that is written again has another hash.
 
-**The script was changed four times on the day, each time after a result. All five runs are listed, and only the last one counts.**
+**The script was changed four times on the day, each time after a result. All six runs are listed. Runs 1 to 4 do not count. Run 5 was the first complete one; run 6 repeats it with the same script on the programs of the final code.**
 
 | Run | Script | Seeds | Result |
 |---|---|---|---|
@@ -141,8 +143,11 @@ Check 6 is the one that cannot be talked round. The others rest on what the serv
 | 3 | `72637d40`: checks 1 to 5 | 20261223 complete; 1701 stopped by the author in its first vault; four not started | 213 kills without a breach. Not counted: these checks could miss a stream that was lost and sent again, which the owner asked about |
 | 4 | `0f8004dd`: checks 1 to 6 | 20261223 stopped by the breach in its sixth vault; five not started | **A breach was reported** at the end of that vault: "235 batches were followed in the ledger, the streams were closed with 240". Attributed to the script: see below |
 | 5 | `110f4b34`: checks 1 to 6, corrected | 20261223, 1701, 424242, 7, 31337 and 99: all six complete, none stopped | **No breach.** 48 vaults, 1,200 kills: 311 while starting, 889 while a client was sending |
+| 6 | `110f4b34`, unchanged | The same six: all complete, none stopped | **No breach.** 48 vaults, 1,200 kills: 311 while starting, 889 while a client was sending |
 
-Runs 3 to 5 used the programs built from `8cbff66b`. The three later commits change only the script.
+Runs 3 to 5 used the programs built from `8cbff66b`. The three later commits change only the script. Run 6 used the programs built from the code of `ba81fd85`, with the checkout at `efe728c0`, on 2026-12-24 from 02:04Z.
+
+**Run 6 in numbers.** The service had answered 10,442 batches before it was killed. At the closings the vaults held 10,910: those, 145 that were stored but not answered yet when the kill came, and the 323 batches of the closings themselves. All 10,910 were followed in the ledger files, in 131 streams. Of the 1,200 kills, 600 were followed at once by a verification: 552 said "pass" and 48 "incomplete"; none said "fail". In 14 rounds the kill came before the client had connected, and in 9 the client learned nothing from the service. The seeds are those of run 5. Where a kill falls also depends on the timing of the machine, so the counts differ from run 5.
 
 **Run 5 in numbers.** The service had answered 9,376 batches before it was killed. At the closings the vaults held 9,835: those, 132 that were stored but not answered yet when the kill came, and the 327 batches of the closings themselves. All 9,835 were followed in the ledger files, in 135 streams. Of the 1,200 kills, 603 were followed at once by a verification: 557 said "pass" and 46 "incomplete", which is the state before the next start repairs it; none said "fail". In 23 rounds the kill came before the client had connected, and in 12 the client learned nothing from the service; check 6 decided those rounds as well. Debug build on the Mac, five records in a batch, full flush.
 
@@ -304,7 +309,46 @@ What this means for section 15 of ADR-0040: at 1,000 batches of this size a sing
 | Access, holds, retention, disposition | 35 | 34. One has no effect on any result |
 | Export | 34 | 33. One is a second flush of a log that is already flushed |
 
-Seven of these were missed at first because a test was missing or too weak. The tests were added, and a repeat noticed all seven. These are chosen mistakes, not all possible ones.
+Seven of these were missed at first because a test was missing or too weak. The tests were added, and a repeat noticed all seven.
+
+**Third campaign: ingestion, the object store, the logs, recovery, placement, the service and the time limit** (2026-12-23 and 2026-12-24, in a throwaway copy of the repository; the real checkout never holds a mistake). 83 chosen mistakes, each put into the source alone, judged by the library suite, the service's suites and the part of the crash matrix that covers ingestion and recovery, and taken out again.
+
+| Pass | Commit of the copy | Tried | Noticed | Not noticed |
+|---|---|---|---|---|
+| First, stopped after three for another session's work | `e54fa6cf` | 3 | 1 | 2 |
+| Whole campaign | `a9fd917a`, which adds tests for those 2 | 83 | 67 | 16 |
+| Repeat of the 16 | `efe728c0`, which adds tests for 15 of them | 16 | 15 | 1 |
+
+The 16 that the suite did not notice on `a9fd917a`, each read against the code afterwards. None of them showed a defect of the product: in every case the product has the safeguard and no test looked at it.
+
+| Mistake put in | What the product does | Why no test noticed | Test added in `efe728c0` |
+|---|---|---|---|
+| The registry is not read again at the start of a batch | Reads it, so a collector that another process enrolled is served at its first batch | The existing test enrolls in the same process | `IngestorTest.ACollectorEnrolledByAnotherProcessIsServedAtItsFirstBatch` |
+| The directory of an object that is already in place is not flushed | Flushes it before the ledger names the batch | The crash matrix resumes after a process death, not after a loss of power | `IngestorTest.AnObjectLeftWithoutItsDirectoryFlushIsDurableOnceItsBatchIsAccepted` |
+| A log does not stop itself after a flush that failed | Stops, and refuses every later append and flush | **The test file system hid it:** its file refuses everything after a failure, which is stricter than a real disk, so the existing test passed either way | `SegmentedLogTest.AfterAFailedFlushTheLogStopsThoughTheFileGoesOn`, with a new option of the test file system that leaves the file usable |
+| A log appends without checking that its file is as long as it knows | Refuses with `log_changed` and writes nothing | No test wrote behind a log that had not read the other writer's entries | `SegmentedLogTest.AnAppendBehindAnotherWritersEntriesIsRefusedAndWritesNothing` |
+| Recovery does not flush the custody log before it acts | Flushes it first | A later entry of recovery flushes the file anyway; only the order was at stake, and no test looked at it | `RecoveryTest.TheCustodyLogIsFlushedBeforeRecoveryWritesAnything` |
+| Recovery does not read the batch as received again before it confirms a batch without a custody record | Reads it, and blocks the tenant when the bytes are not those of its address | No test damaged an object of a batch in that state | `RecoveryTest.ABatchWithoutItsCustodyRecordIsNotConfirmedWhenAnObjectIsDamaged` |
+| The same for the batch's envelopes | The same | The same | The same test, second case |
+| A damaged end of a log is cut off although keeping it failed | Cuts only after the end is kept | No test made the keeping fail | `RecoveryTest.AnEndThatCannotBeKeptIsNotCutOff` |
+| A kept end that is already there is not flushed again | Flushes it | No result depends on it: an end gets its name only after its file was flushed | None. Recorded as not noticed |
+| A kept end that is already there is not compared with the end about to be cut | Compares, and blocks the tenant when the bytes differ | No test put other bytes under the kept name | `RecoveryTest.AnEndIsNotCutOffWhenItsKeptCopyHasOtherBytes` |
+| An object of another size counts as present at the start | Counts it as missing and blocks the tenant | A test removed an object; none shortened one | `RecoveryTest.AnObjectOfAnotherSizeBlocksTheTenant` |
+| A batch in a hole of the held chain is taken although the record above the hole names the record below it | Refuses it with `chain_break_in_batch` | No test offered such a batch. **This one guards a rule of integrity** | `IngestorTest.ARecordBetweenTwoRecordsThatTheChainLinksIsRefused` |
+| The ledger does not say that a second run used an epoch, for a batch that is taken | Writes one `epoch_reused` entry | The existing test only had a second run that was refused | `IngestorTest.AnAcceptedBatchOfASecondRunUnderOneEpochIsNamedInTheLedger` |
+| The service's writer drops what is queued when it is told to stop | Runs it first | No test stopped the writer with work waiting. Nothing answered would be lost either way | `IngestServiceTest.TheWriterRunsWhatIsQueuedBeforeItEndsAndTakesNothingAfterwards` |
+| The writer takes a job after it was told to stop | Refuses it, and the session answers that the vault is unavailable | No test handed over a job after the stop | The same test |
+| The writer does its upkeep only when no job waits | Does it between jobs as well | No test kept the queue full across an upkeep interval | `IngestServiceTest.TheWriterDoesItsUpkeepWhileJobsKeepComing` |
+
+What this shows about the tests, beyond the single cases: the crash matrix stops the process at every operation and starts again, but it does not damage files behind the vault's back and does not make recovery's own writes fail, so the defensive checks of recovery were where most gaps lay; and a test double that is stricter than a real disk can hide a missing safeguard.
+
+Two of the new tests failed on their first run on the unchanged product, each for a fault of the test and not of the product, and were corrected before they were committed: a first check of the flush order used one process, where nothing is left to flush (`a9fd917a`); the test of the record between two links built the record after the hole with a number that did not match its place, so the batch above the hole was refused as invalid and the record between had a place (`efe728c0`). The independent review is asked to check both attributions.
+
+The 67 mistakes that the suite noticed on `a9fd917a` were not run again on `efe728c0`, which changes tests and test tooling only.
+
+**What pins the two flushes before a duplicate is answered.** The test of `a9fd917a` for a duplicate of a batch that its writer never flushed checks two things: the order of the flushes, and that a loss of power afterwards changes no file. With the order check taken out in the copy, the test still passes when the flush of the ledger is removed, and fails when the flush of the custody log is removed. So the comparison after the loss of power alone does not notice a missing flush of the ledger; only the order check does. The reason: the entry that records the duplicate is appended to the ledger and flushes its file anyway, so for the ledger only the order of the flushes is at stake.
+
+The tests were written with the mistakes known, by the author of the vault. The independent review is asked to check each reading in the table. These are chosen mistakes, not all possible ones.
 
 ## 12. Compatibility of the three wider answers
 
@@ -324,7 +368,8 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | The error path of a certificate whose key cannot be hashed | NOT RUN on the server's side |
 | An independent review of the order of ingestion and of the integrity rules, which the owner asked for | NOT RUN |
 | The throughput benchmarks on the final code; the time to open a tenant of 10,000 batches | NOT RUN. Section 10 has the time to open at 100 and 1,000 batches |
-| Deliberate mistakes in ingestion, recovery and the service | NOT RUN. Section 11 has the two campaigns that were run |
+| One of the 83 deliberate mistakes of the third campaign is noticed by no test: a second flush of a kept end of a log | By the author's reading no result depends on it (section 11). The 67 mistakes that were noticed on `a9fd917a` were not run again on `efe728c0` |
+| The test file system refuses every use of a file after a failed write or flush, which is stricter than a real disk | A known limit of the tests. It hid one missing check of a safeguard, which now has a test (section 11). Other places where the test file system is stricter than a real disk were not searched for; for the independent review |
 | One access request reads and verifies every log of its tenant, twice, and the two logs of the vault as a whole. It reads no other tenant's logs | A deviation from the merged access contract, which forbids it (ADR-0040, section 15). The API is not connected to the vault until it is solved. How long it takes: section 10 |
 | Requests for one tenant at the same time wait for each other's lock. Measured with three queries at once (section 10): at 100 batches all three were answered; at 1,000 batches one was answered and the other two ended after 5.03 s with exit status 4 and nothing on standard output | A known limit. A command waits at most 5 seconds for its tenant's lock, and an access call no longer than its own time limit; it is then refused with `lock_timeout` and releases nothing. What the caller receives is in section 10 |
 | An access call that never gets its lock leaves no custody record in the vault, because writing the record needs that lock | A known limit, **accepted by the owner for development only**, because nothing is released (DEC-1D-258 and DEC-1D-260, recorded in coordination records not yet published). Production needs a new decision from him, and the point must be resolved before production ([DC-EVD-018](../../planning/deferred-capabilities.md)). The caller receives a refusal document. Before the API is connected to a real vault, the API must record every such refused attempt on its own side; that is not built |
