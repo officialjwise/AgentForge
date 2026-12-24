@@ -4,10 +4,10 @@
 |---|---|
 | Date | 2026-12-24 |
 | Phase or subphase | 4A (prompt: `prompts/04a-backend-contract-workspace-lifecycle.md`), under the entry exception of prompt 04 section 2.1 |
-| Environment | macOS local (arm64) with a disposable PostgreSQL 16. No hosted CI, no Linux |
+| Environment | macOS local (arm64) with a disposable PostgreSQL 16; hosted CI on x86-64 Linux with PostgreSQL 17.12. Not the lab |
 | Branch | `feat/runtime-backend-contract` |
 | Starting `main` SHA | `c5ff7423` |
-| Ending state | Built and tested locally. Not pushed, not merged, not accepted. See section 8 |
+| Ending state | A draft pull request, [#57](https://github.com/officialjwise/AgentForge/pull/57). Not merged, not accepted. See section 8 |
 | Model and effort used | `opus`; see section 10 |
 
 ## 1. Scope executed and scope not executed
@@ -35,7 +35,7 @@
 
 ## 4. Commands and results
 
-All on the Mac on 2026-12-24 with the code of `7fad817b`. Later commits change the CI workflow, the Makefile, documents and the formatting of JSON Schemas and one TypeScript test. The commands run in `services/sandbox-manager`, with Go 1.26.12.
+On 2026-12-24, and on the Mac unless the row says otherwise, with the code of `7fad817b`. Later commits change the CI workflow, the Makefile, documents and the formatting of JSON Schemas and one TypeScript test. The commands run in `services/sandbox-manager`, with Go 1.26.12.
 
 | Check | Command | Exit | Result | Notes |
 |---|---|---|---|---|
@@ -47,7 +47,7 @@ All on the Mac on 2026-12-24 with the code of `7fad817b`. Later commits change t
 | Fuzzing | `make fuzz`, three targets for 30 s each | 0 | PASS | |
 | Contract suite by hand | `runtimectl contract-test -backend fake`, and `-backend local -root <folder>` | 0 | PASS | 0 failed in each |
 | The real programs | Broker and local worker for a minute | 0 | PASS | Clean end on SIGTERM. Refused: `production`, and a second broker on the same database |
-| CI job `runtime` | hosted, x86-64 Linux, PostgreSQL 17.12 | | NOT RUN | It has never run |
+| CI job `runtime`, x86-64 Linux | the job's steps, at `561f3f15` | 0 | PASS | The same 19 packages with the race detector, contracts, static checks, licenses, and fuzzing for 20 s each. At `e8e4639d` the job failed before any test: it installed Go 1.26.0 instead of 1.26.12 |
 | Lab, `aarch64` Linux | | | NOT RUN | Belongs to 4C |
 
 | Target | Measured |
@@ -56,7 +56,7 @@ All on the Mac on 2026-12-24 with the code of `7fad817b`. Later commits change t
 | 4A-N02 | 200 random sequences in a row kept the invariants, and 96 more with the race detector |
 | 4A-N03 | 10,010 events, read again from 100 random places without a gap or a repetition, in 1.8 s |
 | 4A-N04 | 4 runs were reconciled and closed 0.7 s after the worker came back. A run that lost its connection 12 times was asked at once each time |
-| 4A-N05 | 74 of 74 paths refused; during 3,779 swaps of a symlink no read left the workspace. macOS only |
+| 4A-N05 | 74 of 74 paths refused; during 3,779 swaps of a symlink no read left the workspace (counts from macOS). The same tests pass on Linux |
 | 4A-N06 | 2.7 s for the fake and 1.8 s for the local backend |
 | 4A-N07 | At most 15.7 MiB for the idle broker, over one minute with one worker connected |
 
@@ -77,8 +77,7 @@ Of 16 guards that were broken on purpose, 14 are caught by a test. The other two
 
 | Item | Status | Missing prerequisite | Command to run later |
 |---|---|---|---|
-| CI job `runtime` | NOT RUN | A pull request | Runs by itself |
-| Escape corpus on Linux | NOT RUN | The CI job | `go test -run 'Corpus\|Swap' ./internal/workspacefs` |
+| `aarch64` Linux | NOT RUN | The lab, and an authorization for it (4C) | `go test ./...` |
 | A broker on the shared development database and NATS | BLOCKED | Tokens for `forge-runtime`, the two roles, a NATS user | `runtime-broker migrate`, then `runtime-broker` |
 
 Known limits: a child that leaves its process group outlives its run (4B); a crash between a file change and its event loses the event; a run whose worker never returns stays in `cleaning_up`; published outbox rows are not removed yet; artifact content stays with the worker.
@@ -93,7 +92,11 @@ NOT APPLICABLE. The lab was not used. The disposable PostgreSQL cluster on the M
 
 ## 8. Commit and PR status
 
-No pull request at the time of writing. The branch is not merged, and this session does not merge it.
+| PR | Head SHA | CI on head | Merge method | Merge SHA | State |
+|---|---|---|---|---|---|
+| [#57](https://github.com/officialjwise/AgentForge/pull/57) | See the pull request; the code is that of `7fad817b` | See the pull request | | | Draft, waits for the owner's review |
+
+This session does not merge it.
 
 ## 9. Open owner decisions
 
