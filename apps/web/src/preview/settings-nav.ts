@@ -127,6 +127,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
     anchors: [
       { id: "yours", label: "Your notifications", keywords: ["email", "alerts", "me"] },
       {
+        id: "categories",
+        label: "By category",
+        keywords: ["in app", "email", "updates", "always sent", "security messages"],
+      },
+      {
         id: "rules",
         label: "Organization rules",
         keywords: ["digest", "approvals", "findings alerts"],
@@ -138,10 +143,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
     id: "general",
     group: "Workspace",
     label: "General",
-    summary: "Organization defaults and security policy.",
+    summary: "Workspace type, organization defaults and security policy.",
     capability: "settings.view",
     scope: "organization",
     anchors: [
+      {
+        id: "workspace-type",
+        label: "Workspace type",
+        keywords: ["personal workspace", "turn into an organization", "convert", "managed"],
+      },
       {
         id: "defaults",
         label: "Organization defaults",
@@ -150,7 +160,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
       {
         id: "security",
         label: "Security policy",
-        keywords: ["mfa required", "sso", "single sign-on", "idle sign-out", "session timeout"],
+        keywords: ["second factor", "mfa", "idle sign-out", "session length", "step-up"],
       },
       {
         id: "always-on",
@@ -375,7 +385,22 @@ export interface SettingsSearchEntry {
   kind: "section" | "group" | "setting";
   key: string | null;
   sectionId: SettingsSectionId;
+  /** A second section the person must also be able to see, or null. */
+  alsoRequires: SettingsSectionId | null;
   haystack: string;
+}
+
+/**
+ * Notification categories about an area only some roles can open. A person who can't see Billing
+ * doesn't receive billing messages, so the preference is neither shown nor found for them.
+ */
+const CATEGORY_REQUIRES: Readonly<Record<string, SettingsSectionId>> = {
+  "notifications.me.category.billing": "billing",
+};
+
+/** The section a setting's visibility also depends on, beyond its own section. */
+export function settingAlsoRequires(key: string): SettingsSectionId | null {
+  return CATEGORY_REQUIRES[key] ?? null;
 }
 
 /** Which dialog section shows a registry definition (organization layer), and the element id of its control. */
@@ -389,7 +414,9 @@ export function registryPlacement(def: SettingDef): {
       return { location: "appearance", target: `pref-${def.key}`, sectionId: "appearance" };
     case "personal-notifications":
       return {
-        location: "notifications.yours",
+        location: def.key.startsWith("notifications.me.category.")
+          ? "notifications.categories"
+          : "notifications.yours",
         target: `pref-${def.key}`,
         sectionId: "notifications",
       };
@@ -424,6 +451,7 @@ export function buildSearchIndex(): SettingsSearchEntry[] {
       kind: "section",
       key: null,
       sectionId: s.id,
+      alsoRequires: null,
       haystack: [s.label, s.group, s.summary, ...s.keywords].join(" ").toLowerCase(),
     });
     for (const a of s.anchors) {
@@ -436,6 +464,7 @@ export function buildSearchIndex(): SettingsSearchEntry[] {
         kind: "group",
         key: null,
         sectionId: s.id,
+        alsoRequires: null,
         haystack: [a.label, s.label, ...a.keywords].join(" ").toLowerCase(),
       });
     }
@@ -458,6 +487,7 @@ export function buildSearchIndex(): SettingsSearchEntry[] {
       kind: "setting",
       key: def.key,
       sectionId: place.sectionId,
+      alsoRequires: settingAlsoRequires(def.key),
       haystack: [def.label, def.key, def.description, ...(def.keywords ?? [])]
         .join(" ")
         .toLowerCase(),
@@ -478,6 +508,7 @@ export function buildSearchIndex(): SettingsSearchEntry[] {
       kind: "setting",
       key: def.key,
       sectionId: personal.sectionId,
+      alsoRequires: settingAlsoRequires(def.key),
       haystack: [def.label, def.key, def.description, ...(def.keywords ?? [])]
         .join(" ")
         .toLowerCase(),
@@ -520,6 +551,7 @@ export function searchSettings(
     .filter(
       (e) =>
         visible(e.sectionId) &&
+        (e.alsoRequires === null || visible(e.alsoRequires)) &&
         words.every((w) => e.haystack.includes(w) || e.label.toLowerCase().includes(w)),
     )
     .sort(

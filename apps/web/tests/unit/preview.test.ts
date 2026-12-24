@@ -32,11 +32,11 @@ import {
 } from "@/preview/settings-nav";
 import { PreviewStore } from "@/preview/store";
 
-describe("the 37 workspace entries", () => {
-  it("numbers 37 entries once each, in seven groups", () => {
-    expect(ENTRIES).toHaveLength(37);
-    expect(new Set(ENTRIES.map((e) => e.number)).size).toBe(37);
-    expect(new Set(ENTRIES.map((e) => e.id)).size).toBe(37);
+describe("the 38 workspace entries", () => {
+  it("numbers 38 entries once each, in seven groups", () => {
+    expect(ENTRIES).toHaveLength(38);
+    expect(new Set(ENTRIES.map((e) => e.number)).size).toBe(38);
+    expect(new Set(ENTRIES.map((e) => e.id)).size).toBe(38);
     expect(GROUPS).toHaveLength(7);
     for (const g of GROUPS) expect(ENTRIES.some((e) => e.group === g.id)).toBe(true);
   });
@@ -271,6 +271,16 @@ describe("preview store", () => {
     expect(store.get().data.tasks.find((x) => x.id === pending.id)!.status).toBe("cancelled");
   });
 
+  it("refuses an invitation while the email address is unconfirmed, as the API does", () => {
+    store.setEmailVerified(false);
+    expect(store.acceptInvitation("inv-orbit")).toBeNull();
+    expect(
+      store.get().data.memberships.some((m) => m.orgId === "org-orbit" && m.userId === "u-ada"),
+    ).toBe(false);
+    store.setEmailVerified(true);
+    expect(store.acceptInvitation("inv-orbit")).toBe("orbit");
+  });
+
   it("adds a membership when an invitation is accepted, once only", () => {
     expect(store.acceptInvitation("inv-orbit")).toBe("orbit");
     const memberships = () =>
@@ -282,26 +292,20 @@ describe("preview store", () => {
   });
 
   it("rejects a settings save made against a stale revision", () => {
-    expect(
-      store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 10, "owner", 7),
-    ).toEqual({ ok: true });
+    expect(store.writeOrgSetting("org-northwind", "invitation.expiry", 5, "owner", 7)).toEqual({
+      ok: true,
+    });
     expect(store.get().data.orgSettingsRevision["org-northwind"]).toBe(8);
-    const stale = store.writeOrgSetting(
-      "org-northwind",
-      "org.invitations.expiryDays",
-      12,
-      "owner",
-      7,
-    );
+    const stale = store.writeOrgSetting("org-northwind", "invitation.expiry", 12, "owner", 7);
     expect(stale).toMatchObject({ ok: false, code: "stale_revision" });
   });
 
   it("applies the same rules as the settings API: roles and limits", () => {
     expect(
-      store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 10, "member", 7),
+      store.writeOrgSetting("org-northwind", "invitation.expiry", 10, "member", 7),
     ).toMatchObject({ ok: false, code: "forbidden" });
     expect(
-      store.writeOrgSetting("org-northwind", "org.invitations.expiryDays", 20, "owner", 7),
+      store.writeOrgSetting("org-northwind", "invitation.expiry", 20, "owner", 7),
     ).toMatchObject({ ok: false, code: "exceeds_restriction" });
   });
 

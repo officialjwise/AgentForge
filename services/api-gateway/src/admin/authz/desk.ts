@@ -13,7 +13,15 @@ import type { Shared, Staff } from "../../config/config";
 import { moment, scoped } from "../../db/transaction";
 import { append, type Fact } from "../audit";
 import { setting } from "../settings";
-import { decide, version, type Action, type Asked, type Decision, type Verb } from "./engine";
+import {
+  decide,
+  reading,
+  version,
+  type Action,
+  type Asked,
+  type Decision,
+  type Verb,
+} from "./engine";
 export interface Person {
   readonly id: string;
   readonly status: "active" | "disabled";
@@ -47,6 +55,7 @@ const everything: readonly Verb[] = [
   "propose",
   "own",
 ];
+const changing = everything.filter((verb) => !reading.has(verb));
 const order = ["allowed", "step_up_required", "role_not_permitted", "no_grant", "prohibited"];
 export const governing = "SELECT pg_advisory_xact_lock(hashtext('agentforge.platform.governance'))";
 export const staffName = "coalesce(display_name,name)";
@@ -130,7 +139,8 @@ export class Denied {
   constructor(readonly problem: Problem) {}
 }
 export interface Options {
-  // Verbs of the matrix that this request is about. All of them by default.
+  // Verbs of the matrix that this request is about. By default all of them for a look at something,
+  // and for everything else only those that let somebody change something.
   readonly wanted?: readonly Verb[];
   // It only looks at something that the verbs would let somebody change, so the second factor does
   // not have to be recent.
@@ -174,7 +184,7 @@ export class Desk {
   async run<O extends Operation, T>(
     call: Call<O>,
     fn: (d: Duty) => Promise<T | Reply<T> | Denied>,
-    { wanted = everything, looking = false }: Options = {},
+    { wanted = unsafe(call.op.method) ? changing : everything, looking = false }: Options = {},
   ): Promise<Reply<T>> {
     const request = call as unknown as Call;
     const duties = [call.op.duty!].flat() as readonly Action[];

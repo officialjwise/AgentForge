@@ -199,19 +199,30 @@ export class ConfigurationService {
     });
   }
   preview(call: Call<typeof previewSetting>) {
-    return this.desk.run(call, async (d) => {
-      const key = keyOf(call.params.setting_key);
-      const { value: to } = call.body;
-      if (!fits(key, to)) throw invalidField("/value");
-      const { value: from, revision } = (await effective(d.tx)).get(key)!;
-      const way = direction(key, from, to);
-      const base = { key, from, to, revision, direction: way ?? null };
-      if (!way)
-        return { ...base, action: null, class: null, outcome: "unchanged" as const, reason: null };
-      const action = actionFor(key, way);
-      const next = await this.governance.forecast(d, action);
-      return { ...base, action, class: rules[action].class, ...next };
-    });
+    return this.desk.run(
+      call,
+      async (d) => {
+        const key = keyOf(call.params.setting_key);
+        const { value: to } = call.body;
+        if (!fits(key, to)) throw invalidField("/value");
+        const { value: from, revision } = (await effective(d.tx)).get(key)!;
+        const way = direction(key, from, to);
+        const base = { key, from, to, revision, direction: way ?? null };
+        if (!way)
+          return {
+            ...base,
+            action: null,
+            class: null,
+            outcome: "unchanged" as const,
+            reason: null,
+          };
+        const action = actionFor(key, way);
+        const next = await this.governance.forecast(d, action);
+        return { ...base, action, class: rules[action].class, ...next };
+      },
+      // It says what a change would do and changes nothing.
+      { wanted: ["read"] },
+    );
   }
   change(call: Call<typeof changeSetting>) {
     return this.governance.request(call, "configuration.change", {

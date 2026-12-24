@@ -57,7 +57,7 @@ Phase 3A isolated tenants and refused every request that named one. Phase 3B dec
 
 ### Positive
 
-- The matrix is tested against a second one written by hand: 86,161 combinations. A guard fails the build when an operation has no cross-tenant test; there are 556 such cases now.
+- The matrix is tested against a second one written by hand: 86,161 combinations. A guard fails the build when an operation has no cross-tenant test; there are 567 such cases now.
 - A decision takes about a thousandth of a millisecond (p95), so it can run on every request.
 - Clients receive the caller's `permissions` with each organization and project and need no rules of their own.
 

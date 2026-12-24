@@ -12,10 +12,13 @@ import {
   loadNewAccountSeed,
   loadPreviewSeed,
   OWN_ORG_SLUG,
+  PERSONAL_ORG_ID,
+  PERSONAL_ORG_SLUG,
   SAMPLE_ORG_SLUG,
   settingRegistry,
 } from "@/data/preview";
 import { evaluateChange, type SettingValue } from "@/lib/settings";
+import { pluginStore } from "./plugins";
 import type {
   ApiKey,
   Conversation,
@@ -45,6 +48,15 @@ export interface PreviewSession {
   /** The organization last opened, used by account pages and sign-in. */
   lastOrgSlug: string;
   endReason: "signed-out" | "expired" | null;
+  /**
+   * When a second factor was last confirmed in this tab (milliseconds, this device's clock), or null.
+   * Simulated: the product learns it from the identity provider's token, never from the browser.
+   */
+  secondFactorAt: number | null;
+  /** When the person last signed in again for a step-up with reason `sign_in_again` (simulated). */
+  signedInAgainAt: number | null;
+  /** Preview simulation for state S10: the plan has no room for another project or case. */
+  planFull: boolean;
 }
 
 export interface Notice {
@@ -99,7 +111,13 @@ const INITIAL_SESSION: PreviewSession = {
   role: "owner",
   lastOrgSlug: OWN_ORG_SLUG,
   endReason: null,
+  secondFactorAt: null,
+  signedInAgainAt: null,
+  planFull: false,
 };
+
+/** How recent a second factor must be for the actions whose rule says `mfa_fresh_15m`. */
+export const STEP_UP_MAX_AGE_MS = 15 * 60_000;
 
 /** Device-level switch for the sample organizations (preview only). */
 export const SAMPLE_STORAGE_KEY = "af-web-preview-sample";
@@ -304,6 +322,45 @@ export class PreviewStore {
       session: { ...this.state.session, signedIn: true, endReason: null },
     });
   }
+  /**
+   * The step-up (state S1), simulated: in the product the identity provider asks for the second
+   * factor (`GET /api/v1/auth/login?acr=mfa`) and the request is then sent again with the same
+   * Idempotency-Key. Here nothing is sent anywhere; the tab only remembers the time.
+   */
+  confirmSecondFactor(now = Date.now()): void {
+    this.emit({
+      ...this.state,
+      session: { ...this.state.session, secondFactorAt: now },
+      notice: {
+        id: this.state.counter + 1,
+        text: "Second factor confirmed in this preview (simulated). Nothing was sent to an identity provider.",
+        tone: "info",
+      },
+      counter: this.state.counter + 1,
+    });
+  }
+  /** The `sign_in_again` step-up, simulated as the second factor is. */
+  confirmSignInAgain(now = Date.now()): void {
+    this.emit({
+      ...this.state,
+      session: { ...this.state.session, signedInAgainAt: now },
+      notice: {
+        id: this.state.counter + 1,
+        text: "Signed in again in this preview (simulated). Nothing was sent to an identity provider.",
+        tone: "info",
+      },
+      counter: this.state.counter + 1,
+    });
+  }
+  /** The API does not publish the age it accepts for `sign_in_again`; the preview uses 15 minutes. */
+  signInFresh(now = Date.now()): boolean {
+    const at = this.state.session.signedInAgainAt;
+    return at !== null && at <= now && now - at <= STEP_UP_MAX_AGE_MS;
+  }
+  secondFactorFresh(now = Date.now()): boolean {
+    const at = this.state.session.secondFactorAt;
+    return at !== null && at <= now && now - at <= STEP_UP_MAX_AGE_MS;
+  }
   /** Sign out clears every transient change and the preview role. Display preferences stay (they are per device). */
   holdInvitationToken(token: string | null): void {
     if (this.heldInvitation === token) return;
@@ -334,6 +391,7 @@ export class PreviewStore {
     }
     if (on === this.state.sample) return;
     this.clearAllTimers();
+    pluginStore().resetAll();
     const fresh = { ...initialState(on), hydrated: this.state.hydrated };
     const counter = this.state.counter + 1;
     this.emit({
@@ -358,6 +416,7 @@ export class PreviewStore {
 
   resetData(): void {
     this.clearAllTimers();
+    pluginStore().resetAll();
     const session = this.state.session;
     const fresh = { ...initialState(this.state.sample), hydrated: this.state.hydrated };
     // Drafts are yours, not sample data: a reset keeps them.
@@ -435,6 +494,59 @@ export class PreviewStore {
         tone: "info",
       },
     );
+  }
+
+  /**
+   * Attaches a repository to a project after the person chose it (created at the provider or
+   * connected from the authorized list). `pending` means the repository exists but its connection
+   * is not confirmed yet. Simulated: no provider call is made.
+   */
+  attachRepository(
+    orgId: string,
+    projectId: string,
+    input: {
+      fullName: string;
+      defaultBranch: string;
+      branches: string[];
+      connection: "connected" | "pending";
+    },
+  ): string {
+    const id = this.nextId("repo");
+    this.mutate(
+      (d) => {
+        d.repositories.push({
+          id,
+          orgId,
+          projectId,
+          fullName: input.fullName,
+          provider: "github",
+          language: "Unknown",
+          defaultBranch: input.defaultBranch,
+          branches: input.branches.map((name) => ({
+            name,
+            headSha: "0000000",
+            updatedAt: d.now,
+            ahead: 0,
+            behind: 0,
+            protected: name === input.defaultBranch,
+          })),
+          connection: input.connection,
+          connectionDetail:
+            input.connection === "connected"
+              ? "Connected in this preview (simulated). No GitHub call was made."
+              : "Created, but the connection is not confirmed yet (simulated). Agents cannot use it until it is.",
+          lastSyncAt: input.connection === "connected" ? d.now : null,
+        });
+      },
+      {
+        text:
+          input.connection === "connected"
+            ? `${input.fullName} is connected (simulated).`
+            : `${input.fullName} was created; its connection is pending (simulated).`,
+        tone: input.connection === "connected" ? "success" : "warning",
+      },
+    );
+    return id;
   }
 
   /* Tasks ---------------------------------------------------------------------------------- */
@@ -922,7 +1034,7 @@ export class PreviewStore {
   invite(orgId: string, email: string, role: PreviewRole): void {
     this.mutate(
       (d) => {
-        const days = Number(d.orgSettings[orgId]?.["org.invitations.expiryDays"] ?? 7);
+        const days = Number(d.orgSettings[orgId]?.["invitation.expiry"] ?? 7);
         d.invitations.unshift({
           id: this.nextId("inv"),
           orgId,
@@ -965,6 +1077,8 @@ export class PreviewStore {
   acceptInvitation(id: string): string | null {
     const inv = this.state.data.invitations.find((x) => x.id === id);
     if (!inv || inv.status !== "pending") return null;
+    // As the API: an unconfirmed address can't accept (`auth.forbidden`, `email_unverified`).
+    if (!this.state.data.profile.emailVerified) return null;
     const org = this.state.data.organizations.find((o) => o.id === inv.orgId);
     this.mutate(
       (d) => {
@@ -1015,6 +1129,7 @@ export class PreviewStore {
           region: "Sample region A",
           createdAt: now,
           isNew: true,
+          governance: "managed",
         });
         d.memberships.push({
           orgId: id,
@@ -1035,6 +1150,281 @@ export class PreviewStore {
         d.orgSettingsRevision[id] = 1;
       },
       { text: `${name} created in this preview (simulated). You are its owner.`, tone: "success" },
+    );
+  }
+
+  /* Personal workspaces and old cases ------------------------------------------------------- */
+
+  /**
+   * `PUT /api/v1/me/personal-workspace`: the caller's personal workspace, created the first time and
+   * only when asked. Asking again changes nothing. An unconfirmed address is refused.
+   */
+  ensurePersonalWorkspace():
+    { ok: true; slug: string } | { ok: false; reason: "email_unverified" } {
+    const d0 = this.state.data;
+    const existing = d0.organizations.find(
+      (o) =>
+        o.governance === "personal" &&
+        d0.memberships.some((m) => m.orgId === o.id && m.userId === d0.currentUserId),
+    );
+    if (existing) return { ok: true, slug: existing.slug };
+    if (!d0.profile.emailVerified) return { ok: false, reason: "email_unverified" };
+    const now = d0.now;
+    this.mutate(
+      (d) => {
+        d.organizations.push({
+          id: PERSONAL_ORG_ID,
+          slug: PERSONAL_ORG_SLUG,
+          name: "Personal workspace",
+          planId: "free",
+          region: "Sample region A",
+          createdAt: now,
+          isNew: true,
+          governance: "personal",
+        });
+        d.memberships.push({
+          orgId: PERSONAL_ORG_ID,
+          userId: d.currentUserId,
+          role: "owner",
+          joinedAt: now,
+          lastActiveAt: now,
+        });
+        if (!d.subscriptions.some((s) => s.orgId === PERSONAL_ORG_ID))
+          d.subscriptions.push({
+            orgId: PERSONAL_ORG_ID,
+            planId: "free",
+            status: "active",
+            seatsIncluded: 1,
+            renewsAt: new Date(Date.parse(now) + 30 * 86_400_000).toISOString(),
+            pendingChange: null,
+          });
+        d.orgSettings[PERSONAL_ORG_ID] ??= {};
+        d.orgSettingsRevision[PERSONAL_ORG_ID] ??= 1;
+      },
+      {
+        text: "Personal workspace created in this preview (simulated). Only you work in it.",
+        tone: "success",
+      },
+    );
+    return { ok: true, slug: PERSONAL_ORG_SLUG };
+  }
+
+  /**
+   * `POST /orgs/{org_id}/convert`: a personal workspace becomes a managed organization for good. Its
+   * cases close, also for the person who opened them; opening one again takes a handover.
+   */
+  convertOrganization(orgId: string): boolean {
+    const d0 = this.state.data;
+    const org = d0.organizations.find((o) => o.id === orgId);
+    const owner = d0.memberships.some(
+      (m) => m.orgId === orgId && m.userId === d0.currentUserId && m.role === "owner",
+    );
+    if (!org || org.governance !== "personal" || !owner) return false;
+    this.mutate(
+      (d) => {
+        const o = d.organizations.find((x) => x.id === orgId)!;
+        o.governance = "managed";
+        o.convertedAt = d.now;
+        o.formerOwnerId = d.currentUserId;
+        for (const inv of d.investigations.filter((i) => i.orgId === orgId)) {
+          d.historicalCases.push({
+            id: `hc-${inv.id}`,
+            orgId,
+            title: inv.title,
+            createdAt: inv.openedAt,
+            handover: null,
+          });
+        }
+        d.investigations = d.investigations.filter((i) => i.orgId !== orgId);
+      },
+      {
+        text: "Turned into an organization in this preview (simulated). This cannot be undone.",
+        tone: "warning",
+      },
+    );
+    return true;
+  }
+
+  /**
+   * Asks to open a case from the personal-workspace time, with a lead and a reason. The former owner
+   * asks; once they have left, an owner asks in their place (`recovery`). A newer request replaces a
+   * pending one. Mirrors the API's refusals.
+   */
+  requestCaseHandover(
+    caseId: string,
+    leadId: string,
+    reason: string,
+    role: PreviewRole,
+  ):
+    | { ok: true; recovery: boolean }
+    | { ok: false; reason: "personal_owner_present" | "forbidden" | "invalid" } {
+    const d0 = this.state.data;
+    const hc = d0.historicalCases.find((c) => c.id === caseId);
+    const org = hc && d0.organizations.find((o) => o.id === hc.orgId);
+    if (!hc || !org || !reason.trim()) return { ok: false, reason: "invalid" };
+    const isMember = (userId: string | undefined) =>
+      !!userId && d0.memberships.some((m) => m.orgId === org.id && m.userId === userId);
+    if (!isMember(leadId)) return { ok: false, reason: "invalid" };
+    const formerPresent = isMember(org.formerOwnerId);
+    let recovery: boolean;
+    if (org.formerOwnerId === d0.currentUserId && formerPresent) recovery = false;
+    else if (role === "owner" && !formerPresent) recovery = true;
+    else if (role === "owner") return { ok: false, reason: "personal_owner_present" };
+    else return { ok: false, reason: "forbidden" };
+    this.mutate(
+      (d) => {
+        const c = d.historicalCases.find((x) => x.id === caseId)!;
+        if (c.handover?.status === "pending") c.handover.status = "replaced";
+        c.handover = {
+          id: this.nextId("ho"),
+          status: "pending",
+          recovery,
+          leadId,
+          reason: reason.trim(),
+          requestedBy: d.currentUserId,
+          requestedAt: d.now,
+          expiresAt: new Date(Date.parse(d.now) + 7 * 86_400_000).toISOString(),
+        };
+      },
+      {
+        text: "Request recorded in this preview (simulated). A security analyst who did not ask decides within 7 days.",
+        tone: "info",
+      },
+    );
+    return { ok: true, recovery };
+  }
+
+  /**
+   * Approves or rejects a pending handover. Only a security analyst who neither asked nor leads the
+   * case decides; a rejection needs a reason; an expired request cannot be decided.
+   */
+  decideCaseHandover(
+    caseId: string,
+    decision: "approve" | "reject",
+    role: PreviewRole,
+    reason = "",
+  ):
+    | { ok: true }
+    | {
+        ok: false;
+        reason:
+          "forbidden" | "separation_of_duties" | "already_decided" | "request_expired" | "invalid";
+      } {
+    const d0 = this.state.data;
+    const h = d0.historicalCases.find((c) => c.id === caseId)?.handover;
+    if (!h) return { ok: false, reason: "invalid" };
+    if (role !== "security") return { ok: false, reason: "forbidden" };
+    if (h.requestedBy === d0.currentUserId || h.leadId === d0.currentUserId)
+      return { ok: false, reason: "separation_of_duties" };
+    if (h.status !== "pending") return { ok: false, reason: "already_decided" };
+    if (Date.parse(h.expiresAt) <= Date.parse(d0.now))
+      return { ok: false, reason: "request_expired" };
+    if (decision === "reject" && !reason.trim()) return { ok: false, reason: "invalid" };
+    this.mutate(
+      (d) => {
+        const x = d.historicalCases.find((c) => c.id === caseId)!.handover!;
+        x.status = decision === "approve" ? "approved" : "rejected";
+        x.decidedBy = d.currentUserId;
+        x.decidedAt = d.now;
+        if (decision === "reject") x.decisionReason = reason.trim();
+      },
+      {
+        text:
+          decision === "approve"
+            ? "Approved in this preview (simulated). The case would open for its lead."
+            : "Rejected in this preview (simulated). The case stays closed.",
+        tone: decision === "approve" ? "success" : "info",
+      },
+    );
+    return { ok: true };
+  }
+
+  /** Preview control for state S3: what the API would report as the organization's status. */
+  setOrganizationStatus(orgId: string, status: "active" | "suspended" | "pending_deletion"): void {
+    this.mutate(
+      (d) => {
+        const o = d.organizations.find((x) => x.id === orgId);
+        if (o) o.status = status;
+      },
+      {
+        text:
+          status === "active"
+            ? "The organization is active again in this preview."
+            : "Organization status changed in this preview (simulated). Only the API sets it.",
+        tone: "info",
+      },
+    );
+  }
+
+  /** Preview simulation for state S10. */
+  setPlanFull(full: boolean): void {
+    this.emit({ ...this.state, session: { ...this.state.session, planFull: full } });
+  }
+
+  /**
+   * `restoreProject` (action `project.archive`): an archived project counts again from then on, so
+   * the plan needs room for it. Refusals as the API gives them.
+   */
+  restoreProject(
+    projectId: string,
+    role: PreviewRole,
+  ): { ok: true } | { ok: false; code: "auth.forbidden" | "entitlement.limit_reached" } {
+    const p = this.state.data.projects.find((x) => x.id === projectId);
+    if (!p || p.status !== "archived") return { ok: true };
+    if (role !== "owner" && role !== "admin") return { ok: false, code: "auth.forbidden" };
+    if (this.state.session.planFull) return { ok: false, code: "entitlement.limit_reached" };
+    this.mutate(
+      (d) => {
+        const x = d.projects.find((y) => y.id === projectId)!;
+        x.status = "active";
+        x.updatedAt = d.now;
+      },
+      { text: `${p.name} restored in this preview (simulated).`, tone: "success" },
+    );
+    return { ok: true };
+  }
+
+  /**
+   * `reopenCase` (action `case.scope.update`, a recent second factor): evidence becomes readable
+   * again under the case's scope, and the case counts again, so the plan needs room for it.
+   */
+  reopenCase(
+    caseId: string,
+    role: PreviewRole,
+  ): { ok: true } | { ok: false; code: "auth.forbidden" | "entitlement.limit_reached" } {
+    const c = this.state.data.investigations.find((x) => x.id === caseId);
+    if (!c || c.status !== "closed") return { ok: true };
+    if (role !== "security") return { ok: false, code: "auth.forbidden" };
+    if (this.state.session.planFull) return { ok: false, code: "entitlement.limit_reached" };
+    this.mutate(
+      (d) => {
+        d.investigations.find((y) => y.id === caseId)!.status = "open";
+      },
+      { text: `${caseId.toUpperCase()} reopened in this preview (simulated).`, tone: "success" },
+    );
+    return { ok: true };
+  }
+
+  /** Preview simulation for state S9: a scope change the evidence store has not confirmed yet. */
+  setCaseScopeConfirmed(caseId: string, confirmed: boolean): void {
+    this.mutate((d) => {
+      const c = d.investigations.find((y) => y.id === caseId);
+      if (c) c.scopeConfirmed = confirmed;
+    });
+  }
+
+  /** Preview control for states S4 and P1: whether the account's address is confirmed. */
+  setEmailVerified(verified: boolean): void {
+    this.mutate(
+      (d) => {
+        d.profile.emailVerified = verified;
+      },
+      {
+        text: verified
+          ? "Email address marked as confirmed in this preview (simulated)."
+          : "Email address marked as unconfirmed in this preview (simulated).",
+        tone: "info",
+      },
     );
   }
 
@@ -1232,6 +1622,27 @@ export class PreviewStore {
     );
     return key;
   }
+  /**
+   * `rotateServiceIdentity`, simulated: a new identifier, and the former credential stops at once.
+   * The preview generates no secret; the screen shows a labelled sample value instead.
+   */
+  rotateApiKey(id: string): ApiKey | null {
+    const k = this.state.data.apiKeys.find((x) => x.id === id);
+    if (!k || k.status !== "active") return null;
+    const prefix = `afk_sample_${(this.state.counter + 8192).toString(16)}`;
+    this.mutate(
+      (d) => {
+        const x = d.apiKeys.find((y) => y.id === id)!;
+        x.prefix = prefix;
+        x.lastUsedAt = null;
+      },
+      {
+        text: `Key “${k.name}” rotated (simulated). No secret was generated.`,
+        tone: "success",
+      },
+    );
+    return { ...k, prefix, lastUsedAt: null };
+  }
   revokeApiKey(id: string): void {
     this.mutate(
       (d) => {
@@ -1244,19 +1655,39 @@ export class PreviewStore {
 
   /* Account -------------------------------------------------------------------------------- */
 
-  updateProfile(patch: {
-    name: string;
-    displayName: string;
-    title: string;
-    timezone: string;
-  }): void {
+  /** `PATCH /api/v1/me` with If-Match: a profile changed since it was read is refused (S6). */
+  updateProfile(
+    patch: {
+      name: string;
+      displayName: string;
+      title: string;
+      timezone: string;
+    },
+    ifMatch = this.state.data.profile.revision ?? 1,
+  ): { ok: true } | { ok: false; code: "precondition.failed" } {
+    if (ifMatch !== (this.state.data.profile.revision ?? 1))
+      return { ok: false, code: "precondition.failed" };
     this.mutate(
       (d) => {
-        d.profile = { ...d.profile, ...patch };
+        d.profile = { ...d.profile, ...patch, revision: (d.profile.revision ?? 1) + 1 };
         const u = d.users.find((x) => x.id === d.currentUserId);
         if (u) u.name = patch.name;
       },
       { text: "Profile saved in this preview only.", tone: "success" },
+    );
+    return { ok: true };
+  }
+  /** Preview simulation for state S6: the profile is changed from another device. */
+  simulateProfileChangedElsewhere(): void {
+    this.mutate(
+      (d) => {
+        d.profile = {
+          ...d.profile,
+          title: d.profile.title ? `${d.profile.title} (changed elsewhere)` : "Changed elsewhere",
+          revision: (d.profile.revision ?? 1) + 1,
+        };
+      },
+      { text: "Your profile was changed on another device (simulated).", tone: "info" },
     );
   }
   revokeSession(id: string): void {

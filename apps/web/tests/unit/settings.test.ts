@@ -22,12 +22,18 @@ describe("registry hygiene", () => {
       { ...user, key: "ui.badDefault", default: "neon" },
       { ...user, key: "ui.badWriters", writers: { organization: ["admin"] } },
       { ...user, key: "nodots" },
+      { ...user, key: "ui.Capital" },
+      { ...user, key: "ui.mixed_camelCase" },
+      { ...user, key: "auth.session.idle_timeout" },
     ];
     const problems = validateRegistry(bad).map((p) => `${p.key}: ${p.problem}`);
     expect(problems).toContain("ui.theme: duplicate key");
     expect(problems).toContain("ui.badDefault: default is not a valid value");
     expect(problems).toContain("ui.badWriters: writers set for non-permitted scope organization");
-    expect(problems).toContain("nodots: key is not namespaced dotted camelCase");
+    expect(problems).toContain("nodots: key is not a namespaced dotted key");
+    expect(problems).toContain("ui.Capital: key is not a namespaced dotted key");
+    expect(problems).toContain("ui.mixed_camelCase: key is not a namespaced dotted key");
+    expect(problems.filter((p) => p.startsWith("auth.session.idle_timeout:"))).toEqual([]);
   });
 });
 
@@ -106,7 +112,7 @@ describe("evaluateChange", () => {
   it("rejects a member changing an organization setting (forbidden)", () => {
     const result = evaluateChange({
       ...base,
-      def: byKey("org.invitations.expiryDays"),
+      def: byKey("invitation.expiry"),
       role: "member",
       scope: "organization",
       value: 10,
@@ -118,7 +124,7 @@ describe("evaluateChange", () => {
   it("rejects a value above a higher-priority restriction", () => {
     const platformCapped = evaluateChange({
       ...base,
-      def: byKey("org.invitations.expiryDays"),
+      def: byKey("invitation.expiry"),
       role: "admin",
       scope: "organization",
       value: 20,
@@ -137,15 +143,22 @@ describe("evaluateChange", () => {
   });
 
   it("rejects a platform-locked setting at every scope", () => {
-    const def = byKey("security.session.maxIdleMinutes");
+    // No registered setting is platform-locked today (the server's five are restrict_only), so the
+    // rule is checked on a locked variant of a real one.
+    const def: SettingDef = {
+      ...byKey("auth.session.idle_timeout"),
+      permittedScopes: ["platform"],
+      writers: {},
+      layers: { platform: { value: 30, locked: true } },
+    };
     expect(
       evaluateChange({
         ...base,
         def,
         role: "owner",
         scope: "organization",
-        value: 30,
-        currentValue: 60,
+        value: 20,
+        currentValue: 30,
       }),
     ).toMatchObject({ ok: false, code: "scope_not_permitted" });
     expect(
@@ -154,15 +167,63 @@ describe("evaluateChange", () => {
         def,
         role: "owner",
         scope: "platform",
-        value: 30,
-        currentValue: 60,
+        value: 20,
+        currentValue: 30,
       }),
     ).toMatchObject({ ok: false, code: "forbidden" });
   });
 
+  it("refuses a value above the platform's limit as the platform's rule, as the API does", () => {
+    for (const [key, value] of [
+      ["invitation.expiry", 8],
+      ["auth.session.absolute_lifetime", 13],
+      ["auth.session.idle_timeout", 31],
+      ["auth.step_up.max_age", 16],
+    ] as const) {
+      expect(
+        evaluateChange({
+          ...base,
+          def: byKey(key),
+          role: "owner",
+          scope: "organization",
+          value,
+          currentValue: byKey(key).default,
+        }),
+        key,
+      ).toMatchObject({ ok: false, code: "exceeds_restriction" });
+    }
+  });
+
+  it("lets only an owner or a security analyst change the security settings", () => {
+    const def = byKey("auth.mfa.requirement");
+    const change = (role: "owner" | "security" | "admin" | "member" | "billing") =>
+      evaluateChange({
+        ...base,
+        def,
+        role,
+        scope: "organization",
+        value: "everyone",
+        currentValue: "privileged_roles",
+      });
+    expect(change("owner")).toMatchObject({ ok: true, newValue: "everyone" });
+    expect(change("security")).toMatchObject({ ok: true });
+    for (const role of ["admin", "member", "billing"] as const)
+      expect(change(role), role).toMatchObject({ ok: false, code: "forbidden" });
+    expect(
+      evaluateChange({
+        ...base,
+        def,
+        role: "owner",
+        scope: "organization",
+        value: "nobody",
+        currentValue: "privileged_roles",
+      }),
+    ).toMatchObject({ ok: false, code: "invalid_value" });
+  });
+
   it("rejects a stale revision before looking at the value", () => {
     const result = evaluateChange({
-      def: byKey("org.invitations.expiryDays"),
+      def: byKey("invitation.expiry"),
       role: "admin",
       scope: "organization",
       value: 10,
@@ -174,8 +235,8 @@ describe("evaluateChange", () => {
   });
 
   it("rejects values of the wrong type, out of bounds, or not allowed", () => {
-    const days = byKey("org.invitations.expiryDays");
-    for (const value of [0, 31, 2.5, Number.NaN, "7"] as const) {
+    const days = byKey("invitation.expiry");
+    for (const value of [0, -1, 2.5, Number.NaN, "7"] as const) {
       expect(
         evaluateChange({
           ...base,

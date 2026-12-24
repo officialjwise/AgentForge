@@ -6,6 +6,7 @@ import { operations as administration } from "../../src/admin/app.module";
 import { operations as customers } from "../../src/app.module";
 import type { Role } from "../../src/admin/authz/engine";
 import type { Operation } from "../../src/api/operation";
+import { internal } from "../../src/common/ids";
 import { account, issuer, type Account, type Session } from "../issuer";
 import type { Answer } from "../integration/asking";
 import { Browser } from "../integration/browser";
@@ -180,6 +181,53 @@ test("staff sign in", async (t) => {
     const stranger = new Console(f, idp);
     await stranger.signIn(account());
     assert.equal((await stranger.ask("DELETE", url + "/" + own.id)).status, 404);
+  });
+  await t.test("the list follows the limits of this moment", async () => {
+    const ama = account(),
+      here = new Console(f, idp),
+      there = new Console(f, idp);
+    await here.signIn(ama);
+    await there.signIn(ama);
+    const listed = async () =>
+      (await here.ask("GET", "/admin/v1/me/sessions")).json.data as {
+        id: string;
+        current: boolean;
+      }[];
+    const former = await listed();
+    const other = internal("ses", former.find((s) => !s.current)!.id),
+      own = internal("ses", former.find((s) => s.current)!.id);
+    const chief = await f.colleague();
+    const lower = (key: string, value: number) =>
+      f.beyond(
+        `INSERT INTO platform.setting_revisions (key,revision,value,action,changed_by,reason,changed_at)
+ VALUES ($1,2,to_jsonb($2::int),'policy.tighten',$3,'A stricter limit for a test',now())`,
+        [key, value, chief.id],
+      );
+    // Ten minutes without a request are fine until the limit is five.
+    await f.beyond(
+      "UPDATE platform.auth_sessions SET last_seen_at=now()-interval '10 minutes' WHERE id=$1",
+      [other],
+    );
+    await f.beyond(
+      "UPDATE platform.web_sessions SET last_used_at=now()-interval '10 minutes' WHERE session_id=$1",
+      [other],
+    );
+    assert.equal((await listed()).length, 2);
+    await lower("staff.auth.session_idle", 5);
+    assert.deepEqual(
+      (await listed()).map((s) => s.current),
+      [true],
+    );
+    assert.equal((await there.ask("GET", "/admin/v1/me")).status, 401);
+    // The longest time begins anew when somebody proves who they are, so this one still counts.
+    await lower("staff.auth.session_absolute", 2);
+    await f.beyond(
+      "UPDATE platform.auth_sessions SET first_seen_at=now()-interval '3 hours' WHERE id=$1",
+      [own],
+    );
+    assert.equal((await here.ask("GET", "/admin/v1/me")).status, 200);
+    assert.equal((await listed()).length, 1);
+    await f.reset();
   });
   await t.test("a quarter of an hour without a request, and eight hours in all", async () => {
     const b = new Console(f, idp);

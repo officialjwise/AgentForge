@@ -1,4 +1,5 @@
 import type {
+  HistoricalCase,
   ApiKey,
   Deployment,
   Entitlement,
@@ -158,6 +159,72 @@ export const findings: Finding[] = [
     remediation: "Add a restrictive CSP.",
     investigationId: null,
     history: [{ at: ago(5 * D), by: "Static analysis (sample)", action: "opened", note: "" }],
+  },
+];
+
+/**
+ * Cases from the time an organization was a personal workspace. Each shows one state of a handover:
+ * waiting for a decision, never asked for, rejected with a reason, and asked for by an owner in the
+ * place of a former owner who has left.
+ */
+export const historicalCases: HistoricalCase[] = [
+  {
+    id: "hc-301",
+    orgId: "org-northwind",
+    title: "Signing key found in an early build log",
+    createdAt: ago(396 * D),
+    handover: {
+      id: "ho-31",
+      status: "pending",
+      recovery: false,
+      leadId: "u-ada",
+      reason: "The same key may have been reused in the release pipeline.",
+      requestedBy: "u-ada",
+      requestedAt: ago(2 * D),
+      expiresAt: inDays(5),
+    },
+  },
+  {
+    id: "hc-302",
+    orgId: "org-northwind",
+    title: "Unexpected outbound connection from a test runner",
+    createdAt: ago(393 * D),
+    handover: null,
+  },
+  {
+    id: "hc-303",
+    orgId: "org-northwind",
+    title: "Dependency pinned to a removed version",
+    createdAt: ago(392 * D),
+    handover: {
+      id: "ho-29",
+      status: "rejected",
+      recovery: false,
+      leadId: "u-kwame",
+      reason: "To compare with the current lockfile.",
+      requestedBy: "u-ada",
+      requestedAt: ago(40 * D),
+      expiresAt: ago(33 * D),
+      decidedBy: "u-priya",
+      decidedAt: ago(39 * D),
+      decisionReason: "The current lockfile review covers this; nothing from that time is needed.",
+    },
+  },
+  {
+    id: "hc-401",
+    orgId: "org-harbor",
+    title: "Shared folder opened to the public by mistake",
+    createdAt: ago(205 * D),
+    handover: {
+      id: "ho-41",
+      status: "pending",
+      recovery: true,
+      leadId: "u-mei",
+      reason: "A client asked whether their files were in that folder.",
+      requestedBy: "u-mei",
+      requestedAt: ago(1 * D),
+      expiresAt: inDays(6),
+    },
   },
 ];
 

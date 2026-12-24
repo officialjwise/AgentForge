@@ -151,6 +151,8 @@ export function supportHandlers(messages: Messages, decisions: Decisions) {
     kind: "support.emergency",
     title: "Emergency access to a customer's content",
     action: "support.access.emergency",
+    adds: ["grant_id"],
+    personal: true,
     async prepare(w, p) {
       const { organization: o } = await scopeOf(w.tx, p.organization_id, p.project_id);
       if (p.project_id && p.resource !== "projects") throw invalidField("/project_id");

@@ -10,6 +10,7 @@ import {
   GitBranch,
   Laptop,
   Plus,
+  Puzzle,
   Server,
   Sparkles,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@agentforge/ui/react";
 import { MODEL_PROFILES, settingRegistry } from "@/data/preview";
 import { useOrgContext } from "@/preview/context";
+import { usePlugins } from "@/preview/plugins";
 import { usePreviewState, useStore, type ComposerDraft } from "@/preview/store";
 import type { Effort, PermissionMode } from "@/preview/types";
 import { TASK_ACTIVE } from "@/components/screens/shared";
@@ -105,6 +107,7 @@ export function TaskComposer({
   const ctx = useOrgContext();
   const store = useStore();
   const router = useRouter();
+  const plugins = usePlugins();
   const { ui } = usePreviewState();
   const orgId = ctx.org!.id;
   const id = useId();
@@ -273,6 +276,23 @@ export function TaskComposer({
       detail: `${r.connection.replace("_", " ")}: open to fix`,
       icon: <GitBranch size={15} />,
     })),
+    ...(project && ctx.can("repos.manage")
+      ? [
+          { type: "separator" } as MenuItem,
+          {
+            type: "link",
+            href: ctx.href(`projects/${project.slug}?tab=repositories&add=create`),
+            label: "Create a new repository",
+            icon: <Plus size={15} />,
+          } as MenuItem,
+          {
+            type: "link",
+            href: ctx.href(`projects/${project.slug}?tab=repositories&add=connect`),
+            label: "Connect an existing repository",
+            icon: <GitBranch size={15} />,
+          } as MenuItem,
+        ]
+      : []),
     ...(repo
       ? [
           { type: "heading", label: "Base branch" } as MenuItem,
@@ -313,6 +333,26 @@ export function TaskComposer({
       icon: <Server size={15} />,
       onSelect: planned("Running on your own machines"),
     },
+  ];
+  const mine = plugins.catalogue.filter(
+    (l) => plugins.isMine(l.id) && l.availability === "available",
+  );
+  const picked = plugins.slice.composerTools.filter((id) => mine.some((l) => l.id === id));
+  const toolItems: MenuItem[] = [
+    { type: "heading", label: mine.length ? "Use in this task" : "No plugins connected here" },
+    ...mine.map((l): MenuItem => ({
+      type: "action",
+      label: l.name,
+      detail:
+        l.kind === "skill"
+          ? "Skill: instructions, no access"
+          : "Connector: changes are reviewed first",
+      current: picked.includes(l.id),
+      icon: <Puzzle size={15} />,
+      onSelect: () => plugins.store.toggleComposerTool(plugins.orgId, l.id),
+    })),
+    { type: "separator" },
+    { type: "link", href: ctx.href("plugins"), label: "Browse plugins", icon: <Plus size={15} /> },
   ];
   const modelItems: MenuItem[] = [
     { type: "heading", label: "Model profile" },
@@ -385,6 +425,21 @@ export function TaskComposer({
             <span>{mode.label}</span>
             <span className="af-sr-only">, permission mode</span>
             <ChevronDown size={14} aria-hidden="true" className="subtle" />
+          </MenuButton>
+          <MenuButton
+            className="composer-chip composer-tools"
+            items={toolItems}
+            menuLabel="Tools and plugins"
+            placement="below"
+          >
+            <Puzzle size={15} aria-hidden="true" />
+            <span className="composer-tools-text">
+              {picked.length
+                ? `${picked.length} ${picked.length === 1 ? "tool" : "tools"}`
+                : "Tools"}
+            </span>
+            <span className="af-sr-only">, tools and plugins</span>
+            <ChevronDown size={14} aria-hidden="true" className="subtle composer-tools-chevron" />
           </MenuButton>
           <span className="composer-spacer" />
           <DictationButton dictation={dictation} disabled={pending} />

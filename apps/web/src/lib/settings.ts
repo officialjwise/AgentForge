@@ -139,6 +139,16 @@ export function evaluateChange(request: ChangeRequest): ChangeResult {
       message: "These settings changed since you opened them. Reload to see the latest revision.",
     };
   }
+  // As the settings API decides: a whole number above the higher scope's limit is that scope's
+  // refusal (`exceeds_restriction`), not an invalid value.
+  if (
+    def.restriction &&
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value > def.restriction.max
+  ) {
+    return { ok: false, code: "exceeds_restriction", message: def.restriction.reason };
+  }
   if (!validShape(def, value)) {
     const range = def.bounds
       ? ` Allowed: ${def.bounds.min} to ${def.bounds.max}${def.unit ? ` ${def.unit}` : ""}.`
@@ -171,10 +181,12 @@ export interface RegistryProblem {
 export function validateRegistry(defs: readonly SettingDef[]): RegistryProblem[] {
   const problems: RegistryProblem[] = [];
   const seen = new Set<string>();
-  const keyShape = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/;
+  // Dotted segments in camelCase (the preview's own keys) or snake_case (the settings API's keys,
+  // whose contract pattern is ^[a-z][a-z_]*(\.[a-z][a-z_]*)+$).
+  const keyShape = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$|^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
   for (const def of defs) {
     if (!keyShape.test(def.key))
-      problems.push({ key: def.key, problem: "key is not namespaced dotted camelCase" });
+      problems.push({ key: def.key, problem: "key is not a namespaced dotted key" });
     if (seen.has(def.key)) problems.push({ key: def.key, problem: "duplicate key" });
     seen.add(def.key);
     if (!def.description.trim()) problems.push({ key: def.key, problem: "missing description" });

@@ -1,7 +1,7 @@
 import type { Capability } from "./capabilities";
 
 /**
- * The navigation and route registry of the full-workspace preview: the 37 customer entries (the
+ * The navigation and route registry of the full-workspace preview: the 38 customer entries (the
  * coverage checklist), their groups, and every route a screen can be reached by. Server and client
  * both read it: the catch-all page resolves a URL here, the shell builds navigation, breadcrumbs and
  * the command palette from it, and the e2e suite iterates it.
@@ -506,6 +506,18 @@ export const ENTRIES: readonly EntryDef[] = [
     "account",
     "action",
   ),
+  // Added by the owner's plugins and connectors brief (2026-12-23): the directory, connections and
+  // reviewed actions. Live connector calls belong to the MCP gateway and connectors work.
+  E(
+    38,
+    "plugins",
+    "primary",
+    "Plugins",
+    "plugins",
+    "integrations.view",
+    "MCP gateway and connectors (Phase 5A, 5D)",
+    "Phase 5",
+  ),
 ];
 
 /** Screen keys rendered by the organization catch-all route. */
@@ -556,7 +568,16 @@ export type ScreenKey =
   | "invoices"
   | "invoice"
   | "payment-methods"
-  | "settings";
+  | "settings"
+  | "plugins"
+  | "artifacts"
+  | "plugin-directory"
+  | "plugin-manage"
+  | "plugin-actions"
+  | "plugin-action"
+  | "plugin"
+  | "plugin-connect"
+  | "issue-new";
 
 export interface OrgRoute {
   pattern: string;
@@ -692,6 +713,40 @@ export const ORG_ROUTES: readonly OrgRoute[] = [
     title: "Security settings",
   },
   { pattern: "settings/api", screen: "settings", entry: "settings-api", title: "API access" },
+  { pattern: "plugins", screen: "plugins", entry: "plugins", title: "Plugins" },
+  { pattern: "artifacts", screen: "artifacts", entry: "plugins", title: "Artifacts" },
+  {
+    pattern: "plugins/directory",
+    screen: "plugin-directory",
+    entry: "plugins",
+    title: "Plugin directory",
+  },
+  { pattern: "plugins/manage", screen: "plugin-manage", entry: "plugins", title: "Manage plugins" },
+  {
+    pattern: "plugins/actions",
+    screen: "plugin-actions",
+    entry: "plugins",
+    title: "Actions to review",
+  },
+  {
+    pattern: "plugins/actions/:action",
+    screen: "plugin-action",
+    entry: "plugins",
+    title: "Review an action",
+  },
+  { pattern: "plugins/:plugin", screen: "plugin", entry: "plugins", title: "Plugin" },
+  {
+    pattern: "plugins/:plugin/connect",
+    screen: "plugin-connect",
+    entry: "plugins",
+    title: "Connect a plugin",
+  },
+  {
+    pattern: "repositories/:repo/issues/new",
+    screen: "issue-new",
+    entry: "repositories",
+    title: "New issue",
+  },
 ];
 
 export interface RouteMatch {
