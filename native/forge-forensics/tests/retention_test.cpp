@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include "access_fixture.hpp"
+#include "agentforge/forensics/disposition.hpp"
 
 namespace agentforge::forensics {
 namespace {
@@ -167,6 +168,46 @@ TEST_F(RetentionTest, ANarrowerScopeTakesNothingOutOfAHold) {
   // A wider version later reaches further.
   register_scope(scope_of(kCaseA, 3, {"src-a", "src-b"}));
   EXPECT_EQ(states(), "held held held");
+}
+
+// Access to a case can always be taken away, also while a hold on the case is in force: a scope
+// gives access, and a hold preserves. A narrower scope, a closed case and a revoked one each leave
+// under the hold everything that it protected, and nothing of it can be disposed of.
+TEST_F(RetentionTest, AHoldKeepsEverythingWhenItsCaseIsNarrowedClosedOrRevoked) {
+  end_every_period();
+  register_scope(scope_of(kCaseA, 1, {"src-a", "src-b"}));
+  const auto placed = hold(kCaseA);
+  const auto expect_all_protected = [&](std::string_view after) {
+    EXPECT_EQ(states(), "held held held") << after;
+    for (std::uint32_t number = 1; number <= 3; ++number) {
+      EXPECT_EQ(view(number).hold_custody_ids, std::vector{placed}) << after;
+      const auto outcome = dispose_original(store(),
+                                            {.batch_id = SimulatedSource::batch_id(number),
+                                             .reason = "its period has ended",
+                                             .approval_id = std::string(kApproval)},
+                                            actor());
+      ASSERT_TRUE(outcome) << why(outcome);
+      EXPECT_EQ(outcome.value().refusal, "evidence_held") << after << ", batch " << number;
+    }
+  };
+  ASSERT_NO_FATAL_FAILURE(expect_all_protected("the hold was placed"));
+
+  register_scope(scope_of(kCaseA, 2, {"src-b"}));
+  ASSERT_NO_FATAL_FAILURE(expect_all_protected("the scope was narrowed"));
+  auto closed = scope_of(kCaseA, 3, {"src-b"});
+  closed.status = access::CaseStatus::closed;
+  register_scope(closed);
+  ASSERT_NO_FATAL_FAILURE(expect_all_protected("the case was closed"));
+  auto revoked = scope_of(kCaseA, 4, {"src-b"});
+  revoked.status = access::CaseStatus::revoked;
+  register_scope(revoked);
+  ASSERT_NO_FATAL_FAILURE(expect_all_protected("the case was revoked"));
+  restart_on(files_->after_power_loss());
+  ASSERT_NO_FATAL_FAILURE(expect_all_protected("a restart"));
+
+  // Only the release of the hold ends its protection.
+  ASSERT_TRUE(release(placed));
+  EXPECT_EQ(states(), "eligible eligible eligible");
 }
 
 TEST_F(RetentionTest, ARangeThatCutsABatchHoldsAllOfIt) {
