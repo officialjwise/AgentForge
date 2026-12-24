@@ -1,7 +1,9 @@
 #include "agentforge/forensics/ingestor.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <initializer_list>
 #include <map>
@@ -10,6 +12,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -43,6 +46,26 @@ using testing::TestSources;
 using testing::why;
 
 class IngestorTest : public testing::VaultFixture {};
+
+/// Runs `work` as the service's writer does, on a thread that does not hold the lock which the
+/// test holds, and says how long it took.
+template <typename Work>
+[[nodiscard]] std::chrono::milliseconds on_another_thread(Work work) {
+  std::chrono::steady_clock::duration took{};
+  std::thread writer([&] {
+    const auto began = std::chrono::steady_clock::now();
+    work();
+    took = std::chrono::steady_clock::now() - began;
+  });
+  writer.join();
+  return std::chrono::duration_cast<std::chrono::milliseconds>(took);
+}
+
+/// The status of a stored batch, or the code of the error.
+template <typename T>
+[[nodiscard]] std::string code_of(const VaultResult<T>& result) {
+  return result ? "ok" : std::string(to_string(result.error().code));
+}
 
 // ---- What an accepted batch leaves ----------------------------------------------------------
 
@@ -1228,6 +1251,257 @@ TEST_F(IngestorTest, AnAcceptedBatchOfASecondRunUnderOneEpochIsNamedInTheLedger)
   // The run is known now.
   expect_accepted(second, second.batch(5, 5, 3));
   EXPECT_EQ(entries("epoch_reused").size(), 1U);
+}
+
+/// The HELLO twin of ADuplicateOfABatchThatItsWriterNeverFlushedSurvivesALossOfPower. A HELLO
+/// answer says how far a run is held, and the collector deletes its copies up to there. Another
+/// process stores a batch and dies at its last flush. This process was running all the while, so
+/// it goes through no recovery, and is then asked as a HELLO asks. It flushes both logs of the
+/// tenant before it answers. For the custody record that is the only flush by a living process.
+TEST_F(IngestorTest, WhatAHelloCallsHeldWasFlushedAlthoughItsWriterNeverFlushedIt) {
+  SimulatedSource source;
+  source.produce(2);
+  const auto tenant = layout();
+  {
+    TestSources tool_sources("the tool");
+    auto tool_vault = Vault::open(*files_, kRoot, tool_sources.get(), testing::test_tool());
+    ASSERT_TRUE(tool_vault) << why(tool_vault);
+    auto tool = Ingestor::open(*tool_vault.value());
+    ASSERT_TRUE(tool) << why(tool);
+    bool recorded = false;
+    files_->set_fault_plan([&](std::size_t, const Operation& operation) {
+      if (!operation.path.starts_with(tenant.custody)) {
+        return Fault{};
+      }
+      if (operation.kind == OperationKind::append) {
+        recorded = true;
+      }
+      const bool hit = recorded && operation.kind == OperationKind::sync_file;
+      return Fault{.kind = hit ? Fault::Kind::crash : Fault::Kind::none};
+    });
+    EXPECT_THROW(static_cast<void>(tool.value()->ingest(source.submitter(), source.batch(1, 2, 1))),
+                 SimulatedCrash);
+    files_->set_fault_plan({});
+    ASSERT_TRUE(recorded);
+  }
+  // What the dead process wrote last is not durable yet.
+  bool at_risk = false;
+  for (const auto& path : files_->files_under(tenant.custody)) {
+    at_risk = at_risk || files_->after_power_loss()->content(path) != files_->content(path);
+  }
+  ASSERT_TRUE(at_risk);
+
+  files_->clear_operations();
+  const auto said = ingestor_->coverage(source.submitter(), source.stream(), source.nonce());
+  ASSERT_TRUE(said) << why(said);
+  EXPECT_EQ(said.value(), 2U);
+  const auto flushed = [&](const std::string& directory) {
+    return std::ranges::any_of(files_->operations(), [&](const Operation& operation) {
+      return operation.kind == OperationKind::sync_file && operation.path.starts_with(directory);
+    });
+  };
+  EXPECT_TRUE(flushed(tenant.ledger)) << "an answer without a flush of the ledger before it";
+  EXPECT_TRUE(flushed(tenant.custody)) << "an answer without a flush of custody before it";
+  // The answer has left. A loss of power takes nothing of what it rested on.
+  const auto left = files_->after_power_loss();
+  for (const auto& directory : {tenant.ledger, tenant.custody}) {
+    for (const auto& path : files_->files_under(directory)) {
+      EXPECT_EQ(left->content(path), files_->content(path)) << path;
+    }
+  }
+}
+
+// ---- A tenant whose lock another program holds ----------------------------------------------
+// One thread stores for every tenant: the service's writer. An export or a long query of another
+// program holds its tenant's lock for as long as it runs, and the vault's usual wait for a lock is
+// five seconds. The writer does not wait that long, so the other tenants are served.
+
+TEST_F(IngestorTest, AHeldLockOfOneTenantDoesNotKeepAnotherWaiting) {
+  using namespace std::chrono_literals;
+  SimulatedSource one;
+  one.produce(2);
+  SimulatedSource two({.collector_id = "col-2", .key_label = "key-2"});
+  two.produce(2);
+  expect_accepted(one, one.batch(1, 1, 1));
+  ingestor_->store_for_many_tenants();
+  auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+
+  std::string of_the_held_tenant;
+  std::string of_the_other;
+  const auto took = on_another_thread([&] {
+    of_the_held_tenant = code_of(ingestor_->ingest(one.submitter(), one.batch(2, 2, 2)));
+    const auto stored = ingestor_->ingest(two.submitter(), two.batch(1, 2, 1));
+    of_the_other = stored ? std::string(to_string(stored.value().status)) : code_of(stored);
+  });
+  // "Not now": the collector keeps its batch and sends it again.
+  EXPECT_EQ(of_the_held_tenant, "lock_timeout");
+  EXPECT_EQ(of_the_other, "accepted");
+  EXPECT_GE(took, 200ms) << "a lock that is free again in a moment is waited for";
+  EXPECT_LT(took, 3'000ms) << "the vault's usual wait for a lock is five seconds";
+  // Nothing was touched, and the tenant is not closed.
+  EXPECT_TRUE(ingestor_->blocked().empty());
+  EXPECT_EQ(ledger(kTenantA).batches().size(), 1U);
+  EXPECT_EQ(ledger(kTenantB).batches().size(), 1U);
+
+  held.value().reset();
+  std::this_thread::sleep_for(800ms);  // The tenant is left alone for three quarters of a second.
+  expect_accepted(one, one.batch(2, 2, 2));
+  EXPECT_EQ(ledger(kTenantA).batches().size(), 2U);
+}
+
+TEST_F(IngestorTest, AfterAWaitInVainATenantIsLeftAloneForAWhile) {
+  SimulatedSource one;
+  one.produce(3);
+  ingestor_->store_for_many_tenants();
+  const auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+  // How often the tenant's lock is asked for.
+  const auto tries = std::make_shared<std::size_t>(0);
+  files_->set_fault_plan(
+      [tries, lock = layout().lock_file](std::size_t, const Operation& operation) {
+        if (operation.kind == OperationKind::lock && operation.path == lock) {
+          ++*tries;
+        }
+        return Fault{};
+      });
+  std::vector<std::string> answers;
+  static_cast<void>(on_another_thread([&] {
+    for (std::uint32_t number = 1; number <= 3; ++number) {
+      answers.push_back(
+          code_of(ingestor_->ingest(one.submitter(), one.batch(number, number, number))));
+    }
+    // What the writer does between two batches honours it too.
+    answers.push_back(code_of(ingestor_->close_releases()));
+  }));
+  EXPECT_EQ(answers, (std::vector<std::string>{"lock_timeout", "lock_timeout", "lock_timeout",
+                                               "lock_timeout"}));
+  EXPECT_EQ(*tries, 1U) << "only the first batch waited: the others were answered at once";
+  EXPECT_TRUE(ingestor_->blocked().empty());
+}
+
+TEST_F(IngestorTest, UpkeepLeavesATenantThatIsNotFreeForTheNextRound) {
+  using namespace std::chrono_literals;
+  SimulatedSource one;
+  one.produce(2);
+  SimulatedSource two({.collector_id = "col-2", .key_label = "key-2"});
+  two.produce(1);
+  expect_accepted(one, one.batch(1, 1, 1));
+  expect_accepted(two, two.batch(1, 1, 1));
+  sources_->advance(60);  // Both ledgers are due for a checkpoint.
+  ingestor_->store_for_many_tenants();
+  auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+
+  std::vector<std::string> rounds;
+  const auto took = on_another_thread([&] {
+    for (int round = 0; round < 3; ++round) {
+      rounds.push_back(
+          code_of(ingestor_->check_heartbeats()) + " " + code_of(ingestor_->close_releases()) +
+          " " + code_of(ingestor_->summarize(false)) + " " + code_of(ingestor_->checkpoint(false)));
+    }
+  });
+  // Each round says which step could not reach a tenant, and none of them waited.
+  const std::string skipped = "ok lock_timeout ok lock_timeout";
+  EXPECT_EQ(rounds, (std::vector<std::string>{skipped, skipped, skipped}));
+  EXPECT_LT(took, 3'000ms) << "before, each of the six steps waited five seconds";
+  // The other tenant had its checkpoint in the first round.
+  EXPECT_EQ(entries("checkpoint_written", kTenantB).size(), 1U);
+  EXPECT_TRUE(entries("checkpoint_written", kTenantA).empty());
+  EXPECT_TRUE(ingestor_->blocked().empty());
+
+  // Upkeep sets no tenant aside: once the lock is free, the next round and the next batch find it.
+  held.value().reset();
+  EXPECT_EQ(code_of(ingestor_->close_releases()), "ok");
+  EXPECT_EQ(code_of(ingestor_->checkpoint(false)), "ok");
+  EXPECT_EQ(entries("checkpoint_written", kTenantA).size(), 1U);
+  expect_accepted(one, one.batch(2, 2, 2));
+}
+
+// A program that stores for itself, as `forge-evidence ingest` does, keeps nobody else waiting.
+// It waits for a lock as long as the vault always did, and sets no tenant aside.
+TEST_F(IngestorTest, AProgramThatStoresForItselfWaitsAsLongAsItAlwaysDid) {
+  using namespace std::chrono_literals;
+  SimulatedSource one;
+  one.produce(1);
+  auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+  std::string answer;
+  const auto took = on_another_thread(
+      [&] { answer = code_of(ingestor_->ingest(one.submitter(), one.batch(1, 1, 1))); });
+  EXPECT_EQ(answer, "lock_timeout");
+  EXPECT_GE(took, 4'500ms) << "the vault's usual wait for a lock is five seconds";
+  held.value().reset();
+  expect_accepted(one, one.batch(1, 1, 1));
+}
+
+// ---- A tenant whose lock another program holds while this one starts -------------------------
+// Nothing of the tenant was read, so nothing is known to be wrong with it. It is not closed until
+// the next start: its next batch or the next round of upkeep opens it, and then it has what a
+// tenant opened at the start has. (The test's file system tells the thread that holds a lock at
+// once that it would wait in vain, so the start here does not take five seconds.)
+
+TEST_F(IngestorTest, ATenantWhoseLockWasHeldAtTheStartIsOpenedByTheNextRoundOfUpkeep) {
+  SimulatedSource one;
+  one.produce(4);
+  SimulatedSource two({.collector_id = "col-2", .key_label = "key-2"});
+  two.produce(2);
+  expect_accepted(one, one.batch(1, 2, 1));
+  sources_->advance(600);
+  const auto checkpoints = entries("checkpoint_written", kTenantA).size();
+
+  auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+  ingestor_.reset();
+  ASSERT_NO_FATAL_FAILURE(open_ingestor());
+  EXPECT_TRUE(ingestor_->blocked().empty()) << "a held lock says nothing about the tenant";
+  EXPECT_TRUE(ingestor_->not_yet_opened().contains(kTenantA));
+  EXPECT_EQ(ingestor_->not_yet_opened().size(), 1U);
+  EXPECT_EQ(ingestor_->store(kTenantA), nullptr);
+
+  // The other tenant is served. The held one is told "not now", by a batch and by upkeep, and
+  // neither closes it.
+  expect_accepted(two, two.batch(1, 2, 1));
+  EXPECT_EQ(code_of(ingestor_->ingest(one.submitter(), one.batch(3, 4, 2))), "lock_timeout");
+  EXPECT_EQ(code_of(ingestor_->close_releases()), "lock_timeout");
+  EXPECT_TRUE(ingestor_->blocked().empty());
+  EXPECT_EQ(ingestor_->not_yet_opened().size(), 1U);
+
+  // The lock is free. The next round of upkeep opens the tenant: no batch is needed for that.
+  held.value().reset();
+  EXPECT_EQ(code_of(ingestor_->close_releases()), "ok");
+  EXPECT_TRUE(ingestor_->not_yet_opened().empty());
+  ASSERT_NE(ingestor_->store(kTenantA), nullptr);
+  // It has its next checkpoint,
+  EXPECT_EQ(code_of(ingestor_->checkpoint(false)), "ok");
+  EXPECT_EQ(entries("checkpoint_written", kTenantA).size(), checkpoints + 1);
+  // and the stream it holds is watched: a silence is recorded.
+  EXPECT_EQ(code_of(ingestor_->check_heartbeats()), "ok");
+  EXPECT_TRUE(entries("heartbeat_missing", kTenantA).empty());
+  sources_->advance(181);
+  EXPECT_EQ(code_of(ingestor_->check_heartbeats()), "ok");
+  EXPECT_EQ(entries("heartbeat_missing", kTenantA).size(), 1U);
+  // Its batches are taken without another start.
+  expect_accepted(one, one.batch(3, 4, 2));
+  EXPECT_EQ(ledger(kTenantA).batches().size(), 2U);
+  EXPECT_TRUE(ingestor_->blocked().empty());
+}
+
+TEST_F(IngestorTest, ATenantWhoseLockWasHeldAtTheStartIsOpenedByItsNextBatch) {
+  SimulatedSource one;
+  one.produce(4);
+  expect_accepted(one, one.batch(1, 2, 1));
+  auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+  ingestor_.reset();
+  ASSERT_NO_FATAL_FAILURE(open_ingestor());
+  ASSERT_TRUE(ingestor_->not_yet_opened().contains(kTenantA));
+  held.value().reset();
+
+  expect_accepted(one, one.batch(3, 4, 2));
+  EXPECT_TRUE(ingestor_->not_yet_opened().empty());
+  EXPECT_TRUE(ingestor_->blocked().empty());
+  EXPECT_EQ(ledger(kTenantA).batches().size(), 2U);
 }
 
 }  // namespace

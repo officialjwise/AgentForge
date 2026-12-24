@@ -50,7 +50,8 @@ VaultResult<void> Ingestor::checkpoint(bool all) {
     }
   }
   for (const auto& tenant_id : due) {
-    const auto session = begin(tenant_id);
+    // A tenant that is not free stays due and has its turn at the next round.
+    const auto session = begin(tenant_id, all ? LockWait::usual : LockWait::none);
     if (!session) {
       keep_first(result, VaultResult<void>::failure(session.error()));
       continue;
@@ -74,13 +75,19 @@ VaultResult<void> Ingestor::checkpoint(bool all) {
 VaultResult<void> Ingestor::close_releases() {
   auto result = VaultResult<void>::success();
   std::vector<std::string> tenants;
-  tenants.reserve(stores_.size());
+  tenants.reserve(stores_.size() + unopened_.size());
   for (const auto& [tenant_id, store] : stores_) {
     tenants.push_back(tenant_id);
   }
-  // Another process releases evidence, so each custody ledger is read anew.
+  // A tenant whose lock was held while this process started is tried again here, without a wait.
+  // This is the first step of a round that takes a tenant's lock, so the steps after it find the
+  // tenant open.
+  tenants.insert(tenants.end(), unopened_.begin(), unopened_.end());
+  // Another process releases evidence, so each custody ledger is read anew. A tenant whose lock
+  // another program holds is looked at in the next round: this runs once a second, and a wait here
+  // would keep every tenant waiting.
   for (const auto& tenant_id : tenants) {
-    const auto session = begin(tenant_id);
+    const auto session = begin(tenant_id, LockWait::none);
     if (!session) {
       keep_first(result, VaultResult<void>::failure(session.error()));
       continue;
@@ -233,7 +240,7 @@ VaultResult<void> Ingestor::check_heartbeats() {
     if (drafts.empty()) {
       continue;
     }
-    const auto session = begin(tenant_id);
+    const auto session = begin(tenant_id, LockWait::none);
     if (!session) {
       keep_first(result, VaultResult<void>::failure(session.error()));
       continue;

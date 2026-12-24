@@ -1,9 +1,11 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -64,9 +66,16 @@ class Ingestor {
   [[nodiscard]] static VaultResult<std::unique_ptr<Ingestor>> open(Vault& vault,
                                                                    RejectionLimits limits = {});
 
+  /// For the ingestion service: its one thread stores for every tenant, so from now on it never
+  /// waits long for the lock of one of them. See LockWait. A program that stores for itself, as
+  /// `forge-evidence ingest` does, leaves this alone and waits as long as the vault always does.
+  void store_for_many_tenants() noexcept { waits_briefly_ = true; }
+
   /// Checks a submission and commits it. An error means that nothing may be acknowledged: the
   /// submitter keeps its copy and sends it again. A refusal is a result, not an error, and stands
-  /// even when it could not be written to the rejection log.
+  /// even when it could not be written to the rejection log. While another program holds the
+  /// tenant's lock the error is lock_timeout: after the vault's usual wait, or after a quarter of a
+  /// second at most when one thread stores for many tenants (store_for_many_tenants()).
   [[nodiscard]] VaultResult<IngestOutcome> ingest(const Submitter& submitter,
                                                   Submission submission);
 
@@ -121,6 +130,11 @@ class Ingestor {
   [[nodiscard]] const std::map<std::string, VaultError, std::less<>>& blocked() const noexcept {
     return blocked_;
   }
+  /// Tenants whose lock another program held while this one started. Nothing of theirs was read,
+  /// so they are not blocked: the next batch or the next round of upkeep opens them.
+  [[nodiscard]] const std::set<std::string, std::less<>>& not_yet_opened() const noexcept {
+    return unopened_;
+  }
   [[nodiscard]] TenantStore* store(std::string_view tenant_id);
   /// Refusals no tenant could be assigned to.
   [[nodiscard]] RejectionLog& unattributed() noexcept { return *unattributed_; }
@@ -157,7 +171,26 @@ class Ingestor {
     std::unique_ptr<FileLock> lock;
     evidence::UtcTime now;
   };
-  [[nodiscard]] VaultResult<Session> begin(const std::string& tenant_id);
+  /// How long the lock of a tenant is waited for after store_for_many_tenants(); without that every
+  /// wait is the usual one. The service has one thread that stores for every tenant. Another
+  /// program holds a tenant's lock for as long as its export or its query lasts, and that must not
+  /// keep the collectors of the other tenants waiting.
+  enum class LockWait : std::uint8_t {
+    /// Upkeep between two calls: the lock is tried once. A tenant that is not free has its turn
+    /// at the next round.
+    none,
+    /// A batch or a HELLO: a quarter of a second. After a wait in vain the answer is lock_timeout
+    /// (nothing was touched, the collector keeps its batch), and for the next three quarters of a
+    /// second every call for this tenant gets that answer without a wait of its own.
+    brief,
+    /// The last upkeep before the program ends: the vault's usual wait.
+    usual,
+  };
+  [[nodiscard]] VaultResult<Session> begin(const std::string& tenant_id,
+                                           LockWait wait = LockWait::brief);
+  /// lock_timeout for a tenant whose lock was not free. After a brief wait the tenant is left
+  /// alone for a while.
+  [[nodiscard]] VaultResult<Session> not_now(const std::string& tenant_id, LockWait wait);
   [[nodiscard]] VaultResult<IngestOutcome> commit(Session& session, const Submitter& submitter,
                                                   Submission& submission);
   /// A batch that passed every check. May move from `batch`, except from its bytes as received.
@@ -205,6 +238,8 @@ class Ingestor {
   /// disk. The tenant is closed until recovery has looked at it.
   void stop_tenant(const std::string& tenant_id, const VaultError& error);
   void block(const std::string& tenant_id, const VaultError& error);
+  /// Opens a tenant after the start and does for it what the start does for the others.
+  [[nodiscard]] VaultResult<void> open_later(const std::string& tenant_id);
   template <typename T>
   [[nodiscard]] VaultResult<T> stop(const std::string& tenant_id, VaultError error) {
     stop_tenant(tenant_id, error);
@@ -216,6 +251,10 @@ class Ingestor {
   RejectionLimits limits_;
   std::map<std::string, std::unique_ptr<TenantStore>, std::less<>> stores_;
   std::map<std::string, VaultError, std::less<>> blocked_;
+  std::set<std::string, std::less<>> unopened_;
+  bool waits_briefly_ = false;
+  /// Tenants whose lock was waited for in vain, and until when no call waits for it again.
+  std::map<std::string, std::chrono::steady_clock::time_point, std::less<>> left_alone_until_;
   std::map<std::string, TenantRecovery, std::less<>> recovered_;
   std::uint64_t blocked_bytes_ = 0;
   std::unique_ptr<RejectionLog> unattributed_;

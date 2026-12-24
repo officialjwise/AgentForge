@@ -304,6 +304,79 @@ TEST_F(IngestServiceTest, ConcurrentCollectorsReachTheirOwnTenants) {
   EXPECT_EQ(service_->status().of("batches_accepted"), 40U);
 }
 
+// One thread stores for every tenant. Another program that holds one tenant's lock, as an export
+// or a long query does, must not keep the collectors of the other tenants waiting. Before, every
+// round of upkeep and every batch of the held tenant waited five seconds for that lock.
+TEST_F(IngestServiceTest, AHeldLockOfOneTenantDoesNotKeepTheCollectorsOfAnotherWaiting) {
+  start();
+  auto one = collector("col-1");
+  one.produce(4);
+  auto two = collector("col-2");
+  two.produce(10);
+  auto first = streaming(one);
+  auto second = streaming(two);
+  expect_accepted(first, one.transport_batch(1, 2, 1));
+
+  // As another program: this thread is not the writer's. Upkeep runs every 5 ms here.
+  auto lock = files_->lock(layout(kTenantA).lock_file, 0ms, "another program");
+  ASSERT_TRUE(lock);
+  const auto began = std::chrono::steady_clock::now();
+  for (std::uint32_t number = 0; number < 5; ++number) {
+    const auto from = std::uint64_t{2} * number + 1;
+    expect_accepted(second, two.transport_batch(from, from + 1, 100 + number));
+  }
+  EXPECT_LT(std::chrono::steady_clock::now() - began, 4'000ms)
+      << "five batches of the other tenant, and one wait for a lock was five seconds";
+
+  // The held tenant's collector is told to try later, soon, and keeps its batch.
+  const auto asked = std::chrono::steady_clock::now();
+  expect_rejected(first, one.transport_batch(3, 4, 2), AckReason::storage_unavailable);
+  EXPECT_LT(std::chrono::steady_clock::now() - asked, 3'000ms);
+
+  // Nothing was lost and the tenant is not closed: with the lock free the same batch is taken.
+  lock.value().reset();
+  std::this_thread::sleep_for(800ms);  // The tenant is left alone for three quarters of a second.
+  expect_accepted(first, one.transport_batch(3, 4, 2));
+  stop();
+  EXPECT_TRUE(service_->ingestor().blocked().empty());
+  EXPECT_EQ(held(kTenantA).batches().size(), 2U);
+  EXPECT_EQ(held(kTenantB).batches().size(), 5U);
+}
+
+// Another program holds one tenant's lock while the service starts. Nothing of the tenant was read,
+// so it is not closed until the next start, as it was before: once the lock is free its collector
+// is served, and the tenant has its upkeep.
+TEST_F(IngestServiceTest, ATenantWhoseLockWasHeldWhileTheServiceStartedIsServedOnceItIsFree) {
+  auto lock = files_->lock(layout(kTenantA).lock_file, 0ms, "another program");
+  ASSERT_TRUE(lock);
+  // The start. The test's file system tells the thread that holds a lock at once that it would
+  // wait in vain, so this does not take five seconds.
+  ingestor_.reset();
+  ASSERT_NO_FATAL_FAILURE(open_ingestor());
+  ASSERT_TRUE(ingestor_->blocked().empty());
+  ASSERT_TRUE(ingestor_->not_yet_opened().contains(kTenantA));
+  start();
+  auto one = collector("col-1");
+  one.produce(2);
+  auto two = collector("col-2");
+  two.produce(2);
+  // The other tenant is served meanwhile. Upkeep runs every 5 ms here and finds the lock held.
+  auto second = streaming(two);
+  expect_accepted(second, two.transport_batch(1, 2, 1));
+  std::this_thread::sleep_for(50ms);
+
+  lock.value().reset();
+  auto first = streaming(one);
+  expect_accepted(first, one.transport_batch(1, 2, 1));
+  stop();
+  EXPECT_TRUE(service_->ingestor().blocked().empty());
+  EXPECT_TRUE(service_->ingestor().not_yet_opened().empty());
+  EXPECT_EQ(held(kTenantA).batches().size(), 1U);
+  EXPECT_EQ(held(kTenantB).batches().size(), 1U);
+  EXPECT_EQ(entries("checkpoint_written", kTenantA).size(), 1U)
+      << "a tenant opened after the start is left without a checkpoint";
+}
+
 // ---- Who may connect -------------------------------------------------------------------------
 
 TEST_F(IngestServiceTest, APeerWithoutAnEnrollmentIsTurnedAway) {

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <string>
 #include <utility>
@@ -27,10 +29,35 @@ constexpr std::uint64_t kCustodyEntryBytes = 2'048;
 // batch_accepted, batch_commit, epoch_reused, and the capacity entries that can follow.
 constexpr std::uint64_t kEntriesPerBatch = 7;
 
+// How long a batch or a HELLO waits for its tenant's lock, and how long the tenant is left alone
+// after a wait in vain. So of every second at most a quarter goes to a tenant whose lock another
+// program holds, and the rest to the others.
+constexpr std::chrono::milliseconds kBriefLockWait{250};
+constexpr std::chrono::milliseconds kLeftAlone{750};
+
 template <typename T>
 [[nodiscard]] VaultResult<T> pass_on(const VaultError& error) {
   return VaultResult<T>::failure(error);
 }
+
+/// While it lives, the vault waits for a tenant's lock until `until` at most. Afterwards the wait
+/// is what it was: what a call does under the lock it holds is not cut short.
+class LockWaitUntil {
+ public:
+  LockWaitUntil(Vault& vault, std::chrono::steady_clock::time_point until) noexcept
+      : vault_(&vault), before_(vault.locks_waited_for_until()) {
+    vault.wait_for_locks_until(before_.has_value() ? std::min(*before_, until) : until);
+  }
+  LockWaitUntil(const LockWaitUntil&) = delete;
+  LockWaitUntil& operator=(const LockWaitUntil&) = delete;
+  LockWaitUntil(LockWaitUntil&&) = delete;
+  LockWaitUntil& operator=(LockWaitUntil&&) = delete;
+  ~LockWaitUntil() { vault_->wait_for_locks_until(before_); }
+
+ private:
+  Vault* vault_;
+  std::optional<std::chrono::steady_clock::time_point> before_;
+};
 
 [[nodiscard]] JsonValue digest_or_null(const std::optional<Sha256Digest>& digest) {
   return digest.has_value() ? JsonValue(digest->to_string()) : JsonValue();
@@ -206,12 +233,28 @@ VaultResult<std::unique_ptr<Ingestor>> Ingestor::open(Vault& vault, RejectionLim
   ingestor->unattributed_noted_at_ = vault.sources().clock->now_utc();
   for (const auto& tenant_id : vault.registry().state().tenants()) {
     if (auto opened = ingestor->open_tenant(tenant_id); !opened) {
-      ingestor->blocked_.emplace(tenant_id, opened.error());
+      if (opened.error().code == VaultErrorCode::lock_timeout) {
+        // Another program holds the lock: nothing was read wrongly and nothing is known to be
+        // wrong. The tenant is opened by its next batch or by the next round of upkeep.
+        ingestor->unopened_.insert(tenant_id);
+      } else {
+        ingestor->blocked_.emplace(tenant_id, opened.error());
+      }
       continue;
     }
     ingestor->expect_held_streams(tenant_id, ingestor->store(tenant_id)->ledger().state());
   }
   return VaultResult<Opened>::success(std::move(ingestor));
+}
+
+VaultResult<void> Ingestor::open_later(const std::string& tenant_id) {
+  if (auto opened = open_tenant(tenant_id); !opened) {
+    return opened;
+  }
+  unopened_.erase(tenant_id);
+  // As at the start: a stream that is held and stays silent is noticed.
+  expect_held_streams(tenant_id, store(tenant_id)->ledger().state());
+  return VaultResult<void>::success();
 }
 
 VaultResult<void> Ingestor::open_tenant(const std::string& tenant_id) {
@@ -256,20 +299,47 @@ void Ingestor::stop_tenant(const std::string& tenant_id, const VaultError& error
 
 void Ingestor::block(const std::string& tenant_id, const VaultError& error) {
   blocked_.emplace(tenant_id, error);
+  unopened_.erase(tenant_id);
   if (const auto found = stores_.find(tenant_id); found != stores_.end()) {
     blocked_bytes_ += found->second->evidence_bytes();
     stores_.erase(found);
   }
 }
 
-VaultResult<Ingestor::Session> Ingestor::begin(const std::string& tenant_id) {
+VaultResult<Ingestor::Session> Ingestor::not_now(const std::string& tenant_id, LockWait wait) {
+  if (wait == LockWait::brief) {
+    left_alone_until_.insert_or_assign(tenant_id, std::chrono::steady_clock::now() + kLeftAlone);
+  }
+  // One text for every way here, so that whoever reports it does not report it anew each time.
+  return vault_fail<Session>(VaultErrorCode::lock_timeout,
+                             "another program holds the lock of tenant " + tenant_id);
+}
+
+VaultResult<Ingestor::Session> Ingestor::begin(const std::string& tenant_id, LockWait wait) {
   if (const auto found = blocked_.find(tenant_id); found != blocked_.end()) {
     return pass_on<Session>(found->second);
   }
+  if (!waits_briefly_) {
+    wait = LockWait::usual;
+  }
+  // One thread stores for every tenant, so it never waits long for the lock of one of them.
+  const auto started = std::chrono::steady_clock::now();
+  std::optional<LockWaitUntil> limited;
+  if (wait != LockWait::usual) {
+    if (const auto left = left_alone_until_.find(tenant_id); left != left_alone_until_.end()) {
+      if (started < left->second) {
+        return not_now(tenant_id, LockWait::none);
+      }
+      left_alone_until_.erase(left);
+    }
+    limited.emplace(*vault_, wait == LockWait::brief ? started + kBriefLockWait : started);
+  }
   if (!stores_.contains(tenant_id)) {
-    // Enrolled after this process started.
-    if (auto opened = open_tenant(tenant_id); !opened) {
-      return stop<Session>(tenant_id, opened.error());
+    // Enrolled after this process started, or its lock was held while this process started.
+    if (auto opened = open_later(tenant_id); !opened) {
+      return waits_briefly_ && opened.error().code == VaultErrorCode::lock_timeout
+                 ? not_now(tenant_id, wait)
+                 : stop<Session>(tenant_id, opened.error());
     }
   }
   Session session;
@@ -277,9 +347,13 @@ VaultResult<Ingestor::Session> Ingestor::begin(const std::string& tenant_id) {
   session.store = store(tenant_id);
   auto lock = session.store->lock();
   if (!lock) {
-    return stop<Session>(tenant_id, lock.error());
+    return waits_briefly_ && lock.error().code == VaultErrorCode::lock_timeout
+               ? not_now(tenant_id, wait)
+               : stop<Session>(tenant_id, lock.error());
   }
   session.lock = std::move(lock).value();
+  // The lock is held: what follows may wait as long as it always did.
+  limited.reset();
   if (auto current = session.store->refresh(); !current) {
     return stop<Session>(tenant_id, current.error());
   }
@@ -845,6 +919,12 @@ VaultResult<std::optional<std::uint64_t>> Ingestor::coverage(const Submitter& su
     return pass_on<Coverage>(session.error());
   }
   auto& store = *session.value().store;
+  // Both flushes stay, although the tests of recovery pass without them. The one of the ledger is
+  // the second line behind the flush of recovery (TenantRepair::flush in recovery.cpp): with both
+  // gone, a commit that a killed writer never flushed is named here and lost with the power. The
+  // one of custody is the only flush by a living process when another program died at its own
+  // custody flush while this one kept running. AnswerAfterAStopTest and
+  // IngestorTest.WhatAHelloCallsHeldWasFlushedAlthoughItsWriterNeverFlushedIt hold them.
   if (auto synced = store.ledger().sync(); !synced) {
     return stop<Coverage>(tenant_id, synced.error());
   }
@@ -869,7 +949,8 @@ VaultResult<void> Ingestor::summarize(bool all) {
     }
   }
   for (const auto& tenant_id : waiting) {
-    const auto session = begin(tenant_id);
+    // Between two calls a tenant that is not free is left for the next round.
+    const auto session = begin(tenant_id, all ? LockWait::usual : LockWait::none);
     keep_first(session ? session.value().store->rejections().summarize(session.value().now, all)
                        : pass_on<void>(session.error()));
   }

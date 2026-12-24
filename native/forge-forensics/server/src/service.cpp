@@ -64,6 +64,8 @@ VaultResult<std::unique_ptr<Service>> Service::create(std::unique_ptr<Ingestor> 
     return vault_fail<std::unique_ptr<Service>>(VaultErrorCode::internal_error,
                                                 "the random number generator");
   }
+  // One writer thread for every tenant: it must not wait long for the lock of one of them.
+  ingestor->store_for_many_tenants();
   return Created::success(
       std::unique_ptr<Service>(new Service(std::move(ingestor), usable, config.max_sessions, log)));
 }

@@ -98,9 +98,16 @@ class Vault {
   /// For a call with a time limit: from now on these three locks are waited for until `until` at
   /// most, and never longer than the usual wait. After `until` a lock is tried once. The wait for
   /// a lock is part of the call, so it must not outlast it. The registry's own lock is held only
-  /// while the registry is read or written, and keeps its usual wait.
-  void wait_for_locks_until(std::chrono::steady_clock::time_point until) noexcept {
+  /// while the registry is read or written, and keeps its usual wait. Without a value the usual
+  /// wait applies again.
+  void wait_for_locks_until(std::optional<std::chrono::steady_clock::time_point> until) noexcept {
     lock_wait_until_ = until;
+  }
+  /// What wait_for_locks_until() was last given, for whoever shortens the wait for a while and
+  /// puts it back.
+  [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> locks_waited_for_until()
+      const noexcept {
+    return lock_wait_until_;
   }
 
  private:
