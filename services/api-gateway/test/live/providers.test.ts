@@ -121,7 +121,32 @@ test("signing in with Google and GitHub", async (t) => {
       assert.equal((await arrive(again)).session.user.id, user.id);
       const sent = (await f.mails(who.email)).map((m) => m.template);
       assert.deepEqual(sent, ["account.welcome"]);
+
+      // Signing out ends the session here and at Keycloak. The one at the provider is the person's own.
+      const out = await again.b.ask("POST", "/api/v1/sessions/current/revoke");
+      assert.deepEqual([out.status, out.json], [200, { end_session_url: null }]);
+      assert.equal((await again.b.ask("GET", "/api/v1/auth/session")).status, 401);
+      await begin("", again.b, again.page);
+      assert.deepEqual([again.page.left, again.page.id], [undefined, "login"]);
     });
+  await t.test("somebody who began on Keycloak's own page", async () => {
+    // AgentForge hears of an account when somebody signs in here with it, and not before.
+    const who = someone(people.address("detour"));
+    const own = { realm, id: "account-console", redirect: `${base}/realms/${realm}/account/` };
+    const page = await start(own, { kc_idp_hint: "google" });
+    await simulated.approve(page, who);
+    assert.equal(page.id, "login-verify-email");
+    await page.open(await people.linkSentTo(who.email));
+    assert.ok(page.url.startsWith(own.redirect), page.title);
+    assert.deepEqual(await f.mails(who.email), []);
+
+    const at = await begin("?provider=google");
+    await simulated.approve(at.page, who);
+    const { user } = (await arrive(at)).session;
+    assert.deepEqual([user.email, user.email_verified], [who.email, true]);
+    const sent = (await f.mails(who.email)).map((m) => m.template);
+    assert.deepEqual(sent, ["account.welcome"]);
+  });
   await t.test("an address that no message can reach", async () => {
     // The local mail catcher refuses it, as it takes only .test addresses.
     const at = await begin("?provider=google");
