@@ -1,6 +1,6 @@
 # Google sign-in
 
-**State:** built, and switched off until somebody enters credentials. Without them the Google button is not shown and every other way to sign in works. Everything is tested with a simulated provider. The owner has tried registration and connecting with Google itself, and [some steps are still open](../evidence/phase-3b/README.md#trying-google-and-github-for-real).
+**State:** built, and switched off until somebody enters credentials. Without them the Google button is not shown and every other way to sign in works. Everything is tested with a simulated provider. The owner has tried registering, connecting, signing in again and signing out with Google itself, and [some steps are still open](../evidence/phase-3b/README.md#trying-google-and-github-for-real).
 
 Google's pages were read on 22 December 2026. Their wording may have changed since.
 

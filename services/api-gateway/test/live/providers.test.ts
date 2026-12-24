@@ -84,6 +84,21 @@ test("signing in with Google and GitHub", async (t) => {
       await at.page.submit("kc-otp-login-form", { otp: people.code() });
   }
 
+  // What Keycloak's own account page does for whoever is signed in there.
+  async function accountPage(page: any) {
+    const own = { realm, id: "account-console", redirect: `${base}/realms/${realm}/account/` };
+    const { url, verifier } = await start(own, {}, page);
+    const { body } = await post(`${base}/realms/${realm}/protocol/openid-connect/token`, {
+      grant_type: "authorization_code",
+      code: new URL(url).searchParams.get("code"),
+      redirect_uri: own.redirect,
+      code_verifier: verifier,
+      client_id: own.id,
+    });
+    const headers = { authorization: "Bearer " + body.access_token, accept: "application/json" };
+    return (method: string, path: string) => fetch(own.redirect + path, { method, headers });
+  }
+
   await t.test("both are offered, GitHub first", async () => {
     const { b, page } = await begin();
     const buttons = [...page.html.matchAll(/id="social-(\w+)"/g)].map((m) => m[1]);
@@ -277,19 +292,7 @@ test("signing in with Google and GitHub", async (t) => {
     assert.deepEqual(await connected(yaw), []);
 
     // Keycloak's own account page is where a connection ends.
-    const own = { realm, id: "account-console", redirect: `${base}/realms/${realm}/account/` };
-    const { url, verifier } = await start(own, {}, at.page);
-    const { body } = await post(`${base}/realms/${realm}/protocol/openid-connect/token`, {
-      grant_type: "authorization_code",
-      code: new URL(url).searchParams.get("code"),
-      redirect_uri: own.redirect,
-      code_verifier: verifier,
-      client_id: own.id,
-    });
-    const gone = await fetch(own.redirect + "linked-accounts/github", {
-      method: "DELETE",
-      headers: { authorization: "Bearer " + body.access_token, accept: "application/json" },
-    });
+    const gone = await (await accountPage(at.page))("DELETE", "linked-accounts/github");
     assert.equal(gone.status, 204);
     const sent = await subjects(esi.email, 2);
     assert.deepEqual(sent.sort(), [news, "A sign-in provider was disconnected from AgentForge"]);
@@ -298,5 +301,38 @@ test("signing in with Google and GitHub", async (t) => {
     await simulated.approve(stranger.page, github);
     assert.notEqual(stranger.page.id, "login-otp");
     assert.equal(stranger.page.left, undefined);
+  });
+  await t.test("the only way to sign in stays, and the page says what to do first", async () => {
+    const who = someone(people.address("only"));
+    const at = await begin("?provider=google");
+    await simulated.approve(at.page, who);
+    await at.page.open(await people.linkSentTo(who.email));
+    await arrive(at);
+    const path = await people.registered(who.email, { realm });
+    const ways = async () => (await connected({ path })).map((x) => x.identityProvider).sort();
+    const ask = await accountPage(at.page);
+    const refused = await ask("DELETE", "linked-accounts/google");
+    const { errorMessage: reason } = await refused.json();
+    // The same words for everybody. They name neither the person nor the account at the provider.
+    assert.deepEqual(
+      [refused.status, reason, await ways()],
+      [
+        400,
+        "This is your only way to sign in. Add a password or connect another account first.",
+        ["google"],
+      ],
+    );
+    // The page shows this reason and nothing around it.
+    const texts = await (await fetch(`${base}/resources/${realm}/account/en`)).json();
+    const frame = texts.find((x: { key: string }) => x.key === "unLinkError");
+    assert.equal(frame.value.replace("{{error}}", reason), reason);
+    // What it says to do is true.
+    await begin("?action=link_github&return=/settings/security", at.b, at.page);
+    await at.page.submit(undefined, {});
+    await simulated.approve(at.page, someone(who.email));
+    await arrive(at);
+    assert.deepEqual(await ways(), ["github", "google"]);
+    assert.equal((await ask("DELETE", "linked-accounts/google")).status, 204);
+    assert.deepEqual(await ways(), ["github"]);
   });
 });

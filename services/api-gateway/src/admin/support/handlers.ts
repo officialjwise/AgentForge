@@ -1,10 +1,12 @@
 // How access to a customer's content comes to an end, and how it can begin without their consent.
 import type { PoolClient } from "pg";
+import type { Logger } from "pino";
 import { invalidField, Problem, refuse } from "../../common/errors/problem";
 import { external, internal } from "../../common/ids";
 import { scopeText, standing, type Resource } from "../../common/support";
 import { instant } from "../../common/time";
 import type { Decisions } from "../decisions";
+import { found, settled } from "../findings";
 import { Against, type Handler, type Work } from "../governance";
 import type { Messages } from "../mail";
 import { answerable, organization, type Organization } from "../ports/customers";
@@ -85,13 +87,16 @@ export async function close(
   const action = active ? "support.access_ended" : "support.access_withdrawn";
   return recordOf(g, action, { reason }, now);
 }
+// It counts as told once a message is on its way to at least one of them. Until then it is tried again,
+// and somebody of the staff can see that the customer may need a call.
 export async function tellEmergency(
   messages: Messages,
+  log: Logger,
   tx: PoolClient,
   g: port.SupportGrant,
   now: Date,
 ) {
-  await messages.organization(tx, g.tenant_id, answerable, {
+  const reached = await messages.organization(tx, g.tenant_id, answerable, {
     template: "access.emergency",
     event: g.id,
     values: {
@@ -103,7 +108,19 @@ export async function tellEmergency(
       reference: wireId(g.id),
     },
   });
-  await port.told(tx, g.id, now);
+  if (reached) {
+    await port.told(tx, g.id, now);
+    return settled(tx, "customer_not_told", [wireId(g.id)]);
+  }
+  await port.tried(tx, g.id, now);
+  await found(tx, log, {
+    kind: "customer_not_told",
+    target: wireId(g.id),
+    details: {
+      organization_id: external("org", g.organization_id),
+      staff_id: external("stf", g.staff_id),
+    },
+  });
 }
 // The longest time for which a legal obligation can keep the customer from hearing of it. Whoever
 // needs more decides again.
@@ -116,7 +133,7 @@ interface Emergency {
   readonly minutes: number;
   readonly delay?: { readonly until: string; readonly obligation: string };
 }
-export function supportHandlers(messages: Messages, decisions: Decisions) {
+export function supportHandlers(messages: Messages, decisions: Decisions, log: Logger) {
   const end: Handler<{ grant_id: string }> = {
     kind: "support.end",
     title: "End a support access",
@@ -209,7 +226,7 @@ export function supportHandlers(messages: Messages, decisions: Decisions) {
         delay_reason: later ? p.delay!.obligation : null,
       });
       const g = (await port.supportGrant(w.tx, id))!;
-      if (!later) await tellEmergency(messages, w.tx, g, w.now);
+      if (!later) await tellEmergency(messages, log, w.tx, g, w.now);
       return {
         details: {
           grant_id: p.grant_id,

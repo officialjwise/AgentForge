@@ -668,7 +668,7 @@ export const variables = {
     group: "Administration",
     services: ["migrate"],
     about:
-      "People outside of the staff who hear of every recovery besides them, so nobody who holds a staff account can keep it quiet. Who they are is open (OD-18). Without one no recovery can start.",
+      "People outside of the staff who hear of every recovery besides them, so nobody who holds a staff account can keep it quiet. At least one has to be somebody who never belonged to the staff. Without one no recovery can start. Who they are is open (OD-18).",
     source: "decision",
     optional: true,
   },

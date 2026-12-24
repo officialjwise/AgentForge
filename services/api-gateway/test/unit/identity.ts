@@ -92,7 +92,8 @@ test("access tokens", async (t) => {
     clock.pass(31);
     assert.ok(await tokens.access(await idp.access(session)));
   });
-  await t.test("everything else is refused, without a reason", async () => {
+  await t.test("everything else is refused, without a reason", async (t) => {
+    clock.stop(t);
     const now = clock.seconds;
     const claims = { ...good, iat: now, exp: now + 300 };
     const without = (name: string) =>

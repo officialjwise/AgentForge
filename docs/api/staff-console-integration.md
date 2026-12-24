@@ -70,7 +70,7 @@ No form leaves the console's origin this way, so its rule `form-action 'self'` c
 - Open the sign-in with the address of the current page, then send the same request again, once, with the same body and the same `Idempotency-Key`. The `csrf_token` is a new one by then.
 - Signing in leaves the page, and with it everything in memory. Either sign in in a second tab and repeat the request in the first, or keep the request in `sessionStorage` until it has an answer. It holds no credential, but it can hold a name and a reason.
 - After 401 `auth.unauthenticated` or `auth.session_revoked`, do not repeat anything. The person signs in and decides again.
-- Outside development only a passkey or a security key counts. Somebody who has just an app can add a passkey on the way and is then asked to use it.
+- Outside development only a passkey or a security key counts. Keycloak refuses somebody who has none, on a page of its own that says where the first one comes from: the link in the email of an invitation or a reset. Its button leads to `/auth/sign-in`, without an `error`.
 
 ## What happens after a change
 
@@ -96,12 +96,12 @@ Take the buttons from the answers, not from rules in the console: `can` of a req
 | Shell | `getStaffSession`, `getStaffMe`, `signOutStaff` | Works | Notifications have no operation in this phase. There is no search over everything: `listStaff`, `listCustomerOrganizations` and `listCustomerUsers` take `q` |
 | `/` | `getPlatformOverview`, `listPlatformServices`, `listProtectiveControls`, `listApprovals` with `view=to_decide`, `listReviews` | Works | `null` means that there is nothing to count from, not zero. Ask at most once a minute: the numbers are not newer, and each reading is an entry in the audit trail |
 | `/approvals`, `/approvals/[id]` | `listApprovals`, `getApproval`, `approve`, `reject`, `cancel` | Works | Emails lead to `/approvals/{approval_id}`. Approving makes the change in the same moment or not at all. 403 `approval.invalid` says why it can no longer be approved |
-| `/staff` | `listStaff`, `getStaffMember`, `inviteStaff`, `grantStaffRole`, `revokeStaffRole`, `suspendStaff`, `reinstateStaff`, `revokeStaffSessions`, `resetStaffAuthenticators`, `listStaffAccess` | Works | An invitation creates the account at Keycloak, which sends the link. A role for a Super Administrator or a Security Administrator needs `expires_at`, one for an owner has none. A new role ends the person's sessions |
+| `/staff` | `listStaff`, `getStaffMember`, `inviteStaff`, `grantStaffRole`, `revokeStaffRole`, `suspendStaff`, `reinstateStaff`, `revokeStaffSessions`, `resetStaffAuthenticators`, `listStaffAccess` | Works | An invitation creates the account at Keycloak, which sends the link. A second link waits until the first is over, about four hours, and goes out by itself; its approval stays `approved` until then. A role for a Super Administrator or a Security Administrator needs `expires_at`, one for an owner has none. A new role ends the person's sessions |
 | `/organizations` | `listCustomerOrganizations`, `getCustomerOrganization`, `suspendOrganization`, `reinstateOrganization`, `listCustomerUsers`, `getCustomerUser`, `disableUser`, `reinstateUser`, `revokeUserSessions`, `resetUserMfa` | Works | A user is disabled everywhere, not in one organization. Projects, cases and settings of a customer are out of reach for every role |
 | `/access` | `listSupportAccess`, `getSupportAccess`, `endSupportAccess`, `requestEmergencyAccess` | Works | See [Support access](#support-access) |
 | `/support` | `requestSupportAccess`, `issueSupportTicket`, `getOrganizationDiagnostics`, `listDataRequests`, `openDataRequest` | Works | Support tickets of customers come with Phase 14B. Nothing carries out data requests yet, and a deletion is recorded as blocked |
 | `/configuration`, `/configuration/[key]` | `listPlatformSettings`, `getPlatformSetting`, `listPlatformSettingRevisions`, `comparePlatformConfiguration`, `previewPlatformSetting`, `changePlatformSetting`, `rollBackPlatformSetting` | Works | `previewPlatformSetting` says what a value would lead to. A change needs `If-Match` with the `ETag`. `owner_decisions` are shown here and changed nowhere in the console |
-| `/security` | `listPlatformFindings`, `closePlatformFinding`, `getEvidenceHealth`, the settings | Works | Findings are about the platform's own records. Security events and incidents come with Phase 8A, the tool registry with Phase 5A. Evidence says "not connected" |
+| `/security` | `listPlatformFindings`, `closePlatformFinding`, `getEvidenceHealth`, the settings | Works | Findings are about the platform's own records. Nobody closes what was found about themselves: 403 `policy.separation_of_duties` with `own_action`. Security events and incidents come with Phase 8A, the tool registry with Phase 5A. Evidence says "not connected" |
 | `/security/events/[id]` | none | Phase 8A | |
 | `/audit`, `/audit/[id]` | `listPlatformAuditEntries`, `getPlatformAuditEntry`, `verifyPlatformAuditTrail`, `requestPlatformAuditExport`, `listPlatformAuditExports`, `downloadPlatformAuditExport` | Works | Most roles see only their own entries. The check goes in steps: while `complete` is false, go on from `last` |
 | `/recovery` | `getGovernanceReadiness`, `listRecoveries`, `cancelRecovery` | Works | Shows whether enough people can ask and decide. The first owner and a recovery are a **Command**; nothing in the console can start one. An owner can stop a recovery here, and the email about one leads here |
@@ -124,13 +124,13 @@ Take the buttons from the answers, not from rules in the console: `can` of a req
 ## Support access
 
 1. `requestSupportAccess` names an organization, a purpose and a number of minutes. The customer gets an email and decides in their own application, never here.
-2. When `state` is `active` and `can` has `open`, `issueSupportTicket` gives a ticket. It is shown once, lasts minutes and ends with the session. Keep it in memory only.
+2. When `state` is `active` and `can` has `open`, `issueSupportTicket` gives a ticket. It is shown once, lasts minutes and ends with the session, also when nobody used the console for too long. Reading with the ticket does not count as using the console. Keep it in memory only.
 3. The console sends it as `Authorization: Bearer <ticket>` to `/support/v1`: `getDelegatedAccess`, `getDelegatedOrganization`, `listDelegatedTeams`, `listDelegatedProjects`, `getDelegatedProject`. All of them only read.
 4. Every reading stands in both audit trails. `endSupportAccess` ends the access.
 
 401 means that the ticket is over: ask for a new one. 403 `approval.invalid` with `grant_ended` or `grant_expired` means that the access itself is over, and with `out_of_scope` that the customer did not agree to that part.
 
-`requestEmergencyAccess` is for a case that cannot wait for the customer. Somebody else has to approve it, it opens one kind of content of one organization, and the customer is told. It is refused as long as the owner of the platform has set no period for it.
+`requestEmergencyAccess` is for a case that cannot wait for the customer. Somebody else has to approve it, it opens one kind of content of one organization, and the customer is told. When no message can be sent to anybody there, the list of findings shows `customer_not_told` until somebody was told or has called them. It is refused as long as the owner of the platform has set no period for it.
 
 The setting `feature.support_access` is on by default. Before real customers use the platform, either they have a screen to decide on or this setting is off.
 
@@ -190,7 +190,7 @@ The inventories were written before the API. Where they differ, the API is right
 | Proposed code | What the API answers |
 |---|---|
 | `role_not_permitted` | 403 `auth.forbidden` |
-| `self_approval_prohibited` | 403 `policy.separation_of_duties` with `own_request`, or `own_action` for a review |
+| `self_approval_prohibited` | 403 `policy.separation_of_duties` with `own_request`, or `own_action` for a review or a finding |
 | `self_grant_prohibited` | 403 `policy.self_elevation` with `self_grant` |
 | `action_prohibited` | 403 `policy.denied` with `prohibited` |
 | `independent_approver_unavailable` | 403 `policy.denied` with `no_independent_approver` |

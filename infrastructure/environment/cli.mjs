@@ -37,10 +37,13 @@ const compose = (file, ...args) =>
     ...["compose", "--env-file", file, "-f", "infrastructure/docker/compose.dev.yaml"],
     ...args,
   ]);
-// A volume from before a role existed gets it now.
+// A volume from before a role existed gets it now. The database also says from now on that it is a
+// local one. The synthetic staff ask it for that, because through a tunnel any database could stand
+// behind a port of this computer.
 const roles = [
   ...["exec", "-T", "postgres", "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres"],
   ...["-d", "agentforge", "-f", "/docker-entrypoint-initdb.d/roles.sql"],
+  ...["-c", "ALTER DATABASE agentforge SET agentforge.local='on'"],
 ];
 // The values of a file, for a child process. What the shell sets wins, as with node --env-file.
 const values = (file) => ({ ...read(root + file), ...process.env });
@@ -264,6 +267,7 @@ function test(args) {
   const results = [];
   try {
     stack("up", "-d", "--wait", "--wait-timeout", "90");
+    stack(...roles);
     prepare(env);
     const testing = { ...env, NODE_ENV: "test", TEST_AUTH: "1", AF_STAGE: "development" };
     // Each suite runs even if one before it failed, so one run shows everything that is broken.

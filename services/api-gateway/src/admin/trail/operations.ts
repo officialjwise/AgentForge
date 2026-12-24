@@ -186,7 +186,8 @@ const finding = named(
     // else. anchor_overdue: nothing can be written outside. record_missing: a customer's trail lacks what
     // the platform did. record_overdue: it has waited for more than ten minutes to get there.
     // factor_unknown: a member of staff has a second factor that nobody asked for. provider_work_failed:
-    // the identity provider did not do what was decided.
+    // the identity provider did not do what was decided. customer_not_told: nobody of the organization
+    // could be told of an emergency access.
     kind: oneOf(
       "chain_broken",
       "anchor_differs",
@@ -195,6 +196,7 @@ const finding = named(
       "record_overdue",
       "factor_unknown",
       "provider_work_failed",
+      "customer_not_told",
     ),
     target_id: label,
     found_at: time,
@@ -208,7 +210,7 @@ export const listFindings = {
   path: "/admin/v1/audit/findings",
   summary: "List what does not fit together",
   description:
-    "The relay process compares every minute: the newest entry of the trail and a stretch of the older ones with their copies outside, what was decided about customers with what stands in their trails, and every hour the second factors of staff with what was asked for. What was only late closes by itself once it is done.",
+    "The relay process compares every minute: the newest entry of the trail and a stretch of the older ones with their copies outside, what was decided about customers with what stands in their trails, and every hour the second factors of staff with what was asked for. What was only late closes by itself once it is done, and so does customer_not_told as soon as somebody of the organization was told.",
   duty: "audit.verify",
   query: { state: oneOf("open", "closed") },
   paged: true,
@@ -220,7 +222,7 @@ export const closeFinding = {
   path: "/admin/v1/audit/findings/{finding_id}/close",
   summary: "Close a finding after looking into it",
   description:
-    "Something that was changed or lost is not reported again after that, unless it changes once more. What is only late is reported again as long as it waits.",
+    "Something that was changed or lost is not reported again after that, unless it changes once more. What is only late is reported again as long as it waits. Closing what was found about yourself is refused with policy.separation_of_duties.",
   duty: "review.complete",
   params: { finding_id },
   body: body({ note: reason }),

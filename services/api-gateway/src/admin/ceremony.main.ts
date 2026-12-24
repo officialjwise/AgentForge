@@ -25,8 +25,9 @@ import { Messages } from "./mail";
 import { outcomes, stateOf, type Outcome } from "./recovery/handlers";
 import { titleOf } from "./staff/people";
 const usage = `Usage:
-  pnpm admin:bootstrap prepare --reason <text> [--roles <role,role>] [--dry-run]
-      Creates the token for the first owner. --roles adds roles that a sole founder needs.
+  pnpm admin:bootstrap prepare --person <address> --reason <text> [--roles <role,role>] [--dry-run]
+      Creates the token for the first owner, who signs in with this address. Nobody else can use it.
+      --roles adds roles that a sole founder needs.
   pnpm admin:bootstrap complete [--dry-run]
       Asks for the token and for the passkey of the first owner, and appoints them.
 
@@ -120,13 +121,14 @@ async function connected<T>(
   const db = pool(configuration(process.env, "owner"));
   try {
     if (!(await current(db))) throw new Failed("The database has not got every migration");
-    const messages = new Messages(new Mailer(new Vault(id.mailSecrets), id.webOrigin));
+    const vault = new Vault(id.mailSecrets);
+    const messages = new Messages(new Mailer(vault, id.webOrigin));
     const prove = prover(id, logger(process.stderr), ({ address, code, minutes }) => {
       say("\nOpen this address in a browser and sign in with your passkey or security key:");
       say("  " + address);
       say(`The page has to show the code ${code}. You have ${minutes} minutes.\n`);
     });
-    return await fn({ id, ceremony: new Ceremony(name, db, id.issuer, messages), prove });
+    return await fn({ id, ceremony: new Ceremony(name, db, id.issuer, messages, vault), prove });
   } finally {
     await db.end();
   }
@@ -136,12 +138,17 @@ const rehearsed = "Nothing was changed: this was a dry run.";
 function bootstrap(step: string, given: Given) {
   const dry = given["dry-run"] ?? false;
   if (step === "prepare" || (!step && dry)) {
+    const person = step ? wanted(given, "person") : "somebody@example.invalid";
+    if (!/^[^\s@]+@[^\s@]+$/.test(person) || person.length > 254)
+      throw new Wrong("--person is the address with which the first owner signs in");
     const reason = step ? why(given) : "Dry run of the bootstrap";
     const roles = given.roles?.split(",").map((r) => r.trim()) ?? [];
     for (const r of roles) if (!isRole(r)) throw new Wrong("The roles are " + catalogue.join(", "));
     return connected("bootstrap", async ({ id, ceremony }) => {
-      const made = await new Bootstrap(ceremony, id.token).prepare(roles, reason, dry);
-      say(`Whoever completes the bootstrap becomes: ${titles(made.roles)}`);
+      const made = await new Bootstrap(ceremony, id.token).prepare(person, roles, reason, dry);
+      say(
+        `Whoever signs in as ${person} and completes the bootstrap becomes: ${titles(made.roles)}`,
+      );
       if (dry) return say(rehearsed);
       say(`The token works once and until ${made.expires.toISOString()}:`);
       answer(made.token);

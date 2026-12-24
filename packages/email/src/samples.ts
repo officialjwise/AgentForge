@@ -164,6 +164,12 @@ export const samples: Readonly<Record<string, Readonly<Record<string, unknown>>>
     name: "Laptop at the office",
     time,
   },
+  "staff.address_changed": { time },
+  "staff.recovery_changed": {
+    change: "Another key and other contacts",
+    time,
+    link: "https://console.agentforge.test/recovery",
+  },
   "staff.recovery": {
     outcome: "Abena Asante becomes a platform owner",
     reason: "The only owner has left the company",

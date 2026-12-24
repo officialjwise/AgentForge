@@ -2,7 +2,7 @@
 // creates its own synthetic account, so they run side by side; the accounts are removed at the end.
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { variables } from "../cli.mjs";
+import { base, variables } from "../cli.mjs";
 import {
   arrive,
   claims,
@@ -58,6 +58,25 @@ describe("sign-in journeys", { concurrency: true }, () => {
       assert.equal(r.status, 403);
       assert.equal((await r.json()).error, "insufficient_scope");
     }
+  });
+  it("offers customers no application that is for administrators", async () => {
+    const who = await account("own"),
+      { realm } = customer;
+    const redirect = `${base}/admin/${realm}/console/`;
+    const page = await start({ realm, id: "security-admin-console", redirect });
+    assert.deepEqual([page.left, page.tag("kc-form-login")], [undefined, ""]);
+    assert.equal(page.title, "We couldn’t complete that");
+    // This one took a password without any page, so it told whether a password is right.
+    const ask = (password) =>
+      post(`${issuer(realm)}/protocol/openid-connect/token`, {
+        grant_type: "password",
+        client_id: "admin-cli",
+        username: who.email,
+        password,
+      });
+    const [right, wrong] = [await ask(who.password), await ask("not the password")];
+    assert.deepEqual(right, wrong);
+    assert.ok(right.status >= 400 && !right.body.access_token);
   });
   it("gives an unknown account and a wrong password the same answer", async () => {
     const known = await account("wrong");
@@ -238,11 +257,15 @@ describe("sign-in journeys", { concurrency: true }, () => {
     assert.equal(enrolled.tag("try-another-way"), "");
     await enrolled.submit("kc-otp-login-form", { otp: code() });
     assert.equal((await finish(staff, enrolled)).acr, "mfa");
-    const fresh = await signIn(await account("new", { client: staff }), staff);
-    assert.equal(fresh.id, "login-config-totp");
-    const lower = await start(staff, { acr_values: "pwd" });
-    await lower.submit("kc-form-login", await credentials("low"));
-    assert.equal(lower.id, "login-config-totp", "asking for less does not give less");
+    // Nobody can add one on the way, and asking for less does not give less.
+    for (const [name, query] of [
+      ["new", {}],
+      ["low", { acr_values: "pwd" }],
+    ]) {
+      const page = await signIn(await account(name, { client: staff }), staff, query);
+      assert.deepEqual([page.id, page.title], ["error", "Add your passkey first"], name);
+      assert.match(page.text, /Set up your AgentForge staff account/);
+    }
   });
   for (const [realm, client] of Object.entries({ customer, staff }))
     it(`accepts a refresh token of the ${realm} realm once, and nothing after it comes back`, async () => {
@@ -294,8 +317,3 @@ describe("sign-in journeys", { concurrency: true }, () => {
     assert.equal(page.title, "We couldn’t complete that");
   });
 });
-
-async function credentials(name) {
-  const { email, password } = await account(name, { client: staff });
-  return { username: email, password };
-}

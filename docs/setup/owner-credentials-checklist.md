@@ -102,7 +102,7 @@ Before Phase 3C goes into production:
 | Who keeps the recovery key, who hears of every recovery, and how long one waits. Decided for development: the wait | OD-18 |
 | The longest emergency access, and when a customer may be told later. Decided for development: the longest time | OD-19 |
 | From which amount a second person has to approve | OD-21 |
-| Accepting the remaining risks R-14, R-18 and R-21, which are presented at the Phase 3 gate | [Threat model](../security/threat-model.md) |
+| The remaining risks R-14, R-18 and R-21, once more. They are acknowledged for development only, and each needs a new decision before production (the owner's written decision, 23 December 2026, DEC-1D-256, recorded in coordination records not yet published) | [Threat model](../security/threat-model.md) |
 
 ### Values each server needs
 
