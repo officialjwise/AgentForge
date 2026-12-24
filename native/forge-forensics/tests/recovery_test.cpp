@@ -532,6 +532,161 @@ TEST_F(RecoveryTest, AMissingObjectBlocksTheTenant) {
   }
 }
 
+/// The last writer may have died between writing a custody record and flushing it. Recovery
+/// makes the custody log durable before it writes or removes anything, so nothing it does rests
+/// on a record that a loss of power could still take.
+TEST_F(RecoveryTest, TheCustodyLogIsFlushedBeforeRecoveryWritesAnything) {
+  start_over();
+  const auto custody = layout().custody;
+  bool recorded = false;
+  files_->set_fault_plan([&](std::size_t, const Operation& operation) {
+    if (!operation.path.starts_with(custody)) {
+      return Fault{};
+    }
+    if (operation.kind == OperationKind::append) {
+      recorded = true;
+    }
+    const bool hit = recorded && operation.kind == OperationKind::sync_file;
+    return Fault{.kind = hit ? Fault::Kind::crash : Fault::Kind::none};
+  });
+  run_until_crash([this] { submit(source_.batch(3, 4, 2), 2); });
+  ASSERT_TRUE(recorded);
+  auto next = files_->after_process_death();
+  next->clear_operations();
+  restart_on(std::move(next));
+  ASSERT_TRUE(ingestor_->blocked().empty());
+  const auto tenant = layout();
+  const auto first = [&](OperationKind kind, const std::string& directory) {
+    const auto& operations = files_->operations();
+    for (std::size_t index = 0; index < operations.size(); ++index) {
+      if (operations[index].kind == kind && operations[index].path.starts_with(directory)) {
+        return static_cast<std::ptrdiff_t>(index);
+      }
+    }
+    return std::ptrdiff_t{-1};
+  };
+  const auto custody_flushed = first(OperationKind::sync_file, tenant.custody);
+  ASSERT_GE(custody_flushed, 0);
+  for (const auto kind : {OperationKind::append, OperationKind::remove, OperationKind::publish,
+                          OperationKind::truncate_tail}) {
+    const auto changed = first(kind, tenant.directory);
+    if (changed >= 0) {
+      EXPECT_LT(custody_flushed, changed) << to_string(kind);
+    }
+  }
+  const auto left = files_->after_power_loss();
+  for (const auto& path : files_->files_under(tenant.custody)) {
+    EXPECT_EQ(left->content(path), files_->content(path)) << path;
+  }
+  EXPECT_EQ(ingest(source_, source_.batch(3, 4, 2)).status, IngestStatus::duplicate);
+}
+
+/// A batch whose commit is durable and whose custody record was never written is confirmed by
+/// recovery. Before that, recovery reads the batch as it was received and its envelopes once
+/// more: with an object that no longer has the bytes of its address the batch is not confirmed.
+TEST_F(RecoveryTest, ABatchWithoutItsCustodyRecordIsNotConfirmedWhenAnObjectIsDamaged) {
+  for (const bool original : {true, false}) {
+    SCOPED_TRACE(original);
+    start_over();
+    const auto tenant = layout();
+    files_->set_fault_plan([&](std::size_t, const Operation& operation) {
+      const bool hit = operation.path.starts_with(tenant.custody);
+      return Fault{.kind = hit ? Fault::Kind::crash : Fault::Kind::none};
+    });
+    run_until_crash([this] { submit(source_.batch(3, 4, 2), 2); });
+    // The same length, one bit different, in every object of the one kind that the batch added.
+    std::size_t damaged = 0;
+    for (const auto& path : files_->files_under(original ? tenant.acquired : tenant.derived)) {
+      if (base_->exists(path)) {
+        continue;
+      }
+      auto content = files_->content(path);
+      ASSERT_FALSE(content.empty());
+      content[content.size() / 2] = static_cast<char>(content[content.size() / 2] ^ 1);
+      files_->overwrite(path, content);
+      ++damaged;
+    }
+    ASSERT_GT(damaged, 0U);
+    restart_on(files_->after_process_death());
+    EXPECT_EQ(blocked_code(), VaultErrorCode::log_corrupt);
+    // Only the batch from before has its custody record.
+    EXPECT_EQ(acquisitions().size(), 1U);
+  }
+}
+
+/// A damaged end is cut off only after it has been kept. When it cannot be kept, the log stays as
+/// it is and the tenant is not served; with room again the next start keeps it and goes on.
+TEST_F(RecoveryTest, AnEndThatCannotBeKeptIsNotCutOff) {
+  start_over();
+  const auto path = newest_file(layout().custody);
+  const std::string half = R"({"half":)";
+  const auto damaged = files_->content(path) + half;
+  files_->overwrite(path, damaged);
+  auto next = files_->after_process_death();
+  next->set_fault_plan([recovery = layout().recovery](std::size_t, const Operation& operation) {
+    const bool hit =
+        operation.kind == OperationKind::create_file && operation.path.starts_with(recovery);
+    return Fault{.kind = hit ? Fault::Kind::fail : Fault::Kind::none,
+                 .error = VaultErrorCode::out_of_space};
+  });
+  restart_on(std::move(next));
+  EXPECT_EQ(blocked_code(), VaultErrorCode::out_of_space);
+  EXPECT_EQ(files_->content(path), damaged);
+
+  files_->set_fault_plan({});
+  restart_on(files_->after_process_death());
+  ASSERT_TRUE(ingestor_->blocked().empty());
+  const auto kept = files_->files_under(layout().recovery);
+  ASSERT_EQ(kept.size(), 1U);
+  EXPECT_EQ(files_->content(kept.front()), half);
+}
+
+/// A run kept a damaged end and stopped before it cut the log. The next run finds the kept file
+/// and compares it with the end before it cuts: a kept file with other bytes is no copy, and the
+/// end stays where it is.
+TEST_F(RecoveryTest, AnEndIsNotCutOffWhenItsKeptCopyHasOtherBytes) {
+  start_over();
+  const auto path = newest_file(layout().custody);
+  const std::string half = R"({"half":)";
+  const auto damaged = files_->content(path) + half;
+  files_->overwrite(path, damaged);
+  auto next = files_->after_process_death();
+  next->set_fault_plan([](std::size_t, const Operation& operation) {
+    const bool hit = operation.kind == OperationKind::truncate_tail;
+    return Fault{.kind = hit ? Fault::Kind::crash : Fault::Kind::none};
+  });
+  run_until_crash([&] { restart_on(std::move(next)); });
+  files_->set_fault_plan({});
+  const auto kept = files_->files_under(layout().recovery);
+  ASSERT_EQ(kept.size(), 1U);
+  ASSERT_EQ(files_->content(kept.front()), half);
+  ASSERT_EQ(files_->content(path), damaged);
+  // Behind the vault's back: the same length, other bytes.
+  auto other = half;
+  other.back() = '9';
+  files_->overwrite(kept.front(), other);
+  restart_on(files_->after_process_death());
+  EXPECT_EQ(blocked_code(), VaultErrorCode::log_corrupt);
+  EXPECT_EQ(files_->content(path), damaged);
+}
+
+/// The start looks at the size of every object that the ledger names, without reading it: an
+/// object that lost its end counts as missing.
+TEST_F(RecoveryTest, AnObjectOfAnotherSizeBlocksTheTenant) {
+  for (const bool original : {true, false}) {
+    SCOPED_TRACE(original);
+    start_over();
+    const auto& batch = ledger().batches().front();
+    const auto path = original ? store().acquired().path_of(batch.acquired.hash)
+                               : store().derived().path_of(batch.envelopes.hash);
+    const auto content = files_->content(path);
+    ASSERT_GT(content.size(), 1U);
+    files_->overwrite(path, content.substr(0, content.size() - 1));
+    restart_on(files_->after_process_death());
+    EXPECT_EQ(blocked_code(), VaultErrorCode::log_corrupt);
+  }
+}
+
 // ---- The logs without a tenant ---------------------------------------------------------------
 
 TEST_F(RecoveryTest, TheEndOfTheRegistryLogIsMovedAndRecorded) {

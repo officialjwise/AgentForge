@@ -78,7 +78,7 @@ class MemoryAppendFile final : public AppendFile {
     }
     if (fault.kind == Fault::Kind::fail) {
       write(fault.partial_bytes);
-      stopped_ = true;
+      stopped_ = !fault.handle_survives;
       return MemoryFileSystem::failure(fault, "append");
     }
     write(data.size());
@@ -91,7 +91,7 @@ class MemoryAppendFile final : public AppendFile {
     }
     const Fault fault = files_->begin(OperationKind::sync_file, path_);
     if (fault.kind == Fault::Kind::fail) {
-      stopped_ = true;
+      stopped_ = !fault.handle_survives;
       return MemoryFileSystem::failure(fault, "sync");
     }
     const std::scoped_lock guard(files_->shared_->mutex);

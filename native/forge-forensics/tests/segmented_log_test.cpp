@@ -223,6 +223,63 @@ TEST_F(SegmentedLogTest, AfterAFailedWriteOrFlushNothingIsAppended) {
   }
 }
 
+/// A real descriptor goes on taking writes after a flush that failed, and a later flush can
+/// succeed although the earlier data is gone. The log stops by itself; it does not rely on the
+/// file refusing. In the test above the file of the test file system refuses after a failure, so
+/// that test passes whether the log stops itself or not.
+TEST_F(SegmentedLogTest, AfterAFailedFlushTheLogStopsThoughTheFileGoesOn) {
+  const auto files = files_->after_process_death();
+  const auto log = open_ok(*files);
+  ASSERT_TRUE(log->append(bodies(1, 1)));
+  ASSERT_TRUE(log->sync());
+  files->set_fault_plan([](std::size_t, const Operation& operation) {
+    return operation.kind == OperationKind::sync_file ? Fault{.kind = Fault::Kind::fail,
+                                                              .error = VaultErrorCode::io_error,
+                                                              .handle_survives = true}
+                                                      : Fault{};
+  });
+  ASSERT_TRUE(log->append(bodies(2, 1)));
+  const auto synced = log->sync();
+  ASSERT_FALSE(synced);
+  EXPECT_EQ(synced.error().code, VaultErrorCode::io_error);
+  files->set_fault_plan({});
+  files->clear_operations();
+  const auto later = log->append(bodies(3, 1));
+  ASSERT_FALSE(later);
+  EXPECT_EQ(later.error().code, VaultErrorCode::writer_stopped);
+  const auto again = log->sync();
+  ASSERT_FALSE(again);
+  EXPECT_EQ(again.error().code, VaultErrorCode::writer_stopped);
+  // Nothing reached the file after the failure.
+  for (const auto& operation : files->operations()) {
+    EXPECT_NE(operation.kind, OperationKind::append) << operation.path;
+    EXPECT_NE(operation.kind, OperationKind::sync_file) << operation.path;
+  }
+  EXPECT_EQ(log->synced_head().position, 1U);
+}
+
+/// The lock of a tenant keeps two writers apart. Should a writer append without having read
+/// what another wrote, the log sees that the file is longer than it knows, writes nothing, and
+/// stops until it is opened again.
+TEST_F(SegmentedLogTest, AnAppendBehindAnotherWritersEntriesIsRefusedAndWritesNothing) {
+  fill(1);
+  const auto first = open_ok(*files_);
+  const auto second = open_ok(*files_);
+  ASSERT_TRUE(first->append(bodies(2, 1)));
+  ASSERT_TRUE(first->sync());
+  const auto before = files_->content(segment(1));
+  const auto appended = second->append(bodies(2, 1));
+  ASSERT_FALSE(appended);
+  EXPECT_EQ(appended.error().code, VaultErrorCode::log_changed);
+  EXPECT_EQ(files_->content(segment(1)), before);
+  const auto later = second->append(bodies(3, 1));
+  ASSERT_FALSE(later);
+  EXPECT_EQ(later.error().code, VaultErrorCode::writer_stopped);
+  const auto again = open_ok(*files_);
+  ASSERT_EQ(seen_.size(), 2U);
+  EXPECT_TRUE(again->append(bodies(3, 1)));
+}
+
 // Whatever the operation at which the process or the machine stops: every entry that a successful
 // sync() covered is there afterwards, and what follows it is at most one damaged end.
 TEST_F(SegmentedLogTest, SyncedEntriesSurviveAStopAtAnyOperation) {

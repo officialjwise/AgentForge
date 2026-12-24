@@ -21,6 +21,7 @@
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/sensor/transport/testing/memory_connection.hpp"
 #include "vault_fixture.hpp"
+#include "vault_writer.hpp"
 #include "wire_client.hpp"
 
 namespace agentforge::forensics {
@@ -749,6 +750,72 @@ TEST_F(IngestServiceTest, TheLogNamesNoContent) {
   EXPECT_NE(text.find("session_ended"), std::string::npos) << text;
   EXPECT_EQ(text.find("a-telling-name"), std::string::npos);
   EXPECT_EQ(service_->status().of("batches_refused"), 1U);
+}
+
+/// stop() runs what is queued before the writer's thread ends, and from then on post() refuses:
+/// a batch that a session has handed over is not dropped by an orderly end, and none is taken
+/// that will never run.
+TEST_F(IngestServiceTest, TheWriterRunsWhatIsQueuedBeforeItEndsAndTakesNothingAfterwards) {
+  VaultWriter writer(std::move(ingestor_), log_, 5ms);
+  writer.start();
+  std::atomic<int> ran{0};
+  // The first job ends only when the writer has been told to stop: post() says so by refusing.
+  // The two jobs behind it still wait at that moment. The wait is bounded, so that a writer that
+  // never refuses ends the test with a failure below and not with a hang.
+  ASSERT_TRUE(writer.post([&](Ingestor&) {
+    const auto give_up = std::chrono::steady_clock::now() + 2'000ms;
+    while (writer.post([](Ingestor&) {}) && std::chrono::steady_clock::now() < give_up) {
+      std::this_thread::sleep_for(1ms);
+    }
+    ++ran;
+  }));
+  ASSERT_TRUE(writer.post([&](Ingestor&) { ++ran; }));
+  ASSERT_TRUE(writer.post([&](Ingestor&) { ++ran; }));
+  writer.stop();
+  EXPECT_EQ(ran.load(), 3);
+  EXPECT_FALSE(writer.post([](Ingestor&) {}));
+}
+
+/// Upkeep does not wait for a quiet moment: while jobs keep coming, what is due between them is
+/// still looked at.
+TEST_F(IngestServiceTest, TheWriterDoesItsUpkeepWhileJobsKeepComing) {
+  auto source = collector();
+  source.produce(1);
+  const auto held = ingestor_->ingest(source.submitter(), source.batch(1, 1, 1));
+  ASSERT_TRUE(held) << testing::why(held);
+  ASSERT_EQ(held.value().status, IngestStatus::accepted);
+
+  std::atomic<std::size_t> before{0};
+  std::atomic<std::size_t> after{0};
+  std::atomic<bool> done{false};
+  std::function<void(int)> step;  // Before the writer, so that it outlives the writer's thread.
+  VaultWriter writer(std::move(ingestor_), log_, 5ms);
+  // Each job posts the next one before it ends, so the queue is never empty between two jobs.
+  // The jobs touch no file: every operation counted between the first and the last is upkeep.
+  // Both counts are taken on the writer's own thread.
+  step = [&](int left) {
+    if (left == 0) {
+      after = files_->operations().size();
+      done = true;
+      return;
+    }
+    std::this_thread::sleep_for(2ms);
+    if (!writer.post([&step, left](Ingestor&) { step(left - 1); })) {
+      done = true;
+    }
+  };
+  writer.start();
+  ASSERT_TRUE(writer.post([&](Ingestor&) {
+    before = files_->operations().size();
+    step(40);
+  }));
+  const auto give_up = std::chrono::steady_clock::now() + kPatience;
+  while (!done && std::chrono::steady_clock::now() < give_up) {
+    std::this_thread::sleep_for(1ms);
+  }
+  writer.stop();
+  ASSERT_TRUE(done);
+  EXPECT_GT(after.load(), before.load());
 }
 
 }  // namespace

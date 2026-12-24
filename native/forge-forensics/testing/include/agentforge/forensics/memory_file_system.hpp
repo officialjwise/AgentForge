@@ -66,6 +66,11 @@ struct Fault {
   Kind kind = Kind::none;
   VaultErrorCode error = VaultErrorCode::io_error;
   std::size_t partial_bytes = 0;
+  /// After a failure the handle refuses everything, which is stricter than a real disk: a real
+  /// descriptor goes on taking writes after a failed write or flush, and a later flush can
+  /// succeed although earlier data is gone. true leaves the handle usable, so that a test sees
+  /// whether the code under test stops by itself.
+  bool handle_survives = false;
 };
 
 class MemoryFileSystem final : public VaultFileSystem {

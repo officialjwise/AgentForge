@@ -1126,5 +1126,109 @@ TEST_F(IngestorTest, ATenantEnrolledLaterIsServed) {
   expect_accepted(source, source.batch(1, 1, 1));
 }
 
+/// The registry is read again at every batch: a collector that another process enrolled after
+/// this one opened is served at its first batch, with nothing asked before.
+TEST_F(IngestorTest, ACollectorEnrolledByAnotherProcessIsServedAtItsFirstBatch) {
+  {
+    TestSources tool_sources("the tool");
+    auto tool_vault = Vault::open(*files_, kRoot, tool_sources.get(), testing::test_tool());
+    ASSERT_TRUE(tool_vault) << why(tool_vault);
+    auto request = enrollment_request("tnt_01j0000000e008000000000003", "col-3", "key-3");
+    request.source_ids.emplace_back("col-3");
+    const auto enrolled = enroll_collector(*tool_vault.value(), request,
+                                           tool_vault.value()->tool_user(), because("a test"));
+    ASSERT_TRUE(enrolled) << why(enrolled);
+  }
+  SimulatedSource source({.collector_id = "col-3", .key_label = "key-3"});
+  source.produce(1);
+  expect_accepted(source, source.batch(1, 1, 1));
+}
+
+/// A run moves an object into place and stops before it flushes the directory. Another run stores
+/// the same bytes, finds the object, and makes its name durable before the ledger names the
+/// batch: a loss of power after the answer takes no object.
+TEST_F(IngestorTest, AnObjectLeftWithoutItsDirectoryFlushIsDurableOnceItsBatchIsAccepted) {
+  SimulatedSource source;
+  source.produce(2);
+  const auto tenant = layout();
+  {
+    TestSources tool_sources("the tool");
+    auto tool_vault = Vault::open(*files_, kRoot, tool_sources.get(), testing::test_tool());
+    ASSERT_TRUE(tool_vault) << why(tool_vault);
+    auto tool = Ingestor::open(*tool_vault.value());
+    ASSERT_TRUE(tool) << why(tool);
+    bool moved = false;
+    files_->set_fault_plan([&](std::size_t, const Operation& operation) {
+      if (!operation.path.starts_with(tenant.acquired)) {
+        return Fault{};
+      }
+      if (operation.kind == OperationKind::publish) {
+        moved = true;
+      }
+      const bool hit = moved && operation.kind == OperationKind::sync_directory;
+      return Fault{.kind = hit ? Fault::Kind::crash : Fault::Kind::none};
+    });
+    EXPECT_THROW(static_cast<void>(tool.value()->ingest(source.submitter(), source.batch(1, 2, 1))),
+                 SimulatedCrash);
+    files_->set_fault_plan({});
+    ASSERT_TRUE(moved);
+  }
+  const auto missing_after_power_loss = [&] {
+    const auto left = files_->after_power_loss();
+    std::vector<std::string> missing;
+    for (const auto& directory : {tenant.acquired, tenant.derived}) {
+      for (const auto& path : files_->files_under(directory)) {
+        const auto status = left->status(path);
+        if (!status || !status.value().exists || left->content(path) != files_->content(path)) {
+          missing.push_back(path);
+        }
+      }
+    }
+    return missing;
+  };
+  // The object is in place, and a loss of power now would take it.
+  ASSERT_FALSE(missing_after_power_loss().empty());
+
+  expect_accepted(source, source.batch(1, 2, 1));
+  EXPECT_TRUE(missing_after_power_loss().empty());
+}
+
+/// Record 5 of the held chain names record 2 as the one before it: the source lost 3 and 4, and
+/// says so in record 5. A batch with a record 3 that also follows record 2 has no place between
+/// those two links, though its number does not touch the batch above it.
+TEST_F(IngestorTest, ARecordBetweenTwoRecordsThatTheChainLinksIsRefused) {
+  SimulatedSource source;
+  source.produce(2);
+  source.lose(2);
+  source.state_loss(SequenceRange{.first = 3, .last = 4}, 2);
+  source.produce(1);
+  ASSERT_EQ(source.last_sequence(), 6U);
+  expect_accepted(source, source.batch(1, 2, 1));
+  expect_accepted(source, source.batch(5, 6, 2));
+  // The same collector, key and stream, and the same first two records.
+  SimulatedSource other;
+  other.produce(3);
+  expect_refused(other, other.batch(3, 3, 3), "chain_break_in_batch");
+  EXPECT_EQ(ledger().batches().size(), 2U);
+}
+
+/// A second run under one epoch whose records do not touch the first run's is taken, and the
+/// ledger says once that the epoch was used again, and by which runs.
+TEST_F(IngestorTest, AnAcceptedBatchOfASecondRunUnderOneEpochIsNamedInTheLedger) {
+  SimulatedSource first;
+  first.produce(2);
+  expect_accepted(first, first.batch(1, 2, 1));
+  SimulatedSource second({.nonce_digit = 'b'});
+  second.produce(5);
+  expect_accepted(second, second.batch(4, 4, 2));
+  const auto reused = entries("epoch_reused");
+  ASSERT_EQ(reused.size(), 1U);
+  EXPECT_EQ(text(reused.front(), "held_stream_nonce"), first.nonce());
+  EXPECT_EQ(text(reused.front(), "offered_stream_nonce"), second.nonce());
+  // The run is known now.
+  expect_accepted(second, second.batch(5, 5, 3));
+  EXPECT_EQ(entries("epoch_reused").size(), 1U);
+}
+
 }  // namespace
 }  // namespace agentforge::forensics
