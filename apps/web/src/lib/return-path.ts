@@ -11,10 +11,19 @@ const AUTH_PAGES = /^\/auth(\/|\?|$)/i;
  */
 const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
 
-/** Whether a segment of the path, before any query, is a dot segment. */
-function hasDotSegment(value: string): boolean {
+/**
+ * An encoded slash or backslash (`%2f`, `%5c`, any case), or a double slash. No workspace path needs
+ * them, and a server or browser may read them as separators, so they are refused in the path.
+ */
+const ODD_SEPARATOR = /%2f|%5c|\/\//i;
+
+/**
+ * Whether the path, before any query, has a dot segment or an odd separator. The query keeps its
+ * own encoding: a search for `a/b` is `?q=a%2Fb`.
+ */
+function oddPath(value: string): boolean {
   const [path = ""] = value.split("?", 1);
-  return path.split("/").some((segment) => DOT_SEGMENT.test(segment));
+  return ODD_SEPARATOR.test(path) || path.split("/").some((segment) => DOT_SEGMENT.test(segment));
 }
 
 /**
@@ -24,7 +33,7 @@ function hasDotSegment(value: string): boolean {
 export function safeReturn(value: string | null): string | null {
   if (!value) return null;
   if (!/^\/(?!\/)[A-Za-z0-9\-._~/?=&%]*$/.test(value)) return null;
-  if (hasDotSegment(value)) return null;
+  if (oddPath(value)) return null;
   if (AUTH_PAGES.test(value)) return null;
   return value;
 }

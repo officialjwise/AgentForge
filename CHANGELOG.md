@@ -6,12 +6,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
-### Phase 3D-4: dot segments in a return address
+### Phase 3D-4: dot segments and odd separators in a return address
 
 - A return address after sign-in is refused when a segment of its path is `.` or `..`, with `%2e`
   counted as a dot in any letter case, as a browser reads them. A browser resolves such a path
   before it asks for the page, so `/x/../auth/sign-in` was the sign-in page and could loop sign-in.
   Dots inside a segment, and in the query, are not affected.
+- It is also refused when its path has an encoded slash or backslash (`%2f`, `%5c`, any case) or a
+  double slash, which no workspace path needs and a server or browser may read as a separator. The
+  query keeps its own encoding.
+- The tests cover encoded dots and slashes, backslashes, double slashes, full addresses to other
+  sites and other schemes.
 
 ### Phase 3D-4, fifth slice: choosing and creating an organization in the live app
 
