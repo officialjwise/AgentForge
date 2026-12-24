@@ -266,6 +266,11 @@ class ExportCall {
     }
     manifest.key_id = vault.keys().exports.key_id;
     manifest.alg = evidence::kAlgEd25519;
+    // In either mode the custody records and the manifest's own names are as they were given, and
+    // the manifest says so in a form that a program can read.
+    const auto parts = exports::parts_not_redacted();
+    manifest.not_redacted.assign(parts.begin(), parts.end());
+    manifest.schema_minor = exports::kExportManifestMinor;
     return manifest;
   }
 

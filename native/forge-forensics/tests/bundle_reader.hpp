@@ -177,6 +177,10 @@ class BundleReader {
         expect_document(text.front(), "schemas/evidence/export-manifest.v1.schema.json"));
     ASSERT_TRUE(decoded) << decoded.error().detail;
     manifest_ = std::move(decoded).value();
+    // Every bundle of this vault says, in a form a program can read, what no redaction touched.
+    EXPECT_EQ(manifest_->manifest.not_redacted,
+              (std::vector<std::string>{"custody_records", "manifest_names"}));
+    EXPECT_EQ(manifest_->manifest.schema_minor, exports::kExportManifestMinor);
     const auto item = exports::verify_export_signature(*manifest_, policy(), trust_, {});
     ASSERT_TRUE(item);
     EXPECT_EQ(item.value().status, evidence::VerificationStatus::verified);

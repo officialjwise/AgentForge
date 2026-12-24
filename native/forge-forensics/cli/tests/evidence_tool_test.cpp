@@ -549,20 +549,38 @@ TEST_F(EvidenceToolTest, AnExportIsWrittenToANewDirectory) {
   const auto tenant = enroll_with_files();
   ingest_all();
   const auto case_id = make_case(tenant);
-  const auto redacted = expect_ok({"export", "--tenant", tenant, "--case", case_id, "--output",
-                                   scratch_.at("redacted"), "--reason", "a test"});
+  // What the answer names as not redacted.
+  const auto named = [](const JsonValue& document) {
+    std::vector<std::string> parts;
+    const auto* found = document.find("not_redacted");
+    if (found != nullptr && found->if_array() != nullptr) {
+      for (const auto& part : *found->if_array()) {
+        parts.push_back(part.if_string() != nullptr ? *part.if_string() : "not a text");
+      }
+    }
+    return parts;
+  };
+  const std::vector<std::string> both{"custody_records", "manifest_names"};
+  const auto first = give({"export", "--tenant", tenant, "--case", case_id, "--output",
+                           scratch_.at("redacted"), "--reason", "a test"});
+  ASSERT_EQ(first.status, ToolStatus::ok) << first.out << first.err;
+  const auto redacted = first.document();
   EXPECT_EQ(text(redacted, "records"), "6");
   EXPECT_EQ(text(redacted, "directory"), scratch_.at("redacted"));
-  // "Redacted" speaks of the evidence records alone, and the answer says so to whoever passes
-  // the bundle on.
+  // "Redacted" speaks of the evidence records alone. Whoever passes the bundle on is told so: by
+  // the answer, by a warning, and by the manifest in the bundle.
   EXPECT_EQ(text(redacted, "mode"), "redacted");
-  EXPECT_EQ(text(redacted, "custody_records"), "not_redacted");
+  EXPECT_EQ(named(redacted), both);
+  EXPECT_NE(first.err.find("WARNING: the custody records in this bundle"), std::string::npos)
+      << first.err;
+  EXPECT_NE(first.err.find("are not redacted, although the export is."), std::string::npos)
+      << first.err;
   EXPECT_TRUE(fs::exists(scratch_.at("redacted/export-manifest.json")));
   EXPECT_FALSE(fs::exists(scratch_.at("redacted/envelopes.jsonl")));
   const auto full = expect_ok({"export", "--tenant", tenant, "--case", case_id, "--output",
                                scratch_.at("full"), "--mode", "full", "--reason", "a test"});
   EXPECT_EQ(text(full, "mode"), "full");
-  EXPECT_EQ(text(full, "custody_records"), "not_redacted");
+  EXPECT_EQ(named(full), both);
   EXPECT_TRUE(fs::exists(scratch_.at("full/envelopes.jsonl")));
 
   expect_status({"export", "--tenant", tenant, "--case", case_id, "--output", scratch_.at("full"),
