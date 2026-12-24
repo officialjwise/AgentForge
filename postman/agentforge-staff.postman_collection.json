@@ -7818,7 +7818,7 @@
               ]
             },
             {
-              "name": "Remove a customer's password and second factor",
+              "name": "Remove every way in which a customer signs in",
               "id": "resetUserMfa",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
@@ -7865,7 +7865,7 @@
                   "raw": "{\n  \"reason\": \"The person lost the phone and was identified in a call.\"\n}",
                   "options": { "raw": { "language": "json" } }
                 },
-                "description": "Class C: a second person has to approve it in every case. The password goes as well, because whoever knew only that could register a second factor of their own. The way back is “Forgot password?” on the sign-in page, whose link goes to the person's address. The person and the administrators of their organizations are told. The request stays in state approved until the identity provider has done it. The reason is shown to whoever it concerns: it stands in their own audit trail and in the email about it.\n\n**Credentials:** the session cookie of a browser with `X-CSRF-Token` and `Origin`.  \n**Action:** `user.mfa.reset`, class C: takes somebody else's approval, without any exception. Can ask for it: `super_administrator`, `security_administrator`. Can decide about a request of somebody else: `platform_owner`, `security_administrator`. Can see it: `platform_auditor`.\n\n| Answer | Meaning |\n| --- | --- |\n| 200 | `Settled` |\n| 400 | `request.malformed` |\n| 401 | `auth.session_revoked`, `auth.step_up_required`, `auth.unauthenticated` |\n| 403 | `auth.csrf_invalid`, `auth.forbidden`, `policy.denied`, `policy.self_elevation`, `policy.separation_of_duties` |\n| 404 | `resource.not_found` |\n| 409 | `idempotency.in_progress`, `resource.conflict` |\n| 413 | `request.too_large` |\n| 415 | `request.unsupported_media_type` |\n| 422 | `idempotency.key_reused`, `request.validation_failed` |\n| 428 | `precondition.required` |\n| 429 | `rate_limit.exceeded` |\n| 500 | `internal.error` |\n| 502 | `dependency.unavailable` |"
+                "description": "Class C: a second person has to approve it in every case. The person gets a new account at the identity provider, with the same name and address and nothing else. So the password, the second factor and connected Google and GitHub accounts are gone, every session is over, and no page or link from before works any more. In AgentForge everything stays as it is. The way back is “Forgot password?” on the sign-in page, whose link goes to the person's address. A disabled account can be reset as well, and stays disabled. Nobody can sign in to the account before the identity provider has done its part, and until then the request stays in state approved. The reason is shown to whoever it concerns: it stands in their own audit trail and in the email about it.\n\n**Credentials:** the session cookie of a browser with `X-CSRF-Token` and `Origin`.  \n**Action:** `user.mfa.reset`, class C: takes somebody else's approval, without any exception. Can ask for it: `super_administrator`, `security_administrator`. Can decide about a request of somebody else: `platform_owner`, `security_administrator`. Can see it: `platform_auditor`.\n\n| Answer | Meaning |\n| --- | --- |\n| 200 | `Settled` |\n| 400 | `request.malformed` |\n| 401 | `auth.session_revoked`, `auth.step_up_required`, `auth.unauthenticated` |\n| 403 | `auth.csrf_invalid`, `auth.forbidden`, `policy.denied`, `policy.self_elevation`, `policy.separation_of_duties` |\n| 404 | `resource.not_found` |\n| 409 | `idempotency.in_progress`, `resource.conflict` |\n| 413 | `request.too_large` |\n| 415 | `request.unsupported_media_type` |\n| 422 | `idempotency.key_reused`, `request.validation_failed` |\n| 428 | `precondition.required` |\n| 429 | `rate_limit.exceeded` |\n| 500 | `internal.error` |\n| 502 | `dependency.unavailable` |"
               },
               "response": [
                 {
@@ -20928,7 +20928,7 @@
         },
         {
           "name": "8. Protect a customer's account",
-          "description": "Ending sessions, disabling an account and giving somebody new second factors. The account at the identity provider follows within seconds, but nothing waits for it: the platform refuses the account at once.\n\n**Who:** sunny, sam, selma, simon and petra, and a customer who registered for this\n\n**Needs:** `customer_email`, the address of an account that nobody else uses. It loses its password.\n\n**Leaves behind:** the account, enabled and without a password. The automated run deletes it.\n\n**In Postman by hand:** Register somebody with workflow 1 of the customer collection and put the address into `customer_email`. Do not use an example account: it could not sign in any more.",
+          "description": "Ending sessions, disabling an account and removing every way in which somebody signs in. The account at the identity provider follows within seconds, but nothing waits for it: the platform refuses the account at once.\n\n**Who:** sunny, sam, selma, simon and petra, and a customer who registered for this\n\n**Needs:** `customer_email`, the address of an account that nobody else uses. It loses its password and everything else that opens it.\n\n**Leaves behind:** the account, enabled and without a password. The automated run deletes it.\n\n**In Postman by hand:** Register somebody with workflow 1 of the customer collection and put the address into `customer_email`. Do not use an example account: it could not sign in any more.",
           "item": [
             {
               "name": "8.1 Sunny looks somebody up",
@@ -21284,7 +21284,7 @@
               "response": []
             },
             {
-              "name": "8.7 A disabled account gets no new factors",
+              "name": "8.7 Selma asks to remove every way in",
               "id": "step-8.7",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
@@ -21305,12 +21305,13 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"Is refused: 409 resource.conflict account_disabled\", () => {",
-                      "  pm.response.to.have.status(409);",
-                      "  const problem = pm.response.json();",
-                      "  pm.expect(problem.code).to.equal(\"resource.conflict\");",
-                      "  pm.expect(problem.reason).to.equal(\"account_disabled\");",
-                      "});"
+                      "pm.test(\"Answers 200 with a Settled\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/Settled\", components });",
+                      "});",
+                      "pm.test(\"It waits for somebody else\", () => pm.expect(pm.response.json().outcome).to.eql(\"proposed\"));",
+                      "pm.environment.set(\"run_approval_id\", pm.response.json().approval_id);"
                     ]
                   }
                 }
@@ -21341,7 +21342,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"reason\": \"The person has a new phone.\"\n}",
+                  "raw": "{\n  \"reason\": \"Whoever had the laptop may have connected an account of their own.\"\n}",
                   "options": { "raw": { "language": "json" } }
                 },
                 "auth": { "type": "noauth" }
@@ -21349,8 +21350,242 @@
               "response": []
             },
             {
-              "name": "8.8 Selma asks to enable it",
+              "name": "8.8 Once is enough",
               "id": "step-8.8",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_user_id\")) {",
+                      "  console.warn(\"Skipped: run_user_id is empty. It takes an account that nobody else uses.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Is refused: 409 resource.conflict already_requested\", () => {",
+                      "  pm.response.to.have.status(409);",
+                      "  const problem = pm.response.json();",
+                      "  pm.expect(problem.code).to.equal(\"resource.conflict\");",
+                      "  pm.expect(problem.reason).to.equal(\"already_requested\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Cookie", "value": "__Host-af_staff_session={{session_simon}}" },
+                  { "key": "X-CSRF-Token", "value": "{{csrf_simon}}" },
+                  { "key": "Origin", "value": "{{console_origin}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/admin/v1/users/:user_id/mfa/reset",
+                  "host": ["{{base_url}}"],
+                  "path": ["admin", "v1", "users", ":user_id", "mfa", "reset"],
+                  "variable": [{ "key": "user_id", "value": "{{run_user_id}}" }]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Whoever had the laptop may have connected an account of their own.\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": { "type": "noauth" }
+              },
+              "response": []
+            },
+            {
+              "name": "8.9 Petra agrees",
+              "id": "step-8.9",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_user_id\")) {",
+                      "  console.warn(\"Skipped: run_user_id is empty. It takes an account that nobody else uses.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a Approval\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/Approval\", components });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Cookie", "value": "__Host-af_staff_session={{session_petra}}" },
+                  { "key": "X-CSRF-Token", "value": "{{csrf_petra}}" },
+                  { "key": "Origin", "value": "{{console_origin}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/admin/v1/approvals/:approval_id/approve",
+                  "host": ["{{base_url}}"],
+                  "path": ["admin", "v1", "approvals", ":approval_id", "approve"],
+                  "variable": [{ "key": "approval_id", "value": "{{run_approval_id}}" }]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": { "type": "noauth" }
+              },
+              "response": []
+            },
+            {
+              "name": "8.10 The identity provider has given the person a new account",
+              "id": "step-8.10",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_user_id\")) {",
+                      "  console.warn(\"Skipped: run_user_id is empty. It takes an account that nobody else uses.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a Approval\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/Approval\", components });",
+                      "});",
+                      "pm.test(\"It is done\", () => pm.expect(pm.response.json().state).to.eql(\"executed\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  { "key": "Cookie", "value": "__Host-af_staff_session={{session_petra}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/admin/v1/approvals/:approval_id",
+                  "host": ["{{base_url}}"],
+                  "path": ["admin", "v1", "approvals", ":approval_id"],
+                  "variable": [{ "key": "approval_id", "value": "{{run_approval_id}}" }]
+                },
+                "auth": { "type": "noauth" },
+                "description": "The relay does it within seconds. Send this request again until the state is `executed`."
+              },
+              "response": []
+            },
+            {
+              "name": "8.11 It is still disabled",
+              "id": "step-8.11",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_user_id\")) {",
+                      "  console.warn(\"Skipped: run_user_id is empty. It takes an account that nobody else uses.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a CustomerUserDetail\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/CustomerUserDetail\", components });",
+                      "});",
+                      "pm.test(\"Nobody gets in yet\", () => pm.expect(pm.response.json().status).to.eql(\"disabled\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  { "key": "Cookie", "value": "__Host-af_staff_session={{session_sunny}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/admin/v1/users/:user_id",
+                  "host": ["{{base_url}}"],
+                  "path": ["admin", "v1", "users", ":user_id"],
+                  "variable": [{ "key": "user_id", "value": "{{run_user_id}}" }]
+                },
+                "auth": { "type": "noauth" }
+              },
+              "response": []
+            },
+            {
+              "name": "8.12 Selma asks to enable it",
+              "id": "step-8.12",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -21415,8 +21650,8 @@
               "response": []
             },
             {
-              "name": "8.9 Simon agrees",
-              "id": "step-8.9",
+              "name": "8.13 Simon agrees",
+              "id": "step-8.13",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -21479,8 +21714,8 @@
               "response": []
             },
             {
-              "name": "8.10 The identity provider has done its part",
-              "id": "step-8.10",
+              "name": "8.14 The identity provider has done its part",
+              "id": "step-8.14",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -21532,8 +21767,8 @@
               "response": []
             },
             {
-              "name": "8.11 Selma asks for new factors",
-              "id": "step-8.11",
+              "name": "8.15 Selma asks for a reset once more",
+              "id": "step-8.15",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -21590,7 +21825,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"reason\": \"The person has a new phone.\"\n}",
+                  "raw": "{\n  \"reason\": \"The person set everything up again and lost the phone.\"\n}",
                   "options": { "raw": { "language": "json" } }
                 },
                 "auth": { "type": "noauth" }
@@ -21598,8 +21833,8 @@
               "response": []
             },
             {
-              "name": "8.12 Petra agrees",
-              "id": "step-8.12",
+              "name": "8.16 Petra agrees",
+              "id": "step-8.16",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -21662,8 +21897,8 @@
               "response": []
             },
             {
-              "name": "8.13 The person gets a link for a new password",
-              "id": "step-8.13",
+              "name": "8.17 The way back is “Forgot password?” on the sign-in page",
+              "id": "step-8.17",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -21715,8 +21950,8 @@
               "response": []
             },
             {
-              "name": "8.14 The account is there",
-              "id": "step-8.14",
+              "name": "8.18 The account is there",
+              "id": "step-8.18",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -21767,8 +22002,8 @@
               "response": []
             },
             {
-              "name": "8.15 Petra looks at the disabling",
-              "id": "step-8.15",
+              "name": "8.19 Petra looks at the disabling",
+              "id": "step-8.19",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {

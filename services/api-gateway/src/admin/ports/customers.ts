@@ -145,22 +145,29 @@ export async function memberships(tx: PoolClient, person: string) {
   return rows;
 }
 // Whoever comes back signs in again: what began while the account was disabled does not count either.
+// An account that a reset has closed stays closed.
 export async function setAccount(tx: PoolClient, person: string, to: "active" | "disabled") {
   await tx.query(
-    `UPDATE control.users SET status=$2,sessions_from=clock_timestamp(),revision=revision+1,updated_at=now()
- WHERE id=$1`,
+    `UPDATE control.users SET status=$2,sessions_from=greatest(sessions_from,clock_timestamp()),
+ revision=revision+1,updated_at=now() WHERE id=$1`,
     [person, to],
   );
 }
 // Ends every session of a customer that can still be alive, also one that this side has never seen. The
-// provider ends each one after 12 hours.
+// provider ends each one after 12 hours. When the account is closed, no new one counts either, until the
+// relay has done its work and opens it again.
 export async function endSessions(
   tx: PoolClient,
   person: string,
   reason: "administrator" | "account_disabled",
   ctx: Context,
+  closed = false,
 ) {
-  await tx.query("UPDATE control.users SET sessions_from=clock_timestamp() WHERE id=$1", [person]);
+  await tx.query(
+    `UPDATE control.users SET sessions_from=greatest(sessions_from,
+ CASE WHEN $2 THEN 'infinity' ELSE clock_timestamp() END) WHERE id=$1`,
+    [person, closed],
+  );
   const { rows } = await tx.query<{ id: string }>(
     `UPDATE control.auth_sessions SET revoked_at=now(),revoke_reason=$2
  WHERE user_id=$1 AND revoked_at IS NULL AND first_seen_at>now()-interval '13 hours' RETURNING id`,

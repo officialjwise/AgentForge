@@ -3,17 +3,22 @@
 import "./simulated-realm";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { workers } from "../../src/admin/worker/workers";
+import { operations } from "../../src/config/config";
+import { pool } from "../../src/db/transaction";
+import { bureau } from "../administration/staff";
 import { Browser } from "../integration/browser";
-import { id, setup, type Setup } from "../integration/setup";
+import { id, quiet, setup, worker, type Setup } from "../integration/setup";
 import { Clock } from "../issuer";
 import { client, providers, realm, Simulated, type Someone } from "./simulated";
 const tool = (name: string) =>
   import(pathToFileURL(resolve("../../infrastructure/identity", name)).href) as Promise<any>;
 
 test("signing in with Google and GitHub", async (t) => {
-  const { Page, post, start } = await tool("pages.mjs");
+  const { Page, pkce, post, start } = await tool("pages.mjs");
   const people = await tool("test/people.mjs");
   const { provisionRealm, realms } = await tool("provision.mjs");
   const { base, variables } = await tool("cli.mjs");
@@ -334,5 +339,273 @@ test("signing in with Google and GitHub", async (t) => {
     assert.deepEqual(await ways(), ["github", "google"]);
     assert.equal((await ask("DELETE", "linked-accounts/google")).status, 204);
     assert.deepEqual(await ways(), ["github"]);
+  });
+
+  // Two members of staff agree to reset a customer, and the relay carries it out here.
+  async function administration(t: TestContext) {
+    const office = await bureau();
+    const relayDb = pool(worker);
+    const relay = workers(relayDb, worker, operations(process.env), quiet).provider_jobs;
+    t.after(() => Promise.all([relayDb.end(), office.close()]));
+    // What other tests on this database left for a provider that is gone.
+    await office.root
+      .query(`WITH over AS (UPDATE platform.provider_jobs SET state='failed',finished_at=now()
+ WHERE state='queued') UPDATE platform.users SET factors_asked_at=now()`);
+    const guard = await office.colleague(["super_administrator"], "Sam Super"),
+      owner = await office.colleague(["platform_owner"], "Petra Owner");
+    return {
+      async decide(user: string) {
+        const body = { reason: "Somebody else got into this account" };
+        const asked = await guard.as("POST", `/admin/v1/users/${user}/mfa/reset`, { body });
+        const agreed = await owner.as(
+          "POST",
+          `/admin/v1/approvals/${asked.json.approval_id}/approve`,
+          { body: {} },
+        );
+        assert.equal(agreed.json.state, "approved", JSON.stringify([asked.json, agreed.json]));
+      },
+      async work() {
+        const { done, failed } = relay.metrics;
+        while (await relay.step());
+        return { done: relay.metrics.done - done, failed: relay.metrics.failed - failed };
+      },
+    };
+  }
+  // The provider tells the time of a sign-in in whole seconds. One from the very second of a decision is
+  // refused as well, so whatever is tried after it waits for the next second.
+  const nextSecond = () => delay(1050);
+  type At = Awaited<ReturnType<typeof begin>>;
+  // Another tab of the same browser.
+  const tab = ({ b, page }: At): At => ({
+    b: b.copy(),
+    page: Object.assign(new Page(), { cookies: page.cookies }),
+  });
+  async function forgot(email: string) {
+    const at = await begin();
+    await at.page.follow(/reset-credentials/);
+    await at.page.submit("kc-reset-password-form", { username: email });
+    return at;
+  }
+  // The link in a message that came after the one with this link.
+  async function linkAfter(former: string, email: string): Promise<string> {
+    for (let i = 0; i < 60; i++) {
+      const link = await people.linkSentTo(email);
+      if (link !== former) return link;
+      await delay(250);
+    }
+    throw Error("No further message arrived");
+  }
+  const chosen = (value: string) => ({ "password-new": value, "password-confirm": value });
+
+  await t.test("a reset ends everything that somebody had prepared", async (t) => {
+    const { decide, work } = await administration(t);
+    const ama = await account("ama", { app: true });
+    const security = "&return=/settings/security";
+    const mine = await begin();
+    await password(ama, mine);
+    const { user } = (await arrive(mine)).session;
+
+    // Somebody else has got hold of the password and one code, and has read the mail once.
+    const theirs = someone(people.address("somebody.else"), "Somebody Else");
+    const at = await begin();
+    await at.page.submit("kc-form-login", { username: ama.email, password: ama.password });
+    await at.page.submit("kc-otp-login-form", { otp: people.code(undefined, 1) });
+    await arrive(at);
+    await begin("?action=link_github" + security, at.b, at.page);
+    await at.page.submit(undefined, {});
+    await simulated.approve(at.page, theirs);
+    await arrive(at);
+    assert.deepEqual(
+      (await connected(ama)).map((x) => x.identityProvider),
+      ["github"],
+    );
+    // They leave a page open for everything that a person can do about an account.
+    const open = async (action: string) => {
+      const next = tab(at);
+      return begin(`?action=${action}${security}`, next.b, next.page);
+    };
+    const google = await open("link_google");
+    await google.page.submit(undefined, {});
+    const pages = {
+      google,
+      password: await open("update_password"),
+      app: await open("add_authenticator"),
+      address: await open("update_email"),
+      factor: await begin("?provider=github"),
+      forgotten: await forgot(ama.email),
+    };
+    await pages.address.page.submit("kc-update-email-form", { email: theirs.email });
+    await simulated.approve(pages.factor.page, theirs);
+    assert.equal(pages.google.page.left?.hostname, "google.invalid");
+    assert.match(pages.password.page.html, /id="kc-passwd-update-form"/);
+    assert.match(pages.app.page.html, /id="kc-totp-settings-form"/);
+    assert.match(pages.factor.page.html, /id="kc-otp-login-form"/);
+    const links = {
+      address: await people.linkSentTo(theirs.email),
+      password: await people.linkSentTo(ama.email),
+    };
+    const accountOfKeycloak = await accountPage(tab(at).page);
+    // And a command line, which needs no browser any more.
+    const tokens = `${base}/realms/${realm}/protocol/openid-connect`;
+    const cli = { client_id: "forge-cli" };
+    const { verifier, query } = pkce();
+    const { body: device } = await post(`${tokens}/auth/device`, {
+      ...cli,
+      scope: "openid",
+      ...query,
+    });
+    const approval = tab(at).page;
+    await approval.open(device.verification_uri_complete);
+    await approval.submit("", { accept: "" });
+    const { body: held } = await post(`${tokens}/token`, {
+      ...cli,
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+      device_code: device.device_code,
+      code_verifier: verifier,
+    });
+
+    // Whether somebody gets in as her.
+    const hers = (json: any) => json?.user?.id === user.id;
+    const byToken = async (token: string) =>
+      hers((await f.ask(token, "GET", "/api/v1/auth/session")).json);
+    const bySession = async (b: Browser) => hers((await b.ask("GET", "/api/v1/auth/session")).json);
+    const byPage = async ({ b, page }: At) => {
+      if (page.left?.origin !== id.webOrigin) return false;
+      await b.ask("GET", page.left.pathname + page.left.search);
+      return bySession(b);
+    };
+    const byGitHub = async () => {
+      const next = await begin("?provider=github");
+      await simulated.approve(next.page, theirs);
+      return byPage(next);
+    };
+    assert.deepEqual([await byToken(held.access_token), await bySession(at.b)], [true, true]);
+
+    await decide(user.id);
+    await nextSecond();
+    // Keycloak knows nothing of it yet, and AgentForge does not wait for that.
+    assert.deepEqual(
+      {
+        token: await byToken(held.access_token),
+        session: await bySession(at.b),
+        github: await byGitHub(),
+      },
+      { token: false, session: false, github: false },
+      "between the decision and the work at the provider",
+    );
+    assert.deepEqual(await work(), { done: 1, failed: 0 });
+    await nextSecond();
+
+    const again = tab(at);
+    await begin("", again.b, again.page);
+    await simulated.approve(google.page, someone(theirs.email));
+    await pages.password.page.submit("kc-passwd-update-form", chosen("Somebody else's 1"));
+    const secret = /name="totpSecret" value="([^"]+)"/.exec(pages.app.page.html)![1];
+    await pages.app.page.submit("kc-totp-settings-form", { totp: people.code(secret) });
+    await pages.factor.page.submit("kc-otp-login-form", { otp: people.code(undefined, -1) });
+    await new Page().open(links.address);
+    const { forgotten } = pages;
+    await forgotten.page.open(links.password);
+    if (/id="kc-passwd-update-form"/.test(forgotten.page.html))
+      await forgotten.page.submit("kc-passwd-update-form", chosen("Somebody else's 2"));
+    const refreshed = await post(`${tokens}/token`, {
+      ...cli,
+      grant_type: "refresh_token",
+      refresh_token: held.refresh_token,
+    });
+    const named = encodeURIComponent(theirs.email);
+    const moved = await people.kc.get(`/${realm}/users?exact=true&email=${named}`);
+    assert.deepEqual(
+      {
+        "the connected account": await byGitHub(),
+        "the session here": await bySession(at.b),
+        "the session at the provider": await byPage(again),
+        "a page to connect another account": await byPage(google),
+        "a page for a new password": await byPage(pages.password),
+        "a page for an app": await byPage(pages.app),
+        "a page for the second factor": await byPage(pages.factor),
+        "a link to a new password": await byPage(forgotten),
+        "a link to another address": moved.length > 0,
+        "a token": await byToken(held.access_token),
+        "a new token": refreshed.status === 200 && (await byToken(refreshed.body.access_token)),
+        "the account page of the provider": (await accountOfKeycloak("GET", "credentials")).ok,
+      },
+      {
+        "the connected account": false,
+        "the session here": false,
+        "the session at the provider": false,
+        "a page to connect another account": false,
+        "a page for a new password": false,
+        "a page for an app": false,
+        "a page for the second factor": false,
+        "a link to a new password": false,
+        "a link to another address": false,
+        "a token": false,
+        "a new token": false,
+        "the account page of the provider": false,
+      },
+      "after the work at the provider",
+    );
+
+    // She has a new account there, with her name and her address and nothing else.
+    assert.equal(await people.kc.call("GET", ama.path, undefined, [404]), undefined);
+    const path = await people.registered(ama.email, { realm });
+    const { username, email, emailVerified, enabled, firstName, lastName } =
+      await people.kc.get(path);
+    assert.deepEqual(
+      [username, email, emailVerified, enabled, firstName, lastName],
+      [ama.email, ama.email, false, true, "Ama", "Mensah"],
+    );
+    assert.deepEqual([await people.factors({ path }), await connected({ path })], [[], []]);
+    // Her way back is the one that she reads about, and it leads to everything that was hers.
+    const back = await forgot(ama.email);
+    await back.page.open(await linkAfter(links.password, ama.email));
+    await back.page.submit("kc-passwd-update-form", chosen(ama.password));
+    const { session } = await arrive(back);
+    assert.deepEqual(
+      [session.user.id, session.user.email, session.user.email_verified],
+      [user.id, ama.email, true],
+    );
+    await begin("?action=link_github" + security, back.b, back.page);
+    await back.page.submit(undefined, {});
+    await simulated.approve(back.page, someone(ama.email));
+    assert.equal((await arrive(back)).session.user.id, user.id);
+    assert.deepEqual(
+      (await connected({ path })).map((x) => x.identityProvider),
+      ["github"],
+    );
+  });
+  await t.test("another address in the last moment does not take the account over", async (t) => {
+    const { decide, work } = await administration(t);
+    const kofi = await account("kofi");
+    const theirs = people.address("taker");
+    const at = await begin();
+    await password(kofi, at);
+    const { user } = (await arrive(at)).session;
+    await begin("?action=update_email&return=/settings/security", at.b, at.page);
+    await at.page.submit("kc-update-email-form", { email: theirs });
+    const link = await people.linkSentTo(theirs);
+    await decide(user.id);
+    await new Page().open(link);
+    assert.equal((await people.kc.get(kofi.path)).email, theirs);
+    // Two people have agreed about the address from before. Somebody has to look at it, and until then
+    // nobody gets in, neither here nor there.
+    assert.deepEqual(await work(), { done: 0, failed: 1 });
+    assert.equal((await people.kc.get(kofi.path)).enabled, false);
+    await nextSecond();
+    const next = await begin();
+    await next.page.submit("kc-form-login", { username: theirs, password: kofi.password });
+    assert.equal(next.page.left, undefined);
+    // The address is right again, and the reset is decided again.
+    const right = { username: kofi.email, email: kofi.email, emailVerified: true };
+    await people.kc.put(kofi.path, right);
+    await decide(user.id);
+    assert.deepEqual(await work(), { done: 1, failed: 0 });
+    const path = await people.registered(kofi.email, { realm });
+    assert.notEqual(path, kofi.path);
+    assert.deepEqual(
+      [(await people.kc.get(path)).enabled, await people.factors({ path })],
+      [true, []],
+    );
   });
 });

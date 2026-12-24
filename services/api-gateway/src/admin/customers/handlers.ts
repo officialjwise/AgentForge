@@ -99,6 +99,8 @@ export function customerHandlers(messages: Messages) {
     belongs: readonly customers.Membership[],
     intervention: string,
     next_step: string,
+    // They hear of it although the account is disabled.
+    disabled = false,
   ) {
     const reference = external("pae", w.audit),
       time = w.now.toISOString();
@@ -106,6 +108,7 @@ export function customerHandlers(messages: Messages) {
       template: "account.security_intervention",
       event: w.audit,
       values: { intervention, next_step, reference, time },
+      disabled,
     });
     for (const m of belongs)
       await messages.organization(
@@ -190,7 +193,7 @@ export function customerHandlers(messages: Messages) {
         u,
         belongs,
         "The account was enabled again",
-        "You can sign in again, with the same password and second factor as before.",
+        "You can sign in again. If your password was removed meanwhile, choose “Forgot password?” on the sign-in page, and then set up a new second factor.",
       );
       await provider(w, u, "enable");
       return { records, unfinished: true };
@@ -221,31 +224,37 @@ export function customerHandlers(messages: Messages) {
   };
   const reset: Handler<{ user_id: string }> = {
     kind: "user.mfa.reset",
-    title: "Remove a customer's password and second factor",
+    title: "Remove every way in which a customer signs in",
     action: "user.mfa.reset",
+    // Also for a disabled account, which stays disabled: first nobody gets in, then nothing is left with
+    // which somebody could, and only then the person comes back.
     async prepare(w, p) {
       const u = await userOf(w, p.user_id);
-      if (u.status !== "active") throw refuse("resource.conflict", "account_disabled");
       return {
         target: aboutUser(u),
         state: [u.status, u.email],
-        // Whoever knew only the password could otherwise register a second factor of their own.
+        // Whoever knew only the password could otherwise register a second factor of their own. And an
+        // account at Google or GitHub that somebody else has connected needs neither of the two.
         changes: [
           { field: "password", from: "as set", to: "removed" },
           { field: "second_factor", from: "as registered", to: "removed" },
+          { field: "connected_accounts", from: "as connected", to: "removed" },
         ],
       };
     },
     async apply(w, p) {
       const u = await userOf(w, p.user_id);
       const { belongs, records } = await concerned(w, u, "account.second_factor_reset");
-      const sessions_ended = await customers.endSessions(w.tx, u.id, "administrator", w.ctx);
+      const sessions_ended = await customers.endSessions(w.tx, u.id, "administrator", w.ctx, true);
       await tell(
         w,
         u,
         belongs,
-        "The password and the second factor were removed",
-        "On the sign-in page, choose “Forgot password?”. The link that we send you leads to a new password. Then set up a new second factor.",
+        "Every way to sign in was removed: password, second factor and connected Google and GitHub accounts. Every session was ended",
+        u.status === "active"
+          ? "On the sign-in page, choose “Forgot password?”. The link that we send you leads to a new password. Links from before no longer work. Then set up a new second factor, and connect Google or GitHub again if you used them."
+          : "The account stays disabled. We write to you as soon as you can use it again.",
+        true,
       );
       await provider(w, u, "reset_factors");
       return { records, details: { sessions_ended }, unfinished: true };

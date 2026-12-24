@@ -14,6 +14,9 @@ export class Declined extends Error {
 export interface Account {
   readonly id: string;
   readonly email?: string;
+  readonly firstName?: string;
+  readonly lastName?: string;
+  readonly attributes?: Readonly<Record<string, readonly string[]>>;
   readonly enabled?: boolean;
 }
 // Something with which somebody signs in: a password, a passkey, an authenticator app and so on.
@@ -31,6 +34,13 @@ export interface Newcomer {
 // How long a link works with which somebody sets up how they sign in, in minutes. It lets in a passkey,
 // so the platform says this with every link and does not leave it to a setting of the realm.
 export const linkMinutes = 240;
+// An address belongs to one account at a time. The one that takes over has this in place of it until the
+// other one is gone. No mail can ever reach it, and the real address can be read from it.
+const waiting = /\.[0-9a-f]{32}\.invalid$/;
+const real = (email: string) => email.replace(waiting, "").toLowerCase();
+const placeholder = (email: string, work: string) =>
+  `${real(email)}.${work.replaceAll("-", "")}.invalid`;
+export const addressOf = ({ email }: Account) => (email ? real(email) : undefined);
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 export type Hands = ReturnType<Operator["during"]>;
 export class Operator extends Connection {
@@ -97,34 +107,56 @@ export class Operator extends Connection {
       ["/users", ...[id, ...rest].map(encodeURIComponent)].join("/");
     const read = async <T>(path: string) =>
       (await (await send("GET", path))?.json()) as T | undefined;
+    // Nothing is taken when the address or the name belongs to somebody else.
+    const unlessTaken = async <T>(asked: Promise<T>) => {
+      try {
+        return await asked;
+      } catch (e) {
+        if (e instanceof Declined && e.status === 409) return "taken";
+        throw e;
+      }
+    };
+    const make = async (email: string, rest: object) => {
+      const body = { username: email, email, ...rest, emailVerified: false };
+      const made = await unlessTaken(send("POST", "/users", body));
+      return made === "taken" ? undefined : made?.headers.get("location")?.split("/").at(-1);
+    };
+    const account = (id: string) => read<Account>(at(id));
+    // The account with this address, whoever created it.
+    const byAddress = async (email: string) => {
+      const address = email.toLowerCase();
+      const query = { email: address, exact: "true", briefRepresentation: "true" };
+      const all = await read<Account[]>("/users?" + new URLSearchParams(query));
+      // A provider that did not understand the question would answer with somebody else.
+      return all?.find((a) => a.email?.toLowerCase() === address);
+    };
     return {
-      account: (id: string) => read<Account>(at(id)),
-      // The account with this address, whoever created it.
-      async byAddress(email: string) {
-        const address = email.toLowerCase();
-        const query = { email: address, exact: "true", briefRepresentation: "true" };
-        const all = await read<Account[]>("/users?" + new URLSearchParams(query));
-        // A provider that did not understand the question would answer with somebody else.
-        return all?.find((a) => a.email?.toLowerCase() === address);
-      },
+      account,
+      byAddress,
       // Nothing comes back when the address or the name is taken.
       async create({ email, name }: Newcomer) {
-        const [first, ...rest] = name.trim().split(/\s+/);
-        try {
-          const made = await send("POST", "/users", {
-            username: email,
-            email,
-            firstName: first,
-            lastName: rest.join(" "),
-            enabled: true,
-            emailVerified: false,
-          });
-          return made?.headers.get("location")?.split("/").at(-1);
-        } catch (e) {
-          if (e instanceof Declined && e.status === 409) return undefined;
-          throw e;
-        }
+        const [firstName, ...rest] = name.trim().split(/\s+/);
+        return make(email, { firstName, lastName: rest.join(" "), enabled: true });
       },
+      // An account with the same name that is switched off, and with a placeholder for the address. After
+      // an answer that got lost, the same work finds the one that it made.
+      async successor({ email, firstName, lastName, attributes }: Account, work: string) {
+        if (!email) return undefined;
+        const held = placeholder(email, work);
+        const made = await make(held, { firstName, lastName, attributes, enabled: false });
+        return made ? account(made) : byAddress(held);
+      },
+      // Puts the address in the place of the placeholder. Nobody has proven yet that it is theirs, and the
+      // link to a new password does. After an answer that got lost there is nothing left to change.
+      async release(id: string, enabled: boolean) {
+        const held = (await account(id))?.email;
+        if (!held) return undefined;
+        const email = real(held);
+        const address = email === held ? {} : { username: email, email, emailVerified: false };
+        return unlessTaken(send("PUT", at(id), { ...address, enabled }).then((done) => !!done));
+      },
+      // Deletes the account with everything that belongs to it.
+      drop: async (id: string) => !!(await send("DELETE", at(id))),
       // Each of these says whether there is such an account.
       enable: async (id: string, enabled: boolean) => !!(await send("PUT", at(id), { enabled })),
       endSessions: async (id: string) => !!(await send("POST", at(id, "logout"))),
@@ -142,6 +174,11 @@ export class Operator extends Connection {
       credentials: (id: string) => read<Factor[]>(at(id, "credentials")),
       remove: async (id: string, factor: string) =>
         !!(await send("DELETE", at(id, "credentials", factor))),
+      // The providers at which somebody has an account that signs in to this one, such as Google.
+      async connected(id: string) {
+        const all = await read<{ identityProvider: string }[]>(at(id, "federated-identity"));
+        return all?.map((a) => a.identityProvider).sort();
+      },
     };
   }
 }

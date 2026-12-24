@@ -45,6 +45,8 @@ const customers: Readonly<Record<string, Rights>> = {
     sees: "id session_id user_id ended_at",
     changes: "tokens refreshing_until ended_at end_reason",
   },
+  // Which accounts people had at the provider before a reset. The trail of the platform says it too.
+  former_accounts: nothing,
   // Who the customers are, as far as an account or an organization has to be looked after.
   auth_sessions: {
     sees: "id user_id client_id first_seen_at last_seen_at revoked_at",
