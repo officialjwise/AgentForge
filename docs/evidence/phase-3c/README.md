@@ -86,7 +86,7 @@ On 2026-12-24 a separate Claude Code session, which had written none of this cod
 
 **Left for later.** A recovery takes effect at the end of its waiting period even if no message about it was delivered. The owner has decided that this has to change before staging: [DC-ADM-011](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
 
-**The corrections were read again.** The reviewing session read them on 2026-12-24, at commit `dcce6c83`, and ran nothing. It found all fourteen points closed and no changed test that checks less than before. It named five new points: two of low weight and three remarks. No code was changed because of them, so that the complete run still counts.
+**The corrections were read again.** The reviewing session read them on 2026-12-24, at commit `dcce6c83`, and ran nothing. It found all fourteen points closed and no changed test that checks less than before. It named five new points: two of low weight and three remarks. When it read the documents that were written after that, it named a sixth, of low weight. No code was changed because of them, so that the complete run still counts.
 
 | New | Found | What becomes of it |
 |---|---|---|
@@ -95,6 +95,7 @@ On 2026-12-24 a separate Claude Code session, which had written none of this cod
 | 3, remark | The check of the customers' realm lets a client pass that is named like a program and has four ways to sign in switched off. It does not look at two more: device codes and CIBA | DC-ADM-015. Nothing on the platform makes such a client |
 | 4, remark | When Keycloak cannot be reached and its address is not known either, the answer to a sign-out looks as if Keycloak had confirmed it | DC-ADM-014. AgentForge's own session is over in that case too |
 | 5, remark | The check of the realms does not report a client that uses a sign-in flow of its own, for example the former one of the staff, which stays for a rollback | DC-ADM-015. Only somebody who may manage the realm's clients can point one at it |
+| 6, low | A reset leaves a customer's connected Google and GitHub accounts, and the operations page did not say to remove them. Such an account signs in without a password, and nothing else is asked once the second factor is gone. This is older than the corrections | DC-ADM-013. The operations page says it now |
 
 **Runs on 2026-12-24 with the corrections.** The first three covered a part each. The complete run passed at the third attempt, and a clean first start followed at the same commit. The computer was the one described [above](#results).
 

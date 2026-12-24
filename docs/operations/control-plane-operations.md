@@ -193,7 +193,7 @@ Somebody of the staff has a passkey that is not theirs, or somebody else may hav
 
 A second reset is no way around this. While a new link waits for an earlier one, another reset is refused (`already_requested`).
 
-**For a customer's account** the reset is refused as well while the account is disabled. Disable it, delete everything on the same tab in the customers' realm, then enable it again. The customer chooses "Forgot password?" on the sign-in page and sets up a new second factor. That link goes to their address too, so the same is true of their email.
+**For a customer's account** the reset is refused as well while the account is disabled. Disable it and delete everything on the same tab in the customers' realm. Also remove every connected Google or GitHub account that is not theirs (the identity provider links of the account), because it signs in without a password. Check that the email address on the account is still theirs. Then enable the account again. The customer chooses "Forgot password?" on the sign-in page and sets up a new second factor. That link goes to their address too, so the same is true of their email.
 
 What would make this shorter is in the register: [DC-ADM-012 and DC-ADM-013](../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
 
