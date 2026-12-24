@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Document ID | SRS-AF-001 |
-| Version | 0.12 |
-| Status | Draft. Foundation, ForgeSensor and evidence-contract areas finalized in Phase 0B; version 0.3 adds ten work tracking and team collaboration requirements, which Daniel approved on 2026-12-07 (DEC-0B-17); version 0.4 adds the ForgeSensor portable-core requirements of Phase 1A; version 0.5 adds three project-management requirements from the Film V2 back-port (FR-LIF-013, FR-WAP-005, FR-WAP-006), which Daniel approved on 2026-12-07 (DEC-WEB-02); version 0.6 adds the ForgeSensor file and network metadata requirements of Phase 1C (FR-SEN-024 to FR-SEN-028, NFR-SEN-011, NFR-PRV-003); version 0.7 adds the four requirements of Phase 1E, which Daniel scheduled on 2026-12-08 (DEC-1C-27; FR-SEN-029 to FR-SEN-031 for slice 1E-1 and the conditional FR-SEN-032 for slice 1E-3); approval of the whole document as version 1.0 (OD-01) is still open; version 0.8 adds the platform administration (ADM) and managed execution (MEX) areas and related requirements, which Daniel approved in principle on 2026-12-08 with mandatory corrections (DEC-PAM-01 to DEC-PAM-36) and approved in their final form the same day (DEC-PAM-37: version 0.8, 383 requirements, the 82 new ones all Planned), as planning and requirements only: nothing in them is implemented; version 0.9 records the owner's decision that milestone DF-1 is optional (DEC-1D-03): FR-ENT-006 changes from Must to Could, with no requirement added or removed; version 0.10 adds FR-IDN-010 (personal workspaces), which Daniel asked for on 2026-12-22. Version 0.11 expands Phase 5 connector and repository scope; version 0.12 amends FR-ADM-011: governed recovery gets a second, separate stage, with no requirement added or removed |
-| Date | 2026-12-23 |
+| Version | 0.13 |
+| Status | Draft. Foundation, ForgeSensor and evidence-contract areas finalized in Phase 0B; version 0.3 adds ten work tracking and team collaboration requirements, which Daniel approved on 2026-12-07 (DEC-0B-17); version 0.4 adds the ForgeSensor portable-core requirements of Phase 1A; version 0.5 adds three project-management requirements from the Film V2 back-port (FR-LIF-013, FR-WAP-005, FR-WAP-006), which Daniel approved on 2026-12-07 (DEC-WEB-02); version 0.6 adds the ForgeSensor file and network metadata requirements of Phase 1C (FR-SEN-024 to FR-SEN-028, NFR-SEN-011, NFR-PRV-003); version 0.7 adds the four requirements of Phase 1E, which Daniel scheduled on 2026-12-08 (DEC-1C-27; FR-SEN-029 to FR-SEN-031 for slice 1E-1 and the conditional FR-SEN-032 for slice 1E-3); approval of the whole document as version 1.0 (OD-01) is still open; version 0.8 adds the platform administration (ADM) and managed execution (MEX) areas and related requirements, which Daniel approved in principle on 2026-12-08 with mandatory corrections (DEC-PAM-01 to DEC-PAM-36) and approved in their final form the same day (DEC-PAM-37: version 0.8, 383 requirements, the 82 new ones all Planned), as planning and requirements only: nothing in them is implemented; version 0.9 records the owner's decision that milestone DF-1 is optional (DEC-1D-03): FR-ENT-006 changes from Must to Could, with no requirement added or removed; version 0.10 adds FR-IDN-010 (personal workspaces), which Daniel asked for on 2026-12-22. Version 0.11 expands Phase 5 connector and repository scope; version 0.12 amends FR-ADM-011: governed recovery gets a second, separate stage, with no requirement added or removed; version 0.13 updates the status column of section 6.3 only |
+| Date | 2026-12-24 |
 | Product | AgentForge |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
 | Classification | Internal, proprietary |
@@ -231,16 +231,16 @@ Trust domains are detailed in [`docs/architecture/trust-domains.md`](../architec
 
 ### 6.3 Product surfaces
 
-| Surface | Planned location | Audience | First phase | Status (2026-12-06) |
+| Surface | Planned location | Audience | First phase | Status (2026-12-24) |
 |---|---|---|---|---|
-| Public website | `apps/website` | Visitors | 0A (integration 14A) | In progress |
+| Public website | `apps/website` | Visitors | 0A (integration 14A) | Implemented (0A); 14A Planned |
 | Forge CLI | `apps/cli` | Engineers, automation | 6F | Planned |
-| Forge Web | `apps/web` | Organization users | 11A | Planned |
+| Forge Web | `apps/web` | Organization users | 11A | Preview on example data merged (3D); 11A Planned |
 | Forge Extension (VS Code) | `apps/vscode-extension` | Engineers | 11B | Planned |
 | Forge IDE (Code - OSS based) | `apps/desktop-ide` | Engineers | 12A | Planned |
 | Customer portal | `apps/customer-portal` | Account and billing users | 14C | Planned |
 | Public docs site | `apps/docs-site` | Public | 14B | Planned |
-| Platform Administration Console | `apps/admin` (separate origin and staff-only realm, [ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md)) | J-Wise platform staff | 3C (administration API), 11C (console) | Planned |
+| Platform Administration Console | `apps/admin` (separate origin and staff-only realm, [ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md)) | J-Wise platform staff | 3C (administration API), 11C (console) | API Implemented (3C), not formally accepted; preview of the console on example data merged (3E); 11C Planned |
 
 ### 6.4 Logical modules
 
@@ -1252,3 +1252,4 @@ Constraints (CON-001 to CON-022) and assumptions (ASM-001 to ASM-017) are listed
 | 0.10 | 2026-12-23 | Claude Code (local Phase 3B session) for the product owner | Personal workspaces, asked for by the owner on 2026-12-22 as an exception with set limits: added FR-IDN-010. FR-IDN-007 and every other requirement are unchanged. The design is [ADR-0048](../adr/ADR-0048-personal-workspaces.md), Proposed. Counts 384 (317 FR, 67 NFR) |
 | 0.11 | 2026-12-23 | Codex for the product owner; applied and reconciled by Claude Code (Session 1) | Owner-approved Phase 5 connector amendment (DEC-1D-196). Aligned FR-AUT-006 with 5D, expanded FR-MCP-004 and added FR-MCP-006 through 010 and FR-GIT-006 through 007. All additions planned. Reconciliation: FR-AUT-005 reuses the 5D connectors instead of building Slack, Linear and Notion in 10B. 391 requirements (324 FR, 67 NFR) |
 | 0.12 | 2026-12-23 | Claude Code (local Phase 3C session) for the product owner | Governed recovery in two stages, on the owner's written decision, 2026-12-23 (DEC-1D-187, recorded in coordination records not yet published): FR-ADM-011 amended. Restoring only an owner can leave the platform without anybody who may propose an appointment; a second, separate recovery then restores the Super Administrator role for one person. One recovery still ends with one grant for one identity. FR-ADM-005 and FR-ADM-010 are unchanged. OD-17 to OD-19: development values decided, production values open. The design is the amendment to decision 8 of [ADR-0017](../adr/ADR-0017-platform-identity-roles-and-privileged-access.md). No requirement added, removed or renumbered: 391 requirements (324 FR, 67 NFR) |
+| 0.13 | 2026-12-24 | Claude Code (local Phase 3C session) for the product owner | Status column of section 6.3 (product surfaces) brought up to date with what is merged: the public website, the preview of Forge Web, the administration API and the preview of its console. No requirement text, priority, phase or acceptance criterion changed: 391 requirements (324 FR, 67 NFR) |
