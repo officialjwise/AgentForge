@@ -29,6 +29,7 @@ const SHARED = [
   "components/settings/layout.tsx",
   "components/settings/links.tsx",
   "components/workspace/controls.tsx",
+  "components/workspace/page-parts.tsx",
   "components/shell/ShellFrame.tsx",
   "components/shell/sidebar-parts.tsx",
 ].map((p) => join(SRC, p));
