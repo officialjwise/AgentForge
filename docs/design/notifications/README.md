@@ -14,7 +14,7 @@ capabilities that have no backend yet.
 
 | Piece | Location | State |
 |---|---|---|
-| Catalogue, EM-001 to EM-100 (104 messages) | `packages/notification-design/catalogue.v1.json`, a working copy in the registry's shape; EM-001 to EM-032 take their subject, preview, family and variables from the e-mail package's registry, and the rest move there when it merges | design draft |
+| Catalogue, EM-001 to EM-100 (104 messages) | `packages/notification-design/catalogue.v1.json`, the design fields in the registry's shape. The registry (`packages/email/src/catalogue.v1.json`, version 1.1.0) holds every entry: EM-001 to EM-032 and EM-101 to EM-105 as the e-mail package sends or prepares them, EM-033 to EM-100 as `design_only`, which nothing sends. A test keeps EM-033 to EM-100 equal in both files | design draft |
 | Catalogue rules | `packages/notification-design/test/catalogue.test.ts` | 19 tests |
 | E-mail tokens | `packages/notification-design/handoff/email-tokens.ts`, committed by the e-mail package as its `tokens.ts` | design draft |
 | Token drift and contrast | `packages/notification-design/test/email-tokens.test.ts` | 11 tests |
