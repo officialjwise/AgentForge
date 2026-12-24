@@ -13,12 +13,13 @@ import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, watchPage } from
  * The live app has its own pages at five of the preview's auth addresses (`*.live.tsx`). They must
  * answer, and must hold no sample text either; every other preview address stays not found.
  */
+/** In the order of the preview's steps (`AUTH_STEPS`), which the test below compares with. */
 const LIVE_AUTH_PATHS = [
   "/auth/sign-in",
   "/auth/sign-up",
-  "/auth/signed-out",
-  "/auth/session-expired",
   "/auth/access-denied",
+  "/auth/session-expired",
+  "/auth/signed-out",
 ];
 const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|synthetic data/;
 const PREVIEW_PATHS = [
